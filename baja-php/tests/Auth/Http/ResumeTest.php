@@ -192,4 +192,45 @@ final class ResumeTest extends ForumSessionTestCase
         $this->assertSame(1, $this->forumStops($stops));
         $this->assertStringContainsString(self::LOGGED_IN_MARKER, end($stops)['body']);
     }
+    /**
+     * SITUATION: the bug reported on 2026-11-28. A judge with "remember me",
+     * whose session expired overnight, types the judge area's address in
+     * Chrome. While they type, Chrome loads the page in the background (it
+     * marks that request "Sec-Purpose: prefetch;prerender"), gets the
+     * redirect to the forum, and throws the background load away there,
+     * without visiting the forum. A second later the judge presses Enter.
+     *
+     * BEFORE: the background load had set the loop-guard cookie, so the real
+     * load concluded the forum had just been tried and failed, and showed
+     * the login form, while the forum would have resumed the session.
+     *
+     * EXPECTED: the background load gets the same redirect but sets no loop
+     * guard, and the real load makes the trip and lands logged in.
+     */
+    public function testABackgroundLoadDoesNotSpoilTheRealOne(): void
+    {
+        $this->logIn(rememberMe: true);
+        $this->expireSession();
+
+        // Step 1, the background load. Only this one request: Chrome does not
+        // follow the redirect to the forum, so neither does the test.
+        $background = $this->browser->request('GET', self::PAGE, null, [
+            'Sec-Fetch-Mode: navigate',
+            'Sec-Purpose: prefetch;prerender',
+        ]);
+        $this->assertSame(302, $background['status']);
+        $this->assertSame(ForumResume::resumeUrl(self::PAGE), $background['location'], 'it is sent towards the forum like any page load');
+        $this->assertArrayNotHasKey(ForumResume::MARKER, $background['setCookies'], 'but sets no loop guard');
+        $this->assertNull($this->browser->cookie(ForumResume::MARKER, 'juiz.baja.local'));
+
+        // Step 2, the judge presses Enter: an ordinary page load.
+        $stops = $this->browser->open(self::PAGE);
+
+        $this->assertSame(
+            [self::PAGE, ForumResume::resumeUrl(self::PAGE), self::PAGE],
+            $this->urls($stops),
+            'juiz page -> forum resume -> the same juiz page'
+        );
+        $this->assertStringContainsString(self::LOGGED_IN_MARKER, end($stops)['body'], 'logged in again');
+    }
 }
