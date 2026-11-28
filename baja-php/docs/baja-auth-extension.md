@@ -149,6 +149,36 @@ It is host-only and lives 120 seconds: enough for the round trip and a
 challenge, short enough that a judge who gives up gets the bounce again on
 their next visit.
 
+**Background loads.** Browsers load some pages before the user asks for
+them, and mark those requests with `Sec-Purpose: prefetch` or
+`prefetch;prerender` (formerly `Purpose: prefetch`, or Firefox's
+`X-Moz: prefetch`). Chrome does it while an address is being typed, and
+drops the load at the redirect to the forum without following it, but after
+storing the cookies the response set. A loop guard set there made the real
+load a second later show the login form. So a background load gets the same
+redirect but never sets the guard (`ForumResume::isBackgroundLoad()`).
+
+**The log line.** Every page that needs a login and finds none writes one
+`info` record, message `Retomada da sessão do fórum`, to the baja-app log
+(`docker compose logs baja-app`), whatever it decided. `resultado` is
+`ida_ao_forum` (sent to `/baja/resume`), `ida_ao_forum_em_segundo_plano` (the same, for a background load: no loop guard), `formulario_de_login`
+(`decideResume()` said no), `host_desconhecido` or `saida_ja_iniciada`. The
+other fields are what the decision looked at: which phpBB cookies were
+present (`tem_sid`, `tem_chave`, `usuario_no_cookie`: never their values),
+the loop guard (`ja_tentou`), and the request's fetch metadata
+(`sec_fetch_mode`, `sec_fetch_dest`, and `sec_purpose`, set when the browser
+loads the page in the background before the user asks for it). To see why a
+judge got the login form:
+
+```
+docker compose logs --since 1h baja-app | grep 'Retomada da sess'
+```
+
+Note that phpBB only resumes from `_k` when a `_sid` cookie is present (with
+any value): with no `_sid` at all, `session_begin()` discards `_u` and `_k`
+and the round trip ends in an anonymous session. To simulate an expired
+session in a browser, edit the `_sid` value; do not delete the cookie.
+
 **`redirect` is read raw.** `$request->variable()` HTML-escapes what it
 reads, so `page.php?a=1&b=2` would come back as `?a=1&amp;b=2`. `resume()`
 reads `raw_variable()` and passes that exact string to `validateRedirect()`

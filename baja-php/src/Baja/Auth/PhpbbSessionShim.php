@@ -175,6 +175,45 @@ class PhpbbSessionShim
         // phpbb_config.cookie_domain (.baja.local in dev).
     }
 
+    /**
+     * Which of phpBB's cookies this request carries, for the log line that
+     * explains a resume decision (ForumResume::diagnosis). Never the values:
+     * the session id and the key are credentials.
+     *
+     * @return array{tem_sid: bool, tem_chave: bool, usuario_no_cookie: string}
+     */
+    public function cookieSummary(): array
+    {
+        return self::summarizeCookies($this->cookie('_sid'), $this->cookie('_u'), $this->cookie('_k'));
+    }
+
+    /**
+     * cookieSummary() for given cookie values. Pure, so it can be tested.
+     *
+     * usuario_no_cookie says what _u holds without saying who: "ausente"
+     * (no cookie), "anonimo" (1, what logging out leaves), "usuario" (a real
+     * user id) or "invalido" (anything else).
+     *
+     * @return array{tem_sid: bool, tem_chave: bool, usuario_no_cookie: string}
+     */
+    public static function summarizeCookies(string $sid, string $u, string $k): array
+    {
+        if ($u === '') {
+            $userKind = 'ausente';
+        } elseif ($u === '1') {
+            $userKind = 'anonimo';
+        } elseif (ctype_digit($u)) {
+            $userKind = 'usuario';
+        } else {
+            $userKind = 'invalido';
+        }
+        return [
+            'tem_sid'           => $sid !== '',
+            'tem_chave'         => $k !== '',
+            'usuario_no_cookie' => $userKind,
+        ];
+    }
+
     /** One of phpBB's cookies; '' when absent or not a string (name[]=x). */
     private function cookie(string $suffix): string
     {

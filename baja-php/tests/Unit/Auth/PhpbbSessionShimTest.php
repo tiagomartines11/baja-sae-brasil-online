@@ -211,4 +211,57 @@ final class PhpbbSessionShimTest extends TestCase
         $store->method('lookupBySessionId')->willReturn($row);
         return $store;
     }
+    // --- summarizeCookies: which cookies exist, never what they hold ----------
+    //
+    // The log line that explains a resume decision (ForumResume::diagnosis)
+    // needs to say which of phpBB's cookies the browser sent. It must not say
+    // what they contain: _sid and _k are as good as a password. These tests
+    // feed made-up cookie values in and check only yes/no answers come out.
+
+    public function testAJudgeWithRememberMeHasAllThree(): void
+    {
+        $this->assertSame(
+            ['tem_sid' => true, 'tem_chave' => true, 'usuario_no_cookie' => 'usuario'],
+            PhpbbSessionShim::summarizeCookies('a-session-id', '66', 'a-key')
+        );
+    }
+
+    /** Logged in without "remember me": a session, but an empty key. */
+    public function testWithoutRememberMeTheKeyIsMissing(): void
+    {
+        $summary = PhpbbSessionShim::summarizeCookies('a-session-id', '66', '');
+
+        $this->assertFalse($summary['tem_chave']);
+    }
+
+    /** No cookies at all: a browser that never visited the forum. */
+    public function testABrowserWithNoCookies(): void
+    {
+        $this->assertSame(
+            ['tem_sid' => false, 'tem_chave' => false, 'usuario_no_cookie' => 'ausente'],
+            PhpbbSessionShim::summarizeCookies('', '', '')
+        );
+    }
+
+    /** _u = 1 is phpBB's anonymous user: what logging out leaves behind. */
+    public function testTheAnonymousUserIsNamedAsSuch(): void
+    {
+        $this->assertSame('anonimo', PhpbbSessionShim::summarizeCookies('x', '1', '')['usuario_no_cookie']);
+    }
+
+    /** Anything that is not a number is reported as invalid, not as a user. */
+    public function testAGarbledUserCookieIsInvalid(): void
+    {
+        $this->assertSame('invalido', PhpbbSessionShim::summarizeCookies('x', 'abc', 'k')['usuario_no_cookie']);
+    }
+
+    /** The summary holds booleans and one word: no cookie value can be in it. */
+    public function testTheSummaryNeverHoldsAValue(): void
+    {
+        $summary = PhpbbSessionShim::summarizeCookies('SEGREDO-SID', '66', 'SEGREDO-CHAVE');
+
+        $this->assertStringNotContainsString('SEGREDO', (string)json_encode($summary));
+        // Not even the user id: "usuario" says a user is there, not which.
+        $this->assertStringNotContainsString('66', (string)json_encode($summary));
+    }
 }
