@@ -160,8 +160,8 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
             <?php elseif ($reciboEnviado): ?>
                 <p>
                     Enviamos uma confirmação com este link para o e-mail informado. A
-                    equipe responsável pelos certificados vai analisar o pedido, e quando
-                    ele for encerrado a resposta chega por e-mail.
+                    SAE BRASIL vai analisar o pedido, e quando ele for encerrado a
+                    resposta chega por e-mail.
                 </p>
             <?php else: ?>
                 <?php /*
@@ -174,8 +174,7 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                 <p class="alerta aviso">
                     Não conseguimos enviar a confirmação por e-mail, então
                     <strong>anote o número de protocolo acima</strong>. O requerimento
-                    foi registrado e a equipe responsável pelos certificados vai
-                    analisá-lo mesmo assim.
+                    foi registrado e a SAE BRASIL vai analisá-lo mesmo assim.
                 </p>
             <?php endif; ?>
         <?php else: ?>
@@ -439,10 +438,10 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                  * repeats the warning to whoever reads the answer.
                  */ ?>
                 <span class="dica">
-                    Escreva o necessário para a equipe entender e conferir o registro.
+                    Escreva o necessário para a SAE BRASIL entender e conferir o registro.
                     <strong>Não inclua aqui dados pessoais sensíveis.</strong> Se algum
-                    deles for indispensável, diga apenas que existe e a equipe combinará
-                    com você como enviá-lo.
+                    deles for indispensável, diga apenas que existe e a SAE BRASIL
+                    combinará com você como enviá-lo.
                 </span>
                 <textarea id="descricao" name="descricao" maxlength="2000" required
                           <?= $formulario !== null && $formulario->erro('descricao') !== '' ? 'aria-invalid="true"' : '' ?>
@@ -469,7 +468,7 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                     <p style="margin-bottom:8px"><strong>Como os seus dados serão tratados</strong></p>
                     <p class="muted" style="margin-bottom:8px">
                         Os dados acima ficam registrados em um sistema da SAE BRASIL e são
-                        acessíveis à equipe responsável por certificados, que também recebe
+                        acessíveis à área da SAE BRASIL responsável por certificados, que também recebe
                         um aviso por e-mail de que existe um requerimento novo. Esse aviso
                         não contém os seus dados, apenas o link para esta análise.
                         São usados só para analisar e responder a este pedido.
@@ -497,7 +496,7 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                            <?= ($formulario !== null ? $formulario->valor('ciente') : '') === '1' ? 'checked' : '' ?> />
                     <span>
                         Estou ciente de que estes dados serão registrados e analisados pela
-                        equipe da SAE BRASIL responsável por certificados, e de que os dados
+                        área da SAE BRASIL responsável por certificados, e de que os dados
                         que informei são meus ou fui autorizado a informá-los.
                     </span>
                 </label>
