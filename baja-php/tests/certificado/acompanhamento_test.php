@@ -144,7 +144,7 @@ T::ok('open: it shows the type of report', str_contains($r['html'], Caso::resumo
 T::ok('open: it shows the event', str_contains($r['html'], 'Evento de teste acompanhamento, 2009'));
 T::ok('open: it shows the date it was received', str_contains($r['html'], '20/10/2026'));
 T::ok('open: the status is "Aberto"', str_contains($r['html'], '<strong>Aberto</strong>'));
-T::ok('open: there is no reply section yet', !str_contains($r['html'], 'Resposta da equipe'));
+T::ok('open: there is no reply section yet', !str_contains($r['html'], 'Resposta da SAE BRASIL'));
 T::ok('open: it says the answer will come by email', str_contains($r['html'], 'chega por') && str_contains($r['html'], 'e-mail'));
 $semDadosPrivados('open', $r['html'], $aberto);
 
@@ -154,7 +154,7 @@ $emAnalise = $novo(['Status' => 'em_analise']);
 $r = $pagina((string) $emAnalise->getRequerimentoId());
 
 T::ok('in review: the status is "Em análise"', str_contains($r['html'], '<strong>Em análise</strong>'));
-T::ok('in review: still no reply section', !str_contains($r['html'], 'Resposta da equipe'));
+T::ok('in review: still no reply section', !str_contains($r['html'], 'Resposta da SAE BRASIL'));
 
 // --- a closed report, with a reply and an internal note -------------------------
 
@@ -173,6 +173,7 @@ $semErros('closed', $r['html']);
 T::ok('closed: the status is "Resolvido"', str_contains($r['html'], '<strong>Resolvido</strong>'));
 T::ok('closed: it shows the closing date', str_contains($r['html'], 'Encerrado em') && str_contains($r['html'], '25/10/2026'));
 T::ok('closed: it shows the reply to the participant, as written', str_contains($r['html'], Baja\Certificado\Template::e($resposta)));
+T::ok('closed: under the heading "Resposta da SAE BRASIL"', str_contains($r['html'], '<h2>Resposta da SAE BRASIL</h2>'));
 $semDadosPrivados('closed', $r['html'], $resolvido);
 
 $recusado = $novo([
@@ -197,7 +198,7 @@ $antigo = $novo([
 ]);
 $r = $pagina((string) $antigo->getRequerimentoId());
 T::ok('closed before replies existed: the status is shown', str_contains($r['html'], '<strong>Resolvido</strong>'));
-T::ok('closed before replies existed: there is no reply section', !str_contains($r['html'], 'Resposta da equipe'));
+T::ok('closed before replies existed: there is no reply section', !str_contains($r['html'], 'Resposta da SAE BRASIL'));
 $semDadosPrivados('closed before replies existed', $r['html'], $antigo);
 
 // --- duplicates show their own row ------------------------------------------------
@@ -274,6 +275,7 @@ $post = [
     'evento_texto' => 'Evento de teste acompanhamento, 2009',
     'nome'         => $prefixo . ' Fulana Formulario',
     'documento'    => $documento,
+    'funcao'       => 'juiz',
     'email'        => 'zz-fixture-acomp-form-' . random_int(0, 999999) . '@example.org',
     'descricao'    => 'Participei do evento e o certificado nao aparece na busca.',
     'ciente'       => '1',

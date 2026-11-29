@@ -57,6 +57,16 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildUserQuery rightJoinWithParticipanteRelatedByAnuladoPor() Adds a RIGHT JOIN clause and with to the query using the ParticipanteRelatedByAnuladoPor relation
  * @method     ChildUserQuery innerJoinWithParticipanteRelatedByAnuladoPor() Adds a INNER JOIN clause and with to the query using the ParticipanteRelatedByAnuladoPor relation
  *
+ * @method     ChildUserQuery leftJoinCertificadoLoteCorrecao($relationAlias = null) Adds a LEFT JOIN clause to the query using the CertificadoLoteCorrecao relation
+ * @method     ChildUserQuery rightJoinCertificadoLoteCorrecao($relationAlias = null) Adds a RIGHT JOIN clause to the query using the CertificadoLoteCorrecao relation
+ * @method     ChildUserQuery innerJoinCertificadoLoteCorrecao($relationAlias = null) Adds a INNER JOIN clause to the query using the CertificadoLoteCorrecao relation
+ *
+ * @method     ChildUserQuery joinWithCertificadoLoteCorrecao($joinType = Criteria::INNER_JOIN) Adds a join clause and with to the query using the CertificadoLoteCorrecao relation
+ *
+ * @method     ChildUserQuery leftJoinWithCertificadoLoteCorrecao() Adds a LEFT JOIN clause and with to the query using the CertificadoLoteCorrecao relation
+ * @method     ChildUserQuery rightJoinWithCertificadoLoteCorrecao() Adds a RIGHT JOIN clause and with to the query using the CertificadoLoteCorrecao relation
+ * @method     ChildUserQuery innerJoinWithCertificadoLoteCorrecao() Adds a INNER JOIN clause and with to the query using the CertificadoLoteCorrecao relation
+ *
  * @method     ChildUserQuery leftJoinCertificadoRequerimento($relationAlias = null) Adds a LEFT JOIN clause to the query using the CertificadoRequerimento relation
  * @method     ChildUserQuery rightJoinCertificadoRequerimento($relationAlias = null) Adds a RIGHT JOIN clause to the query using the CertificadoRequerimento relation
  * @method     ChildUserQuery innerJoinCertificadoRequerimento($relationAlias = null) Adds a INNER JOIN clause to the query using the CertificadoRequerimento relation
@@ -77,7 +87,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildUserQuery rightJoinWithConfig() Adds a RIGHT JOIN clause and with to the query using the Config relation
  * @method     ChildUserQuery innerJoinWithConfig() Adds a INNER JOIN clause and with to the query using the Config relation
  *
- * @method     \Baja\Model\ParticipanteQuery|\Baja\Model\ParticipanteQuery|\Baja\Model\CertificadoRequerimentoQuery|\Baja\Model\ConfigQuery endUse() Finalizes a secondary criteria and merges it with its primary Criteria
+ * @method     \Baja\Model\ParticipanteQuery|\Baja\Model\ParticipanteQuery|\Baja\Model\CertificadoLoteCorrecaoQuery|\Baja\Model\CertificadoRequerimentoQuery|\Baja\Model\ConfigQuery endUse() Finalizes a secondary criteria and merges it with its primary Criteria
  *
  * @method     ChildUser|null findOne(?ConnectionInterface $con = null) Return the first ChildUser matching the query
  * @method     ChildUser findOneOrCreate(?ConnectionInterface $con = null) Return the first ChildUser matching the query, or a new ChildUser object populated from the query conditions when no match is found
@@ -843,6 +853,179 @@ abstract class UserQuery extends ModelCriteria
     {
         /** @var $q \Baja\Model\ParticipanteQuery */
         $q = $this->useInQuery('ParticipanteRelatedByAnuladoPor', $modelAlias, $queryClass, 'NOT IN');
+        return $q;
+    }
+
+    /**
+     * Filter the query by a related \Baja\Model\CertificadoLoteCorrecao object
+     *
+     * @param \Baja\Model\CertificadoLoteCorrecao|ObjectCollection $certificadoLoteCorrecao the related object to use as filter
+     * @param string|null $comparison Operator to use for the column comparison, defaults to Criteria::EQUAL
+     *
+     * @return $this The current query, for fluid interface
+     */
+    public function filterByCertificadoLoteCorrecao($certificadoLoteCorrecao, ?string $comparison = null)
+    {
+        if ($certificadoLoteCorrecao instanceof \Baja\Model\CertificadoLoteCorrecao) {
+            $this
+                ->addUsingAlias(UserTableMap::COL_USER_ID, $certificadoLoteCorrecao->getCriadoPor(), $comparison);
+
+            return $this;
+        } elseif ($certificadoLoteCorrecao instanceof ObjectCollection) {
+            $this
+                ->useCertificadoLoteCorrecaoQuery()
+                ->filterByPrimaryKeys($certificadoLoteCorrecao->getPrimaryKeys())
+                ->endUse();
+
+            return $this;
+        } else {
+            throw new PropelException('filterByCertificadoLoteCorrecao() only accepts arguments of type \Baja\Model\CertificadoLoteCorrecao or Collection');
+        }
+    }
+
+    /**
+     * Adds a JOIN clause to the query using the CertificadoLoteCorrecao relation
+     *
+     * @param string|null $relationAlias Optional alias for the relation
+     * @param string|null $joinType Accepted values are null, 'left join', 'right join', 'inner join'
+     *
+     * @return $this The current query, for fluid interface
+     */
+    public function joinCertificadoLoteCorrecao(?string $relationAlias = null, ?string $joinType = Criteria::LEFT_JOIN)
+    {
+        $tableMap = $this->getTableMap();
+        $relationMap = $tableMap->getRelation('CertificadoLoteCorrecao');
+
+        // create a ModelJoin object for this join
+        $join = new ModelJoin();
+        $join->setJoinType($joinType);
+        $join->setRelationMap($relationMap, $this->useAliasInSQL ? $this->getModelAlias() : null, $relationAlias);
+        if ($previousJoin = $this->getPreviousJoin()) {
+            $join->setPreviousJoin($previousJoin);
+        }
+
+        // add the ModelJoin to the current object
+        if ($relationAlias) {
+            $this->addAlias($relationAlias, $relationMap->getRightTable()->getName());
+            $this->addJoinObject($join, $relationAlias);
+        } else {
+            $this->addJoinObject($join, 'CertificadoLoteCorrecao');
+        }
+
+        return $this;
+    }
+
+    /**
+     * Use the CertificadoLoteCorrecao relation CertificadoLoteCorrecao object
+     *
+     * @see useQuery()
+     *
+     * @param string $relationAlias optional alias for the relation,
+     *                                   to be used as main alias in the secondary query
+     * @param string $joinType Accepted values are null, 'left join', 'right join', 'inner join'
+     *
+     * @return \Baja\Model\CertificadoLoteCorrecaoQuery A secondary query class using the current class as primary query
+     */
+    public function useCertificadoLoteCorrecaoQuery($relationAlias = null, $joinType = Criteria::LEFT_JOIN)
+    {
+        return $this
+            ->joinCertificadoLoteCorrecao($relationAlias, $joinType)
+            ->useQuery($relationAlias ? $relationAlias : 'CertificadoLoteCorrecao', '\Baja\Model\CertificadoLoteCorrecaoQuery');
+    }
+
+    /**
+     * Use the CertificadoLoteCorrecao relation CertificadoLoteCorrecao object
+     *
+     * @param callable(\Baja\Model\CertificadoLoteCorrecaoQuery):\Baja\Model\CertificadoLoteCorrecaoQuery $callable A function working on the related query
+     *
+     * @param string|null $relationAlias optional alias for the relation
+     *
+     * @param string|null $joinType Accepted values are null, 'left join', 'right join', 'inner join'
+     *
+     * @return $this
+     */
+    public function withCertificadoLoteCorrecaoQuery(
+        callable $callable,
+        string $relationAlias = null,
+        ?string $joinType = Criteria::LEFT_JOIN
+    ) {
+        $relatedQuery = $this->useCertificadoLoteCorrecaoQuery(
+            $relationAlias,
+            $joinType
+        );
+        $callable($relatedQuery);
+        $relatedQuery->endUse();
+
+        return $this;
+    }
+
+    /**
+     * Use the relation to CertificadoLoteCorrecao table for an EXISTS query.
+     *
+     * @see \Propel\Runtime\ActiveQuery\ModelCriteria::useExistsQuery()
+     *
+     * @param string|null $modelAlias sets an alias for the nested query
+     * @param string|null $queryClass Allows to use a custom query class for the exists query, like ExtendedBookQuery::class
+     * @param string $typeOfExists Either ExistsQueryCriterion::TYPE_EXISTS or ExistsQueryCriterion::TYPE_NOT_EXISTS
+     *
+     * @return \Baja\Model\CertificadoLoteCorrecaoQuery The inner query object of the EXISTS statement
+     */
+    public function useCertificadoLoteCorrecaoExistsQuery($modelAlias = null, $queryClass = null, $typeOfExists = 'EXISTS')
+    {
+        /** @var $q \Baja\Model\CertificadoLoteCorrecaoQuery */
+        $q = $this->useExistsQuery('CertificadoLoteCorrecao', $modelAlias, $queryClass, $typeOfExists);
+        return $q;
+    }
+
+    /**
+     * Use the relation to CertificadoLoteCorrecao table for a NOT EXISTS query.
+     *
+     * @see useCertificadoLoteCorrecaoExistsQuery()
+     *
+     * @param string|null $modelAlias sets an alias for the nested query
+     * @param string|null $queryClass Allows to use a custom query class for the exists query, like ExtendedBookQuery::class
+     *
+     * @return \Baja\Model\CertificadoLoteCorrecaoQuery The inner query object of the NOT EXISTS statement
+     */
+    public function useCertificadoLoteCorrecaoNotExistsQuery($modelAlias = null, $queryClass = null)
+    {
+        /** @var $q \Baja\Model\CertificadoLoteCorrecaoQuery */
+        $q = $this->useExistsQuery('CertificadoLoteCorrecao', $modelAlias, $queryClass, 'NOT EXISTS');
+        return $q;
+    }
+
+    /**
+     * Use the relation to CertificadoLoteCorrecao table for an IN query.
+     *
+     * @see \Propel\Runtime\ActiveQuery\ModelCriteria::useInQuery()
+     *
+     * @param string|null $modelAlias sets an alias for the nested query
+     * @param string|null $queryClass Allows to use a custom query class for the IN query, like ExtendedBookQuery::class
+     * @param string $typeOfIn Criteria::IN or Criteria::NOT_IN
+     *
+     * @return \Baja\Model\CertificadoLoteCorrecaoQuery The inner query object of the IN statement
+     */
+    public function useInCertificadoLoteCorrecaoQuery($modelAlias = null, $queryClass = null, $typeOfIn = 'IN')
+    {
+        /** @var $q \Baja\Model\CertificadoLoteCorrecaoQuery */
+        $q = $this->useInQuery('CertificadoLoteCorrecao', $modelAlias, $queryClass, $typeOfIn);
+        return $q;
+    }
+
+    /**
+     * Use the relation to CertificadoLoteCorrecao table for a NOT IN query.
+     *
+     * @see useCertificadoLoteCorrecaoInQuery()
+     *
+     * @param string|null $modelAlias sets an alias for the nested query
+     * @param string|null $queryClass Allows to use a custom query class for the NOT IN query, like ExtendedBookQuery::class
+     *
+     * @return \Baja\Model\CertificadoLoteCorrecaoQuery The inner query object of the NOT IN statement
+     */
+    public function useNotInCertificadoLoteCorrecaoQuery($modelAlias = null, $queryClass = null)
+    {
+        /** @var $q \Baja\Model\CertificadoLoteCorrecaoQuery */
+        $q = $this->useInQuery('CertificadoLoteCorrecao', $modelAlias, $queryClass, 'NOT IN');
         return $q;
     }
 

@@ -3,6 +3,8 @@
 namespace Baja\Certificado\Insercao;
 
 use Baja\Certificado\Token;
+use Baja\Model\CertificadoLoteCorrecao;
+use Baja\Model\CertificadoLoteCorrecaoQuery;
 use Baja\Model\Map\ParticipanteTableMap;
 use Baja\Model\Participante;
 use Baja\Model\ParticipanteQuery;
@@ -59,6 +61,7 @@ final class Gravador
         $ignoradas   = 0;
         $eventos  = [];
         $renomeadas = 0;
+        $corrigidos = 0;
 
         $con = Propel::getWriteConnection(ParticipanteTableMap::DATABASE_NAME);
         $con->beginTransaction();
@@ -89,6 +92,11 @@ final class Gravador
                 $criadas++;
             }
 
+            // In the same transaction as the rows: a batch whose certificates
+            // landed without the note of which CPFs were typed in by hand is
+            // exactly the record this exists to keep.
+            $corrigidos = $this->registrarCorrecoes($linhas, $lote, $agora, $con);
+
             $con->commit();
         } catch (\Throwable $e) {
             $con->rollBack();
@@ -96,7 +104,63 @@ final class Gravador
             throw $e;
         }
 
-        return new Resultado($lote, $criadas, $atualizadas, $ignoradas, $renomeadas, array_keys($eventos));
+        return new Resultado(
+            $lote,
+            $criadas,
+            $atualizadas,
+            $ignoradas,
+            $renomeadas,
+            array_keys($eventos),
+            $corrigidos
+        );
+    }
+
+    /**
+     * Keep every CPF correction with the batch it went into (BAJAAPP-104).
+     *
+     * One row per correction: the document as pasted, the CPF that replaced
+     * it, the rows of this commit it applied to, who and when. Only rows
+     * that are actually written count. A skipped duplicate is not in the
+     * batch, and a row left behind by a partial commit goes back out as a
+     * sheet already carrying the corrected CPF, so a correction none of whose
+     * rows was written here is not recorded here.
+     *
+     * The certificates hold the corrected CPF and nothing else; the pasted
+     * value lives only in this table, which is never searched as a CPF.
+     *
+     * @param array<int, Linha> $linhas
+     * @return int how many corrections were recorded
+     */
+    private function registrarCorrecoes(array $linhas, string $lote, DateTimeImmutable $agora, ConnectionInterface $con): int
+    {
+        /** @var array<int, array{correcao: CorrecaoCpf, linhas: array<int, int>}> $porCorrecao */
+        $porCorrecao = [];
+
+        foreach ($linhas as $linha) {
+            if ($linha->correcaoCpf === null || $linha->ehIgnorada()) {
+                continue;
+            }
+
+            $chave = spl_object_id($linha->correcaoCpf);
+            $porCorrecao[$chave]['correcao'] = $linha->correcaoCpf;
+            $porCorrecao[$chave]['linhas'][] = $linha->numero;
+        }
+
+        foreach ($porCorrecao as $item) {
+            $numeros = $item['linhas'];
+            sort($numeros);
+
+            $registro = new CertificadoLoteCorrecao();
+            $registro->setLoteId($lote);
+            $registro->setDocumentoOriginal($item['correcao']->original);
+            $registro->setCpfCorrigido($item['correcao']->cpf);
+            $registro->setLinhas(implode(',', $numeros));
+            $registro->setCriadoPor($this->criadoPor);
+            $registro->setCriadoEm($agora);
+            $registro->save($con);
+        }
+
+        return count($porCorrecao);
     }
 
     private function inserir(Linha $linha, string $lote, DateTimeImmutable $agora, ConnectionInterface $con): void
@@ -195,6 +259,9 @@ final class Gravador
      * deliberately not automatic and deliberately not offered casually: the
      * caller is expected to have shown the event and the row count and asked.
      *
+     * The batch's record of corrected CPFs goes with it: it describes
+     * certificates that no longer exist.
+     *
      * @return int rows deleted
      */
     public static function apagarLote(string $lote): int
@@ -203,7 +270,26 @@ final class Gravador
             return 0;
         }
 
+        CertificadoLoteCorrecaoQuery::create()->filterByLoteId($lote)->delete();
+
         return ParticipanteQuery::create()->filterByLoteId($lote)->delete();
+    }
+
+    /**
+     * The CPF corrections recorded on one batch, in the order they were made.
+     *
+     * @return array<int, CertificadoLoteCorrecao>
+     */
+    public static function correcoesDoLote(string $lote): array
+    {
+        if (!Token::isWellFormed($lote)) {
+            return [];
+        }
+
+        return iterator_to_array(
+            CertificadoLoteCorrecaoQuery::create()->filterByLoteId($lote)->orderByCorrecaoId()->find(),
+            false
+        );
     }
 
     /**

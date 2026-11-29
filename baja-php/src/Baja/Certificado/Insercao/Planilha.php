@@ -87,6 +87,25 @@ final class Planilha
     }
 
     /**
+     * The same paste without its first row and without one column (and any
+     * cell after it).
+     *
+     * For a "Baixar linhas com erro" file coming back (Pendencias): its first
+     * row is a header and its last column the reasons, and neither is data.
+     * Dropping them here, before anything is mapped or validated, is what
+     * makes the reasons impossible to import by mistake.
+     */
+    public function semCabecalhoNemColuna(int $coluna): self
+    {
+        $linhas = array_map(
+            static fn (array $celulas): array => array_slice($celulas, 0, $coluna),
+            array_slice($this->linhas, 1)
+        );
+
+        return new self($linhas, max(0, $this->total - 1));
+    }
+
+    /**
      * The widest row in the paste.
      *
      * Used to offer one mapping selector per column that actually exists,

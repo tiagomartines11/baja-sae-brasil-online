@@ -413,6 +413,7 @@ else
             --data-urlencode 'evento_texto=Evento de teste http, 2009' \
             --data-urlencode 'nome=ZZFixtureHttp Fulana Testeson' \
             --data-urlencode "documento=$req_doc" \
+            --data-urlencode 'funcao=juiz' \
             --data-urlencode "email=$1" \
             --data-urlencode 'descricao=Participei do evento e o certificado nao aparece na busca.' \
             --data-urlencode 'ciente=1' \

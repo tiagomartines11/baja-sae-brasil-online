@@ -202,6 +202,13 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
     protected $respondido_em;
 
     /**
+     * The value for the funcao field.
+     *
+     * @var        string|null
+     */
+    protected $funcao;
+
+    /**
      * @var        ChildUser
      */
     protected $aUser;
@@ -729,6 +736,16 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
     }
 
     /**
+     * Get the [funcao] column value.
+     *
+     * @return string|null
+     */
+    public function getFuncao()
+    {
+        return $this->funcao;
+    }
+
+    /**
      * Set the value of [requerimento_id] column.
      *
      * @param string $v New value
@@ -1127,6 +1144,26 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
     }
 
     /**
+     * Set the value of [funcao] column.
+     *
+     * @param string|null $v New value
+     * @return $this The current object (for fluent API support)
+     */
+    public function setFuncao($v)
+    {
+        if ($v !== null) {
+            $v = (string) $v;
+        }
+
+        if ($this->funcao !== $v) {
+            $this->funcao = $v;
+            $this->modifiedColumns[CertificadoRequerimentoTableMap::COL_FUNCAO] = true;
+        }
+
+        return $this;
+    }
+
+    /**
      * Indicates whether the columns in this object are only set to default values.
      *
      * This method can be used in conjunction with isModified() to indicate whether an object is both
@@ -1235,6 +1272,9 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
             }
             $this->respondido_em = (null !== $col) ? PropelDateTime::newInstance($col, null, 'DateTime') : null;
 
+            $col = $row[TableMap::TYPE_NUM == $indexType ? 19 + $startcol : CertificadoRequerimentoTableMap::translateFieldName('Funcao', TableMap::TYPE_PHPNAME, $indexType)];
+            $this->funcao = (null !== $col) ? (string) $col : null;
+
             $this->resetModified();
             $this->setNew(false);
 
@@ -1242,7 +1282,7 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
                 $this->ensureConsistency();
             }
 
-            return $startcol + 19; // 19 = CertificadoRequerimentoTableMap::NUM_HYDRATE_COLUMNS.
+            return $startcol + 20; // 20 = CertificadoRequerimentoTableMap::NUM_HYDRATE_COLUMNS.
 
         } catch (Exception $e) {
             throw new PropelException(sprintf('Error populating %s object', '\\Baja\\Model\\CertificadoRequerimento'), 0, $e);
@@ -1544,6 +1584,9 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
         if ($this->isColumnModified(CertificadoRequerimentoTableMap::COL_RESPONDIDO_EM)) {
             $modifiedColumns[':p' . $index++]  = 'respondido_em';
         }
+        if ($this->isColumnModified(CertificadoRequerimentoTableMap::COL_FUNCAO)) {
+            $modifiedColumns[':p' . $index++]  = 'funcao';
+        }
 
         $sql = sprintf(
             'INSERT INTO certificado_requerimento (%s) VALUES (%s)',
@@ -1629,6 +1672,10 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
                         break;
                     case 'respondido_em':
                         $stmt->bindValue($identifier, $this->respondido_em ? $this->respondido_em->format("Y-m-d H:i:s.u") : null, PDO::PARAM_STR);
+
+                        break;
+                    case 'funcao':
+                        $stmt->bindValue($identifier, $this->funcao, PDO::PARAM_STR);
 
                         break;
                 }
@@ -1743,6 +1790,9 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
             case 18:
                 return $this->getRespondidoEm();
 
+            case 19:
+                return $this->getFuncao();
+
             default:
                 return null;
         } // switch()
@@ -1790,6 +1840,7 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
             $keys[16] => $this->getDuplicadoDe(),
             $keys[17] => $this->getResposta(),
             $keys[18] => $this->getRespondidoEm(),
+            $keys[19] => $this->getFuncao(),
         ];
         if ($result[$keys[10]] instanceof \DateTimeInterface) {
             $result[$keys[10]] = $result[$keys[10]]->format('Y-m-d H:i:s.u');
@@ -1959,6 +2010,9 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
             case 18:
                 $this->setRespondidoEm($value);
                 break;
+            case 19:
+                $this->setFuncao($value);
+                break;
         } // switch()
 
         return $this;
@@ -2041,6 +2095,9 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
         }
         if (array_key_exists($keys[18], $arr)) {
             $this->setRespondidoEm($arr[$keys[18]]);
+        }
+        if (array_key_exists($keys[19], $arr)) {
+            $this->setFuncao($arr[$keys[19]]);
         }
 
         return $this;
@@ -2141,6 +2198,9 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
         }
         if ($this->isColumnModified(CertificadoRequerimentoTableMap::COL_RESPONDIDO_EM)) {
             $criteria->add(CertificadoRequerimentoTableMap::COL_RESPONDIDO_EM, $this->respondido_em);
+        }
+        if ($this->isColumnModified(CertificadoRequerimentoTableMap::COL_FUNCAO)) {
+            $criteria->add(CertificadoRequerimentoTableMap::COL_FUNCAO, $this->funcao);
         }
 
         return $criteria;
@@ -2249,6 +2309,7 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
         $copyObj->setDuplicadoDe($this->getDuplicadoDe());
         $copyObj->setResposta($this->getResposta());
         $copyObj->setRespondidoEm($this->getRespondidoEm());
+        $copyObj->setFuncao($this->getFuncao());
 
         if ($deepCopy) {
             // important: temporarily setNew(false) because this affects the behavior of
@@ -2708,6 +2769,7 @@ abstract class CertificadoRequerimento implements ActiveRecordInterface
         $this->duplicado_de = null;
         $this->resposta = null;
         $this->respondido_em = null;
+        $this->funcao = null;
         $this->alreadyInSave = false;
         $this->clearAllReferences();
         $this->applyDefaultValues();

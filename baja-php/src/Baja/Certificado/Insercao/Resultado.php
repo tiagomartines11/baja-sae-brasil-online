@@ -18,7 +18,9 @@ final class Resultado
         public readonly int $ignoradas,
         public readonly int $nomesCorrigidos,
         /** @var array<int, string> */
-        public readonly array $eventos
+        public readonly array $eventos,
+        /** CPF corrections recorded on the batch (BAJAAPP-104). */
+        public readonly int $cpfsCorrigidos = 0
     ) {
     }
 

@@ -38,6 +38,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildCertificadoRequerimentoQuery orderByDuplicadoDe($order = Criteria::ASC) Order by the duplicado_de column
  * @method     ChildCertificadoRequerimentoQuery orderByResposta($order = Criteria::ASC) Order by the resposta column
  * @method     ChildCertificadoRequerimentoQuery orderByRespondidoEm($order = Criteria::ASC) Order by the respondido_em column
+ * @method     ChildCertificadoRequerimentoQuery orderByFuncao($order = Criteria::ASC) Order by the funcao column
  *
  * @method     ChildCertificadoRequerimentoQuery groupByRequerimentoId() Group by the requerimento_id column
  * @method     ChildCertificadoRequerimentoQuery groupByCaso() Group by the caso column
@@ -58,6 +59,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildCertificadoRequerimentoQuery groupByDuplicadoDe() Group by the duplicado_de column
  * @method     ChildCertificadoRequerimentoQuery groupByResposta() Group by the resposta column
  * @method     ChildCertificadoRequerimentoQuery groupByRespondidoEm() Group by the respondido_em column
+ * @method     ChildCertificadoRequerimentoQuery groupByFuncao() Group by the funcao column
  *
  * @method     ChildCertificadoRequerimentoQuery leftJoin($relation) Adds a LEFT JOIN clause to the query
  * @method     ChildCertificadoRequerimentoQuery rightJoin($relation) Adds a RIGHT JOIN clause to the query
@@ -121,6 +123,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildCertificadoRequerimento|null findOneByDuplicadoDe(string $duplicado_de) Return the first ChildCertificadoRequerimento filtered by the duplicado_de column
  * @method     ChildCertificadoRequerimento|null findOneByResposta(string $resposta) Return the first ChildCertificadoRequerimento filtered by the resposta column
  * @method     ChildCertificadoRequerimento|null findOneByRespondidoEm(string $respondido_em) Return the first ChildCertificadoRequerimento filtered by the respondido_em column
+ * @method     ChildCertificadoRequerimento|null findOneByFuncao(string $funcao) Return the first ChildCertificadoRequerimento filtered by the funcao column
  *
  * @method     ChildCertificadoRequerimento requirePk($key, ?ConnectionInterface $con = null) Return the ChildCertificadoRequerimento by primary key and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildCertificadoRequerimento requireOne(?ConnectionInterface $con = null) Return the first ChildCertificadoRequerimento matching the query and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
@@ -144,6 +147,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildCertificadoRequerimento requireOneByDuplicadoDe(string $duplicado_de) Return the first ChildCertificadoRequerimento filtered by the duplicado_de column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildCertificadoRequerimento requireOneByResposta(string $resposta) Return the first ChildCertificadoRequerimento filtered by the resposta column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildCertificadoRequerimento requireOneByRespondidoEm(string $respondido_em) Return the first ChildCertificadoRequerimento filtered by the respondido_em column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
+ * @method     ChildCertificadoRequerimento requireOneByFuncao(string $funcao) Return the first ChildCertificadoRequerimento filtered by the funcao column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  *
  * @method     ChildCertificadoRequerimento[]|Collection find(?ConnectionInterface $con = null) Return ChildCertificadoRequerimento objects based on current ModelCriteria
  * @psalm-method Collection&\Traversable<ChildCertificadoRequerimento> find(?ConnectionInterface $con = null) Return ChildCertificadoRequerimento objects based on current ModelCriteria
@@ -186,6 +190,8 @@ use Propel\Runtime\Exception\PropelException;
  * @psalm-method Collection&\Traversable<ChildCertificadoRequerimento> findByResposta(string|array<string> $resposta) Return ChildCertificadoRequerimento objects filtered by the resposta column
  * @method     ChildCertificadoRequerimento[]|Collection findByRespondidoEm(string|array<string> $respondido_em) Return ChildCertificadoRequerimento objects filtered by the respondido_em column
  * @psalm-method Collection&\Traversable<ChildCertificadoRequerimento> findByRespondidoEm(string|array<string> $respondido_em) Return ChildCertificadoRequerimento objects filtered by the respondido_em column
+ * @method     ChildCertificadoRequerimento[]|Collection findByFuncao(string|array<string> $funcao) Return ChildCertificadoRequerimento objects filtered by the funcao column
+ * @psalm-method Collection&\Traversable<ChildCertificadoRequerimento> findByFuncao(string|array<string> $funcao) Return ChildCertificadoRequerimento objects filtered by the funcao column
  *
  * @method     ChildCertificadoRequerimento[]|\Propel\Runtime\Util\PropelModelPager paginate($page = 1, $maxPerPage = 10, ?ConnectionInterface $con = null) Issue a SELECT query based on the current ModelCriteria and uses a page and a maximum number of results per page to compute an offset and a limit
  * @psalm-method \Propel\Runtime\Util\PropelModelPager&\Traversable<ChildCertificadoRequerimento> paginate($page = 1, $maxPerPage = 10, ?ConnectionInterface $con = null) Issue a SELECT query based on the current ModelCriteria and uses a page and a maximum number of results per page to compute an offset and a limit
@@ -285,7 +291,7 @@ abstract class CertificadoRequerimentoQuery extends ModelCriteria
      */
     protected function findPkSimple($key, ConnectionInterface $con)
     {
-        $sql = 'SELECT requerimento_id, caso, token, evento, evento_texto, documento, nome, email, telefone, descricao, criado_em, avisado_em, status, resolvido_por, resolvido_em, resolucao, duplicado_de, resposta, respondido_em FROM certificado_requerimento WHERE requerimento_id = :p0';
+        $sql = 'SELECT requerimento_id, caso, token, evento, evento_texto, documento, nome, email, telefone, descricao, criado_em, avisado_em, status, resolvido_por, resolvido_em, resolucao, duplicado_de, resposta, respondido_em, funcao FROM certificado_requerimento WHERE requerimento_id = :p0';
         try {
             $stmt = $con->prepare($sql);
             $stmt->bindValue(':p0', $key, PDO::PARAM_STR);
@@ -1006,6 +1012,34 @@ abstract class CertificadoRequerimentoQuery extends ModelCriteria
         }
 
         $this->addUsingAlias(CertificadoRequerimentoTableMap::COL_RESPONDIDO_EM, $respondidoEm, $comparison);
+
+        return $this;
+    }
+
+    /**
+     * Filter the query on the funcao column
+     *
+     * Example usage:
+     * <code>
+     * $query->filterByFuncao('fooValue');   // WHERE funcao = 'fooValue'
+     * $query->filterByFuncao('%fooValue%', Criteria::LIKE); // WHERE funcao LIKE '%fooValue%'
+     * $query->filterByFuncao(['foo', 'bar']); // WHERE funcao IN ('foo', 'bar')
+     * </code>
+     *
+     * @param string|string[] $funcao The value to use as filter.
+     * @param string|null $comparison Operator to use for the column comparison, defaults to Criteria::EQUAL
+     *
+     * @return $this The current query, for fluid interface
+     */
+    public function filterByFuncao($funcao = null, ?string $comparison = null)
+    {
+        if (null === $comparison) {
+            if (is_array($funcao)) {
+                $comparison = Criteria::IN;
+            }
+        }
+
+        $this->addUsingAlias(CertificadoRequerimentoTableMap::COL_FUNCAO, $funcao, $comparison);
 
         return $this;
     }

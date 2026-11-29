@@ -9,6 +9,10 @@ use Baja\Certificado\Insercao\Csrf;
 use Baja\Certificado\Insercao\Template;
 use Baja\Certificado\Insercao\Texto;
 use Baja\Certificado\Nome;
+use Baja\Certificado\Requerimento\Situacao;
+use Baja\Certificado\Token;
+use Baja\Model\CertificadoRequerimento;
+use Baja\Model\CertificadoRequerimentoQuery;
 use Baja\Model\Map\ParticipanteTableMap;
 use Baja\Model\Participante;
 use DateTimeImmutable;
@@ -35,6 +39,52 @@ const FORMULARIO = 'certificado-nome';
 $documento = Texto::limpar(Texto::escalar($_POST['documento'] ?? $_GET['documento'] ?? ''));
 $novoNome  = Texto::normalizarEspacos(Texto::limpar(Texto::escalar($_POST['nome'] ?? '')));
 $acao      = Texto::escalar($_POST['acao'] ?? '');
+
+/*
+ * Arriving from a participant's report (BAJAAPP-104, addendum 4):
+ * ?requerimento=<protocolo>, from "Corrigir um nome" on
+ * certificados_requerimentos.php.
+ *
+ * The link carries the report's protocol and never the document. A URL ends
+ * up in the access log, the browser history and the Referer header of the
+ * next request, and a CPF must be in none of them; the protocol is sixteen
+ * random bytes that say nothing about anybody. The document is read here,
+ * from the report, by a user who passed the same `certificados` check the
+ * report page itself requires (Acesso::exigir() above).
+ *
+ * Only an open report fills anything in. An unknown protocol, or the
+ * protocol of a report already closed, leaves the page as it would be
+ * without one, with a short notice. Carried on as a hidden field, so the
+ * preview and the apply steps keep saying which report this is.
+ */
+$protocolo       = Texto::escalar($_POST['requerimento'] ?? $_GET['requerimento'] ?? '');
+$doRequerimento  = null;
+$protocoloRuim   = false;
+
+if ($protocolo !== '') {
+    $encontrado = Token::isWellFormed($protocolo)
+        ? CertificadoRequerimentoQuery::create()->findPk($protocolo)
+        : null;
+
+    if ($encontrado instanceof CertificadoRequerimento && !Situacao::fechada((string) $encontrado->getStatus())) {
+        $doRequerimento = $encontrado;
+    } else {
+        $protocoloRuim = true;
+        $protocolo     = '';
+    }
+}
+
+if ($doRequerimento !== null && $documento === '') {
+    $documento = Texto::limpar((string) $doRequerimento->getDocumento());
+}
+
+// The name the person typed in the report, offered as the new name: on a
+// "wrong name" report it is the name they say is right. Only a suggestion,
+// in the editable field — nothing is written without the usual Conferir and
+// Aplicar — and only until somebody types their own.
+$nomeSugerido = $doRequerimento !== null && $novoNome === '' && $acao === ''
+    ? Texto::normalizarEspacos(Texto::limpar((string) $doRequerimento->getNome()))
+    : '';
 
 $linhas    = [];
 $erros     = [];
@@ -153,6 +203,20 @@ $e = fn(string $v): string => Template::e($v);
     <div class="alerta erro">A sessão do formulário expirou e nada foi alterado.</div>
 <?php endif; ?>
 
+<?php if ($protocoloRuim): ?>
+    <div class="alerta aviso">
+        Esse requerimento não foi encontrado, ou já foi encerrado. Procure o documento abaixo.
+    </div>
+<?php elseif ($doRequerimento !== null): ?>
+    <div class="alerta">
+        A partir do requerimento
+        <a href="certificados_requerimentos.php?id=<?= urlencode((string) $doRequerimento->getRequerimentoId()) ?>"><code><?=
+            $e((string) $doRequerimento->getRequerimentoId()) ?></code></a>:
+        o documento veio do requerimento e o nome que a pessoa escreveu nele está sugerido
+        abaixo. Confira antes de aplicar.
+    </div>
+<?php endif; ?>
+
 <?php if ($aplicadas !== null): ?>
     <div class="alerta ok">
         <strong><?= (int) $aplicadas ?> certificado<?= $aplicadas === 1 ? '' : 's' ?>
@@ -171,6 +235,9 @@ $e = fn(string $v): string => Template::e($v);
 
     <form method="post" action="certificados_nome.php">
         <?= Csrf::campo(FORMULARIO) ?>
+        <?php if ($protocolo !== ''): ?>
+            <input type="hidden" name="requerimento" value="<?= $e($protocolo) ?>" />
+        <?php endif; ?>
         <div class="field">
             <label for="documento">CPF ou passaporte</label>
             <input type="text" id="documento" name="documento" required maxlength="32"
@@ -207,10 +274,16 @@ $e = fn(string $v): string => Template::e($v);
         <form method="post" action="certificados_nome.php" style="margin-top: 24px;">
             <?= Csrf::campo(FORMULARIO) ?>
             <input type="hidden" name="documento" value="<?= $e($documento) ?>" />
+            <?php if ($protocolo !== ''): ?>
+                <input type="hidden" name="requerimento" value="<?= $e($protocolo) ?>" />
+            <?php endif; ?>
             <div class="field">
                 <label for="nome">Nome correto</label>
                 <input type="text" id="nome" name="nome" required maxlength="300"
-                       value="<?= $e($novoNome) ?>" />
+                       value="<?= $e($novoNome !== '' ? $novoNome : $nomeSugerido) ?>" />
+                <?php if ($nomeSugerido !== ''): ?>
+                    <p class="muted">Sugerido: o nome escrito no requerimento. Pode ser editado.</p>
+                <?php endif; ?>
                 <p class="muted">
                     Gravado exatamente como digitado. A inserção ajusta nomes que
                     chegam todos em maiúsculas ou minúsculas; aqui não — é este o
