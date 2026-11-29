@@ -9,6 +9,7 @@ use Baja\Certificado\Insercao\Csrf;
 use Baja\Certificado\Insercao\Exportacao;
 use Baja\Certificado\Insercao\Gravador;
 use Baja\Certificado\Insercao\Mapeamento;
+use Baja\Certificado\Insercao\Pendencias;
 use Baja\Certificado\Insercao\Planilha;
 use Baja\Certificado\Insercao\Problema;
 use Baja\Certificado\Insercao\Revisao;
@@ -31,6 +32,13 @@ use Baja\Model\EventoQuery;
 $usuario = Acesso::exigir();
 
 const FORMULARIO = 'certificado-lote';
+
+/**
+ * The largest file the paste page reads instead of a paste. Far above what
+ * Planilha::MAX_LINHAS rows take, and under the 1 MB nginx accepts by
+ * default, so a file this page refuses is refused with a message.
+ */
+const ARQUIVO_MAX_BYTES = 900 * 1024;
 
 $eventos = EventoQuery::create()->orderByEventoId('desc')->find();
 
@@ -55,13 +63,38 @@ $jaGravado    = null;
 $tentouGravar = false;
 $irregulares = [];
 $loteAlvo    = '';
+$arquivoRecusado = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$estourouPost) {
     if (!Csrf::postValido(FORMULARIO)) {
         $erroCsrf = true;
     } else {
         $colado   = Texto::escalar($_POST['colado'] ?? '');
+
+        // A file instead of a paste: typically a "Baixar linhas com erro"
+        // file, fixed in Excel and sent back. It becomes the same
+        // tab-separated text a paste is, and from here on travels as one.
+        $arquivo = $_FILES['arquivo'] ?? null;
+        if (trim($colado) === '' && is_array($arquivo)
+            && ($arquivo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            if (($arquivo['error'] ?? null) === UPLOAD_ERR_OK
+                && (int) ($arquivo['size'] ?? 0) <= ARQUIVO_MAX_BYTES
+                && is_uploaded_file((string) ($arquivo['tmp_name'] ?? ''))) {
+                $colado = Pendencias::paraColagem((string) file_get_contents((string) $arquivo['tmp_name']));
+            } else {
+                $arquivoRecusado = true;
+            }
+        }
+
         $planilha = Planilha::analisar($colado);
+
+        // One of our own "linhas com erro" files coming back: its header row
+        // and its `erro` column are not data. Dropped before anything else
+        // reads the rows, and the header gives the column mapping.
+        $exportada = Pendencias::lerExportada($planilha);
+        if ($exportada !== null) {
+            $planilha = $exportada['planilha'];
+        }
 
         if (!$planilha->vazia()) {
             $etapa = 'mapear';
@@ -72,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$estourouPost) {
                     Texto::mapaDeTexto($_POST['fixos'] ?? [])
                 );
             } else {
-                $mapeamento = Mapeamento::padrao($planilha->largura());
+                $mapeamento = $exportada['mapeamento'] ?? Mapeamento::padrao($planilha->largura());
             }
 
             foreach ($planilha->linhas as $i => $celulas) {
@@ -87,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$estourouPost) {
             // would show up as four unrelated errors about the wrong fields.
             $pedido = Texto::escalar($_POST['etapa'] ?? '');
 
-            if (in_array($pedido, ['revisar', 'gravar', 'gravar_parcial'], true) && $mapeamento->valido() && $irregulares === []) {
+            if (in_array($pedido, ['revisar', 'gravar', 'gravar_parcial', 'baixar_pendencias'], true) && $mapeamento->valido() && $irregulares === []) {
                 $etapa = 'revisar';
 
                 $brutas = [];
@@ -137,6 +170,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$estourouPost) {
                 $loteAlvo = Texto::escalar($_POST['lote_alvo'] ?? '');
                 if (!Token::isWellFormed($loteAlvo)) {
                     $loteAlvo = Token::generate();
+                }
+
+                // "Baixar linhas com erro" (addendum 2): the rows that still
+                // need attention, with this pass's answers and corrections
+                // applied, as a file. Sent instead of the page. The name
+                // carries the batch id: the one just committed, when this
+                // comes from the summary of a partial commit, otherwise the
+                // id this review would commit under.
+                if ($pedido === 'baixar_pendencias') {
+                    $loteDoArquivo = Texto::escalar($_POST['lote_arquivo'] ?? '');
+
+                    header('Content-Type: text/csv; charset=utf-8');
+                    header('Content-Disposition: attachment; filename="'
+                        . Pendencias::nomeArquivo(Token::isWellFormed($loteDoArquivo) ? $loteDoArquivo : $loteAlvo) . '"');
+                    // The file has people's documents in it.
+                    header('Cache-Control: no-store, private');
+                    header('X-Robots-Tag: noindex, nofollow');
+
+                    echo Pendencias::csv($revisao->naoProntas(), $planilha, $mapeamento);
+                    exit;
                 }
 
                 $gravando = in_array($pedido, ['gravar', 'gravar_parcial'], true);
@@ -193,6 +246,14 @@ $e = fn(string $v): string => Template::e($v);
 <?php if ($erroCsrf): ?>
     <div class="alerta erro">
         A sessão do formulário expirou e nada foi salvo. Cole a planilha de novo.
+    </div>
+<?php endif; ?>
+
+<?php if ($arquivoRecusado): ?>
+    <div class="alerta erro">
+        Não foi possível ler o arquivo enviado. Ele precisa ter no máximo
+        <?= (int) (ARQUIVO_MAX_BYTES / 1024) ?> KB; para uma planilha maior, divida-a
+        ou copie e cole as linhas.
     </div>
 <?php endif; ?>
 
@@ -290,9 +351,15 @@ $e = fn(string $v): string => Template::e($v);
             O botão abaixo já vem com esse mapeamento; se você colar em outra hora,
             marque as colunas nessa ordem.
         </p>
+        <?php /* Only names the downloaded file; never lote_alvo, which would
+                 make continuing look like a resubmission of this batch. */ ?>
+        <input type="hidden" name="lote_arquivo" value="<?= $e($resultado->loteId) ?>" />
         <button type="submit" name="etapa" value="revisar">
             Continuar com <?= count($pendentes) ?>
             linha<?= count($pendentes) === 1 ? '' : 's' ?>
+        </button>
+        <button type="submit" name="etapa" value="baixar_pendencias" class="secundario">
+            Baixar linhas com erro
         </button>
     </form>
 
@@ -329,11 +396,14 @@ $e = fn(string $v): string => Template::e($v);
         use a <a href="certificados.php">inserção individual</a>.
     </p>
 
-    <form method="post" action="certificados_lote.php">
+    <?php /* multipart for the optional file. Not `required` on the textarea
+             any more, since a file can stand in for it; an empty submission
+             is answered by the server ("Nada para ler"). */ ?>
+    <form method="post" action="certificados_lote.php" enctype="multipart/form-data">
         <?= Csrf::campo(FORMULARIO) ?>
         <div class="field">
             <label for="colado">Cole a planilha</label>
-            <textarea id="colado" name="colado" rows="14" required
+            <textarea id="colado" name="colado" rows="14"
                       placeholder="Evento&#9;Nome&#9;Função&#9;Documento"><?= $e($colado) ?></textarea>
             <p class="muted">
                 Até <?= Planilha::MAX_LINHAS ?> linhas por vez. Na próxima tela você
@@ -342,6 +412,15 @@ $e = fn(string $v): string => Template::e($v);
                 Se a coluna do CPF estiver formatada como número, formate-a como
                 texto antes de copiar: o Excel transforma um CPF longo em algo como
                 <code>1,23457E+10</code> e os dígitos se perdem de vez.
+            </p>
+        </div>
+        <div class="field">
+            <label for="arquivo">Ou envie um arquivo CSV</label>
+            <input type="file" id="arquivo" name="arquivo" accept=".csv,.txt,text/csv,text/plain" />
+            <p class="muted">
+                Por exemplo o arquivo de "Baixar linhas com erro", depois de corrigido:
+                as colunas já vêm mapeadas e a coluna <code>erro</code> é ignorada.
+                Separado por <code>;</code> ou <code>,</code>, como o Excel salva.
             </p>
         </div>
         <button type="submit">Ler a planilha</button>
@@ -862,6 +941,18 @@ $e = fn(string $v): string => Template::e($v);
             <?php endif; ?>
 
             <button type="submit" name="etapa" value="revisar" class="secundario">Conferir de novo</button>
+
+            <?php if ($revisao->naoProntas() !== []): ?>
+                <?php
+                // A file of what still needs attention, for whoever has to
+                // fix it in a spreadsheet. Same form, so the answers and CPF
+                // corrections on the screen right now are applied first: a
+                // row they fix is not in the file.
+                ?>
+                <button type="submit" name="etapa" value="baixar_pendencias" class="secundario">
+                    Baixar linhas com erro (<?= count($revisao->naoProntas()) ?>)
+                </button>
+            <?php endif; ?>
 
             <?php if ($revisao->podeGravarParcial()): ?>
                 <?php
