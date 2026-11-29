@@ -51,6 +51,17 @@ final class Linha
     /** The row this one duplicates, when it duplicates one. */
     public ?Participante $duplicado = null;
 
+    /**
+     * The correction applied to this row's document, when the operator
+     * replaced a mistyped CPF on the review screen (BAJAAPP-104).
+     *
+     * When set, $documentoBruto already holds the corrected CPF: that is what
+     * everything was validated with, and what an exported sheet carries. The
+     * value as pasted is $correcaoCpf->original, kept for the screen and for
+     * the record on the batch.
+     */
+    public ?CorrecaoCpf $correcaoCpf = null;
+
     public function __construct(
         /** 1-based, and the number shown on the review screen. */
         public readonly int $numero,

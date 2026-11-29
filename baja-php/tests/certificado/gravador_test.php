@@ -366,6 +366,7 @@ $ausente = [
     'evento'    => $evA,
     'nome'      => $prefixoReq . ' Fulana Testeson',
     'documento' => synthetic_cpf('808080801'),
+    'funcao'    => 'juiz',
     'email'     => 'zz-fixture-fulana@example.org',
     'descricao' => 'Participei do evento e o certificado nao aparece na busca.',
     'ciente'    => '1',

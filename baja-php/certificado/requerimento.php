@@ -42,7 +42,9 @@ use Baja\Certificado\Http;
 use Baja\Certificado\Insercao\Texto;
 use Baja\Certificado\Requerimento\Acompanhamento;
 use Baja\Certificado\Requerimento\Caso;
+use Baja\Certificado\Requerimento\EventosComCertificados;
 use Baja\Certificado\Requerimento\Formulario;
+use Baja\Certificado\Requerimento\FuncaoInformada;
 use Baja\Certificado\Requerimento\Recepcao;
 use Baja\Certificado\Template;
 use Baja\Certificado\Token;
@@ -72,6 +74,17 @@ foreach (EventoQuery::create()->orderByAno('desc')->orderByEventoId('desc')->fin
         'UTF-8'
     );
 }
+
+/*
+ * The listed events that have issued no certificate yet (BAJAAPP-104,
+ * addendum 6). A missing-certificate report for one of them is refused —
+ * marked in the dropdown, blocked by the script, and refused by the server
+ * for anybody without it — because the certificate is not missing, it is
+ * not out yet.
+ *
+ * @var array<int, string> $semCertificados
+ */
+$semCertificados = EventosComCertificados::semCertificados(array_map('strval', array_keys($eventos)));
 
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 
@@ -104,7 +117,7 @@ $certificadoGet = Token::isWellFormed($tokenGet) ? Certificado::fromToken($token
 if ($isPost) {
     // Every decision about a submission is in Recepcao, in order, with the
     // reasons. This page only prints what it decided.
-    $resposta = Recepcao::padrao()->receber($_POST, (string) ($_SERVER['REMOTE_ADDR'] ?? ''), $eventos);
+    $resposta = Recepcao::padrao()->receber($_POST, (string) ($_SERVER['REMOTE_ADDR'] ?? ''), $eventos, $semCertificados);
 
     $formulario    = $resposta->formulario;
     $protocolo     = $resposta->protocolo;
@@ -159,8 +172,8 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
             <?php elseif ($reciboEnviado): ?>
                 <p>
                     Enviamos uma confirmação com este link para o e-mail informado. A
-                    equipe responsável pelos certificados vai analisar o pedido, e quando
-                    ele for encerrado a resposta chega por e-mail.
+                    SAE BRASIL vai analisar o pedido, e quando ele for encerrado a
+                    resposta chega por e-mail.
                 </p>
             <?php else: ?>
                 <?php /*
@@ -173,8 +186,7 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                 <p class="alerta aviso">
                     Não conseguimos enviar a confirmação por e-mail, então
                     <strong>anote o número de protocolo acima</strong>. O requerimento
-                    foi registrado e a equipe responsável pelos certificados vai
-                    analisá-lo mesmo assim.
+                    foi registrado e a SAE BRASIL vai analisá-lo mesmo assim.
                 </p>
             <?php endif; ?>
         <?php else: ?>
@@ -322,9 +334,11 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                         <?= $formulario !== null && $formulario->erro('evento') !== '' ? 'aria-invalid="true"' : '' ?>>
                     <option value="">selecione</option>
                     <?php foreach ($eventos as $codigo => $nomeEvento): ?>
-                        <option value="<?= $e($codigo) ?>"
-                                <?= ($formulario !== null ? $formulario->valor('evento') : '') === $codigo ? 'selected' : '' ?>>
-                            <?= $e($nomeEvento) ?>
+                        <?php $semAinda = in_array((string) $codigo, $semCertificados, true); ?>
+                        <option value="<?= $e((string) $codigo) ?>"
+                                <?= $semAinda ? 'data-sem-certificados' : '' ?>
+                                <?= ($formulario !== null ? $formulario->valor('evento') : '') === (string) $codigo ? 'selected' : '' ?>>
+                            <?= $e($nomeEvento) ?><?= $semAinda ? ' ' . $e(EventosComCertificados::MARCA_NO_NOME) : '' ?>
                         </option>
                     <?php endforeach; ?>
                     <option value="<?= Formulario::EVENTO_OUTRO ?>"
@@ -332,6 +346,17 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                         Outro / não está na lista
                     </option>
                 </select>
+                <?php /* Shown by the script while an event without certificates is
+                         chosen for a missing-certificate report; the same words
+                         the server answers with, which is what shows instead
+                         when the script does not run. */ ?>
+                <?php if ($formulario === null || $formulario->erro('evento') !== EventosComCertificados::MENSAGEM): ?>
+                    <p class="erro-msg" data-aviso-sem-certificados hidden><?= $e(EventosComCertificados::MENSAGEM) ?></p>
+                <?php endif; ?>
+                <?php /* Visible without the script, which hides it unless
+                         "Outro / não está na lista" is chosen (addendum 7):
+                         people should read the list first. The server only
+                         takes it with "Outro". */ ?>
                 <div style="margin-top:10px" data-so-evento-outro>
                     <label for="evento_texto">Qual evento, e em que ano?</label>
                     <input type="text" id="evento_texto" name="evento_texto" maxlength="160"
@@ -342,6 +367,40 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                     <p class="erro-msg"><?= $e($formulario->erro('evento')) ?></p>
                 <?php endif; ?>
             </div>
+
+            <?php /*
+             * What the person did at the event, for a missing certificate
+             * only (BAJAAPP-104): there is no certificate to say it, and
+             * staff cannot look for one without knowing among whom. The
+             * options are the roles certificates carry, labelled as they
+             * print. Not rendered when the page is about a certificate
+             * (the other two cases), which already says; otherwise shown
+             * with the event question and hidden by the script for those
+             * cases, like it. Required by the server for "ausente" only.
+             */ ?>
+            <?php if ($certificado === null): ?>
+                <div class="field <?= $formulario !== null && $formulario->erro('funcao') !== '' ? 'campo-erro' : '' ?>"
+                     data-so-sem-token>
+                    <label for="funcao">O que você fez no evento?</label>
+                    <span class="dica">
+                        Se não estiver na lista, escolha "Outra" e conte na descrição abaixo
+                        o que você fez.
+                    </span>
+                    <select id="funcao" name="funcao"
+                            <?= $formulario !== null && $formulario->erro('funcao') !== '' ? 'aria-invalid="true"' : '' ?>>
+                        <option value="">selecione</option>
+                        <?php foreach (FuncaoInformada::opcoes() as $codigo => $rotulo): ?>
+                            <option value="<?= $e($codigo) ?>"
+                                    <?= ($formulario !== null ? $formulario->valor('funcao') : '') === $codigo ? 'selected' : '' ?>>
+                                <?= $e($rotulo) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <?php if ($formulario !== null && $formulario->erro('funcao') !== ''): ?>
+                        <p class="erro-msg"><?= $e($formulario->erro('funcao')) ?></p>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
 
             <div class="field <?= $formulario !== null && $formulario->erro('nome') !== '' ? 'campo-erro' : '' ?>">
                 <label for="nome">Nome completo</label>
@@ -404,10 +463,10 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                  * repeats the warning to whoever reads the answer.
                  */ ?>
                 <span class="dica">
-                    Escreva o necessário para a equipe entender e conferir o registro.
+                    Escreva o necessário para a SAE BRASIL entender e conferir o registro.
                     <strong>Não inclua aqui dados pessoais sensíveis.</strong> Se algum
-                    deles for indispensável, diga apenas que existe e a equipe combinará
-                    com você como enviá-lo.
+                    deles for indispensável, diga apenas que existe e a SAE BRASIL
+                    combinará com você como enviá-lo.
                 </span>
                 <textarea id="descricao" name="descricao" maxlength="2000" required
                           <?= $formulario !== null && $formulario->erro('descricao') !== '' ? 'aria-invalid="true"' : '' ?>
@@ -434,7 +493,7 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                     <p style="margin-bottom:8px"><strong>Como os seus dados serão tratados</strong></p>
                     <p class="muted" style="margin-bottom:8px">
                         Os dados acima ficam registrados em um sistema da SAE BRASIL e são
-                        acessíveis à equipe responsável por certificados, que também recebe
+                        acessíveis à área da SAE BRASIL responsável por certificados, que também recebe
                         um aviso por e-mail de que existe um requerimento novo. Esse aviso
                         não contém os seus dados, apenas o link para esta análise.
                         São usados só para analisar e responder a este pedido.
@@ -462,7 +521,7 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                            <?= ($formulario !== null ? $formulario->valor('ciente') : '') === '1' ? 'checked' : '' ?> />
                     <span>
                         Estou ciente de que estes dados serão registrados e analisados pela
-                        equipe da SAE BRASIL responsável por certificados, e de que os dados
+                        área da SAE BRASIL responsável por certificados, e de que os dados
                         que informei são meus ou fui autorizado a informá-los.
                     </span>
                 </label>
@@ -522,6 +581,11 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
 
                 var AUSENTE = <?= json_encode(Caso::AUSENTE) ?>;
                 var OUTRO   = <?= json_encode(Formulario::EVENTO_OUTRO) ?>;
+                // Events with no certificate issued yet (addendum 6).
+                var SEM_CERTIFICADOS = <?= json_encode(array_values($semCertificados)) ?>;
+
+                var botao      = form.querySelector('button[type="submit"]');
+                var textoBotao = botao ? botao.textContent : '';
 
                 function mostrar(seletor, visivel) {
                     form.parentNode.querySelectorAll(seletor).forEach(function (el) {
@@ -533,12 +597,25 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                     var escolhido = form.querySelector('input[name="caso"]:checked');
                     var caso      = escolhido ? escolhido.value : '';
                     var evento    = form.querySelector('#evento');
+                    var valor     = evento ? evento.value : '';
 
                     // Nothing chosen yet shows everything, so the page never
                     // starts by hiding a question somebody has not read.
                     mostrar('[data-so-com-token]', caso === '' || caso !== AUSENTE);
                     mostrar('[data-so-sem-token]', caso === '' || caso === AUSENTE);
-                    mostrar('[data-so-evento-outro]', !evento || evento.value === '' || evento.value === OUTRO);
+
+                    // "Qual evento, e em que ano?" only for "Outro" (addendum
+                    // 7). Not for the empty "selecione": somebody who has not
+                    // looked at the list yet should read it before typing an
+                    // event by hand.
+                    mostrar('[data-so-evento-outro]', valor === OUTRO);
+
+                    // A missing certificate for an event that has issued none
+                    // yet (addendum 6): say so, and do not send. Only for
+                    // "ausente"; the other two cases start from a certificate.
+                    var cedo = caso === AUSENTE && SEM_CERTIFICADOS.indexOf(valor) !== -1;
+                    mostrar('[data-aviso-sem-certificados]', cedo);
+                    if (botao) { botao.disabled = cedo; }
                 }
 
                 form.addEventListener('change', function (ev) {
@@ -559,9 +636,6 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                  * never runs, and the server's duplicate check is what keeps
                  * the second press from becoming a second report.
                  */
-                var botao       = form.querySelector('button[type="submit"]');
-                var textoBotao  = botao ? botao.textContent : '';
-
                 form.addEventListener('submit', function () {
                     if (!botao || !form.checkValidity()) { return; }
                     botao.disabled    = true;
@@ -573,8 +647,10 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                 // Somebody who comes back has to be able to send again.
                 window.addEventListener('pageshow', function () {
                     if (!botao) { return; }
-                    botao.disabled    = false;
                     botao.textContent = textoBotao;
+                    // Enabled again, unless the form as restored still has an
+                    // event without certificates chosen.
+                    sincronizar();
                 });
             })();
         </script>

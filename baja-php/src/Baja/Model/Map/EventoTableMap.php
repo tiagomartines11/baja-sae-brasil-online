@@ -165,6 +165,7 @@ class EventoTableMap extends TableMap
     public const COL_TIPO_SUDESTE = 'Sudeste';
     public const COL_TIPO_NORDESTE = 'Nordeste';
     public const COL_TIPO_SUL = 'Sul';
+    public const COL_TIPO_OUTRO = 'Outro';
 
     /**
      * holds an array of fieldnames
@@ -323,6 +324,7 @@ class EventoTableMap extends TableMap
             self::COL_TIPO_SUDESTE,
             self::COL_TIPO_NORDESTE,
             self::COL_TIPO_SUL,
+            self::COL_TIPO_OUTRO,
         ],
     ];
 
@@ -373,6 +375,7 @@ class EventoTableMap extends TableMap
   1 => 'Sudeste',
   2 => 'Nordeste',
   3 => 'Sul',
+  4 => 'Outro',
 ));
         $this->addColumn('ano', 'Ano', 'INTEGER', false, 4, null);
         $this->addColumn('menu', 'Menu', 'LONGVARCHAR', false, null, null);

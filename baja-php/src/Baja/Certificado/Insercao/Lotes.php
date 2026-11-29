@@ -193,6 +193,65 @@ final class Lotes
     }
 
     /**
+     * Who created one batch's rows, in the order they first committed to it.
+     *
+     * Usually one person. More than one when rows of the batch were written
+     * by several commits — a later batch that updates a duplicate or
+     * corrects a name restamps criado_por on the rows it touches. Ordered by
+     * each author's earliest row, so the person who made the batch comes
+     * first.
+     *
+     * A row whose author's account was deleted has criado_por NULL (the
+     * foreign key is ON DELETE SET NULL); that comes back as null, so the
+     * page can still say somebody made it.
+     *
+     * @return array<int, int|null> user ids, null for a deleted account
+     */
+    public static function autoresDoLote(string $lote): array
+    {
+        $linhas = ParticipanteQuery::create()
+            ->filterByLoteId($lote)
+            ->select(['CriadoPor'])
+            // Aliased `primeiro`, not `criado_em`, for the reason given in
+            // pagina(): an alias matching a real column is resolved back to
+            // the column, and MySQL refuses to sort by an ungrouped one.
+            ->withColumn('MIN(participantes.criado_em)', 'primeiro')
+            ->groupBy('CriadoPor')
+            ->orderBy('primeiro', Criteria::ASC)
+            // Two authors whose first rows share a second sort by id, so the
+            // order is the same on every page load.
+            ->orderBy('CriadoPor', Criteria::ASC)
+            ->find();
+
+        $autores = [];
+        foreach ($linhas as $linha) {
+            $autores[] = $linha['CriadoPor'] === null ? null : (int) $linha['CriadoPor'];
+        }
+
+        return $autores;
+    }
+
+    /**
+     * How an author is named on the batch pages: the username, or a
+     * placeholder that still says who, or that somebody, did it — never an
+     * empty cell.
+     *
+     * @param int|null              $id     null when the account was deleted
+     * @param array<int, string>    $nomes  from nomesDeUsuario()
+     */
+    public static function rotuloDeAutor(?int $id, array $nomes): string
+    {
+        if ($id === null || $id === 0) {
+            return 'usuário removido';
+        }
+
+        // An id with no user row. The foreign key normally turns a deleted
+        // account into NULL, but a row restored or imported with foreign key
+        // checks off can still point at an id that no longer exists.
+        return $nomes[$id] ?? 'usuário #' . $id;
+    }
+
+    /**
      * @param array<int, int> $ids
      * @return array<int, string> user id => username
      */

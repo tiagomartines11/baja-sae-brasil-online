@@ -2,11 +2,12 @@
 
 namespace Baja\Juiz;
 
-use Baja\Certificado\Documento;
 use Baja\Certificado\Funcao;
 use Baja\Certificado\Insercao\Acesso;
 use Baja\Certificado\Insercao\Csrf;
+use Baja\Certificado\Insercao\DocumentoMascarado;
 use Baja\Certificado\Insercao\Gravador;
+use Baja\Certificado\Insercao\Lotes;
 use Baja\Certificado\Insercao\Template;
 use Baja\Certificado\Insercao\Texto;
 use Baja\Certificado\Token;
@@ -51,6 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && Texto::escalar($_POST['acao'] ?? ''
 
 $linhas = Gravador::linhasDoLote($id);
 
+// The CPFs typed in by hand on the review screen, over what was pasted
+// (BAJAAPP-104). Read after a deletion, which takes them with the batch.
+$correcoesCpf = Gravador::correcoesDoLote($id);
+$autoresDasCorrecoes = Lotes::nomesDeUsuario(array_map(
+    static fn ($correcao): int => (int) $correcao->getCriadoPor(),
+    $correcoesCpf
+));
+
 $eventos = [];
 foreach (EventoQuery::create()->find() as $evento) {
     $eventos[(string) $evento->getEventoId()] = html_entity_decode(
@@ -64,6 +73,12 @@ $doLote = [];
 foreach ($linhas as $linha) {
     $doLote[(string) $linha->getEventoId()] = true;
 }
+
+// Who created the batch: the rows' criado_por, named the way lotes.php names
+// them for its author filter. More than one when several commits wrote rows
+// into it, in first-commit order.
+$autoresDoLote = $linhas === [] ? [] : Lotes::autoresDoLote($id);
+$nomesDosAutores = Lotes::nomesDeUsuario(array_filter($autoresDoLote));
 
 Template::printHeader('Lote de certificados', $usuario);
 
@@ -131,7 +146,14 @@ $e = fn(string $v): string => Template::e($v);
             if ($criadoEm !== null):
             ?>
                 <dt>Criado em</dt>
-                <dd><?= $e($criadoEm->format('d/m/Y H:i')) ?></dd>
+                <dd>
+                    <?= $e($criadoEm->format('d/m/Y H:i')) ?><?php if ($autoresDoLote !== []): ?>
+                        por <?= $e(implode(', ', array_map(
+                            static fn (?int $autor): string => Lotes::rotuloDeAutor($autor, $nomesDosAutores),
+                            $autoresDoLote
+                        ))) ?>
+                    <?php endif; ?>
+                </dd>
             <?php endif; ?>
         </dl>
 
@@ -159,8 +181,7 @@ $e = fn(string $v): string => Template::e($v);
                         </td>
                         <td data-rotulo="Função"><?= $e(Funcao::label((string) $linha->getFuncao())) ?></td>
                         <td data-rotulo="Documento">
-                            <span class="doc-longo"><?= $e($doc) ?></span>
-                            <span class="doc-curto"><?= $e(Documento::mascarar($doc)) ?></span>
+                            <?= DocumentoMascarado::html($doc) ?>
                         </td>
                         <td data-rotulo="Evento"><?= $e((string) $linha->getEventoId()) ?></td>
                         <td data-rotulo="Certificado"><code><?= $e((string) $linha->getToken()) ?></code></td>
@@ -168,6 +189,38 @@ $e = fn(string $v): string => Template::e($v);
                 <?php endforeach; ?>
             </tbody>
         </table>
+
+        <?php if ($correcoesCpf !== []): ?>
+            <h2 style="margin-top: 28px;">CPFs corrigidos na conferência</h2>
+            <p class="muted">
+                Documentos que chegaram na planilha com o CPF digitado errado e foram
+                trocados pelo CPF certo antes de criar o lote. Os certificados guardam só
+                o CPF corrigido; o valor colado fica registrado aqui.
+            </p>
+            <table class="cartoes">
+                <thead>
+                    <tr><th>Linhas da planilha</th><th>Colado como</th><th>CPF gravado</th><th>Corrigido por</th><th>Em</th></tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($correcoesCpf as $correcao):
+                        $autor = (int) $correcao->getCriadoPor();
+                    ?>
+                        <tr>
+                            <td class="cartao-titulo"><?= $e(str_replace(',', ', ', (string) $correcao->getLinhas())) ?></td>
+                            <td data-rotulo="Colado como">
+                                <?= DocumentoMascarado::html((string) $correcao->getDocumentoOriginal()) ?>
+                            </td>
+                            <td data-rotulo="CPF gravado">
+                                <?= DocumentoMascarado::html((string) $correcao->getCpfCorrigido()) ?>
+                            </td>
+                            <td data-rotulo="Corrigido por"><?=
+                                $e(Lotes::rotuloDeAutor($autor === 0 ? null : $autor, $autoresDasCorrecoes)) ?></td>
+                            <td data-rotulo="Em"><?= $e($correcao->getCriadoEm() !== null ? $correcao->getCriadoEm()->format('d/m/Y H:i') : '') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
 

@@ -70,6 +70,17 @@ final class Duplicata
         $token  = $formulario->token();
         $evento = $formulario->eventoCodigo();
 
+        // For a missing certificate, the role is part of what is missing
+        // (BAJAAPP-104): somebody can be owed both a judge's and a
+        // volunteer's certificate for one event, and those are two reports.
+        // Exact match, so a report filed before the question existed (NULL)
+        // is not taken for a repeat of one that answers it: a repeat from
+        // the same address is never written, and treating the two as one
+        // could lose the second.
+        if ($formulario->caso() === Caso::AUSENTE) {
+            $consulta->filterByFuncao($formulario->funcao());
+        }
+
         if ($token !== null) {
             $consulta->filterByToken($token);
         } elseif ($evento !== null) {
@@ -182,6 +193,8 @@ final class Duplicata
             mb_strtolower($formulario->documento(), 'UTF-8'),
             $formulario->caso(),
             self::assunto($formulario),
+            // Two reports abertas() tells apart need not wait for each other.
+            (string) $formulario->funcao(),
         ]);
 
         $secret = Env::get('CERT_BACKOFF_SECRET');

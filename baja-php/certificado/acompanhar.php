@@ -87,7 +87,7 @@ Template::printHeader('Acompanhar requerimento - Certificados SAE BRASIL');
 
     <?php if ($fechado && $resposta !== ''): ?>
         <div class="card">
-            <h2>Resposta da equipe</h2>
+            <h2>Resposta da SAE BRASIL</h2>
             <?php /* As written, escaped, with its line breaks — the same
                      rendering the staff page gives the participant's text. */ ?>
             <p style="white-space:pre-wrap;overflow-wrap:anywhere;margin:0"><?= $e($resposta) ?></p>
@@ -95,7 +95,7 @@ Template::printHeader('Acompanhar requerimento - Certificados SAE BRASIL');
     <?php elseif (!$fechado): ?>
         <div class="card">
             <?php if ($status === Situacao::EM_ANALISE): ?>
-                <p>A equipe responsável pelos certificados já está analisando este requerimento.</p>
+                <p>A SAE BRASIL já está analisando este requerimento.</p>
             <?php else: ?>
                 <p>O requerimento está na fila e ainda não foi analisado.</p>
             <?php endif; ?>
