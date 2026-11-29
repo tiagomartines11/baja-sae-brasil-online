@@ -74,6 +74,12 @@ foreach ($linhas as $linha) {
     $doLote[(string) $linha->getEventoId()] = true;
 }
 
+// Who created the batch: the rows' criado_por, named the way lotes.php names
+// them for its author filter. More than one when several commits wrote rows
+// into it, in first-commit order.
+$autoresDoLote = $linhas === [] ? [] : Lotes::autoresDoLote($id);
+$nomesDosAutores = Lotes::nomesDeUsuario(array_filter($autoresDoLote));
+
 Template::printHeader('Lote de certificados', $usuario);
 
 $e = fn(string $v): string => Template::e($v);
@@ -140,7 +146,14 @@ $e = fn(string $v): string => Template::e($v);
             if ($criadoEm !== null):
             ?>
                 <dt>Criado em</dt>
-                <dd><?= $e($criadoEm->format('d/m/Y H:i')) ?></dd>
+                <dd>
+                    <?= $e($criadoEm->format('d/m/Y H:i')) ?><?php if ($autoresDoLote !== []): ?>
+                        por <?= $e(implode(', ', array_map(
+                            static fn (?int $autor): string => Lotes::rotuloDeAutor($autor, $nomesDosAutores),
+                            $autoresDoLote
+                        ))) ?>
+                    <?php endif; ?>
+                </dd>
             <?php endif; ?>
         </dl>
 
@@ -204,7 +217,7 @@ $e = fn(string $v): string => Template::e($v);
                                 <span class="doc-curto"><?= $e(Documento::mascarar((string) $correcao->getCpfCorrigido())) ?></span>
                             </td>
                             <td data-rotulo="Corrigido por"><?=
-                                $e($autor === 0 ? '—' : ($autoresDasCorrecoes[$autor] ?? 'usuário #' . $autor)) ?></td>
+                                $e(Lotes::rotuloDeAutor($autor === 0 ? null : $autor, $autoresDasCorrecoes)) ?></td>
                             <td data-rotulo="Em"><?= $e($correcao->getCriadoEm() !== null ? $correcao->getCriadoEm()->format('d/m/Y H:i') : '') ?></td>
                         </tr>
                     <?php endforeach; ?>
