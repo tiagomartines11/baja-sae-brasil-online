@@ -57,10 +57,14 @@ final class Formulario
     private ?Certificado $certificado = null;
 
     /**
-     * @param array<string, mixed>  $post    the raw request values
-     * @param array<string, string> $eventos code => name, the list the form offered
+     * @param array<string, mixed>  $post            the raw request values
+     * @param array<string, string> $eventos         code => name, the list the form offered
+     * @param array<int, string>    $semCertificados codes of the listed events with no
+     *                                               certificate issued yet
+     *                                               (EventosComCertificados), for which a
+     *                                               missing-certificate report is refused
      */
-    public function __construct(array $post, private array $eventos)
+    public function __construct(array $post, private array $eventos, private array $semCertificados = [])
     {
         $this->bruto = [
             'caso'         => Texto::escalar($post['caso'] ?? ''),
@@ -255,6 +259,18 @@ final class Formulario
 
         if (!isset($this->eventos[$escolhido])) {
             $this->erros['evento'] = 'Escolha o evento, ou "Outro / não está na lista".';
+
+            return;
+        }
+
+        // A missing certificate for an event that has issued none yet is not
+        // missing, it is early (BAJAAPP-104, addendum 6). The form already
+        // says so and will not submit; this is the same rule for a request
+        // that did not come through the form's script. Only `ausente` gets
+        // here (exigeEvento), and "Outro" returned above: an event typed by
+        // hand is not one this system can say anything about.
+        if (in_array($escolhido, array_map('strval', $this->semCertificados), true)) {
+            $this->erros['evento'] = EventosComCertificados::MENSAGEM;
         }
     }
 
