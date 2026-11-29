@@ -702,9 +702,16 @@ $e = fn(string $v): string => Template::e($v);
             $html .= '<div class="muted" style="font-size: 12px;">' . $e($listaDeLinhas($grupo['linhas'])) . '.</div>';
         }
 
-        if ($grupo['outroNome'] !== []) {
+        // Rows already corrected under their own name no longer share this
+        // document, so they are not worth a warning here.
+        $outroNome = array_values(array_filter(
+            $grupo['outroNome'],
+            static fn (int $n): bool => $correcoes->daLinha($n) === null
+        ));
+
+        if ($outroNome !== []) {
             $html .= '<div class="muted" style="font-size: 12px;">Não muda '
-                . $linhasComNome($grupo['outroNome'])
+                . $linhasComNome($outroNome)
                 . ': mesmo documento com outro nome, pode ser outra pessoa.</div>';
         }
 

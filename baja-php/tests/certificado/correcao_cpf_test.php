@@ -386,6 +386,8 @@ T::ok('and carries it forward as a hidden field, so the next post keeps it',
     str_contains($corrigido['html'], 'name="correcoes[1]" value="' . $anaCerto . '"'));
 T::ok('Ana\'s field is gone', !str_contains($corrigido['html'], 'name="corrigir_cpf[1]"'));
 T::ok('Bruno\'s is still there', str_contains($corrigido['html'], 'name="corrigir_cpf[3]"'));
+T::ok('and no longer warns about Ana\'s rows, which do not share his document any more',
+    !str_contains($corrigido['html'], 'linha 1 (' . $prefix . ' Ana Beatriz Testeson)'));
 
 // A correction that fails the check digits: refused, said so, nothing changes.
 $recusadaNaPagina = render_juiz_page('juiz/certificados_lote.php', $usuarioDaPagina, [], $formulario + [
