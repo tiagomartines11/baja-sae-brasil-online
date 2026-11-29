@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * one bucket of 100 a minute, the login has its own of 3.
  *
  * The public results API (api/resultados/) is polled by stream overlays,
- * about once a second per endpoint, often all five endpoints at once. So
+ * about once a second per endpoint, often all of them at once. So
  * each of its endpoints has a bucket of its own, of 120 a minute. Most of
  * those requests never reach the limiter anyway: Cloudflare answers them
  * from its cache. The limiter is the backstop for whoever gets past it.
@@ -40,6 +40,7 @@ final class RateLimiterConfigTest extends TestCase
 
     public function testEachPublicResultsEndpointHasItsOwnBucket(): void
     {
+        $this->assertSame(['resultados:eventos', 120, 60], self::bucketOf('/api/resultados/eventos.php'));
         $this->assertSame(['resultados:evento', 120, 60], self::bucketOf('/api/resultados/evento.php'));
         $this->assertSame(['resultados:equipes', 120, 60], self::bucketOf('/api/resultados/equipes.php'));
         $this->assertSame(['resultados:resultado', 120, 60], self::bucketOf('/api/resultados/resultado.php'));
@@ -54,7 +55,7 @@ final class RateLimiterConfigTest extends TestCase
     }
 
     /**
-     * A name that is not one of the five does not get a bucket of its own
+     * A name that is not one of the six does not get a bucket of its own
      * (else anyone could make up names to get fresh buckets); it counts as
      * an ordinary read.
      */

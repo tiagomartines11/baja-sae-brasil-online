@@ -46,6 +46,22 @@ final class CachePolicy
         return $evento->getFinalizado() ? self::EVENT_FINISHED_SECONDS : self::EVENT_RUNNING_SECONDS;
     }
 
+    /**
+     * For a list of events (eventos.php): as short as its least finished
+     * event's, since that one's status can still change. An empty list is
+     * kept briefly too: the next event may be listed at any moment.
+     *
+     * @param list<Evento> $eventos
+     */
+    public static function forEvents(array $eventos): int
+    {
+        $seconds = $eventos === [] ? self::EVENT_RUNNING_SECONDS : self::EVENT_FINISHED_SECONDS;
+        foreach ($eventos as $evento) {
+            $seconds = min($seconds, self::forEvent($evento));
+        }
+        return $seconds;
+    }
+
     /** For the live race (corrida.php). A finished event's race no longer moves. */
     public static function forRace(Evento $evento): int
     {
