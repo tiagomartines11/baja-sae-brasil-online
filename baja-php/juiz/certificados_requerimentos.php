@@ -12,6 +12,7 @@ use Baja\Certificado\Requerimento\Acompanhamento;
 use Baja\Certificado\Requerimento\Aviso;
 use Baja\Certificado\Requerimento\Caso;
 use Baja\Certificado\Requerimento\Fechamento;
+use Baja\Certificado\Requerimento\FuncaoInformada;
 use Baja\Certificado\Requerimento\Situacao;
 use Baja\Model\CertificadoRequerimentoQuery;
 use Baja\Model\UserQuery;
@@ -245,6 +246,13 @@ Template::printHeader($requerimento !== null ? 'Requerimento de participante' : 
             <?php endif; ?>
             <dt>Evento</dt>
             <dd><?= $e(Aviso::descreverEvento($requerimento)) ?></dd>
+            <?php /* The role, on every report (BAJAAPP-104): what the person
+                     said they did, for a missing certificate; the reported
+                     certificate's own, for the other two. In the certificates'
+                     wording either way. */ ?>
+            <?php $participacao = FuncaoInformada::doRequerimento($requerimento, $certificado); ?>
+            <dt>Participação</dt>
+            <dd><?= $participacao !== '' ? $e($participacao) : '<span class="muted">não informada</span>' ?></dd>
         </dl>
         <p class="muted" style="margin-top:16px">
             Estes dados foram digitados pelo participante e não estão conferidos. É o que

@@ -274,6 +274,7 @@ $post = [
     'evento_texto' => 'Evento de teste acompanhamento, 2009',
     'nome'         => $prefixo . ' Fulana Formulario',
     'documento'    => $documento,
+    'funcao'       => 'juiz',
     'email'        => 'zz-fixture-acomp-form-' . random_int(0, 999999) . '@example.org',
     'descricao'    => 'Participei do evento e o certificado nao aparece na busca.',
     'ciente'       => '1',

@@ -43,6 +43,7 @@ use Baja\Certificado\Insercao\Texto;
 use Baja\Certificado\Requerimento\Acompanhamento;
 use Baja\Certificado\Requerimento\Caso;
 use Baja\Certificado\Requerimento\Formulario;
+use Baja\Certificado\Requerimento\FuncaoInformada;
 use Baja\Certificado\Requerimento\Recepcao;
 use Baja\Certificado\Template;
 use Baja\Certificado\Token;
@@ -342,6 +343,40 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
                     <p class="erro-msg"><?= $e($formulario->erro('evento')) ?></p>
                 <?php endif; ?>
             </div>
+
+            <?php /*
+             * What the person did at the event, for a missing certificate
+             * only (BAJAAPP-104): there is no certificate to say it, and
+             * staff cannot look for one without knowing among whom. The
+             * options are the roles certificates carry, labelled as they
+             * print. Not rendered when the page is about a certificate
+             * (the other two cases), which already says; otherwise shown
+             * with the event question and hidden by the script for those
+             * cases, like it. Required by the server for "ausente" only.
+             */ ?>
+            <?php if ($certificado === null): ?>
+                <div class="field <?= $formulario !== null && $formulario->erro('funcao') !== '' ? 'campo-erro' : '' ?>"
+                     data-so-sem-token>
+                    <label for="funcao">O que você fez no evento?</label>
+                    <span class="dica">
+                        Se não estiver na lista, escolha "Outra" e conte na descrição abaixo
+                        o que você fez.
+                    </span>
+                    <select id="funcao" name="funcao"
+                            <?= $formulario !== null && $formulario->erro('funcao') !== '' ? 'aria-invalid="true"' : '' ?>>
+                        <option value="">selecione</option>
+                        <?php foreach (FuncaoInformada::opcoes() as $codigo => $rotulo): ?>
+                            <option value="<?= $e($codigo) ?>"
+                                    <?= ($formulario !== null ? $formulario->valor('funcao') : '') === $codigo ? 'selected' : '' ?>>
+                                <?= $e($rotulo) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <?php if ($formulario !== null && $formulario->erro('funcao') !== ''): ?>
+                        <p class="erro-msg"><?= $e($formulario->erro('funcao')) ?></p>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
 
             <div class="field <?= $formulario !== null && $formulario->erro('nome') !== '' ? 'campo-erro' : '' ?>">
                 <label for="nome">Nome completo</label>

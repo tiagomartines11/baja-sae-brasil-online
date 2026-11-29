@@ -427,6 +427,16 @@
          staff page offers to send it again. Cleared whenever a new reply is
          owed: on closing, and on reopening. -->
     <column name="respondido_em" phpName="RespondidoEm" type="TIMESTAMP" sqlType="DATETIME"/>
+    <!-- What the person did at the event, for an `ausente` report (BAJAAPP-104):
+         a missing certificate has no row behind it, so without this staff
+         cannot tell whether to look among the judges, the volunteers or a
+         team. One of the codes participantes.funcao holds (Baja\Certificado\Funcao),
+         or `outra`, when the description says what. Same type as
+         participantes.funcao. Null for the other two cases, which reach the
+         role through their certificate, and for reports filed before this
+         column existed. After `respondido_em`, so the ALTER in
+         PropelMigration_1795895908 and a fresh `sql:build` agree. -->
+    <column name="funcao" phpName="Funcao" type="VARCHAR" size="45"/>
     <!-- SET NULL for the same reason as participantes.criado_por:
          admin_usuario.php deletes the user row when somebody is left with no
          meaningful permissions, and losing the attribution is better than

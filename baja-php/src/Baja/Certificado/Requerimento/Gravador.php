@@ -114,6 +114,7 @@ final class Gravador
         $requerimento->setToken($formulario->token());
         $requerimento->setEventoId($formulario->eventoCodigo());
         $requerimento->setEventoTexto($formulario->eventoTexto());
+        $requerimento->setFuncao($formulario->funcao());
         $requerimento->setDocumento($formulario->documento());
         $requerimento->setNome($formulario->nome());
         $requerimento->setEmail($formulario->email());

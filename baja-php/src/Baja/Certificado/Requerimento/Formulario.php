@@ -67,6 +67,7 @@ final class Formulario
             'token'        => Texto::escalar($post['token'] ?? ''),
             'evento'       => Texto::escalar($post['evento'] ?? ''),
             'evento_texto' => Texto::limpar(Texto::escalar($post['evento_texto'] ?? '')),
+            'funcao'       => Texto::escalar($post['funcao'] ?? ''),
             'documento'    => Texto::limpar(Texto::escalar($post['documento'] ?? '')),
             'nome'         => Texto::normalizarEspacos(Texto::limpar(Texto::escalar($post['nome'] ?? ''))),
             'email'        => Texto::limpar(Texto::escalar($post['email'] ?? '')),
@@ -143,6 +144,20 @@ final class Formulario
         return $this->bruto['evento_texto'] !== '' ? $this->bruto['evento_texto'] : null;
     }
 
+    /**
+     * What the person did at the event (FuncaoInformada), for a missing
+     * certificate only. Null for the other two cases, whose certificate
+     * already says, whatever the request carried.
+     */
+    public function funcao(): ?string
+    {
+        if ($this->bruto['caso'] !== Caso::AUSENTE || !FuncaoInformada::valida($this->bruto['funcao'])) {
+            return null;
+        }
+
+        return $this->bruto['funcao'];
+    }
+
     public function documento(): string
     {
         return $this->bruto['documento'];
@@ -173,6 +188,7 @@ final class Formulario
         $this->validarCaso();
         $this->validarCertificado();
         $this->validarEvento();
+        $this->validarFuncao();
         $this->validarDocumento();
         $this->validarNome();
         $this->validarEmail();
@@ -239,6 +255,22 @@ final class Formulario
 
         if (!isset($this->eventos[$escolhido])) {
             $this->erros['evento'] = 'Escolha o evento, ou "Outro / não está na lista".';
+        }
+    }
+
+    /**
+     * Required for a missing certificate, and only there: staff cannot look
+     * for a certificate that does not exist without knowing in which role.
+     */
+    private function validarFuncao(): void
+    {
+        if ($this->bruto['caso'] !== Caso::AUSENTE) {
+            return;
+        }
+
+        if (!FuncaoInformada::valida($this->bruto['funcao'])) {
+            $this->erros['funcao'] = 'Diga o que você fez no evento. Se não estiver na lista, '
+                                   . 'escolha "Outra" e conte na descrição.';
         }
     }
 
