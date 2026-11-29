@@ -2,10 +2,10 @@
 
 namespace Baja\Juiz;
 
-use Baja\Certificado\Documento;
 use Baja\Certificado\Funcao;
 use Baja\Certificado\Insercao\Acesso;
 use Baja\Certificado\Insercao\Csrf;
+use Baja\Certificado\Insercao\DocumentoMascarado;
 use Baja\Certificado\Insercao\Gravador;
 use Baja\Certificado\Insercao\Lotes;
 use Baja\Certificado\Insercao\Template;
@@ -181,8 +181,7 @@ $e = fn(string $v): string => Template::e($v);
                         </td>
                         <td data-rotulo="Função"><?= $e(Funcao::label((string) $linha->getFuncao())) ?></td>
                         <td data-rotulo="Documento">
-                            <span class="doc-longo"><?= $e($doc) ?></span>
-                            <span class="doc-curto"><?= $e(Documento::mascarar($doc)) ?></span>
+                            <?= DocumentoMascarado::html($doc) ?>
                         </td>
                         <td data-rotulo="Evento"><?= $e((string) $linha->getEventoId()) ?></td>
                         <td data-rotulo="Certificado"><code><?= $e((string) $linha->getToken()) ?></code></td>
@@ -209,12 +208,10 @@ $e = fn(string $v): string => Template::e($v);
                         <tr>
                             <td class="cartao-titulo"><?= $e(str_replace(',', ', ', (string) $correcao->getLinhas())) ?></td>
                             <td data-rotulo="Colado como">
-                                <span class="doc-longo"><?= $e((string) $correcao->getDocumentoOriginal()) ?></span>
-                                <span class="doc-curto"><?= $e(Documento::mascarar((string) $correcao->getDocumentoOriginal())) ?></span>
+                                <?= DocumentoMascarado::html((string) $correcao->getDocumentoOriginal()) ?>
                             </td>
                             <td data-rotulo="CPF gravado">
-                                <span class="doc-longo"><?= $e((string) $correcao->getCpfCorrigido()) ?></span>
-                                <span class="doc-curto"><?= $e(Documento::mascarar((string) $correcao->getCpfCorrigido())) ?></span>
+                                <?= DocumentoMascarado::html((string) $correcao->getCpfCorrigido()) ?>
                             </td>
                             <td data-rotulo="Corrigido por"><?=
                                 $e(Lotes::rotuloDeAutor($autor === 0 ? null : $autor, $autoresDasCorrecoes)) ?></td>

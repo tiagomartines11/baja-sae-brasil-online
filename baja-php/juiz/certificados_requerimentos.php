@@ -3,9 +3,9 @@
 namespace Baja\Juiz;
 
 use Baja\Certificado\Certificado;
-use Baja\Certificado\Documento;
 use Baja\Certificado\Insercao\Acesso;
 use Baja\Certificado\Insercao\Csrf;
+use Baja\Certificado\Insercao\DocumentoMascarado;
 use Baja\Certificado\Insercao\Template;
 use Baja\Certificado\Insercao\Texto;
 use Baja\Certificado\Requerimento\Acompanhamento;
@@ -235,8 +235,7 @@ Template::printHeader($requerimento !== null ? 'Requerimento de participante' : 
             <dd><?= $e((string) $requerimento->getNome()) ?></dd>
             <dt>Documento informado</dt>
             <dd>
-                <span class="doc-longo"><?= $e((string) $requerimento->getDocumento()) ?></span>
-                <span class="doc-curto"><?= $e(Documento::mascarar((string) $requerimento->getDocumento())) ?></span>
+                <?= DocumentoMascarado::html((string) $requerimento->getDocumento()) ?>
             </dd>
             <dt>E-mail</dt>
             <dd><a href="mailto:<?= $e((string) $requerimento->getEmail()) ?>"><?= $e((string) $requerimento->getEmail()) ?></a></dd>
@@ -281,7 +280,11 @@ Template::printHeader($requerimento !== null ? 'Requerimento de participante' : 
                 </dl>
                 <p style="margin-top:16px">
                     <a class="btn btn-secondary" href="certificados_busca.php">Buscar para anular ou corrigir</a>
-                    <a class="btn btn-secondary" href="certificados_nome.php">Corrigir um nome</a>
+                    <?php /* The protocol, never the document: a URL ends up in
+                             logs, history and Referer headers. The name page
+                             looks the report up and fills the document in. */ ?>
+                    <a class="btn btn-secondary"
+                       href="certificados_nome.php?requerimento=<?= urlencode((string) $requerimento->getRequerimentoId()) ?>">Corrigir um nome</a>
                 </p>
             <?php else: ?>
                 <?php /*
