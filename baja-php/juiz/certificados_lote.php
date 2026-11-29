@@ -4,6 +4,7 @@ namespace Baja\Juiz;
 
 use Baja\Certificado\Funcao;
 use Baja\Certificado\Insercao\Acesso;
+use Baja\Certificado\Insercao\CorrecoesCpf;
 use Baja\Certificado\Insercao\Csrf;
 use Baja\Certificado\Insercao\Exportacao;
 use Baja\Certificado\Insercao\Gravador;
@@ -47,6 +48,7 @@ $colado     = '';
 $planilha   = null;
 $mapeamento = null;
 $revisao     = null;
+$correcoes   = CorrecoesCpf::nenhuma();
 $resultado   = null;
 $pendentes    = [];
 $jaGravado    = null;
@@ -112,7 +114,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$estourouPost) {
                     $escolhas[$numero] = $daLinha + $emLote;
                 }
 
-                $revisao = new Revisao((new Validador())->validar($brutas, $escolhas));
+                // Mistyped CPFs the operator replaced on this screen
+                // (BAJAAPP-104): typed this pass in "Corrigir CPF", or
+                // accepted on an earlier pass and carried as hidden fields.
+                // Applied before validation, so the corrected rows are
+                // checked from scratch with the right number.
+                $correcoes = CorrecoesCpf::doFormulario(
+                    $brutas,
+                    Texto::mapaDeTexto($_POST['corrigir_cpf'] ?? []),
+                    Texto::mapaDeTexto($_POST['correcoes'] ?? []),
+                    Texto::mapaDeTexto($_POST['desfazer_correcao'] ?? [])
+                );
+
+                $revisao = new Revisao((new Validador())->validar($brutas, $escolhas, $correcoes));
 
                 // The batch id is decided when the review is rendered and
                 // travels with the form, so that a resubmitted commit — which
@@ -231,6 +245,11 @@ $e = fn(string $v): string => Template::e($v);
         <?php if ($resultado->nomesCorrigidos > 0): ?>
             <dt>Nomes corrigidos em registros anteriores</dt>
             <dd><?= $resultado->nomesCorrigidos ?></dd>
+        <?php endif; ?>
+
+        <?php if ($resultado->cpfsCorrigidos > 0): ?>
+            <dt>CPFs corrigidos nesta conferência</dt>
+            <dd><?= $resultado->cpfsCorrigidos ?> (registrado<?= $resultado->cpfsCorrigidos === 1 ? '' : 's' ?> no lote)</dd>
         <?php endif; ?>
 
         <dt>Lote</dt>
@@ -506,6 +525,14 @@ $e = fn(string $v): string => Template::e($v);
                 . $e($linha->nomeBruto) . '</div>';
         }
 
+        // A corrected CPF is shown as it will be written, with what was
+        // pasted underneath, for the same reason as the name above.
+        $documento = $e($linha->documentoBruto);
+        if ($linha->correcaoCpf !== null) {
+            $documento .= '<div class="muted" style="font-size: 12px;">CPF corrigido; colado como '
+                . $e($linha->correcaoCpf->original) . '</div>';
+        }
+
         // The classes are for the narrow layout, where the row stops being a
         // table row and these four run together as one summary line. See
         // .blocos in Template.
@@ -514,8 +541,95 @@ $e = fn(string $v): string => Template::e($v);
             $e($linha->eventoBruto),
             $nome,
             $e($linha->funcaoBruta),
-            $e($linha->documentoBruto)
+            $documento
         );
+    };
+
+    /** Row number => name as pasted, to name the rows a correction leaves alone. */
+    $nomesPorLinha = [];
+    foreach ($revisao->linhas as $linha) {
+        $nomesPorLinha[$linha->numero] = $linha->nomeBruto;
+    }
+
+    /** "linhas 2, 5 e 7", or "linha 2". */
+    $listaDeLinhas = static function (array $numeros): string {
+        $ultima = array_pop($numeros);
+
+        return $numeros === []
+            ? 'linha ' . $ultima
+            : 'linhas ' . implode(', ', $numeros) . ' e ' . $ultima;
+    };
+
+    /** "linha 11 (Fulano de Tal)", for the rows a correction leaves alone. */
+    $linhasComNome = static function (array $numeros) use ($e, $nomesPorLinha): string {
+        return implode(', ', array_map(
+            static fn (int $n): string => 'linha ' . $n . ' (' . $e($nomesPorLinha[$n] ?? '') . ')',
+            $numeros
+        ));
+    };
+
+    /*
+     * "Corrigir CPF" on a row whose document is a mistyped CPF (BAJAAPP-104).
+     *
+     * The field is on the first row of the group only — the rows with the
+     * same pasted document and the same name — because one value typed in
+     * two places could disagree. The other rows of the group point at it.
+     * The button says how many rows it will change before anything changes,
+     * and the rows with the same document under another name are named and
+     * left alone: they may be somebody else.
+     */
+    $campoCorrecao = function ($linha) use ($e, $correcoes, $listaDeLinhas, $linhasComNome): string {
+        if (!$correcoes->podeCorrigir($linha->numero)) {
+            return '';
+        }
+
+        $grupo = $correcoes->grupo($linha->numero);
+
+        if ($grupo['ancora'] !== $linha->numero) {
+            return sprintf(
+                '<div class="muted" style="margin-top: 6px;">Para corrigir o CPF, use '
+                . '"Corrigir CPF" na linha %d: vale para esta linha também.</div>',
+                $grupo['ancora']
+            );
+        }
+
+        $quantas = count($grupo['linhas']);
+        $campo   = 'corrigir_cpf_' . $linha->numero;
+
+        $html = '<div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ccc;">';
+        $html .= sprintf(
+            '<label for="%1$s" style="font-weight: normal;">Corrigir CPF — se o documento foi '
+            . 'digitado errado, digite o CPF certo:</label>'
+            . '<input type="text" id="%1$s" name="corrigir_cpf[%2$d]" value="%3$s" '
+            . 'inputmode="numeric" autocomplete="off" maxlength="20" style="max-width: 16em;" />',
+            $campo,
+            $linha->numero,
+            $e($correcoes->digitada($linha->numero))
+        );
+
+        $recusa = $correcoes->recusa($linha->numero);
+        if ($recusa !== null) {
+            $html .= '<div style="color: var(--erro);">' . $e($recusa) . '</div>';
+        }
+
+        $html .= sprintf(
+            '<div><button type="submit" name="etapa" value="revisar" class="secundario">%s</button></div>',
+            $quantas === 1
+                ? 'Aplicar a esta linha'
+                : 'Aplicar a ' . $quantas . ' linhas com o mesmo documento e nome'
+        );
+
+        if ($quantas > 1) {
+            $html .= '<div class="muted" style="font-size: 12px;">' . $e($listaDeLinhas($grupo['linhas'])) . '.</div>';
+        }
+
+        if ($grupo['outroNome'] !== []) {
+            $html .= '<div class="muted" style="font-size: 12px;">Não muda '
+                . $linhasComNome($grupo['outroNome'])
+                . ': mesmo documento com outro nome, pode ser outra pessoa.</div>';
+        }
+
+        return $html . '</div>';
     };
 ?>
 
@@ -556,6 +670,43 @@ $e = fn(string $v): string => Template::e($v);
             <input type="hidden" name="fixos[<?= $e((string) $campo) ?>]" value="<?= $e($valor) ?>" />
         <?php endforeach; ?>
 
+        <?php if ($correcoes->todas() !== []): ?>
+            <?php /*
+                The corrections accepted so far travel as hidden fields, like
+                the paste, and are re-checked on every pass. Listed here
+                because a corrected row may now have no problem left and sit
+                in the folded "sem pendência" list: the operator still needs
+                to see, and be able to undo, what they changed.
+            */ ?>
+            <div class="alerta">
+                <strong>CPFs corrigidos nesta conferência</strong>
+                <?php foreach ($correcoes->todas() as $ancora => $correcao): ?>
+                    <input type="hidden" name="correcoes[<?= (int) $ancora ?>]" value="<?= $e($correcao->cpf) ?>" />
+                    <div style="margin-top: 6px;">
+                        <?= $e(ucfirst($listaDeLinhas($correcao->linhas))) ?>:
+                        <code><?= $e($correcao->original) ?></code> &rarr;
+                        <code><?= $e($correcao->cpf) ?></code>
+                        <label style="font-weight: normal; display: inline;">
+                            <input type="checkbox" name="desfazer_correcao[<?= (int) $ancora ?>]" value="1" />
+                            desfazer
+                        </label>
+                        <?php if ($correcao->outroNome !== []): ?>
+                            <div class="muted" style="font-size: 12px;">
+                                Não alteradas, mesmo documento com outro nome:
+                                <?= $linhasComNome($correcao->outroNome) ?>.
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+                <p class="muted" style="margin: 8px 0 0;">
+                    As linhas corrigidas foram conferidas de novo com o CPF certo: o que
+                    aparecer abaixo por causa dele (nome diferente do já registrado,
+                    certificado repetido) precisa de resposta como qualquer outra linha.
+                    O lote guarda o valor colado, o CPF digitado, quem corrigiu e quando.
+                </p>
+            </div>
+        <?php endif; ?>
+
         <?php if ($revisao->erros !== []): ?>
             <h2 style="color: var(--erro);">
                 <?= count($revisao->erros) ?> linha<?= count($revisao->erros) === 1 ? '' : 's' ?>
@@ -563,7 +714,8 @@ $e = fn(string $v): string => Template::e($v);
             </h2>
             <p class="muted">
                 Nada é criado enquanto houver um erro aqui. São valores que o sistema
-                não consegue usar — corrija na planilha e cole de novo.
+                não consegue usar — corrija na planilha e cole de novo. Um CPF digitado
+                errado pode ser corrigido aqui mesmo, em "Corrigir CPF".
             </p>
             <table class="blocos">
                 <thead>
@@ -574,10 +726,11 @@ $e = fn(string $v): string => Template::e($v);
                         <tr>
                             <td class="bloco-num"><?= $linha->numero ?></td>
                             <?= $celulasDa($linha) ?>
-                            <td class="bloco-decisao" style="color: var(--erro);">
+                            <td class="bloco-decisao">
                                 <?php foreach ($linha->erros() as $problema): ?>
-                                    <div><?= $e($problema->mensagem) ?></div>
+                                    <div style="color: var(--erro);"><?= $e($problema->mensagem) ?></div>
                                 <?php endforeach; ?>
+                                <?= $campoCorrecao($linha) ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -653,6 +806,7 @@ $e = fn(string $v): string => Template::e($v);
                                         <?php endforeach; ?>
                                     </div>
                                 <?php endforeach; ?>
+                                <?= $campoCorrecao($linha) ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

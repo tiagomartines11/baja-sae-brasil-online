@@ -7,6 +7,7 @@ use Baja\Certificado\Funcao;
 use Baja\Certificado\Insercao\Acesso;
 use Baja\Certificado\Insercao\Csrf;
 use Baja\Certificado\Insercao\Gravador;
+use Baja\Certificado\Insercao\Lotes;
 use Baja\Certificado\Insercao\Template;
 use Baja\Certificado\Insercao\Texto;
 use Baja\Certificado\Token;
@@ -50,6 +51,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && Texto::escalar($_POST['acao'] ?? ''
 }
 
 $linhas = Gravador::linhasDoLote($id);
+
+// The CPFs typed in by hand on the review screen, over what was pasted
+// (BAJAAPP-104). Read after a deletion, which takes them with the batch.
+$correcoesCpf = Gravador::correcoesDoLote($id);
+$autoresDasCorrecoes = Lotes::nomesDeUsuario(array_map(
+    static fn ($correcao): int => (int) $correcao->getCriadoPor(),
+    $correcoesCpf
+));
 
 $eventos = [];
 foreach (EventoQuery::create()->find() as $evento) {
@@ -168,6 +177,40 @@ $e = fn(string $v): string => Template::e($v);
                 <?php endforeach; ?>
             </tbody>
         </table>
+
+        <?php if ($correcoesCpf !== []): ?>
+            <h2 style="margin-top: 28px;">CPFs corrigidos na conferência</h2>
+            <p class="muted">
+                Documentos que chegaram na planilha com o CPF digitado errado e foram
+                trocados pelo CPF certo antes de criar o lote. Os certificados guardam só
+                o CPF corrigido; o valor colado fica registrado aqui.
+            </p>
+            <table class="cartoes">
+                <thead>
+                    <tr><th>Linhas da planilha</th><th>Colado como</th><th>CPF gravado</th><th>Corrigido por</th><th>Em</th></tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($correcoesCpf as $correcao):
+                        $autor = (int) $correcao->getCriadoPor();
+                    ?>
+                        <tr>
+                            <td class="cartao-titulo"><?= $e(str_replace(',', ', ', (string) $correcao->getLinhas())) ?></td>
+                            <td data-rotulo="Colado como">
+                                <span class="doc-longo"><?= $e((string) $correcao->getDocumentoOriginal()) ?></span>
+                                <span class="doc-curto"><?= $e(Documento::mascarar((string) $correcao->getDocumentoOriginal())) ?></span>
+                            </td>
+                            <td data-rotulo="CPF gravado">
+                                <span class="doc-longo"><?= $e((string) $correcao->getCpfCorrigido()) ?></span>
+                                <span class="doc-curto"><?= $e(Documento::mascarar((string) $correcao->getCpfCorrigido())) ?></span>
+                            </td>
+                            <td data-rotulo="Corrigido por"><?=
+                                $e($autor === 0 ? '—' : ($autoresDasCorrecoes[$autor] ?? 'usuário #' . $autor)) ?></td>
+                            <td data-rotulo="Em"><?= $e($correcao->getCriadoEm() !== null ? $correcao->getCriadoEm()->format('d/m/Y H:i') : '') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
 

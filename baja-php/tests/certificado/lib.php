@@ -202,3 +202,93 @@ function render_page(string $script, array $get = [], array $post = [], array $s
 
     return ['status' => (int) $m[1], 'html' => $html];
 }
+
+/**
+ * Render one staff page (juiz/...) as a logged-in user, and give back what
+ * a browser would receive: the HTTP status and the HTML.
+ *
+ * Like render_page(), in a fresh `php` process. pagina_juiz_prelude.php logs
+ * the user in, with a made-up forum session id that is the same for every
+ * call, so a CSRF token read from one rendered page is valid when posted
+ * back with the next — the way a browser keeps one session across pages.
+ *
+ * @param string               $script   path under baja-php/, e.g. 'juiz/lote.php'
+ * @param int                  $usuario  user id of the person "logged in"
+ * @param array<string, mixed> $get      the query string, as $_GET
+ * @param array<string, mixed> $post     the form, as $_POST; non-empty means a POST
+ *
+ * @return array{status: int, html: string}
+ */
+function render_juiz_page(string $script, int $usuario, array $get = [], array $post = []): array
+{
+    $raiz = dirname(__DIR__, 2);
+
+    $ambiente = getenv();
+    $ambiente['SKIP_AUTH'] = '1';
+    $ambiente['PHPBB_COOKIE_PREFIX'] = 'testebaja';
+    $ambiente['BAJA_TEST_SID'] = 'sessao-de-teste-0123456789abcdef';
+    $ambiente['BAJA_TEST_USUARIO'] = (string) $usuario;
+    $ambiente['BAJA_TEST_PEDIDO'] = json_encode([
+        'get'    => $get,
+        'post'   => $post,
+        'server' => ['REQUEST_METHOD' => $post === [] ? 'GET' : 'POST'],
+    ]);
+
+    $processo = proc_open(
+        [PHP_BINARY, '-d', 'auto_prepend_file=' . __DIR__ . '/pagina_juiz_prelude.php', $raiz . '/' . $script],
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        $raiz,
+        $ambiente
+    );
+
+    if (!is_resource($processo)) {
+        throw new RuntimeException("could not start a php process for {$script}");
+    }
+
+    $html  = (string) stream_get_contents($pipes[1]);
+    $erros = (string) stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $saida = proc_close($processo);
+
+    if ($saida !== 0 || preg_match('/^BAJA_TEST_STATUS=(\d+)$/m', $erros, $m) !== 1) {
+        throw new RuntimeException("{$script} exited with status {$saida}: {$erros}");
+    }
+
+    return ['status' => (int) $m[1], 'html' => $html];
+}
+
+/**
+ * The CSRF token a staff page put in its form, read out of the HTML the way
+ * a browser would send it back.
+ */
+function csrf_da_pagina(string $html): string
+{
+    return preg_match('/name="_csrf" value="([^"]*)"/', $html, $m) === 1 ? html_entity_decode($m[1]) : '';
+}
+
+/**
+ * A user who may use the certificate pages, for tests that render them.
+ * Found or created, and left behind like test_user_id()'s.
+ */
+function test_certificados_user_id(): int
+{
+    static $id = null;
+
+    if ($id !== null) {
+        return $id;
+    }
+
+    $username = 'ZZFixtureCertificados';
+
+    $user = \Baja\Model\UserQuery::create()->findOneByUsername($username);
+    if ($user === null) {
+        $user = new \Baja\Model\User();
+        $user->setUsername($username);
+    }
+    $user->setPermissions(['index', 'certificados']);
+    $user->save();
+
+    return $id = (int) $user->getUserId();
+}
