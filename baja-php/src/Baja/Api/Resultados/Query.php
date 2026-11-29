@@ -76,6 +76,9 @@ final class Query
     {
         // An empty name is "&&", a leading "&" or a trailing one.
         $what = $name === '' ? 'Parâmetro vazio' : 'Parâmetro desconhecido "' . mb_substr($name, 0, 40) . '"';
+        if ($spec === []) {
+            return $what . '. Este endereço não aceita parâmetros.';
+        }
         return $what . '. Aceitos: ' . implode(', ', array_keys($spec)) . '.';
     }
 }

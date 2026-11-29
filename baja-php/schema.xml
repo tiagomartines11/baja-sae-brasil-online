@@ -25,7 +25,13 @@
     <column name="evento_id" phpName="EventoId" type="CHAR" size="4" primaryKey="true" required="true"/>
     <column name="titulo" phpName="Titulo" type="VARCHAR" size="100"/>
     <column name="nome" phpName="Nome" type="VARCHAR" size="120"/>
-    <column name="tipo" phpName="Tipo" type="ENUM"  valueSet="Nacional,Sudeste,Nordeste,Sul" />
+    <!-- Propel's emulated ENUM: the column is a TINYINT holding the value's
+         position in valueSet (Nacional = 0, which bootstrap.php relies on).
+         Only ever append a value. Inserting or reordering one would silently
+         change the type of every stored event, and no migration would say so.
+         "Outro" is for events that are none of the four regionals (a test or
+         side event); the event listing API leaves them out. -->
+    <column name="tipo" phpName="Tipo" type="ENUM"  valueSet="Nacional,Sudeste,Nordeste,Sul,Outro" />
     <column name="ano" phpName="Ano" type="INTEGER" size="4"/>
     <column name="menu" phpName="Menu" type="LONGVARCHAR" sqlType="json" />
     <column name="ativo" phpName="Ativo" type="BOOLEAN" required="true" default="true"/>

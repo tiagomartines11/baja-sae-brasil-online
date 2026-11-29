@@ -43,8 +43,8 @@ class RateLimiter
      * requests/minute per client, counted for each endpoint on its own.
      *
      * An overlay polls each endpoint about once a second (60/minute), so
-     * this leaves it room for retries and a second tab, and polling all five
-     * at once never adds up to one shared limit. Cloudflare answers most of
+     * this leaves it room for retries and a second tab, and polling all of
+     * them at once never adds up to one shared limit. Cloudflare answers most of
      * these requests from its cache, so this only counts the ones that reach
      * PHP: it is a backstop for someone defeating the cache, not the
      * protection itself.
@@ -53,7 +53,7 @@ class RateLimiter
     public const WINDOW_RESULTADOS = 60;
 
     /** @var string[] The endpoints of the public results API, which each have their own bucket. */
-    public const RESULTADOS_ENDPOINTS = ['evento', 'equipes', 'resultado', 'corrida', 'torneio'];
+    public const RESULTADOS_ENDPOINTS = ['eventos', 'evento', 'equipes', 'resultado', 'corrida', 'torneio'];
 
     /** @var string Redis key prefix */
     private const KEY_PREFIX = 'rate_limit:';
