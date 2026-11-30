@@ -105,6 +105,18 @@ final class Authorizer
         return $giving;
     }
 
+    /**
+     * Reads the user's grants again from the database, locking them, and
+     * answers from those from now on (BAJAAPP-115). Only inside a
+     * transaction: RoleGranting calls it just before it writes, so that a
+     * granter revoked by another request since this request began is seen
+     * as revoked (GrantRepository::activeForUserLocked).
+     */
+    public function reloadUserLocked(int $userId): void
+    {
+        $this->grantsByUser[$userId] = $this->grants->activeForUserLocked($userId, $this->clock->now());
+    }
+
     /** Forgets what was read about this user: after this request changed their grants. */
     public function forgetUser(int $userId): void
     {

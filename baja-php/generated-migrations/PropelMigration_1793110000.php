@@ -30,8 +30,8 @@ use Propel\Generator\Manager\MigrationManager;
  *
  * Baja\Rbac\Legacy\LegacyGrantPlan works them out in preUp(), before any
  * SQL runs, and prints what it found: the codes that map to nothing, the
- * events with no data_fim (whose grants get NO end until someone sets the
- * date), and the grants that are born ended. The INSERTs are in getUpSQL():
+ * events with no data_fim (whose grants end on 31 December of the event's
+ * year, BAJAAPP-115), and the grants that are born ended. The INSERTs are in getUpSQL():
  * Propel records a migration as applied BEFORE it calls postUp(), so a data
  * step there could fail and never be retried.
  *

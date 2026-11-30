@@ -6,6 +6,7 @@ namespace Baja\Tests\Rbac\Db;
 use Baja\Rbac\Delegation\GrantRefused;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -23,9 +24,10 @@ use PHPUnit\Framework\Attributes\Group;
  *
  * So the lap counting page uses this door: "you may give this role here
  * because you hold contagem.control here". It still refuses a role that
- * cannot be given on that place, a system role, and, most important, a
- * role that carries the authority itself or role.grant: a controller adds
- * counters, never other controllers. The end date is capped by the
+ * cannot be given on that place, a system role, and, most important, any
+ * role carrying more than counting (contagem.count) and pit logging
+ * (contagem.pit_log): a controller adds counters, never other controllers,
+ * and never anyone who may change the prova (BAJAAPP-115). The end date is capped by the
  * controller's own, and every grant and revoke is in the audit trail with
  * the controller's name.
  *
@@ -132,5 +134,44 @@ final class GrantByAuthorityTest extends RbacDbTestCase
             fn() => $this->rbac->granting->revokeByAuthority(Permission::CONTAGEM_CONTROL, 'lap_counter', $this->user('carla'), $judgeGrant)
         ));
         $this->assertTrue($this->can('eli', Permission::CONTAGEM_CONTROL, $this->prova), 'the judge keeps the role');
+    }
+
+    /**
+     * SITUATION: the review's reproduction. A role that carries counting
+     * AND something more: here prova.configure (change the prova's
+     * settings and formulas), which Carla, a judge, does not even hold.
+     * Imagine a platform admin added it to lap_counter, or made a custom
+     * counting role carrying it.
+     * USED TO: be given through this door, because the door only refused
+     * roles carrying contagem.control or role.grant. Rule 4 ("only hand out
+     * what you hold") does not apply here, so anything else got through.
+     * EXPECTED: refused as an escalation, and nothing written (BAJAAPP-115).
+     */
+    public function testARoleCarryingMoreThanCountingIsRefused(): void
+    {
+        $this->createRole('zz_counter_plus', [ScopeType::PROVA], [Permission::CONTAGEM_COUNT, Permission::PROVA_CONFIGURE]);
+        $this->createRole('zz_counter_scores', [ScopeType::PROVA], [Permission::CONTAGEM_PIT_LOG, Permission::PROVA_ENTER_SCORES]);
+        $this->newRequest();
+
+        $this->assertSame(GrantRefused::ESCALATION, $this->refusalOf(fn() => $this->giveAs('carla', 'davi', 'zz_counter_plus')));
+        $this->assertSame(GrantRefused::ESCALATION, $this->refusalOf(fn() => $this->giveAs('carla', 'davi', 'zz_counter_scores')));
+        $this->assertSame([], $this->grantRows('davi'));
+    }
+
+    /**
+     * SITUATION: a custom role carrying exactly what the door allows:
+     * counting and pit logging, nothing else.
+     * EXPECTED: given, as lap_counter and pit_logger are.
+     */
+    public function testARoleCarryingOnlyCountingAndPitLoggingIsGiven(): void
+    {
+        $this->createRole('zz_counter_and_pit', [ScopeType::PROVA], [Permission::CONTAGEM_COUNT, Permission::CONTAGEM_PIT_LOG]);
+        $this->newRequest();
+
+        $this->giveAs('carla', 'davi', 'zz_counter_and_pit');
+        $this->newRequest();
+
+        $this->assertTrue($this->can('davi', Permission::CONTAGEM_COUNT, $this->prova));
+        $this->assertTrue($this->can('davi', Permission::CONTAGEM_PIT_LOG, $this->prova));
     }
 }

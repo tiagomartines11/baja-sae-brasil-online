@@ -38,6 +38,10 @@ final class RbacServices
         public readonly RoleGranting $granting,
         public readonly RoleEditor $roleEditor,
         public readonly Clock $clock,
+        // The connection and audit log the objects above write with, for
+        // NodeLifecycle (BAJAAPP-115), which writes in the same transaction.
+        public readonly ConnectionInterface $connection,
+        public readonly AuditLog $audit,
     ) {
     }
 
@@ -67,6 +71,8 @@ final class RbacServices
             new RoleGranting($con, $tree, $roles, $grants, $authorizer, $expiry, $audit, $clock, $warn),
             new RoleEditor($con, $roles, $authorizer, $audit, $clock, $warn),
             $clock,
+            $con,
+            $audit,
         );
     }
 }

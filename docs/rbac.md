@@ -427,8 +427,13 @@ turns every legacy code into a grant, once (`LegacyGrantPlan`):
   per grant whose details name the legacy code;
 - a grant on an event, prova or queue ends at 23:59:59 on `data_fim` + the
   configured days (`rbac.dias_apos_evento`, 7), as `GrantExpiry` would end it;
-- a grant on an event with no `data_fim` gets **no end**, and the migration
-  lists the event. Set the date on `juiz/evento.php`, then shorten the grants;
+- a grant on an event with no `data_fim` ends at 23:59:59 on **31 December
+  of the event's year**, read from its code (26BR is 2026; a code that
+  doesn't start with two digits uses `evento.ano`, or the current year).
+  Never no end (BAJAAPP-115): setting the date later doesn't touch grants
+  that exist. The migration lists each such event with the end it gave and
+  the grants, so an admin can check them and give the role again where it
+  must last longer;
 - a grant whose end has already passed (an event that ended earlier) is still
   written, so the record stays, and is listed. It gives nothing. **So judges
   of events that ended more than 7 days ago lose access to those events.**

@@ -64,7 +64,7 @@ use PHPUnit\Framework\Attributes\Group;
  *     pit         96BR_ZZA_BOX          prizes     96BR_PREMIACAO
  *     timeradmin  96BR_TIMER_ADMIN      timer1     96BR_TIMER_1
  *     queue1      96BR_FILA_1_ADMIN     team       96BR_FILA_1_42 (no index)
- *     nothing     index only            judgeSE    96SE_ZZA (event with no end date)
+ *     nothing     index only            judgeSE    96SE_ZZA (event with no end date: ends 31/12/2096)
  *
  * THE FEW DIFFERENCES, ON PURPOSE (docs/rbac.md, "Decided differences")
  *
@@ -135,6 +135,14 @@ final class CallSiteParityTest extends RbacDbTestCase
         'queueForTeam|admin|96BR/1' => [false, true],
         'queueForTeam|admin|96BR/2' => [false, true],
         'filasUsuario|admin|-' => [false, true],
+        // 5. A migrated grant on an event with no last day (data_fim) ends
+        //    on 31 December of the event's year, from its code, instead of
+        //    never (BAJAAPP-115). 96SE is 2096, and this test's clock is in
+        //    2099: judgeSE's grant has ended, so their code gives nothing.
+        'startPage|judgeSE|96SE' => [true, false],
+        'entersScores|judgeSE|96SE/ZZA' => [true, false],
+        'isStaff|judgeSE|-' => [true, false],
+        'mayStillLogStops|judgeSE|96SE/ZZA' => [true, false],
     ];
 
     /** @var array<string, int> how many comparisons each call site made */

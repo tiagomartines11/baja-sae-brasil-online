@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Rbac\Grant;
 
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
@@ -39,6 +40,87 @@ final class GrantRepository
         $statement->execute([$userId]);
         $grants = array_map([self::class, 'fromRow'], $statement->fetchAll(PDO::FETCH_ASSOC));
         return array_values(array_filter($grants, fn(Grant $g) => $g->isActiveAt($now)));
+    }
+
+    /**
+     * The same as activeForUser(), read with SELECT ... FOR UPDATE: the rows
+     * stay locked until the caller's transaction ends (BAJAAPP-115).
+     *
+     * RoleGranting calls it inside the transaction that writes a grant, to
+     * check the granter's rights again from the database rather than from
+     * what the request read earlier. A revoke of one of these rows by
+     * another request then either committed before this read (and the row
+     * is no longer returned) or waits until this transaction ends.
+     *
+     * @return Grant[]
+     */
+    public function activeForUserLocked(int $userId, DateTimeImmutable $now): array
+    {
+        $statement = $this->con->prepare('SELECT ' . self::COLUMNS . ' FROM user_role WHERE user_id = ? AND revoked_at IS NULL FOR UPDATE');
+        $statement->execute([$userId]);
+        $grants = array_map([self::class, 'fromRow'], $statement->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_filter($grants, fn(Grant $g) => $g->isActiveAt($now)));
+    }
+
+    /**
+     * Every grant active now that this user GAVE (granted_by), whoever holds
+     * it. The role page's "given by this user" list (BAJAAPP-115).
+     *
+     * @return Grant[]
+     */
+    public function activeGrantedBy(int $granterId, DateTimeImmutable $now): array
+    {
+        $statement = $this->con->prepare('SELECT ' . self::COLUMNS . ' FROM user_role WHERE granted_by = ? AND revoked_at IS NULL ORDER BY grant_id');
+        $statement->execute([$granterId]);
+        $grants = array_map([self::class, 'fromRow'], $statement->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_filter($grants, fn(Grant $g) => $g->isActiveAt($now)));
+    }
+
+    /**
+     * Every grant not yet revoked on an event and everything under it (its
+     * provas and queues), or on one prova: what deleting that place must
+     * take away (BAJAAPP-115). Expired grants are included: they give
+     * nothing today, but a grant left unrevoked would be the record of a
+     * right on a place that may one day be created again with the same id.
+     *
+     * Locked (FOR UPDATE) until the caller's transaction ends.
+     *
+     * @return Grant[]
+     */
+    public function unrevokedOnAndBelowLocked(ScopeNode $node): array
+    {
+        $eventoId = $node->eventoId();
+        if ($node->type === ScopeType::EVENTO) {
+            // An event's provas and queues are stored as "<event>/<local id>".
+            $statement = $this->con->prepare(
+                'SELECT ' . self::COLUMNS . " FROM user_role
+                 WHERE revoked_at IS NULL
+                   AND ((scope_type = 'evento' AND scope_id = ?)
+                     OR (scope_type IN ('prova', 'fila') AND scope_id LIKE ?))
+                 ORDER BY grant_id FOR UPDATE"
+            );
+            $statement->execute([$eventoId, self::likePrefix($eventoId . '/')]);
+            $belongs = fn(Grant $g) => $g->scopeType === 'evento'
+                ? $g->scopeId === $eventoId
+                : str_starts_with($g->scopeId, $eventoId . '/');
+        } elseif ($node->type === ScopeType::PROVA) {
+            $statement = $this->con->prepare(
+                'SELECT ' . self::COLUMNS . " FROM user_role WHERE revoked_at IS NULL AND scope_type = 'prova' AND scope_id = ? ORDER BY grant_id FOR UPDATE"
+            );
+            $statement->execute([$node->id]);
+            $belongs = fn(Grant $g) => $g->scopeId === $node->id;
+        } else {
+            throw new \InvalidArgumentException('Only an event or a prova can be deleted; not a ' . $node->type->value . '.');
+        }
+        $grants = array_map([self::class, 'fromRow'], $statement->fetchAll(PDO::FETCH_ASSOC));
+        // The database compares ids without case; a place is its exact spelling.
+        return array_values(array_filter($grants, $belongs));
+    }
+
+    /** A LIKE pattern for "starts with $prefix", with LIKE's own wildcards escaped. */
+    private static function likePrefix(string $prefix): string
+    {
+        return addcslashes($prefix, '\\%_') . '%';
     }
 
     /**

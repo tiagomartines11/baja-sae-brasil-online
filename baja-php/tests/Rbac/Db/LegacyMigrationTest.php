@@ -95,21 +95,40 @@ final class LegacyMigrationTest extends RbacDbTestCase
     }
 
     /**
-     * SITUATION: a judge of 96SE/ZZA. 96SE has no data_fim yet.
-     * EXPECTED: the grant is given with NO end (nobody is locked out), and
-     * the plan lists 96SE and the code, so a person can set the date.
+     * SITUATION: a judge of 96SE/ZZA. 96SE has no data_fim (last day) yet.
+     *
+     * WHAT USED TO GO WRONG: the migration gave such a grant NO end at all,
+     * and nothing ever shortened it later: setting the date afterwards does
+     * not touch grants that already exist. So a judge of an event without a
+     * date kept the access forever (BAJAAPP-115).
+     *
+     * EXPECTED: the grant ends at 23:59:59 on 31 December of the event's
+     * year, read from its code: 96SE is 2096. The plan lists the event, the
+     * end it gave and the code, so that a person can check it. This test's
+     * clock is in 2099, so that end has already passed: the grant is
+     * written (the record stays) but gives nothing, and it is listed with
+     * the ones that already ended.
      */
-    public function testAnEventWithNoEndDateGivesAGrantWithNoEndAndIsListed(): void
+    public function testAnEventWithNoEndDateGivesAGrantEndingWithTheEventsYear(): void
     {
         $this->withCodes('bia', ['index', '96SE_ZZA']);
 
         $plan = $this->plan();
         $this->migrate($plan);
 
-        $this->assertSame(['96SE' => ['zzrbac_bia: 96SE_ZZA']], $plan->noEndDate);
-        $this->assertStringContainsString('NO END DATE', $plan->report());
-        $this->assertNull($this->grantRows('bia')[0]['valid_until']);
-        $this->assertTrue($this->can('bia', Permission::PROVA_ENTER_SCORES, ScopeNode::prova('96SE', 'ZZA')));
+        $this->assertSame(
+            ['96SE' => ['valid_until' => '2096-12-31 23:59:59', 'grants' => ['zzrbac_bia: 96SE_ZZA']]],
+            $plan->yearEnd,
+            'the event, the end its grants got, and who and which code'
+        );
+        $this->assertStringContainsString('NO data_fim', $plan->report());
+        $this->assertStringContainsString('96SE  until 2096-12-31 23:59:59  zzrbac_bia: 96SE_ZZA', $plan->report());
+        $this->assertSame('2096-12-31 23:59:59', $this->grantRows('bia')[0]['valid_until'], 'the grant has an end');
+        $this->assertSame([['username' => 'zzrbac_bia', 'code' => '96SE_ZZA', 'valid_until' => '2096-12-31 23:59:59']], $plan->expired);
+        $this->assertFalse(
+            $this->can('bia', Permission::PROVA_ENTER_SCORES, ScopeNode::prova('96SE', 'ZZA')),
+            'in 2099 that end is past: the grant gives nothing'
+        );
     }
 
     /**

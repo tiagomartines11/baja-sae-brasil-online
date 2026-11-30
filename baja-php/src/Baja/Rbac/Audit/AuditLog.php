@@ -30,6 +30,26 @@ interface AuditLog
     public const PROGRAMA_UPDATE = 'programa.update';
 
     /**
+     * Events and provas created, moved and deleted (BAJAAPP-115), on
+     * juiz/evento.php, clonar_evento.php and prova.php. Where an event is
+     * decides whose grants reach it, so these are part of the record of
+     * who may do what. scope is the event or the prova; details say what:
+     *
+     *   evento.create  the program it was created in (and the event it
+     *                  was cloned from, for a clone)
+     *   evento.move    the program it left and the one it went to
+     *   evento.delete  how many grants on it and below were revoked with it
+     *   prova.delete   the same, for the prova
+     *
+     * Each revoked grant also gets its own 'revoke' row, whose details name
+     * the deletion as the reason.
+     */
+    public const EVENTO_CREATE = 'evento.create';
+    public const EVENTO_MOVE = 'evento.move';
+    public const EVENTO_DELETE = 'evento.delete';
+    public const PROVA_DELETE = 'prova.delete';
+
+    /**
      * @param string     $action  one of the constants above
      * @param int|null   $actorUserId who did it; null for the migration
      * @param array      $details what changed, stored as JSON

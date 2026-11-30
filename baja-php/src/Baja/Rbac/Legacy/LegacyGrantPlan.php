@@ -22,9 +22,13 @@ use Propel\Runtime\Connection\ConnectionInterface;
  *   - on an event, a prova or a queue: 23:59:59 on evento.data_fim + the
  *     configured days (rbac.dias_apos_evento, 7 by default), the same end
  *     GrantExpiry gives a grant made by hand;
- *   - with no end, when the event has no data_fim. Those events are listed
- *     (noEndDate) for a person to set the date on juiz/evento.php and then
- *     shorten the grants;
+ *   - when the event has no data_fim: 23:59:59 on 31 December of the
+ *     event's year, read from its code (26BR is 2026), so that no grant on
+ *     an event goes without an end (BAJAAPP-115). Those grants are listed
+ *     (yearEnd), with the end they got, for a person to check: set the
+ *     date on juiz/evento.php and give the role again if it should last
+ *     longer. A code that does not start with two digits takes the year
+ *     from evento.ano, or failing that the year the migration runs;
  *   - with no end on a program or the platform.
  *
  * A grant whose end is already past (an event that ended long ago) is
@@ -56,8 +60,13 @@ final class LegacyGrantPlan
     /** @var array<int, array{user_id: int, username: string, code: string, role: string, node: string}> */
     public array $alreadyHeld = [];
 
-    /** @var array<string, string[]> evento_id => the codes whose grants got no end, "username: code" */
-    public array $noEndDate = [];
+    /**
+     * Events with no data_fim, whose grants end on 31 December of the
+     * event's year instead (BAJAAPP-115).
+     *
+     * @var array<string, array{valid_until: string, grants: string[]}> evento_id => the end given and the codes, "username: code"
+     */
+    public array $yearEnd = [];
 
     /** @var array<int, array{username: string, code: string, valid_until: string}> */
     public array $expired = [];
@@ -73,8 +82,10 @@ final class LegacyGrantPlan
         $days = $daysAfterEvent ?? GrantExpiry::configuredDays();
 
         $lastDay = [];
-        foreach ($con->query('SELECT evento_id, data_fim FROM evento')->fetchAll(PDO::FETCH_NUM) as [$evento, $dataFim]) {
+        $yearOf = [];
+        foreach ($con->query('SELECT evento_id, data_fim, ano FROM evento')->fetchAll(PDO::FETCH_NUM) as [$evento, $dataFim, $ano]) {
             $lastDay[(string) $evento] = $dataFim === null ? null : (string) $dataFim;
+            $yearOf[(string) $evento] = self::eventYear((string) $evento, $ano === null ? null : (int) $ano, $now);
         }
 
         $held = [];
@@ -130,20 +141,45 @@ final class LegacyGrantPlan
                         $dataFim = $lastDay[$evento] ?? null;
                         $day = $dataFim === null ? false : DateTimeImmutable::createFromFormat('!Y-m-d', $dataFim);
                         if ($day === false) {
-                            $plan->noEndDate[$evento][] = "$username: $code";
+                            // No last day: the end of the event's year, never no end.
+                            $validUntil = self::endOfYear($yearOf[$evento] ?? (int) $now->format('Y'));
+                            $plan->yearEnd[$evento]['valid_until'] = GrantRepository::format($validUntil);
+                            $plan->yearEnd[$evento]['grants'][] = "$username: $code";
                         } else {
                             $validUntil = GrantExpiry::endAfterEvent($day, $days);
-                            if ($validUntil <= $now) {
-                                $plan->expired[] = ['username' => $username, 'code' => $code, 'valid_until' => GrantRepository::format($validUntil)];
-                            }
+                        }
+                        if ($validUntil <= $now) {
+                            $plan->expired[] = ['username' => $username, 'code' => $code, 'valid_until' => GrantRepository::format($validUntil)];
                         }
                     }
                     $plan->grants[] = $who + ['role' => $role, 'node' => $node, 'valid_until' => $validUntil];
                 }
             }
         }
-        ksort($plan->noEndDate);
+        ksort($plan->yearEnd);
         return $plan;
+    }
+
+    /**
+     * The year an event is in: the two digits its code starts with (26BR is
+     * 2026), as every event code has been written; otherwise evento.ano;
+     * otherwise the year it is now.
+     */
+    public static function eventYear(string $eventoId, ?int $ano, DateTimeImmutable $now): int
+    {
+        if (preg_match('/^(\d{2})/', $eventoId, $digits) === 1) {
+            return 2000 + (int) $digits[1];
+        }
+        if ($ano !== null && $ano > 0) {
+            return $ano;
+        }
+        return (int) $now->format('Y');
+    }
+
+    /** 23:59:59 on 31 December of $year, in the application's time zone. */
+    public static function endOfYear(int $year): DateTimeImmutable
+    {
+        return (new DateTimeImmutable(sprintf('%04d-12-31', $year)))->setTime(23, 59, 59);
     }
 
     /**
@@ -191,10 +227,10 @@ final class LegacyGrantPlan
                 $lines[] = "    {$u['username']}  {$u['code']}  ({$u['reason']})";
             }
         }
-        if ($this->noEndDate !== []) {
-            $lines[] = 'NO END DATE: these events have no data_fim, so their grants were given with NO END. Set the dates on juiz/evento.php, then shorten the grants:';
-            foreach ($this->noEndDate as $evento => $who) {
-                $lines[] = "    $evento  " . implode(', ', $who);
+        if ($this->yearEnd !== []) {
+            $lines[] = 'NO data_fim: these events have no last day, so their grants end on 31 December of the event\'s year. Check them; set the date on juiz/evento.php and give the role again where it must last longer:';
+            foreach ($this->yearEnd as $evento => $entry) {
+                $lines[] = "    $evento  until {$entry['valid_until']}  " . implode(', ', $entry['grants']);
             }
         }
         if ($this->expired !== []) {
