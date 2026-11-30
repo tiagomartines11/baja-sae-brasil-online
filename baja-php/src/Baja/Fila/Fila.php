@@ -194,16 +194,22 @@ class Fila
     /**
      * May this user act on the queue: as its manager (fila.manage on it),
      * or for this team (the team's own code)?
+     *
+     * With $check_admin, only as its manager: that is what the manager's
+     * own operations ask (changing a ticket's status, giving a team's code
+     * to someone). A team's code does not let its holder hand it to any
+     * other username (BAJAAPP-115).
      */
     static function checkPermissaoFila($usuario, $evento_id, $fila_id, $equipe_id, $check_admin=false) {
         $usr = UserQuery::create()->findOneByUsername($usuario);
 
         if (!$usr) return false;
 
-        if (preg_match('/^\d+$/', (string) $fila_id) === 1
-            && Authorization::can($usr, Permission::FILA_MANAGE, ScopeNode::fila((string) $evento_id, (int) $fila_id))) {
+        if (self::gerenciaFila($usr, $evento_id, $fila_id)) {
             return true;
         }
+
+        if ($check_admin) return false;
 
         // Never the old {EVT}_FILA_{n}_ADMIN code, which stays in the column
         // for one release (rollback) but means nothing now: a team called
@@ -211,6 +217,30 @@ class Fila
         if ((string) $equipe_id === 'ADMIN') return false;
 
         return $usr->hasPermission($evento_id.'_FILA_'.$fila_id.'_'.$equipe_id);
+    }
+
+    /** fila.manage on this queue (queue_manager on it, or a role above it). */
+    static function gerenciaFila(User $usuario, $evento_id, $fila_id): bool {
+        return preg_match('/^\d+$/', (string) $fila_id) === 1
+            && Authorization::can($usuario, Permission::FILA_MANAGE, ScopeNode::fila((string) $evento_id, (int) $fila_id));
+    }
+
+    /**
+     * May this user follow the queue at all: its manager, or the holder of
+     * any team's code for it (BAJAAPP-115)? That is who uses the queue's
+     * pages (filaadmin.php, senha.php), which ask for the number being
+     * called. The public screen (fila.php) reads it on the server and does
+     * not need this.
+     */
+    static function podeAcompanharFila($usuario, $evento_id, $fila_id): bool {
+        $usr = UserQuery::create()->findOneByUsername($usuario);
+        if (!$usr) return false;
+        if (self::gerenciaFila($usr, $evento_id, $fila_id)) return true;
+        $prefixo = $evento_id . '_FILA_' . $fila_id . '_';
+        foreach (self::codigosDeEquipe($usr) as $codigo) {
+            if (str_starts_with((string) $codigo, $prefixo)) return true;
+        }
+        return false;
     }
 
     /**
