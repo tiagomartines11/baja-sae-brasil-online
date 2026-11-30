@@ -182,7 +182,8 @@ final class EventDateMigrationTest extends TestCase
      */
     private function runTheMigration(): string
     {
-        $manager = $this->createMock(MigrationManager::class);
+        // A stub, not a mock: the test only needs it to hand back the connection.
+        $manager = $this->createStub(MigrationManager::class);
         $manager->method('getAdapterConnection')->willReturn($this->connection);
         $migration = new EventDatesMigration();
 

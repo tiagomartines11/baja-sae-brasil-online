@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Unit\Programa;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use PropelMigration_1793070000 as ProgramaMigration;
 
@@ -59,7 +60,7 @@ final class BackfillMappingTest extends TestCase
         ];
     }
 
-    /** @dataProvider everySuffixInThePlan */
+    #[DataProvider('everySuffixInThePlan')]
     public function testEverySuffixInThePlanGivesItsProgram(string $eventoId, string $programaId): void
     {
         $this->assertSame($programaId, ProgramaMigration::programaForEventCode($eventoId));
@@ -96,7 +97,7 @@ final class BackfillMappingTest extends TestCase
         ];
     }
 
-    /** @dataProvider codesWithNoKnownProgram */
+    #[DataProvider('codesWithNoKnownProgram')]
     public function testAnyOtherCodeHasNoProgram(string $eventoId): void
     {
         $this->assertNull(ProgramaMigration::programaForEventCode($eventoId));
