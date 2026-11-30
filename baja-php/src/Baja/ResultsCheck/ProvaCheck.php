@@ -86,6 +86,7 @@ final class ProvaCheck
         if ($graph !== null) {
             array_push($findings, ...self::positionFindings($graph, $prova));
         }
+        array_push($findings, ...EmptyMinMax::of(FormulaSlot::ofProva($prova->getParams())));
         return ['teams' => $teams, 'findings' => $findings];
     }
 
