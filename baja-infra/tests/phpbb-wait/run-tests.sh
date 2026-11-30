@@ -349,7 +349,16 @@ test_real_probe_succeeds_when_ready() {
     real_wait TEST_ROOT_PW
     root_sql "DROP DATABASE ${TEST_DB}"
     same "$(status)" 0 "exit code"
-    contains "$(out)" "test: mysql is query-ready after 0s"
+    # Ready at the first probe, so no pause: "after 0s". The clock counts
+    # whole seconds (date +%s), and a real PHP connection takes a few
+    # hundredths of one, so when the probe happens to straddle the tick the
+    # script truthfully says "after 1s". Either means "at once"; a pause
+    # between probes (MYSQL_WAIT_PROBE_SECONDS, 2 by default) would give 2
+    # or more. Asking for exactly 0s made CI fail now and then.
+    contains "$(out)" "test: mysql is query-ready after "
+    grep -Eq 'test: mysql is query-ready after [01]s$' <<< "$(out)" \
+        || fail "expected ready after 0s or 1s (no pause) in:
+$(out)"
 }
 
 test_real_probe_wants_the_phpbb_table() {
