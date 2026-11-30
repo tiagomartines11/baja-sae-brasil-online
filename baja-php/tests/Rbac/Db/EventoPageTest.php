@@ -37,10 +37,14 @@ final class EventoPageTest extends RbacPageTestCase
     /** An event this test creates through the page; removed after each test. */
     private const NEW_EVENT = '96NE';
 
+    /** The site's default events before the test, put back after it whatever happens. */
+    private array $defaultBefore = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->con->exec("DELETE FROM evento WHERE evento_id = '" . self::NEW_EVENT . "'");
+        $this->defaultBefore = $this->defaultEvents();
         $this->giveDirectly($this->user('evt'), 'event_manager', ScopeNode::evento('96BR'));
         $this->giveDirectly($this->user('mover'), 'event_manager', ScopeNode::evento('96BR'));
         $this->giveDirectly($this->user('mover'), 'program_manager', ScopeNode::programa('AERO'));
@@ -52,6 +56,12 @@ final class EventoPageTest extends RbacPageTestCase
     protected function tearDown(): void
     {
         $this->con->exec("DELETE FROM evento WHERE evento_id = '" . self::NEW_EVENT . "'");
+        // The default event is real data (the dev seed's 26BR): put it back.
+        $this->con->exec('UPDATE evento SET em_andamento = 0');
+        $restore = $this->con->prepare('UPDATE evento SET em_andamento = 1 WHERE evento_id = ?');
+        foreach ($this->defaultBefore as $evento) {
+            $restore->execute([$evento]);
+        }
         parent::tearDown();
     }
 
@@ -123,25 +133,17 @@ final class EventoPageTest extends RbacPageTestCase
      */
     public function testAPlatformAdminCanChangeTheSiteDefault(): void
     {
-        $before = $this->defaultEvents();
-        try {
-            $saved = $this->submitAs('admin', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['em_andamento' => '1']));
+        $saved = $this->submitAs('admin', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['em_andamento' => '1']));
 
-            $this->assertSame(302, $saved['status']);
-            $this->assertSame(['96BR'], $this->defaultEvents());
-            $this->assertStringNotContainsString('padrao=recusado', $saved['location']);
+        $this->assertSame(302, $saved['status']);
+        $this->assertSame(['96BR'], $this->defaultEvents());
+        $this->assertStringNotContainsString('padrao=recusado', $saved['location']);
 
-            $this->con->exec("UPDATE evento SET em_andamento = 0 WHERE evento_id = '96BR'");
-            $this->con->prepare('UPDATE evento SET em_andamento = 1 WHERE evento_id = ?')->execute([$before[0] ?? '96SE']);
-            $byBoth = $this->submitAs('both', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['em_andamento' => '1']));
-            $this->assertStringContainsString('padrao=recusado', $byBoth['location']);
-            $this->assertNotContains('96BR', $this->defaultEvents());
-        } finally {
-            $this->con->exec('UPDATE evento SET em_andamento = 0');
-            if ($before !== []) {
-                $this->con->prepare('UPDATE evento SET em_andamento = 1 WHERE evento_id = ?')->execute([$before[0]]);
-            }
-        }
+        // Back to 96SE as the default, then "both" tries to move it to 96BR.
+        $this->con->exec("UPDATE evento SET em_andamento = (evento_id = '96SE')");
+        $byBoth = $this->submitAs('both', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['em_andamento' => '1']));
+        $this->assertStringContainsString('padrao=recusado', $byBoth['location']);
+        $this->assertSame(['96SE'], $this->defaultEvents());
     }
 
     // --- 2. Moving an event to another program --------------------------------------------
