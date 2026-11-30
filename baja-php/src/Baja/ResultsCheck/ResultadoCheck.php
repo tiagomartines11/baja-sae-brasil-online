@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\ResultsCheck;
 
+use Baja\Repeat\RepeatedColumns;
 use Baja\Results\Column;
 use Baja\Results\EventStatus;
 use Baja\Results\Ranking\Ranking;
@@ -27,6 +28,8 @@ use Baja\Results\ViewerContext;
  *   3. Formula columns that are empty for every team, although no formula
  *      raised an error: likely broken too.
  *   4. Variables a formula reads that nothing gives it (UnknownVariables).
+ *   5. max() and min() of a list that can be empty for some team
+ *      (EmptyMinMax), whatever today's teams are.
  *
  * The builder is run one team at a time, so that each error can be put
  * down to the team it came from. A team's row depends only on that team's
@@ -68,11 +71,15 @@ final class ResultadoCheck
         }
 
         $findings = self::formulaErrors($slots, $errors, $teams);
+        foreach (RepeatedColumns::errors($colunas) as $error) {
+            $findings[] = new Finding(Finding::REPEATED, 'colunas', $error);
+        }
         if ($teams > 0) {
             array_push($findings, ...self::emptyColumns($config, $colunas, $rows, $findings));
         }
         array_push($findings, ...self::ranking($config, $rows));
         array_push($findings, ...UnknownVariables::ofResultado($colunas, $inputs, $declared));
+        array_push($findings, ...EmptyMinMax::of($slots));
         return ['teams' => $teams, 'findings' => $findings];
     }
 

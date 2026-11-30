@@ -25,7 +25,13 @@
     <column name="evento_id" phpName="EventoId" type="CHAR" size="4" primaryKey="true" required="true"/>
     <column name="titulo" phpName="Titulo" type="VARCHAR" size="100"/>
     <column name="nome" phpName="Nome" type="VARCHAR" size="120"/>
-    <column name="tipo" phpName="Tipo" type="ENUM"  valueSet="Nacional,Sudeste,Nordeste,Sul" />
+    <!-- Propel's emulated ENUM: the column is a TINYINT holding the value's
+         position in valueSet (Nacional = 0, which bootstrap.php relies on).
+         Only ever append a value. Inserting or reordering one would silently
+         change the type of every stored event, and no migration would say so.
+         "Outro" is for events that are none of the four regionals (a test or
+         side event); the event listing API leaves them out. -->
+    <column name="tipo" phpName="Tipo" type="ENUM"  valueSet="Nacional,Sudeste,Nordeste,Sul,Outro" />
     <column name="ano" phpName="Ano" type="INTEGER" size="4"/>
     <column name="menu" phpName="Menu" type="LONGVARCHAR" sqlType="json" />
     <column name="ativo" phpName="Ativo" type="BOOLEAN" required="true" default="true"/>
@@ -307,6 +313,62 @@
        has no record of who decided what, which is the first question anybody
        asks about a certificate that was changed or withdrawn. LGPD Art. 37,
        and the same reasoning that put `criado_por` on `participantes`. -->
+  <!-- A mistyped CPF corrected on the batch review screen (BAJAAPP-104).
+
+       One row per correction per batch: the value as it was pasted, the CPF
+       the operator typed instead, which rows of the pasted sheet it applied
+       to, who and when. Shown on juiz/lote.php for the batch.
+
+       The certificates themselves (`participantes`) only ever hold the
+       corrected CPF. The pasted value is kept here, and only here, because
+       "this certificate's CPF was typed in by hand, from what?" is the first
+       question anybody asks when one turns out to be wrong — and the
+       pasted value is not a CPF (it failed the check digits, or was not even
+       eleven digits), so it must never go into `participantes.cpf`. -->
+  <table name="certificado_lote_correcao" idMethod="native" phpName="CertificadoLoteCorrecao">
+    <column name="correcao_id" phpName="CorrecaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <!-- The batch, as participantes.lote_id, and with the same collation for
+         the same reason: base64url is case-sensitive. No foreign key: lote_id
+         is not a key of any table. Gravador::apagarLote deletes these rows
+         together with the batch's certificates. -->
+    <column name="lote_id" phpName="LoteId" type="CHAR" size="22" required="true">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+        <parameter name="Collate" value="ascii_bin"/>
+      </vendor>
+    </column>
+    <!-- The document as pasted, trimmed. 64 characters: the correction is
+         only offered for values that short (CorrecaoCpf::TAMANHO_MAXIMO),
+         which every mistyped CPF is. -->
+    <column name="documento_original" phpName="DocumentoOriginal" type="VARCHAR" size="64" required="true"/>
+    <!-- Eleven digits that pass the check digits, as participantes.cpf. -->
+    <column name="cpf_corrigido" phpName="CpfCorrigido" type="CHAR" size="11" required="true">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+      </vendor>
+    </column>
+    <!-- Row numbers of the pasted sheet, comma-separated ("2,5,7"): the
+         rows of this batch the correction was applied to. -->
+    <column name="linhas" phpName="Linhas" type="LONGVARCHAR" required="true"/>
+    <column name="criado_por" phpName="CriadoPor" type="INTEGER"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <!-- SET NULL for the reason given on participantes.criado_por. -->
+    <foreign-key foreignTable="user" name="certificado_lote_correcao_criado_por" onDelete="SETNULL" onUpdate="CASCADE">
+      <reference local="criado_por" foreign="user_id"/>
+    </foreign-key>
+    <!-- lote.php reads the corrections of one batch. -->
+    <index name="certificado_lote_correcao_lote_id_idx">
+      <index-column name="lote_id"/>
+    </index>
+    <index name="certificado_lote_correcao_criado_por_idx">
+      <index-column name="criado_por"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
   <table name="certificado_requerimento" idMethod="native" phpName="CertificadoRequerimento">
     <!-- Same generator and same collation reasoning as `participantes.token`:
          16 random bytes, base64url, and ascii_bin because base64url is
@@ -383,9 +445,10 @@
     <column name="status" phpName="Status" type="ENUM" valueSet="aberto,em_analise,resolvido,recusado" required="true" default="aberto"/>
     <column name="resolvido_por" phpName="ResolvidoPor" type="INTEGER"/>
     <column name="resolvido_em" phpName="ResolvidoEm" type="TIMESTAMP" sqlType="DATETIME"/>
-    <!-- What was decided and why. Required by the interface when a report
-         leaves `aberto`, nullable in the schema because an open one has no
-         answer yet. -->
+    <!-- Staff's internal note: what was decided and why, for whoever reads
+         this row later. Optional, and never sent to the participant or shown
+         on the public status page; `resposta` below is what they get.
+         Reports closed before BAJAAPP-88 hold their only note here. -->
     <column name="resolucao" phpName="Resolucao" type="VARCHAR" size="1000"/>
     <!-- The open report this one repeats, when it came from a different
          email address (BAJAAPP-89). A repeat from the SAME address is never
@@ -393,8 +456,9 @@
          address may be the one that works, but it does not alert staff again.
          See Baja\Certificado\Requerimento\Duplicata for what "repeats" means.
 
-         Last, after `resolucao`, so the ALTER in PropelMigration_1793669096
-         and a fresh `sql:build` produce the same column order.
+         After `resolucao`, so the ALTER in PropelMigration_1793669096 and a
+         fresh `sql:build` produce the same column order. The two columns
+         below come after it for the same reason (PropelMigration_1793747906).
 
          SET NULL, not CASCADE: the retention script deletes closed reports,
          and an original that is purged must not take a still-open duplicate
@@ -405,6 +469,28 @@
         <parameter name="Collate" value="ascii_bin"/>
       </vendor>
     </column>
+    <!-- The reply to the participant (BAJAAPP-88). Required by the staff
+         page when a report is closed, emailed to the address in the report
+         and shown on the public status page (/acompanhar). Null for reports
+         closed before this column existed, whose status page shows the
+         status with no reply. Free text written by staff, deleted with the
+         row by the retention script like every other column here. -->
+    <column name="resposta" phpName="Resposta" type="VARCHAR" size="1000"/>
+    <!-- When the relay accepted the email carrying `resposta`. Null on a
+         closed report with a reply means that email is still owed, and the
+         staff page offers to send it again. Cleared whenever a new reply is
+         owed: on closing, and on reopening. -->
+    <column name="respondido_em" phpName="RespondidoEm" type="TIMESTAMP" sqlType="DATETIME"/>
+    <!-- What the person did at the event, for an `ausente` report (BAJAAPP-104):
+         a missing certificate has no row behind it, so without this staff
+         cannot tell whether to look among the judges, the volunteers or a
+         team. One of the codes participantes.funcao holds (Baja\Certificado\Funcao),
+         or `outra`, when the description says what. Same type as
+         participantes.funcao. Null for the other two cases, which reach the
+         role through their certificate, and for reports filed before this
+         column existed. After `respondido_em`, so the ALTER in
+         PropelMigration_1795895908 and a fresh `sql:build` agree. -->
+    <column name="funcao" phpName="Funcao" type="VARCHAR" size="45"/>
     <!-- SET NULL for the same reason as participantes.criado_por:
          admin_usuario.php deletes the user row when somebody is left with no
          meaningful permissions, and losing the attribution is better than

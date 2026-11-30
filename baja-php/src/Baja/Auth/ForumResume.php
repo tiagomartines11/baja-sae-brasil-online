@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Auth;
 
+use Baja\Logger;
 use Baja\Url;
 
 /**
@@ -30,7 +31,8 @@ use Baja\Url;
  * back with it and still no session, the page shows the login form as it
  * always has, instead of bouncing again. A cookie rather than a query
  * parameter so that the URL the judge lands on, and may bookmark, is the one
- * they asked for.
+ * they asked for. A page the browser loads in the background before the
+ * user asks for it never sets it (isBackgroundLoad).
  *
  * When does the bounce come back without a session? When the key was
  * revoked, expired or deleted on logout, phpBB answers with an anonymous
@@ -51,6 +53,29 @@ final class ForumResume
      */
     private const MARKER_SECONDS = 120;
 
+    /*
+     * What bounceIfPossible() did, as written in its log line. Every page
+     * that needs a login and finds none writes one, so "why did this judge
+     * get the login form?" can be answered from `docker compose logs
+     * baja-app` instead of guessed.
+     */
+    /** Sent to the forum's /baja/resume. */
+    public const OUTCOME_TO_FORUM = 'ida_ao_forum';
+    /** Same, for a background load: no loop guard (isBackgroundLoad). */
+    public const OUTCOME_TO_FORUM_BACKGROUND = 'ida_ao_forum_em_segundo_plano';
+    /** decideResume() said no: see the other fields for which input. */
+    public const OUTCOME_LOGIN_FORM = 'formulario_de_login';
+    /** The Host is not one of ours, so there is no address to come back to. */
+    public const OUTCOME_FOREIGN_HOST = 'host_desconhecido';
+    /** Something was printed before the session check, so no redirect. */
+    public const OUTCOME_OUTPUT_STARTED = 'saida_ja_iniciada';
+
+    /** The message of that log line, the same for every outcome. */
+    public const LOG_MESSAGE = 'Retomada da sessão do fórum';
+
+    /** Header values are cut to this length: enough to read, never a flood. */
+    private const HEADER_MAX_LENGTH = 64;
+
     /**
      * For a page that needs a login and found none: send the browser to the
      * forum to resume the session, when that can work and was not just tried.
@@ -60,17 +85,37 @@ final class ForumResume
     public static function bounceIfPossible(): void
     {
         $shim = $GLOBALS['user'] ?? null;
-        if (!$shim instanceof PhpbbSessionShim || headers_sent()) {
+        if (!$shim instanceof PhpbbSessionShim) {
             return;
         }
-        $decision = $shim->resumeDecision(isset($_COOKIE[self::MARKER]), self::isNavigation($_SERVER));
+        $alreadyTried = isset($_COOKIE[self::MARKER]);
+        if (headers_sent()) {
+            self::logDecision(self::OUTCOME_OUTPUT_STARTED, $shim, $alreadyTried);
+            return;
+        }
+        $decision = $shim->resumeDecision($alreadyTried, self::isNavigation($_SERVER));
         if ($decision !== PhpbbSessionShim::RESUME) {
+            self::logDecision(self::OUTCOME_LOGIN_FORM, $shim, $alreadyTried);
             return;
         }
         $here = self::currentUrl($_SERVER, Url::scheme(), Url::domain());
         if ($here === null) {
+            self::logDecision(self::OUTCOME_FOREIGN_HOST, $shim, $alreadyTried);
             return;
         }
+        // A page the browser loads in the background, before the user asks
+        // for it, gets the redirect but not the loop guard. Chrome does that
+        // while an address is being typed, and drops the background load at
+        // the redirect to the forum (another host) without following it. A
+        // guard set there made the real page load a second later, the one
+        // the user asked for, conclude that the forum had just been tried
+        // and failed, and show the login form. See isBackgroundLoad().
+        if (self::isBackgroundLoad($_SERVER)) {
+            self::logDecision(self::OUTCOME_TO_FORUM_BACKGROUND, $shim, $alreadyTried);
+            header('Location: ' . self::resumeUrl($here));
+            exit();
+        }
+        self::logDecision(self::OUTCOME_TO_FORUM, $shim, $alreadyTried);
         self::writeMarker('1', time() + self::MARKER_SECONDS);
         header('Location: ' . self::resumeUrl($here));
         exit();
@@ -107,6 +152,61 @@ final class ForumResume
         return '<script>if (window.fetch) { fetch(' . $url . ', {mode: "no-cors", credentials: "include", cache: "no-store", keepalive: true}).catch(function () {}); }</script>';
     }
 
+    /**
+     * Everything the resume decision looked at, for one log line. Pure.
+     *
+     * Holds no credential and no personal data: which phpBB cookies exist but
+     * not their values, the fetch metadata the browser sent, and which page.
+     * No IP address: nginx's access log already has it, next to the time.
+     *
+     * The headers are the ones that tell a real page load from everything
+     * else that can look like one:
+     *   - sec_fetch_mode / sec_fetch_dest: "navigate" / "document" when the
+     *     browser opens a page;
+     *   - sec_purpose: set when the browser loads a page in the background
+     *     before the user asks for it (Chrome's "prefetch;prerender" when an
+     *     address is being typed; older browsers send Purpose or X-Moz).
+     *
+     * @param array{tem_sid: bool, tem_chave: bool, usuario_no_cookie: string} $cookies
+     *        PhpbbSessionShim::cookieSummary()
+     * @param array<string, mixed> $server $_SERVER
+     * @return array<string, string|bool>
+     */
+    public static function diagnosis(string $outcome, array $cookies, bool $alreadyTried, array $server): array
+    {
+        $header = static function (string $name) use ($server): string {
+            $value = $server[$name] ?? '';
+            return is_string($value) ? substr($value, 0, self::HEADER_MAX_LENGTH) : '';
+        };
+        $purpose = $header('HTTP_SEC_PURPOSE');
+        if ($purpose === '') {
+            $purpose = $header('HTTP_PURPOSE');
+        }
+        if ($purpose === '') {
+            $purpose = $header('HTTP_X_MOZ');
+        }
+
+        return [
+            'resultado'         => $outcome,
+            'tem_sid'           => $cookies['tem_sid'],
+            'tem_chave'         => $cookies['tem_chave'],
+            'usuario_no_cookie' => $cookies['usuario_no_cookie'],
+            'ja_tentou'         => $alreadyTried,
+            'metodo'            => $header('REQUEST_METHOD'),
+            'sec_fetch_mode'    => $header('HTTP_SEC_FETCH_MODE'),
+            'sec_fetch_dest'    => $header('HTTP_SEC_FETCH_DEST'),
+            'sec_purpose'       => $purpose,
+            'host'              => $header('HTTP_HOST'),
+            'pagina'            => $header('SCRIPT_NAME'),
+        ];
+    }
+
+    /** Writes diagnosis() for this request. */
+    private static function logDecision(string $outcome, PhpbbSessionShim $shim, bool $alreadyTried): void
+    {
+        Logger::info(self::LOG_MESSAGE, self::diagnosis($outcome, $shim->cookieSummary(), $alreadyTried, $_SERVER));
+    }
+
     /** The forum address that resumes the session and comes back to $here. */
     public static function resumeUrl(string $here): string
     {
@@ -135,6 +235,35 @@ final class ForumResume
         }
         $mode = strtolower((string)($server['HTTP_SEC_FETCH_MODE'] ?? ''));
         return $mode === '' || $mode === 'navigate';
+    }
+
+    /**
+     * Whether the browser is loading this page in the background, before the
+     * user asked for it. Pure.
+     *
+     * Browsers mark those requests: Sec-Purpose "prefetch" or
+     * "prefetch;prerender" (the standard; Chrome sends the latter while an
+     * address is being typed in the address bar), and before that Purpose:
+     * prefetch (Chrome) or X-Moz: prefetch (Firefox). Pages the user really
+     * opens never carry them.
+     *
+     * Why it matters here: such a load can be thrown away at any point.
+     * Chrome drops it at a redirect to another host, which the trip to the
+     * forum is, without following the redirect but after storing the cookies
+     * the response set. So nothing set on its way out may change what the
+     * real page load does next (bounceIfPossible).
+     *
+     * @param array<string, mixed> $server $_SERVER
+     */
+    public static function isBackgroundLoad(array $server): bool
+    {
+        foreach (['HTTP_SEC_PURPOSE', 'HTTP_PURPOSE', 'HTTP_X_MOZ'] as $name) {
+            $value = $server[$name] ?? '';
+            if (is_string($value) && stripos($value, 'prefetch') !== false) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

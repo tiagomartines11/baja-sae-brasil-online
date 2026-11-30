@@ -50,6 +50,7 @@ status_of() { curl -s "${CURL_ARGS[@]}" -o /dev/null -w "%{http_code}" "$@"; }
 headers_of() { curl -s "${CURL_ARGS[@]}" -D - -o /dev/null "$@" | tr -d '\r'; }
 body_of() { curl -s "${CURL_ARGS[@]}" "$@"; }
 
+EVENTOS="$BASE/resultados/eventos.php"
 EVENTO="$BASE/resultados/evento.php?evt=26BR"
 EQUIPES="$BASE/resultados/equipes.php?evt=26BR"
 RESULTADO="$BASE/resultados/resultado.php?evt=26BR&id=26BR_GER"
@@ -69,6 +70,14 @@ for url in "$EVENTO" "$EQUIPES" "$RESULTADO" "$RESULTADO&display=1" "$CORRIDA" "
     ok "$name is cacheable by Cloudflare" "$(has "$h" '^Cache-Control: public, max-age=300, s-maxage=300$')"
     ok "$name allows any origin" "$(has "$h" '^Access-Control-Allow-Origin: \*$')"
 done
+
+# The list's cache time follows its least finished event, so 5 or 300.
+h=$(headers_of "$EVENTOS")
+ok "/resultados/eventos.php answers 200" "$(has "$h" '^HTTP/[0-9.]* 200')"
+ok "/resultados/eventos.php is JSON" "$(has "$h" '^Content-Type: application/json')"
+ok "/resultados/eventos.php is cacheable by Cloudflare" "$(has "$h" '^Cache-Control: public, max-age=\(5\|300\), s-maxage=\(5\|300\)$')"
+ok "/resultados/eventos.php allows any origin" "$(has "$h" '^Access-Control-Allow-Origin: \*$')"
+ok "/resultados/eventos.php lists 26BR" "$(has "$(body_of "$EVENTOS")" '"id":"26BR"')"
 
 # --- the answer depends only on the URL ---------------------------------------
 #
@@ -93,7 +102,7 @@ ok "the same body whoever asks" "$(is "$a" "$b")"
 for case in "400|$RESULTADO&junk=1" "400|$RESULTADO&display=0" "400|$RESULTADO&evt=26BR" \
             "400|$BASE/resultados/resultado.php?evt=26BR" "404|$BASE/resultados/resultado.php?evt=26BR&id=26BR_ZZZ" \
             "404|$BASE/resultados/evento.php?evt=26br" "404|$BASE/resultados/corrida.php?evt=26BR&p=SGE" \
-            "404|$BASE/resultados/evento.php/x?evt=26BR"; do
+            "404|$BASE/resultados/evento.php/x?evt=26BR" "400|$EVENTOS?evt=26BR"; do
     want="${case%%|*}"
     url="${case#*|}"
     name="${url#"$BASE"}"

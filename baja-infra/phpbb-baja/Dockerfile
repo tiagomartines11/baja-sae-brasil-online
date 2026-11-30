@@ -9,7 +9,7 @@
 #
 # An exact patch tag, because the deploy builds without --pull: a floating
 # tag such as 8.3-fpm-alpine would reuse whatever base image the host cached.
-FROM php:8.3.36-fpm-alpine
+FROM php:8.3.37-fpm-alpine
 
 # phpBB version - matched to production
 ARG PHPBB_VERSION=3.3.15
@@ -140,6 +140,12 @@ COPY baja-infra/phpbb-baja/php-uploads.ini /usr/local/etc/php/conf.d/zz-uploads.
 # refresh, then exec's php-fpm.
 COPY baja-infra/phpbb-baja/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
+
+# The entrypoint's wait for MySQL (step 4). One script for both phpBB
+# images, so the two waits cannot drift apart; see its header for why it
+# waits by time and what happened on 2026-11-11 (BAJAAPP-98).
+COPY baja-infra/docker/phpbb/wait-for-mysql.sh /usr/local/bin/wait-for-mysql.sh
+RUN chmod +x /usr/local/bin/wait-for-mysql.sh
 
 # Cron loop used by the cron sidecar service (see docker-compose.prod.yml).
 COPY baja-infra/phpbb-baja/cron-loop.sh /usr/local/bin/cron-loop.sh

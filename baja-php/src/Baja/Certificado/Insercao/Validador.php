@@ -37,17 +37,24 @@ final class Validador
      * @param array<int, array{evento?: string, nome?: string, funcao?: string, documento?: string}> $brutas
      * @param array<int, array<string, string>> $resolucoes  row number => problem code => resolution,
      *                                                       as chosen on a previous pass over the review screen
+     * @param CorrecoesCpf|null                 $correcoes   mistyped CPFs the operator corrected on the
+     *                                                       review screen. Applied before anything else, so
+     *                                                       a corrected row is validated from scratch with
+     *                                                       the right number.
      *
      * @return array<int, Linha>
      */
-    public function validar(array $brutas, array $resolucoes = []): array
+    public function validar(array $brutas, array $resolucoes = [], ?CorrecoesCpf $correcoes = null): array
     {
+        $correcoes ??= CorrecoesCpf::nenhuma();
+        $brutas = $correcoes->aplicar($brutas);
+
         $linhas = [];
         $numero = 0;
 
         foreach ($brutas as $bruta) {
             $numero++;
-            $linhas[] = new Linha(
+            $linhas[] = $linha = new Linha(
                 $numero,
                 Texto::limpar((string) ($bruta['evento'] ?? '')),
                 Texto::limpar((string) ($bruta['nome'] ?? '')),
@@ -56,6 +63,7 @@ final class Validador
                 (string) ($bruta['documento_coluna'] ?? ClassificacaoDocumento::COLUNA_QUALQUER),
                 Texto::limpar((string) ($bruta['documento_secundario'] ?? ''))
             );
+            $linha->correcaoCpf = $correcoes->daLinha($numero);
         }
 
         foreach ($linhas as $linha) {
@@ -330,7 +338,8 @@ final class Validador
                     sprintf(
                         'O documento chegou como "%s", que é o que o Excel faz com um número '
                         . 'longo. Os dígitos não estão mais aí e não dá para recuperá-los daqui: '
-                        . 'formate a coluna como texto na planilha e copie de novo.',
+                        . 'formate a coluna como texto na planilha e copie de novo, ou, se '
+                        . 'for um CPF, digite o número certo em "Corrigir CPF".',
                         $classificacao->original
                     ),
                     ['campo' => 'documento']
@@ -357,7 +366,8 @@ final class Validador
                     Problema::DOCUMENTO_CONTRADIZ,
                     sprintf(
                         '"%s" está na coluna de CPF e tem letras. Se for um passaporte, '
-                        . 'ele vai na coluna de passaporte.',
+                        . 'ele vai na coluna de passaporte. Se for um CPF digitado errado, '
+                        . 'digite o número certo em "Corrigir CPF".',
                         $classificacao->original
                     ),
                     ['campo' => 'documento']
@@ -369,29 +379,33 @@ final class Validador
                 // One resolution, never two. A CPF failing its check digits is
                 // not recorded as a CPF — see leiturasPossiveis(). Either it is
                 // a passport kept as digits, which this confirms, or it is a
-                // typo, which is fixed in the sheet.
+                // typo, which is fixed in the sheet or replaced with the right
+                // number through "Corrigir CPF" (CorrecaoCpf) — never stored
+                // as typed.
                 $linha->adicionar(Problema::aviso(
                     Problema::DOCUMENTO_AMBIGUO,
                     $classificacao->cpf === null
                         ? sprintf(
-                            '"%s" tem dígitos demais para ser um CPF. Se for um passaporte '
-                            . 'ou documento estrangeiro, confirme abaixo.',
+                            '"%s" tem dígitos demais para ser um CPF. Se for um CPF digitado '
+                            . 'errado, digite o número certo em "Corrigir CPF". Se for um '
+                            . 'passaporte ou documento estrangeiro, confirme abaixo.',
                             $classificacao->original
                         )
                         : ($classificacao->coluna === ClassificacaoDocumento::COLUNA_CPF
                         ? sprintf(
                             '"%s" está na coluna de CPF e não passa na verificação dos '
                             . 'dígitos verificadores, então não pode ser gravado como CPF. '
-                            . 'Se estiver digitado errado, corrija na planilha. Se for um '
-                            . 'passaporte que foi parar nesta coluna, confirme abaixo.',
+                            . 'Se estiver digitado errado, digite o CPF certo em "Corrigir CPF" '
+                            . 'ou corrija na planilha. Se for um passaporte que foi parar nesta '
+                            . 'coluna, confirme abaixo.',
                             $classificacao->original
                         )
                         : sprintf(
                             '"%s" não passa na verificação dos dígitos verificadores de um '
                             . 'CPF, então não pode ser gravado como CPF — é quase sempre '
-                            . 'erro de digitação, e nesse caso precisa ser corrigido na '
-                            . 'planilha. Se for um passaporte registrado só com números, '
-                            . 'confirme abaixo.',
+                            . 'erro de digitação, e nesse caso digite o CPF certo em '
+                            . '"Corrigir CPF" ou corrija na planilha. Se for um passaporte '
+                            . 'registrado só com números, confirme abaixo.',
                             $classificacao->original
                         )),
                     [Problema::LER_COMO_ESTRANGEIRO],

@@ -2,12 +2,12 @@
 
 namespace Baja\Juiz;
 
-use Baja\Certificado\Documento;
 use Baja\Certificado\Funcao;
 use Baja\Certificado\Insercao\Acesso;
 use Baja\Certificado\Insercao\Anulacao;
 use Baja\Certificado\Insercao\Consulta;
 use Baja\Certificado\Insercao\Csrf;
+use Baja\Certificado\Insercao\DocumentoMascarado;
 use Baja\Certificado\Insercao\Eventos;
 use Baja\Certificado\Insercao\Template;
 use Baja\Certificado\Insercao\Texto;
@@ -487,15 +487,14 @@ $restaurando = str_starts_with($acao, 'restaurar');
                             <td data-rotulo="Função"><?= $e(Funcao::label((string) $linha->getFuncao())) ?></td>
                             <td data-rotulo="Documento">
                                 <?php /*
-                                    Both spellings are here and the viewport
-                                    picks one; see .doc-curto in Template. Not
-                                    a privacy control — this page needs the
+                                    Masked on every screen, "mostrar" reveals
+                                    it; see DocumentoMascarado. Not a privacy
+                                    control — this page needs the
                                     `certificados` permission — but a phone
                                     held at arm's length in a paddock is read
                                     by more people than a laptop at a desk.
                                 */ ?>
-                                <span class="doc-longo"><?= $e($doc) ?></span>
-                                <span class="doc-curto"><?= $e(Documento::mascarar($doc)) ?></span>
+                                <?= DocumentoMascarado::html($doc) ?>
                                 <?php if ($linha->getCpf() === null && $doc !== ''): ?>
                                     <span class="muted">(passaporte)</span>
                                 <?php endif; ?>

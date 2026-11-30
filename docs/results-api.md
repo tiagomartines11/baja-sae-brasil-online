@@ -11,7 +11,8 @@ file per endpoint) and `baja-php/src/Baja/Api/Resultados/`. The tests are
 listed at the end.
 
 - [Basics](#basics)
-- [Endpoints](#endpoints): [evento](#get-resultadoseventophp) ·
+- [Endpoints](#endpoints): [eventos](#get-resultadoseventosphp) ·
+  [evento](#get-resultadoseventophp) ·
   [equipes](#get-resultadosequipesphp) · [resultado](#get-resultadosresultadophp) ·
   [corrida](#get-resultadoscorridaphp) · [torneio](#get-resultadostorneiophp)
 - [Spoilers](#spoilers)
@@ -86,6 +87,7 @@ name (`/resultados/evento.php/x`) is a `404`.
 
 | Endpoint | Example (dev seed) |
 |---|---|
+| The events | `/resultados/eventos.php` |
 | Event: status, resultados, provas | `/resultados/evento.php?evt=26BR` |
 | Teams | `/resultados/equipes.php?evt=26BR` |
 | A results table | `/resultados/resultado.php?evt=26BR&id=26BR_GER` (`&display=1` for the HTML) |
@@ -94,6 +96,43 @@ name (`/resultados/evento.php/x`) is a `404`.
 
 The examples below are real answers from the dev seed, with long lists cut
 (marked).
+
+### GET /resultados/eventos.php
+
+No parameters. The events, newest first (by year, then Nacional, Sudeste,
+Nordeste, Sul, then id), each with what [`evento.php`](#get-resultadoseventophp)
+says about it in `event` and `status`, and that endpoint's URL for the rest.
+
+```json
+{
+  "events": [
+    {
+      "event": {
+        "id": "26BR",
+        "name": "31ª Competição Baja SAE BRASIL",
+        "title": "Baja SAE BRASIL - 2026",
+        "year": 2026,
+        "type": "Nacional",
+        "location": "em São José dos Campos - SP",
+        "dates": "25 a 29 de Março de 2026",
+        "listed": true
+      },
+      "status": {"default_event": true, "finished": true, "spoilers_active": false},
+      "url": "/resultados/evento.php?evt=26BR"
+    },
+    "… one per event"
+  ]
+}
+```
+
+Fields as in `evento.php`. Two kinds of event are left out:
+
+- events not `listed`, as the results site's archive menu leaves them out.
+  They still answer at their own `evento.php` URL;
+- events of type `Outro`, for now. They too answer at their own URL.
+
+Cached like the event that changes soonest: 5 s while any listed event is
+not finished, else 300 (see [Caching](#caching)).
 
 ### GET /resultados/evento.php
 
@@ -134,7 +173,7 @@ The examples below are real answers from the dev seed, with long lists cut
 
 | Field | Meaning |
 |---|---|
-| `event.type` | `Nacional`, `Sudeste`, `Nordeste` or `Sul` |
+| `event.type` | `Nacional`, `Sudeste`, `Nordeste`, `Sul` or `Outro` (anything else: a test or side event, not in `eventos.php`), or null if the event has none |
 | `event.listed` | shown in the results site's archive menu. An event that is not is still public at its own address, here as on the site |
 | `status.default_event` | the event the results site opens when no event is named in its address; one event at a time has it. It says **nothing about whether the event is running**: a finished event can be the default (26BR above), a running one may not be. Use `finished` for that |
 | `status.finished` | the event is over and its results are official. **The only "live or finished" flag**: everything else that depends on it (spoilers, cache times) follows it. An event without it counts as running |
@@ -496,7 +535,7 @@ An answer depends only on its path and documented parameters: no session
 
 Per client and per endpoint, **120 requests a minute** (sliding window;
 `Baja\Api\RateLimiter::LIMIT_RESULTADOS`, next to the API's other limits):
-polling each endpoint once a second, all five at once, fits with room for
+polling each endpoint once a second, all six at once, fits with room for
 retries. Past it, `429`:
 
 ```json

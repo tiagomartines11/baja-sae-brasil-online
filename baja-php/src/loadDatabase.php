@@ -5,6 +5,7 @@ $serviceContainer->initDatabaseMapFromDumps(array (
   array (
     'tablesByName' => 
     array (
+      'certificado_lote_correcao' => '\\Baja\\Model\\Map\\CertificadoLoteCorrecaoTableMap',
       'certificado_requerimento' => '\\Baja\\Model\\Map\\CertificadoRequerimentoTableMap',
       'config' => '\\Baja\\Model\\Map\\ConfigTableMap',
       'contagem_arquivo' => '\\Baja\\Model\\Map\\ContagemArquivoTableMap',
@@ -33,6 +34,7 @@ $serviceContainer->initDatabaseMapFromDumps(array (
     ),
     'tablesByPhpName' => 
     array (
+      '\\CertificadoLoteCorrecao' => '\\Baja\\Model\\Map\\CertificadoLoteCorrecaoTableMap',
       '\\CertificadoRequerimento' => '\\Baja\\Model\\Map\\CertificadoRequerimentoTableMap',
       '\\Config' => '\\Baja\\Model\\Map\\ConfigTableMap',
       '\\ContagemArquivo' => '\\Baja\\Model\\Map\\ContagemArquivoTableMap',

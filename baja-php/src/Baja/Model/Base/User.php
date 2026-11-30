@@ -5,6 +5,8 @@ namespace Baja\Model\Base;
 use \DateTime;
 use \Exception;
 use \PDO;
+use Baja\Model\CertificadoLoteCorrecao as ChildCertificadoLoteCorrecao;
+use Baja\Model\CertificadoLoteCorrecaoQuery as ChildCertificadoLoteCorrecaoQuery;
 use Baja\Model\CertificadoRequerimento as ChildCertificadoRequerimento;
 use Baja\Model\CertificadoRequerimentoQuery as ChildCertificadoRequerimentoQuery;
 use Baja\Model\Config as ChildConfig;
@@ -13,6 +15,7 @@ use Baja\Model\Participante as ChildParticipante;
 use Baja\Model\ParticipanteQuery as ChildParticipanteQuery;
 use Baja\Model\User as ChildUser;
 use Baja\Model\UserQuery as ChildUserQuery;
+use Baja\Model\Map\CertificadoLoteCorrecaoTableMap;
 use Baja\Model\Map\CertificadoRequerimentoTableMap;
 use Baja\Model\Map\ConfigTableMap;
 use Baja\Model\Map\ParticipanteTableMap;
@@ -124,6 +127,13 @@ abstract class User implements ActiveRecordInterface
     protected $collParticipantesRelatedByAnuladoPorPartial;
 
     /**
+     * @var        ObjectCollection|ChildCertificadoLoteCorrecao[] Collection to store aggregation of ChildCertificadoLoteCorrecao objects.
+     * @phpstan-var ObjectCollection&\Traversable<ChildCertificadoLoteCorrecao> Collection to store aggregation of ChildCertificadoLoteCorrecao objects.
+     */
+    protected $collCertificadoLoteCorrecaos;
+    protected $collCertificadoLoteCorrecaosPartial;
+
+    /**
      * @var        ObjectCollection|ChildCertificadoRequerimento[] Collection to store aggregation of ChildCertificadoRequerimento objects.
      * @phpstan-var ObjectCollection&\Traversable<ChildCertificadoRequerimento> Collection to store aggregation of ChildCertificadoRequerimento objects.
      */
@@ -158,6 +168,13 @@ abstract class User implements ActiveRecordInterface
      * @phpstan-var ObjectCollection&\Traversable<ChildParticipante>
      */
     protected $participantesRelatedByAnuladoPorScheduledForDeletion = null;
+
+    /**
+     * An array of objects scheduled for deletion.
+     * @var ObjectCollection|ChildCertificadoLoteCorrecao[]
+     * @phpstan-var ObjectCollection&\Traversable<ChildCertificadoLoteCorrecao>
+     */
+    protected $certificadoLoteCorrecaosScheduledForDeletion = null;
 
     /**
      * An array of objects scheduled for deletion.
@@ -706,6 +723,8 @@ abstract class User implements ActiveRecordInterface
 
             $this->collParticipantesRelatedByAnuladoPor = null;
 
+            $this->collCertificadoLoteCorrecaos = null;
+
             $this->collCertificadoRequerimentos = null;
 
             $this->collConfigs = null;
@@ -854,6 +873,24 @@ abstract class User implements ActiveRecordInterface
 
             if ($this->collParticipantesRelatedByAnuladoPor !== null) {
                 foreach ($this->collParticipantesRelatedByAnuladoPor as $referrerFK) {
+                    if (!$referrerFK->isDeleted() && ($referrerFK->isNew() || $referrerFK->isModified())) {
+                        $affectedRows += $referrerFK->save($con);
+                    }
+                }
+            }
+
+            if ($this->certificadoLoteCorrecaosScheduledForDeletion !== null) {
+                if (!$this->certificadoLoteCorrecaosScheduledForDeletion->isEmpty()) {
+                    foreach ($this->certificadoLoteCorrecaosScheduledForDeletion as $certificadoLoteCorrecao) {
+                        // need to save related object because we set the relation to null
+                        $certificadoLoteCorrecao->save($con);
+                    }
+                    $this->certificadoLoteCorrecaosScheduledForDeletion = null;
+                }
+            }
+
+            if ($this->collCertificadoLoteCorrecaos !== null) {
+                foreach ($this->collCertificadoLoteCorrecaos as $referrerFK) {
                     if (!$referrerFK->isDeleted() && ($referrerFK->isNew() || $referrerFK->isModified())) {
                         $affectedRows += $referrerFK->save($con);
                     }
@@ -1107,6 +1144,21 @@ abstract class User implements ActiveRecordInterface
                 }
 
                 $result[$key] = $this->collParticipantesRelatedByAnuladoPor->toArray(null, false, $keyType, $includeLazyLoadColumns, $alreadyDumpedObjects);
+            }
+            if (null !== $this->collCertificadoLoteCorrecaos) {
+
+                switch ($keyType) {
+                    case TableMap::TYPE_CAMELNAME:
+                        $key = 'certificadoLoteCorrecaos';
+                        break;
+                    case TableMap::TYPE_FIELDNAME:
+                        $key = 'certificado_lote_correcaos';
+                        break;
+                    default:
+                        $key = 'CertificadoLoteCorrecaos';
+                }
+
+                $result[$key] = $this->collCertificadoLoteCorrecaos->toArray(null, false, $keyType, $includeLazyLoadColumns, $alreadyDumpedObjects);
             }
             if (null !== $this->collCertificadoRequerimentos) {
 
@@ -1392,6 +1444,12 @@ abstract class User implements ActiveRecordInterface
                 }
             }
 
+            foreach ($this->getCertificadoLoteCorrecaos() as $relObj) {
+                if ($relObj !== $this) {  // ensure that we don't try to copy a reference to ourselves
+                    $copyObj->addCertificadoLoteCorrecao($relObj->copy($deepCopy));
+                }
+            }
+
             foreach ($this->getCertificadoRequerimentos() as $relObj) {
                 if ($relObj !== $this) {  // ensure that we don't try to copy a reference to ourselves
                     $copyObj->addCertificadoRequerimento($relObj->copy($deepCopy));
@@ -1451,6 +1509,10 @@ abstract class User implements ActiveRecordInterface
         }
         if ('ParticipanteRelatedByAnuladoPor' === $relationName) {
             $this->initParticipantesRelatedByAnuladoPor();
+            return;
+        }
+        if ('CertificadoLoteCorrecao' === $relationName) {
+            $this->initCertificadoLoteCorrecaos();
             return;
         }
         if ('CertificadoRequerimento' === $relationName) {
@@ -1991,6 +2053,245 @@ abstract class User implements ActiveRecordInterface
         $query->joinWith('Evento', $joinBehavior);
 
         return $this->getParticipantesRelatedByAnuladoPor($query, $con);
+    }
+
+    /**
+     * Clears out the collCertificadoLoteCorrecaos collection
+     *
+     * This does not modify the database; however, it will remove any associated objects, causing
+     * them to be refetched by subsequent calls to accessor method.
+     *
+     * @return $this
+     * @see addCertificadoLoteCorrecaos()
+     */
+    public function clearCertificadoLoteCorrecaos()
+    {
+        $this->collCertificadoLoteCorrecaos = null; // important to set this to NULL since that means it is uninitialized
+
+        return $this;
+    }
+
+    /**
+     * Reset is the collCertificadoLoteCorrecaos collection loaded partially.
+     *
+     * @return void
+     */
+    public function resetPartialCertificadoLoteCorrecaos($v = true): void
+    {
+        $this->collCertificadoLoteCorrecaosPartial = $v;
+    }
+
+    /**
+     * Initializes the collCertificadoLoteCorrecaos collection.
+     *
+     * By default this just sets the collCertificadoLoteCorrecaos collection to an empty array (like clearcollCertificadoLoteCorrecaos());
+     * however, you may wish to override this method in your stub class to provide setting appropriate
+     * to your application -- for example, setting the initial array to the values stored in database.
+     *
+     * @param bool $overrideExisting If set to true, the method call initializes
+     *                                        the collection even if it is not empty
+     *
+     * @return void
+     */
+    public function initCertificadoLoteCorrecaos(bool $overrideExisting = true): void
+    {
+        if (null !== $this->collCertificadoLoteCorrecaos && !$overrideExisting) {
+            return;
+        }
+
+        $collectionClassName = CertificadoLoteCorrecaoTableMap::getTableMap()->getCollectionClassName();
+
+        $this->collCertificadoLoteCorrecaos = new $collectionClassName;
+        $this->collCertificadoLoteCorrecaos->setModel('\Baja\Model\CertificadoLoteCorrecao');
+    }
+
+    /**
+     * Gets an array of ChildCertificadoLoteCorrecao objects which contain a foreign key that references this object.
+     *
+     * If the $criteria is not null, it is used to always fetch the results from the database.
+     * Otherwise the results are fetched from the database the first time, then cached.
+     * Next time the same method is called without $criteria, the cached collection is returned.
+     * If this ChildUser is new, it will return
+     * an empty collection or the current collection; the criteria is ignored on a new object.
+     *
+     * @param Criteria $criteria optional Criteria object to narrow the query
+     * @param ConnectionInterface $con optional connection object
+     * @return ObjectCollection|ChildCertificadoLoteCorrecao[] List of ChildCertificadoLoteCorrecao objects
+     * @phpstan-return ObjectCollection&\Traversable<ChildCertificadoLoteCorrecao> List of ChildCertificadoLoteCorrecao objects
+     * @throws \Propel\Runtime\Exception\PropelException
+     */
+    public function getCertificadoLoteCorrecaos(?Criteria $criteria = null, ?ConnectionInterface $con = null)
+    {
+        $partial = $this->collCertificadoLoteCorrecaosPartial && !$this->isNew();
+        if (null === $this->collCertificadoLoteCorrecaos || null !== $criteria || $partial) {
+            if ($this->isNew()) {
+                // return empty collection
+                if (null === $this->collCertificadoLoteCorrecaos) {
+                    $this->initCertificadoLoteCorrecaos();
+                } else {
+                    $collectionClassName = CertificadoLoteCorrecaoTableMap::getTableMap()->getCollectionClassName();
+
+                    $collCertificadoLoteCorrecaos = new $collectionClassName;
+                    $collCertificadoLoteCorrecaos->setModel('\Baja\Model\CertificadoLoteCorrecao');
+
+                    return $collCertificadoLoteCorrecaos;
+                }
+            } else {
+                $collCertificadoLoteCorrecaos = ChildCertificadoLoteCorrecaoQuery::create(null, $criteria)
+                    ->filterByUser($this)
+                    ->find($con);
+
+                if (null !== $criteria) {
+                    if (false !== $this->collCertificadoLoteCorrecaosPartial && count($collCertificadoLoteCorrecaos)) {
+                        $this->initCertificadoLoteCorrecaos(false);
+
+                        foreach ($collCertificadoLoteCorrecaos as $obj) {
+                            if (false == $this->collCertificadoLoteCorrecaos->contains($obj)) {
+                                $this->collCertificadoLoteCorrecaos->append($obj);
+                            }
+                        }
+
+                        $this->collCertificadoLoteCorrecaosPartial = true;
+                    }
+
+                    return $collCertificadoLoteCorrecaos;
+                }
+
+                if ($partial && $this->collCertificadoLoteCorrecaos) {
+                    foreach ($this->collCertificadoLoteCorrecaos as $obj) {
+                        if ($obj->isNew()) {
+                            $collCertificadoLoteCorrecaos[] = $obj;
+                        }
+                    }
+                }
+
+                $this->collCertificadoLoteCorrecaos = $collCertificadoLoteCorrecaos;
+                $this->collCertificadoLoteCorrecaosPartial = false;
+            }
+        }
+
+        return $this->collCertificadoLoteCorrecaos;
+    }
+
+    /**
+     * Sets a collection of ChildCertificadoLoteCorrecao objects related by a one-to-many relationship
+     * to the current object.
+     * It will also schedule objects for deletion based on a diff between old objects (aka persisted)
+     * and new objects from the given Propel collection.
+     *
+     * @param Collection $certificadoLoteCorrecaos A Propel collection.
+     * @param ConnectionInterface $con Optional connection object
+     * @return $this The current object (for fluent API support)
+     */
+    public function setCertificadoLoteCorrecaos(Collection $certificadoLoteCorrecaos, ?ConnectionInterface $con = null)
+    {
+        /** @var ChildCertificadoLoteCorrecao[] $certificadoLoteCorrecaosToDelete */
+        $certificadoLoteCorrecaosToDelete = $this->getCertificadoLoteCorrecaos(new Criteria(), $con)->diff($certificadoLoteCorrecaos);
+
+
+        $this->certificadoLoteCorrecaosScheduledForDeletion = $certificadoLoteCorrecaosToDelete;
+
+        foreach ($certificadoLoteCorrecaosToDelete as $certificadoLoteCorrecaoRemoved) {
+            $certificadoLoteCorrecaoRemoved->setUser(null);
+        }
+
+        $this->collCertificadoLoteCorrecaos = null;
+        foreach ($certificadoLoteCorrecaos as $certificadoLoteCorrecao) {
+            $this->addCertificadoLoteCorrecao($certificadoLoteCorrecao);
+        }
+
+        $this->collCertificadoLoteCorrecaos = $certificadoLoteCorrecaos;
+        $this->collCertificadoLoteCorrecaosPartial = false;
+
+        return $this;
+    }
+
+    /**
+     * Returns the number of related CertificadoLoteCorrecao objects.
+     *
+     * @param Criteria $criteria
+     * @param bool $distinct
+     * @param ConnectionInterface $con
+     * @return int Count of related CertificadoLoteCorrecao objects.
+     * @throws \Propel\Runtime\Exception\PropelException
+     */
+    public function countCertificadoLoteCorrecaos(?Criteria $criteria = null, bool $distinct = false, ?ConnectionInterface $con = null): int
+    {
+        $partial = $this->collCertificadoLoteCorrecaosPartial && !$this->isNew();
+        if (null === $this->collCertificadoLoteCorrecaos || null !== $criteria || $partial) {
+            if ($this->isNew() && null === $this->collCertificadoLoteCorrecaos) {
+                return 0;
+            }
+
+            if ($partial && !$criteria) {
+                return count($this->getCertificadoLoteCorrecaos());
+            }
+
+            $query = ChildCertificadoLoteCorrecaoQuery::create(null, $criteria);
+            if ($distinct) {
+                $query->distinct();
+            }
+
+            return $query
+                ->filterByUser($this)
+                ->count($con);
+        }
+
+        return count($this->collCertificadoLoteCorrecaos);
+    }
+
+    /**
+     * Method called to associate a ChildCertificadoLoteCorrecao object to this object
+     * through the ChildCertificadoLoteCorrecao foreign key attribute.
+     *
+     * @param ChildCertificadoLoteCorrecao $l ChildCertificadoLoteCorrecao
+     * @return $this The current object (for fluent API support)
+     */
+    public function addCertificadoLoteCorrecao(ChildCertificadoLoteCorrecao $l)
+    {
+        if ($this->collCertificadoLoteCorrecaos === null) {
+            $this->initCertificadoLoteCorrecaos();
+            $this->collCertificadoLoteCorrecaosPartial = true;
+        }
+
+        if (!$this->collCertificadoLoteCorrecaos->contains($l)) {
+            $this->doAddCertificadoLoteCorrecao($l);
+
+            if ($this->certificadoLoteCorrecaosScheduledForDeletion and $this->certificadoLoteCorrecaosScheduledForDeletion->contains($l)) {
+                $this->certificadoLoteCorrecaosScheduledForDeletion->remove($this->certificadoLoteCorrecaosScheduledForDeletion->search($l));
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * @param ChildCertificadoLoteCorrecao $certificadoLoteCorrecao The ChildCertificadoLoteCorrecao object to add.
+     */
+    protected function doAddCertificadoLoteCorrecao(ChildCertificadoLoteCorrecao $certificadoLoteCorrecao): void
+    {
+        $this->collCertificadoLoteCorrecaos[]= $certificadoLoteCorrecao;
+        $certificadoLoteCorrecao->setUser($this);
+    }
+
+    /**
+     * @param ChildCertificadoLoteCorrecao $certificadoLoteCorrecao The ChildCertificadoLoteCorrecao object to remove.
+     * @return $this The current object (for fluent API support)
+     */
+    public function removeCertificadoLoteCorrecao(ChildCertificadoLoteCorrecao $certificadoLoteCorrecao)
+    {
+        if ($this->getCertificadoLoteCorrecaos()->contains($certificadoLoteCorrecao)) {
+            $pos = $this->collCertificadoLoteCorrecaos->search($certificadoLoteCorrecao);
+            $this->collCertificadoLoteCorrecaos->remove($pos);
+            if (null === $this->certificadoLoteCorrecaosScheduledForDeletion) {
+                $this->certificadoLoteCorrecaosScheduledForDeletion = clone $this->collCertificadoLoteCorrecaos;
+                $this->certificadoLoteCorrecaosScheduledForDeletion->clear();
+            }
+            $this->certificadoLoteCorrecaosScheduledForDeletion[]= $certificadoLoteCorrecao;
+            $certificadoLoteCorrecao->setUser(null);
+        }
+
+        return $this;
     }
 
     /**
@@ -2542,6 +2843,11 @@ abstract class User implements ActiveRecordInterface
                     $o->clearAllReferences($deep);
                 }
             }
+            if ($this->collCertificadoLoteCorrecaos) {
+                foreach ($this->collCertificadoLoteCorrecaos as $o) {
+                    $o->clearAllReferences($deep);
+                }
+            }
             if ($this->collCertificadoRequerimentos) {
                 foreach ($this->collCertificadoRequerimentos as $o) {
                     $o->clearAllReferences($deep);
@@ -2556,6 +2862,7 @@ abstract class User implements ActiveRecordInterface
 
         $this->collParticipantesRelatedByCriadoPor = null;
         $this->collParticipantesRelatedByAnuladoPor = null;
+        $this->collCertificadoLoteCorrecaos = null;
         $this->collCertificadoRequerimentos = null;
         $this->collConfigs = null;
         return $this;

@@ -100,31 +100,52 @@ final class EventoEndpoint
         }
 
         return [
-            'event' => [
-                'id' => $eventoId,
-                'name' => $evento->getNome(),
-                'title' => $evento->getTitulo(),
-                'year' => $evento->getAno(),
-                'type' => $evento->getTipo(),
-                'location' => $evento->getLocal(),
-                'dates' => $evento->getData(),
-                // Shown in the results site's archive menu. An event that is
-                // not is still public at its own address, here as there.
-                'listed' => (bool)$evento->getAtivo(),
-            ],
-            'status' => [
-                // evento.em_andamento: the event the results site opens when
-                // no event is named (bootstrap.php). It says nothing about
-                // whether the event is running; "finished" does.
-                'default_event' => (bool)$evento->getEmAndamento(),
-                'finished' => (bool)$evento->getFinalizado(),
-                // The builder's own rule, asked for a resultado that names no
-                // authorized users: the public view never has any.
-                'spoilers_active' => ResultadoEndpoint::publicViewer($evento)->hidesSpoilers([]),
-            ],
+            'event' => self::event($evento),
+            'status' => self::status($evento),
             'resultados' => array_values($listed),
             'provas' => $provasOut,
             'teams_url' => '/resultados/equipes.php?evt=' . $eventoId,
+        ];
+    }
+
+    /**
+     * What an event is. Also each entry of eventos.php, so the two describe
+     * an event the same way.
+     *
+     * @return array<string, mixed>
+     */
+    public static function event(Evento $evento): array
+    {
+        return [
+            'id' => $evento->getEventoId(),
+            'name' => $evento->getNome(),
+            'title' => $evento->getTitulo(),
+            'year' => $evento->getAno(),
+            'type' => $evento->getTipo(),
+            'location' => $evento->getLocal(),
+            'dates' => $evento->getData(),
+            // Shown in the results site's archive menu. An event that is
+            // not is still public at its own address, here as there.
+            'listed' => (bool)$evento->getAtivo(),
+        ];
+    }
+
+    /**
+     * Where an event stands. Also part of each entry of eventos.php.
+     *
+     * @return array<string, bool>
+     */
+    public static function status(Evento $evento): array
+    {
+        return [
+            // evento.em_andamento: the event the results site opens when
+            // no event is named (bootstrap.php). It says nothing about
+            // whether the event is running; "finished" does.
+            'default_event' => (bool)$evento->getEmAndamento(),
+            'finished' => (bool)$evento->getFinalizado(),
+            // The builder's own rule, asked for a resultado that names no
+            // authorized users: the public view never has any.
+            'spoilers_active' => ResultadoEndpoint::publicViewer($evento)->hidesSpoilers([]),
         ];
     }
 

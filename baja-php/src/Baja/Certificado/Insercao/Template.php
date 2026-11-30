@@ -365,20 +365,17 @@ final class Template
         }
 
         /*
-         * The document number, short and long.
-         *
-         * Both forms are in the markup and the viewport picks one. Not a
-         * privacy control — the page needs the `certificados` permission and
-         * the full number is one rotation away — but a phone held at arm's
-         * length in a public place is read by more people than a laptop at a
-         * desk, and the last three digits are enough to tell one row from the
-         * next.
+         * A document number: masked, with "mostrar" to reveal it and a copy
+         * button. The same on every screen size; see DocumentoMascarado.
          */
-        .doc-curto { display: none; }
-        @media (max-width: 760px) {
-            .doc-longo { display: none; }
-            .doc-curto { display: inline; letter-spacing: 0.04em; }
-        }
+        details.doc { display: inline-block; }
+        details.doc summary { cursor: pointer; list-style: none; }
+        details.doc summary::-webkit-details-marker { display: none; }
+        .doc-mascarado { letter-spacing: 0.04em; }
+        .doc-mostrar { color: var(--sae-navy); text-decoration: underline; font-size: 0.85em; }
+        details.doc[open] .doc-mostrar { display: none; }
+        .doc-completo { font-family: monospace; }
+        button.doc-copiar { padding: 2px 8px; font-size: 0.85em; margin-left: 4px; }
     </style>
 </head>
 <body>
@@ -413,6 +410,7 @@ final class Template
 
     public static function printFooter(): void
     {
+        DocumentoMascarado::imprimirScript();
         ?>
 </div>
 </body>

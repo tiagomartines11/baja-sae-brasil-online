@@ -6,6 +6,7 @@ namespace Baja\Tests\Unit\ResultsCheck;
 use Baja\Model\Equipe;
 use Baja\Model\Input;
 use Baja\Model\Prova;
+use Baja\Posicoes\EventGraph;
 use Baja\ResultsCheck\Finding;
 use Baja\ResultsCheck\ProvaCheck;
 use PHPUnit\Framework\TestCase;
@@ -58,7 +59,11 @@ final class ProvaCheckTest extends TestCase
 
         $this->assertSame(2, $result['teams']);
         $this->assertSame(
-            ['vars.T | ValueError: min(): Argument #1 ($value) must contain at least one element | 1 of 2'],
+            [
+                'vars.T | ValueError: min(): Argument #1 ($value) must contain at least one element | 1 of 2',
+                // What can happen to any team, said whatever today's teams are (EmptyMinMax).
+                'vars.T | min() of a list that is empty for a team whose $T_1 and $T_2 are all null; then PHP 8 throws a ValueError and the value is empty (PHP 7 gave false, which counts as 0)',
+            ],
             self::lines($result['findings']),
         );
     }
@@ -93,6 +98,35 @@ final class ProvaCheckTest extends TestCase
         $this->assertTrue($prova->isNew());
     }
 
+    /**
+     * The formulas of "posicoes" (BAJAAPP-102) are run too, team by team:
+     * here "valor" divides by $D, which is 0 for team 2 only.
+     */
+    public function testPositionFormulasAreChecked(): void
+    {
+        $prova = self::prova('{"posicoes": {"COL": {"valor": "10 / $D"}}, "pontos": {"PTS": "$COL"}}');
+
+        $result = ProvaCheck::run($prova, [self::input($prova, 1, ['D' => 2]), self::input($prova, 2, ['D' => 0])]);
+
+        $this->assertSame(['posicoes.COL.valor | DivisionByZeroError: Division by zero | 1 of 2'], self::lines($result['findings']));
+    }
+
+    /**
+     * Given the event, the check also reports what the judge page would
+     * refuse to save (here, a resultado the event does not have), for
+     * configs saved before the rule, or straight into the database.
+     */
+    public function testPositionRulesAreReportedGivenTheEvent(): void
+    {
+        $prova = self::prova('{"posicoes": {"P": {"resultado": "99XX_NOP"}}}');
+        $graph = new EventGraph('99XX', ['TST' => $prova->getParams()], []);
+
+        $result = ProvaCheck::run($prova, [], $graph);
+
+        $this->assertSame([Finding::POSITIONS], array_map(fn(Finding $finding) => $finding->problem, $result['findings']));
+        $this->assertSame('posicoes.P: o resultado 99XX_NOP não existe neste evento.', $result['findings'][0]->detail);
+    }
+
     private static function prova(string $params): Prova
     {
         $prova = new Prova();
@@ -125,6 +159,7 @@ final class ProvaCheckTest extends TestCase
      */
     private static function lines(array $findings): array
     {
-        return array_map(fn(Finding $finding) => $finding->where . ' | ' . $finding->detail . ' | ' . $finding->teams . ' of ' . $finding->ofTeams, $findings);
+        return array_map(fn(Finding $finding) => $finding->where . ' | ' . $finding->detail
+            . ($finding->teams === null ? '' : ' | ' . $finding->teams . ' of ' . $finding->ofTeams), $findings);
     }
 }

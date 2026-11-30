@@ -63,8 +63,10 @@ final class Recepcao
      * @param array<string, mixed>  $post    the raw request values
      * @param string                $origem  the caller's address
      * @param array<string, string> $eventos code => name, the list the form offered
+     * @param array<int, string>    $semCertificados codes of the listed events with no
+     *                                               certificate yet (EventosComCertificados)
      */
-    public function receber(array $post, string $origem, array $eventos): Resposta
+    public function receber(array $post, string $origem, array $eventos, array $semCertificados = []): Resposta
     {
         // Cleaned exactly as Formulario will clean it, or a trailing space buys
         // a fresh counter — the check and the count have to agree on what one
@@ -90,7 +92,7 @@ final class Recepcao
             return Resposta::captchaRecusado();
         }
 
-        $formulario = new Formulario($post, $eventos);
+        $formulario = new Formulario($post, $eventos, $semCertificados);
 
         if (!$formulario->valido()) {
             return Resposta::formularioComErros($formulario);

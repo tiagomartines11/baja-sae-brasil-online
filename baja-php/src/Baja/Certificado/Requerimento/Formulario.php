@@ -57,16 +57,21 @@ final class Formulario
     private ?Certificado $certificado = null;
 
     /**
-     * @param array<string, mixed>  $post    the raw request values
-     * @param array<string, string> $eventos code => name, the list the form offered
+     * @param array<string, mixed>  $post            the raw request values
+     * @param array<string, string> $eventos         code => name, the list the form offered
+     * @param array<int, string>    $semCertificados codes of the listed events with no
+     *                                               certificate issued yet
+     *                                               (EventosComCertificados), for which a
+     *                                               missing-certificate report is refused
      */
-    public function __construct(array $post, private array $eventos)
+    public function __construct(array $post, private array $eventos, private array $semCertificados = [])
     {
         $this->bruto = [
             'caso'         => Texto::escalar($post['caso'] ?? ''),
             'token'        => Texto::escalar($post['token'] ?? ''),
             'evento'       => Texto::escalar($post['evento'] ?? ''),
             'evento_texto' => Texto::limpar(Texto::escalar($post['evento_texto'] ?? '')),
+            'funcao'       => Texto::escalar($post['funcao'] ?? ''),
             'documento'    => Texto::limpar(Texto::escalar($post['documento'] ?? '')),
             'nome'         => Texto::normalizarEspacos(Texto::limpar(Texto::escalar($post['nome'] ?? ''))),
             'email'        => Texto::limpar(Texto::escalar($post['email'] ?? '')),
@@ -143,6 +148,20 @@ final class Formulario
         return $this->bruto['evento_texto'] !== '' ? $this->bruto['evento_texto'] : null;
     }
 
+    /**
+     * What the person did at the event (FuncaoInformada), for a missing
+     * certificate only. Null for the other two cases, whose certificate
+     * already says, whatever the request carried.
+     */
+    public function funcao(): ?string
+    {
+        if ($this->bruto['caso'] !== Caso::AUSENTE || !FuncaoInformada::valida($this->bruto['funcao'])) {
+            return null;
+        }
+
+        return $this->bruto['funcao'];
+    }
+
     public function documento(): string
     {
         return $this->bruto['documento'];
@@ -173,6 +192,7 @@ final class Formulario
         $this->validarCaso();
         $this->validarCertificado();
         $this->validarEvento();
+        $this->validarFuncao();
         $this->validarDocumento();
         $this->validarNome();
         $this->validarEmail();
@@ -239,6 +259,34 @@ final class Formulario
 
         if (!isset($this->eventos[$escolhido])) {
             $this->erros['evento'] = 'Escolha o evento, ou "Outro / não está na lista".';
+
+            return;
+        }
+
+        // A missing certificate for an event that has issued none yet is not
+        // missing, it is early (BAJAAPP-104, addendum 6). The form already
+        // says so and will not submit; this is the same rule for a request
+        // that did not come through the form's script. Only `ausente` gets
+        // here (exigeEvento), and "Outro" returned above: an event typed by
+        // hand is not one this system can say anything about.
+        if (in_array($escolhido, array_map('strval', $this->semCertificados), true)) {
+            $this->erros['evento'] = EventosComCertificados::MENSAGEM;
+        }
+    }
+
+    /**
+     * Required for a missing certificate, and only there: staff cannot look
+     * for a certificate that does not exist without knowing in which role.
+     */
+    private function validarFuncao(): void
+    {
+        if ($this->bruto['caso'] !== Caso::AUSENTE) {
+            return;
+        }
+
+        if (!FuncaoInformada::valida($this->bruto['funcao'])) {
+            $this->erros['funcao'] = 'Diga o que você fez no evento. Se não estiver na lista, '
+                                   . 'escolha "Outra" e conte na descrição.';
         }
     }
 
