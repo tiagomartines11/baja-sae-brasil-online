@@ -4,7 +4,11 @@ use Baja\Certificado\Insercao\Acesso;
 use Baja\Certificado\Insercao\Csrf;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\RbacServices;
+use Baja\Rbac\SystemClock;
 use Baja\Session;
+use Baja\Tests\Support\LegacyGrants;
 
 T::group('acesso');
 
@@ -54,49 +58,64 @@ if (!test_db_available()) {
 $eventoAmbiente = $_SERVER['REDIRECT_EVENT'] ?? null;
 $_SERVER['REDIRECT_EVENT'] = '26BR';
 
-$comPermissoes = static function (array $permissoes) {
+// Since the RBAC switch-over (BAJAAPP-76) the pages read grants, not the
+// codes in user.permissions. Each case below still names the old codes, and
+// the user gets exactly the grants the migration makes of them
+// (Tests\Support\LegacyGrants): "certificados" becomes certificate_manager
+// on every top-level program, "admin" platform_admin, and codes the
+// migration drops (index, 26BR_certificados) give nothing.
+$conexao = \Propel\Runtime\Propel::getWriteConnection('resultados');
+$comPermissoes = static function (array $permissoes) use ($conexao) {
     $username = 'ZZFixtureAcesso';
     $user = UserQuery::create()->findOneByUsername($username) ?? new User();
     $user->setUsername($username);
     $user->setPermissions($permissoes);
     $user->save();
+    // Start from no grants, then give what the migration gives for these codes.
+    LegacyGrants::removeForUsers($conexao, $username);
+    LegacyGrants::give($conexao, (int) $user->getUserId(), $permissoes);
+    // A fresh set of RBAC objects: the grants are read once per "request",
+    // and every case here is a new request.
+    Authorization::useServices(RbacServices::create($conexao, new SystemClock()));
     Session::setForcedSession($username);
 };
 
 $comPermissoes(['index']);
-T::ok('a plain juiz user does not hold certificados', !Session::hasPermission('certificados'));
-T::ok('and the link is not rendered for them', !Acesso::permitido());
+T::ok('a plain juiz user may not use the certificate pages', !Acesso::permitido());
 
 $comPermissoes(['index', 'certificados']);
-T::ok('a user granted certificados holds it', Session::hasPermission('certificados'));
-T::ok('and the link is rendered for them', Acesso::permitido());
+T::ok('a user granted certificados may', Acesso::permitido());
 
-// The permission is global. An event-scoped grant is not it, and must not be
+// The permission is global. An event-scoped code is not it, and must not be
 // mistaken for it — the pages are cross-event, and the event a request lands
 // on is inferred rather than chosen.
 $comPermissoes(['index', '26BR_certificados']);
-T::ok('an event-scoped grant does not open the pages', !Session::hasPermission('certificados'));
+T::ok('an event-scoped code does not open the pages', !Acesso::permitido());
 
 // Nor does it change when the ambient event does, which is the failure the
 // global list exists to prevent.
 $comPermissoes(['index', 'certificados']);
 $_SERVER['REDIRECT_EVENT'] = '23SE';
-T::ok('the grant survives a change of ambient event', Session::hasPermission('certificados'));
+T::ok('the grant survives a change of ambient event', Acesso::permitido());
 $_SERVER['REDIRECT_EVENT'] = '26BR';
 
 // Being a judge is not being a certificate issuer.
 $comPermissoes(['index', '26BR_PREMIACAO', '26BR_ve1']);
-T::ok('holding other permissions at an event grants nothing here', !Session::hasPermission('certificados'));
+T::ok('holding other permissions at an event grants nothing here', !Acesso::permitido());
 
-// admin still satisfies everything, as it does everywhere else.
+// A platform admin may, as everywhere else.
 $comPermissoes(['admin']);
-T::ok('admin holds it', Session::hasPermission('certificados'));
+T::ok('admin may', Acesso::permitido());
 
-// And the permission does not leak the other way: holding certificados is not
-// admin.
+// And it does not leak the other way: certificate_manager is not admin of
+// an event.
 $comPermissoes(['index', 'certificados']);
-T::ok('certificados is not admin', !Session::hasPermission('admin'));
+T::ok('certificados does not manage an event', !Authorization::can(
+    Session::getCurrentUser(), \Baja\Rbac\Permission\Permission::EVENTO_MANAGE, \Baja\Rbac\Scope\ScopeNode::evento('26BR')
+));
 
+LegacyGrants::removeForUsers($conexao, 'ZZFixtureAcesso');
+Authorization::useServices(null);
 UserQuery::create()->filterByUsername('ZZFixtureAcesso')->delete();
 Session::setForcedSession('');
 

@@ -208,7 +208,7 @@ final class RepeatedGroupsPointsTest extends TestCase
     private static function insertFixture(): void
     {
         self::execute(
-            "INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers) VALUES (?, 'Fixture BAJAAPP-103', 'Evento de teste (grupos repetidos)', 0, 2098, 0, 0, 0)",
+            "INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers, programa_id) VALUES (?, 'Fixture BAJAAPP-103', 'Evento de teste (grupos repetidos)', 0, 2098, 0, 0, 0, 'BAJA')",
             [self::EVENT]
         );
         $group = ['repetir' => 6, 'nome' => 'Tentativa', 'inputs' => [

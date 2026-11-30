@@ -290,5 +290,12 @@ function test_certificados_user_id(): int
     $user->setPermissions(['index', 'certificados']);
     $user->save();
 
+    // The pages read grants since the RBAC switch-over (BAJAAPP-76): give
+    // the user what the migration makes of `certificados`
+    // (certificate_manager on every top-level program), once.
+    $conexao = \Propel\Runtime\Propel::getWriteConnection('resultados');
+    \Baja\Tests\Support\LegacyGrants::removeForUsers($conexao, $username);
+    \Baja\Tests\Support\LegacyGrants::give($conexao, (int) $user->getUserId(), ['index', 'certificados']);
+
     return $id = (int) $user->getUserId();
 }

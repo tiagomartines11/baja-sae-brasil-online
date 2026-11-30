@@ -312,6 +312,7 @@ the request's event and `P` the prova of the page.
 | `juiz/index.php`, "Timers" | `hasPermission('TIMER_ADMIN')` or any code starting `EVT_TIMER_` | `EVT_TIMER_ADMIN`, `EVT_TIMER_<id>` | timer.manage or timer.operate @ evento EVT |
 | `juiz/index.php`, "Administração" | `hasPermission('admin')` | `admin` | evento.manage @ evento EVT |
 | `entry.php`, `save_entry.php`, `rolling_entry.php`, `save_rolling_entry.php`, `tournament_entry.php`, `dashboard.php` | `permissionCheck($_page)` | `EVT_P` | prova.enter_scores @ prova EVT/P |
+| BAJAAPP-103's repeated input blocks on `entry.php` / `save_entry.php`, and `dashboard.php`'s phone layout (BAJAAPP-106) | (develop, after the switch-over began) | | the same prova.enter_scores @ prova EVT/P |
 
 **Prizes**
 
@@ -354,6 +355,7 @@ the prova to be in the request's event, as before.
 | Call site | Legacy check | Code | Now |
 |---|---|---|---|
 | `Certificado\Insercao\Acesso::exigir` (`certificados.php`, `certificados_lote.php`, `certificados_nome.php`, `certificados_busca.php`, `certificados_requerimentos.php`, `lotes.php`, `lote.php`) and `::permitido` | `hasPermission('certificados')` (global) | `certificados` (`Acesso::PERMISSAO`) | `Acesso::usuarioPode`: certificado.manage on every top-level program |
+| BAJAAPP-104's actions on those pages: `certificados_nome.php?requerimento=` (a name filled from a report), the CPF correction and "Baixar linhas com erro" on `certificados_lote.php`, the batch authors and corrections on `lote.php`, the closing of reports on `certificados_requerimentos.php`, revealing a masked document on `certificados_busca.php` | (written on develop after the switch-over began; never had their own check) | | the same `Acesso::exigir` at the top of each page, before any of them runs (`tests/certificado/acesso_paginas_test.php`) |
 | `Certificado\Requerimento\Destinatarios::usuariosComPermissao` (who gets the reports) | `certificados` or `admin` in the row | `certificados`, `admin` | `Acesso::usuarioPode`, per user |
 
 **Queues**
@@ -379,6 +381,7 @@ the prova to be in the request's event, as before.
 | `admin_equipes.php`, `equipe.php` | `permissionCheck('admin')` | `admin` | equipe.manage @ evento EVT |
 | `admin_provas.php`, `ajuda_prova.php`, `prova.php?nova` | `permissionCheck('admin')` | `admin` | prova.configure @ evento EVT |
 | `prova.php?id=P`, `prova_log.php`, `torneio.php` | `permissionCheck('admin')` | `admin` | prova.configure @ prova EVT/P |
+| BAJAAPP-102/103's prova settings (positions, repeated input groups) on `prova.php`, and their help on `ajuda_prova.php` / `ajuda_resultado.php` | (develop, after the switch-over began) | | the page's own check above |
 | `admin_resultados.php`, `resultado.php`, `ajuda_resultado.php` | `permissionCheck('admin')` | `admin` | resultado.edit @ evento EVT |
 | `admin_push.php` | `permissionCheck('admin')` | `admin` | notificacao.send @ evento EVT |
 | `admin_usuarios.php`, `admin_usuario.php` | `permissionCheck('admin')` | `admin` | role.grant somewhere (the page offers only the places covered) |

@@ -108,6 +108,8 @@ $limpar();
 foreach ($codigos as $codigo => $descricao) {
     $evento = new Evento();
     $evento->setEventoId($codigo);
+    // Every event belongs to a program (BAJAAPP-11); which one does not matter here.
+    $evento->setProgramaId('BAJA');
     $evento->setTitulo('Evento de teste ' . $descricao . ' ' . $codigo);
     $evento->setNome('Evento de teste ' . $descricao);
     $evento->setAno(2099);
