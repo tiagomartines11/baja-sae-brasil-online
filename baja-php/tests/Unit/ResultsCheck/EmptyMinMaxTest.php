@@ -38,6 +38,12 @@ final class EmptyMinMaxTest extends TestCase
 {
     use ComparesEngines;
 
+    /**
+     * How every one of these warnings ends: why an empty list is a problem.
+     * The start of a warning changes (which function, which variables); this
+     * part never does, so the tests write the start and add this with `.`,
+     * PHP's way of joining two strings.
+     */
     private const EMPTY = 'then PHP 8 throws a ValueError and the value is empty (PHP 7 gave false, which counts as 0)';
 
     /** The configs' usual pattern: the runs, without the ones that are null. */
@@ -88,6 +94,8 @@ final class EmptyMinMaxTest extends TestCase
 
         $nothing = ['T_1' => null, 'T_2' => null, 'X' => null, 'CORR1_1' => null, 'CORR1_2' => null, 'A' => null, 'B' => null];
         $this->assertGives(null, $formulas['a'], $nothing);
+        // Two arguments, not a list: PHP compares 0 with null and keeps 0.
+        $this->assertGives(0, $formulas['b'], $nothing, 'the 0 written in the call stays');
         $this->assertGives(null, $formulas['c'], $nothing);
         $this->assertGives(0, $formulas['d'], $nothing, 'the 0 written in the list stays');
         $this->assertGives(null, $formulas['e'], $nothing, 'nothing is taken out');
@@ -157,9 +165,23 @@ final class EmptyMinMaxTest extends TestCase
             'f' => '$X && count(array_diff([$A], [null])) >= 1 ? max(array_diff([$A], [null])) : 0',
         ];
         $this->assertSame([], self::check($guarded));
+        // Every guarded formula, run for a team with nothing to count: the
+        // guard sends it to the "nothing" answer instead of to max()/min().
         $nothing = ['ACE_1' => null, 'ACE_2' => null, 'A' => null, 'X' => true];
         $this->assertGives(null, $guarded['ACE'], $nothing);
+        $this->assertGives(0, $guarded['b'], $nothing);
+        $this->assertGives(0, $guarded['c'], $nothing);
         $this->assertGives(0, $guarded['d'], $nothing);
+        $this->assertGives(0, $guarded['e'], $nothing);
+        $this->assertGives(0, $guarded['f'], $nothing);
+        // And for a team that did run: the guard lets max()/min() through.
+        $ran = ['ACE_1' => 3.2, 'ACE_2' => null, 'A' => 7, 'X' => true];
+        $this->assertGives(3.2, $guarded['ACE'], $ran);
+        $this->assertGives(7, $guarded['b'], $ran);
+        $this->assertGives(7, $guarded['c'], $ran);
+        $this->assertGives(7, $guarded['d'], $ran);
+        $this->assertGives(7, $guarded['e'], $ran);
+        $this->assertGives(7, $guarded['f'], $ran);
 
         $notGuarded = [
             'ERRO_ACE' => '($EST_ACE)?(abs($EST_ACE-min(array_diff([$ACE_1, $ACE_2], [null])))/min(array_diff([$ACE_1, $ACE_2], [null]))):null',
@@ -182,7 +204,14 @@ final class EmptyMinMaxTest extends TestCase
             'the same call twice in one formula (ERRO_ACE) is said once',
         );
         $this->assertFails('ValueError', $notGuarded['ERRO_ACE'], ['EST_ACE' => 2.0, 'ACE_1' => null, 'ACE_2' => null]);
-        $this->assertFails('ValueError', $notGuarded['or'], ['X' => true, 'A' => null]);
+        // Every reported formula really fails for a team whose $A is null.
+        // ($B has a value: "other list" checks $B, which does not protect $A.)
+        $aIsNull = ['X' => true, 'A' => null, 'B' => 5];
+        $this->assertFails('ValueError', $notGuarded['other list'], $aIsNull);
+        $this->assertFails('ValueError', $notGuarded['wrong way round'], $aIsNull);
+        $this->assertFails('ValueError', $notGuarded['not a guarantee'], $aIsNull, 'a count is always >= 0');
+        $this->assertFails('ValueError', $notGuarded['never true'], $aIsNull, 'the count is the whole number 0, never the decimal 0.0');
+        $this->assertFails('ValueError', $notGuarded['or'], $aIsNull);
     }
 
     /** A formula that cannot be read is left out (its error is reported already), and so is one that is not text. */
@@ -205,6 +234,15 @@ final class EmptyMinMaxTest extends TestCase
     }
 
     /**
+     * Runs the new check on made-up formulas, with no database and no prova.
+     *
+     * Give it formulas keyed by where they would live in a prova's config,
+     * e.g. ['min_max.APD' => 'min(array_diff([$PONT],[null]))']. Each one is
+     * wrapped in a FormulaSlot, as the real config checker does when it reads
+     * a prova, and EmptyMinMax::of() looks at them. The answer is one text
+     * line per warning, "where | what", so a test can compare plain strings;
+     * an empty list means nothing was reported.
+     *
      * @param array<string, mixed> $formulas where => formula
      * @return list<string>
      */
