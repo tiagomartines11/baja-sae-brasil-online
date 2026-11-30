@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Rbac;
 
 use Baja\Model\User;
+use Baja\Rbac\Grant\Grant;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Rbac\Scope\ScopeType;
@@ -59,6 +60,25 @@ final class GrantableNodes
             }
         }
         return $offered;
+    }
+
+    /**
+     * May $viewer see this grant on the user pages (BAJAAPP-115)? Only when
+     * it is on a place they may give roles on (role.grant there or above),
+     * the same places the form offers them. A grant on a place that no
+     * longer exists, or of a kind of place this code does not know, only
+     * to those holding role.grant on the platform.
+     *
+     * Before, one role.grant anywhere showed every grant of every user,
+     * with who gave it: a head judge of one prova saw the platform admins.
+     */
+    public static function covers(User $viewer, Grant $grant): bool
+    {
+        $node = $grant->scope();
+        if ($node === null || !Authorization::services()->tree->exists($node)) {
+            return Authorization::can($viewer, Permission::ROLE_GRANT, ScopeNode::platform());
+        }
+        return Authorization::can($viewer, Permission::ROLE_GRANT, $node);
     }
 
     /** "prova 26BR/END" and the like, for the list of grants. */

@@ -5,6 +5,7 @@ use Baja\Auth\Csrf;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
 use Baja\Rbac\Authorization;
+use Baja\Rbac\GrantableNodes;
 use Baja\Rbac\Permission\Permission;
 use Baja\Session;
 use Baja\Site\Html;
@@ -59,7 +60,7 @@ Template::printHeader("Usuários", false, false);
             </tr>
             <tr>
                 <th>Username</th>
-                <th class="sorter-false">Papéis ativos</th>
+                <th class="sorter-false">Papéis ativos (onde você dá papéis)</th>
                 <th class="sorter-false">Editar</th>
             </tr>
         </thead>
@@ -67,7 +68,8 @@ Template::printHeader("Usuários", false, false);
 <?php foreach ($users as $u) { ?>
             <tr>
                 <td class="username"><?= Html::e($u->getUsername()) ?></td>
-                <td style="text-align: center;"><?= count($authorizer->activeGrants((int) $u->getUserId())) ?></td>
+                <?php // Only the grants on places the viewer covers, as admin_usuario.php shows them (BAJAAPP-115). ?>
+                <td style="text-align: center;"><?= count(array_filter($authorizer->activeGrants((int) $u->getUserId()), fn($g) => GrantableNodes::covers($atual, $g))) ?></td>
                 <td style="text-align: center;"><a href="admin_usuario.php?id=<?= Html::e($u->getUserId()) ?>"><span>&nbsp;✏️&nbsp;</span></a></td>
             </tr>
 <?php } ?>

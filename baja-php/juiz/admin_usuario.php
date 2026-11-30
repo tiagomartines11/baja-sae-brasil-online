@@ -32,6 +32,13 @@ use DateTimeImmutable;
 // more: it is frozen for one release, for rollback. Teams' own queue codes,
 // which are not roles, are shown read-only and managed in
 // admin_fila_acesso.php.
+//
+// Since BAJAAPP-115 the page shows only grants on places the viewer covers
+// (GrantableNodes::covers), and lists the grants this user GAVE that the
+// viewer may take away, with "remove all": a grant outlives the revoking of
+// the grant it was made with, so after taking away someone's right to give
+// roles, these are what is left to look at. Nothing is taken away by
+// itself: a person decides.
 
 $granter = Session::getCurrentUser();
 if (!Authorization::canAnywhere($granter, Permission::ROLE_GRANT)) {
@@ -137,16 +144,52 @@ foreach (is_array($_GET['cobertos'] ?? null) ? $_GET['cobertos'] : [] as $de => 
     if ($nodeDe !== null && $nodePor !== null) $cobertosAviso[] = [$rotuloDe($nodeDe), $rotuloDe($nodePor)];
 }
 
+// The grants this user gave that the viewer may take away (BAJAAPP-115).
+$dadosPeloUsuario = fn(): array => array_values(array_filter(
+    $rbac->grants->activeGrantedBy((int) $user->getUserId(), $rbac->clock->now()),
+    fn($g) => GrantableNodes::covers($granter, $g) && $rbac->granting->mayRevoke((int) $granter->getUserId(), $g)
+));
+
 if (@$_REQUEST['act'] == 'revoke') {
+    $grantId = (int) ($_POST['grant_id'] ?? 0);
+    // Taking away a grant that let this user give roles: the page then
+    // points at the roles they gave with it, which stay (see above).
+    $davaPapeis = false;
+    foreach ($rbac->authorizer->activeGrants((int) $user->getUserId()) as $g) {
+        if ($g->id === $grantId) $davaPapeis = (bool) $rbac->roles->byId($g->roleId)?->has(Permission::ROLE_GRANT);
+    }
     try {
-        $rbac->granting->revoke((int) $granter->getUserId(), (int) ($_POST['grant_id'] ?? 0));
-        header("Location: admin_usuario.php?id=" . $user->getUserId() . "&ok=removido"); exit();
+        $rbac->granting->revoke((int) $granter->getUserId(), $grantId);
+        $voltar = ['id' => $user->getUserId(), 'ok' => 'removido'];
+        if ($davaPapeis) $voltar['davapapeis'] = 1;
+        header('Location: admin_usuario.php?' . http_build_query($voltar)); exit();
     } catch (GrantRefused $refused) {
         $erroRemover = Papeis::recusa($refused);
     }
 }
 
-$grants = $rbac->authorizer->activeGrants((int) $user->getUserId());
+// "Remover todos": the grants this user gave that the page listed (their
+// ids come back with the form) and that the viewer may still take away.
+// All or nothing (RoleGranting::revokeMany).
+$erroRemoverDados = null;
+if (@$_REQUEST['act'] == 'revoke_given') {
+    $mostrados = array_map('intval', is_array($_POST['grant_ids'] ?? null) ? $_POST['grant_ids'] : []);
+    $aindaRevogaveis = array_map(fn($g) => $g->id, $dadosPeloUsuario());
+    $remover = array_values(array_intersect($mostrados, $aindaRevogaveis));
+    try {
+        $rbac->granting->revokeMany((int) $granter->getUserId(), $remover);
+        header('Location: admin_usuario.php?' . http_build_query(['id' => $user->getUserId(), 'ok' => 'removidos', 'n' => count($remover)])); exit();
+    } catch (GrantRefused $refused) {
+        $erroRemoverDados = 'Nenhum foi removido: ' . Papeis::recusa($refused);
+    }
+}
+
+// Only the grants on places the viewer covers (BAJAAPP-115).
+$grants = array_values(array_filter(
+    $rbac->authorizer->activeGrants((int) $user->getUserId()),
+    fn($g) => GrantableNodes::covers($granter, $g)
+));
+$dados = $dadosPeloUsuario();
 $nomes = [];
 $nomeDe = function (?int $userId) use (&$nomes): string {
     if ($userId === null) return 'migração';
@@ -183,7 +226,13 @@ Template::printHeader("Papéis de Usuário", false, false);
 <?php if ($erroRemover !== null) { ?>
             <tr><td colspan="5" id="erro" style="color: red; font-weight: bold;"><?= $h($erroRemover) ?></td></tr>
 <?php } elseif ($aviso === 'removido') { ?>
-            <tr><td colspan="5" id="ok" style="color: green; font-weight: bold;">Papel removido.</td></tr>
+            <tr><td colspan="5" id="ok" style="color: green; font-weight: bold;">Papel removido.
+<?php if (!empty($_GET['davapapeis']) && $dados) { ?>
+                <div id="aviso-dados" style="color: #a60;">Com esse papel, <?= $h($user->getUsername()) ?> podia dar papéis a outras pessoas, e
+                os papéis que deu continuam valendo. Eles estão em <a href="#dados">"Papéis dados por <?= $h($user->getUsername()) ?>"</a>, abaixo:
+                remova-os também, se for o caso.</div>
+<?php } ?>
+            </td></tr>
 <?php } ?>
 <?php if (!$grants) { ?>
             <tr><td colspan="5">Nenhum papel ativo.</td></tr>
@@ -206,7 +255,7 @@ Template::printHeader("Papéis de Usuário", false, false);
                 <td><?= $g->validUntil === null ? 'sem fim' : $h(GrantRepository::format($g->validUntil)) ?></td>
                 <td><?= $h($nomeDe($g->grantedBy)) ?></td>
                 <td>
-<?php if ($node !== null && Authorization::can($granter, Permission::ROLE_GRANT, $node)) { ?>
+<?php if ($rbac->granting->mayRevoke((int) $granter->getUserId(), $g)) { ?>
                     <form action="admin_usuario.php?id=<?= $h($user->getUserId()) ?>&amp;act=revoke" method="POST" style="margin: 0;"
                           onsubmit="return confirm('Remover este papel?');">
                         <?= Csrf::field() ?>
@@ -219,6 +268,64 @@ Template::printHeader("Papéis de Usuário", false, false);
 <?php } ?>
             </tbody>
         </table>
+
+<?php if ($dados || $erroRemoverDados !== null || $aviso === 'removidos') { ?>
+        <table id="dados" class="tablesorter" style="margin-bottom: 0;">
+            <thead>
+            <tr>
+                <th colspan="5" class="sorter-false">Papéis dados por <?= $h($user->getUsername()) ?> (que você pode remover)</th>
+            </tr>
+            <tr>
+                <th>Quem tem</th>
+                <th>Papel</th>
+                <th>Onde</th>
+                <th>Até</th>
+                <th class="sorter-false"></th>
+            </tr>
+            </thead>
+            <tbody>
+<?php if ($erroRemoverDados !== null) { ?>
+            <tr><td colspan="5" id="erro-dados" style="color: red; font-weight: bold;"><?= $h($erroRemoverDados) ?></td></tr>
+<?php } elseif ($aviso === 'removidos') { ?>
+            <tr><td colspan="5" id="ok-dados" style="color: green; font-weight: bold;"><?= (int) ($_GET['n'] ?? 0) ?> papel(is) removido(s).</td></tr>
+<?php } ?>
+<?php foreach ($dados as $g) {
+        $role = $rbac->roles->byId($g->roleId);
+        $node = $g->scope(); ?>
+            <tr class="dado" data-grant="<?= (int) $g->id ?>">
+                <td><a href="admin_usuario.php?id=<?= (int) $g->userId ?>"><?= $h($nomeDe($g->userId)) ?></a></td>
+                <td><?= $h($role?->name ?? '?') ?> <span style="font-size: 12px;">(<?= $h($role?->code ?? $g->roleId) ?>)</span></td>
+                <td><?= $h($node === null ? $g->scopeType . ':' . $g->scopeId : GrantableNodes::describe($node)) ?></td>
+                <td><?= $g->validUntil === null ? 'sem fim' : $h(GrantRepository::format($g->validUntil)) ?></td>
+                <td>
+                    <form action="admin_usuario.php?id=<?= $h($user->getUserId()) ?>&amp;act=revoke" method="POST" style="margin: 0;"
+                          onsubmit="return confirm('Remover este papel?');">
+                        <?= Csrf::field() ?>
+                        <input type="hidden" name="grant_id" value="<?= (int) $g->id ?>">
+                        <input type="submit" value="Remover" style="color: #b00;">
+                    </form>
+                </td>
+            </tr>
+<?php } ?>
+            </tbody>
+<?php if ($dados) { ?>
+            <tfoot>
+            <tr>
+                <th colspan="5" style="height: 30px;">
+                    <form action="admin_usuario.php?id=<?= $h($user->getUserId()) ?>&amp;act=revoke_given" method="POST" style="margin: 0;"
+                          onsubmit="return confirm('Remover todos os <?= count($dados) ?> papéis desta lista?');">
+                        <?= Csrf::field() ?>
+<?php foreach ($dados as $g) { ?>
+                        <input type="hidden" name="grant_ids[]" value="<?= (int) $g->id ?>">
+<?php } ?>
+                        <input type="submit" id="remover-todos" value="Remover todos (<?= count($dados) ?>)" style="color: #b00;">
+                    </form>
+                </th>
+            </tr>
+            </tfoot>
+<?php } ?>
+        </table>
+<?php } ?>
 
         <form action="admin_usuario.php?id=<?= $h($user->getUserId()) ?>&amp;act=grant" method="POST">
             <?= Csrf::field() ?>

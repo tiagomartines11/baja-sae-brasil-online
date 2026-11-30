@@ -13,6 +13,7 @@ use Baja\Site\Html;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Results\EventStatus;
 
 if (!isset($_REQUEST['id'])) { header("Location: admin.php"); exit; }
 
@@ -28,7 +29,23 @@ if (!$user) { header("Location: admin.php"); exit; }
 
 $provas = ProvaQuery::create()->filterByEventoId($currentEventId)->find();
 
-$logs = LogQuery::create()->filterByUser($user->getUsername())->orderById(Criteria::DESC)->find();
+// Only this event's entries, and during spoilers only those of provas the
+// viewer may see the data of: who edits the prova (prova_log.php shows the
+// same log) or enters its scores (RegistroDoUsuario, BAJAAPP-115).
+$evento = EventoQuery::getCurrentEvent();
+$provaIds = array_map(fn($p) => (string) $p->getProvaId(), iterator_to_array($provas));
+$paginas = array_map(fn($id) => $currentEventId . '_' . $id, $provaIds);
+$viewer = Session::getCurrentUser();
+$status = EventStatus::of($evento);
+$registro = RegistroDoUsuario::filtrar(
+    $paginas === [] ? [] : LogQuery::create()->filterByUser($user->getUsername())->filterByPagina($paginas, Criteria::IN)->orderById(Criteria::DESC)->find(),
+    (string) $currentEventId,
+    $provaIds,
+    $status->spoilers && !$status->finished,
+    fn(string $provaId) => Authorization::can($viewer, Permission::PROVA_CONFIGURE, ScopeNode::prova($currentEventId, $provaId))
+        || Authorization::can($viewer, Permission::PROVA_ENTER_SCORES, ScopeNode::prova($currentEventId, $provaId)),
+);
+$logs = $registro['visiveis'];
 
 Template::printHeader("Detalhes de Usuário", false);
 
@@ -74,6 +91,9 @@ Template::printHeader("Detalhes de Usuário", false);
             </tr>
             </thead>
             <tbody>
+            <?php if ($registro['ocultas'] > 0) { ?>
+            <tr><td colspan="3" id="ocultas" style="color: #a60;"><?= (int) $registro['ocultas'] ?> registro(s) não mostrado(s): o evento está com spoilers, e são de provas cujos dados você não vê.</td></tr>
+            <?php } ?>
             <?php
             foreach ($logs as $l) {
                 $dados = json_decode($l->getDados());
