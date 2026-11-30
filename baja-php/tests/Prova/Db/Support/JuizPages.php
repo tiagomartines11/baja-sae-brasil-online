@@ -18,7 +18,7 @@ trait JuizPages
 {
     /**
      * @param array<string, string> $query the address's ?a=b part
-     * @return array{status: int, location: string, body: string}
+     * @return array{status: int, location: string, body: string, logged: string}
      */
     private function openPage(string $event, string $page, string $username, array $query): array
     {
@@ -30,7 +30,7 @@ trait JuizPages
      *
      * @param array<string, string> $query
      * @param array<string, string> $fields
-     * @return array{status: int, location: string, body: string}
+     * @return array{status: int, location: string, body: string, logged: string}
      */
     private function submitForm(string $event, string $page, string $username, array $query, array $fields): array
     {
@@ -44,7 +44,7 @@ trait JuizPages
         return $found[1];
     }
 
-    /** @return array{status: int, location: string, body: string} */
+    /** @return array{status: int, location: string, body: string, logged: string} */
     private function runPage(array $request): array
     {
         $process = proc_open(

@@ -78,7 +78,7 @@ final class GrantRepository
 
     /**
      * Every grant not yet revoked on an event and everything under it (its
-     * provas and queues), or on one prova: what deleting that place must
+     * provas and queues), or on one prova or queue: what deleting that place must
      * take away (BAJAAPP-115). Expired grants are included: they give
      * nothing today, but a grant left unrevoked would be the record of a
      * right on a place that may one day be created again with the same id.
@@ -103,14 +103,15 @@ final class GrantRepository
             $belongs = fn(Grant $g) => $g->scopeType === 'evento'
                 ? $g->scopeId === $eventoId
                 : str_starts_with($g->scopeId, $eventoId . '/');
-        } elseif ($node->type === ScopeType::PROVA) {
+        } elseif ($node->type === ScopeType::PROVA || $node->type === ScopeType::FILA) {
+            // Nothing is below a prova or a queue: just the grants on it.
             $statement = $this->con->prepare(
-                'SELECT ' . self::COLUMNS . " FROM user_role WHERE revoked_at IS NULL AND scope_type = 'prova' AND scope_id = ? ORDER BY grant_id FOR UPDATE"
+                'SELECT ' . self::COLUMNS . " FROM user_role WHERE revoked_at IS NULL AND scope_type = ? AND scope_id = ? ORDER BY grant_id FOR UPDATE"
             );
-            $statement->execute([$node->id]);
+            $statement->execute([$node->type->value, $node->id]);
             $belongs = fn(Grant $g) => $g->scopeId === $node->id;
         } else {
-            throw new \InvalidArgumentException('Only an event or a prova can be deleted; not a ' . $node->type->value . '.');
+            throw new \InvalidArgumentException('Only an event, a prova or a queue can be deleted; not a ' . $node->type->value . '.');
         }
         $grants = array_map([self::class, 'fromRow'], $statement->fetchAll(PDO::FETCH_ASSOC));
         // The database compares ids without case; a place is its exact spelling.

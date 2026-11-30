@@ -6,6 +6,7 @@ use Baja\Programa\ProgramaAdmin;
 use Baja\Programa\ProgramaRecusado;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ReparentEffect;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Site\Html;
 
@@ -35,6 +36,7 @@ $erro = null;
 // Set when the save would move the program under another parent and the
 // person has not confirmed yet: the effect, in words.
 $confirmar = null;
+$confirmarLinhas = [];
 
 // The order is a whole number; anything else is refused before saving.
 $ordemDoFormulario = function () use ($texto, &$erro): ?int {
@@ -71,13 +73,16 @@ if ($programa !== null && @$_REQUEST['act'] === 'update') {
         $paiConfirmado = is_string($_POST['confirmar_pai'] ?? null) ? $_POST['confirmar_pai'] : null;
         if ($novoPai !== $programa['parent_id'] && $paiConfirmado !== ($novoPai ?? '')) {
             // Moving a program changes who may do what in it: ask first.
+            // Every place that gains or loses access, the old parent's own
+            // ancestors included, with how many active grants each has
+            // (ReparentEffect, BAJAAPP-115).
             $eventos = $admin->eventsMovedWith($programa['programa_id']);
-            $confirmar = 'Mudar o programa de cima: '
-                . ($novoPai === null
-                    ? $programa['programa_id'] . ' passa a ficar no topo, e só os papéis dados na plataforma o alcançarão.'
-                    : 'quem tem papel em ' . $novoPai . ' (ou acima dele) passará a ter esse papel também em ' . $programa['programa_id'] . ' e nos seus eventos.')
-                . ($programa['parent_id'] === null ? '' : ' Os papéis dados em ' . $programa['parent_id'] . ' deixarão de valer para ele.')
-                . ' Isso afeta ' . $eventos . ($eventos === 1 ? ' evento' : ' eventos') . ' (os deste programa e dos que estão abaixo dele).';
+            $confirmar = 'Mudar o programa de cima afeta ' . $eventos . ($eventos === 1 ? ' evento' : ' eventos')
+                . ' (os deste programa e dos que estão abaixo dele).';
+            $confirmarLinhas = MudancaDeLugar::linhas(
+                ReparentEffect::ofProgramChange(Authorization::services(), $programa['parent_id'], $novoPai),
+                'o programa ' . $programa['programa_id'] . ' e os seus eventos'
+            );
         } else {
             try {
                 $admin->update((int) $user->getUserId(), $programa['programa_id'], $texto('nome'), $novoPai, $ordem, ($_POST['ativo'] ?? '') === '1');
@@ -174,7 +179,13 @@ Template::printHeader("Programas", false, false);
                 </tr>
                 <?php } elseif ($confirmar !== null) { ?>
                 <tr>
-                    <td colspan="2" id="confirmar" style="color: #a60; font-weight: bold;"><?= Html::e($confirmar) ?> Confira e clique em "Confirmar e salvar", ou em Voltar para desistir.</td>
+                    <td colspan="2" id="confirmar" style="color: #a60; font-weight: bold; text-align: left;"><?= Html::e($confirmar) ?>
+                        <ul>
+<?php foreach ($confirmarLinhas as $linha) { ?>
+                            <li><?= Html::e($linha) ?></li>
+<?php } ?>
+                        </ul>
+                        Confira e clique em "Confirmar e salvar", ou em Voltar para desistir.</td>
                 </tr>
                 <?php } elseif (($_GET['ok'] ?? '') === 'salvo') { ?>
                 <tr>

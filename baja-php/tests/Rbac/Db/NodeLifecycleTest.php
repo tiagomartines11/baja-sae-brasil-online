@@ -30,7 +30,7 @@ use RuntimeException;
  *
  * THE RULES NOW
  *
- *   - deleting an event or prova revokes every grant on it and below it,
+ *   - deleting an event, prova or queue revokes every grant on it and below it,
  *     in the same transaction, one audit row per grant;
  *   - creating, moving and deleting each write their own audit row;
  *   - a grant on a place that no longer exists can be taken away by a
@@ -121,6 +121,29 @@ final class NodeLifecycleTest extends RbacDbTestCase
             ['evento.delete', ['revoked_grants' => 3]],
         ], $this->auditOf('evento', '96BR'));
         $this->assertEquals([['revoke', ['role' => 'judge', 'reason' => 'evento.delete']]], $this->auditOf('prova', '96BR/ZZA'));
+    }
+
+    /**
+     * SITUATION: queue 2 of 96BR is deleted; Caio managed it, Dora manages
+     * queue 1.
+     * EXPECTED: Caio's grant is revoked, with a fila.delete row; Dora's,
+     * on the other queue, is untouched.
+     */
+    public function testDeletingAQueueRevokesTheGrantsOnIt(): void
+    {
+        $this->giveDirectly($this->user('caio'), 'queue_manager', ScopeNode::fila('96BR', 2));
+        $this->giveDirectly($this->user('dora'), 'queue_manager', ScopeNode::fila('96BR', 1));
+
+        $revoked = $this->lifecycle()->deleteFila($this->user('caio'), '96BR', 2,
+            fn() => $this->con->exec("DELETE FROM fila WHERE evento_id = '96BR' AND fila_id = 2"));
+
+        $this->assertSame(1, $revoked);
+        $this->assertNotNull($this->grantRows('caio')[0]['revoked_at']);
+        $this->assertNull($this->grantRows('dora')[0]['revoked_at']);
+        $this->assertEquals([
+            ['revoke', ['role' => 'queue_manager', 'reason' => 'fila.delete']],
+            ['fila.delete', ['revoked_grants' => 1]],
+        ], $this->auditOf('fila', '96BR/2'));
     }
 
     /**

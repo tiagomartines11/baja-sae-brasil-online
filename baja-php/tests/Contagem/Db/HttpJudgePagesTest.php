@@ -520,7 +520,8 @@ final class HttpJudgePagesTest extends DbTestCase
             $this->assertSame(200, $asked['status']);
             $question = $this->xpathOf($asked['body'])->query("//td[@id='confirmar']")->item(0);
             $this->assertNotNull($question, 'a confirmation step');
-            $this->assertStringContainsString('quem tem papel em BAJA (ou acima dele) passará a ter esse papel também em ZZH_TESTE e nos seus eventos', $question->textContent);
+            // Since BAJAAPP-115 it lists each place that gains or loses access, with its active grants.
+            $this->assertStringContainsString('Passam a alcançar o programa ZZH_TESTE e os seus eventos: os papéis dados em programa BAJA', $question->textContent);
             $this->assertSame('Programa HTTP|-|90|1', $row('ZZH_TESTE'), 'not saved before confirming');
             $this->assertSame(1, $this->xpathOf($asked['body'])->query("//input[@name='confirmar_pai'][@value='BAJA']")->length);
 

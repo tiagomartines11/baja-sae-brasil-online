@@ -48,6 +48,8 @@ interface AuditLog
     public const EVENTO_MOVE = 'evento.move';
     public const EVENTO_DELETE = 'evento.delete';
     public const PROVA_DELETE = 'prova.delete';
+    /** A queue deleted on juiz/fila.php: the same as prova.delete. */
+    public const FILA_DELETE = 'fila.delete';
 
     /**
      * @param string     $action  one of the constants above

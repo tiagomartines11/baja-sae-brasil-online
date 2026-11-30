@@ -17,6 +17,7 @@ use DateTimeZone;
 use Exception;
 use Baja\Model\Map\EventoTableMap;
 use Baja\Rbac\Authorization;
+use Baja\Rbac\NodeLifecycle;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 
@@ -51,7 +52,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $con = Propel::getWriteConnection(EventoTableMap::DATABASE_NAME);
 
     try {
-        $con->transaction(function() use (
+        // The clone and its 'evento.create' audit row (BAJAAPP-115) in one
+        // transaction: Propel's own, below, nests inside NodeLifecycle's.
+        NodeLifecycle::forRequest()->createEvento(
+            (int) Session::getCurrentUser()->getUserId(),
+            (string) $novoEventoId,
+            (string) $refParaPrograma->getProgramaId(),
+            fn() => $con->transaction(function() use (
             $refEventoId, $novoEventoId,
             $cloneProvas, $cloneResultados,
             $autoUpdateAno, $con
@@ -156,7 +163,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $newR->save($con);
                 }
             }
-        });
+        }),
+            (string) $refEventoId
+        );
 
         header("Location: evento.php?id=".$novoEventoId); exit;
 

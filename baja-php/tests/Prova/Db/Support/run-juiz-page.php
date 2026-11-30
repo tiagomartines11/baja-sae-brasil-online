@@ -22,11 +22,13 @@
  * defined below sees every header the page sets (and passes it on to PHP's
  * own). That is how the test reads where a page redirects to.
  *
- * Argument: a JSON object {page, username, event, get, post}.
- * Output: one JSON object {status, location, body} on the standard output,
- * written when the page ends, however it ends (normally, exit or die).
- * PHP's warnings and errors go to the standard error, which JuizPages
- * checks is empty.
+ * Argument: a JSON object {page, username, event, get, post}, and
+ * optionally dir: "juiz" (the default) or "fila", for a queue page.
+ * Output: one JSON object {status, location, body, logged} on the standard
+ * output, written when the page ends, however it ends (normally, exit or
+ * die). "logged" is what the page wrote with error_log(), its own log
+ * lines, kept apart. PHP's warnings and errors go to the standard error,
+ * which JuizPages checks is empty.
  */
 
 namespace Baja\Juiz {
@@ -38,10 +40,24 @@ namespace Baja\Juiz {
     }
 }
 
+namespace Baja\Fila {
+    /** The same for the queue pages (fila/), written in Baja\Fila. */
+    function header(string $header, bool $replace = true, int $responseCode = 0): void
+    {
+        $GLOBALS['__juizPageHeaders'][] = $header;
+        \header($header, $replace, $responseCode);
+    }
+}
+
 namespace {
     $request = json_decode($argv[1] ?? '', true);
     $projectRoot = dirname(__DIR__, 4);
-    $juiz = $projectRoot . '/juiz';
+    $dir = (string)($request['dir'] ?? 'juiz');
+    if (!in_array($dir, ['juiz', 'fila'], true)) {
+        fwrite(STDERR, "Pasta desconhecida: $dir\n");
+        exit(2);
+    }
+    $juiz = $projectRoot . '/' . $dir;
     $page = (string)($request['page'] ?? '');
     if (preg_match('/^[a-z_]+\.php$/', $page) !== 1 || !is_file($juiz . '/' . $page)) {
         fwrite(STDERR, "Página desconhecida: $page\n");
@@ -65,6 +81,10 @@ namespace {
     $_SERVER['REQUEST_METHOD'] = $_POST === [] ? 'GET' : 'POST';
     $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';
 
+    // No page run by a test sends a phone notification: without the key,
+    // Baja\Site\OneSignalClient does not call OneSignal at all.
+    putenv('ONESIGNAL_AUTH=');
+
     // What src/bootstrap.php does for a page, without the forum login.
     require_once $projectRoot . '/vendor/autoload.php';
     require_once $projectRoot . '/src/config.php';
@@ -72,6 +92,10 @@ namespace {
     define('Pos', 'Pos'); define('EquipeNum', 'EquipeNum'); define('Equipe', 'Equipe');
 
     \Baja\Session::setForcedSession((string)$request['username']);
+
+    // The page's own error_log() lines, kept apart from PHP's warnings.
+    $GLOBALS['__juizPageLog'] = (string) tempnam(sys_get_temp_dir(), 'juizpage');
+    ini_set('error_log', $GLOBALS['__juizPageLog']);
 
     $GLOBALS['__juizPageHeaders'] = [];
     ob_start();
@@ -87,11 +111,14 @@ namespace {
             }
         }
         $status = http_response_code();
+        $logged = (string) @file_get_contents($GLOBALS['__juizPageLog']);
+        @unlink($GLOBALS['__juizPageLog']);
         echo json_encode([
             // header('Location: ...') makes it a 302, as php-fpm would answer.
             'status' => $status === false ? 200 : $status,
             'location' => $location,
             'body' => $body,
+            'logged' => $logged,
         ], JSON_INVALID_UTF8_SUBSTITUTE);
     });
 

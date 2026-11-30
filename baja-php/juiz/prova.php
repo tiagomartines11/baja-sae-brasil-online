@@ -15,13 +15,19 @@ use Baja\Session;
 use Baja\Site\Html;
 use DateTimeZone;
 use Baja\Rbac\Authorization;
+use Baja\Rbac\NodeLifecycle;
 use Baja\Rbac\Permission\Permission;
 
 if (!isset($_REQUEST['id']) && !isset($_REQUEST['nova'])) { header("Location: admin_provas.php"); exit; }
 
 $_page = @$_REQUEST['id'];
 
-Authorization::require(Permission::PROVA_CONFIGURE, isset($_REQUEST['id']) ? Authorization::prova($_page) : Authorization::currentEvent());
+// Creating a prova (nova=true) adds it to the request's event: prova.configure
+// on the EVENT, whatever else the request carries. An id sent along with it
+// must not turn the check into one on that prova (BAJAAPP-115). Any other
+// request works on the prova named by id: prova.configure on it.
+$criandoProva = isset($_REQUEST['nova']) && $_REQUEST['nova'] == 'true';
+$usuario = Authorization::require(Permission::PROVA_CONFIGURE, $criandoProva || !isset($_REQUEST['id']) ? Authorization::currentEvent() : Authorization::prova($_page));
 
 // Every act changes something (even Refresh Pontos rewrites every team's
 // points): no act runs without the form's token, which also refuses a GET
@@ -155,7 +161,9 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
     }
 
     if (@$_REQUEST['act'] == 'Deletar Prova') {
-        $prova->delete();
+        // Deleted with every grant on it revoked, and its audit rows, in one
+        // transaction (BAJAAPP-115).
+        NodeLifecycle::forRequest()->deleteProva((int) $usuario->getUserId(), (string) $currentEventId, (string) $prova->getProvaId(), fn() => $prova->delete());
         Recalculation::afterProvaDeleted($currentEventId, $_page);
         header("Location: admin_provas.php"); exit;
     }

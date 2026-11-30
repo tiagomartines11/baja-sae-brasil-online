@@ -1,0 +1,240 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Tests\Rbac\Db;
+
+use Baja\Rbac\Authorization;
+use Baja\Rbac\Scope\ScopeNode;
+use PDO;
+use PHPUnit\Framework\Attributes\Group;
+
+/**
+ * juiz/evento.php, an event's settings page, through the real page
+ * (BAJAAPP-115).
+ *
+ * Three things changed there, each with its story below:
+ *
+ *   1. "Evento padrão site?" (em_andamento) now needs authority on the
+ *      platform itself (programa.manage there, a platform admin's): it
+ *      decides what every address without an event shows, for every
+ *      program;
+ *   2. moving an event to another program needs evento.manage on the
+ *      program it LEAVES as well as on the one it goes to, asks for a
+ *      confirmation that says who gains and who loses access, and is
+ *      written in the audit trail;
+ *   3. creating and deleting an event are written in the audit trail, and
+ *      deleting it takes away every grant on it.
+ *
+ * Who is who in these tests (made-up users, RbacDbTestCase's world):
+ *   - "evt" manages the event 96BR only (event_manager on 96BR, in BAJA);
+ *   - "mover" manages 96BR and the whole AERO program, not BAJA;
+ *   - "both" manages both programs, BAJA and AERO (program_manager on each);
+ *   - "admin" is a platform admin.
+ */
+#[Group('rbac')]
+final class EventoPageTest extends RbacPageTestCase
+{
+    /** An event this test creates through the page; removed after each test. */
+    private const NEW_EVENT = '96NE';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->con->exec("DELETE FROM evento WHERE evento_id = '" . self::NEW_EVENT . "'");
+        $this->giveDirectly($this->user('evt'), 'event_manager', ScopeNode::evento('96BR'));
+        $this->giveDirectly($this->user('mover'), 'event_manager', ScopeNode::evento('96BR'));
+        $this->giveDirectly($this->user('mover'), 'program_manager', ScopeNode::programa('AERO'));
+        $this->giveDirectly($this->user('both'), 'program_manager', ScopeNode::programa('BAJA'));
+        $this->giveDirectly($this->user('both'), 'program_manager', ScopeNode::programa('AERO'));
+        $this->giveDirectly($this->user('admin'), 'platform_admin', ScopeNode::platform());
+    }
+
+    protected function tearDown(): void
+    {
+        $this->con->exec("DELETE FROM evento WHERE evento_id = '" . self::NEW_EVENT . "'");
+        parent::tearDown();
+    }
+
+    /** What the event form sends when "Atualizar" is pressed on 96BR, changing nothing but $changes. */
+    private function formOf96BR(array $changes = []): array
+    {
+        return $changes + [
+            'act' => 'Atualizar',
+            'titulo' => 'Fixture BAJAAPP-12', 'nome' => 'Evento de teste (RBAC)', 'programa' => 'Nacional', 'ano' => '2099',
+            'carga_horaria' => '10', 'menu' => '{}', 'programa_id' => 'BAJA', 'ativo' => '0',
+            'data' => '10 a 12 de março de 2099', 'data_inicio' => '2099-03-10', 'data_fim' => '2099-03-12',
+            'local' => '', 'presidente' => '', 'mandato' => '',
+        ];
+    }
+
+    private function programOf(string $evento): ?string
+    {
+        return $this->value('SELECT programa_id FROM evento WHERE evento_id = ?', [$evento]);
+    }
+
+    /** The events that are the site's default (em_andamento) now. */
+    private function defaultEvents(): array
+    {
+        return $this->con->query('SELECT evento_id FROM evento WHERE em_andamento = 1 ORDER BY evento_id')->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /** The audit rows about one place written by this test's users, as [action, details]. */
+    private function auditOf(string $scopeType, string $scopeId): array
+    {
+        $rows = array_filter($this->auditRows(), fn($row) => $row['scope_type'] === $scopeType && $row['scope_id'] === $scopeId);
+        return array_values(array_map(fn($row) => [$row['action'], json_decode((string) $row['details'], true)], $rows));
+    }
+
+    // --- 1. The site's default event --------------------------------------------------
+
+    /**
+     * SITUATION: the review's reproduction. "evt", who manages only 96BR,
+     * saves 96BR's form with "Evento padrão site?" ticked.
+     * USED TO: make 96BR the default event of the whole site, turning it
+     * off on every other event: every address without an event in it then
+     * showed 96BR, for every program.
+     * EXPECTED: the rest of the form is saved, the tick is ignored, the
+     * default event is still the one it was, and the page says why.
+     */
+    public function testAnEventManagerCannotMakeTheirEventTheSiteDefault(): void
+    {
+        $before = $this->defaultEvents();
+
+        $saved = $this->submitAs('evt', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['em_andamento' => '1', 'local' => 'Pista nova']));
+
+        $this->assertSame(302, $saved['status']);
+        $this->assertSame($before, $this->defaultEvents(), 'the default event did not change');
+        $this->assertSame('Pista nova', $this->value("SELECT local FROM evento WHERE evento_id = '96BR'"), 'the rest was saved');
+        $this->assertStringContainsString('padrao=recusado', $saved['location']);
+
+        $page = $this->openAs('evt', '96BR', 'evento.php', ['id' => '96BR', 'padrao' => 'recusado']);
+        $this->assertStringContainsString('id="padrao-recusado"', $page['body']);
+        $this->assertStringContainsString('Só quem administra a plataforma pode mudar o evento padrão do site', $page['body'],
+            'the form itself says why the box is not available');
+    }
+
+    /**
+     * SITUATION: a platform admin does the same.
+     * EXPECTED: 96BR becomes the only default event.
+     *
+     * And a manager of BOTH programs, BAJA and AERO, who manages a lot but
+     * not the platform, is still refused. (The real default
+     * event of the dev database is put back afterwards.)
+     */
+    public function testAPlatformAdminCanChangeTheSiteDefault(): void
+    {
+        $before = $this->defaultEvents();
+        try {
+            $saved = $this->submitAs('admin', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['em_andamento' => '1']));
+
+            $this->assertSame(302, $saved['status']);
+            $this->assertSame(['96BR'], $this->defaultEvents());
+            $this->assertStringNotContainsString('padrao=recusado', $saved['location']);
+
+            $this->con->exec("UPDATE evento SET em_andamento = 0 WHERE evento_id = '96BR'");
+            $this->con->prepare('UPDATE evento SET em_andamento = 1 WHERE evento_id = ?')->execute([$before[0] ?? '96SE']);
+            $byBoth = $this->submitAs('both', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['em_andamento' => '1']));
+            $this->assertStringContainsString('padrao=recusado', $byBoth['location']);
+            $this->assertNotContains('96BR', $this->defaultEvents());
+        } finally {
+            $this->con->exec('UPDATE evento SET em_andamento = 0');
+            if ($before !== []) {
+                $this->con->prepare('UPDATE evento SET em_andamento = 1 WHERE evento_id = ?')->execute([$before[0]]);
+            }
+        }
+    }
+
+    // --- 2. Moving an event to another program --------------------------------------------
+
+    /**
+     * SITUATION: the review's reproduction. "mover" manages 96BR and the
+     * AERO program, but not BAJA, where 96BR is. They save 96BR's form
+     * with the program changed to AERO.
+     * USED TO: move it (only the TARGET program was checked). BAJA's own
+     * managers then could no longer see the event, nor take mover's grant
+     * on it away, and nothing was in the audit trail.
+     * EXPECTED: refused; 96BR stays in BAJA.
+     */
+    public function testMovingAnEventOutNeedsAuthorityOnTheProgramItLeaves(): void
+    {
+        $answer = $this->submitAs('mover', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['programa_id' => 'AERO', 'confirmar_programa' => 'AERO']));
+
+        $this->assertSame(Authorization::REFUSAL, trim($answer['body']));
+        $this->assertSame('BAJA', $this->programOf('96BR'));
+    }
+
+    /**
+     * SITUATION: "both" manages both programs and moves 96BR from BAJA to
+     * AERO.
+     * EXPECTED: first a confirmation, saving nothing, that names who gains
+     * access (the roles on AERO) and who loses it (the roles on BAJA), with
+     * their counts; then, confirmed, the move, and an evento.move audit
+     * row from BAJA to AERO.
+     */
+    public function testMovingAnEventIsConfirmedFirstThenAudited(): void
+    {
+        $asked = $this->submitAs('both', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['programa_id' => 'AERO']));
+
+        $this->assertSame(200, $asked['status']);
+        $this->assertStringContainsString('id="confirmar-programa"', $asked['body']);
+        $this->assertMatchesRegularExpression('/Passam a alcançar o evento 96BR: os papéis dados em programa AERO \(\d+ pap/u', $asked['body']);
+        $this->assertMatchesRegularExpression('/Deixam de alcançar o evento 96BR: os papéis dados em programa BAJA \(\d+ pap/u', $asked['body']);
+        $this->assertStringContainsString('name="confirmar_programa" value="AERO"', $asked['body']);
+        $this->assertSame('BAJA', $this->programOf('96BR'), 'nothing saved before confirming');
+        $this->assertSame([], $this->auditOf('evento', '96BR'));
+
+        $confirmed = $this->submitAs('both', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['programa_id' => 'AERO', 'confirmar_programa' => 'AERO']));
+
+        $this->assertSame(302, $confirmed['status']);
+        $this->assertSame('AERO', $this->programOf('96BR'));
+        $this->assertEquals([['evento.move', ['from' => 'BAJA', 'to' => 'AERO']]], $this->auditOf('evento', '96BR'));
+    }
+
+    /**
+     * SITUATION: a save that keeps the event in its program.
+     * EXPECTED: no confirmation and no evento.move row: it is not a move.
+     */
+    public function testSavingWithoutChangingTheProgramIsNotAMove(): void
+    {
+        $saved = $this->submitAs('evt', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR());
+
+        $this->assertSame(302, $saved['status']);
+        $this->assertSame([], $this->auditOf('evento', '96BR'));
+    }
+
+    // --- 3. Creating and deleting -----------------------------------------------------------
+
+    /**
+     * SITUATION: a platform admin creates an event in BAJA.
+     * EXPECTED: an evento.create audit row naming its program.
+     */
+    public function testCreatingAnEventIsAudited(): void
+    {
+        $created = $this->submitAs('admin', '96BR', 'evento.php', ['novo' => 'true'], [
+            'act' => 'Salvar', 'evento_id' => self::NEW_EVENT,
+        ] + $this->formOf96BR(['act' => 'Salvar']));
+
+        $this->assertSame(302, $created['status']);
+        $this->assertSame('BAJA', $this->programOf(self::NEW_EVENT));
+        $this->assertEquals([['evento.create', ['programa_id' => 'BAJA']]], $this->auditOf('evento', self::NEW_EVENT));
+    }
+
+    /**
+     * SITUATION: a platform admin deletes 96SE, where Joana is a judge.
+     * EXPECTED: the event is gone, Joana's grant is revoked (it would
+     * otherwise come back if 96SE were created again), and the audit trail
+     * has the revoke and the evento.delete.
+     */
+    public function testDeletingAnEventRevokesItsGrantsAndIsAudited(): void
+    {
+        $this->giveDirectly($this->user('joana'), 'judge', ScopeNode::prova('96SE', 'ZZA'));
+
+        $deleted = $this->submitAs('admin', '96SE', 'evento.php', ['id' => '96SE'], ['act' => 'Deletar Evento']);
+
+        $this->assertSame(302, $deleted['status']);
+        $this->assertNull($this->programOf('96SE'), 'the event is gone');
+        $this->assertNotNull($this->grantRows('joana')[0]['revoked_at'], "Joana's grant is revoked");
+        $this->assertEquals([['evento.delete', ['revoked_grants' => 1]]], $this->auditOf('evento', '96SE'));
+        $this->assertEquals([['revoke', ['role' => 'judge', 'reason' => 'evento.delete']]], $this->auditOf('prova', '96SE/ZZA'));
+    }
+}

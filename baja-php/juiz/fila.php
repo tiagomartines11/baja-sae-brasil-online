@@ -10,6 +10,7 @@ use Baja\Site\Html;
 use DateTimeZone;
 use Baja\Fila\Fila as FilaAdmin;
 use Baja\Rbac\Authorization;
+use Baja\Rbac\NodeLifecycle;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 
@@ -202,7 +203,10 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
     }
 
     if (@$_REQUEST['act'] == 'Deletar Fila') {
-        $fila->delete();
+        // Deleted with every grant on it revoked, and its audit rows, in one
+        // transaction: a queue created later with the same number must not
+        // inherit its managers (BAJAAPP-115).
+        NodeLifecycle::forRequest()->deleteFila((int) Session::getCurrentUser()->getUserId(), (string) $fila->getEventoId(), (int) $fila->getFilaId(), fn() => $fila->delete());
         header("Location: admin_filas.php"); exit;
     }
 }

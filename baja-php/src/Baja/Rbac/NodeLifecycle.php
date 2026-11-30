@@ -10,21 +10,21 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Throwable;
 
 /**
- * Creating, moving and deleting the places grants are given on: events and
- * provas (BAJAAPP-115).
+ * Creating, moving and deleting the places grants are given on: events,
+ * provas and queues (BAJAAPP-115).
  *
  * Where an event sits decides whose grants reach it, and a grant on a place
  * that is deleted must not wait there for the id to be used again. So the
  * pages that create, move or delete one (juiz/evento.php,
- * juiz/clonar_evento.php, juiz/prova.php) do it through here, and each
+ * juiz/clonar_evento.php, juiz/prova.php, juiz/fila.php) do it through here, and each
  * change is written in ONE transaction with what goes with it:
  *
  *   created   the event row, and an 'evento.create' audit row;
  *   moved     the event row, and an 'evento.move' audit row (from, to);
  *   deleted   every grant not yet revoked on the place and below it is
  *             revoked (one 'revoke' audit row each, naming the deletion),
- *             the place is deleted, and an 'evento.delete' or
- *             'prova.delete' audit row says how many grants went with it.
+ *             the place is deleted, and an 'evento.delete', 'prova.delete'
+ *             or 'fila.delete' audit row says how many grants went with it.
  *
  * If any part fails, none of it happens. The page has already checked that
  * the person may do it; nothing here checks permissions.
@@ -104,6 +104,15 @@ final class NodeLifecycle
     public function deleteProva(int $actorId, string $eventoId, string $provaId, callable $delete): int
     {
         return $this->deletePlace($actorId, ScopeNode::prova($eventoId, $provaId), AuditLog::PROVA_DELETE, $delete);
+    }
+
+    /**
+     * @param callable(): mixed $delete deletes the queue
+     * @return int how many grants were revoked with it
+     */
+    public function deleteFila(int $actorId, string $eventoId, int $filaId, callable $delete): int
+    {
+        return $this->deletePlace($actorId, ScopeNode::fila($eventoId, $filaId), AuditLog::FILA_DELETE, $delete);
     }
 
     private function deletePlace(int $actorId, ScopeNode $node, string $action, callable $delete): int
