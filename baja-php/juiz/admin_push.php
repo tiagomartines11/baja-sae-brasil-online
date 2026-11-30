@@ -6,6 +6,7 @@ use Baja\Model\EventoQuery;
 use Baja\Model\EquipeQuery;
 use Baja\Site\Html;
 use Baja\Site\OneSignalClient;
+use Baja\Site\PushAudience;
 use Baja\Session;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
@@ -38,13 +39,21 @@ if (@$_REQUEST['act'] == 'send') {
                 $success = "Notificação enviada com sucesso!";
             }
         } elseif (!empty($selectedTeams)) {
-            // Send to each selected team
+            // Only this event's own teams, and only their subscribers in this
+            // event: anything else the form carried is dropped and named
+            // below, never sent (Baja\Site\PushAudience, BAJAAPP-115).
+            $audience = PushAudience::teamsOfEvent(is_array($selectedTeams) ? $selectedTeams : [$selectedTeams], $equipes->getColumnValues('EquipeId'));
             $results = [];
-            foreach ($selectedTeams as $teamId) {
-                $response = OneSignalClient::sendMessage($title, $message, $url, $teamId);
+            foreach ($audience['accepted'] as $teamId) {
+                $response = OneSignalClient::sendMessage($title, $message, $url, $teamId, $evento);
                 $results[] = "Equipe #$teamId";
             }
-            $success = "Notificações enviadas para: " . implode(", ", $results);
+            if ($results !== []) {
+                $success = "Notificações enviadas para: " . implode(", ", $results);
+            }
+            if ($audience['dropped'] !== []) {
+                $error = "Não enviado para " . implode(", ", $audience['dropped']) . ": não são equipes deste evento.";
+            }
         } else {
             $error = "Selecione pelo menos uma equipe ou escolha 'Enviar para todos'.";
         }

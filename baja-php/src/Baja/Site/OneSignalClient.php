@@ -2,42 +2,49 @@
 
 namespace Baja\Site;
 
-use Baja\Session;
-
+/**
+ * Sends a phone notification through OneSignal.
+ *
+ * Who it reaches is decided by Baja\Site\PushAudience (BAJAAPP-115): one
+ * team's subscribers in one event, or everyone subscribed to one event.
+ * Never a tag without the event in it.
+ */
 class OneSignalClient
 {
-    public static function sendMessage($title, $message, $url = "", $carFilter = 0){
+    /** @var callable(array): mixed|null stands in for the HTTP call, in tests only */
+    private static $transport = null;
+
+    /**
+     * Tests only: hand every notification to $transport (it receives the
+     * request body as an array) instead of calling OneSignal. Null goes
+     * back to the real call.
+     */
+    public static function useTransport(?callable $transport): void
+    {
+        self::$transport = $transport;
+    }
+
+    /**
+     * @param string     $url       a path inside the event's site, opened when the notification is tapped
+     * @param int|string $carFilter a team number of the event, or 0 / '' for everyone in the event.
+     *                              The caller checks it is one of the event's teams (PushAudience::teamsOfEvent).
+     * @param string|null $eventoId the event the notification is about; the request's event when null
+     */
+    public static function sendMessage($title, $message, $url = "", $carFilter = 0, ?string $eventoId = null){
         global $_oneSignalAuth;
 
-        $content = array(
-            "en" => $message
-        );
-        $headings = array(
-            "en" => $title
-        );
+        $eventoId ??= (string) ($_SERVER['REDIRECT_EVENT'] ?? '');
+        $fields = self::payload((string) $title, (string) $message, (string) $url, (string) $carFilter, $eventoId);
 
-        $fields = array(
-            'app_id' => "2d1b50b2-362f-49c1-a854-3c8c7e0db587",
-            'contents' => $content,
-            'headings' => $headings
-        );
-
-        if ($carFilter) {
-            $fields['include_external_user_ids'] = array();
-            // Filter by tag using the new API format
-            $fields['filters'] = array(
-                array("field" => "tag", "key" => (string)$carFilter, "relation" => "=", "value" => "1"),
-                array("operator" => "OR"),
-                array("field" => "tag", "key" => "{$_SERVER['REDIRECT_EVENT']}_$carFilter", "relation" => "=", "value" => "1")
-            );
-        } else {
-            $fields['filters'] = array(
-                array("field" => "tag", "key" => "{$_SERVER['REDIRECT_EVENT']}_psa", "relation" => "=", "value" => "1")
-            );
+        if (self::$transport !== null) {
+            return (self::$transport)($fields);
         }
 
-        if ($url) {
-            $fields['url'] = "/" . $_SERVER['REDIRECT_EVENT'] . "/" . $url;
+        // Without the key nothing can be sent; do not try (a dev or test
+        // stack has none).
+        if ((string) $_oneSignalAuth === '') {
+            error_log("OneSignal: no ONESIGNAL_AUTH configured; notification not sent");
+            return false;
         }
 
         $jsonFields = json_encode($fields);
@@ -70,5 +77,31 @@ class OneSignalClient
         }
 
         return $response;
+    }
+
+    /**
+     * The request body OneSignal receives: the texts, and a filter naming
+     * the event (PushAudience).
+     */
+    public static function payload(string $title, string $message, string $url, string $carFilter, string $eventoId): array
+    {
+        $fields = array(
+            'app_id' => "2d1b50b2-362f-49c1-a854-3c8c7e0db587",
+            'contents' => array("en" => $message),
+            'headings' => array("en" => $title),
+        );
+
+        if ($carFilter !== '' && $carFilter !== '0') {
+            $fields['include_external_user_ids'] = array();
+            $fields['filters'] = PushAudience::teamFilter($eventoId, $carFilter);
+        } else {
+            $fields['filters'] = PushAudience::everyoneFilter($eventoId);
+        }
+
+        if ($url) {
+            $fields['url'] = "/" . $eventoId . "/" . $url;
+        }
+
+        return $fields;
     }
 }
