@@ -158,6 +158,27 @@ final class UserPagesTest extends RbacPageTestCase
         $this->assertStringContainsString('1 registro(s) não mostrado(s)', $byGiver['body']);
     }
 
+    /**
+     * SITUATION: Joana's teams' queue codes (not roles, shown read-only on
+     * her role page): one for queue 1 of 96BR, one for a queue of 96SE.
+     * "hj" may give roles only on 96BR/ZZA; "evt" manages 96BR.
+     * EXPECTED: hj sees neither code; evt sees 96BR's only.
+     */
+    public function testTeamQueueCodesAreShownOnlyForQueuesTheViewerCovers(): void
+    {
+        $this->giveDirectly($this->user('hj'), 'head_judge', ScopeNode::prova('96BR', 'ZZA'));
+        $this->giveDirectly($this->user('evt'), 'event_manager', ScopeNode::evento('96BR'));
+        $this->con->prepare("UPDATE user SET permissions = '| index | 96BR_FILA_1_42 | 96SE_FILA_1_42 |' WHERE user_id = ?")->execute([$this->user('joana')]);
+        $joana = (string) $this->user('joana');
+
+        $byHj = $this->openAs('hj', '96BR', 'admin_usuario.php', ['id' => $joana])['body'];
+        $byEvt = $this->openAs('evt', '96BR', 'admin_usuario.php', ['id' => $joana])['body'];
+
+        $this->assertStringNotContainsString('_FILA_', $byHj);
+        $this->assertStringContainsString('96BR_FILA_1_42', $byEvt);
+        $this->assertStringNotContainsString('96SE_FILA_1_42', $byEvt);
+    }
+
     // --- The grants a user gave ------------------------------------------------------------
 
     /**

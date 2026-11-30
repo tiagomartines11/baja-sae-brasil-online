@@ -200,7 +200,13 @@ $papeis = array_filter($rbac->roles->all(), fn($r) => !$r->isSystem
     || Authorization::can($granter, Permission::ROLE_MANAGE, ScopeNode::platform()));
 usort($papeis, fn($a, $b) => strcmp($a->name, $b->name));
 
-$codigosDeEquipe = Fila::codigosDeEquipe($user);
+// A team's queue codes ({EVT}_FILA_{n}_{team}), like the grants: only those
+// of queues the viewer covers (BAJAAPP-115).
+$codigosDeEquipe = array_values(array_filter(Fila::codigosDeEquipe($user), function ($codigo) use ($granter): bool {
+    $partes = explode('_', (string) $codigo);
+    return count($partes) === 4 && preg_match('/^\d+$/', $partes[2]) === 1
+        && Authorization::can($granter, Permission::ROLE_GRANT, ScopeNode::fila($partes[0], (int) $partes[2]));
+}));
 
 Template::printHeader("Papéis de Usuário", false, false);
 

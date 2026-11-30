@@ -81,6 +81,11 @@ namespace {
     $_SERVER['REQUEST_METHOD'] = $_POST === [] ? 'GET' : 'POST';
     $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';
 
+    // Baja\Logger writes its JSON records to the real standard output,
+    // past the output buffer below, which would break the answer this
+    // script prints. The pages' log records are not what these tests check.
+    putenv('LOG_STDOUT=false');
+
     // No page run by a test sends a phone notification: without the key,
     // Baja\Site\OneSignalClient does not call OneSignal at all.
     putenv('ONESIGNAL_AUTH=');
