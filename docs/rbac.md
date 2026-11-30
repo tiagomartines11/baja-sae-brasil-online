@@ -23,6 +23,21 @@ Every event belongs to a program, stored in `evento.programa_id`:
 You choose the program on `juiz/evento.php`. A clone copies it from the
 reference event.
 
+Moving an event to another program (BAJAAPP-115) needs `evento.manage` on
+the program it leaves (or above it) **and** on the one it goes to: a
+manager of the event alone can't take it out of its program's managers'
+reach. The page first shows what the move does (`Baja\Rbac\Scope\ReparentEffect`,
+in words by `Juiz\MudancaDeLugar`): each place whose grants start or stop
+reaching the event, with how many active grants each has there, and saves
+only once confirmed. The save writes an `evento.move` row (see
+[Places created, moved and deleted](#places-created-moved-and-deleted)).
+
+"Evento padrão site?" (`evento.em_andamento`) is the event every address
+without an event prefix shows, for every program. Only someone with
+`programa.manage` on the platform (a platform admin) may change it:
+`evento.manage` can't be held on the platform node. Anyone else's tick is
+ignored, and the form says why.
+
 Programs themselves are created and edited on `juiz/admin_programas.php`
 (BAJAAPP-90, linked from "Administração geral" on `admin.php` for those who
 may use it), which needs `programa.manage` on the platform. The rules are in
@@ -37,9 +52,11 @@ may use it), which needs `programa.manage` on the platform. The rules are in
   new event or for moving an event, and events already in it stay. Nothing
   else changes: grants on it still work, and the role page still lists it;
 - a program can't go under itself or under one of its descendants. Changing
-  the parent first shows what it does (grants on the new parent reach this
-  program and its events; those on the old one stop), and saves only once
-  confirmed;
+  the parent first shows what it does, and saves only once confirmed: every
+  place whose grants start reaching this program and its events, and every
+  place whose grants stop (the old parent **and** its ancestors that aren't
+  above the new parent too), each with its count of active grants
+  (`ReparentEffect`, BAJAAPP-115);
 - every create and every edit writes one `role_audit` row in the same
   transaction: `programa.create` / `programa.update`, `scope_type`
   programa, `scope_id` the code, the actor, and in `details` the fields that
@@ -175,11 +192,22 @@ someone holding `platform_admin` on the platform node.
    prevents escalation: you can only hand out what you hold yourself;
 5. for a system role, the granter has role.manage.
 
-The new grant also **never outlives the granter's own right to grant
-there**. See "Expiry" below.
+The new grant also **never outlives the granter's own rights there**. See
+"Expiry" below.
+
+The rules are checked **inside the transaction that writes**, on the
+granter's grants read again from the database with `SELECT ... FOR UPDATE`
+(`Authorizer::reloadUserLocked`), not on what the request read at its
+start. A granter whose grant another request revoked a moment ago is
+refused (BAJAAPP-115). The same goes for revoking.
 
 **Revoking** checks the same five rules. Anyone who could have given a
-grant can take it away.
+grant can take it away. A grant on a place that no longer exists can be
+taken away only by someone holding role.grant on the platform (and
+role.manage for a system role): nobody below the platform covers a place
+that isn't in the tree any more. `revokeMany` takes several away, all or
+nothing (the role page's "Remover todos"); `mayRevoke` answers "would
+revoke allow it?" without writing.
 
 Every grant and every revoke writes one `role_audit` row in the same
 transaction. A refused attempt writes nothing and logs a warning.
@@ -210,10 +238,13 @@ counting's "Usuários" page: the race controller (judge role, no role.grant)
 adds lap counters and pit loggers, as they could before RBAC
 (`Contagem\Access\ContagemRoles`). Rules 3 and 4 become "the granter holds
 `$authority` (contagem.control) on the node". Rules 1, 2 and 5 still apply,
-and so do the expiry cap and the audit row. A role that carries the
-authority itself or role.grant is refused (`ESCALATION`), so a controller
-can add counters but never another controller. The revoke takes away only
-grants of the role the page names.
+and so do the expiry cap and the audit row. Only a role carrying nothing
+but contagem.count and contagem.pit_log goes through
+(`RoleGranting::AUTHORITY_DOOR_PERMISSIONS`, BAJAAPP-115); anything else
+is refused (`ESCALATION`), even if a platform admin adds a permission to
+lap_counter later. A controller adds counters, never another controller
+or anyone who may change the prova. The revoke takes away only grants of
+the role the page names.
 
 **Editing a role** (`RoleEditor::save`) needs role.manage and writes a
 `role_audit` row with the role before and after.
@@ -231,6 +262,25 @@ The triggers don't stop TRUNCATE or DROP TABLE, which fire no triggers, or
 someone dropping the triggers first. Each of those needs a privilege the
 application's MySQL account has today (ALL on `baja_resultados`). Taking
 those privileges away from it would be a separate change.
+
+### Places created, moved and deleted
+
+Where an event sits decides whose grants reach it, and a grant left on a
+deleted place would come back if the id were used again (grants store the
+place as type and id, with no foreign key). So the pages that create, move
+or delete a place go through `Baja\Rbac\NodeLifecycle` (BAJAAPP-115),
+which writes each change in one transaction with its consequences:
+
+| Page | Change | Written with it |
+|---|---|---|
+| `evento.php?novo`, `clonar_evento.php` | event created | `evento.create` (its program; `cloned_from` for a clone) |
+| `evento.php` | event moved to another program | `evento.move` (`from`, `to`) |
+| `evento.php` | event deleted | every grant not yet revoked on it, its provas and queues revoked (a `revoke` row each, `reason` `evento.delete`), then `evento.delete` (`revoked_grants`) |
+| `prova.php` | prova deleted | the same for the prova (`prova.delete`) |
+| `fila.php` | queue deleted | the same for the queue (`fila.delete`) |
+
+The person deleting is recorded as the revoker; no other rule is checked,
+since the page already checked that they may delete the place.
 
 ## Expiry
 
@@ -253,10 +303,14 @@ the events it couldn't read.
 
 Grants on a program or on the platform have no default end of their own.
 
-**A grant never outlives the grant that allowed it.** The granter's limit
-is the end of their *covering* grant: the latest-ending of their active
-grants that carry role.grant on the node or above it. If one of those grants
-has no end, as with a platform admin, there is no limit. Then:
+**A grant never outlives the grants that allowed it.** The granter's limit
+is, over role.grant and **every permission of the role being given**, the
+earliest of the moments the granter stops holding it there: for each
+permission, the latest end among their active grants giving it on the node
+or above (BAJAAPP-115). Example: role.grant on the program with no end, but
+"manage 96BR" only until 20 March: an event manager role given on 96BR
+ends by 20 March. If the granter holds all of them with no end, as a
+platform admin does, there is no limit. Then:
 
 - an explicit `valid_until` after the limit is **refused**
   (`VALID_UNTIL_AFTER_GRANTER`), and the message says until when they may
@@ -268,6 +322,8 @@ has no end, as with a platform admin, there is no limit. Then:
 
 Revoking the covering grant later doesn't end grants made with it. They keep
 their own `valid_until`, which is never later than the covering grant's end.
+The role page lists the grants a user gave, so a person can take them away
+(see [The role page](#the-role-page)); nothing does it by itself.
 
 ## The switch-over (BAJAAPP-76)
 
@@ -363,7 +419,9 @@ the prova to be in the request's event, as before.
 | Call site | Legacy check | Code | Now |
 |---|---|---|---|
 | `Fila::getFilasUsuario` (`fila/filapicker.php`, `fila/filaadmin.php`, `fila/senha.php`), "ADMIN" entries | codes containing `FILA` in the row | `EVT_FILA_<n>_ADMIN` | fila.manage @ fila, for every queue of an unfinished event |
-| `Fila::checkPermissaoFila` (`fila/filaaction.php`), manager half | `$user->hasPermission(EVT_FILA_<n>_ADMIN)` | `EVT_FILA_<n>_ADMIN` | fila.manage @ fila |
+| `Fila::checkPermissaoFila` (`fila/filaaction.php`), manager half | `$user->hasPermission(EVT_FILA_<n>_ADMIN)` | `EVT_FILA_<n>_ADMIN` | fila.manage @ fila; with `$check_admin` (`setStatus`, `addPermissao`) **only** that, never a team's code (BAJAAPP-115) |
+| `fila/filaaction.php`, `getSenhas` / `getSenhasCarro` / `filaAtual` (BAJAAPP-115) | none | | `getSenhas`: fila.manage @ fila (only `filaadmin.php` calls it); `getSenhasCarro`: that team's code or fila.manage (only `senha.php`); `filaAtual`: fila.manage or any team's code for the queue (`Fila::podeAcompanharFila`; those two pages). The public `fila.php` reads on the server |
+| `fila/filaadmin.php`, `act=push` | the queue's ADMIN entry | | the same, and only to the queue's event's own teams (`PushAudience`, BAJAAPP-115) |
 | `Fila::getFilasUsuario` / `checkPermissaoFila`, team half | the team's code in the row | `EVT_FILA_<n>_<team>` | **unchanged** (not a role; teams package) |
 | `admin_filas.php` | `permissionCheck('admin')` | `admin` | fila.manage @ evento EVT |
 | `juiz/fila.php` (a queue's settings) | `permissionCheck('admin')` | `admin` | fila.manage @ evento EVT; creating one also @ the event in the form |
@@ -375,17 +433,18 @@ the prova to be in the request's event, as before.
 |---|---|---|---|
 | `admin.php` | `permissionCheck('admin')` | `admin` | evento.manage @ evento EVT |
 | `admin_eventos.php` | `permissionCheck('admin')` | `admin` | evento.manage somewhere; lists the events where it holds |
-| `evento.php` | `permissionCheck('admin')` | `admin` | `?id=`: evento.manage @ that event; `?novo`: evento.manage somewhere; saving: evento.manage @ the program chosen |
+| `evento.php` | `permissionCheck('admin')` | `admin` | `?id=`: evento.manage @ that event; `?novo`: evento.manage somewhere; saving: evento.manage @ the program chosen; moving to another program: also evento.manage @ the program it leaves, then a confirmation (BAJAAPP-115) |
+| `evento.php`, "Evento padrão site?" | `permissionCheck('admin')` | `admin` | programa.manage @ platform (BAJAAPP-115); otherwise ignored |
 | `clonar_evento.php` | `permissionCheck('admin')` | `admin` | evento.manage somewhere; cloning: evento.manage @ the reference event's program |
 | `ajuda_menu.php` | `permissionCheck('admin')` | `admin` | evento.manage somewhere |
 | `admin_equipes.php`, `equipe.php` | `permissionCheck('admin')` | `admin` | equipe.manage @ evento EVT |
-| `admin_provas.php`, `ajuda_prova.php`, `prova.php?nova` | `permissionCheck('admin')` | `admin` | prova.configure @ evento EVT |
+| `admin_provas.php`, `ajuda_prova.php`, `prova.php?nova` | `permissionCheck('admin')` | `admin` | prova.configure @ evento EVT (`prova.php?nova=true` even when `id` is sent too, BAJAAPP-115) |
 | `prova.php?id=P`, `prova_log.php`, `torneio.php` | `permissionCheck('admin')` | `admin` | prova.configure @ prova EVT/P |
 | BAJAAPP-102/103's prova settings (positions, repeated input groups) on `prova.php`, and their help on `ajuda_prova.php` / `ajuda_resultado.php` | (develop, after the switch-over began) | | the page's own check above |
 | `admin_resultados.php`, `resultado.php`, `ajuda_resultado.php` | `permissionCheck('admin')` | `admin` | resultado.edit @ evento EVT |
-| `admin_push.php` | `permissionCheck('admin')` | `admin` | notificacao.send @ evento EVT |
-| `admin_usuarios.php`, `admin_usuario.php` | `permissionCheck('admin')` | `admin` | role.grant somewhere (the page offers only the places covered) |
-| `admin_users.php`, `user.php` | `permissionCheck('admin')` | `admin` | role.grant @ evento EVT (read only now) |
+| `admin_push.php` | `permissionCheck('admin')` | `admin` | notificacao.send @ evento EVT; sends only to EVT's own teams, by tags naming EVT (`Site\PushAudience`, BAJAAPP-115) |
+| `admin_usuarios.php`, `admin_usuario.php` | `permissionCheck('admin')` | `admin` | role.grant somewhere; shown and counted: only grants on places the viewer covers (`GrantableNodes::covers`, BAJAAPP-115) |
+| `admin_users.php`, `user.php` | `permissionCheck('admin')` | `admin` | role.grant @ evento EVT (read only now); `user.php`'s log: EVT's provas only, and during spoilers only provas the viewer may configure or score (`Juiz\RegistroDoUsuario`, BAJAAPP-115) |
 | `admin_programas.php` (BAJAAPP-90), and its link on `admin.php` | (new page) | | programa.manage @ platform |
 | `Auth\StaffCookie::isStaff` (`src/bootstrap.php`) | `index` or `admin` in the row | `index`, `admin` | `isStaff`: any active grant |
 
@@ -498,7 +557,16 @@ role.grant somewhere, it shows:
   reason and keeps what was ticked. The end date, left empty, is for the
   RBAC core to decide (7 days after each event, never after the viewer's own
   right to grant there);
-- a team's queue codes, read only, with a link to `admin_fila_acesso.php`.
+- a team's queue codes, read only, with a link to `admin_fila_acesso.php`;
+- "Papéis dados por ...": the active grants this user gave that the viewer
+  may take away, each with "Remover", and "Remover todos" (all or nothing,
+  `revokeMany`). Right after the viewer takes away a grant of this user
+  that carried role.grant, the page points at that list: those grants
+  stay unless someone removes them (BAJAAPP-115).
+
+Only grants on places the viewer covers (role.grant there or above) are
+shown, here and in the counts on `admin_usuarios.php`; a grant on a place
+that no longer exists only to role.grant holders on the platform.
 
 Every change goes through `RoleGranting::grantOnMany` / `revoke`, with the form's
 CSRF token. The delegation rules, the expiry cap and the audit trail apply,
@@ -576,8 +644,15 @@ docker compose exec -e BAJA_TEST_DB=1 baja-app vendor/bin/phpunit --testsuite db
 docker compose exec -e BAJA_TEST_DB=1 baja-app vendor/bin/phpunit --testsuite db --filter HttpJudgePagesTest
 ```
 
-The last one needs the whole dev stack (it logs in at the forum and asks
-nginx for the pages); CI doesn't run it. Neither does CI run the HTTP
+The page tests of BAJAAPP-115 (`EventoPageTest`, `ProvaPageTest`,
+`PushPagesTest`, `UserPagesTest`, `ProgramaMovePageTest`, `FilaActionTest`,
+on `RbacPageTestCase`) run the real `juiz/` and `fila/` page files in a PHP
+process each, without a web server or forum, so they are in the rbac group
+and CI runs them. They never send a phone notification: the runner blanks
+the OneSignal key.
+
+The last command needs the whole dev stack (it logs in at the forum and
+asks nginx for the pages); CI doesn't run it. Neither does CI run the HTTP
 harnesses that give their users grants (`tests/csrf/http-test.sh`,
 `tests/certificado/insercao-http-test.sh`, `tests/results-caching/http-test.sh`,
 `tests/smoke-test.sh`). Run those before merging a change to access.
