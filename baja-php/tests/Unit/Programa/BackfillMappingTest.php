@@ -28,6 +28,7 @@ require_once dirname(__DIR__, 3) . '/generated-migrations/PropelMigration_179307
  *     FO              ->  FORMULA     (Fórmula SAE)
  *     EQ              ->  ELETROQUAD
  *     H2              ->  H2          (H2 Challenge)
+ *     FD, FX          ->  DRONE       (Fórmula Drone, no longer run; inactive)
  *
  * WHY IT MATTERS FOR SECURITY
  *
@@ -57,6 +58,11 @@ final class BackfillMappingTest extends TestCase
             'Fórmula SAE' => ['25FO', 'FORMULA'],
             'Eletroquad' => ['25EQ', 'ELETROQUAD'],
             'H2 Challenge' => ['25H2', 'H2'],
+            // Production has two events of a competition that no longer runs,
+            // 19FD and 19FX. They were found when the migration first ran on
+            // a copy of production, and stopped it, as designed.
+            'Fórmula Drone, FD' => ['19FD', 'DRONE'],
+            'Fórmula Drone, FX' => ['19FX', 'DRONE'],
         ];
     }
 
@@ -67,7 +73,7 @@ final class BackfillMappingTest extends TestCase
     }
 
     /**
-     * The table has exactly the plan's nine endings, no more. An extra one
+     * The table has exactly the plan's eleven endings, no more. An extra one
      * would be a program nobody agreed on.
      */
     public function testTheTableHasNothingBeyondThePlan(): void

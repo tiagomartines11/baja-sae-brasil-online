@@ -58,6 +58,10 @@ class PropelMigration_1793070000
         'FO' => 'FORMULA',
         'EQ' => 'ELETROQUAD',
         'H2' => 'H2',
+        // Fórmula Drone: a competition SAE BRASIL no longer runs. Its events
+        // (19FD, 19FX) stay, under a program of their own, inactive.
+        'FD' => 'DRONE',
+        'FX' => 'DRONE',
     ];
 
     /**
@@ -187,7 +191,8 @@ INSERT IGNORE INTO `programa` (`programa_id`, `parent_id`, `nome`, `ordem`, `ati
     ('AERO_FORUM', 'AERO', 'Fórum AeroDesign', 30, 1),
     ('FORMULA', NULL, 'Fórmula SAE', 40, 1),
     ('ELETROQUAD', NULL, 'Eletroquad', 50, 1),
-    ('H2', NULL, 'H2 Challenge', 60, 1);
+    ('H2', NULL, 'H2 Challenge', 60, 1),
+    ('DRONE', NULL, 'Fórmula Drone', 70, 0);
 
 ALTER TABLE `evento`
     ADD `programa_id` VARCHAR(16) CHARACTER SET latin1 NULL AFTER `carga_horaria`;

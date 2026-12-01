@@ -76,6 +76,7 @@ final class BackfillTest extends TestCase
             '26BR' => 'BAJA', '25SE' => 'BAJA', '25SU' => 'BAJA', '25NE' => 'BAJA',
             '25AR' => 'AERO', '25FA' => 'AERO_FORUM', '25FO' => 'FORMULA',
             '25EQ' => 'ELETROQUAD', '25H2' => 'H2',
+            '19FD' => 'DRONE', '19FX' => 'DRONE',
         ];
         $this->insertEvents(array_keys($expected));
 

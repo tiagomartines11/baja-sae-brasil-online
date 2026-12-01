@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Propel\Runtime\Connection\ConnectionInterface;
 
 /**
- * Programs on the real database (BAJAAPP-11): the six programs the
+ * Programs on the real database (BAJAAPP-11): the seven programs the
  * migration creates, what the tables refuse, and ProgramaResolver.
  *
  * BACKGROUND
@@ -26,7 +26,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
  *
  * WHAT IS TESTED
  *
- *   - the six programs exist, with the forum under AeroDesign;
+ *   - the seven programs exist, with the forum under AeroDesign;
  *   - the database refuses an event without a program, an event with a
  *     program that does not exist, and deleting a program something still
  *     points at;
@@ -78,7 +78,7 @@ final class ProgramaResolverTest extends TestCase
 
     // --- The programs ---------------------------------------------------------
 
-    public function testTheSixProgramsExistWithTheForumUnderAeroDesign(): void
+    public function testTheSevenProgramsExistWithTheForumUnderAeroDesign(): void
     {
         $rows = $this->con->query('SELECT programa_id, parent_id FROM programa ORDER BY ordem')->fetchAll(\PDO::FETCH_KEY_PAIR);
 
@@ -89,6 +89,7 @@ final class ProgramaResolverTest extends TestCase
             'FORMULA' => null,
             'ELETROQUAD' => null,
             'H2' => null,
+            'DRONE' => null,
         ], $rows);
     }
 

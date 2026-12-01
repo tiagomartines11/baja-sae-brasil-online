@@ -43,7 +43,8 @@ INSERT INTO `programa` (`programa_id`, `parent_id`, `nome`, `ordem`, `ativo`) VA
     ('AERO_FORUM', 'AERO', 'Fórum AeroDesign', 30, 1),
     ('FORMULA', NULL, 'Fórmula SAE', 40, 1),
     ('ELETROQUAD', NULL, 'Eletroquad', 50, 1),
-    ('H2', NULL, 'H2 Challenge', 60, 1);
+    ('H2', NULL, 'H2 Challenge', 60, 1),
+    ('DRONE', NULL, 'Fórmula Drone', 70, 0);
 
 UPDATE `evento` SET `programa_id` = 'BAJA' WHERE `evento_id` IN (
     '22BR', '22NE', '22SE', '22SU',

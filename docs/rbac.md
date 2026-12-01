@@ -19,6 +19,7 @@ Every event belongs to a program, stored in `evento.programa_id`:
 | FORMULA | Fórmula SAE | |
 | ELETROQUAD | Eletroquad | |
 | H2 | H2 Challenge | |
+| DRONE | Fórmula Drone (no longer run; inactive) | |
 
 You choose the program on `juiz/evento.php`. A clone copies it from the
 reference event.

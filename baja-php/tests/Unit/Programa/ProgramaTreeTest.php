@@ -33,7 +33,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class ProgramaTreeTest extends TestCase
 {
-    /** The six real programs, as the migration creates them. */
+    /** The seven real programs, as the migration creates them. */
     private function realPrograms(): ProgramaTree
     {
         return new ProgramaTree([
@@ -43,6 +43,7 @@ final class ProgramaTreeTest extends TestCase
             'FORMULA' => null,
             'ELETROQUAD' => null,
             'H2' => null,
+            'DRONE' => null,
         ]);
     }
 
