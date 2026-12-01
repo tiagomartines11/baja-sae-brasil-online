@@ -21,7 +21,8 @@ use PHPUnit\Framework\Attributes\Group;
  * BACKGROUND FOR SOMEONE NEW TO THIS
  *
  * Every event belongs to a program (Baja SAE, AeroDesign...), and programs
- * can sit under other programs (Fórum AeroDesign is under AeroDesign). That
+ * can sit under other programs (Fórum AeroDesign is under AeroDesign, Baja
+ * Sul is under Baja SAE BRASIL). That
  * tree matters for access: a role given on a program reaches every program
  * under it and all their events. So changing a program's parent changes
  * who may do what there, which is why:
@@ -332,8 +333,13 @@ final class ProgramaAdminTest extends RbacDbTestCase
 
         $robo = $this->admin->find('ZZT_ROBO');
         $this->assertSame(['programa_id' => 'ZZT_ROBO', 'nome' => 'Robótica', 'parent_id' => 'BAJA', 'ordem' => 70, 'ativo' => true, 'eventos' => 1], $robo);
-        // 96BR and 96SE (RbacDbTestCase) are Baja SAE events.
-        $this->assertGreaterThanOrEqual(2, $this->admin->find('BAJA')['eventos']);
+        // Each program counts only the events stored in it, not those of the
+        // programs under it: 96BR (RbacDbTestCase) is in BAJA itself, while
+        // 96SE and 96SU are in the regional programs BAJA_SE and BAJA_SU,
+        // which are under BAJA. ">=" because the dev seed has events too.
+        $this->assertGreaterThanOrEqual(1, $this->admin->find('BAJA')['eventos']);
+        $this->assertGreaterThanOrEqual(1, $this->admin->find('BAJA_SE')['eventos']);
+        $this->assertGreaterThanOrEqual(1, $this->admin->find('BAJA_SU')['eventos']);
         $this->assertNull($this->admin->find('baja'), 'exact spelling only');
     }
 

@@ -19,7 +19,7 @@ require_once dirname(__DIR__, 3) . '/generated-migrations/PropelMigration_179307
  * BACKGROUND
  *
  * tests/Unit/Programa/BackfillMappingTest.php checks the table of code
- * endings (BR -> BAJA, AR -> AERO...). This one runs what the migration
+ * endings (BR -> BAJA, SU -> BAJA_SU, AR -> AERO...). This one runs what the migration
  * actually runs against MySQL: the check that stops it, and the UPDATE
  * that stores the programs. If the SQL and the table disagreed, events
  * would land in the wrong program, and permissions given on a program
@@ -73,7 +73,8 @@ final class BackfillTest extends TestCase
     public function testEverySuffixIsFilledWithItsProgram(): void
     {
         $expected = [
-            '26BR' => 'BAJA', '25SE' => 'BAJA', '25SU' => 'BAJA', '25NE' => 'BAJA',
+            // National Baja events in BAJA; each region in its own program.
+            '26BR' => 'BAJA', '25SE' => 'BAJA_SE', '25SU' => 'BAJA_SU', '25NE' => 'BAJA_NE',
             '25AR' => 'AERO', '25FA' => 'AERO_FORUM', '25FO' => 'FORMULA',
             '25EQ' => 'ELETROQUAD', '25H2' => 'H2',
             '19FD' => 'DRONE', '19FX' => 'DRONE',

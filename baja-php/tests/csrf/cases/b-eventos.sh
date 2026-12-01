@@ -37,7 +37,7 @@ php_in_app '
 form_case "evento.php: Atualizar (with spoilers and dates)" "$SID_ADM" \
     "/$EVT/evento.php?id=28SU" "/$EVT/evento.php?id=28SU" \
     '$e = EventoQuery::create()->findPk("28SU"); echo $e->getTitulo() . "|" . (int) $e->getSpoilers() . "|" . $e->getDataInicio("Y-m-d") . "|" . $e->getDataFim("Y-m-d");' \
-    "act=Atualizar" "titulo=ZZ Atualizado" "nome=Evento de teste (CSRF)" "programa=Sul" "programa_id=BAJA" "ano=2028" \
+    "act=Atualizar" "titulo=ZZ Atualizado" "nome=Evento de teste (CSRF)" "programa=Sul" "programa_id=BAJA_SU" "ano=2028" \
     "carga_horaria=10" "spoilers=1" "data=" "data_inicio=2028-11-12" "data_fim=2028-11-14" "local=" "presidente=" "mandato=" "menu=[]"
 
 # Creating an event, 28NE, with its first and last day. The state is
@@ -45,7 +45,7 @@ form_case "evento.php: Atualizar (with spoilers and dates)" "$SID_ADM" \
 form_case "evento.php: Salvar (new event)" "$SID_ADM" \
     "/$EVT/evento.php?novo=true" "/$EVT/evento.php?novo=true" \
     '$e = EventoQuery::create()->findPk("28NE"); echo $e ? $e->getDataFim("Y-m-d") : 0;' \
-    "act=Salvar" "evento_id=28NE" "titulo=ZZ Novo" "nome=Evento novo (CSRF)" "programa=Sul" "programa_id=BAJA" "ano=2028" \
+    "act=Salvar" "evento_id=28NE" "titulo=ZZ Novo" "nome=Evento novo (CSRF)" "programa=Sul" "programa_id=BAJA_NE" "ano=2028" \
     "carga_horaria=10" "data=" "data_inicio=2028-10-20" "data_fim=2028-10-22" "local=" "presidente=" "mandato=" "menu=[]"
 
 # Deleting the event just made. The state is whether 28NE exists: 1, then 0.

@@ -22,7 +22,10 @@ require_once dirname(__DIR__, 3) . '/generated-migrations/PropelMigration_179307
  *
  * The table it uses is the one agreed in the plan:
  *
- *     BR, SE, SU, NE  ->  BAJA        (Baja SAE: national and regional)
+ *     BR              ->  BAJA        (Baja SAE BRASIL, the national events)
+ *     SU              ->  BAJA_SU     (Baja Sul, a program under BAJA)
+ *     SE              ->  BAJA_SE     (Baja Sudeste, a program under BAJA)
+ *     NE              ->  BAJA_NE     (Baja Nordeste, a program under BAJA)
  *     AR              ->  AERO        (AeroDesign)
  *     FA              ->  AERO_FORUM  (Fórum AeroDesign)
  *     FO              ->  FORMULA     (Fórmula SAE)
@@ -49,10 +52,14 @@ final class BackfillMappingTest extends TestCase
     public static function everySuffixInThePlan(): array
     {
         return [
+            // The national events are in BAJA itself. Each regional
+            // competition has a program of its own, under BAJA: that a role
+            // on BAJA still reaches them is tested in ProgramaTreeTest and
+            // tests/Rbac/Db/AuthorizationTest.php.
             'Baja SAE national' => ['26BR', 'BAJA'],
-            'Baja SAE Sudeste' => ['25SE', 'BAJA'],
-            'Baja SAE Sul' => ['25SU', 'BAJA'],
-            'Baja SAE Nordeste' => ['25NE', 'BAJA'],
+            'Baja Sudeste' => ['25SE', 'BAJA_SE'],
+            'Baja Sul' => ['25SU', 'BAJA_SU'],
+            'Baja Nordeste' => ['25NE', 'BAJA_NE'],
             'AeroDesign' => ['25AR', 'AERO'],
             'Fórum AeroDesign' => ['25FA', 'AERO_FORUM'],
             'Fórmula SAE' => ['25FO', 'FORMULA'],

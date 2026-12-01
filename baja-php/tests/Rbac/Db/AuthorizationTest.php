@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Rbac\Db;
 
+use Baja\Model\UserQuery;
+use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Rbac\Scope\ScopeType;
@@ -24,7 +26,10 @@ use PHPUnit\Framework\Attributes\Group;
  *     never sideways. A judge of one prova cannot touch the next prova; an
  *     event manager cannot touch the program; a Baja manager cannot touch
  *     AeroDesign, while an AeroDesign manager does reach the Fórum
- *     AeroDesign events, which are part of AeroDesign;
+ *     AeroDesign events, which are part of AeroDesign. In the same way a
+ *     Baja manager reaches the regional Baja events (Baja Sul, Sudeste,
+ *     Nordeste, programs under BAJA), while a manager of one region
+ *     reaches neither the national events nor the other regions;
  *   - "active": revoked and expired grants count for nothing;
  *   - "a role that carries the permission": a judge cannot edit results;
  *   - and the permission must make sense for the node: entering scores is
@@ -33,8 +38,8 @@ use PHPUnit\Framework\Attributes\Group;
  *   - nobody is special: the platform admin is just a role on the platform
  *     node, and the legacy 'admin' code means nothing here.
  *
- * The world (events 96BR, 96SE, 96AR, 96FA and their provas and queues) is
- * described in RbacDbTestCase.
+ * The world (events 96BR, 96SE, 96SU, 96AR, 96FA and their provas and
+ * queues) is described in RbacDbTestCase.
  */
 #[Group('rbac')]
 final class AuthorizationTest extends RbacDbTestCase
@@ -44,9 +49,11 @@ final class AuthorizationTest extends RbacDbTestCase
     {
         return [
             ScopeNode::platform(),
-            ScopeNode::programa('BAJA'), ScopeNode::programa('AERO'), ScopeNode::programa('AERO_FORUM'),
-            ScopeNode::evento('96BR'), ScopeNode::evento('96AR'), ScopeNode::evento('96FA'),
-            ScopeNode::prova('96BR', 'ZZA'), ScopeNode::prova('96BR', 'ZZB'), ScopeNode::prova('96FA', 'ZZA'),
+            ScopeNode::programa('BAJA'), ScopeNode::programa('BAJA_SE'), ScopeNode::programa('BAJA_SU'),
+            ScopeNode::programa('AERO'), ScopeNode::programa('AERO_FORUM'),
+            ScopeNode::evento('96BR'), ScopeNode::evento('96SE'), ScopeNode::evento('96SU'), ScopeNode::evento('96AR'), ScopeNode::evento('96FA'),
+            ScopeNode::prova('96BR', 'ZZA'), ScopeNode::prova('96BR', 'ZZB'), ScopeNode::prova('96SE', 'ZZA'), ScopeNode::prova('96SU', 'ZZA'),
+            ScopeNode::prova('96FA', 'ZZA'),
             ScopeNode::fila('96BR', 1), ScopeNode::fila('96BR', 2),
         ];
     }
@@ -116,7 +123,7 @@ final class AuthorizationTest extends RbacDbTestCase
         $this->assertTrue($this->can('evt', Permission::FILA_MANAGE, ScopeNode::fila('96BR', 1)));
 
         $this->assertFalse($this->canDoAnythingAt('evt', ScopeNode::programa('BAJA')), 'Not up to the program.');
-        $this->assertFalse($this->canDoAnythingAt('evt', ScopeNode::evento('96SE')), 'Not sideways to another event of the same program.');
+        $this->assertFalse($this->canDoAnythingAt('evt', ScopeNode::evento('96SE')), 'Not sideways to another Baja event.');
         $this->assertFalse($this->can('evt', Permission::PROVA_ENTER_SCORES, ScopeNode::prova('96SE', 'ZZA')));
     }
 
@@ -166,6 +173,96 @@ final class AuthorizationTest extends RbacDbTestCase
         $this->assertTrue($this->can('forum', Permission::EVENTO_MANAGE, ScopeNode::evento('96FA')));
         $this->assertFalse($this->canDoAnythingAt('forum', ScopeNode::programa('AERO')));
         $this->assertFalse($this->canDoAnythingAt('forum', ScopeNode::evento('96AR')));
+    }
+
+    /**
+     * SITUATION: a program manager of BAJA (Baja SAE BRASIL). The regional
+     * competitions are programs of their own, BAJA_SU and BAJA_SE, whose
+     * parent is BAJA; 96SU is in BAJA_SU and 96SE in BAJA_SE.
+     * EXPECTED: the grant on BAJA reaches the regional programs and their
+     * events and provas, through the parent, exactly as it reaches the
+     * national event 96BR that sits in BAJA itself.
+     */
+    public function testABajaGrantReachesTheRegionalEventsThroughTheirProgram(): void
+    {
+        $this->giveDirectly($this->user('baja'), 'program_manager', ScopeNode::programa('BAJA'));
+
+        $this->assertTrue($this->can('baja', Permission::EVENTO_MANAGE, ScopeNode::programa('BAJA_SU')), 'The region itself.');
+        $this->assertTrue($this->can('baja', Permission::EVENTO_MANAGE, ScopeNode::evento('96SU')), 'An event of Baja Sul.');
+        $this->assertTrue($this->can('baja', Permission::RESULTADO_EDIT, ScopeNode::evento('96SU')));
+        $this->assertTrue($this->can('baja', Permission::PROVA_ENTER_SCORES, ScopeNode::prova('96SU', 'ZZA')), 'A prova of that event.');
+        $this->assertTrue($this->can('baja', Permission::EVENTO_MANAGE, ScopeNode::programa('BAJA_SE')), 'Another region.');
+        $this->assertTrue($this->can('baja', Permission::EVENTO_MANAGE, ScopeNode::evento('96SE')), 'An event of Baja Sudeste.');
+    }
+
+    /**
+     * SITUATION: a program manager of BAJA_SU (Baja Sul) only.
+     * EXPECTED: they reach Baja Sul's event 96SU, and nothing up or
+     * sideways: not BAJA, not the national event 96BR (which is in BAJA,
+     * the program ABOVE theirs), not Baja Sudeste or its event 96SE (a
+     * program BESIDE theirs), and nothing outside Baja.
+     */
+    public function testARegionalGrantReachesOnlyThatRegion(): void
+    {
+        $this->giveDirectly($this->user('sul'), 'program_manager', ScopeNode::programa('BAJA_SU'));
+
+        $this->assertTrue($this->can('sul', Permission::EVENTO_MANAGE, ScopeNode::evento('96SU')));
+        $this->assertTrue($this->can('sul', Permission::PROVA_ENTER_SCORES, ScopeNode::prova('96SU', 'ZZA')));
+
+        $this->assertFalse($this->canDoAnythingAt('sul', ScopeNode::programa('BAJA')), 'Not up to BAJA.');
+        $this->assertFalse($this->canDoAnythingAt('sul', ScopeNode::evento('96BR')), 'Not the national event.');
+        $this->assertFalse($this->can('sul', Permission::PROVA_ENTER_SCORES, ScopeNode::prova('96BR', 'ZZA')), 'Nor its provas.');
+        $this->assertFalse($this->canDoAnythingAt('sul', ScopeNode::fila('96BR', 1)), 'Nor its queues.');
+        $this->assertFalse($this->canDoAnythingAt('sul', ScopeNode::programa('BAJA_SE')), 'Not sideways to Baja Sudeste.');
+        $this->assertFalse($this->canDoAnythingAt('sul', ScopeNode::evento('96SE')), 'Nor its event.');
+        $this->assertFalse($this->can('sul', Permission::PROVA_ENTER_SCORES, ScopeNode::prova('96SE', 'ZZA')), 'Nor the prova with the same code there.');
+        $this->assertFalse($this->canDoAnythingAt('sul', ScopeNode::evento('96AR')), 'Nothing outside Baja.');
+        $this->assertFalse($this->canDoAnythingAt('sul', ScopeNode::platform()));
+    }
+
+    /**
+     * BACKGROUND: the certificate pages take any event, so they are only
+     * for someone whose certificado.manage covers EVERY event. The site
+     * asks Authorization::canEverywhere(), which checks each TOP-LEVEL
+     * program (one with no parent). The regional Baja programs are not top
+     * level: they are under BAJA, so a grant on BAJA already covers them.
+     *
+     * SITUATION: Carla is certificate manager on every top-level program
+     * (what the legacy "certificados" code became); Rui only on BAJA and
+     * its three regions, not on the other competitions.
+     * EXPECTED: Carla may use the certificate pages, and her grants reach
+     * the regional events too; Rui may not use them.
+     */
+    public function testCertificateAccessOnEveryTopLevelProgramStillCoversEverything(): void
+    {
+        $topLevel = $this->con->query('SELECT programa_id FROM programa WHERE parent_id IS NULL ORDER BY programa_id')->fetchAll(\PDO::FETCH_COLUMN);
+        // The regions must not be top level: if they were, Carla (below)
+        // would need a grant on each of them as well.
+        $this->assertSame(['AERO', 'BAJA', 'DRONE', 'ELETROQUAD', 'FORMULA', 'H2'], $topLevel);
+        foreach ($topLevel as $programaId) {
+            $this->giveDirectly($this->user('carla'), 'certificate_manager', ScopeNode::programa($programaId));
+        }
+        foreach (['BAJA', 'BAJA_SU', 'BAJA_SE', 'BAJA_NE'] as $programaId) {
+            $this->giveDirectly($this->user('rui'), 'certificate_manager', ScopeNode::programa($programaId));
+        }
+
+        // Authorization (what the pages ask) must use this test's
+        // connection and clock; put back to normal at the end.
+        Authorization::useServices($this->rbac);
+        try {
+            $carla = UserQuery::create()->findPk($this->user('carla'));
+            $rui = UserQuery::create()->findPk($this->user('rui'));
+
+            $this->assertTrue(Authorization::canEverywhere($carla, Permission::CERTIFICADO_MANAGE), 'Carla covers every event.');
+            foreach (['96BR', '96SE', '96SU', '96AR', '96FA'] as $eventoId) {
+                $this->assertTrue(Authorization::can($carla, Permission::CERTIFICADO_MANAGE, ScopeNode::evento($eventoId)), "Carla reaches $eventoId.");
+            }
+
+            $this->assertFalse(Authorization::canEverywhere($rui, Permission::CERTIFICADO_MANAGE), 'Rui does not cover AeroDesign and the others.');
+            $this->assertTrue(Authorization::can($rui, Permission::CERTIFICADO_MANAGE, ScopeNode::evento('96SU')), 'Though he does reach the Baja events.');
+        } finally {
+            Authorization::useServices(null);
+        }
     }
 
     /** A Baja SAE grant reaches no AeroDesign event at all, forum included. */

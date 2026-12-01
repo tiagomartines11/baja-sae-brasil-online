@@ -69,8 +69,10 @@
        SAE... Every event belongs to exactly one (evento.programa_id).
 
        A program may sit under another one (parent_id): the Fórum
-       AeroDesign is part of AeroDesign. Access rules use this tree, so a
-       grant on AERO also covers the events of AERO_FORUM. See
+       AeroDesign is part of AeroDesign, and each regional Baja
+       competition (BAJA_SU, BAJA_SE, BAJA_NE) is part of Baja SAE BRASIL
+       (BAJA). Access rules use this tree, so a grant on AERO also covers
+       the events of AERO_FORUM, and one on BAJA those of the regions. See
        Baja\Programa\ProgramaTree.
 
        programa_id is a short code that never changes once events use it

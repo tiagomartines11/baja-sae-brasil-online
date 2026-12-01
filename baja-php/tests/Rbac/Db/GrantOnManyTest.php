@@ -48,8 +48,9 @@ use RuntimeException;
  *   - at most RoleGranting::MAX_PLACES_AT_ONCE (200) places per call.
  *
  * The made-up events, provas and users are described in RbacDbTestCase.
- * In short: 96BR (provas ZZA, ZZB) and 96SE (prova ZZA, no end date) are
- * Baja SAE events; 96AR (prova ZZA) is an AeroDesign one.
+ * In short: 96BR (provas ZZA, ZZB, in BAJA) and 96SE (prova ZZA, no end
+ * date, in the regional program BAJA_SE under BAJA) are Baja SAE events;
+ * 96AR (prova ZZA) is an AeroDesign one.
  */
 #[Group('rbac')]
 final class GrantOnManyTest extends RbacDbTestCase

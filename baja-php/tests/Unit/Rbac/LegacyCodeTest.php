@@ -28,7 +28,8 @@ use PHPUnit\Framework\TestCase;
  * is needed:
  *
  *     events     26BR (provas END, MAN; queues 1, 2; timers 1, 2), 26SE
- *     programs   BAJA, AERO, FORMULA at the top (AERO_FORUM is under AERO)
+ *     programs   BAJA, AERO, FORMULA at the top (AERO_FORUM is under AERO,
+ *                and the regional Baja programs are under BAJA)
  *
  * WHAT IS TESTED
  *

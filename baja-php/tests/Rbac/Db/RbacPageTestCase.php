@@ -8,7 +8,7 @@ use Baja\Tests\Prova\Db\Support\JuizPages;
 /**
  * Base of the RBAC tests that go through a real page (BAJAAPP-115).
  *
- * The made-up world is RbacDbTestCase's (events 96BR, 96SE, 96AR, 96FA,
+ * The made-up world is RbacDbTestCase's (events 96BR, 96SE, 96SU, 96AR, 96FA,
  * users zzrbac_<name>, grants written with giveDirectly()). Each request
  * runs the real page file in a PHP process of its own, logged in as the
  * user named, as php-fpm would run it behind nginx (JuizPages and

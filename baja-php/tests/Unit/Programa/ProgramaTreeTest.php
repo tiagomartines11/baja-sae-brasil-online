@@ -12,7 +12,9 @@ use PHPUnit\Framework\TestCase;
  * BACKGROUND
  *
  * A program can sit under another one: the Fórum AeroDesign (AERO_FORUM)
- * is part of AeroDesign (AERO). The access rules that come next (RBAC,
+ * is part of AeroDesign (AERO), and each regional Baja competition (Baja
+ * Sul BAJA_SU, Baja Sudeste BAJA_SE, Baja Nordeste BAJA_NE) is part of
+ * Baja SAE BRASIL (BAJA). The access rules that come next (RBAC,
  * BAJAAPP-12) read this tree to answer "does a permission given on AERO
  * reach an AERO_FORUM event?". So the tree decides who may do what, and a
  * mistake here is a security mistake:
@@ -20,7 +22,10 @@ use PHPUnit\Framework\TestCase;
  *   - if "above" were too generous, a Baja SAE manager could reach
  *     AeroDesign events;
  *   - if it were too strict, AeroDesign managers would be locked out of
- *     the forum events they run.
+ *     the forum events they run, and Baja managers out of the regional
+ *     events;
+ *   - and a manager of one region must not reach another region, or the
+ *     national event, just because they share the same parent.
  *
  * WHAT IS TESTED
  *
@@ -33,11 +38,17 @@ use PHPUnit\Framework\TestCase;
  */
 final class ProgramaTreeTest extends TestCase
 {
-    /** The seven real programs, as the migration creates them. */
+    /**
+     * The ten real programs, as the migration creates them. Read it as
+     * "program => the program it sits under" (null: at the top).
+     */
     private function realPrograms(): ProgramaTree
     {
         return new ProgramaTree([
             'BAJA' => null,
+            'BAJA_SU' => 'BAJA',
+            'BAJA_SE' => 'BAJA',
+            'BAJA_NE' => 'BAJA',
             'AERO' => null,
             'AERO_FORUM' => 'AERO',
             'FORMULA' => null,
@@ -70,18 +81,53 @@ final class ProgramaTreeTest extends TestCase
     }
 
     /**
-     * Baja SAE has nothing above or below it. In particular AeroDesign is
-     * not under it, so whatever is given on BAJA never reaches an AERO
-     * event.
+     * Baja SAE BRASIL is at the top, and the only programs under it are the
+     * three regional ones. In particular AeroDesign is not under it, so
+     * whatever is given on BAJA never reaches an AERO event.
+     *
+     * descendantsOf() lists the programs in alphabetical order of their
+     * code, which is why BAJA_NE comes first.
      */
-    public function testBajaIsNeitherAboveNorBelowAnyOtherProgram(): void
+    public function testBajaHasOnlyTheThreeRegionsBelowIt(): void
     {
         $tree = $this->realPrograms();
 
         $this->assertSame([], $tree->ancestorsOf('BAJA'));
-        $this->assertSame([], $tree->descendantsOf('BAJA'));
+        $this->assertSame(['BAJA_NE', 'BAJA_SE', 'BAJA_SU'], $tree->descendantsOf('BAJA'));
         $this->assertFalse($tree->isAtOrAbove('BAJA', 'AERO'));
         $this->assertFalse($tree->isAtOrAbove('BAJA', 'AERO_FORUM'));
+    }
+
+    /**
+     * Each regional program sits directly under BAJA, so something given on
+     * BAJA reaches it (and so its events), and nothing is below a region.
+     */
+    public function testEachRegionSitsUnderBaja(): void
+    {
+        $tree = $this->realPrograms();
+
+        foreach (['BAJA_SU', 'BAJA_SE', 'BAJA_NE'] as $region) {
+            $this->assertSame(['BAJA'], $tree->ancestorsOf($region), "$region is directly under BAJA, and nothing else is above it.");
+            $this->assertSame([], $tree->descendantsOf($region), "Nothing is under $region.");
+            $this->assertTrue($tree->isAtOrAbove('BAJA', $region), "BAJA reaches $region.");
+        }
+    }
+
+    /**
+     * A region reaches only itself: not BAJA above it (where the national
+     * events are), not the other two regions beside it, and not anything
+     * outside Baja.
+     */
+    public function testARegionReachesNeitherItsParentNorTheOtherRegions(): void
+    {
+        $tree = $this->realPrograms();
+
+        $this->assertTrue($tree->isAtOrAbove('BAJA_SU', 'BAJA_SU'), 'A region is "at" itself.');
+        $this->assertFalse($tree->isAtOrAbove('BAJA_SU', 'BAJA'), 'Baja Sul must not reach the national program.');
+        $this->assertFalse($tree->isAtOrAbove('BAJA_SU', 'BAJA_SE'), 'Baja Sul must not reach Baja Sudeste.');
+        $this->assertFalse($tree->isAtOrAbove('BAJA_SU', 'BAJA_NE'), 'Baja Sul must not reach Baja Nordeste.');
+        $this->assertFalse($tree->isAtOrAbove('BAJA_SE', 'BAJA_SU'), 'Nor the other way round.');
+        $this->assertFalse($tree->isAtOrAbove('BAJA_NE', 'AERO'), 'Nothing outside Baja either.');
     }
 
     /** "At or above" goes down the tree, never up: AERO covers the forum, the forum does not cover AERO. */

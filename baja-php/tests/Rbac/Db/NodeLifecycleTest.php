@@ -202,14 +202,15 @@ final class NodeLifecycleTest extends RbacDbTestCase
     public function testCreatingAndMovingAnEventAreAudited(): void
     {
         // The event already exists in the made-up world; the "save" here
-        // only stands for the page's own save.
-        $this->lifecycle()->createEvento($this->user('ana'), '96SE', 'BAJA', fn() => null);
-        $this->lifecycle()->moveEvento($this->user('ana'), '96SE', 'BAJA', 'AERO',
+        // only stands for the page's own save. 96SE is in BAJA_SE (Baja
+        // Sudeste, the regional program under BAJA).
+        $this->lifecycle()->createEvento($this->user('ana'), '96SE', 'BAJA_SE', fn() => null);
+        $this->lifecycle()->moveEvento($this->user('ana'), '96SE', 'BAJA_SE', 'AERO',
             fn() => $this->con->exec("UPDATE evento SET programa_id = 'AERO' WHERE evento_id = '96SE'"));
 
         $this->assertEquals([
-            ['evento.create', ['programa_id' => 'BAJA']],
-            ['evento.move', ['from' => 'BAJA', 'to' => 'AERO']],
+            ['evento.create', ['programa_id' => 'BAJA_SE']],
+            ['evento.move', ['from' => 'BAJA_SE', 'to' => 'AERO']],
         ], $this->auditOf('evento', '96SE'));
         $this->assertSame('AERO', $this->con->query("SELECT programa_id FROM evento WHERE evento_id = '96SE'")->fetchAll(PDO::FETCH_COLUMN)[0]);
     }

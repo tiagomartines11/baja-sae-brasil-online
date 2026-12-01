@@ -24,13 +24,20 @@ use Propel\Runtime\Connection\ConnectionInterface;
  * again:
  *
  *     platform
- *       BAJA  (real program)
+ *       BAJA  (real program: Baja SAE BRASIL, the national events)
  *         96BR  10 to 12 March 2099           provas ZZA, ZZB   queues 1, 2
- *         96SE  no dates yet (data_fim empty)  prova ZZA
+ *         BAJA_SE  (real program: Baja Sudeste, a region, under BAJA)
+ *           96SE  no dates yet (data_fim empty)  prova ZZA
+ *         BAJA_SU  (real program: Baja Sul, a region, under BAJA)
+ *           96SU  10 to 12 March 2099         prova ZZA
  *       AERO  (real program)
  *         96AR                                 prova ZZA
  *         AERO_FORUM  (real program)
  *           96FA                               prova ZZA
+ *
+ * So a grant on BAJA reaches all three Baja events (96SU and 96SE through
+ * their region, whose parent is BAJA), while a grant on BAJA_SU reaches
+ * 96SU only.
  *
  * Events in 2099 so that their default expiry is always in the future of
  * the test's clock, which is stopped at 1 March 2099, 10:00.
@@ -55,7 +62,7 @@ abstract class RbacDbTestCase extends TestCase
     protected const NOW = '2099-03-01 10:00:00';
 
     private const USER_PREFIX = 'zzrbac_';
-    private const EVENTS = ['96BR', '96SE', '96AR', '96FA'];
+    private const EVENTS = ['96BR', '96SE', '96SU', '96AR', '96FA'];
 
     private static ?string $skipped = null;
 
@@ -183,12 +190,13 @@ abstract class RbacDbTestCase extends TestCase
              VALUES (?, 'Fixture BAJAAPP-12', 'Evento de teste (RBAC)', 2099, 0, ?, ?, ?, ?)"
         );
         $event->execute(['96BR', 'BAJA', '10 a 12 de março de 2099', '2099-03-10', '2099-03-12']);
-        $event->execute(['96SE', 'BAJA', 'a definir', null, null]);
+        $event->execute(['96SE', 'BAJA_SE', 'a definir', null, null]);
+        $event->execute(['96SU', 'BAJA_SU', '10 a 12 de março de 2099', '2099-03-10', '2099-03-12']);
         $event->execute(['96AR', 'AERO', '10 a 12 de março de 2099', '2099-03-10', '2099-03-12']);
         $event->execute(['96FA', 'AERO_FORUM', '10 a 12 de março de 2099', '2099-03-10', '2099-03-12']);
 
         $prova = $this->con->prepare("INSERT INTO prova (evento_id, prova_id, nome) VALUES (?, ?, 'Prova de teste')");
-        foreach ([['96BR', 'ZZA'], ['96BR', 'ZZB'], ['96SE', 'ZZA'], ['96AR', 'ZZA'], ['96FA', 'ZZA']] as $p) {
+        foreach ([['96BR', 'ZZA'], ['96BR', 'ZZB'], ['96SE', 'ZZA'], ['96SU', 'ZZA'], ['96AR', 'ZZA'], ['96FA', 'ZZA']] as $p) {
             $prova->execute($p);
         }
 

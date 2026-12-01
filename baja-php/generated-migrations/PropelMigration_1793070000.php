@@ -3,8 +3,25 @@ use Propel\Generator\Manager\MigrationManager;
 use Propel\Runtime\Connection\ConnectionInterface;
 
 /**
- * Competition programs (BAJAAPP-11): the programa table, its six programs,
+ * Competition programs (BAJAAPP-11): the programa table, its programs,
  * and evento.programa_id, filled in once for every existing event.
+ *
+ * THE PROGRAMS
+ *
+ *   BAJA        Baja SAE BRASIL: the national events (26BR...)
+ *     BAJA_SU     Baja Sul       (26SU...)
+ *     BAJA_SE     Baja Sudeste   (26SE...)
+ *     BAJA_NE     Baja Nordeste  (26NE...)
+ *   AERO        AeroDesign (25AR...)
+ *     AERO_FORUM  Fórum AeroDesign (25FA...)
+ *   FORMULA     Fórmula SAE
+ *   ELETROQUAD  Eletroquad
+ *   H2          H2 Challenge
+ *   DRONE       Fórmula Drone, inactive (19FD, 19FX)
+ *
+ * The regional Baja competitions are programs of their own under BAJA, so
+ * that someone can be given a role on one region only, while a role on
+ * BAJA still reaches every Baja event, national and regional.
  *
  * Started from `./propel migration:diff` in the dev container, then cut
  * down to this change ONLY. On develop the diff also lists unrelated drift
@@ -15,17 +32,17 @@ use Propel\Runtime\Connection\ConnectionInterface;
  *
  *   - the key columns are latin1, like evento's (schema.xml, programa,
  *     says why). Without it the foreign key from evento is refused;
- *   - the data: the six programs, and which program each existing event
+ *   - the data: the programs, and which program each existing event
  *     belongs to.
  *
  * WHICH PROGRAM AN EXISTING EVENT BELONGS TO
  *
  * Until now the only place that said it was the event code's last two
- * letters: 26BR is a Baja SAE event, 25AR an AeroDesign one. This
- * migration reads that spelling exactly once, with the table below, and
- * stores the answer in evento.programa_id. From then on the column is the
- * truth and no code reads the program from the code's spelling: a new
- * event gets its program chosen on juiz/evento.php.
+ * letters: 26BR is a national Baja SAE event, 26SU a Baja Sul one, 25AR
+ * an AeroDesign one. This migration reads that spelling exactly once, with
+ * the table below, and stores the answer in evento.programa_id. From then
+ * on the column is the truth and no code reads the program from the code's
+ * spelling: a new event gets its program chosen on juiz/evento.php.
  *
  * An event whose suffix is not in the table stops the migration BEFORE it
  * changes anything (preUp), with the list of such events. Guessing would
@@ -49,10 +66,14 @@ class PropelMigration_1793070000
      * program those events belong to. Read by this migration only.
      */
     public const PROGRAMA_BY_SUFFIX = [
+        // Baja SAE: the national events stay in BAJA itself; each regional
+        // competition is a program of its own under BAJA, so a grant on
+        // BAJA still reaches them all (through the parent) and a grant on
+        // one region reaches only that region.
         'BR' => 'BAJA',
-        'SE' => 'BAJA',
-        'SU' => 'BAJA',
-        'NE' => 'BAJA',
+        'SU' => 'BAJA_SU',
+        'SE' => 'BAJA_SE',
+        'NE' => 'BAJA_NE',
         'AR' => 'AERO',
         'FA' => 'AERO_FORUM',
         'FO' => 'FORMULA',
@@ -186,7 +207,10 @@ CREATE TABLE IF NOT EXISTS `programa`
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_unicode_ci';
 
 INSERT IGNORE INTO `programa` (`programa_id`, `parent_id`, `nome`, `ordem`, `ativo`) VALUES
-    ('BAJA', NULL, 'Baja SAE', 10, 1),
+    ('BAJA', NULL, 'Baja SAE BRASIL', 10, 1),
+    ('BAJA_SU', 'BAJA', 'Baja Sul', 11, 1),
+    ('BAJA_SE', 'BAJA', 'Baja Sudeste', 12, 1),
+    ('BAJA_NE', 'BAJA', 'Baja Nordeste', 13, 1),
     ('AERO', NULL, 'AeroDesign', 20, 1),
     ('AERO_FORUM', 'AERO', 'Fórum AeroDesign', 30, 1),
     ('FORMULA', NULL, 'Fórmula SAE', 40, 1),

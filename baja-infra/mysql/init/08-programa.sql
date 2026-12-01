@@ -5,8 +5,10 @@
 -- programa, explains the table), and records that migration as applied so
 -- `propel migration:migrate` on a fresh dev database does not run it again.
 --
--- Every event in the seed (05) is a Baja SAE one, and they are listed by
--- name rather than picked by their code: no code works out a program from
+-- Every event in the seed (05) is a Baja SAE one: the national ones (BR)
+-- go in BAJA and the regional ones in BAJA_SU, BAJA_SE and BAJA_NE, the
+-- regional programs under BAJA. They are listed by name rather than picked
+-- by their code: no code works out a program from
 -- an event code's spelling, and the migration did it once, for databases
 -- that existed before. An event added to the seed later without a line here
 -- makes the NOT NULL below fail, which is the point.
@@ -38,7 +40,10 @@ ALTER TABLE `evento`
 -- <<< DDL
 
 INSERT INTO `programa` (`programa_id`, `parent_id`, `nome`, `ordem`, `ativo`) VALUES
-    ('BAJA', NULL, 'Baja SAE', 10, 1),
+    ('BAJA', NULL, 'Baja SAE BRASIL', 10, 1),
+    ('BAJA_SU', 'BAJA', 'Baja Sul', 11, 1),
+    ('BAJA_SE', 'BAJA', 'Baja Sudeste', 12, 1),
+    ('BAJA_NE', 'BAJA', 'Baja Nordeste', 13, 1),
     ('AERO', NULL, 'AeroDesign', 20, 1),
     ('AERO_FORUM', 'AERO', 'Fórum AeroDesign', 30, 1),
     ('FORMULA', NULL, 'Fórmula SAE', 40, 1),
@@ -46,12 +51,19 @@ INSERT INTO `programa` (`programa_id`, `parent_id`, `nome`, `ordem`, `ativo`) VA
     ('H2', NULL, 'H2 Challenge', 60, 1),
     ('DRONE', NULL, 'Fórmula Drone', 70, 0);
 
+-- The national events are in BAJA itself; each regional one is in its
+-- region's program, which is under BAJA.
 UPDATE `evento` SET `programa_id` = 'BAJA' WHERE `evento_id` IN (
-    '22BR', '22NE', '22SE', '22SU',
-    '23BR', '23NE', '23SE', '23SU',
-    '24BR', '24NE', '24SE', '24SU',
-    '25BR', '25NE', '25SE', '25SU',
-    '26BR'
+    '22BR', '23BR', '24BR', '25BR', '26BR'
+);
+UPDATE `evento` SET `programa_id` = 'BAJA_SU' WHERE `evento_id` IN (
+    '22SU', '23SU', '24SU', '25SU'
+);
+UPDATE `evento` SET `programa_id` = 'BAJA_SE' WHERE `evento_id` IN (
+    '22SE', '23SE', '24SE', '25SE'
+);
+UPDATE `evento` SET `programa_id` = 'BAJA_NE' WHERE `evento_id` IN (
+    '22NE', '23NE', '24NE', '25NE'
 );
 
 -- >>> DDL

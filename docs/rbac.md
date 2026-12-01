@@ -13,13 +13,24 @@ Every event belongs to a program, stored in `evento.programa_id`:
 
 | programa_id | Name | Under |
 |---|---|---|
-| BAJA | Baja SAE | |
+| BAJA | Baja SAE BRASIL (the national events) | |
+| BAJA_SU | Baja Sul | BAJA |
+| BAJA_SE | Baja Sudeste | BAJA |
+| BAJA_NE | Baja Nordeste | BAJA |
 | AERO | AeroDesign | |
 | AERO_FORUM | Fórum AeroDesign | AERO |
 | FORMULA | Fórmula SAE | |
 | ELETROQUAD | Eletroquad | |
 | H2 | H2 Challenge | |
 | DRONE | Fórmula Drone (no longer run; inactive) | |
+
+Each regional Baja competition is a program of its own under BAJA. A role
+on BAJA reaches every Baja event, national and regional, through the
+parent; a role on one region (say `BAJA_SU`) reaches that region's events
+only, never the national ones in BAJA itself or another region's. They
+aren't top-level programs, so the legacy `certificados` code (certificate
+manager on every top-level program) and `Authorization::canEverywhere`
+are unaffected: a grant on BAJA already covers them.
 
 You choose the program on `juiz/evento.php`. A clone copies it from the
 reference event.
@@ -63,8 +74,9 @@ may use it), which needs `programa.manage` on the platform. The rules are in
   programa, `scope_id` the code, the actor, and in `details` the fields that
   changed, before and after. A save that changes nothing writes nothing. **No code works out a program from an event code.** The
 one exception was `PropelMigration_1793070000`, which filled the column once
-for the events that already existed (BR/SE/SU/NE → BAJA, AR → AERO,
-FA → AERO_FORUM, FO → FORMULA, EQ → ELETROQUAD, H2 → H2). It refuses to run
+for the events that already existed (BR → BAJA, SU → BAJA_SU,
+SE → BAJA_SE, NE → BAJA_NE, AR → AERO, FA → AERO_FORUM, FO → FORMULA,
+EQ → ELETROQUAD, H2 → H2, FD/FX → DRONE). It refuses to run
 if it finds a suffix it doesn't know.
 
 `Baja\Programa\ProgramaResolver` answers "which program is this event in?"

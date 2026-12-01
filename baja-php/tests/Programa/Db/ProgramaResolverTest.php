@@ -11,14 +11,15 @@ use PHPUnit\Framework\TestCase;
 use Propel\Runtime\Connection\ConnectionInterface;
 
 /**
- * Programs on the real database (BAJAAPP-11): the seven programs the
+ * Programs on the real database (BAJAAPP-11): the ten programs the
  * migration creates, what the tables refuse, and ProgramaResolver.
  *
  * BACKGROUND
  *
  * Every event now belongs to a program (evento.programa_id), and programs
  * form a tree (programa.parent_id: the Fórum AeroDesign is under
- * AeroDesign). The access rules of BAJAAPP-12 will ask ProgramaResolver
+ * AeroDesign, and the regional Baja competitions are under Baja SAE
+ * BRASIL). The access rules of BAJAAPP-12 will ask ProgramaResolver
  * "which program is this event in?" and "what is above it?", and give or
  * refuse access by the answer. So the answers must come from what is
  * stored, never from what an event code looks like, and the tables must
@@ -26,7 +27,10 @@ use Propel\Runtime\Connection\ConnectionInterface;
  *
  * WHAT IS TESTED
  *
- *   - the seven programs exist, with the forum under AeroDesign;
+ *   - the ten programs exist, with the forum under AeroDesign and the
+ *     three regional Baja programs under BAJA;
+ *   - the seed's regional events are in their region's program, not in
+ *     BAJA itself;
  *   - the database refuses an event without a program, an event with a
  *     program that does not exist, and deleting a program something still
  *     points at;
@@ -78,18 +82,45 @@ final class ProgramaResolverTest extends TestCase
 
     // --- The programs ---------------------------------------------------------
 
-    public function testTheSevenProgramsExistWithTheForumUnderAeroDesign(): void
+    /**
+     * Every program, in the order the site lists them ("ordem"), with the
+     * program it sits under (null: at the top). The three regional Baja
+     * programs come right after BAJA, under it.
+     */
+    public function testTheTenProgramsExistWithTheRegionsUnderBajaAndTheForumUnderAeroDesign(): void
     {
         $rows = $this->con->query('SELECT programa_id, parent_id FROM programa ORDER BY ordem')->fetchAll(\PDO::FETCH_KEY_PAIR);
 
         $this->assertSame([
             'BAJA' => null,
+            'BAJA_SU' => 'BAJA',
+            'BAJA_SE' => 'BAJA',
+            'BAJA_NE' => 'BAJA',
             'AERO' => null,
             'AERO_FORUM' => 'AERO',
             'FORMULA' => null,
             'ELETROQUAD' => null,
             'H2' => null,
             'DRONE' => null,
+        ], $rows);
+    }
+
+    /**
+     * The names, and which programs are active (ativo = 1: offered when an
+     * event is created or moved). Fórmula Drone is the only inactive one.
+     */
+    public function testTheBajaProgramsAreNamedAndActive(): void
+    {
+        $rows = $this->con->query(
+            "SELECT programa_id, CONCAT(nome, '|', ativo) FROM programa WHERE programa_id IN ('BAJA', 'BAJA_SU', 'BAJA_SE', 'BAJA_NE', 'DRONE') ORDER BY ordem"
+        )->fetchAll(\PDO::FETCH_KEY_PAIR);
+
+        $this->assertSame([
+            'BAJA' => 'Baja SAE BRASIL|1',
+            'BAJA_SU' => 'Baja Sul|1',
+            'BAJA_SE' => 'Baja Sudeste|1',
+            'BAJA_NE' => 'Baja Nordeste|1',
+            'DRONE' => 'Fórmula Drone|0',
         ], $rows);
     }
 
@@ -129,9 +160,18 @@ final class ProgramaResolverTest extends TestCase
 
     // --- The resolver -----------------------------------------------------------
 
+    /**
+     * The seed's national event is in BAJA itself, and each regional one in
+     * its region's program (which is under BAJA, see the next tests).
+     */
     public function testASeedEventIsInItsStoredProgram(): void
     {
-        $this->assertSame('BAJA', (new ProgramaResolver($this->con))->programaOfEvento('26BR'));
+        $resolver = new ProgramaResolver($this->con);
+
+        $this->assertSame('BAJA', $resolver->programaOfEvento('26BR'));
+        $this->assertSame('BAJA_SU', $resolver->programaOfEvento('25SU'));
+        $this->assertSame('BAJA_SE', $resolver->programaOfEvento('25SE'));
+        $this->assertSame('BAJA_NE', $resolver->programaOfEvento('25NE'));
     }
 
     /**
@@ -157,7 +197,10 @@ final class ProgramaResolverTest extends TestCase
         $this->assertSame(['AERO'], $resolver->ancestorsOf('AERO_FORUM'));
         $this->assertSame([], $resolver->ancestorsOf('AERO'));
         $this->assertSame(['AERO_FORUM'], $resolver->descendantsOf('AERO'));
-        $this->assertSame([], $resolver->descendantsOf('BAJA'));
+        // Below BAJA: the three regions, in alphabetical order of code.
+        $this->assertSame(['BAJA_NE', 'BAJA_SE', 'BAJA_SU'], $resolver->descendantsOf('BAJA'));
+        $this->assertSame(['BAJA'], $resolver->ancestorsOf('BAJA_SU'));
+        $this->assertSame([], $resolver->descendantsOf('BAJA_SU'));
     }
 
     /** A program two levels down is a descendant of the top one, and has both above it. */

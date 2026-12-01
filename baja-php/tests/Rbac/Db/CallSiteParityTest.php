@@ -52,9 +52,12 @@ use PHPUnit\Framework\Attributes\Group;
  *
  * THE MADE-UP WORLD (RbacDbTestCase, plus timers)
  *
- *     96BR  (ends 12 March 2099)  provas ZZA, ZZB   queues 1, 2   timers 1, 2
- *     96SE  (no end date)         prova ZZA
- *     96AR                        prova ZZA                       timer 1
+ *     96BR  (ends 12 March 2099)  provas ZZA, ZZB   queues 1, 2   timers 1, 2   in BAJA
+ *     96SE  (no end date)         prova ZZA                                     in BAJA_SE
+ *     96AR                        prova ZZA                       timer 1       in AERO
+ *
+ * (BAJA_SE, Baja Sudeste, is a regional program under BAJA. The world
+ * also has 96SU and 96FA, which this test does not ask about.)
  *
  * One made-up user per legacy code, each also holding 'index' as every
  * judge did (except the team member, who never had it):
@@ -267,6 +270,9 @@ final class CallSiteParityTest extends RbacDbTestCase
                 Authorization::canAnywhere($user, Permission::EVENTO_MANAGE));
             $this->same('evento.php / clonar_evento.php save in BAJA', $name, '-', $old->rowHas('admin'),
                 Authorization::can($user, Permission::EVENTO_MANAGE, ScopeNode::programa('BAJA')));
+            // A regional program (under BAJA): before, the same 'admin' check.
+            $this->same('evento.php / clonar_evento.php save in BAJA_SE', $name, '-', $old->rowHas('admin'),
+                Authorization::can($user, Permission::EVENTO_MANAGE, ScopeNode::programa('BAJA_SE')));
             $this->same('admin_usuarios.php, admin_usuario.php', $name, '-', $old->rowHas('admin'),
                 Authorization::canAnywhere($user, Permission::ROLE_GRANT));
             $this->same('admin_fila_acesso.php', $name, '-', $old->rowHas('admin'),
@@ -416,9 +422,11 @@ final class CallSiteParityTest extends RbacDbTestCase
     {
         $admin = $this->model('admin');
         $places = [
-            ScopeNode::platform(), ScopeNode::programa('BAJA'), ScopeNode::programa('AERO'), ScopeNode::programa('AERO_FORUM'),
-            ScopeNode::evento('96BR'), ScopeNode::evento('96SE'), ScopeNode::evento('96AR'), ScopeNode::evento('96FA'),
-            ScopeNode::prova('96BR', 'ZZA'), ScopeNode::prova('96BR', 'ZZB'), ScopeNode::prova('96SE', 'ZZA'), ScopeNode::prova('96AR', 'ZZA'),
+            ScopeNode::platform(), ScopeNode::programa('BAJA'), ScopeNode::programa('BAJA_SE'), ScopeNode::programa('BAJA_SU'),
+            ScopeNode::programa('AERO'), ScopeNode::programa('AERO_FORUM'),
+            ScopeNode::evento('96BR'), ScopeNode::evento('96SE'), ScopeNode::evento('96SU'), ScopeNode::evento('96AR'), ScopeNode::evento('96FA'),
+            ScopeNode::prova('96BR', 'ZZA'), ScopeNode::prova('96BR', 'ZZB'), ScopeNode::prova('96SE', 'ZZA'), ScopeNode::prova('96SU', 'ZZA'),
+            ScopeNode::prova('96AR', 'ZZA'),
             ScopeNode::fila('96BR', 1), ScopeNode::fila('96BR', 2),
         ];
         $asked = 0;
@@ -432,7 +440,7 @@ final class CallSiteParityTest extends RbacDbTestCase
         }
         $this->assertGreaterThan(60, $asked);
 
-        foreach (['96BR', '96SE', '96AR', '96FA'] as $ev) {
+        foreach (['96BR', '96SE', '96SU', '96AR', '96FA'] as $ev) {
             $this->assertTrue(Authorization::hasAnyGrantInEvent($admin, $ev), "start page of $ev");
         }
         $this->assertTrue(Acesso::usuarioPode($admin));
