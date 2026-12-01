@@ -562,16 +562,54 @@ role.grant somewhere, it shows:
 - the user's active grants: role, place, end ("sem fim" when none), who gave
   it ("migração" for the migration), and "Remover" where the viewer may take
   it away;
-- a form to give a role: the role, the places, and an optional end date.
-  The places are checkboxes (only places the viewer covers, filtered to
-  where the role may be given) grouped as Geral, Programas and one group
-  per event; each event group is closed until opened, has "marcar todos",
-  and a filter on top narrows the list. Without JavaScript every group is
-  open and there is no filter. The form goes to `grantOnMany`: if a place is
-  refused nothing is given, the page lists each refused place with its
-  reason and keeps what was ticked. The end date, left empty, is for the
-  RBAC core to decide (the last day of each event, never after the viewer's own
-  right to grant there);
+- a form to give a role, step by step (BAJAAPP-116, `Baja\Rbac\Picker`):
+  - **Papel** first. Until a role is chosen, "Onde" says "Escolha o papel
+    primeiro". The role's allowed place types decide how deep "Onde" goes
+    (`PlacePicker::depth`): the platform (nothing to choose), a program,
+    an event, or an event's provas and queues;
+  - **Onde**: a program select (the tree, regions indented under Baja SAE
+    BRASIL, inactive programs last and marked), then that program's events
+    (its regions' too, labelled `26SU · Baja Sul · 20–22/11/2026`, newest
+    first), then the event's provas and queues as checkboxes with "marcar
+    todas". Every list holds only places the viewer may give roles on
+    (role.grant there or above, the rule of `GrantableNodes`); a level with
+    one option is chosen and shown as text. A program is listed when the
+    viewer covers it or one of its own events offers something, so a
+    manager of Baja Sul sees only Baja Sul. A type the role also allows
+    above its deepest one is a "whole" choice: "o evento inteiro (todas as
+    provas, inclusive as criadas depois)", which grants on the event, and
+    for a program role "Todos os programas de topo", one grant per top
+    program the viewer covers (what the certificate pages need);
+  - the events listed at first (`EventWindow`): those to come, in progress,
+    ended in the last 30 days, and undated ones whose code is this year or
+    next; "mostrar eventos anteriores" lists the rest. The one in progress,
+    or else the next to start, is chosen for you;
+  - "+ outro lugar" adds another row (program, event, provas), for a batch
+    across events. The whole form is still one `grantOnMany`: all or
+    nothing, the same place once, at most 200;
+  - **Até**: an optional date. Next to it the page says when the role will
+    end ("Termina em 22/11/2026 às 23:59"; the earliest, with a note, when
+    the places differ), from `RoleGranting::previewEnd`, the same code that
+    gives it. An end already gone shows in red ("Já passou: escolha uma
+    data.") and the button is refused with those words; an event with no
+    `data_fim` asks for a date;
+  - a summary line above the button: "Juiz em 3 lugares: 26SU · Enduro,
+    Tração, Suspensão".
+
+  Without JavaScript each level is a select with a "continuar" button that
+  sends the form back to the page without `act` (nothing is given) to show
+  the next one. With it, `default/js/papel-lugares.js` asks the page
+  `?lugares=1` with the form's fields and fills the next level in place.
+  That JSON is read only (no form token), needs role.grant somewhere like
+  the page, and holds nothing the form would not show the viewer. Every
+  level, the end note and the summary keep their room while they load, so
+  nothing moves by itself. A form whose role or event was changed and sent
+  without "continuar" (the ticked provas would be another event's) is
+  refused with "A escolha mudou antes de continuar". Places sent as plain
+  `nodes[]` (scripts, the HTTP tests) are still accepted and judged.
+
+  If a place is refused nothing is given, the page lists each refused
+  place with its reason and keeps the form as it was;
 - a team's queue codes, read only, with a link to `admin_fila_acesso.php`;
 - "Papéis dados por ...": the active grants this user gave that the viewer
   may take away, each with "Remover", and "Remover todos" (all or nothing,
@@ -630,6 +668,8 @@ src/Baja/Programa/       ProgramaTree, ProgramaResolver, ProgramaAdmin (the prog
 src/Baja/Rbac/
   Authorization.php      the one door the pages use (phase 3)
   GrantableNodes.php     the places a user may give roles on, for the role page
+  Picker/                the role page's step-by-step place picker (BAJAAPP-116): PlaceCatalog,
+                         EventWindow, PickerState, PlacePicker
   Scope/                 ScopeType, ScopeNode, ScopeTree, ParentFinder, Parents/
   Permission/            Permission (the catalogue)
   Role/                  Role, RoleRepository
@@ -642,6 +682,7 @@ src/Baja/Rbac/
   RbacServices.php       wires one request's set
 src/Baja/Contagem/Access/ContagemRoles.php   the counter and pit logger roles, by the controller's authority
 src/Baja/Juiz/Papeis.php                     refusals in Portuguese, for the role page
+src/Baja/Juiz/FimDoPapel.php, LugaresHtml.php the role page's end note and picker rows
 ```
 
 The tables (`programa`, `role`, `role_permission`, `user_role`,
@@ -661,7 +702,7 @@ docker compose exec -e BAJA_TEST_DB=1 baja-app vendor/bin/phpunit --testsuite db
 
 The page tests of BAJAAPP-115 (`EventoPageTest`, `ProvaPageTest`,
 `PushPagesTest`, `UserPagesTest`, `ProgramaMovePageTest`, `FilaActionTest`,
-on `RbacPageTestCase`) run the real `juiz/` and `fila/` page files in a PHP
+and BAJAAPP-116's `RolePickerPageTest`, on `RbacPageTestCase`) run the real `juiz/` and `fila/` page files in a PHP
 process each, without a web server or forum, so they are in the rbac group
 and CI runs them. They never send a phone notification: the runner blanks
 the OneSignal key.

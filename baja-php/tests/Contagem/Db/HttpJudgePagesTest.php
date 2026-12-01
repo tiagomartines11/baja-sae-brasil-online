@@ -231,7 +231,11 @@ final class HttpJudgePagesTest extends DbTestCase
         $this->grant(self::CONTROLLER, 'admin');
         $admin = $this->loginAndGetCookies(self::CONTROLLER);
         $form = $this->get($page, $admin);
-        $this->assertStringContainsString('value="prova:00NE/ZZN"', $form['body'], 'the admin may give roles on the prova');
+        // The place picker (BAJAAPP-116) offers the prova once the judge
+        // role, the program and the event are chosen: asked here as the
+        // page's script asks.
+        $offer = json_decode($this->get('/admin_usuario.php?' . http_build_query(['lugares' => '1', 'role' => 'judge', 'linhas' => [0 => ['programa' => 'BAJA', 'evento' => '00NE']]]), $admin)['body'], true);
+        $this->assertContains('prova:00NE/ZZN', array_column($offer['linhas']['0']['itens']['provas'], 'valor'), 'the admin may give roles on the prova');
         $this->assertStringNotContainsString('name="j[]"', $form['body'], 'no more raw permission checkboxes');
 
         $fields = ['role' => 'judge', 'nodes' => ['prova:00NE/ZZN'], 'valid_until' => ''];
@@ -275,8 +279,10 @@ final class HttpJudgePagesTest extends DbTestCase
      *
      * The test reads both pages as a browser gets them, finds the table of
      * each form, and describes it the same way (layoutOf below). Both must
-     * have that shape. It also checks the role page brings no look of its
-     * own: no <style> block, none of the CSS classes it used to invent.
+     * have that shape. It also checks the role page brings none of the CSS
+     * classes it used to invent. (Since BAJAAPP-116 it has a <style> block
+     * of its own, as dashboard.php does, for the phone layout and the place
+     * picker; the table and its colours are still the theme's.)
      */
     public function testTheRoleFormIsLaidOutLikeTheEventForm(): void
     {
@@ -304,7 +310,6 @@ final class HttpJudgePagesTest extends DbTestCase
         );
 
         $body = $this->get('/admin_usuario.php?id=' . $nobodyId, $admin)['body'];
-        $this->assertStringNotContainsString('<style', $body, 'no style block of its own');
         foreach (['muted-note', 'class="erro"', 'class="ok"'] as $invented) {
             $this->assertStringNotContainsString($invented, $body);
         }
@@ -336,33 +341,32 @@ final class HttpJudgePagesTest extends DbTestCase
      * GrantOnManyTest.php; this checks that the page sends it what was
      * ticked and shows what came back.
      *
-     * The list of places as the server sends it, which is what someone
-     * with JavaScript off uses: one checkbox per place, every group open,
-     * the filter and the "marcar todos" buttons hidden (the page's script
-     * shows them, and closes the event groups). And the note on events.
+     * The place picker as the server sends it, which is what someone with
+     * JavaScript off uses (BAJAAPP-116; tests/Rbac/Db/RolePickerPageTest.php
+     * walks it step by step): "Escolha o papel primeiro" until a role is
+     * chosen; then, after "continuar" with the judge role and the program,
+     * the event's provas as checkboxes (no queues: a judge is not given on
+     * one), with "marcar todas" hidden until the page's script runs.
      */
-    public function testTheRolePageListsEveryPlaceAsACheckboxInOpenGroups(): void
+    public function testTheRolePageOffersThePlacesStepByStep(): void
     {
         $this->grant(self::CONTROLLER, 'admin');
-        $page = $this->get('/admin_usuario.php?id=' . $this->nobodyId(), $this->loginAndGetCookies(self::CONTROLLER))['body'];
-        $xpath = $this->xpathOf($page);
+        $admin = $this->loginAndGetCookies(self::CONTROLLER);
+        $path = '/admin_usuario.php?id=' . $this->nobodyId();
+        $first = $this->get($path, $admin)['body'];
+        $this->assertStringContainsString('Escolha o papel primeiro.', $first);
+        $this->assertStringContainsString('js/papel-lugares.js', $first, 'the script that skips the "continuar" steps');
 
-        foreach (['platform:', 'evento:00NE', 'prova:00NE/ZZN', 'prova:00NE/ZZL', 'fila:00NE/1'] as $place) {
+        $next = $this->post($path, $admin, ['role' => 'judge', 'linhas' => [0 => ['programa' => 'BAJA', 'evento' => '00NE']], '_csrf' => $this->tokenIn($first)])['body'];
+        $xpath = $this->xpathOf($next);
+
+        foreach (['prova:00NE/ZZN', 'prova:00NE/ZZL'] as $place) {
             $this->assertSame(1, $xpath->query("//input[@type='checkbox'][@name='nodes[]'][@value='$place']")->length, "a checkbox for $place");
         }
-        $this->assertSame(0, $xpath->query("//select[@name='node']")->length, 'no single select any more');
-
-        $groups = $xpath->query("//td[@id='lugares']/details");
-        $this->assertGreaterThan(2, $groups->length, 'Geral, Programas, and one group per event');
-        foreach ($groups as $group) {
-            $this->assertTrue($group->hasAttribute('open'), 'every group is sent open: ' . $group->getAttribute('data-grupo'));
-        }
-        $event = $xpath->query("//details[@data-grupo='Evento 00NE']")->item(0);
-        $this->assertNotNull($event);
-        $this->assertTrue($event->hasAttribute('data-evento'), 'the script closes the event groups');
-        $this->assertSame(1, $xpath->query(".//button[@data-marcar-todos][@hidden]", $event)->length, 'a "marcar todos" for the group, hidden until the script runs');
-        $this->assertSame(1, $xpath->query("//input[@id='filtro'][@hidden]")->length, 'the filter, hidden until the script runs');
-        $this->assertStringContainsString('Um evento inclui todas as suas provas e filas, inclusive as criadas depois. Marque o evento em vez de cada prova quando for esse o caso.', $page);
+        $this->assertSame(0, $xpath->query("//input[@name='nodes[]'][@value='fila:00NE/1']")->length, 'no queue for a judge');
+        $this->assertSame(1, $xpath->query("//select[@name='linhas[0][evento]']/option[@value='00NE'][@selected]")->length);
+        $this->assertGreaterThan(0, $xpath->query("//button[@class='continuar']")->length, '"continuar" buttons, for no JavaScript');
+        $this->assertSame(1, $xpath->query("//div[@data-linha='0']//button[@data-marcar-todas][@hidden]")->length, '"marcar todas", hidden until the script runs');
     }
 
     /** Two provas ticked: two grants, and the message says so. */
@@ -402,6 +406,8 @@ final class HttpJudgePagesTest extends DbTestCase
         $xpath = $this->xpathOf($refused['body']);
         $listed = array_map(fn($li) => trim($li->textContent), iterator_to_array($xpath->query("//ul[@id='recusados']/li")));
         $this->assertSame(['00NE · fila 1 — Fila de teste ZZ: Esse papel não pode ser dado nesse tipo de lugar.'], $listed);
+        // Sent as plain nodes[] (no picker rows), they come back under
+        // "Também marcados" (BAJAAPP-116), still ticked.
         foreach ($ticked as $place) {
             $this->assertSame(1, $xpath->query("//input[@name='nodes[]'][@value='$place'][@checked]")->length, "$place still ticked");
         }
