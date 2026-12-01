@@ -80,6 +80,12 @@ final class EventDateBackfillTest extends TestCase
             'ordinal first day' => ['1º a 3 de junho de 2025', '2025-06-01', '2025-06-03'],
             '"e" between two days' => ['18 e 19 de novembro de 2022', '2022-11-18', '2022-11-19'],
             '"até"' => ['20 até 24 de abril de 2022', '2022-04-20', '2022-04-24'],
+            // The next three are on production. A copy of it stopped short of
+            // reading them, which left this year's regional events undated.
+            'no "de" before the year (26SE)' => ['14 a 18 de outubro 2026', '2026-10-14', '2026-10-18'],
+            'leading "de" (26NE, 26SU)' => ['de 24 a 27 de setembro de 2026', '2026-09-24', '2026-09-27'],
+            'leading zero, no "de" before the year (19NE)' => ['01 a 03 de novembro 2019', '2019-11-01', '2019-11-03'],
+            'no "de" before either year' => ['30 de dezembro 2025 a 2 de janeiro 2026', '2025-12-30', '2026-01-02'],
             'dash' => ['20-24 de abril de 2022', '2022-04-20', '2022-04-24'],
             'numeric' => ['24/04/2022', '2022-04-24', '2022-04-24'],
             'numeric range' => ['20/04/2022 a 24/04/2022', '2022-04-20', '2022-04-24'],
@@ -117,6 +123,11 @@ final class EventDateBackfillTest extends TestCase
             'two dates, not a range' => ['24 de abril de 2022 (adiado para 30 de maio de 2022)'],
             'first day after the last' => ['24 a 20 de abril de 2022'],
             'longer than a month: a typo' => ['20 de abril de 2022 a 24 de abril de 2023'],
+            // Online seasons on production (20AR, 20SE, 20SU): real, but not
+            // an event's days. Their dates are set by hand.
+            'an online season of two months' => ['08 de outubro a 15 de dezembro de 2020'],
+            'months only (21AR, 21FO)' => ['setembro a novembro de 2021'],
+            '"de" twice before the year' => ['20 a 24 de abril de de 2022'],
         ];
     }
 

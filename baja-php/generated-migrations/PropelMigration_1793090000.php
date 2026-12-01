@@ -84,26 +84,30 @@ class PropelMigration_1793090000
         // still a space here.
         $text = str_replace("\u{00A0}", ' ', html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $text = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $text), " ."), 'UTF-8');
+        // "de 24 a 27 de setembro de 2026": a leading "de" says nothing.
+        $text = preg_replace('/^de /u', '', $text);
 
         $d = '(\d{1,2})(?:º|o)?';
         $m = '(' . implode('|', array_keys(self::MONTHS)) . ')';
-        $y = '(\d{4})';
+        // The year, with or without "de" before it: "de novembro de 2019"
+        // and "de novembro 2019" are both on production.
+        $y = '(?:de )?(\d{4})';
         $to = ' ?(?:a|até|e|-|–) ?';
         $n = '(\d{1,2})\/(\d{1,2})\/(\d{4})';
 
-        if (preg_match("/^$d de $m de $y$to$d de $m de $y$/u", $text, $p)) {
+        if (preg_match("/^$d de $m $y$to$d de $m $y$/u", $text, $p)) {
             $first = [$p[3], self::MONTHS[$p[2]], $p[1]];
             $last = [$p[6], self::MONTHS[$p[5]], $p[4]];
-        } elseif (preg_match("/^$d de $m$to$d de $m de $y$/u", $text, $p)) {
+        } elseif (preg_match("/^$d de $m$to$d de $m $y$/u", $text, $p)) {
             // 30 de dezembro a 2 de janeiro de 2026: the first day is in 2025.
             $firstMonth = self::MONTHS[$p[2]];
             $lastMonth = self::MONTHS[$p[4]];
             $first = [(int) $p[5] - ($firstMonth > $lastMonth ? 1 : 0), $firstMonth, $p[1]];
             $last = [$p[5], $lastMonth, $p[3]];
-        } elseif (preg_match("/^$d$to$d de $m de $y$/u", $text, $p)) {
+        } elseif (preg_match("/^$d$to$d de $m $y$/u", $text, $p)) {
             $first = [$p[4], self::MONTHS[$p[3]], $p[1]];
             $last = [$p[4], self::MONTHS[$p[3]], $p[2]];
-        } elseif (preg_match("/^$d de $m de $y$/u", $text, $p)) {
+        } elseif (preg_match("/^$d de $m $y$/u", $text, $p)) {
             $first = $last = [$p[3], self::MONTHS[$p[2]], $p[1]];
         } elseif (preg_match("/^$n$to$n$/u", $text, $p)) {
             $first = [$p[3], $p[2], $p[1]];
