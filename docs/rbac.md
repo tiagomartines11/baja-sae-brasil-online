@@ -297,10 +297,11 @@ since the page already checked that they may delete the place.
 
 ## Expiry
 
-A grant on an event, or on one of its provas or queues, ends **7 days after
-the event's last day**, at 23:59:59. That's the default when the granter
-doesn't give an end. You can change the 7 with the `config` key
-`rbac.dias_apos_evento`.
+A grant on an event, or on one of its provas or queues, ends **with the
+event: its last day, at 23:59:59**. That's the default when the granter
+doesn't give an end. The `config` key `rbac.dias_apos_evento` adds days
+after it; it is 0 when not set (BAJAAPP-116; it was 7 before, which left
+judges in for a week after the event).
 
 The last day is `evento.data_fim`, a DATE set on `juiz/evento.php` (along
 with `data_inicio`, the first day). When an event has no `data_fim`, the
@@ -498,7 +499,8 @@ turns every legacy code into a grant, once (`LegacyGrantPlan`):
 - `granted_by` NULL (the migration), `granted_at` now, one `role_audit` row
   per grant whose details name the legacy code;
 - a grant on an event, prova or queue ends at 23:59:59 on `data_fim` + the
-  configured days (`rbac.dias_apos_evento`, 7), as `GrantExpiry` would end it;
+  configured days (`rbac.dias_apos_evento`, 0 by default), as `GrantExpiry`
+  would end it;
 - a grant on an event with no `data_fim` ends at 23:59:59 on **31 December
   of the event's year**, read from its code (26BR is 2026; a code that
   doesn't start with two digits uses `evento.ano`, or the current year).
@@ -508,7 +510,7 @@ turns every legacy code into a grant, once (`LegacyGrantPlan`):
   must last longer;
 - a grant whose end has already passed (an event that ended earlier) is still
   written, so the record stays, and is listed. It gives nothing. **So judges
-  of events that ended more than 7 days ago lose access to those events.**
+  of events that have ended lose access to those events.**
   That's the expiry rule, applied to the old codes;
 - a grant the user already holds (the phase 2 platform admins) is not
   written again. Running the plan twice writes nothing the second time;
@@ -568,7 +570,7 @@ role.grant somewhere, it shows:
   open and there is no filter. The form goes to `grantOnMany`: if a place is
   refused nothing is given, the page lists each refused place with its
   reason and keeps what was ticked. The end date, left empty, is for the
-  RBAC core to decide (7 days after each event, never after the viewer's own
+  RBAC core to decide (the last day of each event, never after the viewer's own
   right to grant there);
 - a team's queue codes, read only, with a link to `admin_fila_acesso.php`;
 - "Papéis dados por ...": the active grants this user gave that the viewer

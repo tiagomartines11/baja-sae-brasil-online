@@ -19,13 +19,14 @@ use Throwable;
  *
  * A grant on an event, or on one of its provas or queues, is for that
  * event: judges and queue managers should not keep access to an event
- * months after it ended. When the granter does not say, it ends a number
- * of days after the event's last day:
+ * after it ended. When the granter does not say, it ends with the event's
+ * last day (plus DAYS, when a setting asks for more):
  *
  *     valid_until = 23:59:59 on (evento.data_fim + DAYS)
  *
- * DAYS is the config key rbac.dias_apos_evento (Baja\SysConfig), 7 when
- * it is not set.
+ * DAYS is the config key rbac.dias_apos_evento (Baja\SysConfig), 0 when
+ * it is not set (BAJAAPP-116; it was 7 before). The key stays, so the
+ * days can be raised again without a code change.
  *
  * An event without data_fim gives no default: the grant is REFUSED unless
  * the granter gives valid_until themselves. Guessing either way is worse:
@@ -50,7 +51,7 @@ use Throwable;
 final class GrantExpiry
 {
     public const CONFIG_KEY = 'rbac.dias_apos_evento';
-    public const DEFAULT_DAYS_AFTER_EVENT = 7;
+    public const DEFAULT_DAYS_AFTER_EVENT = 0;
 
     /**
      * @param Closure(string): ?string $eventLastDay evento_id => evento.data_fim ('Y-m-d'), null when not set
@@ -104,7 +105,7 @@ final class GrantExpiry
         return $validUntil;
     }
 
-    /** DAYS after the event's last day, for a node inside an event; null above one. */
+    /** The event's last day (+ DAYS), for a node inside an event; null above one. */
     private function defaultEnd(ScopeNode $node): ?DateTimeImmutable
     {
         if (!$node->type->isInsideAnEvent()) {

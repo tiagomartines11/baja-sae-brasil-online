@@ -16,9 +16,10 @@ use PHPUnit\Framework\TestCase;
  * THE RULES
  *
  * A role given on an event, or on one of its provas or queues, is for that
- * event. Unless the granter says otherwise, it ends DAYS days after the
- * event's last day (evento.data_fim), at 23:59:59. DAYS is configurable;
- * 7 here.
+ * event. Unless the granter says otherwise, it ends with the event: at
+ * 23:59:59 on the event's last day (evento.data_fim). A setting can add
+ * DAYS days after it (rbac.dias_apos_evento); 0, the default, here
+ * (BAJAAPP-116; it was 7 before).
  *
  * If the event has no data_fim, the grant is refused unless the granter
  * gives an end themselves: the system does not guess when access to an
@@ -40,7 +41,7 @@ final class GrantExpiryTest extends TestCase
     /** No limit from the granter: what a platform admin with a grant that never ends gives. */
     private const UNLIMITED = null;
 
-    private function expiry(int $days = 7): GrantExpiry
+    private function expiry(int $days = GrantExpiry::DEFAULT_DAYS_AFTER_EVENT): GrantExpiry
     {
         $lastDays = ['96BR' => '2099-03-12', '96SE' => null];
         return new GrantExpiry(
@@ -55,25 +56,35 @@ final class GrantExpiryTest extends TestCase
         return new DateTimeImmutable($moment);
     }
 
-    /** A judge's role on a prova ends 7 days after the event's last day, at the end of that day. */
-    public function testAGrantInsideAnEventEndsDaysAfterIt(): void
+    /** A judge's role on a prova ends on the event's last day, at the end of that day. */
+    public function testAGrantInsideAnEventEndsWithIt(): void
     {
         $validUntil = $this->expiry()->validUntilFor(ScopeNode::prova('96BR', 'ZZA'), null, self::UNLIMITED);
 
-        $this->assertSame('2099-03-19 23:59:59', $validUntil?->format('Y-m-d H:i:s'));
+        $this->assertSame('2099-03-12 23:59:59', $validUntil?->format('Y-m-d H:i:s'));
+    }
+
+    /**
+     * The default number of extra days is 0 (BAJAAPP-116): a judge's access
+     * ends when the event does, not a week later. The setting can still
+     * raise it without a code change.
+     */
+    public function testTheDefaultAddsNoDaysAfterTheEvent(): void
+    {
+        $this->assertSame(0, GrantExpiry::DEFAULT_DAYS_AFTER_EVENT);
     }
 
     /** The same for the event itself and for its queues. */
     public function testTheSameForTheEventAndItsQueues(): void
     {
-        $this->assertSame('2099-03-19', $this->expiry()->validUntilFor(ScopeNode::evento('96BR'), null, self::UNLIMITED)?->format('Y-m-d'));
-        $this->assertSame('2099-03-19', $this->expiry()->validUntilFor(ScopeNode::fila('96BR', 1), null, self::UNLIMITED)?->format('Y-m-d'));
+        $this->assertSame('2099-03-12', $this->expiry()->validUntilFor(ScopeNode::evento('96BR'), null, self::UNLIMITED)?->format('Y-m-d'));
+        $this->assertSame('2099-03-12', $this->expiry()->validUntilFor(ScopeNode::fila('96BR', 1), null, self::UNLIMITED)?->format('Y-m-d'));
     }
 
     /** The number of days is a setting. */
     public function testTheNumberOfDaysIsConfigurable(): void
     {
-        $this->assertSame('2099-03-12', $this->expiry(0)->validUntilFor(ScopeNode::evento('96BR'), null, self::UNLIMITED)?->format('Y-m-d'));
+        $this->assertSame('2099-03-19', $this->expiry(7)->validUntilFor(ScopeNode::evento('96BR'), null, self::UNLIMITED)?->format('Y-m-d'));
         $this->assertSame('2099-04-11', $this->expiry(30)->validUntilFor(ScopeNode::evento('96BR'), null, self::UNLIMITED)?->format('Y-m-d'));
     }
 
@@ -185,8 +196,8 @@ final class GrantExpiryTest extends TestCase
     }
 
     /**
-     * The default (19 March) would outlive a granter whose right ends on
-     * 5 March: it is brought forward to 5 March. Nobody typed 19 March, so
+     * The default (12 March) would outlive a granter whose right ends on
+     * 5 March: it is brought forward to 5 March. Nobody typed 12 March, so
      * nothing they asked for is being changed.
      */
     public function testTheDefaultEndIsBroughtForwardToTheGranterLimit(): void
@@ -201,7 +212,7 @@ final class GrantExpiryTest extends TestCase
     {
         $validUntil = $this->expiry()->validUntilFor(ScopeNode::prova('96BR', 'ZZA'), null, self::at('2099-12-31 00:00:00'));
 
-        $this->assertSame('2099-03-19 23:59:59', $validUntil?->format('Y-m-d H:i:s'));
+        $this->assertSame('2099-03-12 23:59:59', $validUntil?->format('Y-m-d H:i:s'));
     }
 
     /**

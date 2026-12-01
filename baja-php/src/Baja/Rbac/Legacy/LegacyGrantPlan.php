@@ -20,7 +20,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
  * one role_audit row, and ends:
  *
  *   - on an event, a prova or a queue: 23:59:59 on evento.data_fim + the
- *     configured days (rbac.dias_apos_evento, 7 by default), the same end
+ *     configured days (rbac.dias_apos_evento, 0 by default), the same end
  *     GrantExpiry gives a grant made by hand;
  *   - when the event has no data_fim: 23:59:59 on 31 December of the
  *     event's year, read from its code (26BR is 2026), so that no grant on

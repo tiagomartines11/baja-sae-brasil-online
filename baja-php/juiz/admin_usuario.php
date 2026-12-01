@@ -93,7 +93,7 @@ if (@$_REQUEST['act'] == 'grant') {
         $marcados[$node->key()] = true;
     }
 
-    // Empty end date: the RBAC core decides (7 days after the event, never
+    // Empty end date: the RBAC core decides (the event's last day, never
     // after the granter's own right to grant there). A date: until 23:59:59
     // that day, on every place ticked.
     $fimDigitado = $fim = trim(is_string($_POST['valid_until'] ?? null) ? $_POST['valid_until'] : '');
@@ -404,7 +404,7 @@ Template::printHeader("Papéis de Usuário", false, false);
                     <td>Até (opcional)</td>
                     <td><input type="date" name="valid_until" id="valid_until" value="<?= $h($fimDigitado) ?>" />
                         <span style="font-size: 12px; margin-left: 8px;">Sem data, um papel num evento (ou numa prova ou fila dele) termina
-                        <?= $h(\Baja\Rbac\Expiry\GrantExpiry::configuredDays()) ?> dias depois do fim do evento,
+                        no último dia do evento, às 23:59,
                         e nunca depois do seu próprio acesso. Um papel num programa ou na
                         plataforma não tem fim, a não ser que o seu tenha.</span></td>
                 </tr>

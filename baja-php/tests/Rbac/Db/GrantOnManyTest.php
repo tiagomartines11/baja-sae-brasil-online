@@ -106,7 +106,7 @@ final class GrantOnManyTest extends RbacDbTestCase
     /**
      * The everyday case: a platform admin makes someone a judge of three
      * provas (in two events) at once. Three grants, three audit rows, and
-     * each grant ends when grant() would end it: 7 days after ITS event.
+     * each grant ends when grant() would end it: on ITS event's last day.
      */
     public function testThreePlacesGiveThreeGrantsAndThreeAuditRows(): void
     {
@@ -119,8 +119,8 @@ final class GrantOnManyTest extends RbacDbTestCase
         $this->assertCount(3, $batch->granted);
         $this->assertSame([], $batch->covered);
         foreach ($this->grantRows('judge') as $row) {
-            // Both events end on 12 March 2099; + 7 days, at the end of the day.
-            $this->assertSame('2099-03-19 23:59:59', $row['valid_until']);
+            // Both events end on 12 March 2099: the end of that day.
+            $this->assertSame('2099-03-12 23:59:59', $row['valid_until']);
             $this->assertSame($this->user('admin'), (int) $row['granted_by']);
         }
 
@@ -130,7 +130,7 @@ final class GrantOnManyTest extends RbacDbTestCase
         foreach ($audit as $row) {
             $this->assertSame(AuditLog::GRANT, $row['action']);
             // Exactly the details a single grant() writes.
-            $this->assertSame(['role' => 'judge', 'valid_until' => '2099-03-19 23:59:59'], json_decode($row['details'], true));
+            $this->assertSame(['role' => 'judge', 'valid_until' => '2099-03-12 23:59:59'], json_decode($row['details'], true));
         }
 
         foreach ($places as $place) {

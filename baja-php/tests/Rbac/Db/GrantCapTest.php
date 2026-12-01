@@ -73,31 +73,31 @@ final class GrantCapTest extends RbacDbTestCase
     /**
      * SITUATION: Ursula gives the same role and lets the end be decided for
      * her (no date).
-     * EXPECTED: the default (7 days after 96BR's last day, 12 March, so 19
-     * March) is earlier than her 20 March: it stays 19 March.
+     * EXPECTED: the default (96BR's last day, 12 March, at 23:59:59) is
+     * earlier than her 20 March: it stays 12 March.
      */
     public function testTheDefaultEndStaysWhenItIsEarlierThanTheCap(): void
     {
         $this->rbac->granting->grant($this->user('ursula'), $this->user('vitor'), 'event_manager', ScopeNode::evento('96BR'));
 
-        $this->assertSame('2099-03-19 23:59:59', $this->grantRows('vitor')[0]['valid_until']);
+        $this->assertSame('2099-03-12 23:59:59', $this->grantRows('vitor')[0]['valid_until']);
     }
 
     /**
-     * SITUATION: Ursula's event_manager grant ends on 15 March instead, so
-     * before the default 19 March.
+     * SITUATION: Ursula's event_manager grant ends on 11 March at 18:00
+     * instead, so before the default (12 March, 23:59:59).
      * EXPECTED: with no date asked, the new grant is brought forward to
-     * 15 March: never past her own hold on what she hands out.
+     * 11 March, 18:00: never past her own hold on what she hands out.
      */
     public function testTheDefaultEndIsBroughtForwardToTheEarliestPermission(): void
     {
-        $this->con->prepare("UPDATE user_role SET valid_until = '2099-03-15 23:59:59' WHERE user_id = ? AND scope_type = 'evento'")
+        $this->con->prepare("UPDATE user_role SET valid_until = '2099-03-11 18:00:00' WHERE user_id = ? AND scope_type = 'evento'")
             ->execute([$this->user('ursula')]);
         $this->newRequest();
 
         $this->rbac->granting->grant($this->user('ursula'), $this->user('vitor'), 'event_manager', ScopeNode::evento('96BR'));
 
-        $this->assertSame('2099-03-15 23:59:59', $this->grantRows('vitor')[0]['valid_until']);
+        $this->assertSame('2099-03-11 18:00:00', $this->grantRows('vitor')[0]['valid_until']);
     }
 
     /**

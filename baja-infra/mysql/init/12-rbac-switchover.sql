@@ -14,7 +14,7 @@
 --   everyone     index                       nothing (the start page follows any grant in the event)
 --
 -- ONE DIFFERENCE from the migration: these grants have NO END. The
--- migration would end them 7 days after 26BR's data_fim (29 March 2026),
+-- migration would end them on 26BR's data_fim (29 March 2026),
 -- which has passed, and the dev stack's judges would be locked out of the
 -- seed event. A real database gets real ends; see docs/rbac.md.
 --

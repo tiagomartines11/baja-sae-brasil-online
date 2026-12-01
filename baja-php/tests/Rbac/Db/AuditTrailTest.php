@@ -52,7 +52,7 @@ final class AuditTrailTest extends RbacDbTestCase
         $this->assertSame('prova', $row['scope_type']);
         $this->assertSame('96BR/ZZA', $row['scope_id']);
         $this->assertSame(self::NOW, $row['occurred_at']);
-        $this->assertSame(['role' => 'judge', 'valid_until' => '2099-03-19 23:59:59'], json_decode($row['details'], true));
+        $this->assertSame(['role' => 'judge', 'valid_until' => '2099-03-12 23:59:59'], json_decode($row['details'], true));
     }
 
     /** One revoke: one more row. */

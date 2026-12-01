@@ -216,7 +216,7 @@ final class HttpJudgePagesTest extends DbTestCase
      * The role page (admin_usuario.php), the stopgap that replaced editing
      * the raw permission list. The platform admin gives equipe1 the judge
      * role on 00NE/ZZN, with the form's token; the grant names who gave it
-     * and ends a week after the event (31 Dec 2099 + 7 days). Then takes it
+     * and ends with the event (31 Dec 2099, at 23:59:59). Then takes it
      * back. A form sent without the token changes nothing; a judge cannot
      * open the page at all.
      */
@@ -246,7 +246,7 @@ final class HttpJudgePagesTest extends DbTestCase
         $this->assertGreaterThan(0, $grantId);
         $controllerId = (int) $this->fetchValue('SELECT user_id FROM user WHERE username = ?', [self::CONTROLLER]);
         $this->assertSame($controllerId, (int) $this->fetchValue('SELECT granted_by FROM user_role WHERE grant_id = ?', [$grantId]));
-        $this->assertSame('2100-01-07 23:59:59', $this->fetchValue('SELECT valid_until FROM user_role WHERE grant_id = ?', [$grantId]));
+        $this->assertSame('2099-12-31 23:59:59', $this->fetchValue('SELECT valid_until FROM user_role WHERE grant_id = ?', [$grantId]));
         $this->assertSame(1, (int) $this->fetchValue("SELECT COUNT(*) FROM role_audit WHERE grant_id = ? AND action = 'grant'", [$grantId]));
 
         // equipe1 is now a judge of ZZN: the entry page opens for them.

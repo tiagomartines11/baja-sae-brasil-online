@@ -43,8 +43,9 @@ final class GrantByAuthorityTest extends RbacDbTestCase
     {
         parent::setUp();
         $this->prova = ScopeNode::prova('96BR', 'ZZA');
-        // Carla controls prova ZZA: the judge role, until 15 March.
-        $this->giveDirectly($this->user('carla'), 'judge', $this->prova, '2099-03-15 23:59:59');
+        // Carla controls prova ZZA: the judge role, until 11 March at 18:00
+        // (the event runs 10 to 12 March).
+        $this->giveDirectly($this->user('carla'), 'judge', $this->prova, '2099-03-11 18:00:00');
         $this->newRequest();
     }
 
@@ -66,7 +67,7 @@ final class GrantByAuthorityTest extends RbacDbTestCase
     /**
      * SITUATION: the controller adds Davi as a lap counter.
      * EXPECTED: Davi may count there; the grant names Carla; it ends when
-     * HER grant ends (15 March), not 7 days after the event (19 March),
+     * HER grant ends (11 March, 18:00), not when the event ends (12 March),
      * because a grant never outlives the right that made it; the audit row
      * says by which authority.
      */
@@ -79,7 +80,7 @@ final class GrantByAuthorityTest extends RbacDbTestCase
         $this->assertFalse($this->can('davi', Permission::CONTAGEM_CONTROL, $this->prova), 'counting only');
         $grant = $this->grantRows('davi')[0];
         $this->assertSame((string) $this->user('carla'), (string) $grant['granted_by']);
-        $this->assertSame('2099-03-15 23:59:59', $grant['valid_until']);
+        $this->assertSame('2099-03-11 18:00:00', $grant['valid_until']);
         $audit = $this->auditRows();
         $last = end($audit);
         $this->assertSame('grant', $last['action']);

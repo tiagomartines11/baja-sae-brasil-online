@@ -268,14 +268,14 @@ final class DelegationTest extends RbacDbTestCase
 
     // --- Expiry when granting -------------------------------------------------------------------------
 
-    /** With no end given, a grant on a prova ends 7 days after the event (12 March 2099). */
+    /** With no end given, a grant on a prova ends with the event: its last day (12 March 2099), at 23:59:59. */
     public function testAGrantInsideAnEventGetsTheDefaultEnd(): void
     {
         $this->giveDirectly($this->user('evt'), 'event_manager', ScopeNode::evento('96BR'));
 
         $this->grant('evt', 'judge', 'judge', ScopeNode::prova('96BR', 'ZZA'));
 
-        $this->assertSame('2099-03-19 23:59:59', $this->grantRows('judge')[0]['valid_until']);
+        $this->assertSame('2099-03-12 23:59:59', $this->grantRows('judge')[0]['valid_until']);
     }
 
     /** An event with no end date (data_fim) yet: refused without an end, accepted with one. */
@@ -348,7 +348,7 @@ final class DelegationTest extends RbacDbTestCase
     }
 
     /**
-     * With no end asked for, the default (19 March) would outlive the head
+     * With no end asked for, the default (12 March) would outlive the head
      * judge (5 March): it is brought forward to 5 March, 18:00.
      */
     public function testTheDefaultEndIsBroughtForwardToTheGranterEnd(): void
