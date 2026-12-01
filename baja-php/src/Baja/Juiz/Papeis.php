@@ -25,7 +25,7 @@ final class Papeis
             GrantRefused::UNKNOWN_USER => 'Esse usuário não existe.',
             GrantRefused::UNKNOWN_GRANT, GrantRefused::ALREADY_REVOKED => 'Esse papel já não está ativo.',
             GrantRefused::VALID_UNTIL_REQUIRED => 'O evento não tem data de término (data_fim): informe até quando, ou preencha a data em evento.php.',
-            GrantRefused::VALID_UNTIL_IN_PAST => 'A data de término já passou.',
+            GrantRefused::VALID_UNTIL_IN_PAST => 'Já passou: escolha uma data.',
             // The core's message says until when they may grant.
             GrantRefused::VALID_UNTIL_AFTER_GRANTER => 'A data de término é depois do fim do seu próprio acesso. ' . $refused->getMessage(),
             GrantRefused::NO_PLACES => 'Marque pelo menos um lugar.',

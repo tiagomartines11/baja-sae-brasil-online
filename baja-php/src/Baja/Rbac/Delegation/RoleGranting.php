@@ -221,6 +221,29 @@ final class RoleGranting
     }
 
     /**
+     * The end grant() would give $roleCode on $node if $granterId gave it
+     * now, WITHOUT giving it (BAJAAPP-116): for the role page's note next
+     * to "Até" ("termina em 22/11/2026 às 23:59"), so the person sees the
+     * date before pressing the button.
+     *
+     * The same code grant() runs (rules 1 to 5, then GrantExpiry capped by
+     * the granter's own end), on what this request has read: nothing is
+     * locked or written, and nothing is logged. grant() checks it all again.
+     *
+     * @param DateTimeImmutable|null $requested the end typed; null for the default
+     * @return DateTimeImmutable|null null: no end
+     * @throws GrantRefused exactly when grant() would refuse it
+     */
+    public function previewEnd(int $granterId, string $roleCode, ScopeNode $node, ?DateTimeImmutable $requested = null): ?DateTimeImmutable
+    {
+        $role = $this->roles->byCode($roleCode);
+        if ($role === null) {
+            throw new GrantRefused(GrantRefused::UNKNOWN_ROLE, "There is no role '$roleCode'.");
+        }
+        return $this->checkHandOut($granterId, $role, $node, $requested);
+    }
+
+    /**
      * Splits the asked-for places into those to grant and those another
      * asked-for place is above. A left-out place is paired with the
      * HIGHEST asked-for place above it, which is the one granted (with an
