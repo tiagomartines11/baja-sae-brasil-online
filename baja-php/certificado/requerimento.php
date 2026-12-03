@@ -204,9 +204,12 @@ Template::printHeader('Abrir um requerimento - Certificados SAE BRASIL');
     <div class="card">
         <h1>Abrir um requerimento</h1>
         <p>
-            Use este formulário para avisar a SAE BRASIL sobre um certificado com
+            Use este formulário para avisar a SAE&nbsp;BRASIL sobre um certificado de programa estudantil com
             dados errados, um certificado que está faltando, ou um certificado que
             não deveria existir.
+        </p>
+        <p>
+            Este canal é exclusivo para certificados de programas estudantis. Para certificados de outros eventos da SAE&nbsp;BRASIL, <a href="https://saebrasil.org.br/">consulte o site principal.</a>
         </p>
         <p class="muted">
             Não é um canal de exclusão de dados. Um certificado corretamente emitido

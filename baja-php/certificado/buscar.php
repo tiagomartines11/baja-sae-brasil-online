@@ -70,7 +70,7 @@ if ($isPost) {
 Template::printHeader('Certificados - SAE BRASIL');
 ?>
     <div class="card">
-        <h1>Certificados SAE BRASIL</h1>
+        <h1>Certificados Programas Estudantis SAE&nbsp;BRASIL</h1>
         <p>
             Informe o número do seu documento e o seu nome completo para
             localizar os certificados emitidos em seu nome.
@@ -113,8 +113,12 @@ Template::printHeader('Certificados - SAE BRASIL');
          * offered the form.
          */ ?>
         <p class="muted" style="margin:20px 0 0">
-            Participou de um evento e o certificado não aparece?
+            Participou de um evento estudantil e o certificado não aparece?
             <a href="<?= htmlspecialchars('/requerimento?caso=' . Caso::AUSENTE, ENT_QUOTES, 'UTF-8') ?>">Solicite a emissão</a>.
+        </p>
+        <p class="muted" style="margin:20px 0 0">
+            Participou de outro tipo de evento da SAE&nbsp;BRASIL?
+            Consulte o <a href="https://saebrasil.org.br/">site principal</a> da SAE&nbsp;BRASIL.
         </p>
     </div>
 
