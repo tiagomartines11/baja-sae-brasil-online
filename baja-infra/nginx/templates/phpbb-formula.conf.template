@@ -17,7 +17,7 @@ server {
     # baja-infra/phpbb-formula/php-uploads.ini.
     client_max_body_size 12M;
 
-    location ~ /(config\.php|common\.php|cache|files|images/avatars/upload|includes|(?<!ext/)phpbb(?!\w)|store|vendor) {
+    location ~ /(config\.php|common\.php|composer\.(json|lock)|install\.off|cache|files|images/avatars/upload|includes|(?<!ext/)phpbb(?!\w)|store|vendor) {
         deny all;
         internal;
     }
