@@ -82,11 +82,21 @@ enum Permission: string
      */
     case PROGRAMA_MANAGE = 'programa.manage';
 
+    /** Volunteers of a program or an event: their records, sign-ups and history. Reaches a person through a tie to that place (Baja\Pessoa\AcessoPessoa). New in BAJAAPP-119. */
+    case VOLUNTARIO_MANAGE = 'voluntario.manage';
+
+    /** Read a volunteer's full CPF; each read is logged (Baja\Pessoa\CofreCpf). Only platform_admin can give it: see docs/rbac.md. New in BAJAAPP-119. */
+    case VOLUNTARIO_READ_CPF = 'voluntario.read_cpf';
+
+    /** Read a volunteer's sensitive texts (why a standing changed; later, diet); each read is logged. Only platform_admin can give it. New in BAJAAPP-119. */
+    case VOLUNTARIO_READ_SENSITIVE = 'voluntario.read_sensitive';
+
     /** @return ScopeType[] the node types this permission can be asked about */
     public function appliesTo(): array
     {
         return match ($this) {
-            self::EVENTO_MANAGE, self::CERTIFICADO_MANAGE => [ScopeType::PROGRAMA, ScopeType::EVENTO],
+            self::EVENTO_MANAGE, self::CERTIFICADO_MANAGE,
+            self::VOLUNTARIO_MANAGE, self::VOLUNTARIO_READ_CPF, self::VOLUNTARIO_READ_SENSITIVE => [ScopeType::PROGRAMA, ScopeType::EVENTO],
             self::PROVA_CONFIGURE => [ScopeType::EVENTO, ScopeType::PROVA],
             self::FILA_MANAGE => [ScopeType::EVENTO, ScopeType::FILA],
             self::PROVA_ENTER_SCORES, self::CONTAGEM_COUNT, self::CONTAGEM_PIT_LOG, self::CONTAGEM_CONTROL => [ScopeType::PROVA],
