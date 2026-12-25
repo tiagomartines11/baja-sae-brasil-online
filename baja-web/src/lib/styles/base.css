@@ -1,0 +1,152 @@
+/* Page-wide rules. Component styles live inside each .svelte file. */
+
+/* Fonts are served from this site (static/fonts), not from Google, and are
+   preloaded in src/app.html.
+
+   font-display: swap means text is drawn at once in a fallback font and
+   changes to Barlow when the file arrives, however slow the connection.
+
+   To keep that change from moving anything, each Barlow face has a
+   "fallback" face below: the device's own Arial (or the nearest thing it
+   has), scaled so that its letters take the same width and height as
+   Barlow's. The scale numbers were measured from the font files, comparing
+   the width of typical text of this page in Barlow and in Arial; redo that
+   measurement if the fonts are ever replaced. Columns and rows have fixed
+   sizes anyway, so the swap only changes the shape of the letters. */
+@font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url('/fonts/barlow-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-display: swap; src: url('/fonts/barlow-condensed-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 500; font-display: swap; src: url('/fonts/barlow-semi-condensed-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-weight: 600; font-display: swap; src: url('/fonts/barlow-semi-condensed-latin-600-normal.woff2') format('woff2'); }
+
+@font-face {
+	font-family: 'Barlow Fallback';
+	src: local('Arial'), local('Roboto'), local('Helvetica Neue'), local('Liberation Sans');
+	size-adjust: 94.7%;
+	ascent-override: 105.6%;
+	descent-override: 21.1%;
+	line-gap-override: 0%;
+}
+@font-face {
+	font-family: 'Barlow Semi Condensed Fallback';
+	font-weight: 500;
+	src: local('Arial'), local('Roboto'), local('Helvetica Neue'), local('Liberation Sans');
+	size-adjust: 86%;
+	ascent-override: 116.3%;
+	descent-override: 23.3%;
+	line-gap-override: 0%;
+}
+@font-face {
+	font-family: 'Barlow Semi Condensed Fallback';
+	font-weight: 600;
+	src: local('Arial Bold'), local('Arial-BoldMT'), local('Roboto Bold'), local('Helvetica Neue Bold'), local('Liberation Sans Bold');
+	size-adjust: 82.6%;
+	ascent-override: 121.1%;
+	descent-override: 24.2%;
+	line-gap-override: 0%;
+}
+@font-face {
+	font-family: 'Barlow Condensed Fallback';
+	font-weight: 700;
+	src: local('Arial Bold'), local('Arial-BoldMT'), local('Roboto Bold'), local('Helvetica Neue Bold'), local('Liberation Sans Bold');
+	size-adjust: 75.5%;
+	ascent-override: 132.4%;
+	descent-override: 26.5%;
+	line-gap-override: 0%;
+}
+
+/* The font lists of tokens.css, with the fallback faces added after Barlow.
+   (tokens.css is generated from the design system, which does not have the
+   fallback faces yet.) */
+:root {
+	--font-display: 'Barlow Condensed', 'Barlow Condensed Fallback', 'Arial Narrow', system-ui, sans-serif;
+	--font-data: 'Barlow Semi Condensed', 'Barlow Semi Condensed Fallback', 'Arial Narrow', system-ui, sans-serif;
+	--font-body: Barlow, 'Barlow Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Table rows: every second row is a shade apart from the first, to help
+   the eye stay on a row; the row under the pointer is a shade further.
+   Also the shade drawn over the edge of a table that scrolls sideways.
+   Like the podium colours below, these belong in the design system. */
+:root,
+[data-theme='dark'] {
+	--row-alternate: #1e2d43;
+	--row-hover: #293c57;
+	--edge-shade: rgba(0, 0, 0, 0.55);
+}
+[data-theme='light'] {
+	--row-alternate: #f3f5f8;
+	--row-hover: #e6ebf2;
+	--edge-shade: rgba(15, 27, 45, 0.22);
+}
+
+/* Colours for 1st, 2nd and 3rd place. They are not in tokens.css because the
+   design system does not have them yet; they belong there once agreed.
+   Each is dark or light enough to read as text on its theme's surfaces. */
+:root,
+[data-theme='dark'] {
+	--podium-gold: #f4c42a;
+	--podium-silver: #dfe6ee;
+	--podium-bronze: #dd8f55;
+}
+[data-theme='light'] {
+	--podium-gold: #a87b00;
+	--podium-silver: #6b7889;
+	--podium-bronze: #a85a1a;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	/* Keeps the page from jumping sideways when a scrollbar appears or goes. */
+	scrollbar-gutter: stable;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 400 16px/24px var(--font-body);
+	-webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+p {
+	margin: 0;
+}
+
+:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+/* A grey block that holds the place of content still loading. It has the
+   same size as the real thing, so nothing moves when the data arrives. */
+.placeholder {
+	display: block;
+	border-radius: var(--radius-plate);
+	background: var(--surface-raised);
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition: none !important;
+		animation: none !important;
+	}
+}

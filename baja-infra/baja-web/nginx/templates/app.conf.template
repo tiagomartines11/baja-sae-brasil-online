@@ -1,0 +1,82 @@
+# Serves the built app (baja-web/) inside the baja-web container. Only the
+# main nginx talks to it (baja-infra/nginx/templates/baja-web.conf.template);
+# no port is published. It never sees /api/: the main nginx keeps that.
+#
+# nginx only applies the add_header lines of the innermost block that has any,
+# so every location below includes the security headers again.
+server {
+    listen 80 default_server;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # Redirects are bare paths, so the visitor stays on their own host and
+    # scheme, whatever proxies are in front.
+    absolute_redirect off;
+    server_tokens off;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    # Applies to requests that came through a proxy too, which all of them do.
+    gzip_proxied any;
+    gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
+
+    # An address that does not exist: the app's own page, with status 404.
+    error_page 404 /404.html;
+    location = /404.html {
+        internal;
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # Files with a fingerprint in the name: a new build gives a changed file a
+    # new name, so a browser may keep the old one for a year and never ask.
+    # A missing one is a plain 404, never a page, and is not cached (without
+    # "always", nginx adds the header to successful answers only).
+    location /_app/immutable/ {
+        error_page 404 = @missing_file;
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+    location @missing_file {
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        default_type text/plain;
+        return 404 "not found\n";
+    }
+
+    # Fonts, logos and icons: fixed names, almost never changed. A changed one
+    # needs a new name, or some visitors see the old one for up to 30 days.
+    location ~ ^/(fonts/|img/|favicon|apple-touch-icon) {
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=2592000";
+    }
+
+    # The front page does not exist yet: its visitors go to the results,
+    # keeping what comes after "?". 302, "for now", so browsers do not
+    # remember it. Goes away when src/routes/+page.svelte is a real page.
+    location = / {
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        return 302 /resultados$is_args$args;
+    }
+
+    # "/resultados/" is the page "/resultados". The first character is
+    # restricted so that this can never redirect to another site
+    # ("/\example.com/" reads as an address of example.com to a browser).
+    location ~ "^/(?<page_path>[A-Za-z0-9][A-Za-z0-9_/-]*)/$" {
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        return 302 /$page_path$is_args$args;
+    }
+
+    # The pages (and version.json, by which an open tab notices a deploy).
+    # "no-cache" means: keep it, but ask every time whether it changed. The
+    # page names the current files, so a deploy shows up at once.
+    # /resultados is the file resultados.html.
+    location / {
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri.html =404;
+    }
+}

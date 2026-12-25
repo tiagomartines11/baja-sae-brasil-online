@@ -188,6 +188,19 @@ Before requesting review:
       rebuilt phpbb-baja and verified the auth flow:
       `cd baja-infra && docker compose down -v && docker compose up -d`
       then re-run smoke-test.sh.
+- [ ] If you touched `baja-web/` or the app's host
+      (`baja-infra/baja-web/`, `baja-infra/nginx/templates/baja-web.conf.template`):
+      in `baja-web/`, `npm run lint`, `npm run check` and `npm test` pass, and
+      so do, from the repository root:
+
+      ```
+      baja-infra/tests/app-host/run-tests.sh          # cache and security headers, every LISTEN_MODE
+      baja-infra/tests/app-stack/stack.sh up          # the full stack, apart from your own
+      baja-infra/tests/app-stack/stack.sh browser     # a real browser, phone and desktop
+      baja-infra/tests/app-stack/stack.sh down
+      ```
+
+      CI runs all of them. See [`baja-web/README.md`](../baja-web/README.md).
 - [ ] If you touched `baja-js/`, `npm run build` succeeds.
 - [ ] No commented-out code left behind. No `console.log` /
       `var_dump` / debug prints.
@@ -568,7 +581,7 @@ local DB changes you want to keep, dump first
 A: You need entries in your hosts file. On WSL2, edit Windows
 `C:\Windows\System32\drivers\etc\hosts` (WSL inherits from there):
 ```
-127.0.0.1 baja.local resultados.baja.local juiz.baja.local fila.baja.local certificado.baja.local forum.baja.local
+127.0.0.1 baja.local app.baja.local resultados.baja.local juiz.baja.local fila.baja.local certificado.baja.local forum.baja.local
 ```
 
 **Q: Where do PHP changes go vs JS changes?**
