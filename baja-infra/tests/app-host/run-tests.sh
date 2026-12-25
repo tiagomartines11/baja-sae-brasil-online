@@ -70,7 +70,7 @@ fi
 # ----- The stand-in for PHP -----
 # It answers with the settings nginx passed to it, and with the cache header
 # the real results API sends for a running event.
-mkdir -p "${TMP}/php/api/resultados" "${TMP}/php/src"
+mkdir -p "${TMP}/php/api/resultados" "${TMP}/php/app-api" "${TMP}/php/src"
 echo '<?php' > "${TMP}/php/src/bootstrap.php"
 cat > "${TMP}/php/api/resultados/evento.php" <<'PHP'
 <?php
@@ -81,6 +81,22 @@ echo json_encode([
     'forwarded' => ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '') . ($_SERVER['HTTP_X_REAL_IP'] ?? '') . ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''),
     'path_info' => $_SERVER['PATH_INFO'] ?? '',
 ]);
+PHP
+# The logged-in API's one script. ?crash=1 stands for a PHP that breaks before
+# it can say anything: an error status and an empty page.
+cat > "${TMP}/php/app-api/index.php" <<'PHP'
+<?php
+if (isset($_GET['crash'])) {
+    http_response_code(500);
+    exit;
+}
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: private, no-store');
+echo json_encode([
+    'app_api' => $_SERVER['BAJA_APP_API'] ?? null,
+    'uri' => $_SERVER['REQUEST_URI'],
+    'forwarded' => ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '') . ($_SERVER['HTTP_X_REAL_IP'] ?? '') . ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''),
+], JSON_UNESCAPED_SLASHES);
 PHP
 # What listen-tls needs: a certificate for each domain, self-signed.
 for name in "$DOMAIN" "formula.test"; do
@@ -208,12 +224,28 @@ test_mode() {
     check "results are asked without a session, and forged addresses are dropped" "$body" '{"skip_auth":"1","forwarded":"","path_info":""}'
     get /api/nada
     check "an unknown API address answers JSON, never a page" "$(status) $(header content-type)" "404 application/json; charset=utf-8"
-    check "and is never kept" "$(header cache-control)" "no-store"
+    check "and is never kept" "$(header cache-control)" "private, no-store"
+
+    # The logged-in API. Its answers are personal: a copy kept by a cache on
+    # the way could be shown to somebody else.
+    get '/api/app/session?resume=1' -H 'X-Forwarded-For: 203.0.113.9' -H 'X-Real-IP: 203.0.113.9' -H 'CF-Connecting-IP: 203.0.113.9'
+    check "a logged-in answer is never kept" "$(status) $(header cache-control)" "200 private, no-store"
+    check "every address of it goes to its one script, forged addresses dropped" "$body" '{"app_api":"1","uri":"/api/app/session?resume=1","forwarded":""}'
+    get '/api/app/session?crash=1'
+    check "a crash in PHP still answers JSON" "$(status) $(header content-type) $(header cache-control)" "500 application/json; charset=utf-8 private, no-store"
+    check "with the usual shape" "$(grep -c '"code":"internal_error"' <<< "$body" || true)" 1
+    head -c 1100000 /dev/zero > "${TMP}/${mode}.big"
+    get /api/app/logout -X POST -H 'Expect:' --data-binary "@${TMP}/${mode}.big"
+    check "a body over 1 MB is refused in JSON" "$(status) $(header content-type)" "413 application/json; charset=utf-8"
+    get /app-api/index.php
+    check "the script has no address of its own" "$(status)" 404
 
     docker stop -t 0 "${net}-php" > /dev/null
     get '/api/resultados/evento.php?evt=26BR'
     check "with PHP down, the API still answers JSON" "$(status) $(header content-type)" "503 application/json; charset=utf-8"
-    check "and that is never kept" "$(header cache-control)" "no-store"
+    check "and that is never kept" "$(header cache-control)" "private, no-store"
+    get /api/app/session
+    check "with PHP down, so does the logged-in API" "$(status) $(header content-type) $(header cache-control)" "503 application/json; charset=utf-8 private, no-store"
     get /resultados
     check "with PHP down, the pages still open" "$(status)" 200
 

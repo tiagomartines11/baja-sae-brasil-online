@@ -13,7 +13,26 @@ class Session
     /** @var User */
     private static $_currentUser = null;
 
+    /** Set by useForApi(): no redirect and no page may come out of here. */
+    private static bool $forApi = false;
+
+    /**
+     * For the app's API (Baja\Api\App\Dispatcher), which finds out who the
+     * user is by itself. From here on getCurrentUser() is that user. When
+     * there is none (nobody logged in, or a forum account without a row
+     * here), code that insists on having one gets an exception, which the
+     * API answers as an error, instead of sending a login page.
+     */
+    public static function useForApi(?User $user): void
+    {
+        self::$_currentUser = $user;
+        self::$forApi = true;
+    }
+
     static function initSession() {
+        if (self::$forApi) {
+            throw new \LogicException('No user in this API request: check $request->caller->user first');
+        }
         global $user;
         $username = (string) ($user->data["username"] ?? '');
 
@@ -159,7 +178,7 @@ class Session
     public static function getCurrentUserOrNull()
     {
         global $user;
-        if (!Session::$_currentUser) {
+        if (!Session::$_currentUser && !self::$forApi) {
             $username = (string) ($user->data["username"] ?? '');
             if ($username !== '') Session::$_currentUser = UserQuery::create()->findOneByUsername($username);
         }

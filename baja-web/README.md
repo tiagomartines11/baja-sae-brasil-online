@@ -39,6 +39,7 @@ development stack you already have running.
 ```
 npm run lint          # style and old Svelte syntax
 npm run check         # types
+npm run api-types:check   # the logged-in API's types match docs/app-api.yaml
 npm test              # the logic, without a browser (a second or two)
 npm run build         # writes the site to build/
 ../baja-infra/tests/app-stack/stack.sh browser   # a real browser, needs `stack.sh up`
@@ -54,7 +55,7 @@ browser tests: they test the image, not your folder.
 | `src/routes/` | One folder per address: `routes/resultados/+page.svelte` is `/resultados`. `+layout.svelte` is the frame around every page; `+error.svelte` is the "page not found". |
 | `src/lib/screens/<screen>/` | What only that screen uses: its logic (`.ts`, each with its tests beside it in `.spec.ts`) and its pieces (`components/`). |
 | `src/lib/components/` | Pieces shared by the screens: messages, menus, the scrolling table frame. |
-| `src/lib/api/` | **The only place that calls the API**, and the shape of its answers. |
+| `src/lib/api/` | **The only place that calls the API**, and the shape of its answers. `app-api.d.ts` is generated from [`docs/app-api.yaml`](../docs/app-api.yaml) by `npm run api-types`, never edited by hand. |
 | `src/lib/site/` | The bar's links and the addresses of the forum and the judge area. |
 | `src/lib/styles/` | `tokens.css`: the theme's colours and sizes, generated from the design system, never edited by hand. `base.css`: fonts and page-wide rules. |
 | `static/` | Files served as they are: fonts, logos, icons. |

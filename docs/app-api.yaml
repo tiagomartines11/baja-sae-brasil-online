@@ -1,0 +1,179 @@
+# The contract of the app's API (/api/app/). Written by hand; read
+# docs/app-api.md first.
+#
+# Three things are held together by this file:
+#   - the PHP answers: the tests check every real answer against it
+#   - the list of endpoints in Baja\Api\App\Endpoints, and who may call each
+#     (x-access): a test compares the two
+#   - the app's TypeScript types: `npm run api-types` in baja-web/ writes
+#     src/lib/api/app-api.d.ts from it, and CI fails when that is out of date
+openapi: 3.1.0
+info:
+  title: Baja SAE BRASIL, API do app
+  version: '1'
+  description: >-
+    Only for the app's own pages, on the app's own address. It may change
+    together with them at any time.
+paths:
+  /api/app/session:
+    get:
+      summary: Who is logged in, and what the page needs to go on
+      operationId: getSession
+      x-access: anyone
+      parameters:
+        - name: resume
+          in: query
+          required: false
+          description: >-
+            The page is just opening and may leave for the forum and come
+            back, to get a "Lembrar-me" session back. Never sent by a page
+            that holds something the person typed.
+          schema: { type: string, pattern: '^1$' }
+      responses:
+        '200':
+          description: Always, logged in or not
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/logout:
+    post:
+      summary: Our half of logging out; the browser goes to logout_url next
+      operationId: logout
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: Done here
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [logout_url]
+                properties:
+                  logout_url:
+                    type: string
+                    description: The forum's logout. Go there even when this call fails (Session has it too).
+        default: { $ref: '#/components/responses/Error' }
+components:
+  parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: csrf_token of the last GET /api/app/session
+      schema: { type: string }
+  responses:
+    Error:
+      description: Any failure
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Session:
+      oneOf:
+        - $ref: '#/components/schemas/LoggedIn'
+        - $ref: '#/components/schemas/LoggedOut'
+    LoggedIn:
+      type: object
+      additionalProperties: false
+      required: [logged_in, user, permissions, csrf_token, login, logout_url, keep_alive_url]
+      properties:
+        logged_in: { const: true }
+        user:
+          type: object
+          additionalProperties: false
+          required: [username, has_account, has_roles]
+          properties:
+            username: { type: string, minLength: 1 }
+            has_account:
+              type: boolean
+              description: Whether this system knows the person, besides the forum. False is normal (volunteers).
+            has_roles:
+              type: boolean
+              description: Whether they have any role, in any event
+        permissions:
+          type: array
+          description: >-
+            What the person may do somewhere (docs/rbac.md). Only a hint for
+            menus; every endpoint checks for itself.
+          items: { type: string, pattern: '^[a-z_]+\.[a-z_]+$' }
+        csrf_token:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: To send as X-CSRF-Token. Changes at each login.
+        login: { type: 'null' }
+        logout_url: { type: string }
+        keep_alive_url:
+          type: [string, 'null']
+          description: When not null, request it in the background (no-cors, with cookies) so that the forum session does not end.
+    LoggedOut:
+      type: object
+      additionalProperties: false
+      required: [logged_in, user, permissions, csrf_token, login, logout_url, keep_alive_url]
+      properties:
+        logged_in: { const: false }
+        user: { type: 'null' }
+        permissions: { type: array, maxItems: 0, items: { type: string } }
+        csrf_token: { type: 'null' }
+        login:
+          type: object
+          additionalProperties: false
+          required: [action, csrf_token, register_url, forgot_password_url, resume_url]
+          properties:
+            action:
+              type: string
+              description: Where the login form posts username, password, csrf and (box ticked) autologin=1
+            csrf_token:
+              type: string
+              pattern: '^[0-9a-f]{64}$'
+              description: The form's "csrf" field. Not the token for saving.
+            register_url: { type: string }
+            forgot_password_url: { type: string }
+            resume_url:
+              type: [string, 'null']
+              description: >-
+                Only with ?resume=1. When not null, send the page there with
+                ?redirect=<this page's address>; the forum brings it back
+                logged in.
+        logout_url: { type: 'null' }
+        keep_alive_url: { type: 'null' }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [success, error, code]
+      properties:
+        success: { const: false }
+        error: { type: string, minLength: 1, description: 'In Portuguese, may be shown as it is' }
+        code: { $ref: '#/components/schemas/ErrorCode' }
+        fields:
+          type: object
+          description: 'With invalid_fields: field name to what is wrong with it, in Portuguese'
+          minProperties: 1
+          additionalProperties: { type: string, minLength: 1 }
+    ErrorCode:
+      type: string
+      enum:
+        - unknown_parameter     # 400, the address
+        - invalid_parameter     # 400
+        - missing_parameter     # 400
+        - invalid_json          # 400, the body
+        - not_logged_in         # 401
+        - forbidden             # 403, no permission there, or no such place
+        - foreign_origin        # 403, sent by another site
+        - csrf                  # 403, get a new token from /api/app/session
+        - not_found             # 404
+        - method_not_allowed    # 405
+        - too_large             # 413, over 1 MB (nginx answers)
+        - json_required         # 415
+        - invalid_fields        # 422, see "fields"
+        - rate_limited          # 429, see Retry-After
+        - internal_error        # 500
+        - unavailable           # 503

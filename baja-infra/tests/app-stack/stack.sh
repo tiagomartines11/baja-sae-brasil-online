@@ -4,6 +4,7 @@
 #
 #     baja-infra/tests/app-stack/stack.sh up         build and start; waits until it answers
 #     baja-infra/tests/app-stack/stack.sh browser    the browser tests (needs `up` first)
+#     baja-infra/tests/app-stack/stack.sh php        the logged-in API's tests (needs `up` first)
 #     baja-infra/tests/app-stack/stack.sh compose …  any docker compose command, e.g. `logs nginx`
 #     baja-infra/tests/app-stack/stack.sh down       stop it and delete ITS data
 #
@@ -75,6 +76,14 @@ case "${1:-}" in
         shift
         compose run --rm browser npx playwright test "$@"
         ;;
+    php)
+        shift
+        # The tests age and delete forum sessions, which the app's own MySQL
+        # user may not do, hence root (this stack's own, from .env.example).
+        root_password="$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "${INFRA}/.env.example")"
+        compose exec -T -e BAJA_TEST_DB=1 -e BAJA_TEST_DB_USER=root -e BAJA_TEST_DB_PASS="$root_password" \
+            baja-app vendor/bin/phpunit --testsuite app-api --fail-on-skipped "$@" < /dev/null
+        ;;
     compose)
         shift
         compose "$@"
@@ -83,7 +92,7 @@ case "${1:-}" in
         compose --profile browser --profile dev --profile tools down -v --remove-orphans
         ;;
     *)
-        sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

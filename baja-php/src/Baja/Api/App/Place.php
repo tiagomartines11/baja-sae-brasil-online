@@ -1,0 +1,56 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Api\App;
+
+use Baja\Api\Resultados\Query;
+use Baja\Rbac\Scope\ScopeNode;
+
+/**
+ * Which place an address is about, so that the permission can be checked
+ * there before the body is even read:
+ *
+ *     Place::evento()   ?evt=26BR
+ *     Place::prova()    ?evt=26BR&p=END
+ *     Place::platform() no parameters: the whole system
+ *
+ * It only reads the address. Whether the place exists is looked up by the
+ * Dispatcher, together with the permission.
+ */
+final class Place
+{
+    /**
+     * @param array<string, array{0: string, 1: bool}> $parameters for Query::parse()
+     * @param \Closure(array<string, string>): ScopeNode $node
+     */
+    private function __construct(public readonly array $parameters, private \Closure $node)
+    {
+    }
+
+    public static function platform(): self
+    {
+        return new self([], static fn(array $query): ScopeNode => ScopeNode::platform());
+    }
+
+    public static function evento(): self
+    {
+        return new self(
+            ['evt' => [Query::EVENTO, true]],
+            static fn(array $query): ScopeNode => ScopeNode::evento($query['evt'])
+        );
+    }
+
+    public static function prova(): self
+    {
+        return new self(
+            ['evt' => [Query::EVENTO, true], 'p' => [Query::PROVA, true]],
+            static fn(array $query): ScopeNode => ScopeNode::prova($query['evt'], $query['p'])
+        );
+    }
+
+    /** @param array<string, string> $query the address's parameters, already checked */
+    public function node(array $query): ScopeNode
+    {
+        return ($this->node)($query);
+    }
+}

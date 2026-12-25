@@ -65,6 +65,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # src/lib/api/app-api.d.ts is generated from docs/app-api.yaml. Fails
+      # when one was changed without the other: run `npm run api-types`.
+      - name: The logged-in API's types match its contract
+        run: npm run api-types:check
+
       - name: Types
         run: npm run check
 
@@ -77,7 +82,7 @@ jobs:
   # The app on the real stack: forum, PHP, database, nginx and a real browser.
   # The forum is built from this checkout, whatever phpBB version it pins.
   app-stack:
-    name: App on the full stack (browser)
+    name: App on the full stack (API and browser)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -91,6 +96,12 @@ jobs:
 
       - name: Start the stack
         run: baja-infra/tests/app-stack/stack.sh up
+
+      # The logged-in API (docs/app-api.md) with real forum logins: session,
+      # logout, resume, permissions, every answer against the contract.
+      # --fail-on-skipped (in the script): a skipped test is a check nobody ran.
+      - name: PHPUnit (logged-in API)
+        run: baja-infra/tests/app-stack/stack.sh php
 
       # The browser container writes its reports here as the runner's user.
       - name: Install the app's test tools

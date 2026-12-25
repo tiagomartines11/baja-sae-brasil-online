@@ -1,0 +1,79 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Api\App;
+
+use Baja\Api\RateLimiter;
+
+/**
+ * How many requests a minute /api/app/ accepts.
+ *
+ * At an event, dozens of judges share one internet address. A limit per
+ * address would let one of them use up everybody's share, so whoever is
+ * logged in is counted by their forum account, wherever they are.
+ *
+ * Finding out who is logged in costs a database lookup, though, so before it
+ * there is a high ceiling per address: far above what a full venue needs,
+ * and enough to stop a machine that sends made-up sessions all day.
+ */
+final class Limits
+{
+    private const WINDOW_SECONDS = 60;
+
+    /** Per address, everything together, before the session is looked up. */
+    public const ADDRESS_CEILING = 1200;
+
+    /**
+     * Per address, only requests of people not logged in. A venue where
+     * everybody opens the app at the same moment has to fit.
+     */
+    public const ANONYMOUS = 600;
+
+    /** Per forum account, requests that only read. */
+    public const USER_READS = 300;
+
+    /** Per forum account, requests that save: two a second, all minute long. */
+    public const USER_WRITES = 120;
+
+    /** @param \Closure(string, int, int): array{allowed: bool, reset: int} $count RateLimiter::hit(), or a test's own */
+    public function __construct(private \Closure $count)
+    {
+    }
+
+    public static function real(): self
+    {
+        return new self(RateLimiter::hit(...));
+    }
+
+    /** Before the session. */
+    public function countAddress(string $address): void
+    {
+        $this->count('address:' . $address, self::ADDRESS_CEILING);
+    }
+
+    /** After it, when it is known who is asking. */
+    public function countCaller(?Caller $caller, string $address, bool $saves): void
+    {
+        if ($caller === null) {
+            $this->count('anonymous:' . $address, self::ANONYMOUS);
+        } elseif ($saves) {
+            $this->count('user-writes:' . $caller->forumUserId, self::USER_WRITES);
+        } else {
+            $this->count('user-reads:' . $caller->forumUserId, self::USER_READS);
+        }
+    }
+
+    private function count(string $bucket, int $limit): void
+    {
+        $result = ($this->count)('app:' . $bucket, $limit, self::WINDOW_SECONDS);
+        if (!$result['allowed']) {
+            $seconds = max(1, $result['reset'] - time());
+            throw new ApiError(
+                429,
+                ApiError::RATE_LIMITED,
+                "Muitas requisições em pouco tempo. Tente de novo em $seconds segundos.",
+                headers: ['Retry-After' => (string) $seconds]
+            );
+        }
+    }
+}

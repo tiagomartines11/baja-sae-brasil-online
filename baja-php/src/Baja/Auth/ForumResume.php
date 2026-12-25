@@ -122,6 +122,35 @@ final class ForumResume
     }
 
     /**
+     * The same, for the app (GET /api/app/session?resume=1). The app asks in
+     * the background, and such a request cannot follow a redirect to another
+     * site. So it gets the address, and the page itself goes there, adding
+     * ?redirect=<its own address>. Null when resuming cannot work or was just
+     * tried. Same rules as bounceIfPossible(), loop guard included. Before
+     * any output.
+     */
+    public static function offerToApp(): ?string
+    {
+        $shim = $GLOBALS['user'] ?? null;
+        if (!$shim instanceof PhpbbSessionShim) {
+            return null;
+        }
+        $alreadyTried = isset($_COOKIE[self::MARKER]);
+        // "true": the request is not a navigation, but the page will make one.
+        if ($shim->resumeDecision($alreadyTried, true) !== PhpbbSessionShim::RESUME) {
+            self::logDecision(self::OUTCOME_LOGIN_FORM, $shim, $alreadyTried);
+            return null;
+        }
+        if (self::isBackgroundLoad($_SERVER)) {
+            self::logDecision(self::OUTCOME_TO_FORUM_BACKGROUND, $shim, $alreadyTried);
+        } else {
+            self::logDecision(self::OUTCOME_TO_FORUM, $shim, $alreadyTried);
+            self::writeMarker('1', time() + self::MARKER_SECONDS);
+        }
+        return Url::forum('/app.php/baja/resume');
+    }
+
+    /**
      * Clears the loop guard once there is a session again. Every page with a
      * session runs it (src/phpbb_login.php), so the next expiry gets its
      * bounce. Before any output.
@@ -141,15 +170,28 @@ final class ForumResume
      */
     public static function keepAliveTag(): string
     {
-        $shim = $GLOBALS['user'] ?? null;
-        if (!$shim instanceof PhpbbSessionShim || !$shim->keepAliveNeeded(time())) {
+        $address = self::keepAliveUrl();
+        if ($address === null) {
             return '';
         }
-        $shim->forgetCachedSession();
-        $url = json_encode(Url::forum('/app.php/baja/keepalive'), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
+        $url = json_encode($address, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
         // credentials "include" sends the forum's cookies; mode "no-cors"
         // because the forum sends no CORS headers and nothing is read back.
         return '<script>if (window.fetch) { fetch(' . $url . ', {mode: "no-cors", credentials: "include", cache: "no-store", keepalive: true}).catch(function () {}); }</script>';
+    }
+
+    /**
+     * The address the browser should request to keep the forum session alive,
+     * or null when the session row is fresh enough or there is none.
+     */
+    public static function keepAliveUrl(): ?string
+    {
+        $shim = $GLOBALS['user'] ?? null;
+        if (!$shim instanceof PhpbbSessionShim || !$shim->keepAliveNeeded(time())) {
+            return null;
+        }
+        $shim->forgetCachedSession();
+        return Url::forum('/app.php/baja/keepalive');
     }
 
     /**

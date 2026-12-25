@@ -20,6 +20,9 @@ services:
   baja-app:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-app
+    volumes:
+      # The API's contract, which the PHP tests compare every answer with.
+      - ../docs:/var/www/docs:ro
   baja-web:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-web
