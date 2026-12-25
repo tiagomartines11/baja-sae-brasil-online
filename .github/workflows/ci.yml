@@ -214,6 +214,7 @@ jobs:
           mysql -uroot -proot < 11-role-audit-triggers.sql
           mysql -uroot -proot < 12-rbac-switchover.sql
           mysql -uroot -proot < 13-programa-manage.sql
+          mysql -uroot -proot < 14-head-judge-counting.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition

@@ -39,7 +39,9 @@ final class MigrationDataTest extends RbacDbTestCase
             'notificacao.send', 'premiacao.manage', 'premiacao.view', 'prova.configure', 'prova.enter_scores', 'resultado.edit',
             'role.grant', 'timer.manage', 'timer.operate',
         ]],
-        'head_judge' => [false, ['prova'], ['contagem.control', 'prova.enter_scores', 'role.grant']],
+        // contagem.count and contagem.pit_log since BAJAAPP-116, so a head
+        // judge can add lap counters and pit loggers on their prova.
+        'head_judge' => [false, ['prova'], ['contagem.control', 'contagem.count', 'contagem.pit_log', 'prova.enter_scores', 'role.grant']],
         'judge' => [false, ['prova'], ['contagem.control', 'prova.enter_scores']],
         'queue_manager' => [false, ['fila'], ['fila.manage']],
         'timer_manager' => [false, ['evento'], ['timer.manage', 'timer.operate']],
@@ -95,8 +97,8 @@ final class MigrationDataTest extends RbacDbTestCase
     {
         $below = [
             'program_manager' => ['event_manager', 'timer_manager', 'certificate_manager', 'head_judge', 'judge', 'queue_manager'],
-            'event_manager' => ['timer_manager', 'head_judge', 'judge', 'queue_manager'],
-            'head_judge' => ['judge'],
+            'event_manager' => ['timer_manager', 'head_judge', 'judge', 'queue_manager', 'lap_counter', 'pit_logger'],
+            'head_judge' => ['judge', 'lap_counter', 'pit_logger'],
         ];
         foreach ($below as $upperCode => $lowerCodes) {
             $upper = $this->rbac->roles->byCode($upperCode);

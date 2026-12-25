@@ -158,7 +158,7 @@ phase 3's (one legacy code each):
 | platform_admin (system) | platform | everything |
 | program_manager | programa | everything except role.manage and programa.manage |
 | event_manager | evento | everything except certificado.manage and role.manage |
-| head_judge | prova | prova.enter_scores, contagem.control, role.grant |
+| head_judge | prova | prova.enter_scores, contagem.control, contagem.count, contagem.pit_log (BAJAAPP-116, so they can add lap counters and pit loggers), role.grant |
 | judge | prova | prova.enter_scores, contagem.control |
 | queue_manager | fila | fila.manage |
 | timer_manager | evento | timer.manage, timer.operate |
