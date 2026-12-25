@@ -1,0 +1,46 @@
+# The overlay stack-test.sh runs on top of docker-compose.yml, so that the
+# test never meets another stack on the same machine: its own container and
+# image names (all ending in TEST_SUFFIX), and no port on the host.
+#
+# The Baja forum gets its uploads in separate folders, as in production; the
+# Fórmula forum keeps them inside the code volume, as in development. The
+# upgrade must respect both.
+services:
+  mysql:
+    container_name: baja-mysql-${TEST_SUFFIX}
+    ports: !reset []
+    # In memory: it is thrown away, and starts much faster.
+    tmpfs:
+      - /var/lib/mysql
+    volumes: !override
+      # The dev databases as they were on phpBB 3.3.15.
+      - ${TEST_OLD_INFRA}/mysql/init:/docker-entrypoint-initdb.d:ro
+  redis:
+    container_name: baja-redis-${TEST_SUFFIX}
+    ports: !reset []
+  phpbb-baja:
+    image: baja-phpbb-baja-${TEST_SUFFIX}:latest
+    container_name: baja-phpbb-baja-${TEST_SUFFIX}
+    volumes:
+      - ${TEST_DATA}/files:/var/www/html/files
+      - ${TEST_DATA}/avatars:/var/www/html/images/avatars/upload
+  phpbb-formula:
+    image: baja-phpbb-formula-${TEST_SUFFIX}:latest
+    container_name: baja-phpbb-formula-${TEST_SUFFIX}
+  # As in docker-compose.prod.yml.
+  phpbb-baja-cron:
+    image: baja-phpbb-baja-${TEST_SUFFIX}:latest
+    container_name: baja-phpbb-baja-cron-${TEST_SUFFIX}
+    environment:
+      CRON_INTERVAL_SECONDS: 3600
+    volumes:
+      - phpbb_baja_html:/var/www/html
+    networks:
+      - baja
+    entrypoint: ["/usr/local/bin/cron-loop.sh"]
+  baja-app:
+    image: baja-app-${TEST_SUFFIX}:latest
+    container_name: baja-app-${TEST_SUFFIX}
+  nginx:
+    container_name: baja-nginx-${TEST_SUFFIX}
+    ports: !reset []
