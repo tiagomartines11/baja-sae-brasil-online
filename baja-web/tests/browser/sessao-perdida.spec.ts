@@ -120,6 +120,41 @@ test('the other person can also give up the page and go on as themselves', async
 	await expect(page.getByLabel('Observação')).toHaveCount(0);
 });
 
+test("another page does not show the other person's data under the first one's name", async ({ page, context, isMobile }) => {
+	// juiz2 logs in over juiz1, who closes the message with "Agora não" and
+	// goes to Início. The bar still says juiz1, so the list must not be
+	// juiz2's. On other screens this would be somebody's personal data.
+	await logIn(page, 'juiz1');
+	await page.goto('/resultados?evt=26BR');
+	await expectLoggedInAs(page, 'juiz1');
+	const loaded: string[] = [];
+	page.on('request', (request) => {
+		if (request.url().includes('/api/app/home')) loaded.push(request.url());
+	});
+	await context.clearCookies();
+	const other = await context.newPage();
+	await logIn(other, 'juiz2');
+
+	const dialog = page.getByRole('dialog', { name: 'Outra pessoa entrou neste navegador' });
+	await dialog.getByRole('button', { name: 'Agora não' }).click();
+	await expect(dialog).toBeHidden();
+	if (isMobile) await page.getByRole('button', { name: 'Menu' }).click();
+	await page.getByRole('link', { name: 'Início', exact: true }).click();
+	await expect(page).toHaveURL('/');
+
+	await expect(dialog).toBeVisible();
+	await expect(page.locator('main')).toContainText('outra pessoa entrou neste navegador');
+	await expect(page.locator('main li a')).toHaveCount(0);
+	expect(loaded, 'the list was not even asked for').toEqual([]);
+
+	// Once juiz1 is back, their own list appears by itself.
+	const second = await openSecondWindow(page, context, 'Entrar como juiz1');
+	await fillLogin(second, 'juiz1');
+	await expect(dialog).toBeHidden();
+	const { items } = await (await page.request.get('/api/app/home')).json();
+	await expect(page.locator('main li a')).toHaveText(items.map((item: { label: string }) => item.label));
+});
+
 test('"Agora não" closes the message, and the bar still offers the login', async ({ page, context }) => {
 	await logIn(page, 'juiz1');
 	await typeSomething(page);

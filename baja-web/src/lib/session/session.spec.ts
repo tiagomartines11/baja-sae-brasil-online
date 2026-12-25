@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionAnswer } from '#lib/api/appClient.ts';
-import { Session } from './session.svelte';
+import { OTHER_PERSON, Session } from './session.svelte';
 
 const LOGIN = {
 	action: 'https://forum.example.test/app.php/baja/login',
@@ -205,6 +205,35 @@ describe("when somebody else logged in, on Ana's page", () => {
 		await session.ask();
 		await expect(session.send('POST', '/notas', {})).resolves.toEqual({ saved: true });
 		expect(calls.at(-1)?.token).toBe('newest');
+	});
+
+	it("does not load Bia's data into Ana's page", async () => {
+		// Ana's page knows about Bia, and the message was closed with "Agora
+		// não". Opening another screen would show Bia's data, which may be
+		// personal, under Ana's name. So the server is not even asked for it.
+		const session = await pageOfAna();
+		answers = [ok(loggedIn('bia')), ok(loggedIn('bia'))];
+		await session.ask();
+		session.isDialogOpen = false;
+		await expect(session.get('/ficha')).rejects.toMatchObject({ code: OTHER_PERSON });
+		expect(session.isDialogOpen).toBe(true);
+		expect(calls.some((call) => call.address.endsWith('/ficha'))).toBe(false);
+	});
+
+	it("throws Bia's data away when she is noticed while it is on its way", async () => {
+		const session = await pageOfAna();
+		answers = [ok({ name: 'Bia' })];
+		const loading = session.get('/ficha');
+		session.receive(loggedIn('bia'));
+		await expect(loading).rejects.toMatchObject({ code: OTHER_PERSON });
+	});
+
+	it('loads once Ana is back, even if the page had not noticed yet', async () => {
+		const session = await pageOfAna();
+		answers = [ok(loggedIn('bia')), ok(loggedIn('ana')), ok({ name: 'Ana' })];
+		await session.ask();
+		await expect(session.get('/ficha')).resolves.toEqual({ name: 'Ana' });
+		expect(session.problem).toBeNull();
 	});
 });
 

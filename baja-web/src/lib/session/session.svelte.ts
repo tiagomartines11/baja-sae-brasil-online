@@ -12,8 +12,11 @@
  * THE RULE BEHIND `problem`: a page belongs to whoever it was opened for (the
  * owner). If that person's session ends, or somebody else logs in in another
  * tab, the page stays exactly as it is, with what was typed in it, and
- * send() refuses to save until the owner is back.
+ * send() refuses to save until the owner is back. get() refuses too while
+ * somebody else is logged in: the server would answer with that person's data,
+ * and the page would show it under the owner's name.
  */
+import { untrack } from 'svelte';
 import { callApp, type LoginFormInfo, type SavingMethod, type SessionAnswer } from '#lib/api/appClient.ts';
 import { ApiError } from '#lib/api/client.ts';
 
@@ -27,6 +30,9 @@ const RECHECK_EVERY_MS = 5 * 60 * 1000;
 const RECHECK_ON_RETURN_AFTER_MS = 10 * 1000;
 /** Logging out goes on to the forum even if our half does not answer. */
 const LOGOUT_WAIT_MS = 5000;
+
+/** The ApiError code of get() while somebody else is logged in. The server never sends it. */
+export const OTHER_PERSON = 'other_person';
 
 const CHANNEL_NAME = 'baja-sessao';
 
@@ -131,14 +137,32 @@ export class Session {
 
 	// ---- Loading and saving ------------------------------------------------
 
-	/** Loads something from /api/app, e.g. `session.get<HomeAnswer>('/home', signal)`. */
+	/**
+	 * Loads something from /api/app, e.g. `session.get<HomeAnswer>('/home', signal)`.
+	 * Throws an ApiError when it was not loaded, with the code OTHER_PERSON
+	 * when somebody else is logged in now.
+	 */
 	async get<Answer>(path: string, signal?: AbortSignal): Promise<Answer> {
+		// untrack: screens call this inside $effect. Without it, a problem
+		// that appears later would make them load again, and lose what was typed.
+		if (untrack(() => this.problem) !== null) await this.ask(); // perhaps solved meanwhile
+		this.#refuseForOtherPerson();
+		let answer: Answer;
 		try {
-			return await callApp<Answer>(path, { signal });
+			answer = await callApp<Answer>(path, { signal });
 		} catch (error) {
 			if (isCode(error, 'not_logged_in') && this.#owner !== null) await this.ask();
 			throw error;
 		}
+		// Again: they may have been noticed while the answer was on its way.
+		this.#refuseForOtherPerson();
+		return answer;
+	}
+
+	#refuseForOtherPerson(): void {
+		if (untrack(() => this.problem)?.kind !== 'otherPerson') return;
+		this.isDialogOpen = true;
+		throw new ApiError('Nada foi carregado, porque outra pessoa entrou neste navegador.', 403, OTHER_PERSON);
 	}
 
 	/**

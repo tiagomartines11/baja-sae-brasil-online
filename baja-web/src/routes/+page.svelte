@@ -6,6 +6,7 @@
 	start page (docs/app-api.md, "Início"); the links lead there.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import type { HomeAnswer } from '#lib/api/appClient.ts';
@@ -14,7 +15,7 @@
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
 	import { eventGroups, homeView } from '#lib/screens/inicio/homeView.ts';
 	import { loginAddress } from '#lib/session/loginTrip.ts';
-	import { session } from '#lib/session/session.svelte.ts';
+	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
 	import { FRONT_PAGE_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
 
 	let home = $state.raw<HomeAnswer | null>(null);
@@ -40,6 +41,12 @@
 				if (!cancel.signal.aborted) error = cause instanceof ApiError ? cause : new ApiError('Não foi possível abrir o Início.', 0, null);
 			});
 		return () => cancel.abort();
+	});
+
+	// Refused because somebody else was logged in, and now the owner is back.
+	const ownerIsBack = $derived(error?.code === OTHER_PERSON && session.problem === null);
+	$effect(() => {
+		if (ownerIsBack) untrack(() => attempt++);
 	});
 
 	const view = $derived(homeView(session.status, home, error));

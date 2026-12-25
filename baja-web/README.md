@@ -148,6 +148,10 @@ await session.send('PUT', '/some/address', { score: 10 }); // save
   typed. A message opens over it, the login happens in a second window, and the
   first one notices by itself. Until its owner is back, `send()` saves nothing
   and throws. So: when `send()` throws, keep what was typed on the screen.
+- While **somebody else** is logged in, `get()` loads nothing either: it opens
+  the message and throws an error with the code `OTHER_PERSON`. The answer would
+  be the other person's data under the owner's name. `src/routes/+page.svelte`
+  shows how a screen loads again once the owner is back.
 - `send()` adds the token that proves the request came from our page, and gets
   a new one when it is too old.
 - **"Lembrar-me"** needs one trip to the forum and back. Only a page that has
