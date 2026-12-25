@@ -130,21 +130,26 @@ final class CofreCpf
         if (!in_array($meio, ['gov.br', 'e-cpf', 'presencial'], true)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Meio de conferência desconhecido.');
         }
-        $indice = $this->banco->valor('SELECT cpf_indice FROM pessoa_documento WHERE pessoa_id = ?', [$pessoaId])
+        $indice = $this->indiceGravado($pessoaId)
             ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não tem CPF cadastrado para conferir.');
         $this->banco->executar(
             'UPDATE pessoa SET identidade_meio = ?, identidade_conferida_em = ?, identidade_conferida_por = ?, identidade_indice = ? WHERE pessoa_id = ?',
-            [$meio, $this->agora(), $autorId, $indice, $pessoaId]
+            [$meio, $this->agora(), $autorId, $indice, $this->pessoas->sobrevivente($pessoaId)]
         );
     }
 
-    /** Checked, and against the CPF that is on file today: a CPF changed afterwards undoes the check. */
+    /**
+     * Checked, and against the CPF that is on file today: a CPF changed
+     * afterwards undoes the check. The CPF and the check may be on different
+     * records of the same person, when duplicates were merged.
+     */
     public function identidadeConferida(int $pessoaId): bool
     {
-        return $this->banco->valor(
-            'SELECT 1 FROM pessoa p JOIN pessoa_documento d ON d.pessoa_id = p.pessoa_id AND d.cpf_indice = p.identidade_indice
-             WHERE p.pessoa_id = ? AND p.identidade_conferida_em IS NOT NULL',
-            [$pessoaId]
+        $indice = $this->indiceGravado($pessoaId);
+        $registros = $this->pessoas->registros($pessoaId);
+        return $indice !== null && $this->banco->valor(
+            'SELECT 1 FROM pessoa WHERE identidade_conferida_em IS NOT NULL AND identidade_indice = ? AND pessoa_id IN (' . Banco::marcas($registros) . ') LIMIT 1',
+            [$indice, ...$registros]
         ) !== null;
     }
 
@@ -155,14 +160,25 @@ final class CofreCpf
         return $cpf !== null && Documento::isValidCpf($cpf) ? $cpf : null;
     }
 
-    private function abrir(int $pessoaId): ?string
+    /** The CPF row that counts for this person: the surviving record's own, or else the oldest duplicate's. */
+    private function linha(int $pessoaId): ?array
     {
         $registros = $this->pessoas->registros($pessoaId);
-        $linha = $this->banco->linha(
-            'SELECT d.cpf_cifrado, p.codigo FROM pessoa_documento d JOIN pessoa p ON p.pessoa_id = d.pessoa_id
+        return $this->banco->linha(
+            'SELECT d.cpf_cifrado, d.cpf_indice, p.codigo FROM pessoa_documento d JOIN pessoa p ON p.pessoa_id = d.pessoa_id
              WHERE d.pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY p.unida_a_id IS NOT NULL, p.pessoa_id LIMIT 1',
             $registros
         );
+    }
+
+    private function indiceGravado(int $pessoaId): ?string
+    {
+        return $this->linha($pessoaId)['cpf_indice'] ?? null;
+    }
+
+    private function abrir(int $pessoaId): ?string
+    {
+        $linha = $this->linha($pessoaId);
         if ($linha === null) {
             return null;
         }

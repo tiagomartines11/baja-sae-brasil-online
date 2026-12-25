@@ -140,6 +140,39 @@ final class CofreCpfTest extends VoluntarioDbTestCase
     }
 
     /**
+     * Bia was registered twice, and the records were joined. Her CPF is on
+     * the second record. Whichever one HR has open when it checks her
+     * identity, the check counts for Bia, on both. When the CPF changes, it
+     * no longer counts on either.
+     */
+    public function testTheIdentityCheckLooksAtEveryRecordOfThePerson(): void
+    {
+        foreach ([0, 1] as $aberto) {
+            $ids = [$this->pessoa('Bia Teste'), $this->pessoa('Bia T.')];
+            $this->s->cpf->guardar($ids[1], self::cpf('12312312' . $aberto), 'manual');
+            $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', $ids);
+
+            $this->s->cpf->conferirIdentidade($ids[$aberto], 'presencial', $this->user('rh'));
+
+            $this->assertTrue($this->s->cpf->identidadeConferida($ids[0]));
+            $this->assertTrue($this->s->cpf->identidadeConferida($ids[1]));
+            $this->s->cpf->guardar($ids[0], self::cpf('32132132' . $aberto), 'manual');
+            $this->assertFalse($this->s->cpf->identidadeConferida($ids[0]));
+            $this->assertFalse($this->s->cpf->identidadeConferida($ids[1]));
+        }
+    }
+
+    /** Checked while they were two records, and joined afterwards: the check is on the record that was merged, and still counts. */
+    public function testAnIdentityCheckMadeBeforeTheMergeStillCounts(): void
+    {
+        [$certa, $repetida] = [$this->pessoa('Bia Teste'), $this->pessoa('Bia T.')];
+        $this->s->cpf->guardar($repetida, self::cpf('123123123'), 'manual');
+        $this->s->cpf->conferirIdentidade($repetida, 'gov.br', $this->user('rh'));
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$certa, $repetida]);
+        $this->assertTrue($this->s->cpf->identidadeConferida($certa));
+    }
+
+    /**
      * The same CPF stored with two different keys leaves two different
      * fingerprints. If they were equal, the fingerprint would not depend on
      * the secret, and whoever stole the database could try all CPFs, one by

@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS `pessoa` (
 CREATE TABLE IF NOT EXISTS `pessoa_email` (
     `email_id` INT NOT NULL AUTO_INCREMENT,
     `pessoa_id` INT NOT NULL,
-    `email` VARCHAR(254) NOT NULL COMMENT 'lower case, how we write to the person and match imports',
+    `email` VARCHAR(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'lower case, how we write to the person. Compared exactly: an equal address connects an account',
     `principal` TINYINT(1) NOT NULL COMMENT 'the one we write to',
     `confirmado_em` DATETIME NULL COMMENT 'when the person proved it is theirs',
     `criado_em` DATETIME NOT NULL,

@@ -66,6 +66,36 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         parent::tearDown();
     }
 
+    /**
+     * Somebody asked to be erased, and João imports an old spreadsheet that
+     * may still have them. The system cannot recognise them: it kept nothing.
+     * So a simulation that would create people says how many erasures there
+     * were and when the last one was. With no erasures, or with nobody to
+     * create, it says nothing.
+     */
+    public function testAReminderAboutErasuresBeforeCreatingPeople(): void
+    {
+        if ($this->s->exclusao->resumo()['quantas'] > 0) {
+            $this->markTestSkipped('This database has real erasures, so their number is not ours to choose.');
+        }
+        $planilha = $this->planilha();
+        $this->importar($planilha);
+        $this->assertStringNotContainsString('exclusão', $this->saida);
+
+        foreach (['LGPD-1' => '2099-01-05 09:00:00', 'LGPD-2' => '2099-02-20 09:00:00'] as $pedido => $quando) {
+            $id = $this->pessoa('Pessoa Que Saiu');
+            $codigo = (string) $this->banco->valor('SELECT codigo FROM pessoa WHERE pessoa_id = ?', [$id]);
+            $this->s->exclusao->excluir($codigo, $pedido, null);
+            $this->banco->executar('UPDATE exclusao_pessoa SET criado_em = ? WHERE pedido = ?', [$quando, $pedido]);
+        }
+        $this->importar($planilha);
+        $this->assertStringContainsString('já atendeu 2 pedido(s) de exclusão, o último em 20/02/2099', $this->saida);
+
+        $this->gravar($planilha);
+        $this->importar($this->planilha([['nome' => 'Ana Clara Exemplo', 'email' => 'ana@exemplo.invalid']]));
+        $this->assertStringNotContainsString('exclusão', $this->saida);
+    }
+
     /** A copy of the example file, for the tests' own program: a developer may have loaded the example into a program called EXEMPLO. */
     private function exemplo(string $arquivo): string
     {

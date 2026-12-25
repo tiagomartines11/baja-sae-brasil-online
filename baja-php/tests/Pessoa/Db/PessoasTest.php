@@ -51,6 +51,30 @@ final class PessoasTest extends VoluntarioDbTestCase
         $this->assertSame([], $this->s->pessoas->porEmail('isto não é um e-mail'));
     }
 
+    /**
+     * jose@ and josé@ are two different mailboxes, and so are exemplo and
+     * exémplo as domains. Many databases say "equal" when only an accent
+     * differs. Here an equal address connects a forum account to a person, so
+     * whoever registers josé@ would take over the record of jose@. The rows
+     * go straight into the table because the class accepts no address with an
+     * accent today: the comparison must be exact even if that changes.
+     */
+    public function testAnAccentMakesAnotherAddress(): void
+    {
+        $enderecos = ['jose@exemplo.invalid', 'josé@exemplo.invalid', 'jose@exémplo.invalid'];
+        foreach ($enderecos as $i => $endereco) {
+            $ids[$i] = $this->pessoa("Pessoa $i");
+            $this->banco->inserir('pessoa_email', ['pessoa_id' => $ids[$i], 'email' => $endereco, 'principal' => 1, 'criado_em' => self::NOW]);
+        }
+        foreach ($enderecos as $i => $endereco) {
+            $this->assertEquals([$ids[$i]], $this->banco->coluna('SELECT pessoa_id FROM pessoa_email WHERE email = ? AND criado_em = ?', [$endereco, self::NOW]), $endereco);
+        }
+        $this->assertSame([$ids[0]], $this->s->pessoas->porEmail('JOSE@exemplo.invalid'));
+        // The same person may have both: they are two addresses.
+        $this->banco->inserir('pessoa_email', ['pessoa_id' => $ids[0], 'email' => $enderecos[1], 'principal' => 0, 'criado_em' => self::NOW]);
+        $this->assertSame(2, $this->quantas('pessoa_email', "pessoa_id = $ids[0]"));
+    }
+
     /** When MySQL refuses a row, it quotes the value. That must not reach an error message, which ends up in logs. */
     public function testADatabaseErrorDoesNotQuoteTheData(): void
     {

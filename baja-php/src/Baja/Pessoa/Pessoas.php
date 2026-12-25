@@ -99,11 +99,22 @@ final class Pessoas
         return true;
     }
 
-    /** @return int[] the people with this address. More than one is possible, and is for a person to sort out. */
+    /**
+     * The people with exactly this address, byte for byte once in lower case.
+     * An equal address connects a forum account, so "almost equal" (an accent
+     * more or less) must never count: MySQL compares exactly (utf8mb4_bin),
+     * and PHP compares again in case the column is ever changed.
+     *
+     * @return int[] more than one is possible, and is for a person to sort out
+     */
     public function porEmail(#[\SensitiveParameter] string $email): array
     {
         $email = self::email($email);
-        return $email === null ? [] : $this->finais($this->banco->coluna('SELECT pessoa_id FROM pessoa_email WHERE email = ?', [$email]));
+        if ($email === null) {
+            return [];
+        }
+        $linhas = $this->banco->linhas('SELECT pessoa_id, email FROM pessoa_email WHERE email = ?', [$email]);
+        return $this->finais(array_column(array_filter($linhas, static fn(array $l) => $l['email'] === $email), 'pessoa_id'));
     }
 
     /** @return int[] by the username typed in a spreadsheet, or by a connected account's */

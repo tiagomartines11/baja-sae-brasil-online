@@ -93,6 +93,13 @@ final class ExclusaoPessoa
         }
     }
 
+    /** @return array{quantas: int, ultima: string|null} requests carried out so far, and the day of the last one (AAAA-MM-DD) */
+    public function resumo(): array
+    {
+        $linha = $this->banco->linha('SELECT COUNT(DISTINCT pedido) AS quantas, DATE(MAX(criado_em)) AS ultima FROM exclusao_pessoa');
+        return ['quantas' => (int) $linha['quantas'], 'ultima' => $linha['ultima']];
+    }
+
     /** @return list<array{pedido: string, pessoa_codigo: string}> erased here, not yet known to be in the erasure log */
     public function pendentes(): array
     {

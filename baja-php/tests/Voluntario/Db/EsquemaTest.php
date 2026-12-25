@@ -14,8 +14,8 @@ use SimpleXMLElement;
  *
  * The tables are written down three times: in schema.xml (what the project
  * says they are), in the migration (what production runs) and in
- * baja-infra/mysql/init/15-voluntarios.sql (what a new dev database and CI
- * run). Nothing keeps the three equal by itself. This test compares the
+ * baja-infra/mysql/init/15-voluntarios.sql and 16-voluntarios-inscricao.sql
+ * (what a new dev database and CI run). Nothing keeps the three equal by itself. This test compares the
  * database it runs on with schema.xml. On a migrated database it checks the
  * migration; in CI it checks the init file.
  */
@@ -113,7 +113,7 @@ final class EsquemaTest extends VoluntarioDbTestCase
             "SELECT CONCAT(c.TABLE_NAME, '.', c.COLUMN_NAME) FROM information_schema.COLUMNS c
              LEFT JOIN information_schema.KEY_COLUMN_USAGE k ON k.TABLE_SCHEMA = c.TABLE_SCHEMA AND k.TABLE_NAME = c.TABLE_NAME
                AND k.COLUMN_NAME = c.COLUMN_NAME AND k.REFERENCED_TABLE_NAME = 'pessoa'
-             WHERE c.TABLE_SCHEMA = DATABASE() AND c.TABLE_NAME <> 'pessoa' AND c.COLUMN_NAME REGEXP '^pessoa(_[a-z]+)?_id$' AND k.COLUMN_NAME IS NULL"
+             WHERE c.TABLE_SCHEMA = DATABASE() AND c.TABLE_NAME <> 'pessoa' AND c.COLUMN_NAME REGEXP '^pessoa(_[a-z]+)?_id$' AND k.COLUMN_NAME IS NULL ORDER BY 1"
         );
         $this->assertSame(['pessoa_cargo.pessoa_cargo_id', 'pessoa_comite.pessoa_comite_id'], array_values(array_intersect($semLink, ['pessoa_cargo.pessoa_cargo_id', 'pessoa_comite.pessoa_comite_id'])));
         $this->assertCount(2, $semLink, 'Only the two tables whose own id is called pessoa_..._id: ' . implode(', ', $semLink));

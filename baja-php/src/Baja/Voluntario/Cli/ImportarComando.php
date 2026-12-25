@@ -73,6 +73,14 @@ final class ImportarComando extends Comando
             $this->dizer("\nHá códigos que o mapa não explica. Eles estão no arquivo de detalhes: complete o mapa e rode de novo. Enquanto isso, nada pode ser gravado.\n");
             return self::FALHOU;
         }
+        $exclusoes = $this->s->exclusao->resumo();
+        if (!$r->gravou && $exclusoes['quantas'] > 0 && $r->linhas(Relatorio::NOVA) !== []) {
+            $this->dizer(sprintf(
+                "\nATENÇÃO: esta importação criaria pessoas, e o sistema já atendeu %d pedido(s) de exclusão, o último em %s. Antes de gravar, confira se a planilha não traz de volta quem pediu para sair.\n",
+                $exclusoes['quantas'],
+                implode('/', array_reverse(explode('-', (string) $exclusoes['ultima'])))
+            ));
+        }
         if ($r->linhas(Relatorio::PENDENTE) !== []) {
             $this->dizer("\nAs linhas pendentes esperam uma decisão sua: preencha a coluna \"decisao\" do arquivo de detalhes e passe-o em --decisoes.\n");
         }
