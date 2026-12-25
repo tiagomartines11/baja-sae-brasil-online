@@ -12,7 +12,10 @@ use Baja\Rbac\Delegation\RoleGranting;
  */
 final class Papeis
 {
-    /** Why RoleGranting said no, for the person who asked. */
+    /**
+     * Why RoleGranting said no, for the person who asked: always in
+     * Portuguese, never the core's (English) message.
+     */
     public static function recusa(GrantRefused $refused): string
     {
         return match ($refused->reason) {
@@ -26,12 +29,17 @@ final class Papeis
             GrantRefused::UNKNOWN_GRANT, GrantRefused::ALREADY_REVOKED => 'Esse papel já não está ativo.',
             GrantRefused::VALID_UNTIL_REQUIRED => 'O evento não tem data de término (data_fim): informe até quando, ou preencha a data em evento.php.',
             GrantRefused::VALID_UNTIL_IN_PAST => 'Já passou: escolha uma data.',
-            // The core's message says until when they may grant.
-            GrantRefused::VALID_UNTIL_AFTER_GRANTER => 'A data de término é depois do fim do seu próprio acesso. ' . $refused->getMessage(),
+            GrantRefused::VALID_UNTIL_AFTER_GRANTER => $refused->limit === null
+                ? 'A data de término é depois do fim do seu próprio acesso: escolha uma data anterior, ou deixe em branco.'
+                : 'Você só pode dar papéis aqui até ' . FimDoPapel::quando($refused->limit) . ': escolha essa data ou uma anterior, ou deixe em branco.',
+            GrantRefused::ROLE_NOT_FOR_THIS_PROVA => 'Esse papel só pode ser dado numa prova com contagem de voltas.',
+            GrantRefused::NO_ROLE_MANAGE => 'Só quem edita papéis pode fazer isso.',
             GrantRefused::NO_PLACES => 'Marque pelo menos um lugar.',
             GrantRefused::TOO_MANY_PLACES => 'Lugares demais de uma vez: marque no máximo ' . RoleGranting::MAX_PLACES_AT_ONCE
                 . '. Para tudo de um evento, marque o evento em vez de cada prova.',
-            default => 'Não foi possível: ' . $refused->getMessage(),
+            // The core's message is English and for the logs (GrantRefused):
+            // a reason without words of its own gets a plain sentence.
+            default => 'Não foi possível fazer isso.',
         };
     }
 }

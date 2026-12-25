@@ -98,6 +98,38 @@ final class FimDoPapelTest extends TestCase
         $this->assertSame(['texto' => 'O evento 27BR não tem data de término: escolha uma data.', 'erro' => true], $note);
     }
 
+    /**
+     * SITUATION: the person giving the role may only give roles until
+     * 31/12/2026 at 23:59 and typed 01/01/2027.
+     * EXPECTED: in red, in Portuguese, with THEIR limit on São Paulo's
+     * clock: 23:59, not 20:59.
+     *
+     * WHAT USED TO BE WRONG: the note mixed in the core's English message
+     * ("The granter may only give roles here until 2026-12-31 20:59:59..."),
+     * three hours off.
+     */
+    public function testADateAfterTheGiversOwnEndSaysTheirEndInPortuguese(): void
+    {
+        $limit = new DateTimeImmutable('2026-12-31 23:59:59', new \DateTimeZone('America/Sao_Paulo'));
+        $note = FimDoPapel::nota([ScopeNode::prova('26SU', 'END')], function () use ($limit): never {
+            throw new GrantRefused(GrantRefused::VALID_UNTIL_AFTER_GRANTER, 'The granter may only give roles here until ...', $limit);
+        });
+
+        $this->assertSame([
+            'texto' => 'Você só pode dar papéis aqui até 31/12/2026 às 23:59: escolha essa data ou uma anterior, ou deixe em branco.',
+            'erro' => true,
+        ], $note);
+    }
+
+    /**
+     * The same moment carried in another zone (UTC, as a date read before
+     * the page set its clock would be) is still shown on São Paulo's clock.
+     */
+    public function testDatesAreShownOnSaoPaulosClock(): void
+    {
+        $this->assertSame('31/12/2026 às 23:59', FimDoPapel::quando(new DateTimeImmutable('2027-01-01 02:59:59', new \DateTimeZone('UTC'))));
+    }
+
     /** A refusal that is not about the end (a role that cannot go there) says nothing here. */
     public function testOtherRefusalsAreLeftToTheButton(): void
     {

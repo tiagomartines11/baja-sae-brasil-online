@@ -422,7 +422,11 @@ final class RolePickerPageTest extends RbacPageTestCase
         $page = $this->continueAs('hj', 'joana', $form)['body'];
         $tooLate = $this->giveAs('hj', 'joana', $this->formAsSent($page, ['valid_until' => '2099-03-10']) + ['_csrf' => self::formToken()]);
         $this->assertSame(200, $tooLate['status']);
-        $this->assertStringContainsString('depois do fim do seu próprio acesso', $tooLate['body']);
+        // In Portuguese, with their own end (BAJAAPP-116). The time zone
+        // side of this is tests/Unit/Rbac/TimezoneOrderTest.php: this
+        // harness sets São Paulo's zone itself before running the page.
+        $this->assertStringContainsString('Você só pode dar papéis aqui até 05/03/2099 às 18:00', $tooLate['body']);
+        $this->assertStringNotContainsString('The granter', $tooLate['body'], 'no English');
         $this->assertSame([], $this->grantRows('joana'));
 
         $given = $this->giveAs('hj', 'joana', $this->formAsSent($page, ['valid_until' => '2099-03-04']) + ['_csrf' => self::formToken()]);

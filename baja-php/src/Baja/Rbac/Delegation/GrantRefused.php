@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Rbac\Delegation;
 
+use DateTimeImmutable;
 use RuntimeException;
 
 /**
@@ -10,7 +11,11 @@ use RuntimeException;
  * written: no grant, no audit row.
  *
  * $reason is one of the constants, for callers (and tests) to tell the
- * cases apart; the message is for people.
+ * cases apart. The message is English, for the logs; a page shows its own
+ * words for the reason (Baja\Juiz\Papeis::recusa), never the message.
+ *
+ * $limit is the date a page needs to explain a refusal about an end: for
+ * VALID_UNTIL_AFTER_GRANTER, when the granter's own right to grant ends.
  */
 final class GrantRefused extends RuntimeException
 {
@@ -36,13 +41,19 @@ final class GrantRefused extends RuntimeException
     /** Role definitions may only be edited by holders of role.manage. */
     public const NO_ROLE_MANAGE = 'no_role_manage';
 
+    /**
+     * A lap-counting role (only lap-counting permissions: lap counter, pit
+     * logger) on a prova that has no lap counting (prova type not "laps").
+     */
+    public const ROLE_NOT_FOR_THIS_PROVA = 'role_not_for_this_prova';
+
     /** A role definition that names no node type, or a code that is not valid. */
     public const INVALID_ROLE = 'invalid_role';
 
     public const VALID_UNTIL_REQUIRED = 'valid_until_required';
     public const VALID_UNTIL_IN_PAST = 'valid_until_in_past';
 
-    /** The asked-for end is after the granter's own right to grant there ends. */
+    /** The asked-for end is after the granter's own right to grant there ends ($limit). */
     public const VALID_UNTIL_AFTER_GRANTER = 'valid_until_after_granter';
 
     /** grantOnMany() was given no place at all. */
@@ -51,8 +62,11 @@ final class GrantRefused extends RuntimeException
     /** grantOnMany() was given more places than RoleGranting::MAX_PLACES_AT_ONCE. */
     public const TOO_MANY_PLACES = 'too_many_places';
 
-    public function __construct(public readonly string $reason, string $message)
-    {
+    public function __construct(
+        public readonly string $reason,
+        string $message,
+        public readonly ?DateTimeImmutable $limit = null,
+    ) {
         parent::__construct($message);
     }
 }

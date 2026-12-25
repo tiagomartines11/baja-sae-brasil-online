@@ -14,13 +14,18 @@ use Propel\Runtime\Connection\ConnectionInterface;
  * Reads and writes user_role. There is no delete: a grant ends by being
  * revoked or by expiring, and its row stays.
  *
- * Times are stored as DATETIME in the application's time zone
- * (America/Sao_Paulo, set in src/bootstrap.php), like the rest of the
- * database.
+ * Times are stored as DATETIME in São Paulo wall-clock time
+ * (STORED_ZONE), like the rest of the database. They are read and written
+ * in that zone whatever PHP's default zone is at the moment: a page that
+ * loaded grants before src/bootstrap.php set the default once read them as
+ * UTC, and every end came out three hours early.
  */
 final class GrantRepository
 {
     public const DATETIME_FORMAT = 'Y-m-d H:i:s';
+
+    /** The zone of the wall-clock times in user_role (and the rest of the database). */
+    public const STORED_ZONE = 'America/Sao_Paulo';
 
     private const COLUMNS = 'grant_id, user_id, role_id, scope_type, scope_id, granted_by, granted_at, valid_until, revoked_at, revoked_by';
 
@@ -182,14 +187,15 @@ final class GrantRepository
         return $moment->setTimezone(self::zone())->format(self::DATETIME_FORMAT);
     }
 
-    private static function parse(?string $stored): ?DateTimeImmutable
+    /** A DATETIME as stored ('2026-12-31 23:59:59'): that moment in São Paulo. */
+    public static function parse(?string $stored): ?DateTimeImmutable
     {
         return $stored === null ? null : new DateTimeImmutable($stored, self::zone());
     }
 
     private static function zone(): DateTimeZone
     {
-        return new DateTimeZone(date_default_timezone_get());
+        return new DateTimeZone(self::STORED_ZONE);
     }
 
     private static function fromRow(array $row): Grant

@@ -4,8 +4,10 @@ declare(strict_types=1);
 namespace Baja\Juiz;
 
 use Baja\Rbac\Delegation\GrantRefused;
+use Baja\Rbac\Grant\GrantRepository;
 use Baja\Rbac\Scope\ScopeNode;
 use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * The note next to "Até" on the role page (BAJAAPP-116): when the role
@@ -78,10 +80,11 @@ final class FimDoPapel
         return ['texto' => $texto, 'erro' => false];
     }
 
-    /** "22/11/2026 às 23:59" */
+    /** "22/11/2026 às 23:59", on São Paulo's clock whatever zone $moment carries. */
     public static function quando(DateTimeImmutable $moment): string
     {
-        return $moment->format('d/m/Y') . ' às ' . $moment->format('H:i');
+        $local = $moment->setTimezone(new DateTimeZone(GrantRepository::STORED_ZONE));
+        return $local->format('d/m/Y') . ' às ' . $local->format('H:i');
     }
 
     /**

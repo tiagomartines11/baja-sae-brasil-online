@@ -88,7 +88,8 @@ final class GrantExpiry
                 throw new GrantRefused(
                     GrantRefused::VALID_UNTIL_AFTER_GRANTER,
                     'The granter may only give roles here until ' . GrantRepository::format($granterRightEnds)
-                    . ', so this grant cannot end later (asked for ' . GrantRepository::format($requested) . ').'
+                    . ', so this grant cannot end later (asked for ' . GrantRepository::format($requested) . ').',
+                    $granterRightEnds
                 );
             }
             $validUntil = $requested;
