@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario\Cli;
 
+use Baja\Pessoa\Recusado;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -17,7 +18,7 @@ final class CadastroBaseComando extends Comando
         return <<<'TXT'
             Uso: php scripts/voluntarios-cadastro-base.php --arquivo=<json> --autor=<usuário> [--gravar]
 
-              Cria ou atualiza as listas, campanhas e rodadas de um programa (docs/voluntarios.md).
+              Cria ou atualiza as listas, formulários, e-mails, campanhas e rodadas de um programa (docs/voluntarios.md).
               Sem --gravar é uma simulação, e nada é gravado.
 
             TXT;
@@ -36,6 +37,9 @@ final class CadastroBaseComando extends Comando
         $dados = Json::ler($o['arquivo']);
         $autor = $this->autor($o['autor']);
         $this->exigir(Authorization::can($autor, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa((string) ($dados['programa'] ?? ''))));
+        if (isset($dados['retencao']) && !Authorization::canEverywhere($autor, Permission::VOLUNTARIO_MANAGE)) {
+            throw new Recusado(Recusado::SEM_PERMISSAO, 'Os prazos de retenção valem para todos os programas: só quem administra todos pode mudar.');
+        }
 
         $con = $this->s->banco->con;
         $con->beginTransaction();

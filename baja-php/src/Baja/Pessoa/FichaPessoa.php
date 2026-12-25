@@ -190,8 +190,12 @@ final class FichaPessoa
         return $this->gravarUmaVez('pessoa_area', ['pessoa_id' => $pessoaId, 'area_id' => $id]);
     }
 
-    /** What the person says today replaces what they said before: it is their own count, not a fact of ours. */
-    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em): bool
+    /**
+     * What the person says today replaces what they said before: it is their own count, not a fact of ours.
+     *
+     * @param bool $substituir also what they said earlier on the same day
+     */
+    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em, bool $substituir = false): bool
     {
         if ($quantidade < 0 || $quantidade > 200) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Número de participações inválido.');
@@ -201,7 +205,7 @@ final class FichaPessoa
             $this->banco->inserir('pessoa_participacoes', ['pessoa_id' => $pessoaId, 'programa_id' => $programaId, 'quantidade' => $quantidade, 'declarado_em' => $em]);
             return true;
         }
-        if ($em <= $atual['declarado_em']) {
+        if ($em < $atual['declarado_em'] || ($em === $atual['declarado_em'] && !$substituir)) {
             return false;
         }
         $this->banco->executar('UPDATE pessoa_participacoes SET quantidade = ?, declarado_em = ? WHERE pessoa_id = ? AND programa_id = ?', [$quantidade, $em, $pessoaId, $programaId]);

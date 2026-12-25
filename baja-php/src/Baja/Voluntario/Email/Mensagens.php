@@ -1,0 +1,121 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario\Email;
+
+use Baja\Pessoa\Banco;
+use Baja\Pessoa\Links;
+use Baja\Pessoa\Pessoas;
+use Baja\Rbac\Clock;
+use Baja\Url;
+use Baja\Voluntario\Campanhas;
+use Baja\Voluntario\Itens;
+
+/**
+ * Turns a row of the queue into an e-mail, at the moment it is sent
+ * (BAJAAPP-119).
+ *
+ * That is also the last chance to ask "does this still make sense?". Somebody
+ * who signed up this morning does not get the invitation queued last night,
+ * and somebody who answered does not get the reminder.
+ *
+ * LINKS. The secret goes after a "#". Browsers do not send that part to the
+ * server, so it stays out of access logs and of what other sites are told.
+ * The page reads it and sends it in the body of a request (BAJAAPP-120).
+ */
+final class Mensagens
+{
+    public const NAO_PERMITIDO = 'nao_permitido';
+    /** Where the pages will be. They are made in BAJAAPP-120, and must be at these addresses. */
+    public const PAGINA_ENTRAR = '/voluntarios/entrar';
+    public const PAGINA_PARAR = '/voluntarios/parar';
+    public const PAGINA_INICIAL = '/voluntarios';
+
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens)
+    {
+    }
+
+    /**
+     * @param array<string, mixed> $linha of voluntario_email
+     * @return array{para: string, assunto: string, corpo: string, remetente: array{nome: string, responder_a: string}, link_id: int|null}|string why it must not go, as a code
+     */
+    public function montar(array $linha): array|string
+    {
+        $registros = $this->pessoas->registros((int) $linha['pessoa_id']);
+        $pessoaId = $registros[0];
+        $email = $linha['email_id'] !== null
+            ? $this->banco->linha('SELECT email_id, email FROM pessoa_email WHERE email_id = ?', [$linha['email_id']])
+            : $this->pessoas->emailPrincipal($pessoaId);
+        if ($email === null) {
+            return 'sem_endereco';
+        }
+        $modelo = $this->banco->linha('SELECT codigo, programa_id FROM voluntario_email_modelo WHERE modelo_id = ?', [$linha['modelo_id']]);
+        $campanha = $linha['campanha_id'] === null ? null : $this->banco->linha('SELECT * FROM voluntario_campanha WHERE campanha_id = ?', [$linha['campanha_id']]);
+        if (!Permitidos::pode($email['email'])) {
+            return self::NAO_PERMITIDO; // Before the link: a blocked message leaves none behind.
+        }
+        $remetente = $this->modelos->remetente((string) ($campanha['programa_id'] ?? $modelo['programa_id']));
+        $valores = ['nome' => self::umaLinha($this->pessoas->nome($pessoaId)), 'campanha' => (string) ($campanha['nome'] ?? ''), 'link' => Url::subdomain('app', self::PAGINA_INICIAL)];
+        $linkId = null;
+        switch ($modelo['codigo']) {
+            case Modelos::CONVITE:
+                if (!Campanhas::recebendo($campanha, $this->relogio->now())) {
+                    return 'campanha_fechada';
+                }
+                $em = Banco::marcas($registros);
+                if ($this->banco->valor("SELECT 1 FROM pessoa WHERE sem_convites_em IS NOT NULL AND pessoa_id IN ($em) LIMIT 1", $registros) !== null) {
+                    return 'pediu_para_parar';
+                }
+                if ($this->banco->valor("SELECT 1 FROM voluntario_inscricao WHERE campanha_id = ? AND estado <> 'rascunho' AND pessoa_id IN ($em) LIMIT 1", [$linha['campanha_id'], ...$registros]) !== null) {
+                    return 'ja_inscrita';
+                }
+                $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::CONVITE, (int) $linha['campanha_id']);
+                $linkId = $link['link_id'];
+                $valores['link'] = self::comSegredo(self::PAGINA_ENTRAR, $link['segredo']);
+                $valores['link_parar'] = self::comSegredo(self::PAGINA_PARAR, $link['segredo']);
+                $valores['fecha_em'] = $campanha['fecha_em'] === null ? '' : date('d/m/Y', strtotime($campanha['fecha_em']));
+                break;
+            case Modelos::LINK_CONTA:
+                if ($this->pessoas->contaForum($pessoaId) !== null) {
+                    return 'ja_tem_conta';
+                }
+                $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::CONTA, $linha['campanha_id'] === null ? null : (int) $linha['campanha_id']);
+                $linkId = $link['link_id'];
+                $valores = ['link' => self::comSegredo(self::PAGINA_ENTRAR, $link['segredo']), 'validade' => $link['expira_em']->format('d/m/Y H:i')];
+                break;
+            case Modelos::INSCRICAO_RECEBIDA:
+                $valores['rodadas'] = implode("\n", array_map(static fn($nome) => '- ' . $nome, $this->banco->coluna(
+                    "SELECT r.nome FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id)
+                     WHERE i.campanha_id = ? AND c.estado <> 'desistiu' AND i.pessoa_id IN (" . Banco::marcas($registros) . ') ORDER BY r.ordem, r.rodada_id',
+                    [$linha['campanha_id'], ...$registros]
+                )));
+                break;
+            case Modelos::LEMBRETE:
+                $pendentes = $this->itens->aLembrar($pessoaId, (int) $linha['campanha_id']);
+                if ($pendentes === []) {
+                    return 'nada_pendente';
+                }
+                $valores['itens'] = implode("\n", array_map(static fn(array $i) => "- {$i['nome']}: até " . date('d/m/Y H:i', strtotime($i['prazo'])), $pendentes));
+                break;
+        }
+        return ['para' => $email['email'], 'remetente' => $remetente, 'link_id' => $linkId] + $this->modelos->preencher((int) $linha['modelo_id'], $valores);
+    }
+
+    /** The message did not go: the link in it opens nothing. */
+    public function desfazer(array $mensagem): void
+    {
+        if ($mensagem['link_id'] !== null) {
+            $this->links->cancelar($mensagem['link_id']);
+        }
+    }
+
+    private static function comSegredo(string $pagina, #[\SensitiveParameter] string $segredo): string
+    {
+        return Url::subdomain('app', $pagina) . '#' . $segredo;
+    }
+
+    private static function umaLinha(string $texto): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $texto));
+    }
+}

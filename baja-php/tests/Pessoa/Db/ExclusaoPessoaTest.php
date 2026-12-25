@@ -3,12 +3,14 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Pessoa\Db;
 
+use Baja\Pessoa\Links;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Voluntario\Db\VoluntarioDbTestCase;
 use Baja\Voluntario\Cli\Comando;
 use Baja\Voluntario\Cli\ExcluirPessoaComando;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Formulario\Formularios;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -53,7 +55,29 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         }
         $s->ficha->adicionarArea($id, 'ZZ Area');
         $s->acesso->registrarLeitura($id, 'cpf', 'teste', null);
+        $this->inscricaoDe($id, $campanha, $rodada, $candidatura);
         return $id;
+    }
+
+    /** The person's part in the tables of sign-up: account, link, e-mail, consent, one normal and one sensitive answer, an item and its reminder. */
+    private function inscricaoDe(int $id, int $campanha, int $rodada, int $candidatura): void
+    {
+        $s = $this->s;
+        $s->links->criar($id, (int) $s->pessoas->emailPrincipal($id)['email_id'], Links::CONTA, $campanha);
+        $this->banco->inserir('pessoa_conta_mudanca', ['pessoa_id' => $id, 'acao' => 'conectada', 'meio' => 'rh', 'forum_user_id' => 900000, 'motivo' => 'teste', 'criado_em' => '2099-03-01 10:00:00']);
+        $s->modelos->salvar('ZZEXEMPLO', 'conta_ligada', 'Assunto', 'Corpo', null);
+        $s->fila->colocar("zz:$id", 'conta_ligada', 'ZZEXEMPLO', $id);
+        $s->textos->salvar('BAJA', 'zz-texto', '1', ['titulo' => 'T', 'corpo' => 'T'], null);
+        $opcoes = [['codigo' => 'x', 'rotulo' => 'X']];
+        $versao = $s->formularios->salvar('BAJA', 'zz-form', 'F', [['titulo' => 'S', 'perguntas' => [
+            ['codigo' => 'a', 'tipo' => 'escolha', 'enunciado' => 'A?', 'opcoes' => $opcoes], ['codigo' => 'b', 'tipo' => 'texto_curto', 'enunciado' => 'B?', 'sensivel' => true, 'texto' => 'zz-texto'],
+        ]]], null);
+        $s->formularios->publicar($versao);
+        $item = $s->itens->salvar($rodada, 'zz-item', ['nome' => 'I', 'tipo' => 'perguntas', 'formulario' => 'zz-form']);
+        $inscricao = (int) $this->banco->valor('SELECT inscricao_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidatura]);
+        $s->envios->gravar($inscricao, $item, $candidatura, $versao, Formularios::perguntas($s->formularios->montar($versao, $campanha)), ['a' => $opcoes[0], 'b' => 'segredo'], rascunho: false);
+        $this->banco->inserir('voluntario_item_pessoa', ['item_id' => $item, 'candidatura_id' => $candidatura, 'estado' => 'feito', 'atualizado_em' => '2099-03-01 10:00:00']);
+        $this->banco->inserir('voluntario_lembrete', ['item_id' => $item, 'candidatura_id' => $candidatura, 'prazo' => '2099-03-05', 'dias' => 1, 'criado_em' => '2099-03-01 10:00:00']);
     }
 
     /** @return array<string, int> every table with a pessoa_id => rows about these people */
@@ -87,7 +111,7 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
             $this->banco->coluna("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'pessoa_id'"),
             array_keys($deBia)
         ), 'A table about people that comTudo() does not fill, so this test says nothing about it.');
-        $soltas = ['voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia'];
+        $soltas = ['voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_envio', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete'];
         $antes = array_map(fn($t) => $this->quantas($t), $soltas);
         $this->s->pessoas->apontarDuplicata($ana, $bia, ['nome']);
 

@@ -1,9 +1,10 @@
 # Volunteers
 
 Who the volunteers are, what they did, and how last seasons' spreadsheets get
-into the system (BAJAAPP-119). There are no screens yet: this is the data,
-the rules and the command-line tools. Sign-up, selection and allocation come
-in later stages.
+into the system, and how they sign up for the next one (BAJAAPP-119). There
+are no screens here: this is the data, the rules and the command-line tools.
+The volunteers' pages are BAJAAPP-120. Selection and allocation come in later
+stages.
 
 - [The model](#the-model)
 - [Who may see what](#who-may-see-what)
@@ -11,6 +12,12 @@ in later stages.
 - [Deploying](#deploying)
 - [Files and the container](#files-and-the-container)
 - [Setting up a program](#setting-up-a-program)
+- [Sign-up](#sign-up)
+- [Writing a form](#writing-a-form)
+- [After selection: the items](#after-selection-the-items)
+- [E-mails](#e-mails)
+- [How long things are kept](#how-long-things-are-kept)
+- [Runbook: the scheduled commands](#runbook-the-scheduled-commands)
 - [Imports](#imports)
 - [Erasing a person](#erasing-a-person)
 - [For developers](#for-developers)
@@ -71,7 +78,7 @@ experience for it, even if our records say they were assigned.
 |---|---|---|
 | `voluntario.manage` | the volunteers of a program or event, imports | platform_admin, program_manager, volunteer_manager |
 | `voluntario.read_cpf` | one person's full CPF | platform_admin, volunteer_cpf_reader |
-| `voluntario.read_sensitive` | why a standing changed (later, diet) | platform_admin, volunteer_sensitive_reader |
+| `voluntario.read_sensitive` | why a standing changed, dietary restrictions | platform_admin, volunteer_sensitive_reader |
 
 The two readers are system roles: only a platform admin can give them. A
 program manager who has one cannot pass it on.
@@ -112,12 +119,15 @@ the CPFs are lost**: people have to give them again.
    SET GLOBAL log_bin_trust_function_creators = 1;
    ```
 
-3. Run the migrations as usual.
+3. Run the migrations as usual. `17985000` is the one for sign-up.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `17984000` is there and `17984001` and `17984002` are
 not. Every command then says the author has no permission, because the
 permissions come with the last one. Do step 2 and migrate again.
+
+**On a test server with real data**, set `VOLUNTARIO_EMAIL_PERMITIDOS` in the
+`.env` before anything else: see [E-mails](#e-mails).
 
 ## Files and the container
 
@@ -156,6 +166,264 @@ each item never changes, and nothing is ever deleted: use `"ativo": false`.
 
 To link a round to its event once it exists, add `"evento": "27BR"` to the
 round and load the file again.
+
+Forms, texts, e-mails and items go in the same way, in the same file or in
+another one: copy
+[`inscricao.json`](../baja-php/scripts/voluntarios-exemplos/inscricao.json).
+A campaign receives sign-ups when its `estado` is `aberta` **and** the time is
+between `abre_em` and `fecha_em`. So it can be set to `aberta` days before.
+If something is still missing (an e-mail text, an open round), loading the
+file is refused, with the list of what is missing.
+
+A file that opens a campaign is checked as a whole: if one part is refused,
+nothing in it is written.
+
+## Sign-up
+
+A volunteer needs a **forum account**, and signing up never creates a login in
+the judge area.
+
+**Which person is this account?** Somebody from the old spreadsheets is
+already in the system. They are found in one of these ways, and each one is
+written down in `pessoa_conta_mudanca`:
+
+| How | When |
+|---|---|
+| by itself | the forum made the account confirm its address, and exactly one person without an account has the same address, letter by letter |
+| a one-time link | they ask for it. It goes to the address on file, never to a new one |
+| "I am new" | a new person. If the name or the address looks like somebody's, HR gets the pair in `pessoa_duplicata` |
+| HR, by hand | with a reason |
+
+Never by a name or a CPF they typed. When the system cannot tell, the page
+says the same thing whatever the reason, so nobody learns who is on file.
+
+**The forum setting that matters.** An address only counts as confirmed when
+the forum has *ACP → General → User registration settings → Account activation:
+By user (email verification)*, and sends e-mail. With any other setting nobody
+is connected by itself, and everybody uses the link. phpBB does not write down
+who confirmed: accounts made **before** that setting was switched on count as
+confirmed too, although they never were. If it was off for some time, do not
+rely on this before checking with whoever runs the forum.
+
+**The states** of a person in a round are in `EstadoCandidatura`, the only
+place that says which may follow which. Every change is written down with who,
+when and why. A person may leave at any moment, also after being selected.
+
+## Writing a form
+
+A form has sections (`secoes`), and a section has questions (`perguntas`).
+`inscricao.json` uses nearly everything below.
+
+| Key of a question | What it does |
+|---|---|
+| `codigo`, `tipo`, `enunciado` | required: its name for the system, its type, its text |
+| `ajuda` | a line of help under it |
+| `obrigatoria` | must be answered, if it is shown |
+| `so_se` | show it only if. A whole section may have it too |
+| `limites` | `max` of a text; `min` and `max` of a number, a date, or how many options. `"inteiro": false` accepts decimals |
+| `opcoes` | a list of `codigo` and `rotulo` |
+| `opcoes_de` | instead of `opcoes`: `rodadas` (the open rounds) or `atividades` (of `rodada`) |
+| `rodada` | the code of the round whose days or activities it uses |
+| `fato` | what it fills in: see below |
+| `sensivel`, `texto` | a sensitive answer, and the text the person consents to |
+
+Types: `texto_curto`, `texto_longo`, `escolha` (one), `varias`, `ordem`
+(favourite first), `sim_nao`, `numero`, `data`, `dias` (whole days),
+`disponibilidade` (periods with notes, "Friday, except from 14:00 to 15:00"),
+`aceite` ("I agree" to a `texto`).
+
+`so_se` looks at a question that comes **before**:
+
+```json
+{"pergunta": "formado", "igual": true}
+{"pergunta": "rodadas", "um_de": ["presencial"]}
+{"pergunta": "equipe", "respondida": true}
+{"pergunta": "vezes", "maior_que": 2}
+{"todas": [{...}, {...}]}      {"qualquer": [{...}, {...}]}
+```
+
+**Facts.** The system does not understand a free question. If an answer has to
+count for something (a rule, the profile, the certificate), give the question a
+`fato`: `pessoa.nome`, `pessoa.apelido`, `pessoa.telefone`, `pessoa.empresa`,
+`pessoa.empresa_cidade`, `pessoa.cpf`, `pessoa.sae_associado`, `pessoa.areas`,
+`pessoa.participacoes`, `formacao.nivel|curso|escola|ano|concluida`,
+`vinculo.tipo|escola|equipe|inicio|fim`, `disponibilidade`, `preferencia`,
+`rodadas`. For a second degree or a second team, `formacao2.nivel`,
+`vinculo2.equipe`, up to 5. What somebody says about themselves replaces what
+was there. The rules of the next stage will only read facts.
+
+**Versions.** `"publicar": true` publishes the form. From then on it never
+changes: different questions make a new version, and an old answer keeps the
+question, and the options, that the person saw. A text (`textos`) never
+changes either: another wording needs another `versao`.
+
+**Sensitive questions** (diet) are encrypted in a table of their own. Only who
+has `voluntario.read_sensitive` reads them, one person at a time, and each
+reading is written down. The totals for the kitchen have no names, and an
+answer given by fewer than 5 people is only counted under "outros". Do not ask
+about health in a free text question: that is an ordinary answer.
+
+## After selection: the items
+
+Each round has a list of what a selected person still has to do, or to be
+given (`itens`):
+
+| `tipo` | Done when |
+|---|---|
+| `confirmacao` | the person confirms their place |
+| `perguntas` | the person answers the `formulario`: diet, shirt, hotel, a missing CPF |
+| `documento` | staff write down that the signed `texto` came back, and on which day |
+| `equipe` | staff tick it, as in "got the shirt" |
+
+`prazo` is the deadline and `lembretes` the days before it, as in `"7,3,1"`.
+**A deadline never cancels anybody.** Whoever is late goes on HR's list
+(`itens->atrasados()`), and can still answer. One person can have a deadline of
+their own.
+
+## E-mails
+
+There are five, and their texts are in the JSON file: `convite`, `link_conta`,
+`conta_ligada`, `inscricao_recebida`, `lembrete`. A text with a field that does
+not exist is refused when it is loaded. To see one as it arrives:
+
+```
+docker compose exec baja-app php scripts/voluntarios-emails.php --previa=convite --programa=EXEMPLO
+```
+
+The name of the sender and the address for replies (`remetente`) are the
+program's. The sending address is the server's `SMTP_FROM_EMAIL`: another one
+would be taken for spam.
+
+**Who can receive** (`VOLUNTARIO_EMAIL_PERMITIDOS`, in the `.env`):
+
+| Setting | `ENV=prod` | any other |
+|---|---|---|
+| empty | everybody | **nobody** |
+| `@saebrasil.example, ana@example.org` | only these | only these |
+
+**A test server that also says `ENV=prod` must have a list.** Otherwise it
+writes to the real people in its copy of the database.
+
+**Never twice.** Each message has a key, and a second one with the same key is
+not queued. If the server stops in the middle of a sending, nobody can know
+whether that one message went: it becomes `incerto` and does not go again.
+
+Importing never sends anything. Whoever clicks "stop inviting me" gets no more
+invitations, but still gets the messages about a place they hold.
+
+## How long things are kept
+
+`voluntarios-retencao.php` deletes what is past its period. **There is no
+period until somebody sets it**, and then nothing of that kind is deleted. The
+command says so. The days go in the JSON file, and are the same for every
+program:
+
+```json
+"retencao": {"sigilosas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0}
+```
+
+(The zeros are to be replaced: 0 is refused.)
+
+| Kind | What it deletes | Counted from |
+|---|---|---|
+| `sigilosas` | dietary restrictions | the end of the round |
+| `logistica` | answers to the items: shirt, hotel | the end of the round |
+| `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
+| `mensagens` | the record of e-mails sent, and old links | when they were made |
+
+Always kept: that the person signed up and how it ended, their history, and
+what they accepted and when. The periods for a person's record and for the
+selection come with stage 3; the first data they apply to is from 2029.
+
+**Dietary restrictions are not in the nightly backup.** After a restore they
+are gone, and everybody shows as "not answered", so they are asked again. See
+[`backup-restore.md`](backup-restore.md#8-volunteers-e-mails-and-dietary-restrictions--only-for-baja_resultados).
+
+## Runbook: the scheduled commands
+
+**Do not invite anybody before the pages of BAJAAPP-120 are live.** The links in
+the e-mails open them, and until then they lead nowhere.
+
+### Once
+
+1. Load the file of the campaign ([above](#setting-up-a-program)), first
+   without `--gravar`. Expected, with your own numbers:
+
+   ```
+   SIMULAÇÃO: nada foi gravado.
+     ...
+     textos              4
+     formularios         3
+     emails              5
+     retencao            0
+     campanhas           1
+     rodadas             1
+     itens               5
+   ```
+
+2. Look at each e-mail with `--previa`.
+3. Check that the relay works. Sign up yourself, or ask for a link, and run
+   the sending command by hand:
+
+   ```
+   $ docker compose exec baja-app php scripts/voluntarios-emails.php --enviar
+   Nesta execução:
+     enviado        1   enviado
+   ```
+
+4. Add the lines to the crontab of the server, with the folder of the stack:
+
+   ```
+   */5 * * * *  cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-emails.php --enviar --maximo=100 --por-minuto=20 >> /var/log/baja-voluntarios.log 2>&1
+   0 9 * * *    cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-lembretes.php --gravar >> /var/log/baja-voluntarios.log 2>&1
+   30 3 * * *   cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-retencao.php --gravar >> /var/log/baja-voluntarios.log 2>&1
+   ```
+
+   With the deploy user's crontab, create the log first, as
+   [`backup-restore.md`](backup-restore.md#setting-up-a-new-server) shows.
+
+   100 e-mails at 20 a minute take 5 minutes. A run that is still sending is
+   left alone, and the next one does nothing. Ask whoever runs the relay how
+   many a minute it accepts.
+
+### Inviting
+
+```
+$ docker compose exec baja-app php scripts/voluntarios-convidar.php --campanha=exemplo-2027 --autor=<your username>
+SIMULAÇÃO: ninguém foi convidado.
+    312  a convidar
+      0  já convidadas antes
+     14  já inscritas
+      2  pediram para parar
+      9  sem e-mail
+      1  suspensas
+```
+
+It invites whoever has worked in the program, or in one above or below it, or
+signed up to an earlier campaign. If the numbers look right, add `--gravar`.
+The first line becomes `NA FILA.`, and the e-mails go out with the next runs of
+the sending command: 312 take about 16 minutes. Running it again invites
+nobody twice.
+
+### Each command, and what to do
+
+| Command | Normal output | Exit code 1 means |
+|---|---|---|
+| `voluntarios-emails.php --enviar` | `Nada para enviar.` or `enviado` and a number | something failed, is uncertain, or the relay refused everything |
+| `voluntarios-lembretes.php --gravar` | `GRAVADO.`, e-mails and items | nothing was queued; it runs again the next day |
+| `voluntarios-retencao.php --gravar` | `APAGADO.` and one line for each kind | the kinds not listed were not treated |
+
+`voluntarios-emails.php --situacao` counts the whole queue:
+
+| State | What to do |
+|---|---|
+| `pendente` for hours | the relay is refusing. `docker compose logs baja-app` says why, after `Mailer:`. Each message is tried 5 times, over about 15 hours |
+| `incerto` | it may have gone. Ask one of them. To send again: `UPDATE voluntario_email SET estado = 'pendente' WHERE email_fila_id = ...` |
+| `falhou` | `erro` says why. `endereco_recusado`: that address does not exist |
+| `bloqueado` | the address is not on this server's list. Right on a test server, wrong in production |
+| `cancelado` | it no longer made sense: they had signed up, or answered, or asked to stop |
+
+If a reminder is missed because the server was down, it goes on the next day.
 
 ## Imports
 
@@ -280,16 +548,47 @@ first.
 ## For developers
 
 Start at `Baja\Voluntario\Servicos::daAplicacao()`, which has every service
-ready: `pessoas`, `cpf`, `ficha`, `acesso`, `cadastros`, `historico`,
-`rodadas`, `candidaturas`, `exclusao`. The services do not check who is asking,
-except where they hand over a CPF or a sensitive text. **A page must first
-ask** `Authorization::can(...)`, and `acesso->exigir(...)` for one person.
+ready. The services do not check who is asking, except where they hand over a
+CPF or a sensitive answer. **A page must first ask**
+`Authorization::can(...)`, and `acesso->exigir(...)` for one person.
+
+### For the volunteers' pages (BAJAAPP-120)
+
+The e-mails already point at these addresses, on the `app` subdomain:
+
+| Address | What the page does |
+|---|---|
+| `/voluntarios` | the sign-up, and later the items |
+| `/voluntarios/entrar#<secret>` | asks the person to sign in to the forum, then `contas->usarLink(secret, account, program)` |
+| `/voluntarios/parar#<secret>` | after a click, `convites->parar(secret)`. Works without signing in |
+
+The secret is after the `#` so that it never reaches a log. JavaScript reads it
+and sends it **in the body** of a POST. Do not put it in an address.
+
+1. `$conta = $s->forum->buscar($forumUserId)`, with the id from the forum's
+   session. Null: no active account.
+2. `$s->contas->entrar($conta, $programa)` says who it is, or null. On null,
+   offer both ways, always with the same words: "I am new" (`contas->criar`) and
+   "I volunteered before" (`contas->pedirLink`). When `conectada_agora` is true,
+   tell them that the account was connected to an existing record.
+3. `inscricoes->formulario($campanhaId)` has everything to show, with the
+   privacy notice. Send its `versao_id` and `texto_id` back with the answers.
+4. `inscricoes->salvarRascunho(...)`, then `inscricoes->enviar(...)`.
+   `RespostasInvalidas::$erros` has a message for each question.
+   `Respostas` describes the format of each answer.
+5. For an item, **always** `inscricoes->exigirDona($candidaturaId, $pessoaId)`
+   before `itens->...`: those functions trust the number they are given.
+
+`pedirLink` sends at most one e-mail to a person every 15 minutes. **Limiting
+how often one visitor may ask is up to the endpoint.** Cross-site request
+protection is too.
 
 Refusals are `Baja\Pessoa\Recusado`, whose message is in Portuguese, can be
 shown as it is, and never has personal data.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*`, and `baja-infra/mysql/init/15-voluntarios.sql`.
+migrations `17984000*` and `17985000*`, and `baja-infra/mysql/init/15-*.sql`
+and `16-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

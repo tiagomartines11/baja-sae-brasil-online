@@ -27,6 +27,16 @@ final class Recusado extends RuntimeException
     public const EM_USO = 'em_uso';
     /** The person still holds roles in the judge area. */
     public const TEM_PAPEIS = 'tem_papeis';
+    /** The one-time link does not exist, expired, was cancelled or was used by another account: always the same words. */
+    public const LINK_INVALIDO = 'link_invalido';
+    /** The forum account belongs to another person, or this person already has another account. */
+    public const CONTA_EM_USO = 'conta_em_uso';
+    /** The forum's database did not answer. */
+    public const FORUM = 'forum';
+    /** Not possible from the state it is in now. */
+    public const ESTADO = 'estado';
+    /** The campaign is not receiving sign-ups. */
+    public const FECHADA = 'fechada';
     /** The database refused a write. The message has the table and the SQLSTATE, never the values. */
     public const BANCO = 'banco';
 

@@ -39,6 +39,12 @@ abstract class Comando
     /** @return array<string, bool> option name => does it take a value? */
     abstract protected function opcoes(): array;
 
+    /** What is true of the database when it stops half way. */
+    protected function aoFalhar(): string
+    {
+        return 'Nada foi gravado.';
+    }
+
     /** @param array<string, string|true> $o */
     abstract protected function executar(array $o): int;
 
@@ -63,7 +69,7 @@ abstract class Comando
             $this->dizer('Recusado: ' . $e->getMessage() . "\n");
         } catch (Throwable $e) {
             // Not the message: a database error can quote the row.
-            $this->dizer(sprintf("Falhou: %s em %s:%d. Nada foi gravado.\n", $e::class, basename($e->getFile()), $e->getLine()));
+            $this->dizer(sprintf("Falhou: %s em %s:%d. %s\n", $e::class, basename($e->getFile()), $e->getLine(), $this->aoFalhar()));
         }
         return self::FALHOU;
     }

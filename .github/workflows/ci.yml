@@ -217,6 +217,7 @@ jobs:
           mysql -uroot -proot < 13-programa-manage.sql
           mysql -uroot -proot < 14-head-judge-counting.sql
           mysql -uroot -proot < 15-voluntarios.sql
+          mysql -uroot -proot < 16-voluntarios-inscricao.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition
@@ -310,8 +311,10 @@ jobs:
 
       # Volunteers (BAJAAPP-119, docs/voluntarios.md): the tables agree with
       # schema.xml, history cannot be edited, who reads a CPF, the imports
-      # (twice in a row, duplicates, bad rows, nothing personal printed) and
-      # erasing a person. In the db suite, group "voluntarios". The tests set
+      # (twice in a row, duplicates, bad rows, nothing personal printed),
+      # erasing a person, signing up, forum accounts, items, the e-mail queue
+      # (nothing is sent) and retention. In the db suite, group
+      # "voluntarios". The tests set
       # an encryption key of their own. Writes made-up people dated 2099, and
       # removes them.
       # --fail-on-skipped: a test skipped here would be a check nobody ran.

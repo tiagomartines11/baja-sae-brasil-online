@@ -1,6 +1,6 @@
 <?php
 /**
- * Loads a program's volunteer lists, campaigns and rounds from a JSON file.
+ * Loads a program's volunteer lists, forms, e-mails, campaigns and rounds from a JSON file.
  * Run it without options for help; see docs/voluntarios.md (BAJAAPP-119).
  * The work is done by Baja\Voluntario\Cli\CadastroBaseComando.
  */

@@ -10,13 +10,85 @@ use Baja\Rbac\Clock;
 use DateTimeImmutable;
 
 /**
- * A person in a campaign and in its rounds (BAJAAPP-119): what the imports of
- * past seasons need. Sign-up itself comes in stage 2.
+ * A person in a campaign and in its rounds (BAJAAPP-119): the changes of
+ * state, and what the imports of past seasons need. Signing up is in
+ * Inscricoes.
  */
 final class Candidaturas
 {
     public function __construct(private Banco $banco, private Clock $relogio)
     {
+    }
+
+    /** The first state of a new candidacy. */
+    public function inscrever(int $inscricaoId, int $rodadaId): int
+    {
+        $agora = $this->relogio->now()->format('Y-m-d H:i:s');
+        $id = $this->banco->inserir('voluntario_candidatura', ['inscricao_id' => $inscricaoId, 'rodada_id' => $rodadaId, 'estado' => EstadoCandidatura::INSCRITO->value, 'criado_em' => $agora]);
+        $this->banco->inserir('voluntario_candidatura_mudanca', ['candidatura_id' => $id, 'para' => EstadoCandidatura::INSCRITO->value, 'origem' => 'pessoa', 'criado_em' => $agora]);
+        return $id;
+    }
+
+    /**
+     * The only way to change a state. Writes down who, when and why.
+     *
+     * @param string $origem pessoa (they did it), rh (needs a reason) or selecao
+     * @return bool false when it was already in that state
+     * @throws Recusado ESTADO when that change is not possible
+     */
+    public function mudar(int $candidaturaId, EstadoCandidatura $para, string $origem, ?string $motivo = null, ?int $autorId = null): bool
+    {
+        $motivo = trim((string) $motivo) === '' ? null : trim((string) $motivo);
+        if (!in_array($origem, ['pessoa', 'rh', 'selecao'], true) || mb_strlen((string) $motivo) > 500 || ($origem === 'rh' && $motivo === null)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Informe o motivo da mudança, com até 500 caracteres.');
+        }
+        return $this->banco->transacao(function () use ($candidaturaId, $para, $origem, $motivo, $autorId): bool {
+            // The row is locked, so of two changes at once the second one sees the first.
+            $atual = $this->banco->linha('SELECT estado, rodada_id FROM voluntario_candidatura WHERE candidatura_id = ? FOR UPDATE', [$candidaturaId])
+                ?? throw new Recusado(Recusado::NAO_EXISTE, 'Candidatura não encontrada.');
+            $rodada = $this->banco->linha('SELECT conclusao, evento_id FROM voluntario_rodada WHERE rodada_id = ?', [$atual['rodada_id']]);
+            $de = EstadoCandidatura::from($atual['estado']);
+            if ($de === $para) {
+                return false;
+            }
+            if (!in_array($para, $de->seguintes(), true) || ($origem === 'pessoa' && !in_array($para, EstadoCandidatura::DA_PESSOA, true))
+                || ($para->conclusao() !== null && $para->conclusao() !== $rodada['conclusao'])) {
+                throw new Recusado(Recusado::ESTADO, "Não dá para passar de \"{$de->value}\" para \"{$para->value}\" nesta rodada.");
+            }
+            if ($para === EstadoCandidatura::SELECIONADO && $rodada['evento_id'] === null) {
+                throw new Recusado(Recusado::ESTADO, 'Vincule a rodada ao evento antes de selecionar alguém.');
+            }
+            $this->banco->executar('UPDATE voluntario_candidatura SET estado = ? WHERE candidatura_id = ?', [$para->value, $candidaturaId]);
+            $this->banco->inserir('voluntario_candidatura_mudanca', [
+                'candidatura_id' => $candidaturaId, 'de' => $de->value, 'para' => $para->value, 'origem' => $origem, 'motivo' => $motivo, 'autor_id' => $autorId,
+                'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
+            ]);
+            return true;
+        });
+    }
+
+    /** The person's days in this round, as they say now. Null: no answer, so none. */
+    public function gravarDisponibilidade(int $candidaturaId, ?Disponibilidade $quando): void
+    {
+        $this->banco->executar('DELETE FROM voluntario_disponibilidade WHERE candidatura_id = ?', [$candidaturaId]);
+        foreach ($quando?->periodos ?? [] as $p) {
+            $this->banco->inserir('voluntario_disponibilidade', ['candidatura_id' => $candidaturaId] + $p);
+        }
+    }
+
+    public function disponibilidade(int $candidaturaId): Disponibilidade
+    {
+        return Disponibilidade::de($this->banco->linhas('SELECT inicio, fim, nota FROM voluntario_disponibilidade WHERE candidatura_id = ? ORDER BY inicio', [$candidaturaId]));
+    }
+
+    /** @param string[] $codigos of the catalogue, the favourite first */
+    public function gravarPreferencias(int $candidaturaId, int $rodadaId, array $codigos): void
+    {
+        $this->banco->executar('DELETE FROM voluntario_preferencia WHERE candidatura_id = ?', [$candidaturaId]);
+        $ids = array_column($this->banco->linhas('SELECT k.codigo, a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ?', [$rodadaId]), 'atividade_id', 'codigo');
+        foreach (array_values($codigos) as $i => $codigo) {
+            $this->banco->inserir('voluntario_preferencia', ['candidatura_id' => $candidaturaId, 'atividade_id' => $ids[$codigo], 'ordem' => $i + 1]);
+        }
     }
 
     /**

@@ -161,8 +161,16 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
         $rodadas = "SELECT rodada_id FROM voluntario_rodada WHERE campanha_id IN ($campanhas)";
         $this->banco->executar("UPDATE voluntario_atividade SET parent_id = NULL WHERE rodada_id IN ($rodadas)");
         $this->banco->executar("DELETE FROM voluntario_atividade WHERE rodada_id IN ($rodadas)");
+        $this->banco->executar("DELETE FROM voluntario_item WHERE rodada_id IN ($rodadas)");
         $this->banco->executar("DELETE FROM voluntario_rodada WHERE campanha_id IN ($campanhas)");
         $this->banco->executar("DELETE FROM voluntario_campanha WHERE $deTeste");
+        $this->banco->executar("DELETE v FROM voluntario_formulario_versao v JOIN voluntario_formulario f USING (formulario_id) WHERE f.programa_id = 'ZZEXEMPLO' OR f.codigo LIKE 'zz%'");
+        foreach (['voluntario_formulario', 'voluntario_texto', 'voluntario_email_modelo'] as $lista) {
+            $this->banco->executar("DELETE FROM $lista WHERE $doPrograma");
+        }
+        $this->banco->executar("DELETE FROM voluntario_remetente WHERE programa_id = 'ZZEXEMPLO'");
+        $this->banco->executar("DELETE FROM voluntario_retencao WHERE atualizado_em >= '2099-01-01'");
+        $this->banco->executar("DELETE FROM evento WHERE evento_id = '96ZX'");
         foreach (['atividade_catalogo', 'comite'] as $arvore) {
             $this->banco->executar("UPDATE $arvore SET parent_id = NULL WHERE $doPrograma");
         }

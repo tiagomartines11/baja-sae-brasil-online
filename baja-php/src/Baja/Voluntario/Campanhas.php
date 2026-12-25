@@ -1,0 +1,125 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario;
+
+use Baja\Pessoa\Banco;
+use Baja\Pessoa\Recusado;
+use Baja\Voluntario\Email\Modelos;
+use Baja\Voluntario\Formulario\Formularios;
+use DateTimeImmutable;
+
+/**
+ * Opening and closing sign-up (BAJAAPP-119).
+ *
+ * A campaign receives sign-ups while its state is "aberta" AND the time is
+ * between abre_em and fecha_em. So HR can prepare everything, set it to
+ * "aberta", and it starts by itself on the right day.
+ *
+ * abrir() first checks everything a sign-up will need. A missing e-mail text
+ * must be found by HR today, and not by the first volunteer.
+ */
+final class Campanhas
+{
+    public function __construct(private Banco $banco, private Textos $textos, private Formularios $formularios, private Modelos $modelos)
+    {
+    }
+
+    /** @param array<string, mixed>|null $campanha its row */
+    public static function recebendo(?array $campanha, DateTimeImmutable $agora): bool
+    {
+        $agora = $agora->format('Y-m-d H:i:s');
+        return $campanha !== null && $campanha['estado'] === 'aberta'
+            && ($campanha['abre_em'] === null || $campanha['abre_em'] <= $agora) && ($campanha['fecha_em'] === null || $campanha['fecha_em'] >= $agora);
+    }
+
+    /** @return array<string, mixed> its row */
+    public function ler(int $campanhaId): array
+    {
+        return $this->banco->linha('SELECT * FROM voluntario_campanha WHERE campanha_id = ?', [$campanhaId]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Campanha não encontrada.');
+    }
+
+    /** @throws Recusado NAO_EXISTE */
+    public function id(string $codigo): int
+    {
+        return (int) ($this->banco->valor('SELECT campanha_id FROM voluntario_campanha WHERE codigo = ?', [$codigo]) ?? throw new Recusado(Recusado::NAO_EXISTE, "Não existe a campanha \"$codigo\"."));
+    }
+
+    public function configurar(int $campanhaId, ?string $formulario, ?string $privacidade): void
+    {
+        $programa = (string) $this->ler($campanhaId)['programa_id'];
+        $this->banco->executar('UPDATE voluntario_campanha SET formulario_id = ?, privacidade_texto_id = ? WHERE campanha_id = ?', [
+            $formulario === null ? null : $this->formularios->id($programa, $formulario),
+            $privacidade === null ? null : $this->textos->id($programa, $privacidade),
+            $campanhaId,
+        ]);
+    }
+
+    /** @param string $estado rascunho, aberta or encerrada */
+    public function mudarEstado(int $campanhaId, string $estado): void
+    {
+        $this->conferirEstado($estado);
+        if ($estado === 'aberta') {
+            $faltas = $this->oQueFalta($campanhaId);
+            if ($faltas !== []) {
+                throw new Recusado(Recusado::ESTADO, "A campanha ainda não pode abrir:\n- " . implode("\n- ", $faltas));
+            }
+        }
+        $this->banco->executar('UPDATE voluntario_campanha SET estado = ? WHERE campanha_id = ?', [$estado, $campanhaId]);
+    }
+
+    /** Only the open rounds of a campaign are offered. */
+    public function mudarEstadoDaRodada(int $rodadaId, string $estado): void
+    {
+        $this->conferirEstado($estado);
+        $this->banco->executar('UPDATE voluntario_rodada SET estado = ? WHERE rodada_id = ?', [$estado, $rodadaId]);
+    }
+
+    /** @return string[] what HR still has to do before sign-up can open */
+    public function oQueFalta(int $campanhaId): array
+    {
+        $c = $this->ler($campanhaId);
+        $faltas = [];
+        $tentar = static function (callable $f) use (&$faltas): void {
+            try {
+                $f();
+            } catch (Recusado $e) {
+                $faltas[] = $e->getMessage();
+            }
+        };
+        if ($c['abre_em'] !== null && $c['fecha_em'] !== null && $c['fecha_em'] <= $c['abre_em']) {
+            $faltas[] = 'A data de fechar é antes da de abrir.';
+        }
+        if ($c['privacidade_texto_id'] === null) {
+            $faltas[] = 'Falta o aviso de privacidade ("privacidade").';
+        }
+        if ($this->banco->valor("SELECT 1 FROM voluntario_rodada WHERE campanha_id = ? AND estado = 'aberta' LIMIT 1", [$campanhaId]) === null) {
+            $faltas[] = 'Nenhuma rodada está aberta.';
+        }
+        if ($c['formulario_id'] === null) {
+            $faltas[] = 'Falta o formulário de inscrição ("formulario").';
+        } else {
+            $tentar(function () use ($c, $campanhaId): void {
+                // Every round the form names must exist, and offer something to choose.
+                foreach (Formularios::perguntas($this->formularios->montar($this->formularios->versaoAtual((int) $c['formulario_id']), $campanhaId)) as $p) {
+                    $codigos = array_column($p['opcoes'] ?? [], 'codigo');
+                    if ($p['opcoes'] === [] || count(array_unique($codigos)) !== count($codigos)) {
+                        throw new Recusado(Recusado::ESTADO, "A pergunta \"{$p['codigo']}\" ficou sem opções, ou com duas de mesmo código: confira as atividades da rodada.");
+                    }
+                }
+            });
+        }
+        foreach (Modelos::codigos() as $codigo) {
+            $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo));
+        }
+        $tentar(fn() => $this->modelos->remetente((string) $c['programa_id']));
+        return $faltas;
+    }
+
+    private function conferirEstado(string $estado): void
+    {
+        if (!in_array($estado, ['rascunho', 'aberta', 'encerrada'], true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'O estado deve ser rascunho, aberta ou encerrada.');
+        }
+    }
+}

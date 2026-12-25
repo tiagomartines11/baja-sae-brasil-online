@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS `pessoa_documento` (
 CREATE TABLE IF NOT EXISTS `pessoa_acesso_restrito` (
     `acesso_id` BIGINT NOT NULL AUTO_INCREMENT,
     `pessoa_id` INT NOT NULL,
-    `tipo` VARCHAR(20) NOT NULL COMMENT 'cpf or motivo_situacao',
+    `tipo` VARCHAR(20) NOT NULL COMMENT 'cpf, motivo_situacao or resposta_sigilosa',
     `finalidade` VARCHAR(120) NOT NULL COMMENT 'why it was read, as given by the page or command',
     `autor_id` INT NULL COMMENT 'who did it, empty when that login is deleted',
     `criado_em` DATETIME NOT NULL,

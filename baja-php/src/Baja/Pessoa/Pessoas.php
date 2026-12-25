@@ -85,6 +85,19 @@ final class Pessoas
         return ['preenchidos' => array_keys($novos), 'diferentes' => $diferentes];
     }
 
+    /**
+     * What the person says about themselves today: it replaces what was there.
+     * An empty value changes nothing.
+     */
+    public function corrigir(int $pessoaId, #[\SensitiveParameter] array $dados): void
+    {
+        $novos = array_filter(self::validar($dados), static fn(mixed $v) => $v !== null);
+        if ($novos !== []) {
+            $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($novos)));
+            $this->banco->executar("UPDATE pessoa SET $atribuicoes, atualizado_em = ? WHERE pessoa_id = ?", [...array_values($novos), $this->agora(), $pessoaId]);
+        }
+    }
+
     /** @return bool false when the person already had this address */
     public function adicionarEmail(int $pessoaId, #[\SensitiveParameter] string $email): bool
     {
@@ -174,6 +187,48 @@ final class Pessoas
     public function sobrevivente(int $pessoaId): int
     {
         return $this->finais([$pessoaId])[0];
+    }
+
+    /**
+     * The address we write to, whichever record it is on.
+     *
+     * @return array{email_id: int, email: string}|null
+     */
+    public function emailPrincipal(int $pessoaId): ?array
+    {
+        $registros = $this->registros($pessoaId);
+        return $this->banco->linha(
+            'SELECT email_id, email FROM pessoa_email WHERE pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY pessoa_id = ? DESC, principal DESC, email_id LIMIT 1',
+            [...$registros, $registros[0]]
+        );
+    }
+
+    /** From now on we write to this address, which the person already has. */
+    public function tornarPrincipal(int $pessoaId, #[\SensitiveParameter] string $email): void
+    {
+        $this->banco->executar('UPDATE pessoa_email SET principal = (email = ?) WHERE pessoa_id = ?', [$email, $pessoaId]);
+    }
+
+    /** The forum account connected to this person, on whichever record. */
+    public function contaForum(int $pessoaId): ?int
+    {
+        $registros = $this->registros($pessoaId);
+        $id = $this->banco->valor('SELECT forum_user_id FROM pessoa WHERE forum_user_id IS NOT NULL AND pessoa_id IN (' . Banco::marcas($registros) . ') LIMIT 1', $registros);
+        return $id === null ? null : (int) $id;
+    }
+
+    /** The person this forum account is connected to. */
+    public function porConta(int $forumUserId): ?int
+    {
+        return $this->finais($this->banco->coluna('SELECT pessoa_id FROM pessoa WHERE forum_user_id = ?', [$forumUserId]))[0] ?? null;
+    }
+
+    /** Locks every record of the person until the transaction ends, and gives them back as they are now. */
+    public function travar(int $pessoaId): array
+    {
+        $registros = $this->registros($pessoaId);
+        $this->banco->coluna('SELECT pessoa_id FROM pessoa WHERE pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY pessoa_id FOR UPDATE', $registros);
+        return $registros;
     }
 
     /** Two records that may be the same person. Asked once: a pair already listed, decided or not, is left alone. */

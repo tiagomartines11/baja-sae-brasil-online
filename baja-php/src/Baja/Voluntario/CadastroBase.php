@@ -7,9 +7,9 @@ use Baja\Pessoa\Recusado;
 use Baja\Voluntario\Importacao\Json;
 
 /**
- * Loads a program's lists, campaigns and rounds from a JSON file, until the
- * screens exist (BAJAAPP-119). An example is in
- * scripts/voluntarios-exemplos/cadastro-base.json.
+ * Loads a program's lists, texts, forms, e-mails, campaigns and rounds from a
+ * JSON file, until the screens exist (BAJAAPP-119). Examples are in
+ * scripts/voluntarios-exemplos/: cadastro-base.json and inscricao.json.
  *
  * Everything is found by its code: loading the same file again changes
  * nothing, and loading it with a new name updates the name. Nothing is ever
@@ -24,7 +24,7 @@ final class CadastroBase
     /** @return array<string, int> what the file has => how many */
     public function carregar(array $dados, ?int $autorId): array
     {
-        Json::bloco($dados, 'cadastro', ['programa'], ['cargos', 'credenciais', 'tipos_vinculo', 'funcoes_comite', 'comites', 'areas', 'atividades', 'campanhas']);
+        Json::bloco($dados, 'cadastro', ['programa'], ['cargos', 'credenciais', 'tipos_vinculo', 'funcoes_comite', 'comites', 'areas', 'atividades', 'textos', 'formularios', 'emails', 'remetente', 'retencao', 'campanhas']);
         $programa = (string) $dados['programa'];
         if ($this->s->banco->valor('SELECT 1 FROM programa WHERE programa_id = ?', [$programa]) === null) {
             throw new Recusado(Recusado::NAO_EXISTE, "Não existe o programa $programa.");
@@ -38,7 +38,7 @@ final class CadastroBase
                 'comites' => $this->lista('comite', $programa, $dados['comites'] ?? [], ['abrangencia', 'ativo'], ['abrangencia']),
                 'areas' => 0,
                 'atividades' => $this->lista('atividade_catalogo', $programa, $dados['atividades'] ?? [], ['ordem', 'ativo']),
-                'campanhas' => 0, 'rodadas' => 0,
+                'textos' => 0, 'formularios' => 0, 'emails' => 0, 'retencao' => 0, 'campanhas' => 0, 'rodadas' => 0, 'itens' => 0,
             ];
             foreach ($dados['areas'] ?? [] as $nome) {
                 if ($this->s->banco->valor('SELECT 1 FROM area_atuacao WHERE nome = ?', [$nome]) === null) {
@@ -46,14 +46,41 @@ final class CadastroBase
                 }
                 $contagem['areas']++;
             }
+            foreach ($dados['textos'] ?? [] as $t) {
+                Json::bloco($t, 'textos', ['codigo', 'versao', 'titulo'], ['endereco', 'corpo']);
+                $this->s->textos->salvar($programa, $t['codigo'], $t['versao'], ['corpo' => self::corpo($t['corpo'] ?? null)] + $t, $autorId);
+                $contagem['textos']++;
+            }
+            foreach ($dados['formularios'] ?? [] as $f) {
+                Json::bloco($f, 'formularios', ['codigo', 'nome', 'secoes'], ['publicar']);
+                $versaoId = $this->s->formularios->salvar($programa, $f['codigo'], $f['nome'], $f['secoes'], $autorId);
+                if ($f['publicar'] ?? false) {
+                    $this->s->formularios->publicar($versaoId);
+                }
+                $contagem['formularios']++;
+            }
+            foreach ($dados['emails'] ?? [] as $e) {
+                Json::bloco($e, 'emails', ['codigo', 'assunto', 'corpo']);
+                $this->s->modelos->salvar($programa, $e['codigo'], $e['assunto'], (string) self::corpo($e['corpo']), $autorId);
+                $contagem['emails']++;
+            }
+            if (isset($dados['remetente'])) {
+                Json::bloco($dados['remetente'], 'remetente', ['nome', 'responder_a']);
+                $this->s->modelos->salvarRemetente($programa, $dados['remetente']['nome'], $dados['remetente']['responder_a']);
+            }
+            foreach ($dados['retencao'] ?? [] as $tipo => $dias) {
+                $this->s->retencao->definir((string) $tipo, is_int($dias) ? $dias : 0, $autorId);
+                $contagem['retencao']++;
+            }
             foreach ($dados['campanhas'] ?? [] as $c) {
-                Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['abre_em', 'fecha_em']);
+                Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['abre_em', 'fecha_em', 'formulario', 'privacidade', 'estado']);
                 $campanhaId = $this->s->rodadas->salvarCampanha($programa, $c['codigo'], $c['nome'], $c['abre_em'] ?? null, $c['fecha_em'] ?? null, $autorId);
                 $contagem['campanhas']++;
                 foreach ($c['rodadas'] as $r) {
-                    $this->rodada($programa, $campanhaId, $r);
+                    $contagem['itens'] += $this->rodada($programa, $campanhaId, $r);
                     $contagem['rodadas']++;
                 }
+                $this->campanha($campanhaId, $c);
             }
             return $contagem;
         });
@@ -75,9 +102,26 @@ final class CadastroBase
         return $quantos;
     }
 
-    private function rodada(string $programa, int $campanhaId, array $r): void
+    /** The form, the notice and the state. What is not in the file stays as it was. */
+    private function campanha(int $campanhaId, array $c): void
     {
-        Json::bloco($r, 'rodadas', ['codigo', 'nome', 'conclusao', 'inicio', 'fim'], ['ordem', 'limite_pessoas', 'aprovacoes_necessarias', 'evento', 'clonar_de', 'atividades']);
+        if (isset($c['formulario']) || isset($c['privacidade'])) {
+            $this->s->campanhas->configurar($campanhaId, $c['formulario'] ?? null, $c['privacidade'] ?? null);
+        }
+        $estado = $c['estado'] ?? $this->s->campanhas->ler($campanhaId)['estado'];
+        $this->s->campanhas->mudarEstado($campanhaId, $estado); // An open one is checked again: this file may have broken it.
+    }
+
+    /** A long text may be written as a list of lines, which is easier to read in JSON. */
+    private static function corpo(mixed $corpo): ?string
+    {
+        return is_array($corpo) ? implode("\n", array_map('strval', $corpo)) : ($corpo === null ? null : (string) $corpo);
+    }
+
+    /** @return int how many items it has */
+    private function rodada(string $programa, int $campanhaId, array $r): int
+    {
+        Json::bloco($r, 'rodadas', ['codigo', 'nome', 'conclusao', 'inicio', 'fim'], ['ordem', 'limite_pessoas', 'aprovacoes_necessarias', 'evento', 'clonar_de', 'atividades', 'estado', 'itens']);
         $rodadaId = $this->s->rodadas->salvarRodada($campanhaId, $r['codigo'], $r);
         if (isset($r['evento'])) {
             $this->s->rodadas->vincularEvento($rodadaId, $r['evento']);
@@ -91,5 +135,13 @@ final class CadastroBase
             Json::bloco($a, 'atividades da rodada', ['codigo'], ['nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'prova_id', 'fila_id']);
             $this->s->rodadas->salvarAtividade($rodadaId, $this->s->cadastros->idDoCodigo('atividade_catalogo', $programa, $a['codigo']), $a);
         }
+        if (isset($r['estado'])) {
+            $this->s->campanhas->mudarEstadoDaRodada($rodadaId, $r['estado']);
+        }
+        foreach ($r['itens'] ?? [] as $i) {
+            Json::bloco($i, 'itens', ['codigo', 'nome', 'tipo'], ['ajuda', 'ordem', 'prazo', 'lembretes', 'ativo', 'formulario', 'texto']);
+            $this->s->itens->salvar($rodadaId, $i['codigo'], $i);
+        }
+        return count($r['itens'] ?? []);
     }
 }
