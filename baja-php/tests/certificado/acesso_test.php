@@ -114,6 +114,35 @@ T::ok('certificados does not manage an event', !Authorization::can(
     Session::getCurrentUser(), \Baja\Rbac\Permission\Permission::EVENTO_MANAGE, \Baja\Rbac\Scope\ScopeNode::evento('26BR')
 ));
 
+// THE LINK ON THE JUIZ START PAGE (Acesso::mostrarLink, BAJAAPP-116).
+// It is shown to anyone with certificate access ANYWHERE, even on one
+// program, while the pages themselves still need every program. The page
+// then tells them which programs they lack, instead of the link silently
+// not being there (which is what puzzled us on staging: a certificate
+// manager of every program but the inactive Fórmula Drone saw no link).
+$comPermissoes(['index']);
+T::ok('no certificate access at all: no link', !Acesso::mostrarLink());
+
+$comPermissoes(['index', 'certificados']);
+T::ok('every program: the link', Acesso::mostrarLink());
+T::same([], Acesso::programasQueFaltam(Session::getCurrentUser()), 'every program: nothing missing');
+
+// One program only, written straight to user_role (no legacy code means
+// this): the link shows, the pages stay closed, and what is missing is
+// every other top-level program.
+$comPermissoes(['index']);
+$conexao->prepare(
+    "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_by, granted_at, valid_until)
+     SELECT user_id, (SELECT role_id FROM role WHERE code = 'certificate_manager'), 'programa', 'BAJA', NULL, NOW(), NULL
+     FROM user WHERE username = 'ZZFixtureAcesso'"
+)->execute();
+Authorization::useServices(RbacServices::create($conexao, new SystemClock()));
+T::ok('one program only: the link is shown', Acesso::mostrarLink());
+T::ok('one program only: the pages are still closed', !Acesso::permitido());
+$faltam = Acesso::programasQueFaltam(Session::getCurrentUser());
+T::ok('one program only: Baja is not among the missing', !in_array('Baja SAE BRASIL', $faltam, true));
+T::ok('one program only: AeroDesign is', in_array('AeroDesign', $faltam, true));
+
 LegacyGrants::removeForUsers($conexao, 'ZZFixtureAcesso');
 Authorization::useServices(null);
 UserQuery::create()->filterByUsername('ZZFixtureAcesso')->delete();

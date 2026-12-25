@@ -206,16 +206,22 @@ final class Authorization
      */
     public static function canEverywhere(?User $user, Permission $permission): bool
     {
-        $programas = self::topLevelProgramas();
-        if ($programas === []) {
-            return false;
-        }
-        foreach ($programas as $programaId) {
-            if (!self::can($user, $permission, ScopeNode::programa($programaId))) {
-                return false;
-            }
-        }
-        return true;
+        return self::topLevelProgramas() !== [] && self::topLevelProgramsWithout($user, $permission) === [];
+    }
+
+    /**
+     * The top-level programs where $user does NOT hold $permission, by
+     * code. Empty when canEverywhere() says yes. For a page that tells
+     * somebody with part of the access what they still lack.
+     *
+     * @return string[] programa_ids
+     */
+    public static function topLevelProgramsWithout(?User $user, Permission $permission): array
+    {
+        return array_values(array_filter(
+            self::topLevelProgramas(),
+            fn(string $programaId) => !self::can($user, $permission, ScopeNode::programa($programaId))
+        ));
     }
 
     // ------------------------------------------------------------------

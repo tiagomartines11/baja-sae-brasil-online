@@ -486,7 +486,12 @@ document.querySelectorAll('[data-multi]').forEach(function (bloco) {
      * grants it, so the reader's next step is asking the right person rather
      * than assuming something is broken.
      */
-    public static function negarAcesso(?User $usuario = null): void
+    /**
+     * The 403 page of the certificate pages.
+     *
+     * @param string[] $programasQueFaltam for someone with certificate access on some programs only: the ones they lack
+     */
+    public static function negarAcesso(?User $usuario = null, array $programasQueFaltam = []): void
     {
         http_response_code(403);
         self::printHeader('Sem permissão', $usuario);
@@ -498,6 +503,12 @@ document.querySelectorAll('[data-multi]').forEach(function (bloco) {
             (<code>certificate_manager</code>) em todos os programas, que é dado
             separadamente dos papéis de juiz.
         </p>
+<?php if ($programasQueFaltam !== []) { ?>
+        <p id="programas-que-faltam">
+            Você tem esse papel em parte dos programas. Falta:
+            <?= self::e(implode(', ', $programasQueFaltam)) ?>.
+        </p>
+<?php } ?>
         <p class="muted">
             Se você precisa emitir certificados, peça a um administrador do sistema
             para dar esse papel à sua conta.

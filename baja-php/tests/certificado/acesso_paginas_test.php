@@ -86,6 +86,14 @@ foreach ([
     }
 }
 
+// The refusal page tells the one-program manager what is missing (they see
+// the "Certificados" link on the start page, Acesso::mostrarLink, so a bare
+// "no access" would puzzle them). The others get the plain refusal.
+$paraUmPrograma = render_juiz_page('juiz/certificados.php', $certificadosSoNoBaja)['html'];
+T::ok('the one-program manager is told which programs are missing', str_contains($paraUmPrograma, 'id="programas-que-faltam"'));
+T::ok('and Baja, which they have, is not among them', !preg_match('#id="programas-que-faltam">[^<]*Baja SAE BRASIL#', $paraUmPrograma));
+T::ok('the event manager is not told about programs', !str_contains(render_juiz_page('juiz/certificados.php', $gestorDeEvento)['html'], 'programas-que-faltam'));
+
 // And the person the pages are for, certificate manager on every program
 // (what the legacy `certificados` code became), gets in.
 $gestorDeCertificados = test_certificados_user_id();

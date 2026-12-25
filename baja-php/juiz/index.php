@@ -61,12 +61,11 @@ if (Authorization::currentUserCan(Permission::PREMIACAO_VIEW, Authorization::cur
     echo '<tr style="height: 40px"><td><a href="premiacoes.php">Premia&ccedil;&otilde;es</a></td></tr>';
 }
 
-// Rendered only for a user who may open the certificate pages. Most people
-// reaching this page are judges, and a link that greets them with a permission
-// rejection is worse than no link — the same check that gates the page gates
-// the link. A stopgap alongside Logout and Resultados until there is real
-// navigation here.
-if (Acesso::permitido()) {
+// Rendered for anyone with certificate access anywhere, even on one program
+// only (Acesso::mostrarLink). Most people reaching this page are judges and
+// never see it. Someone with access on some programs but not all does, and
+// the certificate page then tells them which programs they still lack.
+if (Acesso::mostrarLink()) {
     echo '<tr style="height: 40px"><td><a href="certificados.php">Certificados</a></td></tr>';
 }
 

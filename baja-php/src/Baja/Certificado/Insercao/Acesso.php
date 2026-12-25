@@ -2,6 +2,7 @@
 
 namespace Baja\Certificado\Insercao;
 
+use Baja\Model\ProgramaQuery;
 use Baja\Model\User;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
@@ -35,16 +36,55 @@ final class Acesso
         $usuario = Session::getCurrentUser();
 
         if (!self::usuarioPode($usuario)) {
-            Template::negarAcesso($usuario);
+            // With certificate access on some programs but not all, the
+            // page says which are missing: the start page showed them the
+            // link (temAlgumAcesso()), so a bare "no access" would puzzle.
+            Template::negarAcesso($usuario, self::temAlgumAcesso($usuario) ? self::programasQueFaltam($usuario) : []);
         }
 
         return $usuario;
     }
 
-    /** Whether to render the link to these pages at all. */
+    /** May the logged-in user use these pages? */
     public static function permitido(): bool
     {
         return self::usuarioPode(Session::getCurrentUser());
+    }
+
+    /**
+     * Whether the juiz start page shows the "Certificados" link: to anyone
+     * with certificate access ANYWHERE, even on one program only.
+     *
+     * Wider than usuarioPode() on purpose. One day access may be given per
+     * program; until the pages support that, someone with part of it sees
+     * the link, and the page tells them which programs they still lack
+     * (exigir()) instead of hiding the link and leaving them to wonder.
+     */
+    public static function mostrarLink(): bool
+    {
+        return self::temAlgumAcesso(Session::getCurrentUser());
+    }
+
+    /** certificado.manage anywhere at all (a program, an event, the platform). */
+    public static function temAlgumAcesso(?User $usuario): bool
+    {
+        return Authorization::canAnywhere($usuario, self::PERMISSAO);
+    }
+
+    /**
+     * The names of the top-level programs where the user lacks certificate
+     * access, e.g. ["Fórmula Drone"]: what stands between them and the pages.
+     *
+     * @return string[]
+     */
+    public static function programasQueFaltam(?User $usuario): array
+    {
+        $nomes = [];
+        foreach (Authorization::topLevelProgramsWithout($usuario, self::PERMISSAO) as $programaId) {
+            $programa = ProgramaQuery::create()->findPk($programaId);
+            $nomes[] = $programa !== null ? (string) $programa->getNome() : $programaId;
+        }
+        return $nomes;
     }
 
     /** The rule itself, for any user: also who gets the reports (Requerimento\Destinatarios). */

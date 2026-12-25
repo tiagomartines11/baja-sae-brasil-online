@@ -391,7 +391,7 @@ the request's event and `P` the prova of the page.
 | `juiz/index.php`, list of provas | `hasPermission($prova)` | `EVT_P` | prova.enter_scores @ prova EVT/P |
 | `juiz/index.php`, lap counted provas | `ContagemAccess::mayEnter` | see lap counting | see lap counting |
 | `juiz/index.php`, "Premiações" | `hasPermission('PREMIACAO')` | `EVT_PREMIACAO` | premiacao.view @ evento EVT |
-| `juiz/index.php`, "Certificados" | `Acesso::permitido()` | `certificados` | certificado.manage on every top program |
+| `juiz/index.php`, "Certificados" | `Acesso::permitido()` | `certificados` | `Acesso::mostrarLink()`: certificado.manage anywhere (BAJAAPP-116). The pages still need every top program; someone with part of it gets a refusal naming the programs they lack (`Acesso::programasQueFaltam`) |
 | `juiz/index.php`, "Timers" | `hasPermission('TIMER_ADMIN')` or any code starting `EVT_TIMER_` | `EVT_TIMER_ADMIN`, `EVT_TIMER_<id>` | timer.manage or timer.operate @ evento EVT |
 | `juiz/index.php`, "Administração" | `hasPermission('admin')` | `admin` | evento.manage @ evento EVT |
 | `entry.php`, `save_entry.php`, `rolling_entry.php`, `save_rolling_entry.php`, `tournament_entry.php`, `dashboard.php` | `permissionCheck($_page)` | `EVT_P` | prova.enter_scores @ prova EVT/P |
