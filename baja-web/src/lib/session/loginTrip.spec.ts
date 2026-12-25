@@ -19,6 +19,7 @@ describe('pathInsideTheApp', () => {
 		['an empty text', ''],
 		['another site', 'https://site-falso.example/'],
 		['another site without the scheme', '//site-falso.example/'],
+		['a page of another site, without the scheme', '//site-falso.example/entre'],
 		['a backslash, which browsers read as a slash', '/\\site-falso.example/'],
 		['a line break, which browsers skip', '/\n/site-falso.example/'],
 		['two slashes hidden behind a dot', '/.//site-falso.example/'],
