@@ -1,0 +1,557 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Tests\Voluntario\Db;
+
+use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\Cli\CadastroBaseComando;
+use Baja\Voluntario\Cli\Comando;
+use Baja\Voluntario\Cli\ImportarComando;
+use Baja\Voluntario\Historico;
+use PHPUnit\Framework\Attributes\Group;
+
+/**
+ * Importing spreadsheets of volunteers (BAJAAPP-119), as João does on the
+ * server: with the two commands and three files.
+ *
+ * It uses the example files of scripts/voluntarios-exemplos, so the examples
+ * the documentation points at are known to work. The spreadsheet is written
+ * here, and everyone in it is invented:
+ *
+ *     row 1, 2   the two header rows
+ *     row 3      Ana Clara Exemplo    judge, two years of allocation, delivered a report
+ *     row 4      José Antônio Teste   applied, not selected; wrote his CPF with dots
+ *     row 5      (empty)
+ *     row 6      a journalist: out of scope
+ *     row 7      Zé Só Nome           neither CPF, e-mail nor username
+ *
+ * WHY IT MATTERS
+ *
+ * This runs once, on the real database, with the data of hundreds of people.
+ * History cannot be edited afterwards, and mixing up two people is hard to
+ * undo. So: the simulation must tell the truth, doubts must wait for a
+ * person, and a second run must change nothing.
+ */
+#[Group('voluntarios')]
+final class ImportacaoTest extends VoluntarioDbTestCase
+{
+    private const EXEMPLOS = __DIR__ . '/../../../scripts/voluntarios-exemplos/';
+
+    private const CABECALHO = [
+        ['Nome completo', 'Apelido', 'CPF', 'E-mail', 'Usuário do fórum', 'Sócio SAE', 'Tipo', 'Cargo 2026', 'Curso', 'Escola', 'Ano de formatura', 'Áreas', 'Equipe', 'Particips',
+            'Alocação 2026', '', 'Alocação 2024', '', 'Relatório 1', 'Seleção', 'Disponibilidade', '', 'Preferência', ''],
+        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '5ª', 'Sáb', '5ª', 'Sáb', '', '', '5ª', 'Sáb', 'SEG', 'PROJ'],
+    ];
+    private const VAZIA = ['nome' => '', 'apelido' => '', 'cpf' => '', 'email' => '', 'forum' => '', 'sae' => '', 'tipo' => '', 'cargo' => '', 'curso' => '', 'escola' => '', 'ano' => '',
+        'areas' => '', 'equipe' => '', 'particips' => '', 'a26_5' => '', 'a26_s' => '', 'a25_5' => '', 'a25_s' => '', 'relatorio' => '', 'selecao' => '', 'd5' => '', 'ds' => '', 'pseg' => '', 'pproj' => ''];
+
+    private string $pasta;
+    private string $saida = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->pasta = sys_get_temp_dir() . '/voluntarios-' . bin2hex(random_bytes(6));
+        mkdir($this->pasta, 0700);
+        $this->usuarioCom('admin', 'platform_admin', ScopeNode::platform());
+        $this->assertSame(Comando::OK, $this->cadastroBase('--gravar'), $this->saida);
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->pasta)) {
+            array_map('unlink', glob($this->pasta . '/*'));
+            rmdir($this->pasta);
+        }
+        parent::tearDown();
+    }
+
+    /** A copy of the example file, for the tests' own program: a developer may have loaded the example into a program called EXEMPLO. */
+    private function exemplo(string $arquivo): string
+    {
+        $copia = $this->pasta . '/' . $arquivo;
+        file_put_contents($copia, str_replace('"EXEMPLO"', '"ZZEXEMPLO"', (string) file_get_contents(self::EXEMPLOS . $arquivo), $trocas));
+        $this->assertSame(1, $trocas);
+        return $copia;
+    }
+
+    private function dizer(): callable
+    {
+        $this->saida = '';
+        return function (string $texto): void {
+            $this->saida .= $texto;
+        };
+    }
+
+    private function cadastroBase(string ...$mais): int
+    {
+        return (new CadastroBaseComando($this->s, $this->dizer()))->rodar(['--arquivo=' . $this->exemplo('cadastro-base.json'), '--autor=zzrbac_admin', ...$mais]);
+    }
+
+    /** The spreadsheet described above, or one with other rows. */
+    private function planilha(?array $linhas = null): string
+    {
+        $linhas ??= [
+            ['nome' => 'Ana Clara Exemplo', 'apelido' => 'Aninha', 'cpf' => self::cpf('123123123'), 'email' => 'Ana@Exemplo.invalid', 'sae' => 'Sim', 'cargo' => 'Juiz', 'curso' => 'Engenharia', 'escola' => 'Escola Inventada',
+                'ano' => '2015', 'areas' => 'Eletrônica, Projeto mecânico', 'equipe' => 'Equipe Inventada', 'particips' => '7', 'a26_5' => 'SEG(1)', 'a26_s' => 'FIN/Proj (Sus)', 'a25_5' => 'ND', 'a25_s' => 'SEG', 'relatorio' => 'Entregue', 'selecao' => 'Sim', 'd5' => '1', 'ds' => '1', 'pseg' => '3', 'pproj' => '1'],
+            ['nome' => 'José Antônio Teste', 'cpf' => preg_replace('/(...)(...)(...)(..)/', '$1.$2.$3-$4', self::cpf('321321321')), 'email' => 'jose@exemplo.invalid', 'cargo' => 'Assessor Técnico', 'selecao' => 'Não', 'd5' => '0', 'ds' => '1'],
+            [],
+            ['nome' => 'Jornalista Inventado', 'tipo' => 'imprensa', 'email' => 'jornal@exemplo.invalid'],
+            ['nome' => 'Zé Só Nome', 'cargo' => 'Comissário'],
+        ];
+        $caminho = $this->pasta . '/planilha-' . bin2hex(random_bytes(4)) . '.csv';
+        $arquivo = fopen($caminho, 'w');
+        foreach ([...self::CABECALHO, ...array_map(fn($l) => array_values(array_replace(self::VAZIA, $l)), $linhas)] as $l) {
+            fputcsv($arquivo, $l, ';', '"', '');
+        }
+        fclose($arquivo);
+        return $caminho;
+    }
+
+    private function importar(string $planilha, string ...$mais): int
+    {
+        return (new ImportarComando($this->s, $this->dizer(), dirname(self::EXEMPLOS, 2)))->rodar(
+            ['--mapa=' . $this->exemplo('mapa.json'), "--arquivo=$planilha", '--detalhes=' . $this->novosDetalhes(), ...$mais]
+        );
+    }
+
+    private string $detalhes = '';
+
+    private function novosDetalhes(): string
+    {
+        return $this->detalhes = $this->pasta . '/detalhes-' . bin2hex(random_bytes(4)) . '.csv';
+    }
+
+    private function gravar(string $planilha, string ...$mais): int
+    {
+        return $this->importar($planilha, '--gravar', '--autor=zzrbac_admin', ...$mais);
+    }
+
+    /** @return array<string, int> how many rows every table this feature writes to has */
+    private function contagens(): array
+    {
+        $contagens = [];
+        foreach ($this->banco->coluna("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND (TABLE_NAME LIKE 'pessoa%' OR TABLE_NAME LIKE 'voluntario%')") as $tabela) {
+            $contagens[$tabela] = $this->quantas($tabela);
+        }
+        return $contagens;
+    }
+
+    private function quem(string $email): int
+    {
+        $ids = $this->s->pessoas->porEmail($email);
+        $this->assertCount(1, $ids, $email);
+        return $ids[0];
+    }
+
+    /** What the catalogue calls the activities of this person's history. */
+    private function historicoDe(int $id): array
+    {
+        $nomes = array_column($this->banco->linhas('SELECT atividade_catalogo_id, codigo FROM atividade_catalogo'), 'codigo', 'atividade_catalogo_id');
+        return array_map(static fn($h) => "{$h['ano']} {$h['dia']} {$nomes[$h['atividade_catalogo_id']]} {$h['certeza']}", $this->s->historico->vigentes($id, Historico::CERTEZAS));
+    }
+
+    // ------------------------------------------------------------------
+
+    /** The simulation says what would happen, and leaves every table as it was. Then the real run does what it said. */
+    public function testASimulationWritesNothingAndTellsTheTruth(): void
+    {
+        $planilha = $this->planilha();
+        $antes = $this->contagens();
+        $this->assertSame(Comando::OK, $this->importar($planilha), $this->saida);
+        $this->assertSame($antes, $this->contagens());
+        $simulado = $this->saida;
+        $this->assertStringContainsString('SIMULAÇÃO', $simulado);
+
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+        $numeros = static fn(string $texto) => preg_replace('/^.*?linhas lidas/s', '', str_replace('Seria gravado', 'Gravado', $texto));
+        $this->assertSame($numeros($simulado), $numeros($this->saida));
+        $this->assertSame(2, $this->quantas('pessoa', "criado_em >= '2099-01-01'"), 'Ana and José: not the journalist, not the one with only a name.');
+    }
+
+    /** Ana's row, column by column. Note SEG(1) is Tenda 1, "FIN/Proj (Sus)" is two activities on one day, ND is nothing, and the block headed 2024 is 2025, as the mapping says. */
+    public function testWhatARowBecomes(): void
+    {
+        $this->gravar($this->planilha());
+        $ana = $this->quem('ana@exemplo.invalid');
+        $this->assertSame($ana, $this->s->cpf->buscar(self::cpf('123123123')));
+        $this->assertSame(
+            ['nome' => 'Ana Clara Exemplo', 'apelido' => 'Aninha', 'user_id' => null, 'forum_user_id' => null],
+            $this->banco->linha('SELECT nome, apelido, user_id, forum_user_id FROM pessoa WHERE pessoa_id = ?', [$ana])
+        );
+        $this->assertSame('juiz', $this->s->ficha->cargoEm($ana, 'ZZEXEMPLO', '2026-06-01')['codigo']);
+        $this->assertSame('regular', $this->s->ficha->situacaoEm($ana, 'ZZEXEMPLO', '2026-06-01'));
+        $this->assertEqualsCanonicalizing([
+            '2025 2025-03-15 seguranca alocado',
+            '2026 2026-03-05 seguranca-1 alocado',
+            '2026 2026-03-07 final alocado',
+            '2026 2026-03-07 projeto-suspensao alocado',
+            '2026  relatorio alocado',
+        ], $this->historicoDe($ana));
+        $this->assertSame(7, (int) $this->banco->valor('SELECT quantidade FROM pessoa_participacoes WHERE pessoa_id = ?', [$ana]), 'A number she stated: it makes no history.');
+        $this->assertSame([2, 1, 1], [$this->quantas('pessoa_area', "pessoa_id = $ana"), $this->quantas('pessoa_formacao', "pessoa_id = $ana"), $this->quantas('pessoa_vinculo', "pessoa_id = $ana")]);
+        $this->assertSame(['3', '1'], array_map('strval', $this->banco->coluna(
+            'SELECT p.ordem FROM voluntario_preferencia p JOIN voluntario_atividade a USING (atividade_id) JOIN atividade_catalogo c USING (atividade_catalogo_id)
+             JOIN voluntario_candidatura USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id = ? ORDER BY c.codigo DESC',
+            [$ana]
+        )), 'Segurança is her third choice, Projeto the first. The gap (no second) is accepted.');
+
+        // José was not selected, which next year's "left out last time" depends on; and only Saturday is free.
+        $jose = $this->quem('jose@exemplo.invalid');
+        $this->assertSame([['estado' => 'nao_selecionado', 'inicio' => '2026-03-07 00:00:00', 'fim' => '2026-03-08 00:00:00']], $this->banco->linhas(
+            'SELECT c.estado, d.inicio, d.fim FROM voluntario_inscricao i JOIN voluntario_candidatura c USING (inscricao_id) JOIN voluntario_disponibilidade d USING (candidatura_id) WHERE i.pessoa_id = ?',
+            [$jose]
+        ));
+        $this->assertSame('José Antônio Teste', $this->s->pessoas->nome($jose), 'Accents survive.');
+    }
+
+    /** The same file twice: the second run finds everyone and writes nothing, not even a line saying it ran. The same for the base data. */
+    public function testRunningTwiceChangesNothing(): void
+    {
+        $planilha = $this->planilha();
+        $this->gravar($planilha);
+        $antes = $this->contagens();
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+        $this->assertStringContainsString('tudo já estava no sistema', $this->saida);
+        $this->assertSame(Comando::OK, $this->cadastroBase('--gravar'), $this->saida);
+        $this->assertSame($antes, $this->contagens());
+    }
+
+    /**
+     * A fact that was imported and then corrected by hand stays corrected: importing
+     * again does not bring the wrong one back.
+     */
+    public function testImportingAgainDoesNotUndoACorrection(): void
+    {
+        $planilha = $this->planilha();
+        $this->gravar($planilha);
+        $ana = $this->quem('ana@exemplo.invalid');
+        $primeiro = (int) $this->s->historico->vigentes($ana, Historico::CERTEZAS)[0]['historico_id'];
+        $this->s->historico->anular($primeiro, 'Não foi ela', null);
+        $depois = $this->historicoDe($ana);
+        $this->gravar($planilha);
+        $this->assertSame($depois, $this->historicoDe($ana));
+    }
+
+    /**
+     * What is printed can be pasted in a chat or stay in a log. So it has
+     * numbers and row numbers, and nothing from any cell. The names are in
+     * the details file, which only its owner can read, and which is refused
+     * inside the project folder (from where it could be committed).
+     */
+    public function testNothingPersonalIsPrinted(): void
+    {
+        $planilha = $this->planilha([
+            ['nome' => 'Zé Só Nome'],
+            ['nome' => 'Erra Cpf', 'cpf' => '111.222.333-44', 'email' => 'erra@@exemplo', 'forum' => 'erra_forum', 'a26_5' => 'CODIGOESTRANHO'],
+        ]);
+        $this->importar($planilha);
+        foreach (['Zé', 'Só Nome', 'Erra Cpf', 'erra@', 'erra_forum', '111', 'ESTRANHO', 'exemplo.invalid'] as $pessoal) {
+            // Whatever the capitals: the code itself lowers some values.
+            $this->assertStringNotContainsStringIgnoringCase($pessoal, $this->saida);
+        }
+        $this->assertStringContainsString('linhas 3', $this->saida, 'The row number is there.');
+        $this->assertStringContainsString('Zé Só Nome', (string) file_get_contents($this->detalhes));
+        $this->assertSame('0600', substr(sprintf('%o', fileperms($this->detalhes)), -4));
+
+        $dentro = dirname(self::EXEMPLOS, 2) . '/detalhes-de-teste.csv';
+        $codigo = (new ImportarComando($this->s, $this->dizer(), dirname(self::EXEMPLOS, 2)))->rodar(['--mapa=' . $this->exemplo('mapa.json'), "--arquivo=$planilha", "--detalhes=$dentro"]);
+        $this->assertSame(Comando::FALHOU, $codigo);
+        $this->assertFileDoesNotExist($dentro);
+    }
+
+    /** One code nobody explained, in one cell, stops the whole import from writing. A guess would become history, which cannot be edited. */
+    public function testAnUnknownCodeStopsEverything(): void
+    {
+        $antes = $this->contagens();
+        $planilha = $this->planilha([
+            ['nome' => 'Ana Clara Exemplo', 'email' => 'ana@exemplo.invalid', 'a26_5' => 'SEG'],
+            ['nome' => 'José Antônio Teste', 'email' => 'jose@exemplo.invalid', 'a26_5' => 'SEG/XYZ'],
+        ]);
+        $this->assertSame(Comando::FALHOU, $this->gravar($planilha));
+        $this->assertSame($antes, $this->contagens());
+        $this->assertMatchesRegularExpression('/código desconhecido\s+1\s+linhas 4/', $this->saida);
+        $this->assertStringContainsString('xyz', (string) file_get_contents($this->detalhes));
+    }
+
+    /**
+     * A bad row does not spoil the others. Row 3 has a course name too long to
+     * store, which is only noticed after the person, the e-mail and the CPF
+     * were written: all of it is undone, and the row is not counted as a
+     * person. Row 4 has an invalid CPF and a silly
+     * year: the person is imported without them. Row 5 is fine.
+     */
+    public function testBadRows(): void
+    {
+        $planilha = $this->planilha([
+            ['nome' => 'Curso Comprido', 'email' => 'comprido@exemplo.invalid', 'cpf' => self::cpf('123123123'), 'curso' => str_repeat('x', 121)],
+            ['nome' => 'Bia Teste', 'email' => 'bia@exemplo.invalid', 'cpf' => '12345678900', 'curso' => 'Engenharia', 'ano' => 'faz tempo'],
+            ['nome' => 'Caio Teste', 'email' => 'caio@exemplo.invalid'],
+        ]);
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+        $this->assertMatchesRegularExpression('/erro\s+1\s+linhas 3/', $this->saida);
+        $this->assertMatchesRegularExpression('/aviso\s+1\s+linhas 4/', $this->saida);
+        $this->assertMatchesRegularExpression('/pessoa nova\s+2\b/', $this->saida);
+        $this->assertSame([], $this->s->pessoas->porEmail('comprido@exemplo.invalid'));
+        $this->assertNull($this->s->cpf->buscar(self::cpf('123123123')));
+        $this->assertSame([2, 2], [$this->quantas('pessoa', "criado_em >= '2099-01-01'"), (int) $this->banco->valor("SELECT importadas FROM voluntario_importacao WHERE criado_em >= '2099-01-01'")]);
+        $this->assertFalse($this->s->cpf->tem($this->quem('bia@exemplo.invalid')));
+        $this->quem('caio@exemplo.invalid');
+    }
+
+    /**
+     * WHO IS WHO. Ana is in the system, with CPF and e-mail. Then these rows
+     * arrive:
+     *
+     *   3  her CPF, a new e-mail                    she is Ana: the e-mail is added
+     *   4  her e-mail, no CPF, "Ana Exemplo"        she is Ana
+     *   5  her e-mail, but another CPF              doubt: waits
+     *   6  her e-mail, but the name Carlos Outro    doubt (a shared e-mail?): waits
+     *   7  José's CPF with Ana's e-mail             doubt: waits
+     *   8  same name, another CPF and e-mail        someone new, listed as a possible duplicate
+     *   9  her forum username and name              she is Ana
+     *  10  her forum username, other person's data  someone new, listed as a possible duplicate
+     */
+    public function testMatchingPeople(): void
+    {
+        $ana = $this->s->pessoas->criar(['nome' => 'Ana Clara Exemplo', 'usuario_forum' => 'anaclara'], 'manual');
+        $jose = $this->pessoa('José Antônio Teste');
+        $this->s->pessoas->adicionarEmail($ana, 'ana@exemplo.invalid');
+        $this->s->cpf->guardar($ana, self::cpf('123123123'), 'manual');
+        $this->s->cpf->guardar($jose, self::cpf('321321321'), 'manual');
+
+        $this->gravar($this->planilha([
+            ['nome' => 'Ana Clara Exemplo', 'cpf' => self::cpf('123123123'), 'email' => 'ana.nova@exemplo.invalid'],
+            ['nome' => 'Ana Exemplo', 'email' => 'ANA@exemplo.invalid'],
+            ['nome' => 'Ana Clara Exemplo', 'cpf' => self::cpf('231231231'), 'email' => 'ana@exemplo.invalid'],
+            ['nome' => 'Carlos Outro', 'email' => 'ana@exemplo.invalid'],
+            ['nome' => 'José Antônio Teste', 'cpf' => self::cpf('321321321'), 'email' => 'ana@exemplo.invalid'],
+            ['nome' => 'ANA CLARA EXEMPLO', 'cpf' => self::cpf('456456456'), 'email' => 'homonima@exemplo.invalid'],
+            ['nome' => 'Ana Clara Exemplo', 'forum' => 'AnaClara'],
+            ['nome' => 'Davi Outro', 'email' => 'davi@exemplo.invalid', 'forum' => 'anaclara'],
+        ]));
+
+        $this->assertMatchesRegularExpression('/já cadastrada\s+3\b/', $this->saida);
+        $this->assertMatchesRegularExpression('/pessoa nova\s+2\b/', $this->saida);
+        $this->assertMatchesRegularExpression('/pendente\s+3\s+linhas 5, 6, 7/', $this->saida);
+        $this->assertSame($ana, $this->quem('ana.nova@exemplo.invalid'));
+        $pares = $this->banco->linhas('SELECT pessoa_a_id AS a, pessoa_b_id AS b, sinais FROM pessoa_duplicata WHERE pessoa_a_id = ? ORDER BY pessoa_b_id', [$ana]);
+        $this->assertSame([
+            [$this->quem('homonima@exemplo.invalid'), 'nome'],
+            [$this->quem('davi@exemplo.invalid'), 'usuario_forum'],
+        ], array_map(static fn($p) => [(int) $p['b'], $p['sinais']], $pares));
+    }
+
+    /**
+     * João decides about the three pending rows, in the "decisao" column of
+     * the details file: one is a new person, one is Ana (her code), one is to
+     * be ignored. After that, importing again without the decisions does not
+     * create the new person twice. And decisions made for a row that changed
+     * since then are refused: they were about something else.
+     */
+    public function testDecidingAboutPendingRows(): void
+    {
+        $ana = $this->pessoa('Ana Clara Exemplo');
+        $codigo = (string) $this->banco->valor('SELECT codigo FROM pessoa WHERE pessoa_id = ?', [$ana]);
+        $linhas = [['nome' => 'Zé Só Nome'], ['nome' => 'Ana C.', 'apelido' => 'Aninha'], ['nome' => 'Teste Teste']];
+        $planilha = $this->planilha($linhas);
+        $this->importar($planilha);
+
+        $decisoes = $this->pasta . '/decisoes.csv';
+        $texto = (string) file_get_contents($this->detalhes);
+        foreach (['Zé Só Nome' => 'nova', 'Ana C.' => $codigo, 'Teste Teste' => 'ignorar'] as $nome => $decisao) {
+            $texto = preg_replace('/^(.*;"?' . preg_quote($nome, '/') . '"?;.*;)(\r?)$/mu', '${1}' . $decisao . '$2', $texto, 1, $trocas);
+            $this->assertSame(1, $trocas, $nome);
+        }
+        file_put_contents($decisoes, $texto);
+
+        $this->assertSame(Comando::OK, $this->gravar($planilha, "--decisoes=$decisoes"), $this->saida);
+        $this->assertCount(1, $this->s->pessoas->comNome('Zé Só Nome'));
+        $this->assertSame('Aninha', $this->banco->valor('SELECT apelido FROM pessoa WHERE pessoa_id = ?', [$ana]));
+        $this->assertSame([], $this->s->pessoas->comNome('Teste Teste'));
+
+        $antes = $this->contagens();
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+        $this->assertSame($antes, $this->contagens());
+
+        $linhas[0]['apelido'] = 'mudou';
+        $this->assertSame(Comando::FALHOU, $this->gravar($this->planilha($linhas), "--decisoes=$decisoes"));
+        $this->assertSame($antes, $this->contagens());
+    }
+
+    /** Without the encryption key, or with a wrong one, everybody would look new. The import stops before reading a row. */
+    public function testWithoutTheKeyTheImportStops(): void
+    {
+        $this->gravar($this->planilha());
+        $antes = $this->contagens();
+        foreach ([null, 'b'] as $chave) {
+            self::usarChave($chave);
+            $this->novaRequisicao();
+            $this->assertSame(Comando::FALHOU, $this->gravar($this->planilha()));
+            $this->assertStringContainsString('STORAGE_ENCRYPTION_KEY', $this->saida);
+        }
+        $this->assertSame($antes, $this->contagens());
+    }
+
+    /** Only who manages the volunteers of that program writes. A manager of AERO does not write in ZZEXEMPLO, nor does a name nobody has. */
+    public function testWhoMayImport(): void
+    {
+        $this->usuarioCom('aero', 'volunteer_manager', ScopeNode::programa('AERO'));
+        $this->usuarioCom('exemplo', 'volunteer_manager', ScopeNode::programa('ZZEXEMPLO'));
+        $planilha = $this->planilha();
+        $this->assertSame(Comando::FALHOU, $this->importar($planilha, '--gravar', '--autor=zzrbac_aero'));
+        $this->assertSame(Comando::FALHOU, $this->importar($planilha, '--gravar', '--autor=zzrbac_ninguem'));
+        $this->assertSame(Comando::USO, $this->importar($planilha, '--gravar'));
+        $this->assertSame(0, $this->quantas('pessoa', "criado_em >= '2099-01-01'"));
+        $this->assertSame(Comando::OK, $this->importar($planilha, '--gravar', '--autor=zzrbac_exemplo'), $this->saida);
+    }
+
+    /** The small file of committee seats: person, committee, role, start, end. */
+    public function testCommitteeSeats(): void
+    {
+        $this->gravar($this->planilha());
+        $mapa = $this->pasta . '/comites.json';
+        file_put_contents($mapa, json_encode(['tipo' => 'comites', 'programa' => 'ZZEXEMPLO', 'pessoa' => ['nome' => 'Nome', 'emails' => ['E-mail']],
+            'comite' => ['comite' => 'Comitê', 'funcao' => 'Função', 'inicio' => 'Início', 'fim' => 'Fim']]));
+        $arquivo = $this->pasta . '/comites.csv';
+        file_put_contents($arquivo, "Nome;E-mail;Comitê;Função;Início;Fim\nAna Clara Exemplo;ana@exemplo.invalid;nacional-regras;membro;01/02/2025;\n");
+        for ($vez = 1; $vez <= 2; $vez++) {
+            $codigo = (new ImportarComando($this->s, $this->dizer(), dirname(self::EXEMPLOS, 2)))->rodar(["--mapa=$mapa", "--arquivo=$arquivo", '--detalhes=' . $this->novosDetalhes(), '--gravar', '--autor=zzrbac_admin']);
+            $this->assertSame(Comando::OK, $codigo, $this->saida);
+        }
+        $this->assertSame([['codigo' => 'nacional-regras', 'inicio' => '2025-02-01', 'fim' => null]], $this->banco->linhas(
+            'SELECT c.codigo, p.inicio, p.fim FROM pessoa_comite p JOIN comite c USING (comite_id) WHERE p.pessoa_id = ?',
+            [$this->quem('ana@exemplo.invalid')]
+        ));
+    }
+
+    /** The base data: a simulation leaves nothing; the 2027 round got last year's activities, and has no event yet. */
+    public function testTheBaseData(): void
+    {
+        $r = $this->s->rodadas;
+        $de2027 = $r->idDaRodada('exemplo-2027', 'presencial');
+        $this->assertNull($r->rodada($de2027)['evento_id']);
+        $this->assertCount(5, $r->atividades($de2027));
+
+        $arquivo = $this->pasta . '/novo.json';
+        file_put_contents($arquivo, '{"programa": "ZZEXEMPLO", "atividades": [{"codigo": "nova", "nome": "Nova"}]}');
+        $this->assertSame(Comando::OK, (new CadastroBaseComando($this->s, $this->dizer()))->rodar(["--arquivo=$arquivo", '--autor=zzrbac_admin']));
+        $this->assertSame(0, $this->quantas('atividade_catalogo', "codigo = 'nova'"));
+
+        // A mistyped word is pointed at, not ignored.
+        file_put_contents($arquivo, '{"programa": "ZZEXEMPLO", "atividade": []}');
+        $this->assertSame(Comando::FALHOU, (new CadastroBaseComando($this->s, $this->dizer()))->rodar(["--arquivo=$arquivo", '--autor=zzrbac_admin']));
+        $this->assertStringContainsString('não conheço atividade', $this->saida);
+    }
+
+    /**
+     * "Não tenho" is what many people type when asked for a forum username.
+     * It must not join two of them, not even with the same name. And two
+     * people with the same name and the same REAL-looking username, but
+     * different e-mails, may or may not be one: that waits for João.
+     */
+    public function testAMadeUpUsernameJoinsNobody(): void
+    {
+        $this->gravar($this->planilha([
+            ['nome' => 'Ana Teste Silva', 'email' => 'um@exemplo.invalid', 'forum' => 'não tenho'],
+            ['nome' => 'Ana Teste Silva', 'email' => 'dois@exemplo.invalid', 'forum' => 'Nao Tenho'],
+            ['nome' => 'Caio Teste', 'email' => 'tres@exemplo.invalid', 'forum' => 'baja123'],
+            ['nome' => 'Caio Teste', 'email' => 'quatro@exemplo.invalid', 'forum' => 'baja123'],
+            ['nome' => 'Davi Outro', 'email' => 'cinco@exemplo.invalid', 'forum' => 'baja123'],
+            ['nome' => 'Eva Outra', 'email' => 'seis@exemplo.invalid', 'forum' => 'baja123'],
+        ]));
+        $this->assertNotSame($this->quem('um@exemplo.invalid'), $this->quem('dois@exemplo.invalid'));
+        $this->assertMatchesRegularExpression('/pendente\s+1\s+linhas 6/', $this->saida);
+        $this->quem('cinco@exemplo.invalid');
+        $this->quem('seis@exemplo.invalid'); // Two people already typed baja123: a third does not have to wait because of it.
+        $this->assertNull($this->banco->valor('SELECT usuario_forum FROM pessoa WHERE pessoa_id = ?', [$this->quem('um@exemplo.invalid')]));
+    }
+
+    /**
+     * Everybody is new, and Carlos wrote Ana's e-mail (they share it). The
+     * simulation created Ana and undid it, so the details file points at
+     * Ana's ROW, not at a code that no longer exists. João copies that to
+     * the decision: it is the same person after all. It works in the real run.
+     */
+    public function testADecisionCanPointAtAPersonOfTheSameSpreadsheet(): void
+    {
+        $planilha = $this->planilha([
+            ['nome' => 'Ana Teste', 'email' => 'casal@exemplo.invalid'],
+            ['nome' => 'Carlos Outro', 'email' => 'casal@exemplo.invalid', 'apelido' => 'Aninha'],
+        ]);
+        $this->importar($planilha);
+        $this->assertSame(1, preg_match('/;(L[0-9a-f]{19});pendente;.*;(L[0-9a-f]{19});/', (string) file_get_contents($this->detalhes), $p), 'The pending row points at Ana\'s.');
+        $decisoes = $this->pasta . '/decisoes.csv';
+        file_put_contents($decisoes, "chave;decisao\n{$p[1]};'{$p[2]}\n"); // With the ' that the details file puts before some values.
+        $this->assertSame(Comando::OK, $this->gravar($planilha, "--decisoes=$decisoes"), $this->saida);
+        $this->assertMatchesRegularExpression('/erro\s+0/', $this->saida);
+        $this->assertSame('Aninha', $this->banco->valor('SELECT apelido FROM pessoa WHERE pessoa_id = ?', [$this->quem('casal@exemplo.invalid')]));
+    }
+
+    /** João writes "nova" on a row that was only a warning, about someone already imported. She is not created a second time. */
+    public function testNovaDoesNotCreateSomeoneWhoIsAlreadyThere(): void
+    {
+        $planilha = $this->planilha([['nome' => 'Ana Teste', 'email' => 'ana@exemplo.invalid', 'cpf' => '12345678900']]);
+        $this->gravar($planilha);
+        preg_match('/(L[0-9a-f]{19})/', (string) file_get_contents($this->detalhes), $p);
+        file_put_contents($this->pasta . '/decisoes.csv', "chave;decisao\n{$p[1]};nova\n");
+        $this->gravar($planilha, "--decisoes={$this->pasta}/decisoes.csv");
+        $this->quem('ana@exemplo.invalid');
+        $this->assertSame(1, $this->quantas('pessoa', "criado_em >= '2099-01-01'"));
+    }
+
+    /**
+     * The spreadsheet was corrected after the import: another rank, another
+     * result, another state, other days, another order of preference. What
+     * is in the system stays, because a person may have changed it since.
+     * But João is told, for each one, instead of reading "nothing to do".
+     */
+    public function testADifferentValueIsKeptAndSaid(): void
+    {
+        $linha = ['nome' => 'Ana Teste', 'email' => 'ana@exemplo.invalid', 'cargo' => 'Juiz', 'relatorio' => 'Não entregue', 'selecao' => 'Não', 'd5' => '1', 'pseg' => '1'];
+        $this->gravar($this->planilha([$linha]));
+        $this->gravar($this->planilha([['cargo' => 'Assessor Técnico', 'relatorio' => 'Entregue', 'selecao' => 'Sim', 'd5' => '0', 'ds' => '1', 'pseg' => '2'] + $linha]));
+        $this->assertMatchesRegularExpression('/aviso\s+1\s+linhas 3/', $this->saida);
+        $detalhes = (string) file_get_contents($this->detalhes);
+        foreach (['cargos', 'histórico', 'candidaturas', 'disponibilidades', 'preferências'] as $o) {
+            $this->assertStringContainsString("foi mantido: $o.", $detalhes);
+        }
+        $this->assertSame('juiz', $this->s->ficha->cargoEm($this->quem('ana@exemplo.invalid'), 'ZZEXEMPLO', '2026-06-01')['codigo']);
+    }
+
+    /**
+     * In last year's spreadsheet only who was selected has "Sim"; the others
+     * are blank. The mapping may say what blank means. If it does not, the
+     * days and preferences of that row cannot be kept, and João is told.
+     */
+    public function testAnEmptyCellCanHaveAMeaning(): void
+    {
+        $planilha = $this->planilha([['nome' => 'Ana Teste', 'email' => 'ana@exemplo.invalid', 'selecao' => '', 'd5' => '1']]);
+        $this->importar($planilha);
+        $this->assertMatchesRegularExpression('/aviso\s+1\s+linhas 3/', $this->saida);
+
+        $mapa = json_decode((string) file_get_contents($this->exemplo('mapa.json')), true);
+        $mapa['candidatura']['valores'][''] = 'nao_selecionado';
+        file_put_contents($this->pasta . '/mapa-vazio.json', json_encode($mapa));
+        $codigo = (new ImportarComando($this->s, $this->dizer(), dirname(self::EXEMPLOS, 2)))->rodar(
+            ["--mapa={$this->pasta}/mapa-vazio.json", "--arquivo=$planilha", '--detalhes=' . $this->novosDetalhes(), '--gravar', '--autor=zzrbac_admin']
+        );
+        $this->assertSame(Comando::OK, $codigo, $this->saida);
+        $this->assertSame(['nao_selecionado'], $this->banco->coluna(
+            'SELECT c.estado FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id = ?',
+            [$this->quem('ana@exemplo.invalid')]
+        ));
+    }
+
+    /** "Sim, sou associado" and "Não sou associado" are answers. "Talvez" is not, and is pointed at. */
+    public function testYesAndNoAsPeopleWriteThem(): void
+    {
+        $this->gravar($this->planilha([
+            ['nome' => 'Ana Teste', 'email' => 'um@exemplo.invalid', 'sae' => 'Sim, sou associado'],
+            ['nome' => 'Bia Teste', 'email' => 'dois@exemplo.invalid', 'sae' => 'Não sou associado'],
+            ['nome' => 'Caio Teste', 'email' => 'tres@exemplo.invalid', 'sae' => 'Talvez'],
+        ]));
+        $this->assertEquals([1, 0, null], array_map(fn($e) => $this->banco->valor('SELECT sae_associado FROM pessoa WHERE pessoa_id = ?', [$this->quem("$e@exemplo.invalid")]), ['um', 'dois', 'tres']));
+        $this->assertMatchesRegularExpression('/aviso\s+1\s+linhas 5/', $this->saida);
+    }
+}

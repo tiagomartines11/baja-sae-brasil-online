@@ -1,0 +1,235 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Pessoa;
+
+use Baja\Certificado\Insercao\Texto;
+use Baja\Certificado\Token;
+use Baja\Rbac\Clock;
+use Baja\Util\Mailer;
+
+/**
+ * Creating, finding and completing people (table pessoa, BAJAAPP-119).
+ *
+ * One permanent record per person, shared by every program. Nobody needs a
+ * login to exist here. CPFs are not in this class: see CofreCpf.
+ *
+ * Looking somebody up always answers with the SURVIVING record: a record
+ * marked as a duplicate of another (unida_a_id) is never returned itself.
+ */
+final class Pessoas
+{
+    /** The columns a form or an import may fill in, with their longest value. */
+    public const CAMPOS = [
+        'nome' => 200, 'apelido' => 60, 'telefone' => 30, 'empresa' => 120, 'empresa_cidade' => 100,
+        'usuario_forum' => 100, 'sae_associado' => null,
+    ];
+
+    public const ORIGENS = ['inscricao', 'importacao', 'manual'];
+
+    public function __construct(private Banco $banco, private Clock $relogio)
+    {
+    }
+
+    /**
+     * @param array<string, mixed> $dados  some of CAMPOS; nome is required
+     * @param string|null          $chave  chave_importacao, for a row a person decided is someone new
+     */
+    public function criar(#[\SensitiveParameter] array $dados, string $origem, ?int $importacaoId = null, ?string $chave = null): int
+    {
+        $dados = self::validar($dados);
+        if (($dados['nome'] ?? null) === null) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'O nome é obrigatório.');
+        }
+        if (!in_array($origem, self::ORIGENS, true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Origem desconhecida.');
+        }
+        return $this->banco->inserir('pessoa', $dados + [
+            'codigo' => Token::generate(),
+            'origem' => $origem,
+            'importacao_id' => $importacaoId,
+            'chave_importacao' => $chave,
+            'criado_em' => $this->agora(),
+        ]);
+    }
+
+    /**
+     * Fills in what is still empty and NEVER replaces what is there: an old
+     * spreadsheet must not undo what the person corrected later.
+     *
+     * @return array{preenchidos: list<string>, diferentes: list<string>} column names: filled in now; already there with another value
+     */
+    public function completar(int $pessoaId, #[\SensitiveParameter] array $dados): array
+    {
+        $atual = $this->banco->linha('SELECT * FROM pessoa WHERE pessoa_id = ?', [$pessoaId])
+            ?? throw new Recusado(Recusado::NAO_EXISTE, 'Pessoa não encontrada.');
+        $novos = [];
+        $diferentes = [];
+        foreach (self::validar($dados) as $campo => $valor) {
+            if ($valor === null) {
+                continue;
+            }
+            if ($atual[$campo] === null) {
+                $novos[$campo] = $valor;
+            } elseif (!self::mesmoValor($atual[$campo], $valor)) {
+                $diferentes[] = $campo;
+            }
+        }
+        if ($novos !== []) {
+            $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($novos)));
+            $this->banco->executar(
+                "UPDATE pessoa SET $atribuicoes, atualizado_em = ? WHERE pessoa_id = ?",
+                [...array_values($novos), $this->agora(), $pessoaId]
+            );
+        }
+        return ['preenchidos' => array_keys($novos), 'diferentes' => $diferentes];
+    }
+
+    /** @return bool false when the person already had this address */
+    public function adicionarEmail(int $pessoaId, #[\SensitiveParameter] string $email): bool
+    {
+        $email = self::email($email) ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'E-mail inválido.');
+        $tem = $this->banco->coluna('SELECT email FROM pessoa_email WHERE pessoa_id = ?', [$pessoaId]);
+        if (in_array($email, $tem, true)) {
+            return false;
+        }
+        $this->banco->inserir('pessoa_email', [
+            'pessoa_id' => $pessoaId, 'email' => $email, 'principal' => $tem === [], 'criado_em' => $this->agora(),
+        ]);
+        return true;
+    }
+
+    /** @return int[] the people with this address. More than one is possible, and is for a person to sort out. */
+    public function porEmail(#[\SensitiveParameter] string $email): array
+    {
+        $email = self::email($email);
+        return $email === null ? [] : $this->finais($this->banco->coluna('SELECT pessoa_id FROM pessoa_email WHERE email = ?', [$email]));
+    }
+
+    /** @return int[] by the username typed in a spreadsheet, or by a connected account's */
+    public function porUsuarioForum(#[\SensitiveParameter] string $usuario): array
+    {
+        return $this->finais($this->banco->coluna('SELECT pessoa_id FROM pessoa WHERE usuario_forum = ?', [Texto::limpar($usuario)]));
+    }
+
+    /**
+     * People with this name, whatever the accents and capitals (the column's
+     * collation). A name NEVER identifies anyone: this only feeds the list of
+     * possible duplicates.
+     *
+     * @return int[]
+     */
+    public function comNome(#[\SensitiveParameter] string $nome): array
+    {
+        return $this->finais($this->banco->coluna('SELECT pessoa_id FROM pessoa WHERE nome = ?', [Texto::normalizarEspacos(Texto::limpar($nome))]));
+    }
+
+    public function porCodigo(string $codigo): ?int
+    {
+        return $this->finais($this->banco->coluna('SELECT pessoa_id FROM pessoa WHERE codigo = ?', [$codigo]))[0] ?? null;
+    }
+
+    public function porChaveImportacao(string $chave): ?int
+    {
+        return $this->finais($this->banco->coluna('SELECT pessoa_id FROM pessoa WHERE chave_importacao = ?', [$chave]))[0] ?? null;
+    }
+
+    public function nome(int $pessoaId): string
+    {
+        return (string) ($this->banco->valor('SELECT nome FROM pessoa WHERE pessoa_id = ?', [$pessoaId])
+            ?? throw new Recusado(Recusado::NAO_EXISTE, 'Pessoa não encontrada.'));
+    }
+
+    /**
+     * Every record of the same person: the surviving one first, then the
+     * duplicates merged into it, at any depth.
+     *
+     * @return int[]
+     */
+    public function registros(int $pessoaId): array
+    {
+        $todos = $this->finais([$pessoaId]);
+        for ($i = 0; $i < count($todos); $i++) {
+            foreach ($this->banco->coluna('SELECT pessoa_id FROM pessoa WHERE unida_a_id = ?', [$todos[$i]]) as $id) {
+                if (!in_array((int) $id, $todos, true)) {
+                    $todos[] = (int) $id;
+                }
+            }
+        }
+        return $todos;
+    }
+
+    /** The surviving record of the same person: itself, unless it was merged into another. */
+    public function sobrevivente(int $pessoaId): int
+    {
+        return $this->finais([$pessoaId])[0];
+    }
+
+    /** Two records that may be the same person. Asked once: a pair already listed, decided or not, is left alone. */
+    public function apontarDuplicata(int $umaId, int $outraId, array $sinais): bool
+    {
+        [$a, $b] = [min($umaId, $outraId), max($umaId, $outraId)];
+        if ($a === $b || $this->banco->valor('SELECT 1 FROM pessoa_duplicata WHERE pessoa_a_id = ? AND pessoa_b_id = ?', [$a, $b]) !== null) {
+            return false;
+        }
+        $this->banco->inserir('pessoa_duplicata', [
+            'pessoa_a_id' => $a, 'pessoa_b_id' => $b, 'sinais' => implode(',', $sinais), 'criado_em' => $this->agora(),
+        ]);
+        return true;
+    }
+
+    /** The address in the form it is stored and compared in, or null when it is not one. */
+    public static function email(#[\SensitiveParameter] string $email): ?string
+    {
+        $email = mb_strtolower(Texto::limpar($email), 'UTF-8');
+        return Mailer::enderecoValido($email) ? $email : null;
+    }
+
+    /** @return array<string, mixed> only known columns, trimmed, empty as null */
+    private static function validar(#[\SensitiveParameter] array $dados): array
+    {
+        $limpos = [];
+        foreach ($dados as $campo => $valor) {
+            if (!array_key_exists($campo, self::CAMPOS)) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, "Campo desconhecido: $campo.");
+            }
+            if ($campo === 'sae_associado') {
+                $limpos[$campo] = $valor === null ? null : (int) (bool) $valor;
+                continue;
+            }
+            $valor = Texto::normalizarEspacos(Texto::limpar((string) $valor));
+            if (mb_strlen($valor) > self::CAMPOS[$campo]) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, "O campo $campo passa de " . self::CAMPOS[$campo] . ' caracteres.');
+            }
+            $limpos[$campo] = $valor === '' ? null : $valor;
+        }
+        return $limpos;
+    }
+
+    private static function mesmoValor(mixed $a, mixed $b): bool
+    {
+        return \Baja\Certificado\Nome::chave((string) $a) === \Baja\Certificado\Nome::chave((string) $b);
+    }
+
+    /** @param array<mixed> $ids @return int[] each id's surviving record, once */
+    private function finais(array $ids): array
+    {
+        $finais = [];
+        foreach ($ids as $id) {
+            $visto = [];
+            $id = (int) $id;
+            while (!isset($visto[$id])) {
+                $visto[$id] = true;
+                $acima = $this->banco->valor('SELECT unida_a_id FROM pessoa WHERE pessoa_id = ?', [$id]);
+                $id = $acima === null ? $id : (int) $acima;
+            }
+            $finais[$id] = $id;
+        }
+        return array_values($finais);
+    }
+
+    private function agora(): string
+    {
+        return $this->relogio->now()->format('Y-m-d H:i:s');
+    }
+}

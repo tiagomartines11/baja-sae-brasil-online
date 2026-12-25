@@ -1,0 +1,197 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario;
+
+use Baja\Pessoa\Banco;
+use Baja\Pessoa\Recusado;
+use Baja\Programa\ProgramaResolver;
+use Baja\Rbac\Clock;
+
+/**
+ * Campaigns, their rounds, and the activities of a round (BAJAAPP-119).
+ *
+ * A ROUND MAY HAVE NO EVENT YET. Sign-up opens before the event is created in
+ * the system, so everything here works without one; vincularEvento() links it
+ * later. Until then an activity cannot point at a prova or a queue, because
+ * those belong to an event. MySQL refuses it too.
+ */
+final class Rodadas
+{
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
+    {
+    }
+
+    /** Creates the campaign, or updates its name and dates when the code exists. */
+    public function salvarCampanha(string $programaId, string $codigo, string $nome, ?string $abreEm, ?string $fechaEm, ?int $autorId): int
+    {
+        $atual = $this->banco->linha('SELECT campanha_id, programa_id FROM voluntario_campanha WHERE codigo = ?', [$codigo]);
+        if ($atual === null) {
+            return $this->banco->inserir('voluntario_campanha', [
+                'programa_id' => $programaId, 'codigo' => $codigo, 'nome' => $nome, 'abre_em' => $abreEm, 'fecha_em' => $fechaEm,
+                'autor_id' => $autorId, 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
+            ]);
+        }
+        if ($atual['programa_id'] !== $programaId) {
+            throw new Recusado(Recusado::EM_USO, "O código $codigo já é de uma campanha de outro programa.");
+        }
+        $this->banco->executar('UPDATE voluntario_campanha SET nome = ?, abre_em = ?, fecha_em = ? WHERE campanha_id = ?', [$nome, $abreEm, $fechaEm, $atual['campanha_id']]);
+        return (int) $atual['campanha_id'];
+    }
+
+    /**
+     * Creates the round, or updates it when the campaign has one with this
+     * code. The event is not here on purpose: see vincularEvento().
+     *
+     * @param array<string, mixed> $dados nome, conclusao (presenca or entrega), inicio, fim; ordem, limite_pessoas, aprovacoes_necessarias
+     */
+    public function salvarRodada(int $campanhaId, string $codigo, array $dados): int
+    {
+        foreach (['inicio', 'fim'] as $data) {
+            if (!Datas::valida((string) ($dados[$data] ?? ''))) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, "A rodada $codigo precisa de início e fim, no formato AAAA-MM-DD.");
+            }
+        }
+        if ($dados['fim'] < $dados['inicio'] || !in_array($dados['conclusao'] ?? null, ['presenca', 'entrega'], true) || ($dados['aprovacoes_necessarias'] ?? 1) < 1) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, "Rodada $codigo: confira o fim (depois do início), a conclusão (presenca ou entrega) e o número de aprovações (1 ou mais).");
+        }
+        $dados = array_intersect_key($dados, array_flip(['nome', 'conclusao', 'inicio', 'fim', 'ordem', 'limite_pessoas', 'aprovacoes_necessarias']));
+        $id = $this->banco->valor('SELECT rodada_id FROM voluntario_rodada WHERE campanha_id = ? AND codigo = ?', [$campanhaId, $codigo]);
+        if ($id === null) {
+            return $this->banco->inserir('voluntario_rodada', ['campanha_id' => $campanhaId, 'codigo' => $codigo] + $dados);
+        }
+        $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($dados)));
+        $this->banco->executar("UPDATE voluntario_rodada SET $atribuicoes WHERE rodada_id = ?", [...array_values($dados), $id]);
+        return (int) $id;
+    }
+
+    /** Links the round to its event, when it exists. The event must be of the campaign's program, or of one below it. */
+    public function vincularEvento(int $rodadaId, string $eventoId): void
+    {
+        $this->banco->transacao(function () use ($rodadaId, $eventoId): void {
+            $rodada = $this->rodada($rodadaId, travar: true);
+            if ($rodada['evento_id'] === $eventoId) {
+                return;
+            }
+            $programas = new ProgramaResolver($this->banco->con);
+            $doEvento = $programas->programaOfEvento($eventoId);
+            if ($doEvento === null) {
+                throw new Recusado(Recusado::NAO_EXISTE, "Não existe o evento $eventoId.");
+            }
+            if (!$programas->tree()->isAtOrAbove((string) $rodada['programa_id'], $doEvento)) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, "O evento $eventoId é de outro programa.");
+            }
+            if ($this->banco->valor('SELECT 1 FROM voluntario_atividade WHERE rodada_id = ? AND (prova_id IS NOT NULL OR fila_id IS NOT NULL) LIMIT 1', [$rodadaId]) !== null) {
+                throw new Recusado(Recusado::EM_USO, 'Há atividades ligadas a provas ou filas do evento atual: desligue-as antes de trocar o evento.');
+            }
+            // The activities repeat the round's event (a composite foreign key keeps them equal), so they let go of the old one first.
+            $this->banco->executar('UPDATE voluntario_atividade SET evento_id = NULL WHERE rodada_id = ?', [$rodadaId]);
+            $this->banco->executar('UPDATE voluntario_rodada SET evento_id = ? WHERE rodada_id = ?', [$eventoId, $rodadaId]);
+            $this->banco->executar('UPDATE voluntario_atividade SET evento_id = ? WHERE rodada_id = ?', [$eventoId, $rodadaId]);
+        });
+    }
+
+    /**
+     * Puts an activity of the catalogue in the round, or updates it when it
+     * is already there. Its place in the round's tree follows the catalogue:
+     * under the nearest activity above it that is also in the round.
+     *
+     * @param array<string, mixed> $dados nome, ordem, mostrar_ao_voluntario, avalia_equipes, prova_id, fila_id
+     */
+    public function salvarAtividade(int $rodadaId, int $catalogoId, array $dados = []): int
+    {
+        $dados = array_intersect_key($dados, array_flip(['nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'prova_id', 'fila_id']));
+        return $this->banco->transacao(function () use ($rodadaId, $catalogoId, $dados): int {
+            $rodada = $this->rodada($rodadaId, travar: true);
+            $programa = $this->banco->valor('SELECT programa_id FROM atividade_catalogo WHERE atividade_catalogo_id = ?', [$catalogoId]);
+            if ($programa === null || !in_array($programa, $this->cadastros->programaEAcima((string) $rodada['programa_id']), true)) {
+                throw new Recusado(Recusado::NAO_EXISTE, 'Esta atividade não está no catálogo do programa.');
+            }
+            $lugar = ($dados['prova_id'] ?? null) !== null || ($dados['fila_id'] ?? null) !== null;
+            if ($lugar && $rodada['evento_id'] === null) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'Vincule a rodada ao evento antes de ligar uma atividade a uma prova ou fila.');
+            }
+            $id = $this->banco->valor('SELECT atividade_id FROM voluntario_atividade WHERE rodada_id = ? AND atividade_catalogo_id = ?', [$rodadaId, $catalogoId]);
+            if ($id === null) {
+                $id = $this->banco->inserir('voluntario_atividade', ['rodada_id' => $rodadaId, 'evento_id' => $rodada['evento_id'], 'atividade_catalogo_id' => $catalogoId] + $dados);
+            } elseif ($dados !== []) {
+                $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($dados)));
+                $this->banco->executar("UPDATE voluntario_atividade SET $atribuicoes WHERE atividade_id = ?", [...array_values($dados), $id]);
+            }
+            $this->cadastros->arrumarRodada($rodadaId);
+            return (int) $id;
+        });
+    }
+
+    /**
+     * Copies the activities of an earlier round: names, order and settings.
+     * Not the provas and queues, which belong to the other event, nor who
+     * leads each one.
+     *
+     * @return int how many were copied; activities the round already had are left as they are
+     */
+    public function clonarAtividades(int $deRodadaId, int $paraRodadaId): int
+    {
+        return $this->banco->transacao(function () use ($deRodadaId, $paraRodadaId): int {
+            $jaTem = $this->banco->coluna('SELECT atividade_catalogo_id FROM voluntario_atividade WHERE rodada_id = ?', [$paraRodadaId]);
+            $copiadas = 0;
+            foreach ($this->atividades($deRodadaId) as $a) {
+                if (!in_array($a['atividade_catalogo_id'], $jaTem, true)) {
+                    $this->salvarAtividade($paraRodadaId, (int) $a['atividade_catalogo_id'], array_diff_key($a, ['prova_id' => 0, 'fila_id' => 0]));
+                    $copiadas++;
+                }
+            }
+            return $copiadas;
+        });
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function atividades(int $rodadaId): array
+    {
+        return $this->banco->linhas('SELECT * FROM voluntario_atividade WHERE rodada_id = ? ORDER BY ordem, atividade_id', [$rodadaId]);
+    }
+
+    public function arvore(int $rodadaId): ArvoreAtividades
+    {
+        return new ArvoreAtividades(array_column($this->atividades($rodadaId), 'parent_id', 'atividade_id'));
+    }
+
+    /** @throws Recusado NAO_EXISTE */
+    public function idDaRodada(string $campanha, string $rodada): int
+    {
+        return (int) ($this->banco->valor(
+            'SELECT r.rodada_id FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE c.codigo = ? AND r.codigo = ?',
+            [$campanha, $rodada]
+        ) ?? throw new Recusado(Recusado::NAO_EXISTE, "Não existe a rodada \"$rodada\" na campanha \"$campanha\"."));
+    }
+
+    /** @return array<string, mixed> the round's row, with its campaign's programa_id */
+    public function rodada(int $rodadaId, bool $travar = false): array
+    {
+        return $this->banco->linha(
+            'SELECT r.*, c.programa_id FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = ?' . ($travar ? ' FOR UPDATE' : ''),
+            [$rodadaId]
+        ) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Rodada não encontrada.');
+    }
+
+    /**
+     * Who leads this activity in the round. Replaces who was there.
+     *
+     * @param int[] $pessoaIds
+     */
+    public function definirLideres(int $atividadeId, array $pessoaIds): void
+    {
+        $this->banco->transacao(function () use ($atividadeId, $pessoaIds): void {
+            $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ?', [$atividadeId]);
+            foreach (array_unique($pessoaIds) as $pessoaId) {
+                $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $atividadeId, 'pessoa_id' => $pessoaId, 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
+            }
+        });
+    }
+
+    /** @return int[] */
+    public function lideres(int $atividadeId): array
+    {
+        return array_map('intval', $this->banco->coluna('SELECT pessoa_id FROM voluntario_atividade_lider WHERE atividade_id = ? ORDER BY pessoa_id', [$atividadeId]));
+    }
+}

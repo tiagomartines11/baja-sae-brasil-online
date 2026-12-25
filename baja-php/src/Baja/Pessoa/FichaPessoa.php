@@ -1,0 +1,259 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Pessoa;
+
+use Baja\Model\User;
+use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+use Baja\Voluntario\Cadastros;
+use Baja\Voluntario\Datas;
+
+/**
+ * What hangs from a person, each with its dates (BAJAAPP-119): rank,
+ * standing, credentials, committee seats, ties to teams, education, areas.
+ *
+ * Every write is safe to repeat: the same information twice is one row. The
+ * answer is a Gravacao, which says so when what is there is different.
+ * Imports depend on it.
+ *
+ * Reading looks at every record of the person, so a suspension written on a
+ * record that was later merged into another still counts.
+ *
+ * Ranks and standings are never overwritten. The one in force on a day is the
+ * newest that had started and not expired, looking at the program and at the
+ * ones above it.
+ */
+final class FichaPessoa
+{
+    public const SITUACAO_PADRAO = 'regular';
+    public const SITUACOES = ['probatorio', self::SITUACAO_PADRAO, 'observacao', 'suspenso'];
+
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private AcessoPessoa $acesso, private Pessoas $pessoas)
+    {
+    }
+
+    /** A person's decision: it becomes the newest row, and so the one that counts, even against another rank that starts on the same day. */
+    public function darCargo(int $pessoaId, int $cargoId, string $inicio, string $motivo, ?int $autorId, ?string $expiraEm = null): Gravacao
+    {
+        self::exigirPeriodo($inicio, $expiraEm);
+        $motivo = self::exigirMotivo($motivo, 500);
+        $atual = $this->cargoQueComecaEm($pessoaId, $cargoId, $inicio);
+        if ($atual !== null && (int) $atual['cargo_id'] === $cargoId && $atual['expira_em'] === $expiraEm) {
+            return Gravacao::IGUAL;
+        }
+        $this->banco->inserir('pessoa_cargo', [
+            'pessoa_id' => $pessoaId, 'cargo_id' => $cargoId, 'inicio' => $inicio, 'expira_em' => $expiraEm,
+            'motivo' => $motivo, 'autor_id' => $autorId, 'criado_em' => $this->agora(),
+        ]);
+        return Gravacao::NOVO;
+    }
+
+    /** From a spreadsheet: never on top of a rank that starts on the same day, which a person may have corrected since. */
+    public function importarCargo(int $pessoaId, int $cargoId, string $inicio, string $motivo, ?int $autorId): Gravacao
+    {
+        $atual = $this->cargoQueComecaEm($pessoaId, $cargoId, $inicio);
+        return match (true) {
+            $atual === null => $this->darCargo($pessoaId, $cargoId, $inicio, $motivo, $autorId),
+            (int) $atual['cargo_id'] === $cargoId => Gravacao::IGUAL,
+            default => Gravacao::DIFERENTE,
+        };
+    }
+
+    /** The newest rank of the same program that starts on this day. */
+    private function cargoQueComecaEm(int $pessoaId, int $cargoId, string $inicio): ?array
+    {
+        $registros = $this->pessoas->registros($pessoaId);
+        return $this->banco->linha(
+            'SELECT p.cargo_id, p.expira_em FROM pessoa_cargo p JOIN cargo c USING (cargo_id) JOIN cargo novo ON novo.cargo_id = ? AND novo.programa_id = c.programa_id
+             WHERE p.inicio = ? AND p.pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY p.pessoa_cargo_id DESC LIMIT 1',
+            [$cargoId, $inicio, ...$registros]
+        );
+    }
+
+    /** @return array{cargo_id: int, codigo: string, nome: string, ordem: int}|null */
+    public function cargoEm(int $pessoaId, string $programaId, string $dia): ?array
+    {
+        $programas = $this->cadastros->programaEAcima($programaId);
+        $registros = $this->pessoas->registros($pessoaId);
+        return $this->banco->linha(
+            'SELECT c.cargo_id, c.codigo, c.nome, c.ordem FROM pessoa_cargo p JOIN cargo c USING (cargo_id)
+             WHERE p.pessoa_id IN (' . Banco::marcas($registros) . ') AND p.inicio <= ? AND (p.expira_em IS NULL OR p.expira_em >= ?) AND c.programa_id IN (' . Banco::marcas($programas) . ')
+             ORDER BY p.inicio DESC, p.pessoa_cargo_id DESC LIMIT 1',
+            [...$registros, $dia, $dia, ...$programas]
+        );
+    }
+
+    /** The rank to suggest to somebody new. HR confirms it: nothing is written here. */
+    public function cargoSugerido(string $programaId, bool $formado): ?int
+    {
+        foreach ($this->cadastros->programaEAcima($programaId) as $programa) {
+            $id = $this->banco->valor('SELECT cargo_id FROM cargo WHERE programa_id = ? AND inicial_para = ? AND ativo = 1', [$programa, $formado ? 'formado' : 'estudante']);
+            if ($id !== null) {
+                return (int) $id;
+            }
+        }
+        return null;
+    }
+
+    public function mudarSituacao(int $pessoaId, string $programaId, string $situacao, string $inicio, string $motivo, ?int $autorId, ?string $expiraEm = null): void
+    {
+        self::exigirPeriodo($inicio, $expiraEm);
+        if (!in_array($situacao, self::SITUACOES, true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Situação desconhecida.');
+        }
+        $this->banco->inserir('pessoa_situacao', [
+            'pessoa_id' => $pessoaId, 'programa_id' => $programaId, 'situacao' => $situacao, 'inicio' => $inicio, 'expira_em' => $expiraEm,
+            'motivo' => self::exigirMotivo($motivo, 1000), 'autor_id' => $autorId, 'criado_em' => $this->agora(),
+        ]);
+    }
+
+    /** One of SITUACOES. Somebody nobody ever wrote about is regular. */
+    public function situacaoEm(int $pessoaId, string $programaId, string $dia): string
+    {
+        $programas = $this->cadastros->programaEAcima($programaId);
+        $registros = $this->pessoas->registros($pessoaId);
+        return (string) ($this->banco->valor(
+            'SELECT situacao FROM pessoa_situacao WHERE pessoa_id IN (' . Banco::marcas($registros) . ') AND inicio <= ? AND (expira_em IS NULL OR expira_em >= ?)
+             AND programa_id IN (' . Banco::marcas($programas) . ') ORDER BY inicio DESC, situacao_id DESC LIMIT 1',
+            [...$registros, $dia, $dia, ...$programas]
+        ) ?? self::SITUACAO_PADRAO);
+    }
+
+    /** Why the standing was changed. Sensitive: needs its own permission, in the program of that standing, and is logged. */
+    public function lerMotivoDaSituacao(int $situacaoId, ?User $leitor, string $finalidade): string
+    {
+        $linha = $this->banco->linha('SELECT pessoa_id, programa_id, motivo FROM pessoa_situacao WHERE situacao_id = ?', [$situacaoId]);
+        if ($linha === null || !\Baja\Rbac\Authorization::can($leitor, Permission::VOLUNTARIO_READ_SENSITIVE, \Baja\Rbac\Scope\ScopeNode::programa((string) $linha['programa_id']))) {
+            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a esses dados.');
+        }
+        $this->acesso->registrarLeitura((int) $linha['pessoa_id'], 'motivo_situacao', $finalidade, $leitor);
+        return (string) $linha['motivo'];
+    }
+
+    public function darCredencial(int $pessoaId, int $tipoId, string $inicio, ?string $fim, ?int $autorId): Gravacao
+    {
+        self::exigirPeriodo($inicio, $fim);
+        return $this->gravarUmaVez('pessoa_credencial', ['pessoa_id' => $pessoaId, 'tipo_credencial_id' => $tipoId, 'inicio' => $inicio], ['fim' => $fim], ['autor_id' => $autorId, 'criado_em' => $this->agora()]);
+    }
+
+    public function temCredencialEm(int $pessoaId, int $tipoId, string $dia): bool
+    {
+        $registros = $this->pessoas->registros($pessoaId);
+        return $this->banco->valor(
+            'SELECT 1 FROM pessoa_credencial WHERE pessoa_id IN (' . Banco::marcas($registros) . ') AND tipo_credencial_id = ? AND inicio <= ? AND (fim IS NULL OR fim >= ?) LIMIT 1',
+            [...$registros, $tipoId, $dia, $dia]
+        ) !== null;
+    }
+
+    public function darAssento(int $pessoaId, int $comiteId, int $funcaoId, string $inicio, ?string $fim, ?int $autorId): Gravacao
+    {
+        self::exigirPeriodo($inicio, $fim);
+        return $this->gravarUmaVez(
+            'pessoa_comite',
+            ['pessoa_id' => $pessoaId, 'comite_id' => $comiteId, 'comite_funcao_id' => $funcaoId, 'inicio' => $inicio],
+            ['fim' => $fim],
+            ['autor_id' => $autorId, 'criado_em' => $this->agora()]
+        );
+    }
+
+    /** @param array{escola?: ?string, equipe?: ?string, inicio?: ?string, fim?: ?string} $dados */
+    public function registrarVinculo(int $pessoaId, int $tipoId, ?string $programaId, #[\SensitiveParameter] array $dados, string $origem): Gravacao
+    {
+        $dados += ['escola' => null, 'equipe' => null, 'inicio' => null, 'fim' => null];
+        if ($dados['escola'] === null && $dados['equipe'] === null) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Um vínculo precisa da escola ou da equipe.');
+        }
+        return $this->gravarUmaVez(
+            'pessoa_vinculo',
+            ['pessoa_id' => $pessoaId, 'tipo_vinculo_id' => $tipoId, 'programa_id' => $programaId, 'escola' => $dados['escola'], 'equipe' => $dados['equipe'], 'inicio' => $dados['inicio']],
+            ['fim' => $dados['fim']],
+            ['origem' => $origem, 'criado_em' => $this->agora()]
+        );
+    }
+
+    public function registrarFormacao(int $pessoaId, string $nivel, #[\SensitiveParameter] ?string $curso, #[\SensitiveParameter] ?string $escola, ?int $ano, ?bool $concluida): Gravacao
+    {
+        if (!in_array($nivel, ['tecnico', 'graduacao', 'especializacao', 'mestrado', 'doutorado'], true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Nível de formação desconhecido.');
+        }
+        return $this->gravarUmaVez(
+            'pessoa_formacao',
+            ['pessoa_id' => $pessoaId, 'nivel' => $nivel, 'curso' => $curso, 'escola' => $escola, 'ano_conclusao' => $ano],
+            ['concluida' => $concluida === null ? null : (int) $concluida]
+        );
+    }
+
+    public function adicionarArea(int $pessoaId, string $area): Gravacao
+    {
+        $id = $this->banco->valor('SELECT area_id FROM area_atuacao WHERE nome = ?', [$area]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Área de atuação fora da lista.');
+        return $this->gravarUmaVez('pessoa_area', ['pessoa_id' => $pessoaId, 'area_id' => $id]);
+    }
+
+    /** What the person says today replaces what they said before: it is their own count, not a fact of ours. */
+    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em): bool
+    {
+        if ($quantidade < 0 || $quantidade > 200) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Número de participações inválido.');
+        }
+        $atual = $this->banco->linha('SELECT quantidade, declarado_em FROM pessoa_participacoes WHERE pessoa_id = ? AND programa_id = ?', [$pessoaId, $programaId]);
+        if ($atual === null) {
+            $this->banco->inserir('pessoa_participacoes', ['pessoa_id' => $pessoaId, 'programa_id' => $programaId, 'quantidade' => $quantidade, 'declarado_em' => $em]);
+            return true;
+        }
+        if ($em <= $atual['declarado_em']) {
+            return false;
+        }
+        $this->banco->executar('UPDATE pessoa_participacoes SET quantidade = ?, declarado_em = ? WHERE pessoa_id = ? AND programa_id = ?', [$quantidade, $em, $pessoaId, $programaId]);
+        return true;
+    }
+
+    /**
+     * @param array<string, mixed> $chave   what makes two rows the same one
+     * @param array<string, mixed> $valores what may be filled in later, and is never replaced
+     * @param array<string, mixed> $resto   only for a new row
+     */
+    private function gravarUmaVez(string $tabela, #[\SensitiveParameter] array $chave, #[\SensitiveParameter] array $valores = [], array $resto = []): Gravacao
+    {
+        // <=> is "equal, and empty equals empty".
+        $iguais = implode(' AND ', array_map(static fn(string $c) => "`$c` <=> ?", array_keys($chave)));
+        $atual = $this->banco->linha("SELECT * FROM `$tabela` WHERE $iguais LIMIT 1", array_values($chave));
+        if ($atual === null) {
+            $this->banco->inserir($tabela, $chave + $valores + $resto);
+            return Gravacao::NOVO;
+        }
+        $novos = array_filter($valores, static fn(mixed $v, string $c) => $v !== null && $atual[$c] === null, ARRAY_FILTER_USE_BOTH);
+        if ($novos !== []) {
+            $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($novos)));
+            $this->banco->executar("UPDATE `$tabela` SET $atribuicoes WHERE $iguais", [...array_values($novos), ...array_values($chave)]);
+            return Gravacao::COMPLETADO;
+        }
+        foreach ($valores as $coluna => $valor) {
+            if ($valor !== null && (string) $atual[$coluna] !== (string) $valor) {
+                return Gravacao::DIFERENTE;
+            }
+        }
+        return Gravacao::IGUAL;
+    }
+
+    private static function exigirPeriodo(string $inicio, ?string $fim): void
+    {
+        if (!Datas::valida($inicio) || ($fim !== null && (!Datas::valida($fim) || $fim < $inicio))) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Datas inválidas: o fim não pode ser antes do início.');
+        }
+    }
+
+    private static function exigirMotivo(string $motivo, int $maximo): string
+    {
+        $motivo = trim($motivo);
+        if ($motivo === '' || mb_strlen($motivo) > $maximo) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, "Informe o motivo, com até $maximo caracteres.");
+        }
+        return $motivo;
+    }
+
+    private function agora(): string
+    {
+        return $this->relogio->now()->format('Y-m-d H:i:s');
+    }
+}

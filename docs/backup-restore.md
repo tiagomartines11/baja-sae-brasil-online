@@ -414,6 +414,11 @@ docker compose --profile tools run --rm -e MYSQL_ADMIN_USER=root -e MYSQL_ADMIN_
     erasure-log replay --database baja_resultados --confirm
 ```
 
+If the backup is older than a table the log names (`pessoa` came with
+BAJAAPP-119), the replay stops there with MySQL error 1146, and **the entries
+after it are not applied**. Run the migrations on the restored database, then
+replay again: repeating an erasure does no harm.
+
 For the phpBB databases the entries are marked `manual` and the script
 prints what to redo through the ACP rather than issuing SQL. That is
 deliberate: deleting a phpBB user touches upwards of twenty tables and

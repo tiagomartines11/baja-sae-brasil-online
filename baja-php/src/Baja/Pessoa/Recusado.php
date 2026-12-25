@@ -1,0 +1,37 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Pessoa;
+
+use RuntimeException;
+
+/**
+ * Something about a person or a volunteer that a rule refused (BAJAAPP-119).
+ * Nothing was written.
+ *
+ * $motivo is one of the constants, for code and tests to tell the cases
+ * apart; the message is in Portuguese, for a page to show as it is. It never
+ * holds personal data: messages end up in logs.
+ */
+final class Recusado extends RuntimeException
+{
+    public const NAO_EXISTE = 'nao_existe';
+    public const VALOR_INVALIDO = 'valor_invalido';
+    public const SEM_PERMISSAO = 'sem_permissao';
+    /** The new parent is the item itself or something below it. */
+    public const LACO = 'laco';
+    public const JA_CORRIGIDO = 'ja_corrigido';
+    public const CPF_INVALIDO = 'cpf_invalido';
+    /** STORAGE_ENCRYPTION_KEY is missing, or is not the key the stored CPFs were written with. */
+    public const SEM_CHAVE = 'sem_chave';
+    public const EM_USO = 'em_uso';
+    /** The person still holds roles in the judge area. */
+    public const TEM_PAPEIS = 'tem_papeis';
+    /** The database refused a write. The message has the table and the SQLSTATE, never the values. */
+    public const BANCO = 'banco';
+
+    public function __construct(public readonly string $motivo, string $mensagem)
+    {
+        parent::__construct($mensagem);
+    }
+}
