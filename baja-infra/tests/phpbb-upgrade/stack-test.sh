@@ -202,6 +202,7 @@ wait_for() {
     fail "waited 3 minutes for ${what}"
 }
 mysql_healthy() { [[ "$(docker inspect -f '{{.State.Health.Status}}' "$("${COMPOSE[@]}" ps -aq mysql)")" == healthy ]]; }
+app_ready()     { "${COMPOSE[@]}" exec -T baja-app test -x vendor/bin/phpunit < /dev/null 2>/dev/null; }
 forum_up()      { [[ "$(page "$(host_of "$1")" /index.php)" == 200 ]]; }
 # The sidecar works once as it starts. After that it sleeps for an hour, so
 # from then on nothing but the test touches the forum.
@@ -417,8 +418,6 @@ part_login() {
     "${COMPOSE[@]}" up -d --quiet-pull --no-deps redis baja-app > /dev/null 2>&1
     wait "$upgrading" || { cat "${TMP}/up.log"; fail "the upgrade failed"; }
     same "$(files_version baja) $(database_version baja)" "$NEW $NEW" "files and database say ${NEW}"
-    # shellcheck disable=SC2317  # called by wait_for
-    app_ready() { "${COMPOSE[@]}" exec -T baja-app test -x vendor/bin/phpunit < /dev/null 2>/dev/null; }
     wait_for "the judge area (it installs its libraries)" app_ready
 
     # These tests exist since BAJAAPP-86 and are run by hand in development.
