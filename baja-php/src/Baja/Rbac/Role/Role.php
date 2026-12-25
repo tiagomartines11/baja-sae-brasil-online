@@ -17,6 +17,13 @@ use Baja\Rbac\Scope\ScopeType;
 final class Role
 {
     /**
+     * The prova type of a prova with lap counting (prova.params "type").
+     * The same value as Baja\Contagem\Access\ContagemAccess::PROVA_TYPE;
+     * tests/Unit/Rbac/LapCountingRoleTest.php checks they agree.
+     */
+    public const LAPS_PROVA_TYPE = 'laps';
+
+    /**
      * @param ScopeType[]  $allowedScopeTypes
      * @param Permission[] $permissions
      */
@@ -39,6 +46,35 @@ final class Role
     public function isAllowedAt(ScopeType $type): bool
     {
         return in_array($type, $this->allowedScopeTypes, true);
+    }
+
+    /**
+     * Does this role carry nothing but lap counting (lap counter, pit
+     * logger)? Such a role only makes sense on a prova with lap counting:
+     * given on a judged prova like AVF, it would open nothing.
+     */
+    public function isOnlyForLapCounting(): bool
+    {
+        if ($this->permissions === []) {
+            return false;
+        }
+        foreach ($this->permissions as $permission) {
+            if (!$permission->isLapCounting()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * May this role go on a prova of this type? Every role may, except a
+     * lap-counting one on a prova without lap counting. $provaType is
+     * prova.params "type" ('normal' when not set), null for a prova that
+     * does not exist.
+     */
+    public function fitsProvaOfType(?string $provaType): bool
+    {
+        return !$this->isOnlyForLapCounting() || $provaType === self::LAPS_PROVA_TYPE;
     }
 
     /** @return string[] permission codes, sorted: for audit rows and messages */

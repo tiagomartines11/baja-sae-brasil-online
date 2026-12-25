@@ -228,7 +228,7 @@ final class PlacePickerTest extends TestCase
     {
         $view = self::firstRow(self::pickerFor(['platform:']), self::judge(), self::state('judge', [['programa' => 'BAJA_SU', 'evento' => '26SU']]));
 
-        $this->assertSame(['Enduro (END)', 'Suspensão (SUS)', 'Tração (TRA)'], array_column($view['itens']['provas'], 'rotulo'));
+        $this->assertSame(['Aceleração e Velocidade Final (AVF)', 'Enduro (END)', 'Suspensão (SUS)', 'Tração (TRA)'], array_column($view['itens']['provas'], 'rotulo'));
         $this->assertSame([], $view['itens']['filas']);
         $this->assertNull($view['itens']['inteiro']);
     }

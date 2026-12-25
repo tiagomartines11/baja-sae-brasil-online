@@ -11,6 +11,7 @@ use Baja\Rbac\Delegation\RoleGranting;
 use Baja\Rbac\Expiry\GrantExpiry;
 use Baja\Rbac\Grant\GrantRepository;
 use Baja\Rbac\Role\RoleRepository;
+use Baja\Rbac\Scope\ProvaTypes;
 use Baja\Rbac\Scope\ScopeTree;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
@@ -68,7 +69,7 @@ final class RbacServices
             $roles,
             $grants,
             $authorizer,
-            new RoleGranting($con, $tree, $roles, $grants, $authorizer, $expiry, $audit, $clock, $warn),
+            new RoleGranting($con, $tree, $roles, $grants, $authorizer, $expiry, $audit, $clock, ProvaTypes::forDatabase($con), $warn),
             new RoleEditor($con, $roles, $authorizer, $audit, $clock, $warn),
             $clock,
             $con,

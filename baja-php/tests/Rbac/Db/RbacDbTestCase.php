@@ -26,6 +26,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
  *     platform
  *       BAJA  (real program: Baja SAE BRASIL, the national events)
  *         96BR  10 to 12 March 2099           provas ZZA, ZZB   queues 1, 2
+ *                                             (ZZA has lap counting: type "laps")
  *         BAJA_SE  (real program: Baja Sudeste, a region, under BAJA)
  *           96SE  no dates yet (data_fim empty)  prova ZZA
  *         BAJA_SU  (real program: Baja Sul, a region, under BAJA)
@@ -195,8 +196,11 @@ abstract class RbacDbTestCase extends TestCase
         $event->execute(['96AR', 'AERO', '10 a 12 de março de 2099', '2099-03-10', '2099-03-12']);
         $event->execute(['96FA', 'AERO_FORUM', '10 a 12 de março de 2099', '2099-03-10', '2099-03-12']);
 
-        $prova = $this->con->prepare("INSERT INTO prova (evento_id, prova_id, nome) VALUES (?, ?, 'Prova de teste')");
-        foreach ([['96BR', 'ZZA'], ['96BR', 'ZZB'], ['96SE', 'ZZA'], ['96SU', 'ZZA'], ['96AR', 'ZZA'], ['96FA', 'ZZA']] as $p) {
+        // 96BR/ZZA is a lap-counted prova, so the lap counter and the pit
+        // logger can be given there (RoleGranting refuses them on a judged
+        // prova, BAJAAPP-116). Every other prova is judged.
+        $prova = $this->con->prepare("INSERT INTO prova (evento_id, prova_id, nome, params) VALUES (?, ?, 'Prova de teste', ?)");
+        foreach ([['96BR', 'ZZA', '{"type": "laps"}'], ['96BR', 'ZZB', null], ['96SE', 'ZZA', null], ['96SU', 'ZZA', null], ['96AR', 'ZZA', null], ['96FA', 'ZZA', null]] as $p) {
             $prova->execute($p);
         }
 

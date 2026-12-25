@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Rbac\Picker;
 
 use Baja\Programa\ProgramaTree;
+use Baja\Rbac\Scope\ProvaTypes;
 use PDO;
 use Propel\Runtime\Connection\ConnectionInterface;
 
@@ -28,7 +29,11 @@ final class PlaceCatalog
     /** @var array<string, array{id: string, programa: string, nome: string, data: string, inicio: ?string, fim: ?string, ano: ?int}> by evento_id */
     public readonly array $eventos;
 
-    /** @var array<string, array<int, array{id: string, nome: string}>> evento_id => its provas, by name */
+    /**
+     * @var array<string, array<int, array{id: string, nome: string, tipo: string}>> evento_id => its provas, by name;
+     *      tipo is prova.params "type" ("normal", "laps", ...), so the picker
+     *      offers a lap-counting role only on provas with lap counting
+     */
     public readonly array $provas;
 
     /** @var array<string, array<int, array{id: int, nome: string}>> evento_id => its queues, by number */
@@ -39,7 +44,7 @@ final class PlaceCatalog
     /**
      * @param array<int, array{id: string, parent: ?string, nome: string, ordem: int, ativo: bool}> $programas
      * @param array<int, array{id: string, programa: string, nome: string, data: string, inicio: ?string, fim: ?string, ano: ?int}> $eventos
-     * @param array<int, array{evento: string, id: string, nome: string}> $provas
+     * @param array<int, array{evento: string, id: string, nome: string, tipo?: string}> $provas tipo "normal" when not given
      * @param array<int, array{evento: string, id: int, nome: string}> $filas
      */
     public function __construct(array $programas, array $eventos, array $provas, array $filas)
@@ -63,7 +68,7 @@ final class PlaceCatalog
         // ignoring case and accents where PHP's intl extension is there.
         $provasByEvent = [];
         foreach ($provas as $prova) {
-            $provasByEvent[$prova['evento']][] = ['id' => $prova['id'], 'nome' => $prova['nome']];
+            $provasByEvent[$prova['evento']][] = ['id' => $prova['id'], 'nome' => $prova['nome'], 'tipo' => $prova['tipo'] ?? ProvaTypes::DEFAULT_TYPE];
         }
         foreach ($provasByEvent as &$list) {
             usort($list, fn(array $a, array $b) => self::compareNames($a['nome'], $b['nome']) ?: strcmp($a['id'], $b['id']));
@@ -104,8 +109,13 @@ final class PlaceCatalog
         }
 
         $provas = [];
-        foreach ($con->query('SELECT evento_id, prova_id, nome FROM prova')->fetchAll(PDO::FETCH_NUM) as [$evento, $id, $nome]) {
-            $provas[] = ['evento' => (string) $evento, 'id' => (string) $id, 'nome' => (string) $nome];
+        foreach ($con->query('SELECT evento_id, prova_id, nome, params FROM prova')->fetchAll(PDO::FETCH_NUM) as [$evento, $id, $nome, $params]) {
+            $provas[] = [
+                'evento' => (string) $evento,
+                'id' => (string) $id,
+                'nome' => (string) $nome,
+                'tipo' => ProvaTypes::typeFromParams($params === null ? null : (string) $params),
+            ];
         }
 
         $filas = [];

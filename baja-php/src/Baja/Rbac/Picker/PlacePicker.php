@@ -27,7 +27,9 @@ use Closure;
  * programs.
  *
  * WHAT IS OFFERED: only places where $mayGrantOn says yes, which on the
- * page is GrantableNodes' rule (role.grant on the place or above it). A
+ * page is GrantableNodes' rule (role.grant on the place or above it), and
+ * only provas the role fits: a lap-counting role (lap counter, pit logger)
+ * only on provas with lap counting (Role::fitsProvaOfType). A
  * program is listed when the person may give roles on it, or when one of
  * its OWN events (not a sub-program's) has something on offer; so a
  * manager of Baja Sul sees Baja Sul, not Baja SAE BRASIL above it. An
@@ -454,7 +456,7 @@ final class PlacePicker
         if ($role->isAllowedAt(ScopeType::PROVA)) {
             foreach ($this->catalog->provas[$evento] ?? [] as $prova) {
                 $node = ScopeNode::prova($evento, $prova['id']);
-                if ($this->may($node)) {
+                if ($role->fitsProvaOfType($prova['tipo']) && $this->may($node)) {
                     $provas[] = $item($node, $prova['nome'] . ' (' . strtoupper($prova['id']) . ')');
                 }
             }
@@ -503,7 +505,7 @@ final class PlacePicker
         }
         if ($role->isAllowedAt(ScopeType::PROVA)) {
             foreach ($this->catalog->provas[$evento] ?? [] as $prova) {
-                if ($onEvent || $this->may(ScopeNode::prova($evento, $prova['id']))) {
+                if ($role->fitsProvaOfType($prova['tipo']) && ($onEvent || $this->may(ScopeNode::prova($evento, $prova['id'])))) {
                     return true;
                 }
             }

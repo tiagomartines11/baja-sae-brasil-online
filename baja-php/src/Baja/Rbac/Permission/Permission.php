@@ -97,6 +97,18 @@ enum Permission: string
         };
     }
 
+    /**
+     * Is this one of the lap counting's permissions? They only mean
+     * something on a prova with lap counting (Role::isOnlyForLapCounting).
+     */
+    public function isLapCounting(): bool
+    {
+        return match ($this) {
+            self::CONTAGEM_COUNT, self::CONTAGEM_PIT_LOG, self::CONTAGEM_CONTROL => true,
+            default => false,
+        };
+    }
+
     public function appliesToType(ScopeType $type): bool
     {
         return in_array($type, $this->appliesTo(), true);

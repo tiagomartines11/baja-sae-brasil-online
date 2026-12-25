@@ -13,8 +13,10 @@ use Baja\Rbac\Grant\GrantRepository;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Role\Role;
 use Baja\Rbac\Role\RoleRepository;
+use Baja\Rbac\Scope\ProvaTypes;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Rbac\Scope\ScopeTree;
+use Baja\Rbac\Scope\ScopeType;
 use DateTimeImmutable;
 use PDO;
 use Propel\Runtime\Connection\ConnectionInterface;
@@ -26,7 +28,10 @@ use Throwable;
  * Someone may give role R to a user on node N only when ALL of these hold:
  *
  *   1. N exists;
- *   2. R may be given on N's type (a judge on a prova, not on an event);
+ *   2. R may be given on N's type (a judge on a prova, not on an event),
+ *      and, when N is a prova, on that kind of prova: a lap-counting role
+ *      (lap counter, pit logger) only on a prova with lap counting
+ *      (Role::fitsProvaOfType, BAJAAPP-116);
  *   3. they hold role.grant on N or above it;
  *   4. they hold, on N, every permission R carries. Nobody can hand out
  *      more than they have: that is what stops escalation;
@@ -99,6 +104,7 @@ final class RoleGranting
         private GrantExpiry $expiry,
         private AuditLog $audit,
         private Clock $clock,
+        private ProvaTypes $provaTypes,
         ?callable $warn = null,
     ) {
         $this->warn = $warn ?? [Logger::class, 'warning'];
@@ -529,6 +535,17 @@ final class RoleGranting
         if ($role->isSystem && !$this->authorizer->can($granterId, Permission::ROLE_MANAGE, ScopeNode::platform())) {
             throw new GrantRefused(GrantRefused::SYSTEM_ROLE, "The role '{$role->code}' is a system role: only holders of role.manage may give or take it.");
         }
+        // Last, so that somebody who may not give roles here at all hears
+        // that first.
+        $this->assertFitsTheProva($role, $node);
+    }
+
+    /** The second half of rule 2: a lap-counting role only on a prova with lap counting. */
+    private function assertFitsTheProva(Role $role, ScopeNode $node): void
+    {
+        if ($node->type === ScopeType::PROVA && !$role->fitsProvaOfType($this->provaTypes->of($node))) {
+            throw new GrantRefused(GrantRefused::ROLE_NOT_FOR_THIS_PROVA, "The role '{$role->code}' is for lap counting, and {$node->key()} has no lap counting.");
+        }
     }
 
     /**
@@ -561,6 +578,7 @@ final class RoleGranting
         if (!$this->authorizer->can($granterId, $authority, $node)) {
             throw new GrantRefused(GrantRefused::NO_ROLE_GRANT, "User $granterId does not hold {$authority->value} on {$node->key()}.");
         }
+        $this->assertFitsTheProva($role, $node);
     }
 
     /**

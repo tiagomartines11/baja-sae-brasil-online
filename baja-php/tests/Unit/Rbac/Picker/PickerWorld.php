@@ -23,7 +23,7 @@ use DateTimeImmutable;
  *         27BR          no dates yet ("a definir")                 prova END
  *         26BR          25 to 29 March 2026 (long over)           prova END
  *         BAJA_SU       Baja Sul (a region, under BAJA)
- *           26SU        20 to 22 November 2026 (ended 9 days ago)  provas END, TRA, SUS; queue 1
+ *           26SU        20 to 22 November 2026 (ended 9 days ago)  provas END, TRA, SUS, AVF; queue 1
  *           25SU        20 to 23 November 2025 (a year ago)        prova END
  *         BAJA_SE       Baja Sudeste (a region, under BAJA)
  *           26SE        10 to 12 December 2026 (still to come)     prova END
@@ -32,6 +32,10 @@ use DateTimeImmutable;
  *         AERO_FORUM    Fórum AeroDesign (under AERO), no events
  *       DRONE           Fórmula Drone, INACTIVE
  *         25FD          1 to 2 May 2025                            prova COR
+ *
+ * Every Enduro (END) has lap counting (prova type "laps"); every other
+ * prova is judged ("normal"). That matters only to the lap-counting roles
+ * (lapCounter() below), which are offered on lap-counted provas alone.
  *
  * Who may give roles where is a list of places the person "holds
  * role.grant on" (mayGrantOn below): holding a place reaches it and
@@ -50,7 +54,7 @@ trait PickerWorld
             => ['id' => $id, 'parent' => $parent, 'nome' => $nome, 'ordem' => $ordem, 'ativo' => $ativo];
         $evento = fn(string $id, string $programa, ?string $inicio, ?string $fim, string $data = '')
             => ['id' => $id, 'programa' => $programa, 'nome' => "Evento $id", 'data' => $data, 'inicio' => $inicio, 'fim' => $fim, 'ano' => null];
-        $prova = fn(string $evento, string $id, string $nome) => ['evento' => $evento, 'id' => $id, 'nome' => $nome];
+        $prova = fn(string $evento, string $id, string $nome, string $tipo = 'normal') => ['evento' => $evento, 'id' => $id, 'nome' => $nome, 'tipo' => $tipo];
 
         return new PlaceCatalog(
             [
@@ -72,14 +76,15 @@ trait PickerWorld
                 $evento('25FD', 'DRONE', '2025-05-01', '2025-05-02'),
             ],
             [
-                $prova('27BR', 'END', 'Enduro'),
-                $prova('26BR', 'END', 'Enduro'),
-                // Out of order on purpose: listed by name (Enduro, Suspensão, Tração).
+                $prova('27BR', 'END', 'Enduro', 'laps'),
+                $prova('26BR', 'END', 'Enduro', 'laps'),
+                // Out of order on purpose: listed by name (Aceleração, Enduro, Suspensão, Tração).
                 $prova('26SU', 'TRA', 'Tração'),
-                $prova('26SU', 'END', 'Enduro'),
+                $prova('26SU', 'END', 'Enduro', 'laps'),
                 $prova('26SU', 'SUS', 'Suspensão'),
-                $prova('25SU', 'END', 'Enduro'),
-                $prova('26SE', 'END', 'Enduro'),
+                $prova('26SU', 'AVF', 'Aceleração e Velocidade Final'),
+                $prova('25SU', 'END', 'Enduro', 'laps'),
+                $prova('26SE', 'END', 'Enduro', 'laps'),
                 $prova('26AR', 'PRJ', 'Projeto'),
                 $prova('25FD', 'COR', 'Corrida'),
             ],
@@ -155,6 +160,12 @@ trait PickerWorld
     private static function certificateManager(): Role
     {
         return self::role('certificate_manager', 'Gestor de certificados', [ScopeType::PROGRAMA]);
+    }
+
+    /** The lap counter: counting laps, on a prova, and nothing else. */
+    private static function lapCounter(): Role
+    {
+        return new Role(1, 'lap_counter', 'Contador de voltas', null, false, [ScopeType::PROVA], [Permission::CONTAGEM_COUNT]);
     }
 
     /** A made-up role allowed on a whole event AND on its provas. */
