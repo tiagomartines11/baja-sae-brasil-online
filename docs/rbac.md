@@ -199,7 +199,12 @@ someone holding `platform_admin` on the platform node.
 **Granting** (`RoleGranting::grant`) is allowed only when:
 
 1. the node exists;
-2. the role is allowed on that type of node;
+2. the role is allowed on that type of node, and on a prova, fits that
+   kind of prova: a role carrying nothing but lap counting (the lap
+   counter, the pit logger; `Role::isOnlyForLapCounting`) only on a prova
+   of type `laps` (`ROLE_NOT_FOR_THIS_PROVA`, BAJAAPP-116). This half is
+   checked last, so someone who may not give roles there hears that first.
+   The place picker doesn't offer such provas either;
 3. the granter has role.grant on the node or above it;
 4. the granter holds every permission the role carries, on that node. That
    prevents escalation: you can only hand out what you hold yourself;
@@ -317,6 +322,14 @@ the events it couldn't read.
 
 Grants on a program or on the platform have no default end of their own.
 
+The dates in `user_role` are São Paulo wall-clock time.
+`GrantRepository` reads and writes them in that zone
+(`GrantRepository::STORED_ZONE`) whatever PHP's default zone is, and
+`src/bootstrap.php` sets São Paulo's zone before anything else runs.
+Before BAJAAPP-116 it did so only after the login code had already read
+the user's grants, which were then taken as UTC: every limit and end came
+out three hours early.
+
 **A grant never outlives the grants that allowed it.** The granter's limit
 is, over role.grant and **every permission of the role being given**, the
 earliest of the moments the granter stops holding it there: for each
@@ -327,8 +340,8 @@ ends by 20 March. If the granter holds all of them with no end, as a
 platform admin does, there is no limit. Then:
 
 - an explicit `valid_until` after the limit is **refused**
-  (`VALID_UNTIL_AFTER_GRANTER`), and the message says until when they may
-  grant. It is never quietly shortened, because the person asked for that
+  (`VALID_UNTIL_AFTER_GRANTER`), and the refusal carries the limit
+  (`GrantRefused::$limit`) so the page can say until when they may grant. It is never quietly shortened, because the person asked for that
   date;
 - the default end is brought forward to the limit when it would be later.
   So is a grant that has no default end (one on a program). Nobody asked for
@@ -623,7 +636,13 @@ that no longer exists only to role.grant holders on the platform.
 
 Every change goes through `RoleGranting::grantOnMany` / `revoke`, with the form's
 CSRF token. The delegation rules, the expiry cap and the audit trail apply,
-and a refusal is shown in Portuguese (`Juiz\Papeis`). `admin_users.php` and
+and a refusal is shown in Portuguese (`Juiz\Papeis`), never with the
+core's English message.
+
+The juiz start page links to `admin_usuarios.php` ("Papéis") for anyone
+holding role.grant somewhere, since a head judge cannot open `admin.php`;
+the users page's "Voltar" goes back to `admin.php` for an event manager
+and to the start page for everyone else (BAJAAPP-116). `admin_users.php` and
 `user.php` (the per-event pages) became read only and link to it.
 `admin_usuarios.php` creates a user row holding nothing.
 

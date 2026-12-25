@@ -36,6 +36,11 @@ if (@$_REQUEST['act'] == 'create') {
     header("Location: admin_usuarios.php"); exit;
 }
 
+// Back to where they came from: the event's administration for its
+// managers, the start page for everyone else (a head judge cannot open
+// admin.php).
+$voltar = Authorization::currentUserCan(Permission::EVENTO_MANAGE, Authorization::currentEvent()) ? 'admin.php' : 'index.php';
+
 $users = UserQuery::create()->orderByUsername()->find();
 $authorizer = Authorization::services()->authorizer;
 
@@ -49,7 +54,7 @@ Template::printHeader("Usuários", false, false);
         <thead>
             <tr style="height: 50px;">
                 <th colspan="3" class="sorter-false">
-                    <span style="float:left;"><a href="admin.php" style="color: white; font-size: 12px;">&nbsp;Voltar</a></span>
+                    <span style="float:left;"><a href="<?= $voltar ?>" style="color: white; font-size: 12px;">&nbsp;Voltar</a></span>
                     <span style="font-size: 28px;">Usuários</span>
                 </th>
             </tr>

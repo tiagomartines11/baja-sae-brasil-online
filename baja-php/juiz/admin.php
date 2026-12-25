@@ -75,7 +75,7 @@ Template::printHeader("Admin");
             <a href="/admin_eventos.php">Administrar eventos</a>
         </td></tr>
         <tr><td>
-            <a href="/admin_usuarios.php">Administrar usuários</a>
+            <a href="admin_usuarios.php">Administrar usuários</a>
         </td></tr>
 <?php if (Authorization::currentUserCan(Permission::PROGRAMA_MANAGE, ScopeNode::platform())) { ?>
         <tr><td>

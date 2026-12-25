@@ -77,11 +77,18 @@ if ($temTimer) {
     echo '<tr style="height: 40px"><td><a href="timer.php">Timers</a></td></tr>';
 }
 
+// Whoever may give roles somewhere (a head judge on their prova, an event
+// or program manager) reaches the users and their roles from here, not
+// only through admin.php, which is for event managers. Relative, so the
+// event in the address (/26SU/) stays.
+$podeDarPapeis = Authorization::canAnywhere(Session::getCurrentUser(), Permission::ROLE_GRANT);
+
 echo '
 <tfoot>
 <tr>
     <th style="height: 20px; font-size: 100%;">
         '.(Authorization::currentUserCan(Permission::EVENTO_MANAGE, Authorization::currentEvent()) ? '<a href="admin.php" style="color: white;">Administração</a>&emsp;&emsp;&middot;&emsp;&emsp;' : '').'
+        '.($podeDarPapeis ? '<a href="admin_usuarios.php" style="color: white;">Papéis</a>&emsp;&emsp;&middot;&emsp;&emsp;' : '').'
         <a href="login.php?act=logout" style="color: white;">Logout</a>
     </th>
 </tr>
