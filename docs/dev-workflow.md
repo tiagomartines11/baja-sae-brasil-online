@@ -454,7 +454,9 @@ exist to put the fire out.
 compose up -d` but my changes aren't showing up.**
 A: phpBB extensions are baked into the image at build time, AND
 the `phpbb_baja_html` volume retains its initial content across
-container restarts. You need:
+container restarts. On your own machine only (on a server, `down -v`
+destroys the forums' code, settings and Redis; a phpBB upgrade goes
+through [`phpbb-upgrade.md`](phpbb-upgrade.md) instead), you need:
 ```
 cd baja-infra
 docker compose down -v
@@ -552,7 +554,7 @@ phpBB DB passwords no longer need a rebuild — `config.php` is generated
 at container boot from `phpbb-baja/config.php.template` and
 `phpbb-formula/config.php.template` via `envsubst`, reading directly from
 the live environment. Changing `MYSQL_PHPBB_BAJA_PASSWORD` or
-`MYSQL_PHPBB_FORMULA_PASSWORD` only requires:
+`MYSQL_PHPBB_FORMULA_PASSWORD` in dev (never on a server) only requires:
     docker compose down -v
     docker compose up -d
 (`-v` resets the volume holding the previous `config.php`; no `build`
