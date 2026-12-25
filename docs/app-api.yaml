@@ -62,6 +62,47 @@ paths:
                     type: string
                     description: The forum's logout. Go there even when this call fails (Session has it too).
         default: { $ref: '#/components/responses/Error' }
+  /api/app/home:
+    get:
+      summary: Início, the pages of the judge area this person's roles open in an event
+      operationId: getHome
+      x-access: forum_account
+      parameters:
+        - name: evt
+          in: query
+          required: false
+          description: Without it, the event under way, or the newest
+          schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' }
+      responses:
+        '200':
+          description: Empty lists and a null event for whoever has no roles, which is normal
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [event, events, items]
+                properties:
+                  event:
+                    description: The one the items are about
+                    oneOf:
+                      - $ref: '#/components/schemas/HomeEvent'
+                      - { type: 'null' }
+                  events:
+                    type: array
+                    description: Those the person has a role in, newest first
+                    items: { $ref: '#/components/schemas/HomeEvent' }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [section, label, url]
+                      properties:
+                        section: { enum: [work, manage] }
+                        label: { type: string, minLength: 1 }
+                        url: { type: string }
+        default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
     CsrfToken:
@@ -77,6 +118,14 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    HomeEvent:
+      type: object
+      additionalProperties: false
+      required: [id, title, year]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        year: { type: integer }
     Session:
       oneOf:
         - $ref: '#/components/schemas/LoggedIn'
@@ -109,7 +158,7 @@ components:
           type: string
           pattern: '^[0-9a-f]{64}$'
           description: To send as X-CSRF-Token. Changes at each login.
-        login: { type: 'null' }
+        login: { $ref: '#/components/schemas/LoginForm' }
         logout_url: { type: string }
         keep_alive_url:
           type: [string, 'null']
@@ -123,28 +172,33 @@ components:
         user: { type: 'null' }
         permissions: { type: array, maxItems: 0, items: { type: string } }
         csrf_token: { type: 'null' }
-        login:
-          type: object
-          additionalProperties: false
-          required: [action, csrf_token, register_url, forgot_password_url, resume_url]
-          properties:
-            action:
-              type: string
-              description: Where the login form posts username, password, csrf and (box ticked) autologin=1
-            csrf_token:
-              type: string
-              pattern: '^[0-9a-f]{64}$'
-              description: The form's "csrf" field. Not the token for saving.
-            register_url: { type: string }
-            forgot_password_url: { type: string }
-            resume_url:
-              type: [string, 'null']
-              description: >-
-                Only with ?resume=1. When not null, send the page there with
-                ?redirect=<this page's address>; the forum brings it back
-                logged in.
+        login: { $ref: '#/components/schemas/LoginForm' }
         logout_url: { type: 'null' }
         keep_alive_url: { type: 'null' }
+    LoginForm:
+      type: object
+      description: Also given to who is logged in, to log in as somebody else
+      additionalProperties: false
+      required: [action, csrf_token, register_url, forgot_password_url, forum_login_url, resume_url]
+      properties:
+        action:
+          type: string
+          description: Where the login form posts username, password, csrf and (box ticked) autologin=1
+        csrf_token:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: The form's "csrf" field. Not the token for saving.
+        register_url: { type: string }
+        forgot_password_url: { type: string }
+        forum_login_url:
+          type: string
+          description: The forum's own login, the only one that unlocks an account after too many wrong passwords
+        resume_url:
+          type: [string, 'null']
+          description: >-
+            Only with ?resume=1 and nobody logged in. When not null, send the
+            page there with ?redirect=<this page's address>; the forum brings
+            it back logged in.
     Error:
       type: object
       additionalProperties: false

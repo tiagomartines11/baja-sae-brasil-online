@@ -12,6 +12,7 @@ use Baja\Rbac\Scope\ScopeNode;
  *
  *     Place::evento()   ?evt=26BR
  *     Place::prova()    ?evt=26BR&p=END
+ *     Place::programa() ?prog=BAJA_SE
  *     Place::platform() no parameters: the whole system
  *
  * It only reads the address. Whether the place exists is looked up by the
@@ -19,6 +20,9 @@ use Baja\Rbac\Scope\ScopeNode;
  */
 final class Place
 {
+    /** programa.programa_id, as admin_programas.php accepts it. */
+    private const PROGRAMA = '/^[A-Z0-9_]{1,16}$/';
+
     /**
      * @param array<string, array{0: string, 1: bool}> $parameters for Query::parse()
      * @param \Closure(array<string, string>): ScopeNode $node
@@ -30,6 +34,14 @@ final class Place
     public static function platform(): self
     {
         return new self([], static fn(array $query): ScopeNode => ScopeNode::platform());
+    }
+
+    public static function programa(): self
+    {
+        return new self(
+            ['prog' => [self::PROGRAMA, true]],
+            static fn(array $query): ScopeNode => ScopeNode::programa($query['prog'])
+        );
     }
 
     public static function evento(): self

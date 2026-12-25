@@ -54,13 +54,7 @@ final class SessionEndpoint
                 'user' => null,
                 'permissions' => [],
                 'csrf_token' => null,
-                'login' => [
-                    'action' => Url::forum('/app.php/baja/login?redirect=' . rawurlencode(Url::subdomain('app', self::RETURN_PATH))),
-                    'csrf_token' => LoginCsrf::token(),
-                    'register_url' => Url::forum('/ucp.php?mode=register'),
-                    'forgot_password_url' => Url::forum('/ucp.php?mode=sendpassword'),
-                    'resume_url' => isset($request->query['resume']) ? ForumResume::offerToApp() : null,
-                ],
+                'login' => self::loginForm(isset($request->query['resume']) ? ForumResume::offerToApp() : null),
                 'logout_url' => null,
                 'keep_alive_url' => null,
             ];
@@ -79,9 +73,24 @@ final class SessionEndpoint
                 array_filter(Permission::cases(), static fn(Permission $permission): bool => Authorization::canAnywhere($user, $permission))
             )),
             'csrf_token' => SavingRules::token(),
-            'login' => null,
+            // Also now: "entrar com outra conta", when somebody else logged in
+            // while a form was open. The forum replaces the session.
+            'login' => self::loginForm(null),
             'logout_url' => LogoutEndpoint::forumLogoutUrl(),
             'keep_alive_url' => ForumResume::keepAliveUrl(),
+        ];
+    }
+
+    /** @return array<string, ?string> what the app's login page needs */
+    private static function loginForm(?string $resumeUrl): array
+    {
+        return [
+            'action' => Url::forum('/app.php/baja/login?redirect=' . rawurlencode(Url::subdomain('app', self::RETURN_PATH))),
+            'csrf_token' => LoginCsrf::token(),
+            'register_url' => Url::forum('/ucp.php?mode=register'),
+            'forgot_password_url' => Url::forum('/ucp.php?mode=sendpassword'),
+            'forum_login_url' => Url::forum('/ucp.php?mode=login'),
+            'resume_url' => $resumeUrl,
         ];
     }
 }

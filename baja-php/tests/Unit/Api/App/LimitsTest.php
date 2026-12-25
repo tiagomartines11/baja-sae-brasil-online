@@ -12,8 +12,8 @@ use Baja\Api\App\Limits;
  *
  * At an event every judge is on the same Wi-Fi, and the internet sees that
  * whole network as ONE address. A limit per address, the usual kind, would
- * make forty judges share one allowance: one busy screen and the other
- * thirty-nine cannot save. So a logged-in person is counted by their own
+ * make a hundred judges share one allowance: one busy screen and the other
+ * ninety-nine cannot save. So a logged-in person is counted by their own
  * account, and the address only has a high ceiling.
  *
  * The counting itself (over the last minute, in Redis) is replaced here by a
@@ -50,11 +50,11 @@ final class LimitsTest extends AppApiTestCase
         $this->assertSame(200, $this->statusOf('GET', 2), 'the second, on the same address, is not');
     }
 
-    /** Forty judges on one Wi-Fi, each sending 20 requests in a minute: 800, all accepted. */
+    /** A hundred judges on one Wi-Fi, each sending 25 requests in a minute: 2500, all accepted. */
     public function testAFullVenueFitsBehindOneAddress(): void
     {
-        for ($request = 0; $request < 20; $request++) {
-            for ($judge = 1; $judge <= 40; $judge++) {
+        for ($request = 0; $request < 25; $request++) {
+            for ($judge = 1; $judge <= 100; $judge++) {
                 $this->assertSame(200, $this->statusOf('GET', $judge));
             }
         }

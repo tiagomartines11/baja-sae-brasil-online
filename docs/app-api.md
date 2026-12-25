@@ -20,7 +20,7 @@ failure. The handler runs last, so it never repeats any of this.
 | | Check | Refusal |
 |---|---|---|
 | 1 | the address and the method exist | 404 `not_found`, 405 `method_not_allowed` |
-| 2 | 1200 requests a minute per internet address | 429 `rate_limited` |
+| 2 | 3000 requests a minute per internet address | 429 `rate_limited` |
 | 3 | the forum session, when login is needed | 401 `not_logged_in` |
 | 4 | the limit per person | 429 `rate_limited` |
 | 5 | the parameters in the address have the right shape | 400 |
@@ -71,9 +71,9 @@ an `anyone()` endpoint.
 ### Limits
 
 Per minute, all in `Limits.php`: 300 reads and 120 saves per forum account,
-wherever the person is; 600 per internet address for visitors, all together. A
+wherever the person is; 1200 per internet address for visitors, all together. A
 venue shares one internet address, so people are never counted by it, except
-for the ceiling of 1200, which exists to stop made-up sessions before each one
+for the ceiling of 3000, which exists to stop made-up sessions before each one
 costs a database lookup. While Redis is down nothing is limited.
 
 ## The endpoints of the login
@@ -93,6 +93,12 @@ the contract. Three things it does not say:
 
 **`POST /api/app/logout`** drops our copy of the session. Then the browser goes
 to `logout_url`, the forum's logout, also when this call failed.
+
+## Início
+
+**`GET /api/app/home`** gives the links the person's roles open in one event, and
+the events to choose from. The list comes from `Baja\Juiz\Inicio`, which
+`juiz/index.php` shows too: a new page of the judge area is added there, once.
 
 ## How to add an endpoint
 

@@ -125,6 +125,44 @@ p {
 	outline-offset: 2px;
 }
 
+/* A button, or a link that looks like one. "primary" is the page's main
+   action: one per page. */
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	padding: var(--space-2) var(--space-4);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: var(--ink);
+	font: 600 16px/24px var(--font-data);
+	text-align: center;
+	text-decoration: none;
+	cursor: pointer;
+}
+.button:hover {
+	border-color: var(--action);
+}
+.button.primary {
+	border-color: var(--action);
+	background: var(--action);
+	color: var(--on-action);
+}
+.button.primary:hover {
+	border-color: var(--action-hover);
+	background: var(--action-hover);
+}
+.button.quiet {
+	border-color: transparent;
+	color: var(--ink-muted);
+}
+.button:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
 /* A grey block that holds the place of content still loading. It has the
    same size as the real thing, so nothing moves when the data arrives. */
 .placeholder {

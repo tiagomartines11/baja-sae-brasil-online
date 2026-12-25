@@ -56,6 +56,7 @@ browser tests: they test the image, not your folder.
 | `src/lib/screens/<screen>/` | What only that screen uses: its logic (`.ts`, each with its tests beside it in `.spec.ts`) and its pieces (`components/`). |
 | `src/lib/components/` | Pieces shared by the screens: messages, menus, the scrolling table frame. |
 | `src/lib/api/` | **The only place that calls the API**, and the shape of its answers. `app-api.d.ts` is generated from [`docs/app-api.yaml`](../docs/app-api.yaml) by `npm run api-types`, never edited by hand. |
+| `src/lib/session/` | Who is logged in: the `session` object, the login form and the message shown when a session ends. |
 | `src/lib/site/` | The bar's links and the addresses of the forum and the judge area. |
 | `src/lib/styles/` | `tokens.css`: the theme's colours and sizes, generated from the design system, never edited by hand. `base.css`: fonts and page-wide rules. |
 | `static/` | Files served as they are: fonts, logos, icons. |
@@ -94,7 +95,9 @@ that applies to that piece only.
    inside `<svelte:head>`. What the screen is showing goes after the `?`
    (`?evt=26BR`), not in the path: the site is plain files, so only addresses
    known at build time exist. Never put personal data in an address.
-2. **Data:** add a function to `src/lib/api/`. A screen loads with one call, two
+2. **Data:** public results: add a function to `src/lib/api/`. Anything that
+   needs a login: `session.get()` and `session.send()`, see
+   [Login and session](#login-and-session). A screen loads with one call, two
    at most, never one that waits for another.
 3. **Logic and pieces:** `src/lib/screens/<screen>/`. Keep decisions in `.ts`
    files with tests; keep the `.svelte` files about drawing.
@@ -102,7 +105,9 @@ that applies to that piece only.
 5. **Browser test:** `tests/browser/<screen>.spec.ts`, importing `test` from
    `./fixtures`.
 
-`routes/resultados/` and `lib/screens/resultados/` are the example to follow.
+Examples to follow: `routes/+page.svelte` with `lib/screens/inicio/` (small,
+needs a login) and `routes/resultados/` with `lib/screens/resultados/` (large,
+public).
 
 ## Rules every screen follows
 
@@ -119,6 +124,42 @@ that applies to that piece only.
 - Files in `static/` are kept by browsers for up to 30 days: give a changed one
   a new name.
 - Versions in `package.json` are exact. Dependabot proposes the updates.
+
+## Login and session
+
+The accounts are the forum's. The form on `/entrar` posts to the forum, which
+always sends the browser back to `/entrar/retorno`; that page goes on to where
+the person wanted to be, or shows what went wrong.
+
+Every screen uses the same object, from `src/lib/session/session.svelte.ts`:
+
+```ts
+import type { HomeAnswer } from '#lib/api/appClient.ts';
+import { session } from '#lib/session/session.svelte.ts';
+
+session.status;                  // 'loading', 'loggedIn', 'loggedOut', 'unavailable'
+session.user?.username;
+const home = await session.get<HomeAnswer>('/home');      // load
+await session.send('PUT', '/some/address', { score: 10 }); // save
+```
+
+- **A page belongs to whoever opened it.** If their session ends, or somebody
+  else logs in on the same browser, the page stays as it is, with what was
+  typed. A message opens over it, the login happens in a second window, and the
+  first one notices by itself. Until its owner is back, `send()` saves nothing
+  and throws. So: when `send()` throws, keep what was typed on the screen.
+- `send()` adds the token that proves the request came from our page, and gets
+  a new one when it is too old.
+- **"Lembrar-me"** needs one trip to the forum and back. Only a page that has
+  nothing typed in it yet may leave for that: it says so in its `+page.ts`, with
+  `mayLeaveToResume: true` (see `src/routes/+page.ts`).
+
+## Início, the front page
+
+The pages each person's roles open, in one event (`?evt=26BR`; without it, the
+server chooses). The links lead to the judge area. The list comes from
+`Baja\Juiz\Inicio`, which the judge area's own start page uses too, so the two
+cannot differ.
 
 ## The results page
 

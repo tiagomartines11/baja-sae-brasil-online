@@ -52,13 +52,11 @@ server {
         add_header Cache-Control "public, max-age=2592000";
     }
 
-    # The front page does not exist yet: its visitors go to the results,
-    # keeping what comes after "?". 302, "for now", so browsers do not
-    # remember it. Goes away when src/routes/+page.svelte is a real page.
+    # The front page is the file index.html.
     location = / {
         include /etc/nginx/conf.d/snippets/security-headers.conf;
         add_header Cache-Control "no-cache" always;
-        return 302 /resultados$is_args$args;
+        try_files /index.html =404;
     }
 
     # "/resultados/" is the page "/resultados". The first character is

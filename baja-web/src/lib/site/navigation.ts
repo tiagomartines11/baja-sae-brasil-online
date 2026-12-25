@@ -14,7 +14,7 @@ export interface SiteLink {
 /** Where the results page lives. */
 export const RESULTS_PATH = '/resultados';
 
-/** The front page. It does not exist yet: for now it sends visitors to the results. */
+/** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 
 /**
@@ -48,16 +48,4 @@ export function isCurrentSection(link: SiteLink, currentPath: string): boolean {
 	if (linkPath === FRONT_PAGE_PATH) return path === FRONT_PAGE_PATH;
 	// A section is also current on the pages under it ("/resultados/algo").
 	return path === linkPath || path.startsWith(linkPath + '/');
-}
-
-/**
- * Where the front page sends the visitor while it does not exist: the
- * results page, keeping what came after "?" in the address. Links to
- * results shared before the results page moved ("/?evt=26BR&r=26BR_GER")
- * keep working that way.
- *
- * @param search the part of the address from "?" on, or "" when there is none
- */
-export function addressFrontPageSendsTo(search: string): string {
-	return RESULTS_PATH + search;
 }

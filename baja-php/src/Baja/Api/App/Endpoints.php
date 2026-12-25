@@ -16,6 +16,7 @@ final class Endpoints
         return [
             SessionEndpoint::endpoint(),
             LogoutEndpoint::endpoint(),
+            HomeEndpoint::endpoint(),
         ];
     }
 }

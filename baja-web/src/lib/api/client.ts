@@ -1,5 +1,6 @@
 /**
- * The only file that talks to the results API.
+ * The only file that talks to the results API. The app's own API, with login,
+ * is in appClient.ts.
  *
  * Every function returns the parsed JSON or throws an ApiError, so the
  * components never deal with HTTP details.
@@ -21,7 +22,9 @@ export class ApiError extends Error {
 		/** HTTP status, or 0 when the request never got an answer. */
 		readonly httpStatus: number,
 		/** The API's own error code, such as "not_found", when it sent one. */
-		readonly code: string | null
+		readonly code: string | null,
+		/** With "invalid_fields": what is wrong with each field of the form. */
+		readonly fields: Record<string, string> = {}
 	) {
 		super(message);
 	}

@@ -208,7 +208,9 @@ test_mode() {
 
     # --- Addresses that lead elsewhere, or nowhere.
     get '/?evt=26BR'
-    check "the front page leads to the results, on the visitor's own host" "$(status) $(header location)" "302 /resultados?evt=26BR"
+    check "the front page is a page, re-checked every time" "$(status) $(header content-type) $(header cache-control)" "200 text/html no-cache"
+    get '/entrar/retorno?error=missing'
+    check "so is the page the forum returns to" "$(status) $(header content-type) $(header cache-control)" "200 text/html no-cache"
     get '/resultados/?evt=26BR'
     check "a slash at the end is forgiven" "$(status) $(header location)" "302 /resultados?evt=26BR"
     get '/\example.com/'

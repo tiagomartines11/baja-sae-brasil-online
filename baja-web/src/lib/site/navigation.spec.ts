@@ -8,7 +8,7 @@
  * Run them all with:  npm test
  */
 import { describe, expect, it } from 'vitest';
-import { addressFrontPageSendsTo, isCurrentSection, siteLinks, type SiteLink } from './navigation';
+import { isCurrentSection, siteLinks, type SiteLink } from './navigation';
 
 const SITE_LINKS = siteLinks('https://forum.example.test');
 
@@ -58,16 +58,5 @@ describe('isCurrentSection (which link the bar marks as "you are here")', () => 
 	it('never marks the forum, which is another site', () => {
 		expect(isCurrentSection(linkNamed('Fórum'), '/')).toBe(false);
 		expect(isCurrentSection(linkNamed('Fórum'), '/resultados')).toBe(false);
-	});
-});
-
-describe('addressFrontPageSendsTo (the front page does not exist yet and sends visitors on)', () => {
-	it('sends a visitor of the bare front page to the results', () => {
-		expect(addressFrontPageSendsTo('')).toBe('/resultados');
-	});
-
-	it('keeps the rest of the address, so links shared before the move still open the same result', () => {
-		// Before, results lived on the front page: "/?evt=26BR&r=26BR_GER".
-		expect(addressFrontPageSendsTo('?evt=26BR&r=26BR_GER')).toBe('/resultados?evt=26BR&r=26BR_GER');
 	});
 });

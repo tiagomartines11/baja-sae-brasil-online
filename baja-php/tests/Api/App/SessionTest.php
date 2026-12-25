@@ -28,7 +28,7 @@ final class SessionTest extends AppHttpTestCase
     public function testTheForumLinksOfTheLoginFormWork(): void
     {
         $login = $this->session($this->browser)['login'];
-        foreach (['register_url', 'forgot_password_url'] as $link) {
+        foreach (['register_url', 'forgot_password_url', 'forum_login_url'] as $link) {
             $stops = $this->browser->open($login[$link]);
             $this->assertSame(200, end($stops)['status'], $link);
         }
@@ -94,6 +94,22 @@ final class SessionTest extends AppHttpTestCase
             $this->assertCount(1, array_unique($received), "$username's token must not change by itself");
         }
         $this->assertCount(3, array_unique(array_column($tokens, 0)), 'each has a token of their own');
+    }
+
+    /**
+     * juiz2 logged in on the computer where juiz1 had a form open. juiz1 can
+     * log in over them, without juiz2 logging out first: what the login form
+     * needs is there for who is logged in too. The token for saving changes
+     * with the person, so the two can never save in each other's name.
+     */
+    public function testSomebodyElseCanLogInOverAnOpenSession(): void
+    {
+        $this->logInToTheApp($this->browser, 'juiz2');
+        $before = $this->session($this->browser);
+        $this->logInToTheApp($this->browser, 'juiz1');
+        $after = $this->session($this->browser);
+        $this->assertSame(['juiz2', 'juiz1'], [$before['user']['username'], $after['user']['username']]);
+        $this->assertNotSame($before['csrf_token'], $after['csrf_token']);
     }
 
     /** One person's token cannot save in another's session. */

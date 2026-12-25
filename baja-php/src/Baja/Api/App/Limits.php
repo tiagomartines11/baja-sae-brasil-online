@@ -20,14 +20,18 @@ final class Limits
 {
     private const WINDOW_SECONDS = 60;
 
-    /** Per address, everything together, before the session is looked up. */
-    public const ADDRESS_CEILING = 1200;
+    /**
+     * Per address, everything together, before the session is looked up.
+     * A hundred judges at a venue making 12 requests a minute are 1200: the
+     * ceiling has to stay well above that.
+     */
+    public const ADDRESS_CEILING = 3000;
 
     /**
      * Per address, only requests of people not logged in. A venue where
      * everybody opens the app at the same moment has to fit.
      */
-    public const ANONYMOUS = 600;
+    public const ANONYMOUS = 1200;
 
     /** Per forum account, requests that only read. */
     public const USER_READS = 300;

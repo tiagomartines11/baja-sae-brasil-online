@@ -1,26 +1,38 @@
 <!--
 	The frame around every page: the bar at the top.
 
-	From left to right: the logo, the site's sections, the menu button and
-	"Entrar". On a narrow screen the sections do not fit and move into the
+	From left to right: the logo, the site's sections, the menu button and who
+	is logged in. On a narrow screen the sections do not fit and move into the
 	menu (SiteMenu.svelte), which also holds the choice of colour theme.
+
+	It also asks, for every page, who is logged in (session.svelte.ts).
 -->
 <script lang="ts">
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/base.css';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { browser } from '$app/env';
+	import AccountArea from '#lib/components/AccountArea.svelte';
 	import SiteMenu from '#lib/components/SiteMenu.svelte';
+	import SessionDialog from '#lib/session/SessionDialog.svelte';
+	import { session } from '#lib/session/session.svelte.ts';
 	import { FRONT_PAGE_PATH, isCurrentSection, siteLinks } from '#lib/site/navigation.ts';
 	import { siblingSite, type PageLocation } from '#lib/site/siblingSites.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	// The front page sends its visitors to the results (src/routes/+page.svelte).
-	// While that happens, mark "Resultados" already, so the mark does not jump
-	// from one link to the other.
-	const currentPath = $derived(page.url.pathname === FRONT_PAGE_PATH ? '/resultados' : page.url.pathname);
+	const currentPath = $derived(page.url.pathname);
+	// What comes after "?" does not exist while the pages are being built.
+	const currentAddress = $derived(browser ? page.url.pathname + page.url.search : page.url.pathname);
+
+	onMount(() => session.watch());
+	$effect(() => {
+		void currentPath; // again for every page opened
+		const mayLeave = page.data.mayLeaveToResume === true;
+		untrack(() => session.openPage(mayLeave));
+	});
 
 	// Which domain we are on is only known in the browser, not while the page
 	// is being built. onMount runs in the browser, after the page is there;
@@ -51,7 +63,7 @@
 
 		<div class="bar-end">
 			<SiteMenu {links} {currentPath} />
-			<a class="login" href={siblingSite('juiz', location)}>Entrar</a>
+			<AccountArea {currentAddress} />
 		</div>
 	</div>
 	<!-- The logo's three colours, as a thin stripe under the bar. -->
@@ -61,6 +73,8 @@
 <main>
 	{@render children()}
 </main>
+
+<SessionDialog />
 
 <style>
 	.bar {
@@ -126,28 +140,12 @@
 		border-bottom-color: var(--action);
 	}
 
-	/* The menu button and "Entrar", pushed to the right end. */
+	/* The menu button and the account, pushed to the right end. */
 	.bar-end {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
 		margin-left: auto;
-	}
-	.login {
-		display: flex;
-		align-items: center;
-		height: 40px;
-		padding: 0 var(--space-4);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		color: var(--ink);
-		font: 600 15px/20px var(--font-data);
-		text-decoration: none;
-		white-space: nowrap;
-	}
-	.login:hover {
-		border-color: var(--action);
-		color: var(--action);
 	}
 
 	.brand-stripe {

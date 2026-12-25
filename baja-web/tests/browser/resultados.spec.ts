@@ -9,10 +9,9 @@ import { expect, test } from './fixtures';
 /** An event of the development database that is over, so its numbers do not change. */
 const TABLE_ADDRESS = '/resultados?evt=26BR&r=26BR_GER';
 
-test('the front page takes a visitor to the results', async ({ page }) => {
-	// There is no front page yet. Whoever types only the site's name must
-	// still arrive somewhere useful.
+test('a visitor finds the results from the front page', async ({ page }) => {
 	await page.goto('/');
+	await page.getByRole('link', { name: 'Ver os resultados' }).click();
 	await expect(page).toHaveURL(/\/resultados$/);
 	await expect(page.getByRole('heading', { level: 1 })).not.toBeEmpty();
 	await expect(page.getByRole('table').first()).toBeVisible();
@@ -70,7 +69,6 @@ test('the links to the other sites stay on this domain', async ({ page }) => {
 	// The same files run in development, staging and production. A link with
 	// the production address in it would take a tester to the real forum.
 	await page.goto('/resultados');
-	await expect(page.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', 'http://juiz.baja.local');
 	await expect(page.locator('a', { hasText: 'Fórum' }).first()).toHaveAttribute('href', 'http://forum.baja.local');
 });
 
@@ -83,7 +81,7 @@ test('the chosen theme is kept for the next visit', async ({ page }) => {
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
-test('a script that is not ours does not run', async ({ page }) => {
+test('a script that is not ours does not run', async ({ page, problems }) => {
 	// The situation: somebody manages to put a script into the page, for
 	// example inside a team's name. The Content-Security-Policy is the last
 	// line of defence: the browser itself must refuse to run it.
@@ -96,6 +94,6 @@ test('a script that is not ours does not run', async ({ page }) => {
 	});
 	expect(ran).toBe(false);
 	// This refusal is the point of the test, so it is not a problem to report.
-	await expect.poll(() => page.evaluate(() => window.__refused.length)).toBe(1);
-	await page.evaluate(() => (window.__refused = []));
+	await expect.poll(() => problems.refused.length).toBe(1);
+	problems.refused = [];
 });

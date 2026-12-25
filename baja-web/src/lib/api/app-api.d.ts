@@ -38,10 +38,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Início, the pages of the judge area this person's roles open in an event */
+        get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        HomeEvent: {
+            id: string;
+            title: string;
+            year: number;
+        };
         Session: components["schemas"]["LoggedIn"] | components["schemas"]["LoggedOut"];
         LoggedIn: {
             /** @constant */
@@ -57,7 +79,7 @@ export interface components {
             permissions: string[];
             /** @description To send as X-CSRF-Token. Changes at each login. */
             csrf_token: string;
-            login: null;
+            login: components["schemas"]["LoginForm"];
             logout_url: string;
             /** @description When not null, request it in the background (no-cors, with cookies) so that the forum session does not end. */
             keep_alive_url: string | null;
@@ -68,18 +90,22 @@ export interface components {
             user: null;
             permissions: string[];
             csrf_token: null;
-            login: {
-                /** @description Where the login form posts username, password, csrf and (box ticked) autologin=1 */
-                action: string;
-                /** @description The form's "csrf" field. Not the token for saving. */
-                csrf_token: string;
-                register_url: string;
-                forgot_password_url: string;
-                /** @description Only with ?resume=1. When not null, send the page there with ?redirect=<this page's address>; the forum brings it back logged in. */
-                resume_url: string | null;
-            };
+            login: components["schemas"]["LoginForm"];
             logout_url: null;
             keep_alive_url: null;
+        };
+        /** @description Also given to who is logged in, to log in as somebody else */
+        LoginForm: {
+            /** @description Where the login form posts username, password, csrf and (box ticked) autologin=1 */
+            action: string;
+            /** @description The form's "csrf" field. Not the token for saving. */
+            csrf_token: string;
+            register_url: string;
+            forgot_password_url: string;
+            /** @description The forum's own login, the only one that unlocks an account after too many wrong passwords */
+            forum_login_url: string;
+            /** @description Only with ?resume=1 and nobody logged in. When not null, send the page there with ?redirect=<this page's address>; the forum brings it back logged in. */
+            resume_url: string | null;
         };
         Error: {
             /** @constant */
@@ -165,6 +191,41 @@ export interface operations {
                     "application/json": {
                         /** @description The forum's logout. Go there even when this call fails (Session has it too). */
                         logout_url: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getHome: {
+        parameters: {
+            query?: {
+                /** @description Without it, the event under way, or the newest */
+                evt?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empty lists and a null event for whoever has no roles, which is normal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The one the items are about */
+                        event: components["schemas"]["HomeEvent"] | null;
+                        /** @description Those the person has a role in, newest first */
+                        events: components["schemas"]["HomeEvent"][];
+                        items: {
+                            /** @enum {unknown} */
+                            section: "work" | "manage";
+                            label: string;
+                            url: string;
+                        }[];
                     };
                 };
             };
