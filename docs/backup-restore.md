@@ -456,6 +456,32 @@ Then generate one certificate through the web UI. That exercises the query
 the whole system exists for, and it is the check that catches an import
 that succeeded and mangled every accented name.
 
+### 8. Volunteers: e-mails and dietary restrictions — **only for `baja_resultados`**
+
+**First, before the scheduled commands run again**, stop the e-mails that were
+waiting when the backup was made. Most have been sent since then, and would go
+out a second time:
+
+```sql
+UPDATE voluntario_email SET estado = 'incerto', erro = 'restauracao' WHERE estado = 'pendente';
+```
+
+Who signed up, changed an answer or asked not to be invited after the backup
+has to do it again. Do not run the invitation command before telling HR this:
+the system no longer knows who was invited since the backup.
+
+What volunteers answered about their diet is **not in the dumps**, on purpose
+([why](#what-is-not-in-the-backups)). After a restore, everybody selected for a
+coming event shows as "not answered" again, including who had answered.
+**Nobody's old answer is lost silently, but the kitchen's list is empty**, so
+if an event is near:
+
+1. Tell HR at once. Any list for the kitchen made before the restore is still
+   good, and may be the only copy.
+2. People whose deadline has not passed get the next reminder by themselves,
+   unless the restored database already has that reminder as sent. For the
+   others, HR sets a new deadline, which has reminders of its own.
+
 ### Restore into a scratch database (to inspect or compare)
 
 To look at what a backup holds without replacing anything (what a row
@@ -1109,6 +1135,7 @@ docker compose --profile tools run --rm erasure-log verify
 | Redis (`redis_data`) | Caches, rate-limit counters, phpBB session lookups, lap-count snapshots and notices: all rebuilt or expired by design. The `/buscar` backoff counters are keyed hashes of document numbers and must not outlive their minutes |
 | The rest of the `phpbb_*_html` volumes | Code, `ext/`, language packs come from the image; `cache/` regenerates; `config.php` is rendered from `.env` at boot and holds a database password; `store/` is phpBB's own scratch |
 | phpBB sessions, login attempts, search index tables | Excluded from the dumps: ephemeral or regenerable (see `backup_excluded_tables`) |
+| Volunteers' dietary restrictions (`voluntario_resposta_sigilosa`) | Health data that is deleted some days after each event; copies kept for years would undo that. The table comes back empty and people are asked again ([step 8](#8-volunteers-e-mails-and-dietary-restrictions--only-for-baja_resultados)) |
 | Lap-count snapshot files in the baja-app container's temp folder | A copy of what Redis holds, recomputed from the database |
 | Certificates (PDFs) | Generated on demand from `baja_resultados` |
 | `/etc/letsencrypt` | Re-issued by certbot on a new server |
