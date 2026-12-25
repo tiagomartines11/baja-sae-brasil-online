@@ -626,7 +626,10 @@ role.grant somewhere, it shows:
 - a team's queue codes, read only, with a link to `admin_fila_acesso.php`;
 - "Papéis dados por ...": the active grants this user gave that the viewer
   may take away, each with "Remover", and "Remover todos" (all or nothing,
-  `revokeMany`). Right after the viewer takes away a grant of this user
+  `revokeMany`). Each also has a checkbox for "Remover selecionados", and
+  so do the user's own grants that the viewer may take away (`act=
+  revoke_selected`, all or nothing; ids the viewer may not remove, or of
+  another user, are left out first; BAJAAPP-116). Right after the viewer takes away a grant of this user
   that carried role.grant, the page points at that list: those grants
   stay unless someone removes them (BAJAAPP-115).
 

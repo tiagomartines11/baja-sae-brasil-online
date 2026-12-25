@@ -141,7 +141,7 @@ $aviso = $_GET['ok'] ?? null;
 
 // What the form holds: as it was sent ("continuar", "+ outro lugar", or a
 // refused "Dar papel"), or empty.
-$estado = PickerState::fromRequest($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_REQUEST['act'] ?? '', ['revoke', 'revoke_given'], true) ? $_POST : []);
+$estado = PickerState::fromRequest($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_REQUEST['act'] ?? '', ['revoke', 'revoke_selected', 'revoke_given'], true) ? $_POST : []);
 if (isset($_POST['remover_linha']) && is_string($_POST['remover_linha'])) $estado = $estado->withoutRow((int) $_POST['remover_linha']);
 if (isset($_POST['mais_linha'])) $estado = $estado->withNewRow();
 $montado = $montar($estado);
@@ -237,8 +237,38 @@ if (@$_REQUEST['act'] == 'revoke') {
     }
 }
 
-// "Remover todos": the grants this user gave that the page listed (their
-// ids come back with the form) and that the viewer may still take away.
+// "Remover selecionados" (BAJAAPP-116): the user's own grants ticked in the
+// first table. Only those still active and that the viewer may take away
+// are removed, all or nothing (RoleGranting::revokeMany). As with one
+// "Remover", the page then points at the roles they gave, when one of the
+// grants let them give roles.
+if (@$_REQUEST['act'] == 'revoke_selected') {
+    $marcados = array_map('intval', is_array($_POST['grant_ids'] ?? null) ? $_POST['grant_ids'] : []);
+    $removiveis = [];
+    $davaPapeis = false;
+    foreach ($rbac->authorizer->activeGrants((int) $user->getUserId()) as $g) {
+        if (in_array($g->id, $marcados, true) && $rbac->granting->mayRevoke((int) $granter->getUserId(), $g)) {
+            $removiveis[] = $g->id;
+            $davaPapeis = $davaPapeis || (bool) $rbac->roles->byId($g->roleId)?->has(Permission::ROLE_GRANT);
+        }
+    }
+    if ($removiveis === []) {
+        $erroRemover = 'Marque pelo menos um papel para remover.';
+    } else {
+        try {
+            $rbac->granting->revokeMany((int) $granter->getUserId(), $removiveis);
+            $voltar = ['id' => $user->getUserId(), 'ok' => 'removido', 'n' => count($removiveis)];
+            if ($davaPapeis) $voltar['davapapeis'] = 1;
+            header('Location: admin_usuario.php?' . http_build_query($voltar)); exit();
+        } catch (GrantRefused $refused) {
+            $erroRemover = 'Nenhum foi removido: ' . Papeis::recusa($refused);
+        }
+    }
+}
+
+// "Remover todos" / "Remover selecionados" in the second table: the grants
+// this user gave that the page listed (their ids come back with the form,
+// all of them or the ticked ones) and that the viewer may still take away.
 // All or nothing (RoleGranting::revokeMany).
 $erroRemoverDados = null;
 if (@$_REQUEST['act'] == 'revoke_given') {
@@ -331,12 +361,13 @@ Template::printHeader("Papéis de Usuário", false, false);
         <table id="grants" class="tablesorter" style="margin-bottom: 0;">
             <thead>
             <tr style="height: 50px">
-                <th colspan="5" style="vertical-align: middle;" class="sorter-false">
+                <th colspan="6" style="vertical-align: middle;" class="sorter-false">
                     <span style="float:left"><a href="admin_usuarios.php" style="color: white; font-size: 12px;">&nbsp;Voltar</a></span>
                     <span style="font-size: 28px;"><?= $h($user->getUsername()) ?></span>
                 </th>
             </tr>
             <tr>
+                <th class="sorter-false"></th>
                 <th>Papel</th>
                 <th>Onde</th>
                 <th>Até</th>
@@ -346,9 +377,9 @@ Template::printHeader("Papéis de Usuário", false, false);
             </thead>
             <tbody>
 <?php if ($erroRemover !== null) { ?>
-            <tr><td colspan="5" id="erro" style="color: red; font-weight: bold;"><?= $h($erroRemover) ?></td></tr>
+            <tr><td colspan="6" id="erro" style="color: red; font-weight: bold;"><?= $h($erroRemover) ?></td></tr>
 <?php } elseif ($aviso === 'removido') { ?>
-            <tr><td colspan="5" id="ok" style="color: green; font-weight: bold;">Papel removido.
+            <tr><td colspan="6" id="ok" style="color: green; font-weight: bold;"><?= (int) ($_GET['n'] ?? 1) > 1 ? (int) $_GET['n'] . ' papéis removidos.' : 'Papel removido.' ?>
 <?php if (!empty($_GET['davapapeis']) && $dados) { ?>
                 <div id="aviso-dados" style="color: #a60;">Com esse papel, <?= $h($user->getUsername()) ?> podia dar papéis a outras pessoas, e
                 os papéis que deu continuam valendo. Eles estão em <a href="#dados">"Papéis dados por <?= $h($user->getUsername()) ?>"</a>, abaixo:
@@ -357,9 +388,10 @@ Template::printHeader("Papéis de Usuário", false, false);
             </td></tr>
 <?php } ?>
 <?php if (!$grants) { ?>
-            <tr><td colspan="5">Nenhum papel ativo.</td></tr>
+            <tr><td colspan="6">Nenhum papel ativo.</td></tr>
 <?php } ?>
-<?php foreach ($grants as $g) {
+<?php $algumRemovivel = false;
+foreach ($grants as $g) {
         $role = $rbac->roles->byId($g->roleId);
         $node = $g->scope();
         $nomePapel = $role?->name ?? '?';
@@ -372,6 +404,11 @@ Template::printHeader("Papéis de Usuário", false, false);
         }
 ?>
             <tr class="grant" data-grant="<?= (int) $g->id ?>">
+                <td>
+<?php if ($rbac->granting->mayRevoke((int) $granter->getUserId(), $g)) { $algumRemovivel = true; ?>
+                    <input type="checkbox" name="grant_ids[]" value="<?= (int) $g->id ?>" form="remover-selecionados" aria-label="Selecionar para remover">
+<?php } ?>
+                </td>
                 <td><?= $h($nomePapel) ?> <span style="font-size: 12px;">(<?= $h($role?->code ?? $g->roleId) ?>)</span></td>
                 <td><?= $h($node === null ? $g->scopeType . ':' . $g->scopeId : GrantableNodes::describe($node)) ?></td>
                 <td><?= $g->validUntil === null ? 'sem fim' : $h(GrantRepository::format($g->validUntil)) ?></td>
@@ -389,6 +426,21 @@ Template::printHeader("Papéis de Usuário", false, false);
             </tr>
 <?php } ?>
             </tbody>
+<?php if ($algumRemovivel) { ?>
+            <tfoot>
+            <tr>
+                <th colspan="6" style="height: 30px;">
+                    <?php // The ticked boxes above belong to this form (their form="remover-selecionados"):
+                          // a form cannot hold the rows' own "Remover" forms. ?>
+                    <form id="remover-selecionados" action="admin_usuario.php?id=<?= $h($user->getUserId()) ?>&amp;act=revoke_selected" method="POST" style="margin: 0;"
+                          onsubmit="return confirm('Remover os papéis marcados?');">
+                        <?= Csrf::field() ?>
+                        <input type="submit" id="remover-selecionados-botao" value="Remover selecionados" style="color: #b00;">
+                    </form>
+                </th>
+            </tr>
+            </tfoot>
+<?php } ?>
         </table>
         </div>
 
@@ -397,9 +449,10 @@ Template::printHeader("Papéis de Usuário", false, false);
         <table id="dados" class="tablesorter" style="margin-bottom: 0;">
             <thead>
             <tr>
-                <th colspan="5" class="sorter-false">Papéis dados por <?= $h($user->getUsername()) ?> (que você pode remover)</th>
+                <th colspan="6" class="sorter-false">Papéis dados por <?= $h($user->getUsername()) ?> (que você pode remover)</th>
             </tr>
             <tr>
+                <th class="sorter-false"></th>
                 <th>Quem tem</th>
                 <th>Papel</th>
                 <th>Onde</th>
@@ -409,14 +462,15 @@ Template::printHeader("Papéis de Usuário", false, false);
             </thead>
             <tbody>
 <?php if ($erroRemoverDados !== null) { ?>
-            <tr><td colspan="5" id="erro-dados" style="color: red; font-weight: bold;"><?= $h($erroRemoverDados) ?></td></tr>
+            <tr><td colspan="6" id="erro-dados" style="color: red; font-weight: bold;"><?= $h($erroRemoverDados) ?></td></tr>
 <?php } elseif ($aviso === 'removidos') { ?>
-            <tr><td colspan="5" id="ok-dados" style="color: green; font-weight: bold;"><?= (int) ($_GET['n'] ?? 0) ?> papel(is) removido(s).</td></tr>
+            <tr><td colspan="6" id="ok-dados" style="color: green; font-weight: bold;"><?= (int) ($_GET['n'] ?? 0) ?> papel(is) removido(s).</td></tr>
 <?php } ?>
 <?php foreach ($dados as $g) {
         $role = $rbac->roles->byId($g->roleId);
         $node = $g->scope(); ?>
             <tr class="dado" data-grant="<?= (int) $g->id ?>">
+                <td><input type="checkbox" name="grant_ids[]" value="<?= (int) $g->id ?>" form="remover-dados-selecionados" aria-label="Selecionar para remover"></td>
                 <td><a href="admin_usuario.php?id=<?= (int) $g->userId ?>"><?= $h($nomeDe($g->userId)) ?></a></td>
                 <td><?= $h($role?->name ?? '?') ?> <span style="font-size: 12px;">(<?= $h($role?->code ?? $g->roleId) ?>)</span></td>
                 <td><?= $h($node === null ? $g->scopeType . ':' . $g->scopeId : GrantableNodes::describe($node)) ?></td>
@@ -435,8 +489,14 @@ Template::printHeader("Papéis de Usuário", false, false);
 <?php if ($dados) { ?>
             <tfoot>
             <tr>
-                <th colspan="5" style="height: 30px;">
-                    <form action="admin_usuario.php?id=<?= $h($user->getUserId()) ?>&amp;act=revoke_given" method="POST" style="margin: 0;"
+                <th colspan="6" style="height: 30px;">
+                    <form id="remover-dados-selecionados" action="admin_usuario.php?id=<?= $h($user->getUserId()) ?>&amp;act=revoke_given" method="POST" style="margin: 0; display: inline;"
+                          onsubmit="return confirm('Remover os papéis marcados?');">
+                        <?= Csrf::field() ?>
+                        <input type="submit" id="remover-dados-selecionados-botao" value="Remover selecionados" style="color: #b00;">
+                    </form>
+                    &emsp;
+                    <form action="admin_usuario.php?id=<?= $h($user->getUserId()) ?>&amp;act=revoke_given" method="POST" style="margin: 0; display: inline;"
                           onsubmit="return confirm('Remover todos os <?= count($dados) ?> papéis desta lista?');">
                         <?= Csrf::field() ?>
 <?php foreach ($dados as $g) { ?>
