@@ -14,6 +14,16 @@ if (getenv('ENV') === 'prod') {
     ini_set('display_errors', 'Off');
 }
 
+// The site's clock is São Paulo's, and it must be set before ANYTHING
+// reads the database or makes a date. The grants' dates (user_role
+// .valid_until) are stored as São Paulo wall-clock time; the first page
+// code that loads them runs inside the session setup below (the staff
+// cookie asks whether the user holds any grant). With this line further
+// down, as it used to be, those grants were read as UTC and every limit
+// and end came out three hours early ("until 20:59:59" for a grant that
+// ends at 23:59:59). tests/Unit/Rbac/TimezoneOrderTest.php keeps it here.
+date_default_timezone_set('America/Sao_Paulo');
+
 $_REQUEST = array_merge($_GET, $_POST);
 require_once(__DIR__ . "/../vendor/autoload.php");
 require_once(__DIR__ . "/config.php");
@@ -70,8 +80,6 @@ if (!getenv('SKIP_AUTH')) {
     // endpoint in dev should behave like every other dev endpoint.
     $_DEV_MODE = false;
 }
-date_default_timezone_set('America/Sao_Paulo');
-
 // Ajuste para que solveFormula não gere erro com php > 7
 define('Pos', 'Pos'); define('EquipeNum', 'EquipeNum'); define('Equipe', 'Equipe');
 

@@ -197,7 +197,7 @@ final class DashboardPageTest extends TestCase
     private static function insertFixture(): void
     {
         self::execute(
-            "INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers) VALUES (?, 'Fixture dashboard', 'Evento de teste (lista do juiz)', 0, 2002, 0, 0, 0)",
+            "INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers, programa_id) VALUES (?, 'Fixture dashboard', 'Evento de teste (lista do juiz)', 0, 2002, 0, 0, 0, 'BAJA')",
             [self::EVENT]
         );
         self::execute(
@@ -219,10 +219,21 @@ final class DashboardPageTest extends TestCase
         );
         // As Propel stores a permission list.
         self::execute("INSERT INTO user (username, permissions) VALUES (?, '| index | 02NE_DSH |')", [self::JUDGE]);
+        // The page reads grants, not the list above, since the RBAC switch-over
+        // (BAJAAPP-76): give the judge what the migration makes of 02NE_DSH,
+        // the judge role on that prova, with no end.
+        self::execute(
+            "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_by, granted_at, valid_until)
+             SELECT u.user_id, r.role_id, 'prova', '02NE/DSH', NULL, NOW(), NULL
+             FROM user u JOIN role r ON r.code = 'judge' WHERE u.username = ?",
+            [self::JUDGE]
+        );
     }
 
     private static function removeFixture(): void
     {
+        // Only tests ever delete grants; this one removes the judge's own.
+        self::execute('DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username = ?', [self::JUDGE]);
         self::execute('DELETE FROM user WHERE username = ?', [self::JUDGE]);
         // Every other row of the fixture hangs off the event, ON DELETE CASCADE.
         self::execute('DELETE FROM evento WHERE evento_id = ?', [self::EVENT]);

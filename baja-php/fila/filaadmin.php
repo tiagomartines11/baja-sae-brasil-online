@@ -7,6 +7,7 @@ use Baja\Model\FilaQuery;
 use Baja\Model\SenhaQuery;
 use Baja\Model\EquipeQuery;
 use Baja\Site\OneSignalClient;
+use Baja\Site\PushAudience;
 
 use Baja\Session;
 
@@ -46,7 +47,21 @@ if (!$permissao) {
 // Handle push notification requests
 if (@$_REQUEST['act'] == 'push') {
     header('Content-Type: application/json');
-    $response = OneSignalClient::sendMessage(@$_POST['heading'], @$_POST['msg'], "/", @$_POST['filter']);
+    // About this queue's event only (BAJAAPP-115): no team chosen is
+    // everyone subscribed to that event; a team must be one of its teams,
+    // and only its subscribers in that event are reached (PushAudience).
+    $filtro = is_scalar($_POST['filter'] ?? null) ? trim((string) $_POST['filter']) : '';
+    if ($filtro === '' || $filtro === '0') {
+        $response = OneSignalClient::sendMessage(@$_POST['heading'], @$_POST['msg'], "/", 0, (string) $evento_id);
+    } else {
+        $equipesDoEvento = EquipeQuery::create()->filterByEventoId($evento_id)->find()->getColumnValues('EquipeId');
+        if (PushAudience::teamsOfEvent([$filtro], $equipesDoEvento)['accepted'] === []) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'Essa equipe não é deste evento.']);
+            exit;
+        }
+        $response = OneSignalClient::sendMessage(@$_POST['heading'], @$_POST['msg'], "/", $filtro, (string) $evento_id);
+    }
     echo json_encode(['success' => true, 'response' => $response]);
     exit;
 }

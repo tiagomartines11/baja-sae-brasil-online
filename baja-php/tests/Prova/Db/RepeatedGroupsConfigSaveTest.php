@@ -95,7 +95,7 @@ final class RepeatedGroupsConfigSaveTest extends TestCase
             $this->markTestSkipped(self::$skipped);
         }
         self::removeFixture();
-        self::execute("INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers) VALUES (?, 'Fixture BAJAAPP-103', 'Teste', 0, 2003, 0, 0, 0)", [self::EVENT]);
+        self::execute("INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers, programa_id) VALUES (?, 'Fixture BAJAAPP-103', 'Teste', 0, 2003, 0, 0, 0, 'BAJA')", [self::EVENT]);
         self::execute("INSERT INTO prova (evento_id, prova_id, nome, status, params, totals) VALUES (?, 'TRG', 'Tração', 1, '{}', '{}')", [self::EVENT]);
     }
 

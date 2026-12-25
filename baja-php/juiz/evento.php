@@ -4,6 +4,13 @@ namespace Baja\Juiz;
 use Baja\Auth\Csrf;
 use Baja\Model\EventoQuery;
 use Baja\Model\Evento;
+use Baja\Model\ProgramaQuery;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\NodeLifecycle;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ReparentEffect;
+use Baja\Rbac\Scope\ScopeNode;
+use Baja\Juiz\DatasEvento;
 use Baja\ResultsArchive\Queue;
 use Baja\Session;
 use Baja\Site\Html;
@@ -14,7 +21,14 @@ if (!isset($_REQUEST['id']) && !isset($_REQUEST['novo'])) { header("Location: ad
 
 $_page = @$_REQUEST['id'];
 
-Session::permissionCheck('admin');
+// Editing an event: evento.manage on it. Creating one: evento.manage on its
+// program, checked on save below; the empty form only asks that the user
+// manage events somewhere.
+if (isset($_REQUEST['id'])) {
+    Authorization::require(Permission::EVENTO_MANAGE, ScopeNode::evento((string) $_REQUEST['id']));
+} elseif (!Authorization::canAnywhere(Session::getCurrentUser(), Permission::EVENTO_MANAGE)) {
+    die(Authorization::REFUSAL);
+}
 
 // Every act saves or deletes: refused without the form's token, before anything else.
 if (isset($_REQUEST['act'])) Csrf::enforce();
@@ -26,6 +40,45 @@ $novo = false;
 // Set when the submitted menu is not valid JSON: nothing is saved and the
 // form is shown again with the text as typed and this message.
 $erroJson = null;
+
+// Every event belongs to a program (BAJAAPP-11), chosen on this form and
+// never worked out from the event code. A save without a known, active
+// program saves nothing and shows the form again with this set.
+$erroPrograma = false;
+$programaEscolhido = isset($_POST['programa_id']) && is_string($_POST['programa_id'])
+    ? ProgramaQuery::create()->findPk($_POST['programa_id'])
+    : null;
+
+// Putting an event in a program (a new one, or moving one) needs
+// evento.manage on that program: creating events is what it means there.
+$podeUsarPrograma = fn($programa, $atual = null) => $programa !== null
+    && ($programa->getProgramaId() === $atual
+        || Authorization::currentUserCan(Permission::EVENTO_MANAGE, ScopeNode::programa((string) $programa->getProgramaId())));
+
+// Who is doing it, for the audit rows (Baja\Rbac\NodeLifecycle, BAJAAPP-115).
+$autorId = (int) Session::getCurrentUser()->getUserId();
+
+// The site's default event ("Evento padrão site?", em_andamento) is the one
+// every address without an event in it shows, for every program. So it
+// needs authority on the platform itself, not on one event or program:
+// programa.manage on the platform, the permission that already decides
+// how programs sit (evento.manage cannot be held on the platform node; it
+// applies to programs and events). Anyone else's tick is ignored, and the
+// form says why (BAJAAPP-115).
+$podeMudarPadrao = Authorization::currentUserCan(Permission::PROGRAMA_MANAGE, ScopeNode::platform());
+$pediuPadrao = isset($_POST['em_andamento']) && $_POST['em_andamento'] == '1';
+
+// Set when a save moves the event to another program and the person has
+// not confirmed yet (BAJAAPP-115): what the move does, one line per place
+// that gains or loses access to the event. Nothing is saved until the form
+// comes back with confirmar_programa naming the same program.
+$confirmarMudanca = null;
+
+// The event's first and last day (BAJAAPP-12). Optional, but a date that is
+// not a real day, or a last day before the first, saves nothing and shows
+// the form again with this message.
+$datas = DatasEvento::doFormulario($_POST['data_inicio'] ?? null, $_POST['data_fim'] ?? null);
+$erroDatas = null;
 
 if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
     $novo = true;
@@ -79,8 +132,17 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             $menu = ConfigJson::decodificar($_POST['menu'] ?? '');
             if (!$menu->valido()) {
                 $erroJson = $menu->erro;
+            } elseif ($programaEscolhido === null || !$programaEscolhido->getAtivo()) {
+                $erroPrograma = true;
+            } elseif (!$podeUsarPrograma($programaEscolhido)) {
+                die(Authorization::REFUSAL);
+            } elseif (!$datas->valido()) {
+                $erroDatas = $datas->erro;
             } else {
                 $evento->setMenu($menu->valor);
+                $evento->setProgramaId($programaEscolhido->getProgramaId());
+                $evento->setDataInicio($datas->inicio);
+                $evento->setDataFim($datas->fim);
 
                 $evento->setEmAndamento(false);
 
@@ -88,7 +150,10 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
                 // archive like any other (BAJAAPP-67). The event is saved
                 // even when the archive queue cannot be written; then the
                 // event's own page opens, to show why.
-                if (!Queue::saveEvento($evento, false, Session::getCurrentUser()->getUsername())) {
+                // Saved with its 'evento.create' audit row, in one transaction.
+                $arquivoOk = NodeLifecycle::forRequest()->createEvento($autorId, (string) $evento->getEventoId(), (string) $programaEscolhido->getProgramaId(),
+                    fn() => Queue::saveEvento($evento, false, Session::getCurrentUser()->getUsername()));
+                if (!$arquivoOk) {
                     header("Location: evento.php?id=" . urlencode($evento->getEventoId()) . "&arquivo=falhou"); exit;
                 }
 
@@ -105,6 +170,8 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
     // As stored, before the form changes it: marking finalizado is what
     // asks for the event's results to be archived (BAJAAPP-67).
     $eraFinalizado = (bool)$evento->getFinalizado();
+    // The same for the default event: the form shows what is stored.
+    $eraPadrao = (bool)$evento->getEmAndamento();
 
     if (@$_REQUEST['act'] == 'Atualizar') {
         $evento->setTitulo($_POST['titulo']);
@@ -119,12 +186,9 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             $evento->setAtivo(false);
         }
 
-        if (!$evento->getEmAndamento()) {
-            if (isset($_POST['em_andamento']) && $_POST['em_andamento']=='1') {
-                $evento->setEmAndamento(true);
-            } else {
-                $evento->setEmAndamento(false);
-            }
+        // Only with authority on the platform (see $podeMudarPadrao above).
+        if (!$evento->getEmAndamento() && $podeMudarPadrao) {
+            $evento->setEmAndamento($pediuPadrao);
         }
 
         if (isset($_POST['finalizado']) && $_POST['finalizado']=='1') {
@@ -156,27 +220,62 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
         $menu = ConfigJson::decodificar($_POST['menu'] ?? '');
         if (!$menu->valido()) {
             $erroJson = $menu->erro;
+        } elseif ($programaEscolhido === null
+            || (!$programaEscolhido->getAtivo() && $programaEscolhido->getProgramaId() !== $evento->getProgramaId())) {
+            // An inactive program is only accepted when it is the one the
+            // event already has, as the select below offers.
+            $erroPrograma = true;
+        } elseif (!$podeUsarPrograma($programaEscolhido, $evento->getProgramaId())) {
+            die(Authorization::REFUSAL);
+        } elseif ($programaEscolhido->getProgramaId() !== $evento->getProgramaId()
+            && !Authorization::currentUserCan(Permission::EVENTO_MANAGE, ScopeNode::programa((string) $evento->getProgramaId()))) {
+            // Moving the event out of its program also needs evento.manage
+            // on the program it leaves (or above it): otherwise a manager of
+            // the event alone could take it out of reach of the program's
+            // own managers (BAJAAPP-115).
+            die(Authorization::REFUSAL);
+        } elseif (!$datas->valido()) {
+            $erroDatas = $datas->erro;
+        } elseif ($programaEscolhido->getProgramaId() !== $evento->getProgramaId()
+            && ($_POST['confirmar_programa'] ?? null) !== $programaEscolhido->getProgramaId()) {
+            // A move changes who may act in the event: say what it does, and
+            // save only once confirmed (as admin_programas.php does).
+            $confirmarMudanca = MudancaDeLugar::linhas(
+                ReparentEffect::ofProgramChange(Authorization::services(), (string) $evento->getProgramaId(), (string) $programaEscolhido->getProgramaId()),
+                'o evento ' . $evento->getEventoId()
+            );
         } else {
+            $programaAntes = (string) $evento->getProgramaId();
             $evento->setMenu($menu->valor);
+            $evento->setProgramaId($programaEscolhido->getProgramaId());
+            $evento->setDataInicio($datas->inicio);
+            $evento->setDataFim($datas->fim);
 
             // Saves, then records or cancels the archive request a
             // finalizado change asks for. The event is saved even when that
             // second step fails; the page then says so (below).
-            $arquivoOk = Queue::saveEvento($evento, $eraFinalizado, Session::getCurrentUser()->getUsername());
+            $salvar = fn() => Queue::saveEvento($evento, $eraFinalizado, Session::getCurrentUser()->getUsername());
+            $arquivoOk = $programaAntes === (string) $evento->getProgramaId()
+                ? $salvar()
+                // A move: saved with its 'evento.move' audit row, in one transaction.
+                : NodeLifecycle::forRequest()->moveEvento($autorId, (string) $evento->getEventoId(), $programaAntes, (string) $evento->getProgramaId(), $salvar);
 
-            if (isset($_POST['em_andamento']) && $_POST['em_andamento']=='1') {
+            if ($pediuPadrao && $podeMudarPadrao) {
                 EventoQuery::create()
                     ->filterByEventoId($_REQUEST['id'], Criteria::NOT_EQUAL)
                     ->update(['EmAndamento' => false]);
             }
 
-
-            header("Location: evento.php?id=".$_page . ($arquivoOk ? '' : '&arquivo=falhou')); exit;
+            // A tick on "Evento padrão site?" that was ignored is said on the page.
+            $recusouPadrao = $pediuPadrao && !$podeMudarPadrao && !$evento->getEmAndamento();
+            header("Location: evento.php?id=".$_page . ($arquivoOk ? '' : '&arquivo=falhou') . ($recusouPadrao ? '&padrao=recusado' : '')); exit;
         }
     }
 
     if (@$_REQUEST['act'] == 'Deletar Evento') {
-        $evento->delete();
+        // Deleted with every grant on it and below revoked, and its audit
+        // rows, in one transaction (BAJAAPP-115).
+        NodeLifecycle::forRequest()->deleteEvento($autorId, (string) $evento->getEventoId(), fn() => $evento->delete());
         header("Location: admin_eventos.php"); exit;
     }
 }
@@ -214,6 +313,35 @@ Template::printHeader("Detalhes do Evento", false);
                     <td colspan="2" style="color: red; font-weight: bold;">Evento não salvo: o JSON do menu é inválido (<?= htmlspecialchars($erroJson) ?>). Corrija o texto do menu e salve de novo.</td>
                 </tr>
                 <?php } ?>
+                <?php if ($erroPrograma) { ?>
+                <tr>
+                    <td colspan="2" style="color: red; font-weight: bold;">Evento não salvo: escolha o programa do evento e salve de novo.</td>
+                </tr>
+                <?php } ?>
+                <?php if ($erroDatas !== null) { ?>
+                <tr>
+                    <td colspan="2" style="color: red; font-weight: bold;">Evento não salvo: <?= Html::e($erroDatas) ?>. Corrija as datas e salve de novo.</td>
+                </tr>
+                <?php } ?>
+                <?php if ($confirmarMudanca !== null) { ?>
+                <tr>
+                    <td colspan="2" id="confirmar-programa" style="color: #a60; font-weight: bold; text-align: left;">
+                        Evento ainda não salvo. Mudar o evento de programa muda quem tem acesso a ele:
+                        <ul>
+                        <?php foreach ($confirmarMudanca as $linha) { ?>
+                            <li><?= Html::e($linha) ?></li>
+                        <?php } ?>
+                        </ul>
+                        Confira e clique em "Atualizar" de novo para confirmar.
+                        <input type="hidden" name="confirmar_programa" value="<?= Html::e($programaEscolhido->getProgramaId()) ?>" />
+                    </td>
+                </tr>
+                <?php } ?>
+                <?php if (@$_GET['padrao'] === 'recusado') { ?>
+                <tr>
+                    <td colspan="2" id="padrao-recusado" style="color: #a60; font-weight: bold;">Evento salvo, mas não como evento padrão do site: só quem administra a plataforma pode mudar o evento padrão, porque ele vale para todos os programas.</td>
+                </tr>
+                <?php } ?>
                 <tr>
                     <td>ID Evento</td>
                     <td><input style="width:700px;" type="text" name="evento_id" <?= $novo?'':'disabled' ?> value="<?= $novo?'':Html::field($evento->getEventoId()) ?>"/></td>
@@ -227,6 +355,24 @@ Template::printHeader("Detalhes do Evento", false);
                     <td><input style="width:700px;" type="text" name="nome" value="<?= $novo?'':Html::field($evento->getNome()) ?>" /></td>
                 </tr>
                 <tr>
+                    <td>Programa</td>
+                    <td><select name="programa_id" required>
+                        <?php
+                        // Active programs, plus this event's own if it was made inactive
+                        // since: an old event keeps its program.
+                        $programaAtual = $novo ? null : $evento->getProgramaId();
+                        // While a move waits for its confirmation, the program chosen stays chosen.
+                        $programaMarcado = $confirmarMudanca !== null ? $programaEscolhido->getProgramaId() : $programaAtual;
+                        if ($novo) { ?>
+                        <option value="">(escolha)</option>
+                        <?php }
+                        foreach (ProgramaQuery::create()->orderByOrdem()->find() as $programa) {
+                            if (!$programa->getAtivo() && $programa->getProgramaId() !== $programaAtual) continue; ?>
+                        <option value="<?= Html::e($programa->getProgramaId()) ?>" <?= $programa->getProgramaId() === $programaMarcado ? 'selected' : '' ?>><?= Html::e($programa->getNome()) ?></option>
+                        <?php } ?>
+                    </select></td>
+                </tr>
+                <tr>
                     <td>Tipo</td>
                     <td><input style="width:700px;" type="text" name="programa" value="<?= $novo?'':Html::field($evento->getTipo()) ?>" /></td>
                 </tr>
@@ -237,8 +383,9 @@ Template::printHeader("Detalhes do Evento", false);
                 <tr>
                     <td>Menu<br /><a href="ajuda_menu.php" target="_blank" style="font-size: 12px;">❓ Ajuda</a></td>
                     <td><textarea style="width:700px;min-height:600px;" name="menu" id="menu" <?= $novo?'':'oninput="resetStyles();"' ?>><?php
-                        if ($erroJson !== null) {
-                            // Give back exactly what was typed, so the fix is one edit away
+                        if ($erroJson !== null || $confirmarMudanca !== null) {
+                            // Give back exactly what was typed, so the fix (or the
+                            // confirmation of a move) is one click away
                             echo htmlspecialchars($_POST['menu'] ?? '');
                         } else {
                             $menu = $novo ? null : $evento->getMenu();
@@ -252,7 +399,10 @@ Template::printHeader("Detalhes do Evento", false);
                 </tr>
                 <tr>
                     <td>Evento padrão site?</td>
-                    <td><input type="checkbox" name="em_andamento" value="1" <?= $novo?'disabled':($evento->isEmAndamento()?'checked disabled':'') ?> /></td>
+                    <td><input type="checkbox" name="em_andamento" value="1" <?= $novo?'disabled':($eraPadrao?'checked disabled':($podeMudarPadrao?($confirmarMudanca !== null && $pediuPadrao ? 'checked' : ''):'disabled')) ?> />
+                        <?php if (!$novo && !$eraPadrao && !$podeMudarPadrao) { ?>
+                        <span style="font-size: 12px; margin-left: 8px;">Só quem administra a plataforma pode mudar o evento padrão do site: ele vale para todos os programas.</span>
+                        <?php } ?></td>
                 </tr>
                 <tr>
                     <td>Finalizado?</td>
@@ -294,6 +444,20 @@ Template::printHeader("Detalhes do Evento", false);
                 <tr>
                     <td>Data Evento</td>
                     <td><input style="width:700px;" type="text" name="data" value="<?= $novo?'':Html::field($evento->getData()) ?>" /></td>
+                </tr>
+                <?php
+                // After a refused save, the dates as typed; otherwise as stored.
+                $dataDoCampo = static fn(string $campo, ?string $salva): string
+                    => $erroDatas !== null || $confirmarMudanca !== null ? (is_string($_POST[$campo] ?? null) ? $_POST[$campo] : '') : (string)$salva;
+                ?>
+                <tr>
+                    <td>Primeiro dia</td>
+                    <td><input type="date" name="data_inicio" value="<?= Html::field($dataDoCampo('data_inicio', $novo ? null : $evento->getDataInicio('Y-m-d'))) ?>" /></td>
+                </tr>
+                <tr>
+                    <td>Último dia</td>
+                    <td><input type="date" name="data_fim" value="<?= Html::field($dataDoCampo('data_fim', $novo ? null : $evento->getDataFim('Y-m-d'))) ?>" />
+                        <span style="font-size: 12px; margin-left: 8px;">Os papéis dados no evento (juízes, filas...) terminam alguns dias depois deste dia. Sem ele, cada papel precisa de uma data de fim.</span></td>
                 </tr>
                 <tr>
                     <td>Local Evento</td>
