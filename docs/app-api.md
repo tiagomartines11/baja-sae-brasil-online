@@ -11,6 +11,7 @@ The logged-in API behind `app.<domain>`. A new screen needs one endpoint here;
   `baja-php/tests/Api/App/` (real forum, database and web server).
 
 The public results API is another thing: [results-api.md](results-api.md).
+Why this one is shaped as it is: [adr/0002-app-api.md](adr/0002-app-api.md).
 
 ## What every endpoint gets
 

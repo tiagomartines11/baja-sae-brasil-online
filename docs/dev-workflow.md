@@ -284,6 +284,73 @@ Once the pipeline is in place, this section will cover:
 - How to roll back: revert the merge, re-deploy. Tag the failed
   commit so we don't retry it accidentally.
 
+## The app (`baja-web/`)
+
+The site at `app.<domain>`: plain files in a small nginx container of their
+own, `baja-web`. The main nginx sends it everything except `/api/`, which goes
+to PHP. Why: [`adr/0001-static-front-end.md`](adr/0001-static-front-end.md).
+
+### Running it on your machine
+
+| To | Run | Open |
+|---|---|---|
+| change screens | `npm ci`, then `npm run dev`, in `baja-web/` | `http://localhost:5173` (public results only, no login) |
+| try login and PHP | `baja-infra/tests/app-stack/stack.sh up` | what the script prints; it runs beside your own stack |
+| have it in your usual stack | `docker compose build baja-web`, then `docker compose up -d --force-recreate baja-web nginx`, in `baja-infra/` | `http://app.baja.local`, with that name in your hosts file (see the FAQ) |
+
+[`baja-web/README.md`](../baja-web/README.md) explains the app itself.
+
+### Deploying a new version
+
+`$COMPOSE` is `docker compose` with the environment's files: on production
+`docker compose -f docker-compose.yml -f docker-compose.prod.yml`, on staging a
+plain `docker compose`. From `baja-infra/`, after the `git pull`:
+
+| Changed | Needs |
+|---|---|
+| PHP (`baja-php/`), so also the API | nothing: it is live a few seconds after the `git pull` |
+| `baja-web/`, or `baja-infra/baja-web/` | a new image, below |
+| `baja-infra/nginx/templates/` | `$COMPOSE run --rm --no-deps nginx nginx -t`, then `$COMPOSE up -d --no-deps --force-recreate nginx` |
+
+When a release changes both the API and the app, the API goes live first, with
+the `git pull`. So an endpoint must go on working with the previous version of
+the app, which also stays open in people's tabs: add fields, and remove an old
+one only in a later release.
+
+```
+docker image tag baja-web:latest baja-web:previous      # to go back in seconds
+$COMPOSE build baja-web                                 # the old one serves meanwhile
+$COMPOSE up -d --no-deps baja-web                       # out for about a second
+$COMPOSE exec baja-web nginx -t                         # "test is successful"
+```
+
+Nothing to purge at Cloudflare: the pages are never kept there, and the files
+they load get a new name whenever they change. The exceptions are `fonts/`,
+`img/` and the icons, which must be given a new name by hand.
+
+**Rolling back** only the app:
+
+```
+docker image tag baja-web:previous baja-web:latest
+$COMPOSE up -d --no-deps --force-recreate baja-web
+```
+
+### Cloudflare
+
+Two cache rules (**Caching → Cache Rules**) belong to this host:
+
+1. **`App API`**: hostname equals `app.<domain>` and URI path starts with
+   `/api/app/`. **Bypass cache.** The answers already say `private, no-store`.
+   The rule is there so that no later, broader rule can ever cache one
+   person's data.
+2. **`App results API`**: hostname equals `app.<domain>` and URI path starts
+   with `/api/resultados/`. The same settings as the `api.<domain>` rule in
+   [`results-api.md`](results-api.md#cloudflare-cache-rule-after-deploy).
+
+Do not turn on anything that rewrites pages for this host (Rocket Loader, for
+example): the pages' Content-Security-Policy refuses scripts that are not ours,
+and the app would not start.
+
 ## Staging behind Caddy
 
 Production is not affected by anything in this section.
@@ -586,9 +653,10 @@ A: You need entries in your hosts file. On WSL2, edit Windows
 
 **Q: Where do PHP changes go vs JS changes?**
 A: Existing functionality (judging, fila, results, certificates)
-stays in `baja-php/`. New UI work and the recruitment site live in
-`baja-js/`. The migration of legacy UI to JS is a separate
-multi-WP effort, not covered here. When in doubt, ask before
+stays in `baja-php/`. New screens live in `baja-web/`, with their data
+from the API in `baja-php/src/Baja/Api/App/` (see
+[`app-api.md`](app-api.md)). The landing page and the recruitment site
+live in `baja-js/`. When in doubt, ask before
 duplicating logic across the two.
 
 **Q: My PR has lint failures only on Windows line endings.**
