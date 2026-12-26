@@ -3,9 +3,12 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Pessoa\Db;
 
+use Baja\Model\User;
 use Baja\Pessoa\Links;
 use Baja\Pessoa\Recusado;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Voluntario\Db\InscricaoDbTestCase;
+use Baja\Voluntario\SigilosasGuardadas;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -28,6 +31,12 @@ final class ContasTest extends InscricaoDbTestCase
         $id = $this->pessoa($nome);
         $this->s->pessoas->adicionarEmail($id, $email);
         return $id;
+    }
+
+    /** Somebody of HR who decides about everybody, also about a record with no tie to a program yet. */
+    private function rh(): User
+    {
+        return $this->usuarioCom('rh', 'platform_admin', ScopeNode::platform());
     }
 
     /** Asks for the link and reads it in the e-mail. */
@@ -58,7 +67,7 @@ final class ContasTest extends InscricaoDbTestCase
         $this->assertNull($this->s->contas->lerLink($segredo, $caio));
         $this->assertTrue($this->s->contas->lerLink($segredo, $daBia)['ja_conectada']);
 
-        $this->s->contas->desconectar($bia, 'Teste', null);
+        $this->s->contas->desconectar($bia, 'Teste', $this->rh());
         $this->esvaziarFila();
         $this->clock->moveTo('2099-01-10 11:00:00');
         $novo = $this->link('bia@exemplo.invalid');
@@ -249,13 +258,14 @@ final class ContasTest extends InscricaoDbTestCase
         $bia = $this->antiga('Bia Teste', 'bia@exemplo.invalid');
         $segredo = $this->link('bia@exemplo.invalid');
         $conta = self::conta(14, 'bia');
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->contas->conectar($bia, $conta, '  ', null, 'ZZEXEMPLO'));
-        $this->s->contas->conectar($bia, $conta, 'Pediu por telefone', $this->user('rh'), 'ZZEXEMPLO');
-        $this->recusa(Recusado::CONTA_EM_USO, fn() => $this->s->contas->conectar($bia, self::conta(15, 'x'), 'Outra', null, 'ZZEXEMPLO'));
+        $rh = $this->rh();
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->contas->conectar($bia, $conta, '  ', $rh, 'ZZEXEMPLO'));
+        $this->s->contas->conectar($bia, $conta, 'Pediu por telefone', $rh, 'ZZEXEMPLO');
+        $this->recusa(Recusado::CONTA_EM_USO, fn() => $this->s->contas->conectar($bia, self::conta(15, 'x'), 'Outra', $rh, 'ZZEXEMPLO'));
 
         $doConvite = $this->s->links->criar($bia, (int) $this->s->pessoas->emailPrincipal($bia)['email_id'], Links::CONVITE, $this->campanha)['segredo'];
 
-        $this->s->contas->desconectar($bia, 'Era outra pessoa', $this->user('rh'));
+        $this->s->contas->desconectar($bia, 'Era outra pessoa', $rh);
 
         $this->assertNull($this->s->contas->entrar($conta, 'ZZEXEMPLO'));
         foreach ([$segredo, $doConvite] as $velho) {
@@ -265,6 +275,60 @@ final class ContasTest extends InscricaoDbTestCase
         $this->clock->moveTo('2099-01-10 11:00:00');
         $this->esvaziarFila();
         $this->assertSame($bia, $this->s->contas->usarLink($this->link('bia@exemplo.invalid'), $conta, 'ZZEXEMPLO'));
+    }
+
+    /**
+     * An account that is connected sees everything on the person's page. So
+     * only who may approve people connects and disconnects: Gil, who only
+     * manages them, may not, and neither may HR of another program.
+     */
+    public function testOnlyWhoMayApproveConnectsAnAccount(): void
+    {
+        $bia = $this->antiga('Bia Teste', 'bia@exemplo.invalid');
+        $this->s->ficha->declararParticipacoes($bia, 'ZZEXEMPLO', 1, '2099-01-01'); // Her tie to the program.
+        $conta = self::conta(24, 'bia');
+        $gil = $this->usuarioCom('gil', 'volunteer_manager', ScopeNode::programa('ZZEXEMPLO'));
+        $deFora = $this->usuarioCom('fora', 'volunteer_hr', ScopeNode::programa('AERO'));
+        $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
+        foreach ([$gil, $deFora] as $quem) {
+            $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->contas->conectar($bia, $conta, 'Pediu', $quem, 'ZZEXEMPLO'));
+        }
+        $this->assertNull($this->s->pessoas->contaForum($bia));
+
+        $this->s->contas->conectar($bia, $conta, 'Pediu', $rh, 'ZZEXEMPLO');
+        foreach ([$gil, $deFora] as $quem) {
+            $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->contas->desconectar($bia, 'Engano', $quem));
+        }
+        $this->assertSame($conta->id, $this->s->pessoas->contaForum($bia));
+        $this->s->contas->desconectar($bia, 'Engano', $rh);
+        $this->assertNull($this->s->pessoas->contaForum($bia));
+    }
+
+    /**
+     * Bia asked to keep her diet for the next event, and only her own page
+     * shows it. HR might pick the wrong account, so each of the two changes
+     * deletes it. One that is refused deletes nothing.
+     */
+    public function testAWrongConnectionShowsNoKeptDiet(): void
+    {
+        $this->s->retencao->definir(SigilosasGuardadas::RETENCAO, 365, null);
+        $rh = $this->rh();
+        $guardar = function (int $candidatura): void {
+            $item = $this->item('alimentacao');
+            $this->s->itens->responder($item, $candidatura, $this->s->itens->formulario($item, $candidatura)['versao_id'], ['restricao' => ['valor' => ['gluten'], 'consentimento' => true]], true);
+        };
+        $candidatura = $this->selecionada('Bia Teste');
+        $bia = (int) $this->banco->valor("SELECT pessoa_id FROM pessoa WHERE nome = 'Bia Teste'");
+
+        $guardar($candidatura);
+        $this->recusa(Recusado::CONTA_EM_USO, fn() => $this->s->contas->conectar($bia, self::conta(25, 'x'), 'Engano', $rh, 'ZZEXEMPLO'));
+        $this->assertTrue($this->s->guardadas->tem($bia));
+        $this->s->contas->desconectar($bia, 'Era outra pessoa', $rh);
+        $this->assertFalse($this->s->guardadas->tem($bia));
+
+        $guardar($candidatura);
+        $this->s->contas->conectar($bia, self::conta(25, 'x'), 'Agora sim', $rh, 'ZZEXEMPLO');
+        $this->assertFalse($this->s->guardadas->tem($bia));
     }
 
     /** Bia changes her address in the forum. From her next visit on, we write to the new one. The old one stays on file. */

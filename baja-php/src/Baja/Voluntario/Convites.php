@@ -46,7 +46,7 @@ final class Convites
     {
         $c = $this->campanhas->ler($campanhaId);
         if (!Campanhas::recebendo($c, $this->relogio->now())) {
-            throw new Recusado(Recusado::FECHADA, 'As inscrições desta campanha não estão abertas.');
+            throw new Recusado(Recusado::FECHADA, 'As inscrições para este evento não estão abertas.');
         }
         $conta = ['convidar' => 0, 'ja_convidadas' => 0, 'ja_inscritas' => 0, 'pediram_para_parar' => 0, 'sem_email' => 0, 'suspensas' => 0];
         foreach ($this->conhecidas((string) $c['programa_id'], $campanhaId) as $pessoaId) {

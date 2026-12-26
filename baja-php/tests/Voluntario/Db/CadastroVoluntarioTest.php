@@ -88,10 +88,10 @@ final class CadastroVoluntarioTest extends InscricaoDbTestCase
         $this->assertStringNotContainsString(self::cpf('123123123'), json_encode($tela));
 
         $antes = [$this->s->pessoas->dados($bia), $this->banco->coluna('SELECT nivel FROM pessoa_formacao WHERE pessoa_id = ?', [$bia])];
-        $this->s->cadastroVoluntario->enviar('ZZEXEMPLO', $bia, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $tela['valores'] + ['ja-foi-equipe' => false]);
+        $this->s->cadastroVoluntario->enviar('ZZEXEMPLO', $bia, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $tela['valores'] + ['vinculo-equipe' => 'Não']);
         $this->assertSame($antes, [$this->s->pessoas->dados($bia), $this->banco->coluna('SELECT nivel FROM pessoa_formacao WHERE pessoa_id = ?', [$bia])]);
         $this->assertTrue($this->s->cpf->tem($bia));
-        $this->assertFalse($this->valores($bia)['ja-foi-equipe'], 'no profile field holds this one: it comes from the form she sent');
+        $this->assertSame('Não', $this->valores($bia)['vinculo-equipe'], 'and next time this one is filled in too');
     }
 
     /**

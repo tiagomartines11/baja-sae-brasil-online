@@ -64,7 +64,7 @@ final class Campanhas
     /** @return array<string, mixed> its row */
     public function ler(int $campanhaId): array
     {
-        return $this->banco->linha('SELECT * FROM voluntario_campanha WHERE campanha_id = ?', [$campanhaId]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Campanha não encontrada.');
+        return $this->banco->linha('SELECT * FROM voluntario_campanha WHERE campanha_id = ?', [$campanhaId]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Evento não encontrado.');
     }
 
     /** @throws Recusado NAO_EXISTE */

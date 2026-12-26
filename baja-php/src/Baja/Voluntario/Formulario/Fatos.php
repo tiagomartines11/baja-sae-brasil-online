@@ -11,6 +11,7 @@ use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use Baja\Voluntario\Cadastros;
 use Baja\Voluntario\Disponibilidade;
+use Baja\Voluntario\RelacoesEquipe;
 
 /**
  * Questions whose answer fills in something the system knows about: the
@@ -36,16 +37,17 @@ final class Fatos
         'pessoa.cpf' => ['texto_curto'], 'pessoa.sae_associado' => ['sim_nao'], 'pessoa.areas' => ['varias'], 'pessoa.participacoes' => ['numero'],
         'formacao.nivel' => ['escolha'], 'formacao.curso' => ['texto_curto'], 'formacao.escola' => ['texto_curto'], 'formacao.ano' => ['numero'], 'formacao.concluida' => ['sim_nao'],
         'vinculo.tipo' => ['escolha'], 'vinculo.escola' => ['texto_curto'], 'vinculo.equipe' => ['texto_curto'], 'vinculo.inicio' => ['data'], 'vinculo.fim' => ['data'],
+        'relacao_equipes' => ['texto_longo'], // One free text, for HR to read (RelacoesEquipe). The vinculo.* above only record ties.
         'disponibilidade' => ['dias', 'disponibilidade'], 'preferencia' => ['ordem'], 'rodadas' => ['varias'],
     ];
     private const NIVEIS = ['tecnico', 'graduacao', 'especializacao', 'mestrado', 'doutorado'];
     /** Longest text each fact can hold. */
-    private const TAMANHO = ['formacao.curso' => 120, 'formacao.escola' => 200, 'vinculo.escola' => 200, 'vinculo.equipe' => 200, 'pessoa.cpf' => 20];
+    private const TAMANHO = ['formacao.curso' => 120, 'formacao.escola' => 200, 'vinculo.escola' => 200, 'vinculo.equipe' => 200, 'relacao_equipes' => 2000, 'pessoa.cpf' => 20];
 
     /** Whole numbers only, between these. */
     private const INTERVALO = ['pessoa.participacoes' => [0, 200], 'formacao.ano' => [1900, 2100]];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private CofreCpf $cpf, private FichaPessoa $ficha, private Cadastros $cadastros)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private CofreCpf $cpf, private FichaPessoa $ficha, private Cadastros $cadastros, private RelacoesEquipe $relacoes)
     {
     }
 
@@ -65,7 +67,7 @@ final class Fatos
             throw Definicao::erro($p['codigo'], 'os códigos das opções precisam ser destes: ' . implode(', ', self::NIVEIS));
         }
         $cabem = self::TAMANHO[$fato] ?? (str_starts_with($fato, 'pessoa.') ? Pessoas::CAMPOS[substr($fato, 7)] ?? null : null);
-        if ($p['tipo'] === 'texto_curto' && $cabem !== null && $p['limites']['max'] > $cabem) {
+        if (in_array($p['tipo'], ['texto_curto', 'texto_longo'], true) && $cabem !== null && $p['limites']['max'] > $cabem) {
             throw Definicao::erro($p['codigo'], "o fato {$p['fato']} tem até $cabem caracteres: use \"limites\": {\"max\": $cabem}");
         }
         [$menor, $maior] = self::INTERVALO[$fato] ?? [null, null];
@@ -131,6 +133,9 @@ final class Fatos
                     }
                     break;
                 case $p['fato'] === 'pessoa.tem_cpf':
+                    break;
+                case $p['fato'] === 'relacao_equipes':
+                    $this->relacoes->declarar($pessoaId, $programaId, $valor);
                     break;
                 case $p['fato'] === 'pessoa.areas':
                     $this->banco->executar('DELETE FROM pessoa_area WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);

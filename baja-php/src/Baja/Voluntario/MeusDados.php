@@ -16,7 +16,8 @@ use Baja\Voluntario\Formulario\ValoresConhecidos;
  *     the kept dietary answer      SigilosasGuardadas::apagar()
  *     invitations                  Convites::pararDe(), voltarAConvidar()
  *
- * Nothing HR wrote for itself is here.
+ * Nothing HR wrote for itself is here, nor what it decided about their
+ * relations with teams.
  */
 final class MeusDados
 {
@@ -27,16 +28,17 @@ final class MeusDados
         private RegistroCadastro $registro,
         private ValoresConhecidos $conhecidos,
         private SigilosasGuardadas $guardadas,
+        private RelacoesEquipe $relacoes,
     ) {
     }
 
     /**
      * @return array{
      *     contato: array<string, mixed>, emails: list<array{email: string, principal: bool, confirmado: bool}>,
-     *     formacoes: list<array<string, mixed>>, vinculos: list<array<string, mixed>>, areas: string[],
+     *     formacoes: list<array<string, mixed>>, vinculos: list<array<string, mixed>>, relacao_equipes: ?string, areas: string[],
      *     cpf: ?string, identidade_conferida: bool, recebe_convites: bool,
      *     guardadas: list<array{programa_id: string, pergunta: string, resposta: string, guardada_em: string, apaga_em: string}>
-     * } cpf: masked; guardadas: see SigilosasGuardadas::mostrar()
+     * } relacao_equipes: what they answered about teams, in their words; cpf: masked; guardadas: see SigilosasGuardadas::mostrar()
      */
     public function ler(int $pessoaId, string $programaId): array
     {
@@ -51,6 +53,7 @@ final class MeusDados
             'emails' => array_values($emails),
             'formacoes' => $this->banco->linhas("SELECT nivel, curso, escola, ano_conclusao, concluida FROM pessoa_formacao WHERE pessoa_id IN ($em) ORDER BY formacao_id", $registros),
             'vinculos' => $this->banco->linhas("SELECT t.nome AS tipo, v.escola, v.equipe, v.inicio, v.fim FROM pessoa_vinculo v JOIN tipo_vinculo t USING (tipo_vinculo_id) WHERE v.pessoa_id IN ($em) ORDER BY v.vinculo_id", $registros),
+            'relacao_equipes' => $this->relacoes->texto($pessoaId, $programaId),
             'areas' => $this->banco->coluna("SELECT DISTINCT nome FROM pessoa_area JOIN area_atuacao USING (area_id) WHERE pessoa_id IN ($em) ORDER BY nome", $registros),
             'cpf' => $this->conhecidos->cpf($pessoaId, $this->registro->vale($programaId, $pessoaId)['cpf_situacao'] ?? null),
             'identidade_conferida' => $this->cpf->identidadeConferida($pessoaId),

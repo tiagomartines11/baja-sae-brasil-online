@@ -27,6 +27,7 @@ use Baja\Voluntario\Formulario\ValoresConhecidos;
  *     formulario()       what to show, with the privacy notice and what we already know
  *     salvarRascunho()   as they type; nothing is required yet
  *     enviar()           signs up, or changes a sign-up while the campaign is open
+ *     minhas()           everything they signed up to that is not over yet
  *     desistir()         leaves one round
  *     cancelar()         leaves the whole campaign
  *
@@ -131,8 +132,8 @@ final class Inscricoes
      * there is none. Each round has the state AS THE PERSON MAY KNOW IT, and
      * nothing in the answer tells what happened inside (EstadoPublico).
      *
-     * @return array{inscricao_id: int, estado: string, enviada_em: ?string, envio: ?array, candidaturas: list<array{candidatura_id: int, rodada_id: int, codigo: string, nome: string, estado: string, rotulo: string, contato: ?string}>}|null
-     *         contato: who to write to, only for "recusado"
+     * @return array{inscricao_id: int, estado: string, enviada_em: ?string, envio: ?array, candidaturas: list<array{candidatura_id: int, rodada_id: int, codigo: string, nome: string, estado: string, rotulo: string, contato: ?string, inicio: string, fim: string, conclusao: string, evento: ?string}>}|null
+     *         contato: who to write to, only for "recusado"; inicio, fim: AAAA-MM-DD; conclusao, evento: see Campanhas::abertas()
      */
     public function ler(int $campanhaId, int $pessoaId): ?array
     {
@@ -145,9 +146,40 @@ final class Inscricoes
             return [
                 'candidatura_id' => (int) $c['candidatura_id'], 'rodada_id' => (int) $c['rodada_id'], 'codigo' => $c['codigo'], 'nome' => $c['nome'], 'estado' => $estado->value, 'rotulo' => $estado->rotulo(),
                 'contato' => $estado === EstadoPublico::RECUSADO ? $this->modelos->remetente((string) $this->campanhas->ler($campanhaId)['programa_id'])['responder_a'] : null,
+                'inicio' => $c['inicio'], 'fim' => $c['fim'], 'conclusao' => $c['conclusao'], 'evento' => $c['evento'],
             ];
         }, $i['candidaturas']);
         return ['inscricao_id' => (int) $i['inscricao_id'], 'estado' => $i['estado'], 'enviada_em' => $i['enviada_em'], 'envio' => $i['envio'], 'candidaturas' => $candidaturas];
+    }
+
+    /**
+     * Everything the person signed up to that is not over, of any program,
+     * also after sign-up closed: until the last day of its last round. In the
+     * order it happens. The states are the public ones, as in ler().
+     *
+     * A form they began and never sent is here only while it can still be sent.
+     *
+     * @return list<array{campanha_id: int, codigo: string, nome: string, programa_id: string, fecha_em: ?string, recebendo: bool, inscricao_id: int, estado: string, enviada_em: ?string, candidaturas: list<array<string, mixed>>}>
+     *         recebendo: they can still change their answers; the rest is as in ler()
+     */
+    public function minhas(int $pessoaId): array
+    {
+        $registros = $this->pessoas->registros($pessoaId);
+        $agora = $this->relogio->now();
+        $minhas = [];
+        foreach ($this->banco->linhas(
+            'SELECT c.* FROM voluntario_campanha c JOIN (SELECT campanha_id, MIN(inicio) AS comeca, MAX(fim) AS termina FROM voluntario_rodada GROUP BY campanha_id) r USING (campanha_id)
+             WHERE r.termina >= ? AND c.campanha_id IN (SELECT campanha_id FROM voluntario_inscricao WHERE pessoa_id IN (' . Banco::marcas($registros) . ')) ORDER BY r.comeca, c.campanha_id',
+            [$agora->format('Y-m-d'), ...$registros]
+        ) as $c) {
+            $i = $this->ler((int) $c['campanha_id'], $registros[0]);
+            $recebendo = Campanhas::recebendo($c, $agora);
+            if ($i !== null && ($i['estado'] !== 'rascunho' || $recebendo)) {
+                $minhas[] = ['campanha_id' => (int) $c['campanha_id'], 'codigo' => $c['codigo'], 'nome' => $c['nome'], 'programa_id' => $c['programa_id'], 'fecha_em' => $c['fecha_em'], 'recebendo' => $recebendo]
+                    + array_diff_key($i, ['envio' => 0]);
+            }
+        }
+        return $minhas;
     }
 
     /**
@@ -174,7 +206,8 @@ final class Inscricoes
         }
         $candidaturas = [];
         foreach ($this->banco->linhas(
-            "SELECT c.candidatura_id, c.estado, c.rodada_id, r.codigo, r.nome, r.resultado_publicado_em FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id)
+            "SELECT c.candidatura_id, c.estado, c.rodada_id, r.codigo, r.nome, r.resultado_publicado_em, r.inicio, r.fim, r.conclusao, e.nome AS evento
+             FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id) LEFT JOIN evento e ON e.evento_id = r.evento_id
              WHERE i.campanha_id = ? AND i.pessoa_id IN ($em) ORDER BY r.ordem, r.rodada_id, c.estado = 'desistiu', c.estado <> 'recusado', c.inscricao_id = ? DESC, c.candidatura_id",
             [$campanhaId, ...$registros, $i['inscricao_id']]
         ) as $c) {
@@ -187,18 +220,23 @@ final class Inscricoes
     public function desistir(int $candidaturaId, int $pessoaId, ?string $motivo = null): void
     {
         $this->exigirDona($candidaturaId, $pessoaId);
+        self::emPalavras(fn() => $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::DESISTIU, 'pessoa', $motivo), 'Esta parte do evento já terminou, então não dá mais para desistir dela.');
+    }
+
+    /** What Candidaturas says when a change is not possible names the internal states: the person reads this instead. */
+    private static function emPalavras(callable $mudanca, string $mensagem): void
+    {
         try {
-            $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::DESISTIU, 'pessoa', $motivo);
+            $mudanca();
         } catch (Recusado $e) {
-            // The original words name the internal state.
-            throw $e->motivo === Recusado::ESTADO ? new Recusado(Recusado::ESTADO, 'Esta rodada já terminou, então não dá mais para desistir dela.') : $e;
+            throw $e->motivo === Recusado::ESTADO ? new Recusado(Recusado::ESTADO, $mensagem) : $e;
         }
     }
 
     /** Leaves every round that can still be left. */
     public function cancelar(int $campanhaId, int $pessoaId, ?string $motivo = null): void
     {
-        $i = $this->interna($campanhaId, $pessoaId) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Não há inscrição nesta campanha.');
+        $i = $this->interna($campanhaId, $pessoaId) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Você não tem inscrição neste evento.');
         $this->banco->transacao(function () use ($i, $motivo): void {
             foreach ($i['candidaturas'] as $c) {
                 if (in_array(EstadoCandidatura::DESISTIU, EstadoCandidatura::from($c['estado'])->seguintes(), true)) {
@@ -215,7 +253,7 @@ final class Inscricoes
     {
         $dona = $this->banco->valor('SELECT i.pessoa_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
         if ($dona === null || $this->pessoas->sobrevivente((int) $dona) !== $this->pessoas->sobrevivente($pessoaId)) {
-            throw new Recusado(Recusado::NAO_EXISTE, 'Candidatura não encontrada.');
+            throw new Recusado(Recusado::NAO_EXISTE, 'Inscrição não encontrada.');
         }
     }
 
@@ -229,7 +267,7 @@ final class Inscricoes
         $abertas = array_column($this->banco->linhas("SELECT rodada_id, codigo FROM voluntario_rodada WHERE campanha_id = ? AND estado = 'aberta'", [$campanhaId]), 'rodada_id', 'codigo');
         $escolhidas = $fatos['rodadas'] === null ? $abertas : array_intersect_key($abertas, array_flip($fatos['rodadas']));
         if ($escolhidas === []) {
-            throw new RespostasInvalidas([$perguntaDasRodadas => 'Escolha pelo menos uma rodada.']);
+            throw new RespostasInvalidas([$perguntaDasRodadas => 'Escolha pelo menos uma parte do evento.']);
         }
         $atuais = array_column($this->interna($campanhaId, $pessoaId)['candidaturas'], null, 'rodada_id');
         foreach ($abertas as $rodadaId) {
@@ -237,7 +275,7 @@ final class Inscricoes
             $candidaturaId = $atual === null ? null : (int) $atual['candidatura_id'];
             if (!in_array($rodadaId, $escolhidas, true)) {
                 if ($candidaturaId !== null) {
-                    $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::DESISTIU, 'pessoa');
+                    self::emPalavras(fn() => $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::DESISTIU, 'pessoa'), 'Uma das partes do evento que você desmarcou já terminou, então não dá mais para desistir dela.');
                 }
                 continue;
             }
@@ -273,6 +311,6 @@ final class Inscricoes
     private function aberta(int $campanhaId): array
     {
         $c = $this->campanhas->ler($campanhaId);
-        return Campanhas::recebendo($c, $this->relogio->now()) ? $c : throw new Recusado(Recusado::FECHADA, 'As inscrições desta campanha não estão abertas.');
+        return Campanhas::recebendo($c, $this->relogio->now()) ? $c : throw new Recusado(Recusado::FECHADA, 'As inscrições para este evento não estão abertas.');
     }
 }
