@@ -163,6 +163,66 @@ p {
 	cursor: default;
 }
 
+/* ---- Forms ---------------------------------------------------------------- */
+
+/* A field to type in. 16px: under that, an iPhone zooms the page in when the
+   field is touched. */
+.input {
+	width: 100%;
+	min-height: var(--size-touch);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-control);
+	background: var(--surface);
+	color: var(--ink);
+	font: 400 16px/24px var(--font-body);
+}
+textarea.input {
+	display: block;
+	resize: vertical;
+}
+
+/* A whole line to touch, with a circle or a box in it. The label is around
+   its <input>, so any part of the line works. */
+.choice {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: var(--size-touch);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-control);
+	background: var(--surface);
+	cursor: pointer;
+}
+.choice:hover {
+	border-color: var(--line-strong);
+}
+.choice:has(:checked) {
+	border-color: var(--action);
+	background: var(--action-soft);
+}
+.choice input {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin: 0;
+	accent-color: var(--action);
+}
+
+/* A button that reads like a link. */
+.as-link {
+	min-height: 44px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--link);
+	font: inherit;
+	text-align: left;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
 /* A grey block that holds the place of content still loading. It has the
    same size as the real thing, so nothing moves when the data arrives. */
 .placeholder {

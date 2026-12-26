@@ -52,6 +52,10 @@ final class ContractTest extends TestCase
             }
             $written = [];
             foreach ($this->operation($endpoint)['parameters'] ?? [] as $parameter) {
+                // One used by many addresses is written once, under components.
+                if (isset($parameter['$ref'])) {
+                    $parameter = AppContract::document()['components']['parameters'][basename($parameter['$ref'])];
+                }
                 if (($parameter['in'] ?? '') === 'query') {
                     $written[$parameter['name']] = [$parameter['schema']['pattern'] ?? '', $parameter['required'] ?? false];
                 }
@@ -65,8 +69,23 @@ final class ContractTest extends TestCase
     {
         foreach (Endpoints::all() as $endpoint) {
             $asks = in_array(['$ref' => '#/components/parameters/CsrfToken'], $this->operation($endpoint)['parameters'] ?? [], true);
-            $this->assertSame($endpoint->saves(), $asks, "$endpoint->method $endpoint->path");
+            $this->assertSame($endpoint->saves() && !$endpoint->savesWithoutLogin, $asks, "$endpoint->method $endpoint->path");
         }
+    }
+
+    /**
+     * Saving without login is the exception. Adding one must be noticed: this
+     * list, and the contract, have to be changed by hand.
+     */
+    public function testOnlyTheseEndpointsSaveWithoutLogin(): void
+    {
+        $code = $contract = [];
+        foreach (Endpoints::all() as $endpoint) {
+            $endpoint->savesWithoutLogin && $code[] = $endpoint->path;
+            ($this->operation($endpoint)['x-saves-without-login'] ?? false) && $contract[] = $endpoint->path;
+        }
+        $this->assertSame(['/api/app/volunteer/stop'], $code);
+        $this->assertSame($code, $contract);
     }
 
     /** Every error code PHP can send is in the contract; "too_large" is nginx's own. */

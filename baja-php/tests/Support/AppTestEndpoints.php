@@ -8,6 +8,7 @@ use Baja\Api\App\ApiError;
 use Baja\Api\App\Endpoint;
 use Baja\Api\App\Place;
 use Baja\Api\App\Request;
+use Baja\Api\App\StricterLimit;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -44,6 +45,11 @@ final class AppTestEndpoints
             ]),
             new Endpoint('POST', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('PUT', '/api/app/test/save', Access::forumAccount(), $save),
+            new Endpoint('POST', '/api/app/test/save-without-login', Access::anyone(), static function (Request $request): array {
+                self::$saved++;
+                return ['saved' => $request->body, 'by' => $request->caller?->username];
+            }, limit: new StricterLimit('test-visitor', perAccount: 3, perAddress: 3), savesWithoutLogin: true),
+            new Endpoint('POST', '/api/app/test/seldom', Access::forumAccount(), $save, limit: new StricterLimit('test-seldom', perAccount: 2, perAddress: 4)),
             new Endpoint('PATCH', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('DELETE', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('POST', '/api/app/test/scores', Access::permission(Permission::PROVA_ENTER_SCORES), $save, Place::prova()),

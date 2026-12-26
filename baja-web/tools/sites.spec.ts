@@ -31,13 +31,16 @@ function withoutComments(text: string): string {
 
 const COMPETITION = /baja|f[óo]rmula sae|fsae|sae brasil/i;
 
+/** SAE BRASIL is also an association people join. This text is about that one, on every site. */
+const ASSOCIATION = 'Associado à SAE BRASIL';
+
 describe('the name of a competition', () => {
 	it('is written in the settings of its site and nowhere else', () => {
 		// To fix a failure: use site.name, from '#site', or add a setting.
 		const found = sourceFiles().flatMap((file) =>
 			withoutComments(readFileSync(file, 'utf8'))
 				.split('\n')
-				.filter((line) => COMPETITION.test(line))
+				.filter((line) => COMPETITION.test(line.replace(ASSOCIATION, '')))
 				.map((line) => `${file}: ${line.trim()}`)
 		);
 		expect(found).toEqual([]);

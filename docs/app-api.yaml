@@ -105,8 +105,1288 @@ paths:
                         label: { type: string, minLength: 1 }
                         url: { type: string }
         default: { $ref: '#/components/responses/Error' }
+  # Volunteers (BAJAAPP-120). Who the person is comes from the login alone.
+  /api/app/volunteer:
+    get:
+      summary: The page /voluntarios
+      operationId: getVolunteer
+      x-access: anyone
+      responses:
+        '200':
+          description: The events open now, and where the person stands
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerOverview'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/arrive:
+    post:
+      summary: Connects the account to somebody already on file, when the forum confirmed their address
+      operationId: volunteerArrive
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: Who they are, or null
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [first_name, connected_now]
+                properties:
+                  first_name: { type: [string, 'null'], description: 'Null when we cannot tell who they are, whatever the reason' }
+                  connected_now: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/start:
+    post:
+      summary: '"É minha primeira vez"'
+      operationId: volunteerStart
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '200':
+          description: The person exists now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [first_name]
+                properties:
+                  first_name: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/ask-link:
+    post:
+      summary: '"Já fui voluntário", e-mails a link to the address on file'
+      operationId: volunteerAskLink
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string }
+      responses:
+        '200':
+          description: The same whether or not the address is known
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [asked]
+                properties:
+                  asked: { const: true }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/read-link:
+    post:
+      summary: Whom an e-mailed link was sent to, without using it
+      operationId: volunteerReadLink
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [secret]
+              properties:
+                secret: { type: string, description: 'What comes after the # of the link' }
+      responses:
+        '200':
+          description: Only the first name, and only to somebody logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [first_name, already_connected, event_name]
+                properties:
+                  first_name: { type: string }
+                  already_connected: { type: boolean, description: 'To this same account: nothing to ask' }
+                  event_name: { type: [string, 'null'] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/use-link:
+    post:
+      summary: Connects the account to the person a link was e-mailed to
+      operationId: volunteerUseLink
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [secret]
+              properties:
+                secret: { type: string, description: 'What comes after the # of the link' }
+      responses:
+        '200':
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [first_name]
+                properties:
+                  first_name: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/stop:
+    post:
+      summary: '"Parar de receber convites", from an e-mail'
+      operationId: volunteerStop
+      x-access: anyone
+      x-saves-without-login: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [secret]
+              properties:
+                secret: { type: string }
+      responses:
+        '200':
+          description: No more invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [stopped]
+                properties:
+                  stopped: { const: true }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/registration:
+    get:
+      summary: '"Meu cadastro", with what we already know'
+      operationId: getVolunteerRegistration
+      x-access: forum_account
+      responses:
+        '200':
+          description: The form; null after HR refused the registration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerRegistrationForm'
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Sends the registration to HR, or corrects it
+      operationId: sendVolunteerRegistration
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version_id, privacy_id, answers]
+              properties:
+                version_id: { type: integer, description: 'Of the form that was on the screen' }
+                privacy_id: { type: integer, description: 'Of the privacy notice that was shown' }
+                answers: { $ref: '#/components/schemas/Answers' }
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state, label, warnings]
+                properties:
+                  state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+                  label: { type: string }
+                  warnings: { type: array, items: { type: string } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/registration/draft:
+    put:
+      summary: Saves the registration as it is filled in
+      operationId: saveVolunteerRegistrationDraft
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answers, revision]
+              properties:
+                answers: { $ref: '#/components/schemas/Answers' }
+                revision: { type: [integer, 'null'], description: 'Of the save this screen started from' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftSaved'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/signup:
+    get:
+      summary: '"Minha inscrição" in one event'
+      operationId: getVolunteerSignup
+      x-access: forum_account
+      parameters:
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      responses:
+        '200':
+          description: The form while it is open, and what was sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerSignupForm'
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Signs up, or changes the sign-up
+      operationId: sendVolunteerSignup
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version_id, privacy_id, answers]
+              properties:
+                version_id: { type: integer, description: 'Of the form that was on the screen' }
+                privacy_id: { type: integer, description: 'Of the privacy notice that was shown' }
+                answers: { $ref: '#/components/schemas/Answers' }
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [signup, warnings]
+                properties:
+                  signup: { $ref: '#/components/schemas/VolunteerSignup' }
+                  warnings: { type: array, items: { type: string } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/signup/draft:
+    put:
+      summary: Saves the sign-up as it is filled in
+      operationId: saveVolunteerSignupDraft
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answers, revision]
+              properties:
+                answers: { $ref: '#/components/schemas/Answers' }
+                revision: { type: [integer, 'null'], description: 'Of the save this screen started from' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftSaved'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/signup/withdraw:
+    post:
+      summary: Leaves one part of the event, or all of it
+      operationId: withdrawVolunteer
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [part]
+              properties:
+                part: { type: [string, 'null'], description: 'The code of a part; null for the whole event' }
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [signup]
+                properties:
+                  signup: { $ref: '#/components/schemas/VolunteerSignup' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/my-data:
+    get:
+      summary: '"Meus dados", what we have about the person'
+      operationId: getMyData
+      x-access: forum_account
+      responses:
+        '200':
+          description: To read only; the registration form changes it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyData' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/my-data/invitations:
+    put:
+      summary: Stops or resumes invitations to volunteer
+      operationId: setInvitations
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [receive]
+              properties:
+                receive: { type: boolean }
+      responses:
+        '200':
+          description: As it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [receives_invitations]
+                properties:
+                  receives_invitations: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/my-data/kept-answers:
+    delete:
+      summary: Deletes the dietary answer kept for the next event
+      operationId: deleteKeptAnswers
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: Nothing is kept
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kept_answers]
+                properties:
+                  kept_answers: { type: array, maxItems: 0, items: { type: string } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/programs:
+    get:
+      summary: 'The programs whose volunteers this person manages, and what they may do in each'
+      operationId: listManagedPrograms
+      x-access: forum_account
+      responses:
+        '200':
+          description: 'None for most people'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [programs]
+                properties:
+                  programs: { type: array, items: { $ref: '#/components/schemas/ManagedProgram' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registrations:
+    post:
+      summary: 'The registrations, a page at a time. A search, not a change; a name does not belong in an address'
+      operationId: listRegistrations
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [filters, page]
+              properties:
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+                    text: { type: string, description: 'Part of a name, nickname or e-mail' }
+                    rank: { type: string, description: 'The code of a rank, or "sem"' }
+                    identity: { enum: [conferida, nao_conferida] }
+                    cpf: { $ref: '#/components/schemas/CpfSituation' }
+                    relation: { enum: [aguarda, sem_impedimento, restrito, nao_elegivel, nenhuma], description: 'What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked' }
+                page: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: 'Who has waited longest comes first; those only imported, last'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, total, page, pages]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/RegistrationItem' } }
+                  total: { type: integer, description: In all the pages }
+                  page: { type: integer }
+                  pages: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registrations/approve:
+    post:
+      summary: 'Approves several at once, only those with nothing to look at'
+      operationId: approveRegistrations
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, sent_at]
+                    properties:
+                      id: { type: integer }
+                      sent_at: { type: [string, 'null'], description: As the list gave it }
+      responses:
+        '200':
+          description: 'One by one: a refused one does not stop the others'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, approved, problem]
+                      properties:
+                        id: { type: integer }
+                        approved: { type: boolean }
+                        problem: { type: [string, 'null'], description: Why not }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/relations/activities:
+    get:
+      summary: 'The activities a restriction may name, as a tree already in order'
+      operationId: listRelationActivities
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+      responses:
+        '200':
+          description: 'Each one includes everything under it'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [activities]
+                properties:
+                  activities:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, level]
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        level: { type: integer, description: 0 for one with nothing above it }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/relations/clear:
+    post:
+      summary: 'No impediment, for several answers about teams at once'
+      operationId: clearRelations
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, relation]
+                    properties:
+                      id: { type: integer, description: The registration }
+                      relation: { type: integer, description: The number of the answer that was read }
+      responses:
+        '200':
+          description: 'A skipped one does not stop the others'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, marked, problem]
+                      properties:
+                        id: { type: integer, description: The registration }
+                        marked: { type: boolean }
+                        problem: { type: [string, 'null'], description: 'Why it was skipped: they answered something else meanwhile, or it already has another result' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/evaluate-relation:
+    post:
+      summary: 'What HR decides about one answer on teams'
+      operationId: evaluateRelation
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, relation, seen, result]
+              properties:
+                id: { type: integer, description: The registration }
+                relation: { type: integer, description: The number of the answer that was read }
+                seen: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/RelationResult' }], description: 'The result that was on the screen. If it is another one now, nothing is done and the answer is out_of_date' }
+                result: { $ref: '#/components/schemas/RelationResult' }
+                reason: { type: string, maxLength: 1000, description: 'Only HR reads it. Needed, except for sem_impedimento when there was no other result' }
+                teams: { type: array, maxItems: 50, items: { type: string, maxLength: 200 }, description: With restrito }
+                activities: { type: array, maxItems: 50, items: { type: integer }, description: 'With restrito, from relations/activities' }
+      responses:
+        '200':
+          description: 'The person is not told'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [result]
+                properties:
+                  result: { $ref: '#/components/schemas/RelationResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration:
+    get:
+      summary: 'Everything about one registration and its person'
+      operationId: getRegistration
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'No full CPF and no sensitive text'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/ask:
+    post:
+      summary: 'Asks the person for something'
+      operationId: askForInformation
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, seen, message]
+              properties:
+                id: { type: integer, description: The registration }
+                seen: { $ref: '#/components/schemas/RegistrationSeen' }
+                message: { type: string, minLength: 1, maxLength: 1000, description: The person reads it }
+                note: { type: string, maxLength: 500, description: Only HR reads it }
+      responses:
+        '200':
+          description: 'They get an e-mail saying that there is news'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state]
+                properties:
+                  state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/approve:
+    post:
+      summary: 'Approves, and gives the rank'
+      operationId: approveRegistration
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, seen, rank_id, without_cpf]
+              properties:
+                id: { type: integer, description: The registration }
+                seen: { $ref: '#/components/schemas/RegistrationSeen' }
+                rank_id: { type: [integer, 'null'], description: Null keeps the rank they have }
+                without_cpf: { type: boolean, description: HR knows that they have none }
+                note: { type: string, maxLength: 500, description: Only HR reads it }
+      responses:
+        '200':
+          description: 'They get an e-mail saying that there is news'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state]
+                properties:
+                  state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/refuse:
+    post:
+      summary: 'Refuses'
+      operationId: refuseRegistration
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, seen, message, note]
+              properties:
+                id: { type: integer, description: The registration }
+                seen: { $ref: '#/components/schemas/RegistrationSeen' }
+                message: { type: string, minLength: 1, maxLength: 1000, description: The person reads it }
+                note: { type: string, maxLength: 500, description: Only HR reads it }
+      responses:
+        '200':
+          description: 'They get an e-mail saying that there is news'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state]
+                properties:
+                  state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/reopen:
+    post:
+      summary: 'Takes an approval or a refusal back'
+      operationId: reopenRegistration
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, seen, note]
+              properties:
+                id: { type: integer, description: The registration }
+                seen: { $ref: '#/components/schemas/RegistrationSeen' }
+                note: { type: string, maxLength: 500, description: Only HR reads it }
+      responses:
+        '200':
+          description: 'Waiting for HR again. The person gets no e-mail'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state]
+                properties:
+                  state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/read-cpf:
+    post:
+      summary: 'The full CPF'
+      operationId: readCpf
+      x-access: permission:voluntario.read_cpf
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, purpose]
+              properties:
+                id: { type: integer, description: The registration }
+                purpose: { type: string, minLength: 1, maxLength: 120, description: 'Why. Written down, with who and when' }
+      responses:
+        '200':
+          description: 'Null when there is none on file'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [cpf]
+                properties:
+                  cpf: { type: [string, 'null'] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/read-answers:
+    post:
+      summary: 'The sensitive answers of one sign-up of this person'
+      operationId: readSensitiveAnswers
+      x-access: permission:voluntario.read_sensitive
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, signup, purpose]
+              properties:
+                id: { type: integer, description: The registration }
+                signup: { type: integer }
+                purpose: { type: string, minLength: 1, maxLength: 120, description: 'Why. Written down, with who and when' }
+      responses:
+        '200':
+          description: 'In words'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [answers]
+                properties:
+                  answers:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [question, answer]
+                      properties:
+                        question: { type: string }
+                        answer: { type: [string, 'null'], description: Null when it was left blank }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/read-standing-reason:
+    post:
+      summary: 'Why the standing changed'
+      operationId: readStandingReason
+      x-access: permission:voluntario.read_sensitive
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, purpose]
+              properties:
+                id: { type: integer, description: The registration }
+                purpose: { type: string, minLength: 1, maxLength: 120, description: 'Why. Written down, with who and when' }
+      responses:
+        '200':
+          description: 'As HR wrote it'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [reason]
+                properties:
+                  reason: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/check-identity:
+    post:
+      summary: 'Writes down that a document was compared with the record'
+      operationId: checkIdentity
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, means, cpf]
+              properties:
+                id: { type: integer, description: The registration }
+                means: { enum: [gov.br, e-cpf, presencial] }
+                cpf: { type: string, description: 'As on the document. Refused when it is not the one on file' }
+      responses:
+        '200':
+          description: 'It is the CPF on file'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [identity_checked]
+                properties:
+                  identity_checked: { const: true }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/find-account:
+    post:
+      summary: 'The forum account with this username, before connecting it'
+      operationId: findForumAccount
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, username]
+              properties:
+                id: { type: integer, description: The registration }
+                username: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: 'Its address is not shown'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [username, created_on, has_known_email, is_taken]
+                properties:
+                  username: { type: string }
+                  created_on: { type: [string, 'null'], description: '2019-03-08' }
+                  has_known_email: { type: boolean, description: 'Its address is one of this person''s' }
+                  is_taken: { type: boolean, description: It is already somebody's }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/connect-account:
+    post:
+      summary: 'Connects a forum account to this person'
+      operationId: connectForumAccount
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, username, reason]
+              properties:
+                id: { type: integer, description: The registration }
+                username: { type: string, minLength: 1 }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: 'The person gets an e-mail'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [username]
+                properties:
+                  username: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/disconnect-account:
+    post:
+      summary: 'Takes the forum account away from this person'
+      operationId: disconnectForumAccount
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, reason]
+              properties:
+                id: { type: integer, description: The registration }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: 'It does not connect by itself again'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [username]
+                properties:
+                  username: { type: 'null' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/events:
+    get:
+      summary: 'The events with a sign-up, of the program and of those under it'
+      operationId: listManagedEvents
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+      responses:
+        '200':
+          description: 'The newest first'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [events]
+                properties:
+                  events: { type: array, items: { $ref: '#/components/schemas/ManagedEvent' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event:
+    get:
+      summary: 'How the sign-up of an event is going: dates, people and e-mails'
+      operationId: getManagedEvent
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Numbers only, nobody in particular'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventProgress'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/totals:
+    get:
+      summary: 'How many people there are for each round, day and rank'
+      operationId: getEventTotals
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Every round, and every day of each'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [rounds]
+                properties:
+                  rounds:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [code, name, people, by_rank, days]
+                      properties:
+                        code: { type: string }
+                        name: { type: string }
+                        people: { type: integer, description: Without who left or was refused }
+                        by_rank: { type: array, items: { $ref: '#/components/schemas/RankCount' } }
+                        days:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [day, people, by_rank]
+                            properties:
+                              day: { type: string, format: date }
+                              people: { type: integer, description: 'Who can work at some time of this day, even if only in the afternoon' }
+                              by_rank: { type: array, items: { $ref: '#/components/schemas/RankCount' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/signups:
+    post:
+      summary: 'Who signed up for an event, a page at a time. A search, not a change'
+      operationId: listSignups
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, filters, page]
+              properties:
+                event: { type: integer }
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    state: { enum: [enviada, cancelada] }
+                    text: { type: string, description: 'Part of a name, nickname or e-mail' }
+                    rank: { type: string, description: 'The code of a rank, or "sem"' }
+                    registration: { enum: [em_analise, falta_informacao, aprovado, recusado, sem] }
+                    round: { type: string, description: The code of a round }
+                    round_state: { $ref: '#/components/schemas/InternalState' }
+                    day: { type: string, format: date, description: 'Who can work at some time of this day' }
+                page: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: 'By name'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, total, page, pages]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/SignupItem' } }
+                  total: { type: integer, description: In all the pages }
+                  page: { type: integer }
+                  pages: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/signups/export:
+    post:
+      summary: 'The same list, whole, as a spreadsheet: never a CPF or a diet'
+      operationId: exportSignups
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, filters]
+              properties:
+                event: { type: integer }
+                with_contacts: { type: boolean, default: false, description: 'With the main e-mail and the telephone. Who downloaded them, when and of which event is recorded' }
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    state: { enum: [enviada, cancelada] }
+                    text: { type: string, description: 'Part of a name, nickname or e-mail' }
+                    rank: { type: string, description: 'The code of a rank, or "sem"' }
+                    registration: { enum: [em_analise, falta_informacao, aprovado, recusado, sem] }
+                    round: { type: string, description: The code of a round }
+                    round_state: { $ref: '#/components/schemas/InternalState' }
+                    day: { type: string, format: date, description: 'Who can work at some time of this day' }
+      responses:
+        '200':
+          description: 'One line for each person and round'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [file_name, content]
+                properties:
+                  file_name: { type: string }
+                  content: { type: string, description: 'CSV with ";", for Excel in Portuguese' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicates:
+    get:
+      summary: 'The pairs of records that may be the same person'
+      operationId: listDuplicates
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+      responses:
+        '200':
+          description: 'Only those waiting for a decision'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [pairs, hidden]
+                properties:
+                  pairs:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, names, signs]
+                      properties:
+                        id: { type: integer }
+                        names: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
+                        signs: { type: array, items: { type: string } }
+                  hidden: { type: integer, description: 'Pairs with somebody this user may not see' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicate:
+    get:
+      summary: 'The two records of a pair, side by side'
+      operationId: getDuplicate
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: pair, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: '409 out_of_date when somebody has already decided'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, signs, may_decide, records]
+                properties:
+                  id: { type: integer }
+                  signs: { type: array, items: { type: string } }
+                  may_decide: { type: boolean, description: Whether this user may decide about both people }
+                  records: { type: array, minItems: 2, maxItems: 2, items: { $ref: '#/components/schemas/ComparedRecord' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicate/decide:
+    post:
+      summary: 'The same person, or two people'
+      operationId: decideDuplicate
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pair, decision, stays]
+              properties:
+                pair: { type: integer }
+                decision: { enum: [same, same_wrong_cpf, different], description: '"same_wrong_cpf" erases the CPF of the record that does not stay' }
+                stays: { type: [string, 'null'], description: 'The code of the record that stays; null when they are different' }
+      responses:
+        '200':
+          description: '409 out_of_date when a colleague was quicker'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [decision]
+                properties:
+                  decision: { enum: [same, same_wrong_cpf, different] }
+        default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
+    Programa:
+      name: prog
+      in: query
+      required: true
+      description: programa.programa_id
+      schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' }
     CsrfToken:
       name: X-CSRF-Token
       in: header
@@ -201,6 +1481,640 @@ components:
             Only with ?resume=1 and nobody logged in. When not null, send the
             page there with ?redirect=<this page's address>; the forum brings
             it back logged in.
+    # ---- Volunteers. The words of the forms (types, conditions, answers) are
+    # those of docs/voluntarios.md, "Writing a form".
+    VolunteerOverview:
+      type: object
+      additionalProperties: false
+      required: [open_events, contact, me]
+      properties:
+        open_events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, opens_at, closes_at, parts]
+            properties:
+              code: { type: string }
+              name: { type: string }
+              opens_at: { type: [string, 'null'] }
+              closes_at: { type: [string, 'null'] }
+              parts:
+                type: array
+                description: What people can choose to take part in
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [code, name, first_day, last_day, on_site]
+                  properties:
+                    code: { type: string }
+                    name: { type: string }
+                    first_day: { type: string, description: '2027-03-18' }
+                    last_day: { type: string }
+                    on_site: { type: boolean, description: 'False for reports, which are read at home' }
+        contact: { type: [string, 'null'], description: The address to write to }
+        me:
+          description: Null for a visitor, and for an account not connected to a person yet
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [first_name, registration, signups]
+              properties:
+                first_name: { type: string }
+                registration: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
+                signups: { type: array, items: { $ref: '#/components/schemas/VolunteerSignup' } }
+    VolunteerRegistrationState:
+      enum: [rascunho, em_analise, falta_informacao, aprovado, recusado]
+    VolunteerRegistrationStatus:
+      oneOf:
+        - { type: 'null' }
+        - type: object
+          additionalProperties: false
+          required: [state, label, sent_at, message]
+          properties:
+            state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+            label: { type: string }
+            sent_at: { type: [string, 'null'], description: 'Null while they never sent it, also for somebody approved from an old spreadsheet' }
+            message: { type: [string, 'null'], description: What HR wrote to them }
+    VolunteerSignup:
+      type: object
+      additionalProperties: false
+      required: [event, is_open, state, sent_at, has_unsent_changes, parts]
+      properties:
+        event:
+          type: object
+          additionalProperties: false
+          required: [code, name]
+          properties:
+            code: { type: string }
+            name: { type: string }
+        is_open: { type: boolean, description: 'Whether the answers can still change. Withdrawing is possible also after that' }
+        state: { enum: [draft, sent, withdrawn] }
+        sent_at: { type: [string, 'null'] }
+        has_unsent_changes: { type: boolean }
+        parts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, state, label, contact]
+            properties:
+              code: { type: string }
+              name: { type: string }
+              state:
+                description: What the person may know. Before HR publishes the result it is "inscrito", or "desistiu".
+                enum: [inscrito, selecionado, lista_de_espera, recusado, nao_elegivel, confirmado, desistiu]
+              label: { type: string }
+              contact: { type: [string, 'null'], description: 'Only with recusado: who to write to' }
+    VolunteerRegistrationForm:
+      type: object
+      additionalProperties: false
+      required: [status, contact, form, privacy, answers, cpf, saved, kept]
+      properties:
+        status: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
+        contact: { type: [string, 'null'] }
+        form: { oneOf: [{ $ref: '#/components/schemas/Form' }, { type: 'null' }] }
+        privacy: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
+        answers: { $ref: '#/components/schemas/Answers' }
+        cpf: { type: [string, 'null'], description: 'Masked. When not null, the question about it may stay blank.' }
+        saved: { $ref: '#/components/schemas/LastSave' }
+        kept: { $ref: '#/components/schemas/KeptAnswers' }
+    VolunteerSignupForm:
+      type: object
+      additionalProperties: false
+      required: [event, registration, signup, sent_answers, form, privacy, answers, saved, kept]
+      properties:
+        event:
+          type: object
+          additionalProperties: false
+          required: [code, name, closes_at]
+          properties:
+            code: { type: string }
+            name: { type: string }
+            closes_at: { type: [string, 'null'] }
+        registration: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
+        signup: { oneOf: [{ $ref: '#/components/schemas/VolunteerSignup' }, { type: 'null' }] }
+        sent_answers: { $ref: '#/components/schemas/SentAnswers' }
+        form: { oneOf: [{ $ref: '#/components/schemas/Form' }, { type: 'null' }] }
+        privacy: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
+        answers: { $ref: '#/components/schemas/Answers' }
+        saved: { $ref: '#/components/schemas/LastSave' }
+        kept: { $ref: '#/components/schemas/KeptAnswers' }
+    MyData:
+      type: object
+      additionalProperties: false
+      required: [name, nickname, phone, emails, cpf, identity_checked, education, teams, team_relation, areas, receives_invitations, kept_answers]
+      properties:
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        emails:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [email, is_main]
+            properties:
+              email: { type: string }
+              is_main: { type: boolean, description: The one we write to }
+        cpf: { type: [string, 'null'], description: Masked }
+        identity_checked: { type: boolean }
+        education: { type: array, items: { $ref: '#/components/schemas/Education' } }
+        teams:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, team, school]
+            properties:
+              kind: { type: string }
+              team: { type: [string, 'null'] }
+              school: { type: [string, 'null'] }
+        team_relation: { type: [string, 'null'], description: 'What they answered about their relations with teams. Not what HR decided' }
+        areas: { type: array, items: { type: string } }
+        receives_invitations: { type: boolean }
+        kept_answers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [question, answer, kept_until]
+            properties:
+              question: { type: string }
+              answer: { type: string }
+              kept_until: { type: string }
+    Answers:
+      type: object
+      description: >-
+        Question code to answer. texto_curto, texto_longo and data: a text;
+        sim_nao and aceite: true or false; numero: a number; escolha: a code;
+        varias and ordem: a list of codes; dias: a list of days (2027-03-18);
+        disponibilidade: {"periodos": [{"inicio", "fim", "nota"}]}.
+      additionalProperties: true
+    SentAnswers:
+      type: array
+      description: What was sent last, with the questions as they were asked
+      items:
+        type: object
+        additionalProperties: false
+        required: [type, text, value]
+        properties:
+          type: { $ref: '#/components/schemas/QuestionType' }
+          text: { type: string }
+          value: { description: 'As in Answers, with names in place of codes. Null when it is not shown again (CPF, diet).' }
+    LastSave:
+      description: The last time this form was saved or sent
+      oneOf:
+        - { type: 'null' }
+        - type: object
+          additionalProperties: false
+          required: [revision, is_draft, at]
+          properties:
+            revision: { type: integer, description: 'To send with the next draft, so that an old screen does not undo a newer one' }
+            is_draft: { type: boolean }
+            at: { type: string }
+    KeptAnswers:
+      type: array
+      description: >-
+        Questions with a saved answer that is never sent back (CPF, diet). To
+        keep one, answer it with {"manter": true}; leaving it out erases it.
+      items: { type: string }
+    DraftSaved:
+      type: object
+      additionalProperties: false
+      required: [saved_at, revision, not_saved]
+      properties:
+        saved_at: { type: string }
+        revision: { type: integer }
+        not_saved:
+          type: object
+          description: 'Answers left out because something is wrong with them: question code to what'
+          additionalProperties: { type: string }
+    QuestionType:
+      enum: [texto_curto, texto_longo, escolha, varias, ordem, sim_nao, numero, data, dias, disponibilidade, aceite]
+    Form:
+      type: object
+      additionalProperties: false
+      required: [version_id, sections]
+      properties:
+        version_id: { type: integer }
+        sections:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [title, help, show_if, questions]
+            properties:
+              title: { type: string }
+              help: { type: [string, 'null'] }
+              show_if: { $ref: '#/components/schemas/Condition' }
+              questions: { type: array, items: { $ref: '#/components/schemas/Question' } }
+    Condition:
+      description: 'Null: always. Otherwise "so_se" of docs/voluntarios.md.'
+      type: [object, 'null']
+      additionalProperties: true
+    Question:
+      type: object
+      additionalProperties: false
+      required: [code, type, text, help, required, show_if, min, max, whole_numbers, options, first_day, last_day, sensitive, agreement, is_cpf]
+      properties:
+        code: { type: string }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        text: { type: string }
+        help: { type: [string, 'null'] }
+        required: { type: boolean }
+        show_if: { $ref: '#/components/schemas/Condition' }
+        min: { type: [number, string, 'null'], description: 'Of a number, a date (text), or how many options' }
+        max: { type: [number, string, 'null'], description: 'The same; of a text, how many characters' }
+        whole_numbers: { type: boolean }
+        options:
+          type: [array, 'null']
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, label]
+            properties:
+              code: { type: string }
+              label: { type: string }
+        first_day: { type: [string, 'null'], description: 'Of dias and disponibilidade: 2027-03-18' }
+        last_day: { type: [string, 'null'] }
+        sensitive: { type: boolean }
+        agreement:
+          description: What aceite accepts, or what a sensitive question asks consent for
+          oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }]
+        is_cpf: { type: boolean }
+    Agreement:
+      type: object
+      description: A text to read or accept. It has an address, a body, or both.
+      additionalProperties: false
+      required: [id, title, version, url, body]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        version: { type: string }
+        url: { type: [string, 'null'] }
+        body: { type: [string, 'null'] }
+    # ---- HR's pages. A state, a kind of CPF or a certainty keeps the word of
+    # docs/voluntarios.md; the page has the words people read.
+    RegistrationSeen:
+      type: object
+      additionalProperties: false
+      description: What the page showed. If the registration changed since, nothing is done and the answer is out_of_date
+      required: [state, sent_at]
+      properties:
+        state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+        sent_at: { type: [string, 'null'] }
+    CpfSituation:
+      enum: [informado, nao_tem, em_conflito, nao_guardado, nao_informado]
+    Rank:
+      type: object
+      additionalProperties: false
+      required: [id, code, name]
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        name: { type: string }
+    ManagedProgram:
+      type: object
+      additionalProperties: false
+      required: [id, name, ranks, keeps_registrations, may_approve, may_read_cpf, may_read_sensitive]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        ranks: { type: array, items: { $ref: '#/components/schemas/Rank' }, description: The lowest first }
+        keeps_registrations: { type: boolean, description: 'False for a regional: its registrations are of the program above' }
+        may_approve: { type: boolean, description: Only to show the right buttons; every endpoint checks for itself }
+        may_read_cpf: { type: boolean }
+        may_read_sensitive: { type: boolean }
+    ManagedEvent:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/ManagedEventLine' }]
+    ManagedEventLine:
+      type: object
+      required: [id, name, program, state, opens_at, closes_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        program: { type: string, description: 'It may be one under the program asked about: a regional' }
+        state: { type: string, description: 'Sign-up is open when this is "aberta" and now is between the two dates' }
+        opens_at: { type: [string, 'null'] }
+        closes_at: { type: [string, 'null'] }
+    EventProgress:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/ManagedEventLine' }]
+      required: [invited, signed_up, withdrew, started, only_imported, emails, queue]
+      properties:
+        invited: { type: integer, description: 'People whose invitation went, or is waiting to go' }
+        signed_up: { type: integer }
+        withdrew: { type: integer }
+        started: { type: integer, description: Began and did not send }
+        only_imported: { type: integer, description: 'Only an old spreadsheet put them here' }
+        emails:
+          type: array
+          description: About this event
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, sent, waiting, not_sent, unsure]
+            properties:
+              kind: { type: string }
+              sent: { type: integer }
+              waiting: { type: integer }
+              not_sent: { type: integer }
+              unsure: { type: integer, description: 'The mail server did not say whether it took it' }
+        queue:
+          type: object
+          description: Of the whole site
+          additionalProperties: false
+          required: [waiting, late_since]
+          properties:
+            waiting: { type: integer }
+            late_since: { type: [string, 'null'], description: 'When the oldest late message should have gone. An old date means that nothing is being sent' }
+    RankCount:
+      type: object
+      additionalProperties: false
+      required: [code, name, people]
+      properties:
+        code: { type: [string, 'null'], description: Null for who has no rank yet }
+        name: { type: [string, 'null'] }
+        people: { type: integer }
+    SignupItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, nickname, state, sent_at, registration_id, registration, rank, rounds]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        state: { enum: [enviada, cancelada] }
+        sent_at: { type: [string, 'null'], description: 'Null when only an import put them here' }
+        registration_id: { type: [integer, 'null'], description: 'Null when there is none, or it is of the program above' }
+        registration: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/VolunteerRegistrationState' }] }
+        rank: { type: [string, 'null'] }
+        rounds:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, state, preferences, available]
+            properties:
+              code: { type: string }
+              name: { type: string }
+              state: { $ref: '#/components/schemas/InternalState' }
+              preferences: { type: array, items: { type: string }, description: The favourite first }
+              available:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [from, to, note]
+                  properties:
+                    from: { type: string }
+                    to: { type: string }
+                    note: { type: [string, 'null'] }
+    ComparedRecord:
+      type: object
+      additionalProperties: false
+      required: [code, names, registration_id, has_cpf, has_account, says]
+      properties:
+        code: { type: string }
+        names: { type: array, items: { type: string }, minItems: 1 }
+        registration_id: { type: [integer, 'null'] }
+        has_cpf: { type: boolean }
+        has_account: { type: boolean }
+        says:
+          type: object
+          description: 'What is on file, in words. The CPF is masked'
+          additionalProperties: false
+          required: [nickname, cpf, emails, phone, forum_username, company, education, teams, history, signups, registrations, created]
+          properties:
+            nickname: { type: array, items: { type: string } }
+            cpf: { type: array, items: { type: string } }
+            emails: { type: array, items: { type: string } }
+            phone: { type: array, items: { type: string } }
+            forum_username: { type: array, items: { type: string } }
+            company: { type: array, items: { type: string } }
+            education: { type: array, items: { type: string } }
+            teams: { type: array, items: { type: string } }
+            history: { type: array, items: { type: string } }
+            signups: { type: array, items: { type: string } }
+            registrations: { type: array, items: { type: string } }
+            created: { type: array, items: { type: string } }
+    RegistrationItem:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
+    RegistrationLine:
+      type: object
+      required: [id, name, nickname, state, sent_at, cpf, identity_checked, graduated, rank, suggested_rank, relation, to_check]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+        sent_at: { type: [string, 'null'], description: 'Null when only an import put them here' }
+        cpf: { $ref: '#/components/schemas/CpfSituation' }
+        identity_checked: { type: boolean }
+        graduated: { type: [boolean, 'null'], description: Null when what is on file does not say }
+        rank:
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [code, name]
+              properties:
+                code: { type: string }
+                name: { type: string }
+        suggested_rank:
+          oneOf:
+            - { type: 'null' }
+            - { $ref: '#/components/schemas/Rank' }
+        relation:
+          description: What they answered about their relations with teams. Null when they were never asked
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [id, text, result]
+              properties:
+                id: { type: integer, description: 'Of this answer: another answer has another number' }
+                text: { type: string, description: 'Their own words, whole' }
+                result: { oneOf: [{ $ref: '#/components/schemas/RelationResult' }, { type: 'null' }], description: Null while HR did not decide }
+        to_check:
+          type: array
+          description: What to look at before approving. Empty, and it can be approved together with others
+          items: { enum: [never_sent, cpf_in_conflict, no_cpf, duplicates, no_rank, relation] }
+    Registration:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
+      required: [cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, answers, signups, relation_record, changes, duplicates]
+      properties:
+        cpf_masked: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        company: { type: [string, 'null'] }
+        company_city: { type: [string, 'null'] }
+        sae_member: { type: [boolean, 'null'] }
+        emails: { type: array, items: { type: string } }
+        education: { type: array, items: { $ref: '#/components/schemas/Education' } }
+        teams:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, team, school, from, to]
+            properties:
+              kind: { type: string }
+              team: { type: [string, 'null'] }
+              school: { type: [string, 'null'] }
+              from: { type: [string, 'null'] }
+              to: { type: [string, 'null'] }
+        areas: { type: array, items: { type: string } }
+        history:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [year, day, event, activity, certainty, result]
+            properties:
+              year: { type: integer }
+              day: { type: [string, 'null'] }
+              event: { type: [string, 'null'] }
+              activity: { type: string }
+              certainty: { enum: [declarado, alocado, confirmado] }
+              result: { enum: [entregue, entregue_atrasado, nao_entregue, presente, ausente, null] }
+        identity:
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [means, at, by]
+              properties:
+                means: { type: string }
+                at: { type: string }
+                by: { type: [string, 'null'] }
+        account:
+          type: object
+          additionalProperties: false
+          required: [state, username]
+          properties:
+            state: { enum: [none, connected, inactive, unknown], description: 'unknown: the forum did not answer' }
+            username: { type: [string, 'null'] }
+        standing:
+          type: object
+          additionalProperties: false
+          required: [state, since, until, has_reason]
+          properties:
+            state: { enum: [probatorio, regular, observacao, suspenso] }
+            since: { type: [string, 'null'] }
+            until: { type: [string, 'null'] }
+            has_reason: { type: boolean }
+        answers:
+          description: The form they sent last; null when they never did
+          oneOf:
+            - { type: 'null' }
+            - { $ref: '#/components/schemas/SentAnswers' }
+        signups:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, event_name, state, sent_at, has_sensitive_answers, parts]
+            properties:
+              id: { type: integer }
+              event_name: { type: string }
+              state: { enum: [enviada, cancelada] }
+              sent_at: { type: [string, 'null'] }
+              has_sensitive_answers: { type: boolean }
+              parts:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [name, state]
+                  properties:
+                    name: { type: string }
+                    state: { $ref: '#/components/schemas/InternalState' }
+        relation_record:
+          description: More about "relation"
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [answered_at, evaluation, previous]
+              properties:
+                answered_at: { type: string }
+                evaluation: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/RelationEvaluation' }] }
+                previous:
+                  description: The last other answer HR had decided about
+                  oneOf:
+                    - { type: 'null' }
+                    - type: object
+                      additionalProperties: false
+                      required: [text, evaluation]
+                      properties:
+                        text: { type: string }
+                        evaluation: { $ref: '#/components/schemas/RelationEvaluation' }
+        changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, to, origin, note, message, by, at]
+            properties:
+              from: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/VolunteerRegistrationState' }] }
+              to: { $ref: '#/components/schemas/VolunteerRegistrationState' }
+              origin: { type: string }
+              note: { type: [string, 'null'], description: Only HR reads it }
+              message: { type: [string, 'null'], description: The person read it }
+              by: { type: [string, 'null'] }
+              at: { type: string }
+        duplicates:
+          type: object
+          additionalProperties: false
+          required: [pairs, hidden]
+          properties:
+            pairs:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, name, signs]
+                properties:
+                  id: { type: integer, description: The pair }
+                  name: { type: string }
+                  signs: { type: array, items: { type: string } }
+            hidden: { type: integer, description: Pairs with somebody this user may not see }
+    RelationResult:
+      description: What HR decided about a relation with a team. Never for the person's page
+      enum: [sem_impedimento, restrito, nao_elegivel]
+    RelationEvaluation:
+      type: object
+      additionalProperties: false
+      required: [result, reason, teams, activities, by, at]
+      properties:
+        result: { $ref: '#/components/schemas/RelationResult' }
+        reason: { type: [string, 'null'] }
+        teams: { type: array, items: { type: string }, description: 'With restrito: which teams they stay away from' }
+        activities: { type: array, items: { type: string }, description: 'With restrito: which activities, each with everything under it' }
+        by: { type: [string, 'null'] }
+        at: { type: string }
+    InternalState:
+      description: Where somebody stands in a part of an event. Never for the person's page
+      enum: [inscrito, elegivel, nao_elegivel, selecionado, lista_de_espera, nao_selecionado, recusado, confirmado, desistiu, presente, ausente, entregue, entregue_atrasado, nao_entregue]
+    Education:
+      type: object
+      additionalProperties: false
+      required: [level, course, school, year, finished]
+      properties:
+        level: { type: string }
+        course: { type: [string, 'null'] }
+        school: { type: [string, 'null'] }
+        year: { type: [integer, 'null'] }
+        finished: { type: [boolean, 'null'] }
     Error:
       type: object
       additionalProperties: false
@@ -229,7 +2143,13 @@ components:
         - method_not_allowed    # 405
         - too_large             # 413, over 1 MB (nginx answers)
         - json_required         # 415
+        - closed                # 409, sign-up for the event is not open
+        - unknown_person        # 409, go to /voluntarios, which asks who they are
+        - account_in_use        # 409
+        - out_of_date           # 409, something newer was saved on another device
+        - not_possible_now      # 409 or 422, the sentence says why
         - invalid_fields        # 422, see "fields"
+        - invalid_link          # 422, expired, cancelled, used or never existed
         - rate_limited          # 429, see Retry-After
         - internal_error        # 500
         - unavailable           # 503

@@ -4,12 +4,14 @@ import type { SiteSettings } from './settings.ts';
 export const site: SiteSettings = {
 	id: 'baja',
 	name: 'Baja SAE BRASIL',
+	shortName: 'Baja',
 	program: 'BAJA',
 	pages: 'app',
 	resultsPath: '/resultados',
 	sections: [
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
+		{ label: 'Voluntários', address: '/voluntarios' },
 		{ label: 'Fórum', address: { siblingSite: 'forum' } }
 	],
 	productionDomain: 'bajasaebrasil.net',

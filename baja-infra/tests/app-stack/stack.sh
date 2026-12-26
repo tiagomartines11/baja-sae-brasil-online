@@ -4,6 +4,7 @@
 #
 #     baja-infra/tests/app-stack/stack.sh up         build and start; waits until it answers
 #     baja-infra/tests/app-stack/stack.sh browser    the browser tests (needs `up` first)
+#     baja-infra/tests/app-stack/stack.sh volunteers made-up volunteers, to try their pages by hand
 #     baja-infra/tests/app-stack/stack.sh php        the logged-in API's tests (needs `up` first)
 #     baja-infra/tests/app-stack/stack.sh compose …  any docker compose command, e.g. `logs nginx`
 #     baja-infra/tests/app-stack/stack.sh down       stop it and delete ITS data
@@ -16,6 +17,9 @@
 # APP_STACK_PROJECT and APP_STACK_PORT choose another project name and port,
 # for two copies at once. `down` only touches that project's containers and
 # volumes.
+#
+# `browser`, `php` and `volunteers` delete the stack's volunteers and start
+# again: do not keep anything of yours there.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -40,6 +44,27 @@ compose() {
 # answers HOST PATH: the HTTP status nginx gives, 000 while nobody answers.
 answers() {
     curl -s -o /dev/null -m 5 -w '%{http_code}' -H "Host: $1.baja.local" "http://127.0.0.1:${APP_STACK_PORT}$2" || true
+}
+
+# As the database's root: the app's own MySQL user may not write in the forum
+# (this stack's own password, from .env.example).
+root_password() {
+    sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "${INFRA}/.env.example"
+}
+as_db_root() {
+    compose exec -T -e BAJA_TEST_DB=1 -e BAJA_TEST_DB_USER=root -e BAJA_TEST_DB_PASS="$(root_password)" baja-app "$@" < /dev/null
+}
+
+# The forum as in production: a new account confirms its address by e-mail.
+# No picture to type (a robot could not read it), and no look-up of the mail
+# server of addresses that do not exist.
+set_up_forum() {
+    local setting
+    for setting in "require_activation 1" "email_enable 1" "smtp_delivery 1" "smtp_host mailpit" "smtp_port 1025" \
+                   "enable_confirm 0" "email_check_mx 0"; do
+        # shellcheck disable=SC2086  # a name and a value
+        compose exec -T -u www-data phpbb-baja php bin/phpbbcli.php --no-ansi -q config:set $setting < /dev/null
+    done
 }
 
 wait_for() {
@@ -67,27 +92,33 @@ case "${1:-}" in
         # By name: the other services keep their shared image names, which must
         # not be rebuilt from this checkout.
         compose build mysql redis phpbb-baja baja-app baja-web nginx
-        compose up -d nginx
+        compose up -d nginx mailpit
         wait_for app /resultados
         wait_for app /api/resultados/eventos.php
         wait_for forum /index.php
+        set_up_forum
         # Fórmula has no event in the development seed.
-        root_password="$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "${INFRA}/.env.example")"
-        compose exec -T -e MYSQL_PWD="$root_password" mysql \
+        compose exec -T -e MYSQL_PWD="$(root_password)" mysql \
             mysql -uroot --default-character-set=utf8mb4 baja_resultados < "${HERE}/formula-event.sql"
         echo "up: http://app.baja.local and http://resultados.formula.local through 127.0.0.1:${APP_STACK_PORT}"
         ;;
     browser)
         shift
+        # New made-up volunteers each time: a test that signs somebody up
+        # needs somebody who is not signed up yet.
+        as_db_root php /var/www/app-stack/seed-volunteers.php > "${REPO}/baja-web/tests/browser/.volunteers.json"
         compose run --rm browser npx playwright test "$@"
         ;;
     php)
         shift
         # The tests age and delete forum sessions, which the app's own MySQL
-        # user may not do, hence root (this stack's own, from .env.example).
-        root_password="$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "${INFRA}/.env.example")"
-        compose exec -T -e BAJA_TEST_DB=1 -e BAJA_TEST_DB_USER=root -e BAJA_TEST_DB_PASS="$root_password" \
-            baja-app vendor/bin/phpunit --testsuite app-api --fail-on-skipped "$@" < /dev/null
+        # user may not do, hence root. The volunteers' tests want no
+        # volunteers there but their own.
+        as_db_root php /var/www/app-stack/seed-volunteers.php --clear
+        as_db_root vendor/bin/phpunit --testsuite app-api --fail-on-skipped "$@"
+        ;;
+    volunteers)
+        as_db_root php /var/www/app-stack/seed-volunteers.php
         ;;
     compose)
         shift

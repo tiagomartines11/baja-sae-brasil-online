@@ -56,6 +56,11 @@ export class Session {
 		return this.#answer?.user ?? null;
 	}
 
+	/** Whether they have this permission somewhere. Only to show a link or not: every page and every request checks for itself. */
+	mayDo(permission: string): boolean {
+		return this.#answer?.permissions.includes(permission) ?? false;
+	}
+
 	/** What the login form needs, or null until the server has answered. */
 	get loginForm(): LoginFormInfo | null {
 		return this.#answer?.login ?? null;

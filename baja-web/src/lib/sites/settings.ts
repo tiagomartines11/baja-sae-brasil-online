@@ -19,6 +19,8 @@ export interface SiteSettings {
 	id: string;
 	/** As the public knows it: "Baja SAE BRASIL". Ends every page's title. */
 	name: string;
+	/** As people call it in a sentence: "Baja". */
+	shortName: string;
 	/** The site's program in the database, at the top of the tree. Its address must give the same one in nginx (00-sites.conf.template). */
 	program: string;
 	/**

@@ -93,6 +93,11 @@ final class HomeTest extends RbacPageTestCase
             'timer operator' => ['timer_operator', $event, ['timer.php']],
             'awards viewer' => ['awards_viewer', $event, ['premiacoes.php']],
             'certificate manager' => ['certificate_manager', $program, ['certificados.php']],
+            // The volunteers' pages for HR are in the app, not in this list.
+            'volunteer manager' => ['volunteer_manager', $program, []],
+            'volunteer HR' => ['volunteer_hr', $program, []],
+            'reader of CPFs' => ['volunteer_cpf_reader', $program, []],
+            'reader of diets' => ['volunteer_sensitive_reader', $program, []],
         ];
     }
 

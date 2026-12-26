@@ -4,7 +4,8 @@
 	The panel holds what does not fit in the bar itself:
 	 - on a narrow screen, the site's sections and, on a site with login,
 	   "Sair" (the bar has no room for them);
-	 - at every width, the choice of colour theme.
+	 - at every width, the choice of colour theme and, on a site with login,
+	   that person's own pages (MenuAccount.svelte).
 
 	The panel floats over the page: opening it moves nothing. It closes with
 	a press outside it, with Esc, or when a section is chosen.
@@ -24,7 +25,7 @@
 		/** The path of the page being shown, to mark its section. */
 		currentPath: string;
 		/** Who is logged in, on a site with login (MenuAccount.svelte). */
-		account?: Snippet;
+		account?: Snippet<[closeMenu: () => void]>;
 	} = $props();
 
 	let isOpen = $state(false);
@@ -82,7 +83,7 @@
 			<ThemeSwitch />
 		</div>
 
-		{@render account?.()}
+		{@render account?.(() => (isOpen = false))}
 	</div>
 </div>
 

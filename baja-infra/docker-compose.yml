@@ -159,6 +159,8 @@ services:
       SMTP_SECURITY: ${SMTP_SECURITY}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME}
+      # Who volunteer e-mails may go to from this server. See .env.example.
+      VOLUNTARIO_EMAIL_PERMITIDOS: ${VOLUNTARIO_EMAIL_PERMITIDOS:-}
       # Baja\Url builds every public-facing link from these — the same two
       # variables the nginx templates render server_name and the listen block
       # from, so a link can never name a host or scheme nginx is not serving.

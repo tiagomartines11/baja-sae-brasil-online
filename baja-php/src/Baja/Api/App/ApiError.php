@@ -22,6 +22,17 @@ final class ApiError extends \RuntimeException
     public const JSON_REQUIRED = 'json_required';
     public const INVALID_JSON = 'invalid_json';
     public const INVALID_FIELDS = 'invalid_fields';
+    /** Sign-up for this event is not open. */
+    public const CLOSED = 'closed';
+    /** The account is not connected to a person yet: /voluntarios asks who they are. */
+    public const UNKNOWN_PERSON = 'unknown_person';
+    /** Expired, cancelled, used by another account or never existed: the same for all. */
+    public const INVALID_LINK = 'invalid_link';
+    public const ACCOUNT_IN_USE = 'account_in_use';
+    /** Something newer was saved on another device: load the page again. */
+    public const OUT_OF_DATE = 'out_of_date';
+    /** The rules do not allow it from where things stand; the sentence says why. */
+    public const NOT_POSSIBLE_NOW = 'not_possible_now';
     public const RATE_LIMITED = 'rate_limited';
     public const UNAVAILABLE = 'unavailable';
     public const INTERNAL_ERROR = 'internal_error';

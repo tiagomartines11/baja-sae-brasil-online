@@ -29,8 +29,8 @@
 		children: Snippet;
 		/** The right end of the bar. */
 		account?: Snippet;
-		/** The end of the menu's panel. */
-		menuAccount?: Snippet;
+		/** The end of the menu's panel. Receives what closes the menu, for its links. */
+		menuAccount?: Snippet<[closeMenu: () => void]>;
 	} = $props();
 
 	const currentPath = $derived(page.url.pathname);
