@@ -1,0 +1,485 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario\Selecao;
+
+use Baja\Voluntario\Disponibilidade;
+use Baja\Voluntario\EstadoCadastro;
+
+/**
+ * Decides who is selected (BAJAAPP-119). It reads nothing from the database:
+ * everything comes from the frozen copies Entrada made, so the same copies
+ * and the same seed always give the same answer.
+ *
+ * THE STEPS
+ *
+ *  1. Who cannot take part. A rule with a public text that keeps somebody
+ *     out: "not eligible". Anything we do not know, a rule without a public
+ *     text, a registration not approved, a CPF on two records: "needs a
+ *     decision". Nobody is ever left out in silence.
+ *  2. The order of the others: their priority, then each tie-breaker, then a
+ *     draw.
+ *  3. The people HR said must have a place.
+ *  4. The places kept for newcomers, in that same order.
+ *  5. Everybody else in that order, newcomers too: a place kept for a
+ *     newcomer that nobody took is anybody's. Each person who can still fill
+ *     an open place on a day they can work gets one on every such day.
+ *  6. Whoever is left is on the waitlist, in the same order.
+ *
+ * FILLING THE PLACES. Ana can do Projeto or Final, Bia only Projeto. If Ana
+ * was put on the last place of Projeto, and Bia comes next, Ana moves to
+ * Final and Bia gets Projeto. Somebody who has a place on a day may change
+ * activity this way, and never loses the day. So the order of the demand
+ * lines does not cost anybody a place.
+ */
+final class Motor
+{
+    /** Change it when the same input may give another result: old runs then say that they cannot be done again. */
+    public const VERSAO = 1;
+
+    private Condicoes $condicoes;
+    /** @var array<int, array<string, mixed>> the demand lines, by id */
+    private array $linhas = [];
+    /** @var array<int|string, array<string, array<string, mixed>>> the result, by candidate */
+    private array $resultado = [];
+    /** @var array<int, array<string, int[]>> candidate => day => the lines they could do, the best for them first */
+    private array $cabe = [];
+    /** @var array<int, array{faixa: ?int, antes: list<int|float>, depois: list<int|float>, sorteio: string}> what they are compared by */
+    private array $chave = [];
+    /** @var array<int, array<string, int>> candidate => day => the line they are on */
+    private array $lugar = [];
+    /** @var array<int, array<int, true>> line => who is on it */
+    private array $ocupantes = [];
+    /** @var array<string, array<int, true|array{0: int, 1: int}>|null> day => lines somebody new can still get on: directly (true), or if this person moves to that line. Null: work it out again */
+    private array $alcance = [];
+    private bool $comEncaixe = false;
+
+    /**
+     * @param array<string, mixed> $configuracao see Entrada::configuracao()
+     * @param array<int, array<string, mixed>> $pessoas by candidatura_id, see Entrada::pessoas()
+     * @param array<int, array{decisao: string, regra: ?int, motivo: string}> $alteracoes what people of HR decided, by candidatura_id
+     */
+    private function __construct(private array $configuracao, private array $pessoas, private string $semente, private array $alteracoes)
+    {
+        $this->condicoes = new Condicoes((int) strtotime($configuracao['rodada']['inicio'] . ' 12:00:00 UTC'));
+        $this->linhas = array_column($configuracao['demanda'], null, 'demanda_id');
+        foreach ($this->linhas as $id => $l) {
+            $this->ocupantes[$id] = [];
+            $this->alcance[(string) $l['dia']] = null;
+        }
+        $this->comEncaixe = in_array('encaixe', array_column($configuracao['regras']['desempates'], 'tipo'), true);
+    }
+
+    /**
+     * @return array<int, array{resultado: string, ordem: ?int, faixa: ?int, reservado: bool, motivo: string, explicacao: ?string, lugares: int[]}> by candidatura_id.
+     *         faixa: 1 is the first priority, null: none of them. lugares: demanda_id, by day
+     */
+    public static function decidir(array $configuracao, array $pessoas, string $semente, array $alteracoes = []): array
+    {
+        ksort($pessoas);
+        return (new self($configuracao, $pessoas, $semente, $alteracoes))->rodar();
+    }
+
+    /** How many places are kept for newcomers. */
+    public static function reserva(array $configuracao): int
+    {
+        return (int) ceil($configuracao['rodada']['limite'] * $configuracao['regras']['reserva_novatos'] / 100);
+    }
+
+    private function rodar(): array
+    {
+        $disputam = $forcados = $espera = [];
+        foreach ($this->pessoas as $id => $p) {
+            $decisao = $this->alteracoes[$id]['decisao'] ?? null;
+            $this->resultado[$id] = ['resultado' => '', 'ordem' => null, 'faixa' => null, 'reservado' => false, 'motivo' => '', 'explicacao' => null, 'lugares' => []];
+            $fora = $decisao === 'espera' ? null : $this->fora($id, $p, $decisao);
+            $faltas = $this->preparar($id, $p);
+            if ($fora === null && $faltas !== [] && $decisao === null) {
+                $fora = ['decidir', implode(' ', $faltas), null];
+            }
+            if ($fora !== null) {
+                $this->resultado[$id] = ['resultado' => $fora[0], 'motivo' => self::cortar($fora[1]), 'explicacao' => $fora[2]] + $this->resultado[$id];
+                continue;
+            }
+            $this->resultado[$id]['faixa'] = $this->chave[$id]['faixa'];
+            match ($decisao) {
+                'selecionar' => $forcados[] = $id,
+                'espera' => $espera[] = $id,
+                default => $disputam[] = $id,
+            };
+        }
+        $ordem = 0;
+        $reserva = self::reserva($this->configuracao);
+        foreach ($this->ordenar($forcados) as $id) {
+            $this->colocar($id, 1);
+            $dela = $reserva > 0 && $this->novato($id);
+            $reserva -= (int) $dela;
+            $this->selecionar($id, ++$ordem, $dela);
+        }
+        $limite = (int) $this->configuracao['rodada']['limite'];
+        foreach ($this->escolher(array_filter($disputam, $this->novato(...)), min($limite - $ordem, $reserva)) as $id) {
+            $this->selecionar($id, ++$ordem, true);
+        }
+        $disputam = array_values(array_filter($disputam, fn(int $id) => $this->resultado[$id]['resultado'] === ''));
+        foreach ($this->escolher($disputam, $limite - $ordem) as $id) {
+            $this->selecionar($id, ++$ordem, false);
+        }
+        $lugar = 0;
+        foreach ([...$this->ordenar(array_filter($disputam, fn(int $id) => $this->resultado[$id]['resultado'] === '')), ...$this->ordenar($espera)] as $id) {
+            $this->resultado[$id] = ['resultado' => 'lista_de_espera', 'ordem' => ++$lugar, 'motivo' => self::cortar($this->porqueEspera($id, $lugar, $ordem >= $limite))] + $this->resultado[$id];
+        }
+        // Only now, because later people may have moved earlier ones to another activity.
+        foreach ($this->lugar as $id => $dias) {
+            ksort($dias);
+            $this->resultado[$id]['lugares'] = array_values($dias);
+            $this->resultado[$id]['motivo'] = self::cortar($this->porqueEntrou($id, $dias));
+        }
+        return $this->resultado;
+    }
+
+    /**
+     * Step 1. @return array{0: string, 1: string, 2: ?string}|null the result, why, and what the person may read; null: takes part
+     */
+    private function fora(int $id, array $p, ?string $decisao): ?array
+    {
+        if ($p['cadastro'] !== EstadoCadastro::APROVADO->value) {
+            return ['decidir', 'O cadastro de voluntário ainda não foi aprovado.', null];
+        }
+        $regras = $this->configuracao['regras']['elegibilidade'];
+        if ($decisao === 'nao_elegivel') {
+            $regra = $regras[$this->alteracoes[$id]['regra'] - 1];
+            return ['nao_elegivel', 'Decisão de uma pessoa do RH, pela regra "' . DefinicaoRegras::nome($regra) . '": ' . $this->alteracoes[$id]['motivo'], $regra['texto_publico']];
+        }
+        if ($decisao !== null) {
+            return null; // Somebody of HR said that they take part.
+        }
+        $duvidas = $p['cpf_em_conflito'] ? ['O CPF que a pessoa informou está em outro cadastro.'] : [];
+        foreach ($regras as $regra) {
+            $atende = $this->atende($regra, $p['fatos']);
+            if ($atende === false && $regra['texto_publico'] !== null) {
+                return ['nao_elegivel', 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '".', $regra['texto_publico']];
+            }
+            if ($atende !== true) {
+                $duvidas[] = $atende === false ? 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '", que não tem texto público: ela não exclui ninguém sozinha.' : $atende;
+            }
+        }
+        return $duvidas === [] ? null : ['decidir', implode(' ', $duvidas), null];
+    }
+
+    /** @return bool|string yes, no, or why we cannot tell */
+    private function atende(array $regra, array $fatos): bool|string
+    {
+        if ($regra['tipo'] === 'formula') {
+            return $this->condicoes->sim($regra['formula'], $fatos) ?? $this->semResposta('a regra "' . $regra['nome'] . '"', $regra['formula'], $fatos);
+        }
+        return match (true) {
+            $fatos['formado'] === null => 'Não sabemos se a pessoa já se formou.',
+            !$fatos['formado'] => false,
+            $fatos['anos_formado'] === null => 'Falta o ano da formatura.',
+            // Only the year is known. Two calendar years can be 13 months.
+            $fatos['anos_formado'] === $regra['anos'] => "Caso de fronteira: formou-se em {$fatos['ano_formatura']}, e só com o ano não dá para saber se já faz {$regra['anos']} ano(s).",
+            default => $fatos['anos_formado'] > $regra['anos'],
+        };
+    }
+
+    private function semResposta(string $oque, string $formula, array $fatos): string
+    {
+        $faltam = array_map(static fn(string $f) => mb_strtolower(Fatos::LISTA[$f][0] ?? $f), Condicoes::faltam($formula, $fatos));
+        return $faltam === [] ? "Não deu para calcular $oque." : "Para $oque, falta saber: " . implode(', ', $faltam) . '.';
+    }
+
+    /** Step 2: what this person is compared by, and the lines they can do. @return string[] what is missing to compare them */
+    private function preparar(int $id, array $p): array
+    {
+        $faltas = [];
+        $faixa = null;
+        foreach ($this->configuracao['regras']['prioridades'] as $i => $b) {
+            $sim = $this->condicoes->sim($b['formula'], $p['fatos']);
+            if ($sim === null) {
+                $faltas[] = $this->semResposta("a prioridade \"{$b['nome']}\"", $b['formula'], $p['fatos']);
+            } elseif ($sim) {
+                $faixa = $i + 1;
+                break;
+            }
+        }
+        $partes = ['antes' => [], 'depois' => []];
+        $qual = 'antes';
+        foreach ($this->configuracao['regras']['desempates'] as $b) {
+            if ($b['tipo'] === 'encaixe') {
+                $qual = 'depois';
+                continue;
+            }
+            $valor = $this->valor($b, $p);
+            if ($valor === null) {
+                $faltas[] = $this->semResposta("o desempate \"{$b['nome']}\"", $b['formula'], $p['fatos']);
+            }
+            $partes[$qual][] = -($valor ?? 0); // The smallest goes first, so the biggest value does.
+        }
+        // Each person's draw depends only on the seed and on them, so erasing somebody changes nobody else's.
+        $this->chave[$id] = ['faixa' => $faixa, 'sorteio' => hash('sha256', $this->semente . "\0" . $p['codigo'])] + $partes;
+        $this->cabe[$id] = $this->linhasPara($p);
+        return array_values(array_unique($faltas));
+    }
+
+    private function valor(array $desempate, array $p): int|float|null
+    {
+        return match ($desempate['tipo']) {
+            'pedido_do_chefe' => (int) ($p['pedido'] > 0 && $p['pedido'] <= $desempate['limite']),
+            'ficou_de_fora' => (int) $p['fatos']['ficou_de_fora'],
+            default => $this->condicoes->numero($desempate['formula'], $p['fatos']),
+        };
+    }
+
+    /** @return array<string, int[]> day => the lines the person can do, the best for them first */
+    private function linhasPara(array $p): array
+    {
+        $dias = [];
+        foreach ($this->linhas as $id => $l) {
+            if (self::podeFazer($l, $p)) {
+                $dias[(string) $l['dia']][$id] = [
+                    $l['credencial'] === null ? 1 : 0, // A line few people can do goes to one of them.
+                    $l['cargo'] === null ? PHP_INT_MAX : $p['fatos']['cargo_ordem'] - $l['cargo']['ordem'],
+                    -self::experiencia($l, $p), self::preferencia($l, $p), $id,
+                ];
+            }
+        }
+        ksort($dias);
+        return array_map(static function (array $notas): array {
+            asort($notas);
+            return array_keys($notas);
+        }, $dias);
+    }
+
+    /** Does the person have what the line asks for, and can they come during all of its hours? */
+    public static function podeFazer(array $linha, array $p): bool
+    {
+        return self::aceita($linha, $p['fatos'])
+            && ($linha['dia'] === null || Disponibilidade::de(array_map(static fn(array $q) => ['inicio' => $q[0], 'fim' => $q[1]], $p['periodos']))->cobre($linha['inicio'], $linha['fim']));
+    }
+
+    /** Does the person have the rank and the credential of the line? */
+    public static function aceita(array $linha, array $fatos): bool
+    {
+        $cargo = $linha['cargo'];
+        return ($cargo === null || ($cargo['exato'] ? $fatos['cargo'] === $cargo['codigo'] : $fatos['cargo_ordem'] !== null && $fatos['cargo_ordem'] >= $cargo['ordem']))
+            && ($linha['credencial'] === null || ($fatos[Fatos::daCredencial($linha['credencial']['codigo'])] ?? 0) === 1);
+    }
+
+    /** In how many events they did any of the activities of the line. */
+    public static function experiencia(array $linha, array $p): int
+    {
+        return max(0, ...array_map(static fn(array $a) => $p['experiencia'][$a['atividade_id']] ?? 0, $linha['atividades']));
+    }
+
+    /** The best place of the line's activities in the person's order; PHP_INT_MAX when they asked for none of them. */
+    public static function preferencia(array $linha, array $p): int
+    {
+        return min(PHP_INT_MAX, ...array_map(static fn(array $a) => $p['preferencia'][$a['atividade_id']] ?? PHP_INT_MAX, $linha['atividades']));
+    }
+
+    /** @param int[] $ids @return int[] in the order of step 2, "encaixe" being the days they could work if every place were open */
+    private function ordenar(array $ids): array
+    {
+        $nota = fn(int $id) => [
+            $this->chave[$id]['faixa'] ?? PHP_INT_MAX, ...$this->chave[$id]['antes'], ...($this->comEncaixe ? [-count($this->cabe[$id])] : []), ...$this->chave[$id]['depois'], $this->chave[$id]['sorteio'],
+        ];
+        $ids = array_values($ids);
+        usort($ids, static fn(int $a, int $b) => $nota($a) <=> $nota($b));
+        return $ids;
+    }
+
+    /**
+     * Steps 4 and 5: gives a place to up to $quantos of them.
+     *
+     * "encaixe" depends on what is still open, so it is asked again after
+     * each person, among those who are equal in everything before it.
+     *
+     * @param int[] $ids
+     * @return iterable<int> the ones who got a place, in order, as they get it
+     */
+    private function escolher(array $ids, int $quantos): iterable
+    {
+        $minimo = $this->configuracao['rodada']['conclusao'] === 'entrega' ? 1 : $this->configuracao['regras']['ajustes']['dias_minimos'];
+        $grupos = [];
+        foreach ($this->ordenar($ids) as $id) {
+            $grupos[json_encode([$this->chave[$id]['faixa'], $this->comEncaixe ? $this->chave[$id]['antes'] : null])][] = $id;
+        }
+        foreach ($grupos as $grupo) {
+            while ($quantos > 0 && $grupo !== []) {
+                $melhor = null;
+                foreach ($grupo as $i => $id) {
+                    $encaixe = $this->encaixe($id);
+                    if ($encaixe[0] < $minimo) {
+                        unset($grupo[$i]); // Places only fill up, so they will not fit later either.
+                        continue;
+                    }
+                    if (!$this->comEncaixe) {
+                        $melhor = [$i, []];
+                        break; // Already in order.
+                    }
+                    $nota = [-$encaixe[0], -$encaixe[1], -$encaixe[2], ...$this->chave[$id]['depois'], $this->chave[$id]['sorteio']];
+                    if ($melhor === null || $nota < $melhor[1]) {
+                        $melhor = [$i, $nota];
+                    }
+                }
+                if ($melhor !== null) {
+                    $id = $grupo[$melhor[0]];
+                    unset($grupo[$melhor[0]]);
+                    $this->colocar($id, $minimo);
+                    $quantos--;
+                    yield $id;
+                }
+            }
+        }
+    }
+
+    /** @return array{0: int, 1: int, 2: int} days they could fill now; of these, in an activity they have done before, and in one they asked for */
+    private function encaixe(int $id): array
+    {
+        $conta = [0, 0, 0];
+        foreach ($this->cabe[$id] as $dia => $linhas) {
+            $abertas = array_filter($linhas, fn(int $l) => isset($this->alcance((string) $dia)[$l]));
+            if ($abertas !== []) {
+                $conta[0]++;
+                $conta[1] += (int) (array_filter($abertas, fn(int $l) => self::experiencia($this->linhas[$l], $this->pessoas[$id]) > 0) !== []);
+                $conta[2] += (int) (array_filter($abertas, fn(int $l) => self::preferencia($this->linhas[$l], $this->pessoas[$id]) < PHP_INT_MAX) !== []);
+            }
+        }
+        return $conta;
+    }
+
+    /** Puts the person on a line on every day they can fill one, unless these are fewer than $minimo. */
+    private function colocar(int $id, int $minimo): void
+    {
+        $lugares = [];
+        foreach ($this->cabe[$id] as $dia => $linhas) {
+            $alcance = $this->alcance((string) $dia);
+            $abertas = array_filter($linhas, static fn(int $l) => isset($alcance[$l]));
+            if ($abertas !== []) {
+                // One with a place of its own, before one that makes somebody move.
+                $lugares[(string) $dia] = current(array_filter($abertas, static fn(int $l) => $alcance[$l] === true)) ?: current($abertas);
+            }
+        }
+        if (count($lugares) < $minimo) {
+            return;
+        }
+        foreach ($lugares as $dia => $linha) {
+            $alcance = $this->alcance((string) $dia);
+            for ($quem = $id, $para = $linha; $alcance[$para] !== true; [$quem, $para] = [$sai, $aonde]) {
+                [$sai, $aonde] = $alcance[$para];
+                unset($this->ocupantes[$para][$sai]);
+                $this->por($quem, (string) $dia, $para);
+            }
+            $this->por($quem, (string) $dia, $para);
+            $this->alcance[(string) $dia] = null;
+        }
+    }
+
+    private function por(int $id, string $dia, int $linha): void
+    {
+        $this->ocupantes[$linha][$id] = true;
+        $this->lugar[$id][$dia] = $linha;
+    }
+
+    /** @return array<int, true|array{0: int, 1: int}> see $alcance */
+    private function alcance(string $dia): array
+    {
+        if ($this->alcance[$dia] !== null) {
+            return $this->alcance[$dia];
+        }
+        $doDia = array_keys(array_filter($this->linhas, static fn(array $l) => (string) $l['dia'] === $dia));
+        $alcance = [];
+        foreach ($doDia as $l) {
+            if (count($this->ocupantes[$l]) < $this->linhas[$l]['quantidade']) {
+                $alcance[$l] = true;
+            }
+        }
+        // From each line that can take one more: who could come here, and so leave a place where they are?
+        for ($fila = array_keys($alcance); $fila !== [];) {
+            $aqui = array_shift($fila);
+            foreach ($doDia as $l) {
+                foreach (isset($alcance[$l]) ? [] : array_keys($this->ocupantes[$l]) as $quem) {
+                    if (in_array($aqui, $this->cabe[$quem][$dia], true)) {
+                        $alcance[$l] = [$quem, $aqui];
+                        $fila[] = $l;
+                        break;
+                    }
+                }
+            }
+        }
+        return $this->alcance[$dia] = $alcance;
+    }
+
+    private function novato(int $id): bool
+    {
+        return $this->pessoas[$id]['fatos']['novato'] === 1;
+    }
+
+    private function selecionar(int $id, int $ordem, bool $reservado): void
+    {
+        $this->resultado[$id] = ['resultado' => 'selecionado', 'ordem' => $ordem, 'reservado' => $reservado, 'motivo' => $this->porqueEntrou($id, [])] + $this->resultado[$id];
+    }
+
+    private function porqueEntrou(int $id, array $dias): string
+    {
+        $a = $this->alteracoes[$id] ?? null;
+        $lugares = [];
+        foreach ($dias as $dia => $linha) {
+            $lugares[] = ($dia === '' ? '' : date('d/m', (int) strtotime($dia)) . ': ') . implode(' + ', array_column($this->linhas[$linha]['atividades'], 'nome'));
+        }
+        return ($a !== null ? self::decisao($a) . ' ' : '')
+            . ($this->resultado[$id]['reservado'] ? 'Numa das vagas reservadas a novatos. ' : '') . $this->criterios($id)
+            . ($lugares === [] ? ' Sem lugar na demanda ainda.' : ' Lugares: ' . implode('; ', $lugares) . '.');
+    }
+
+    private function porqueEspera(int $id, int $lugar, bool $lotada): string
+    {
+        $a = $this->alteracoes[$id] ?? null;
+        $porque = match (true) {
+            ($a['decisao'] ?? null) === 'espera' => self::decisao($a),
+            $this->cabe[$id] === [] => $this->semLinha($id),
+            $this->encaixe($id)[0] === 0 => 'Os lugares nos dias e com o cargo desta pessoa já estavam ocupados.',
+            $lotada => "O limite de {$this->configuracao['rodada']['limite']} pessoas foi atingido antes.",
+            default => "Só daria para ocupar {$this->encaixe($id)[0]} dia(s), e o mínimo é {$this->configuracao['regras']['ajustes']['dias_minimos']}.",
+        };
+        return "$porque Lugar $lugar na lista de espera. " . $this->criterios($id);
+    }
+
+    /** Why no line fits: the days, or what the lines ask for? */
+    private function semLinha(int $id): string
+    {
+        $p = $this->pessoas[$id];
+        return match (true) {
+            $p['periodos'] === [] && $this->configuracao['rodada']['conclusao'] === 'presenca' => 'A pessoa não informou nenhum dia em que pode trabalhar.',
+            array_filter($this->linhas, static fn(array $l) => self::aceita($l, $p['fatos'])) === [] => 'Nenhuma linha da demanda aceita o cargo e as credenciais desta pessoa.',
+            default => 'Nenhuma linha da demanda que aceita esta pessoa cabe nos dias e horários em que ela pode trabalhar.',
+        };
+    }
+
+    /** "Prioridade 2, Comitê regional. Desempate: pedido do chefe 1, mais eventos 4." */
+    private function criterios(int $id): string
+    {
+        $faixa = $this->chave[$id]['faixa'];
+        $valores = [];
+        foreach ($this->configuracao['regras']['desempates'] as $b) {
+            $valores[] = match ($b['tipo']) {
+                'encaixe' => 'dias em que poderia ajudar ' . count($this->cabe[$id]),
+                'pedido_do_chefe' => 'pedido do chefe ' . ($this->valor($b, $this->pessoas[$id]) ? 'sim' : 'não'),
+                'ficou_de_fora' => 'ficou de fora da última vez ' . ($this->valor($b, $this->pessoas[$id]) ? 'sim' : 'não'),
+                default => mb_strtolower($b['nome']) . ' ' . ($this->valor($b, $this->pessoas[$id]) ?? '?'),
+            };
+        }
+        return ($faixa === null ? 'Sem prioridade.' : "Prioridade $faixa, {$this->configuracao['regras']['prioridades'][$faixa - 1]['nome']}.")
+            . ($valores === [] ? '' : ' Desempate: ' . implode(', ', $valores) . ', sorteio.');
+    }
+
+    private static function decisao(array $alteracao): string
+    {
+        return "Decisão de uma pessoa do RH: {$alteracao['motivo']}" . (preg_match('/[.!?]$/', $alteracao['motivo']) === 1 ? '' : '.');
+    }
+
+    private static function cortar(string $motivo): string
+    {
+        return mb_strlen($motivo) > 1000 ? mb_substr($motivo, 0, 999) . '…' : $motivo;
+    }
+}

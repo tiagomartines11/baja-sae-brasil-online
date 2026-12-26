@@ -1,0 +1,27 @@
+{
+  "elegibilidade": [
+    {"tipo": "formado_ha", "anos": 2, "texto_publico": "Quem se formou há menos de 2 anos não avalia relatórios."},
+    {"tipo": "formula", "nome": "Situação", "formula": "$situacao != 'suspenso'", "texto_publico": null}
+  ],
+  "reserva_novatos": 10,
+  "prioridades": [
+    {"nome": "Comitê nacional", "formula": "$comite_nacional"},
+    {"nome": "Equipe local", "formula": "$credencial_local"},
+    {"nome": "Relatórios no prazo", "formula": "$relatorios_em_dia"},
+    {"nome": "Quem já veio", "formula": "$eventos >= 1 || $participacoes_declaradas >= 1"},
+    {"nome": "Dias escassos", "formula": "$dias_escassos >= 1"}
+  ],
+  "desempates": [
+    {"tipo": "encaixe"},
+    {"tipo": "pedido_do_chefe", "limite": 5},
+    {"tipo": "ficou_de_fora"},
+    {"tipo": "formula", "nome": "Mais eventos", "formula": "$eventos"}
+  ],
+  "ajustes": {
+    "rodada_anterior": "exemplo-2026/presencial",
+    "rodadas_de_relatorio": null,
+    "dias_escassos": ["2027-03-18"],
+    "dias_minimos": 1,
+    "certeza": ["alocado", "confirmado"]
+  }
+}
