@@ -95,8 +95,8 @@ jobs:
         uses: actions/checkout@v7
 
       # Cache headers, security headers and routing of the app's host and of
-      # Fórmula's results, in the
-      # three listen modes. Builds the app image, which the stack then reuses.
+      # Fórmula's results, in the three listen modes. Builds the app
+      # image, which the stack then reuses.
       - name: The app's host in every listen mode
         run: baja-infra/tests/app-host/run-tests.sh
 
