@@ -73,16 +73,21 @@ final class CadastroBase
                 $contagem['retencao']++;
             }
             if (isset($dados['cadastro'])) {
-                Json::bloco($dados['cadastro'], 'cadastro', ['formulario', 'privacidade'], ['contas_confirmadas_desde']);
-                $this->s->programas->configurar($programa, $dados['cadastro']['formulario'], $dados['cadastro']['privacidade'], $dados['cadastro']['contas_confirmadas_desde'] ?? null, $autorId);
+                Json::bloco($dados['cadastro'], 'cadastro', ['privacidade'], ['formulario', 'contas_confirmadas_desde']);
+                $this->s->programas->configurar($programa, $dados['cadastro']['formulario'] ?? null, $dados['cadastro']['privacidade'], $dados['cadastro']['contas_confirmadas_desde'] ?? null, $autorId);
             }
             foreach ($dados['campanhas'] ?? [] as $c) {
-                Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['abre_em', 'fecha_em', 'formulario', 'privacidade', 'estado']);
+                Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['abre_em', 'fecha_em', 'formulario', 'privacidade', 'estado', 'publico', 'emails']);
                 $campanhaId = $this->s->rodadas->salvarCampanha($programa, $c['codigo'], $c['nome'], $c['abre_em'] ?? null, $c['fecha_em'] ?? null, $autorId);
                 $contagem['campanhas']++;
                 foreach ($c['rodadas'] as $r) {
                     $contagem['itens'] += $this->rodada($programa, $campanhaId, $r);
                     $contagem['rodadas']++;
+                }
+                foreach ($c['emails'] ?? [] as $e) {
+                    Json::bloco($e, 'emails da campanha', ['codigo', 'assunto', 'corpo']);
+                    $this->s->modelos->salvar($programa, $e['codigo'], $e['assunto'], (string) self::corpo($e['corpo']), $autorId, $campanhaId);
+                    $contagem['emails']++;
                 }
                 $this->campanha($campanhaId, $c);
             }
@@ -106,11 +111,14 @@ final class CadastroBase
         return $quantos;
     }
 
-    /** The form, the notice and the state. What is not in the file stays as it was. */
+    /** The form, the notice, the audience and the state. What is not in the file stays as it was. */
     private function campanha(int $campanhaId, array $c): void
     {
         if (isset($c['formulario']) || isset($c['privacidade'])) {
             $this->s->campanhas->configurar($campanhaId, $c['formulario'] ?? null, $c['privacidade'] ?? null);
+        }
+        if (isset($c['publico'])) {
+            $this->s->campanhas->gravarPublico($campanhaId, Publico::tryFrom((string) $c['publico']) ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'O "publico" de uma campanha é ' . implode(', ', array_column(Publico::cases(), 'value')) . '.'));
         }
         $estado = $c['estado'] ?? $this->s->campanhas->ler($campanhaId)['estado'];
         $this->s->campanhas->mudarEstado($campanhaId, $estado); // An open one is checked again: this file may have broken it.

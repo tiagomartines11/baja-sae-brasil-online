@@ -191,6 +191,25 @@ final class AlocacoesTest extends AlocacaoDbTestCase
     }
 
     /**
+     * Ana writes on her own page that she worked on Projeto. Nobody checked
+     * it, so by the usual rules it puts her before nobody. When HR says that
+     * this event accepts what people declare, it counts here too.
+     */
+    public function testWhatSheWroteOnHerOwnPage(): void
+    {
+        ['Ana' => $ana, 'Bia' => $bia] = $this->comLugar(['Ana' => null, 'Bia' => null]);
+        $this->s->historicoProprio->adicionar($this->pessoaDe($ana), 'ZZEXEMPLO', ['evento_texto' => 'Regional', 'ano' => '2098', 'atividade' => $this->catalogo('projeto')]);
+        $linha = $this->linha('projeto', self::QUI);
+        $experiencia = function () use ($linha, $ana, $bia): array {
+            $por = array_column($this->s->alocacoes->quemPode($linha, $this->gerente)->itens, 'experiencia', 'candidatura_id');
+            return [$por[$ana], $por[$bia]];
+        };
+        $this->assertSame([0, 0], $experiencia());
+        $this->regras(['ajustes' => ['certeza' => ['declarado', 'alocado', 'confirmado']]]);
+        $this->assertSame([1, 0], $experiencia());
+    }
+
+    /**
      * Three places on Wednesday, and who can do each (HR keeps some of them
      * away from some activities):
      *

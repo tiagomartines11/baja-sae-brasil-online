@@ -1,0 +1,160 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Tests\Voluntario\Db;
+
+use Baja\Pessoa\Recusado;
+use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\EstadoCandidatura;
+use PHPUnit\Framework\Attributes\Group;
+
+/**
+ * Signing up to an event in one page (BAJAAPP-135).
+ *
+ * WHY IT MATTERS
+ *
+ * We already know the person, so the page asks only what belongs to this
+ * event: the days, the preferences, whether the answer about teams is still
+ * true, and the commitment. What makes that safe is tested here: nobody gets
+ * in with a profile that has holes, and nobody is in two places on one day.
+ */
+#[Group('voluntarios')]
+final class InscreverTest extends InscricaoDbTestCase
+{
+    /** Ana's profile is complete. One page, one button, and the e-mail goes. */
+    public function testOnePageIsEnough(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        $tela = $this->s->inscricoes->formulario($this->campanha, $ana);
+        $this->assertSame([[], 'Não'], [$tela['faltas'], $tela['equipes']['texto']]);
+
+        $candidatura = $this->inscreverPelaPagina($ana);
+
+        $this->assertSame('inscrito', $this->estado($candidatura));
+        $this->assertSame(['enviada', self::ABERTA], array_values($this->banco->linha('SELECT estado, equipes_confirmada_em FROM voluntario_inscricao WHERE pessoa_id = ?', [$ana])));
+        $this->assertSame(1, $this->quantas('pessoa_relacao_equipe', "pessoa_id = $ana"), '"Continua igual" is not a new answer for HR.');
+        $this->enviarFila();
+        $this->assertCount(1, $this->carteiro->enviados);
+    }
+
+    /** Somebody who never asked to be a volunteer, or whom HR refused, cannot sign up. */
+    public function testItNeedsAVolunteer(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $this->s->historicoProprio->nuncaParticipei($ana, 'ZZEXEMPLO', true);
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana));
+
+        $bruno = $this->pronta('Bruno Teste');
+        $id = (int) $this->banco->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE pessoa_id = ?', [$bruno]);
+        $this->s->analiseCadastros->recusar($id, 'Nota.', 'Neste ano não.', $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO')));
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($bruno));
+        $this->assertSame(0, $this->quantas('voluntario_inscricao'));
+    }
+
+    /** Before the first sign-up she adds an event or ticks "Nunca participei". It is asked once, and not when she becomes a volunteer. */
+    public function testTheHistoryIsAskedOnce(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $this->pedirParaSer($ana);
+
+        $faltas = $this->s->inscricoes->formulario($this->campanha, $ana)['faltas'];
+        $this->assertSame([['historico', 'fatos', 'falta']], array_map(static fn(array $f) => [$f['cartao'], $f['campo'], $f['motivo']], $faltas));
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana));
+        $this->assertNull($this->s->inscricoes->ler($this->campanha, $ana), 'Refused, and nothing was left behind.');
+
+        $this->s->historicoProprio->nuncaParticipei($ana, 'ZZEXEMPLO', true);
+        $this->inscreverPelaPagina($ana);
+        $outra = $this->outraCampanha('exemplo-b', 'todos', [], '2099-05-01', '2099-05-03');
+        $this->assertSame([], $this->s->inscricoes->formulario($outra, $ana)['faltas']);
+    }
+
+    /** "Mudou": the new words go to HR. An empty answer is told together with what else is wrong. */
+    public function testTheAnswerAboutTeamsChanged(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+
+        $erros = $this->errosDe(fn() => $this->inscreverPelaPagina($ana, null, ' ', ['compromisso' => null]));
+        $this->assertSame(['equipes', 'compromisso'], array_keys($erros));
+
+        $this->inscreverPelaPagina($ana, null, 'Entrei na equipe Exemplo.');
+        $this->assertSame('Entrei na equipe Exemplo.', $this->s->relacoes->texto($ana, 'ZZEXEMPLO'));
+        $this->assertSame(1, $this->quantas('pessoa_relacao_equipe', "pessoa_id = $ana"), 'HR had not read the first one, so there is one answer to read, and not two.');
+    }
+
+    /** An import approved her, and she never filled in anything here. Signing up is the first thing she does herself, and it is written down. */
+    public function testSomebodyFromAnImport(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        $this->banco->executar("UPDATE voluntario_cadastro SET estado = 'aprovado', enviado_em = NULL WHERE pessoa_id = ?", [$ana]);
+        $this->banco->executar('DELETE FROM pessoa_relacao_equipe WHERE pessoa_id = ?', [$ana]);
+
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana));
+        $this->inscreverPelaPagina($ana, null, 'Não'); // She answers about teams on the same page.
+        $this->assertSame(self::ABERTA, $this->banco->valor('SELECT enviado_em FROM voluntario_cadastro WHERE pessoa_id = ?', [$ana]));
+    }
+
+    /**
+     * Two events on the same days. The second sign-up is refused, and the
+     * message says which one to leave and how. After she leaves it, she gets in.
+     */
+    public function testTwoEventsOnTheSameDays(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        $primeira = $this->inscreverPelaPagina($ana);
+        $mesmosDias = $this->outraCampanha('exemplo-b', 'todos', [], '2099-03-21', '2099-03-23'); // Only the 21st is in both.
+        $outrosDias = $this->outraCampanha('exemplo-c', 'todos', [], '2099-03-22', '2099-03-24');
+        $noDia = ['quando' => ['periodos' => [['inicio' => '2099-03-22 12:00', 'fim' => '2099-03-22 18:00']]]];
+
+        $mensagem = $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana, $mesmosDias, null, $noDia))->getMessage();
+        $this->assertStringContainsString('"Nacional 2099", de 18/03/2099 a 21/03/2099', $mensagem);
+        $this->assertStringContainsString('desista', $mensagem);
+        $this->inscreverPelaPagina($ana, $outrosDias, null, $noDia);
+
+        $this->s->inscricoes->desistir($primeira, $ana);
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana, $mesmosDias, null, $noDia)); // Now because of the third one.
+        $this->s->inscricoes->cancelar($outrosDias, $ana);
+        $this->inscreverPelaPagina($ana, $mesmosDias, null, $noDia);
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana)); // And she cannot go back to the first.
+    }
+
+    /** HR's exception opens a campaign that is for others. It does not let anybody be in two places. */
+    public function testAnExceptionDoesNotOpenTheSameDays(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
+        $this->s->campanhas->abrirExcecao($graduandos, $ana, 'Combinado.', $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO')));
+        $this->inscreverPelaPagina($ana);
+
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana, $graduandos));
+    }
+
+    /**
+     * HR refused her in the other event and did not publish it yet. If she
+     * could sign up here, she would find out. So she is told the same as
+     * anybody else, until the result is out.
+     */
+    public function testARefusalNobodyPublishedDoesNotShow(): void
+    {
+        $bia = $this->selecionadaSemPublicar('Bia Teste');
+        $ana = $this->pronta('Ana Teste');
+        $candidatura = $this->inscreverPelaPagina($ana);
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::RECUSADO, 'rh', 'Nota do RH.', $this->user('rh'));
+        $outra = $this->outraCampanha('exemplo-b', 'todos');
+
+        $daAna = $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana, $outra))->getMessage();
+        $this->assertSame($this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($bia, $outra))->getMessage(), $daAna);
+
+        $this->publicar();
+        $this->inscreverPelaPagina($ana, $outra);
+        $this->assertCount(1, $this->s->inscricoes->ler($outra, $ana)['candidaturas']);
+    }
+
+    private function selecionadaSemPublicar(string $nome): int
+    {
+        $pessoa = $this->pronta($nome);
+        $candidatura = $this->inscreverPelaPagina($pessoa);
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao');
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::SELECIONADO, 'selecao');
+        return $pessoa;
+    }
+}

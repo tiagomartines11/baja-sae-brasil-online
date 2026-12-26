@@ -122,6 +122,84 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         return $this->s->cadastroVoluntario->enviar('ZZEXEMPLO', $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $entrada);
     }
 
+    /** Saves one card of the profile, as a page that has just read it would. @return array what salvar() answers */
+    protected function salvarCartao(int $pessoaId, string $cartao, array $dados): array
+    {
+        $tela = $this->s->perfil->cartao($pessoaId, 'ZZEXEMPLO', $cartao);
+        return $this->s->perfil->salvar($pessoaId, 'ZZEXEMPLO', $cartao, $tela['versao'], $this->aviso($pessoaId), $dados);
+    }
+
+    /** The version of the privacy notice the page shows now. */
+    protected function aviso(int $pessoaId): int
+    {
+        return $this->s->perfil->privacidade($pessoaId, 'ZZEXEMPLO')['texto_id'];
+    }
+
+    /** The cards somebody fills to become a volunteer. $mudar replaces a whole card; null leaves it out. */
+    protected static function cartoes(array $mudar = []): array
+    {
+        return array_filter($mudar + [
+            'contato' => ['telefone' => '11 91111-1111'], 'identificacao' => ['sem_cpf' => true], 'equipes' => ['texto' => 'Não'],
+            'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => true, 'ano' => 2090]]],
+        ], static fn(?array $c) => $c !== null);
+    }
+
+    /** Asks to be a volunteer, from the profile. @return array what pedir() answers */
+    protected function pedirParaSer(int $pessoaId, array $mudar = [], ?string $motivacao = null): array
+    {
+        $versoes = array_column($this->s->voluntariado->situacao($pessoaId, 'ZZEXEMPLO')['cartoes'], 'versao', 'codigo');
+        $cartoes = [];
+        foreach (self::cartoes($mudar) as $codigo => $dados) {
+            $cartoes[$codigo] = ['versao' => $versoes[$codigo], 'dados' => $dados];
+        }
+        return $this->s->voluntariado->pedir($pessoaId, 'ZZEXEMPLO', $this->aviso($pessoaId), $cartoes, $motivacao);
+    }
+
+    /** Signs up from the one page of the profile. $equipes null: "Continua igual". @return int the candidacy */
+    protected function inscreverPelaPagina(int $pessoaId, ?int $campanhaId = null, ?string $equipes = null, array $mudar = []): int
+    {
+        $campanhaId ??= $this->campanha;
+        $tela = $this->s->inscricoes->formulario($campanhaId, $pessoaId);
+        $this->s->inscricoes->inscrever($campanhaId, $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas($mudar), $equipes);
+        return (int) $this->s->inscricoes->ler($campanhaId, $pessoaId)['candidaturas'][0]['candidatura_id'];
+    }
+
+    /** Somebody who asked to be a volunteer and said "Nunca participei": nothing is missing to sign up. $mudar as in cartoes(). */
+    protected function pronta(string $nome, array $mudar = []): int
+    {
+        $pessoaId = $this->novata($nome);
+        $this->pedirParaSer($pessoaId, $mudar);
+        $this->s->historicoProprio->nuncaParticipei($pessoaId, 'ZZEXEMPLO', true);
+        return $pessoaId;
+    }
+
+    /** The education card of somebody who is still studying. */
+    protected static function naGraduacao(): array
+    {
+        return ['formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => false, 'ano' => 2101]]]];
+    }
+
+    /** Another open campaign, like the first one: same form, same activities. @return int its id */
+    protected function outraCampanha(string $codigo, string $publico, array $mudar = [], string $inicio = '2099-03-18', string $fim = '2099-03-21'): int
+    {
+        $this->carregar(['programa' => 'ZZEXEMPLO', 'campanhas' => [$mudar + [
+            'codigo' => $codigo, 'nome' => 'Evento ' . $codigo, 'abre_em' => '2099-01-08 09:00:00', 'fecha_em' => '2099-01-20 23:59:59', 'publico' => $publico, 'formulario' => 'inscricao', 'privacidade' => 'privacidade', 'estado' => 'aberta',
+            'rodadas' => [['codigo' => 'presencial', 'nome' => 'Competição', 'conclusao' => 'presenca', 'inicio' => $inicio, 'fim' => $fim, 'estado' => 'aberta', 'clonar_de' => 'exemplo-2099/presencial']],
+        ]]]);
+        return $this->s->campanhas->id($codigo);
+    }
+
+    /** Runs $acao, which must be refused because of these answers. @return array<string, string> field => message */
+    protected function errosDe(callable $acao): array
+    {
+        try {
+            $acao();
+        } catch (\Baja\Voluntario\Formulario\RespostasInvalidas $e) {
+            return $e->erros;
+        }
+        $this->fail('These answers should have been refused, and were saved.');
+    }
+
     /** The sign-up form, answered as Ana would. $mudar replaces answers; null leaves one blank. */
     protected static function respostas(array $mudar = []): array
     {

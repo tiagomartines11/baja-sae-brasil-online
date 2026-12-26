@@ -210,8 +210,9 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
             // Who asked is about somebody else.
             'voluntario_pedido_chefe' => 'solicitante',
             // Columns: only useful to the system, or a sign of how the row got here.
-            'pessoa' => 'identidade_indice importacao_id chave_importacao',
+            'pessoa' => 'identidade_indice importacao_id chave_importacao cpf_final', // The last: it is only there when the CPF is on somebody else's record.
             'pessoa_link' => 'token_hash',
+            'pessoa_email_pendente' => 'token_hash',
             'voluntario_historico' => 'chave_importacao importacao_id',
             'voluntario_email' => 'chave',
             // The state today is where the last change went to.

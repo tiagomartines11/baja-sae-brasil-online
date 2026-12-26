@@ -148,6 +148,13 @@ final class CofreCpf
         );
     }
 
+    /** Somebody has to check the identity again. */
+    public function desfazerConferencia(int $pessoaId): void
+    {
+        $registros = $this->pessoas->registros($pessoaId);
+        $this->banco->executar('UPDATE pessoa SET identidade_meio = NULL, identidade_conferida_em = NULL, identidade_conferida_por = NULL, identidade_indice = NULL WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
+    }
+
     /**
      * Checked, and against the CPF that is on file today: a CPF changed
      * afterwards undoes the check. The CPF and the check may be on different

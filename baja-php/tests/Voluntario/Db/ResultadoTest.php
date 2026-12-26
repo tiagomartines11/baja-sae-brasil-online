@@ -80,6 +80,18 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->assertSame([null, null, self::REGRA['texto_publico'], null, null], array_map(fn(int $c) => $this->pagina($c)['explicacao'], [$ana, $bia, $caio, $duda, $eva]));
     }
 
+    /** The undergraduates' event has a text of its own for who got a place. The other text is not there, so it is the program's. */
+    public function testTheCampaignsOwnText(): void
+    {
+        [$ana, $bia] = [$this->aprovada('Ana Teste'), $this->aprovada('Bia Teste', [self::QUI])];
+        $this->s->modelos->salvar('ZZEXEMPLO', 'resultado_selecionado', 'Graduandos: você entrou', "Olá, {nome}!\n{link}", null, $this->campanha);
+        $this->preparar();
+        $this->linha('projeto', self::QUA);
+        $this->selecionarEPublicar();
+        $enviados = array_intersect_key($this->enviados(), ['ana' => 0, 'bia' => 0]);
+        $this->assertSame(['ana' => 'Graduandos: você entrou', 'bia' => 'Saiu o resultado: Nacional 2099'], $enviados);
+    }
+
     /** Between the publishing and the sending, Ana leaves and Bia loses her place. Neither gets the message that is no longer true. */
     public function testAMessageThatIsNoLongerTrue(): void
     {

@@ -11,11 +11,11 @@ use Baja\Voluntario\Formulario\Formularios;
 
 /**
  * How a program works with volunteers (table voluntario_programa,
- * BAJAAPP-119): its registration form, and since when a forum account counts
+ * BAJAAPP-119): its privacy notice, its registration form, and since when a forum account counts
  * as having a confirmed address.
  *
  * ONE REGISTRATION FOR A PROGRAM AND THOSE UNDER IT. The nearest program,
- * going up, that has a registration form is the one that keeps it: whoever is
+ * going up, that has a privacy notice is the one that keeps it: whoever is
  * approved in BAJA is approved for BAJA_SU too.
  */
 final class Programas
@@ -24,14 +24,19 @@ final class Programas
     {
     }
 
-    /** @param string|null $contasDesde AAAA-MM-DD; null: no account connects by itself, all use the link */
-    public function configurar(string $programaId, string $formulario, string $privacidade, ?string $contasDesde, ?int $autorId): void
+    /**
+     * @param string|null $formulario the registration form, until the profile takes its place (BAJAAPP-135). Null: there is none
+     * @param string|null $contasDesde AAAA-MM-DD; null: no account connects by itself, all use the link
+     */
+    public function configurar(string $programaId, ?string $formulario, string $privacidade, ?string $contasDesde, ?int $autorId): void
     {
         if ($contasDesde !== null && !Datas::valida($contasDesde)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, '"contas_confirmadas_desde" precisa ser uma data AAAA-MM-DD.');
         }
-        $formularioId = $this->formularios->id($programaId, $formulario);
-        $this->conferirFormulario($formularioId);
+        $formularioId = $formulario === null ? null : $this->formularios->id($programaId, $formulario);
+        if ($formularioId !== null) {
+            $this->conferirFormulario($formularioId);
+        }
         $valores = ['formulario_id' => $formularioId, 'privacidade_texto_id' => $this->textos->id($programaId, $privacidade), 'contas_confirmadas_desde' => $contasDesde];
         $atual = $this->banco->linha('SELECT formulario_id, privacidade_texto_id, contas_confirmadas_desde FROM voluntario_programa WHERE programa_id = ?', [$programaId]);
         if ($atual === $valores) {
@@ -48,7 +53,7 @@ final class Programas
     }
 
     /**
-     * @return array{programa_id: string, formulario_id: int, privacidade_texto_id: int}
+     * @return array{programa_id: string, formulario_id: ?int, privacidade_texto_id: int}
      * @throws Recusado ESTADO
      */
     public function cadastro(string $programaId): array
@@ -88,7 +93,7 @@ final class Programas
     private function linha(string $programaId): ?array
     {
         foreach ($this->cadastros->programaEAcima($programaId) as $programa) {
-            $linha = $this->banco->linha('SELECT programa_id, formulario_id, privacidade_texto_id FROM voluntario_programa WHERE programa_id = ? AND formulario_id IS NOT NULL AND privacidade_texto_id IS NOT NULL', [$programa]);
+            $linha = $this->banco->linha('SELECT programa_id, formulario_id, privacidade_texto_id FROM voluntario_programa WHERE programa_id = ? AND privacidade_texto_id IS NOT NULL', [$programa]);
             if ($linha !== null) {
                 return $linha;
             }
