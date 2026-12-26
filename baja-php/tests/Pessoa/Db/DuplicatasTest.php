@@ -523,6 +523,36 @@ final class DuplicatasTest extends InscricaoDbTestCase
         }
     }
 
+    /**
+     * A pair is decided once. Two people of HR had the same list open: the
+     * second one is refused, whatever they chose, and what the first decided
+     * stays. The script answers the same, for a file filled in twice.
+     */
+    public function testAPairIsDecidedOnlyOnce(): void
+    {
+        [$ana, $outra] = [$this->antiga('Ana Teste'), $this->antiga('Ana Teste', 'outra@exemplo.invalid')];
+        $this->s->pessoas->apontarDuplicata($ana, $outra, ['nome']);
+        $lista = $this->pasta . '/lista.csv';
+        $this->rodar("--detalhes=$lista");
+        $this->assertSame(Comando::OK, $this->rodar('--decisoes=' . $this->preencher($lista, [2 => 'diferente', 3 => 'diferente']), '--gravar'));
+        $this->assertSame(Comando::FALHOU, $this->rodar('--decisoes=' . $this->preencher($lista, [2 => 'mesma']), '--gravar'));
+        $this->assertStringContainsString('já foi decidido: são duas pessoas', $this->saida);
+        foreach (Duplicatas::DECISOES as $decisao) {
+            $this->assertFalse($this->decidir($ana, $outra, $decisao)['feito'], $decisao);
+        }
+        $this->assertSame([$ana], $this->s->pessoas->registros($ana));
+        $this->assertSame(['diferente'], $this->banco->coluna('SELECT decisao FROM pessoa_duplicata'));
+
+        [$bia, $repetida] = [$this->antiga('Bia Teste', 'bia@exemplo.invalid'), $this->antiga('Bia Teste', 'b@exemplo.invalid')];
+        $this->unir($bia, $repetida);
+        $quando = $this->banco->linhas('SELECT * FROM pessoa_duplicata ORDER BY duplicata_id');
+        foreach (Duplicatas::DECISOES as $decisao) {
+            [$r] = $this->s->duplicatas->decidir([['par' => (int) $quando[1]['duplicata_id'], 'decisao' => $decisao, 'fica' => $this->codigo($bia)]], $this->rh, true);
+            $this->assertFalse($r['feito'], $decisao);
+        }
+        $this->assertSame($quando, $this->banco->linhas('SELECT * FROM pessoa_duplicata ORDER BY duplicata_id'));
+    }
+
     /** Filled in wrongly, nothing is guessed: "mesma" on both rows does not say which one stays, and an unknown word stops everything. */
     public function testABadlyFilledInFileIsRefused(): void
     {

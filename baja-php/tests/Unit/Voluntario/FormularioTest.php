@@ -102,6 +102,8 @@ final class FormularioTest extends TestCase
             'a fact of another type' => [[self::p('a', 'data', ['fato' => 'pessoa.nome'])], 'texto_curto'],
             'the same fact twice' => [[self::p('a', 'texto_curto', ['fato' => 'pessoa.nome']), self::p('b', 'texto_curto', ['fato' => 'pessoa.nome'])], 'já é preenchido'],
             'a graduation year with no level' => [[self::p('a', 'numero', ['fato' => 'formacao.ano', 'limites' => ['min' => 1950, 'max' => 2100]])], 'formacao.nivel'],
+            'a relation with teams that is not a free text' => [[self::p('a', 'sim_nao', ['fato' => 'relacao_equipes'])], 'texto_longo'],
+            'a free text longer than its fact can hold' => [[self::p('a', 'texto_longo', ['fato' => 'relacao_equipes', 'limites' => ['max' => 3000]])], '"max": 2000'],
             'a longer text than the fact can hold' => [[self::p('a', 'texto_curto', ['fato' => 'pessoa.cpf'])], '"max": 20'],
         ];
     }

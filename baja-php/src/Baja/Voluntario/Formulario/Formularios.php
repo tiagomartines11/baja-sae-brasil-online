@@ -177,10 +177,10 @@ final class Formularios
     private function rodadaDaCampanha(?int $campanhaId, string $codigo): array
     {
         if ($campanhaId === null) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, "Este formulário pergunta sobre a rodada \"$codigo\", então só serve para a inscrição em um evento.");
+            throw new Recusado(Recusado::VALOR_INVALIDO, "Este formulário pergunta sobre a parte \"$codigo\", então só serve para a inscrição em um evento.");
         }
         return $this->banco->linha('SELECT rodada_id, inicio, fim FROM voluntario_rodada WHERE campanha_id = ? AND codigo = ?', [$campanhaId, $codigo])
-            ?? throw new Recusado(Recusado::NAO_EXISTE, "O formulário usa a rodada \"$codigo\", que a campanha não tem.");
+            ?? throw new Recusado(Recusado::NAO_EXISTE, "O formulário usa a parte \"$codigo\", que o evento não tem.");
     }
 
     private function gravarPerguntas(int $versaoId, array $secoes): void

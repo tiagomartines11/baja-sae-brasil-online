@@ -33,7 +33,7 @@ final class CadastroBase
             $contagem = [
                 'cargos' => $this->lista('cargo', $programa, $dados['cargos'] ?? [], ['ordem', 'inicial_para', 'ativo']),
                 'credenciais' => $this->lista('tipo_credencial', $programa, $dados['credenciais'] ?? [], ['ativo']),
-                'tipos_vinculo' => $this->lista('tipo_vinculo', null, $dados['tipos_vinculo'] ?? [], ['conflita', 'ativo']),
+                'tipos_vinculo' => $this->lista('tipo_vinculo', null, $dados['tipos_vinculo'] ?? [], ['ativo']),
                 'funcoes_comite' => $this->lista('comite_funcao', null, $dados['funcoes_comite'] ?? [], ['ordem', 'ativo']),
                 'comites' => $this->lista('comite', $programa, $dados['comites'] ?? [], ['abrangencia', 'ativo'], ['abrangencia']),
                 'areas' => 0,

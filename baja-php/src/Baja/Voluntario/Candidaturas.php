@@ -46,7 +46,7 @@ final class Candidaturas
         return $this->banco->transacao(function () use ($candidaturaId, $para, $origem, $motivo, $autorId): bool {
             // The row is locked, so of two changes at once the second one sees the first.
             $atual = $this->banco->linha('SELECT estado, rodada_id FROM voluntario_candidatura WHERE candidatura_id = ? FOR UPDATE', [$candidaturaId])
-                ?? throw new Recusado(Recusado::NAO_EXISTE, 'Candidatura não encontrada.');
+                ?? throw new Recusado(Recusado::NAO_EXISTE, 'Inscrição não encontrada.');
             $rodada = $this->banco->linha('SELECT conclusao, evento_id FROM voluntario_rodada WHERE rodada_id = ?', [$atual['rodada_id']]);
             $de = EstadoCandidatura::from($atual['estado']);
             if ($de === $para) {

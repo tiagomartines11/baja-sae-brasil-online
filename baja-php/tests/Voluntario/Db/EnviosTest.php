@@ -74,7 +74,7 @@ final class EnviosTest extends InscricaoDbTestCase
         $this->assertSame("Linha 1\nLinha 2", $lidas['observacoes']);
         $this->assertSame(['mecanica', 'eletronica'], array_column($lidas['areas'], 'codigo'));
         $this->assertSame(['projeto', 'final'], array_column($lidas['preferencia'], 'codigo'));
-        $this->assertSame([true, false, 2090, true], [$lidas['formado'], $lidas['ja-foi-equipe'], $lidas['ano-formatura'], $lidas['compromisso']]);
+        $this->assertSame([true, 'Não', 2090, true], [$lidas['formado'], $lidas['vinculo-equipe'], $lidas['ano-formatura'], $lidas['compromisso']]);
         $this->assertSame([['inicio' => '2099-03-20 12:00:00', 'fim' => '2099-03-21 00:00:00', 'nota' => null]], $lidas['quando']);
     }
 

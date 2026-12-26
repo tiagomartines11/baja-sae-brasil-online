@@ -27,15 +27,16 @@ final class MeusDadosTest extends InscricaoDbTestCase
     {
         $candidatura = $this->selecionada('Ana Teste');
         $ana = (int) $this->banco->valor("SELECT pessoa_id FROM pessoa WHERE nome = 'Ana Teste'");
-        $this->cadastrar($ana, ['tem-cpf' => true, 'cpf' => self::cpf('123123123'), 'areas' => ['mecanica'], 'ja-foi-equipe' => true, 'vinculo' => 'ex-membro', 'equipe' => 'Equipe Inventada']);
+        $this->cadastrar($ana, ['tem-cpf' => true, 'cpf' => self::cpf('123123123'), 'areas' => ['mecanica'], 'vinculo-equipe' => 'Fui da Equipe Inventada']);
         $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
+        $this->s->relacoes->naoElegivel($this->s->relacoes->ler($ana, 'ZZEXEMPLO')['relacao_id'], 'Decisão interna', $rh);
         $this->s->analiseCadastros->aprovar($this->s->cadastroVoluntario->ler('ZZEXEMPLO', $ana)['cadastro_id'], $this->s->cadastros->idDoCodigo('cargo', 'ZZEXEMPLO', 'assessor'), $rh, motivo: 'Anotação interna');
 
         $d = $this->s->meusDados->ler($ana, 'ZZEXEMPLO');
         $this->assertSame(['Ana Teste', '11 91111-1111'], [$d['contato']['nome'], $d['contato']['telefone']]);
         $this->assertSame([['email' => 'ana@exemplo.invalid', 'principal' => true]], array_map(static fn(array $e) => array_diff_key($e, ['confirmado' => 0]), $d['emails']));
         $this->assertSame(['graduacao', 2090], [$d['formacoes'][0]['nivel'], $d['formacoes'][0]['ano_conclusao']]);
-        $this->assertSame(['Equipe Inventada'], array_column($d['vinculos'], 'equipe'));
+        $this->assertSame([[], 'Fui da Equipe Inventada'], [$d['vinculos'], $d['relacao_equipes']]);
         $this->assertCount(1, $d['areas']);
         $this->assertSame([false, true, []], [$d['identidade_conferida'], $d['recebe_convites'], $d['guardadas']]);
         $this->assertStringNotContainsString(self::cpf('123123123'), json_encode($d));

@@ -11,8 +11,8 @@ use PHPUnit\Framework\Attributes\Group;
 /**
  * Signing up (BAJAAPP-119). InscricaoDbTestCase explains the campaign.
  *
- * respostas() is the form answered as Ana would: she graduated, was in no
- * team, can work on Saturday from noon, and prefers "projeto", then "final".
+ * respostas() is the form answered as Ana would: she graduated, has
+ * nothing to do with a team, can work on Saturday from noon, and prefers "projeto", then "final".
  */
 #[Group('voluntarios')]
 final class InscricoesTest extends InscricaoDbTestCase
@@ -78,14 +78,14 @@ final class InscricoesTest extends InscricaoDbTestCase
     public function testChangingAnswers(): void
     {
         $ana = $this->novata('Ana Teste');
-        $candidatura = $this->inscrever($ana, ['ja-foi-equipe' => true, 'vinculo' => 'ex-membro', 'equipe' => 'Equipe Errada']);
+        $candidatura = $this->inscrever($ana, ['vinculo-equipe' => 'Fui da Equipe Errada']);
         $this->esvaziarFila();
         $this->clock->moveTo('2099-01-11 10:00:00');
         $this->assertSame($candidatura, $this->inscrever($ana, ['telefone' => '11 92222-2222', 'nivel' => 'graduacao', 'ano-formatura' => 2091, 'preferencia' => ['final'], 'quando' => ['periodos' => [['inicio' => '2099-03-18 00:00', 'fim' => '2099-03-22 00:00']]]]));
 
         $this->assertSame('11 92222-2222', $this->banco->valor('SELECT telefone FROM pessoa WHERE pessoa_id = ?', [$ana]));
         $this->assertSame([2091], $this->banco->coluna('SELECT ano_conclusao FROM pessoa_formacao WHERE pessoa_id = ?', [$ana]));
-        $this->assertSame(0, $this->quantas('pessoa_vinculo', "pessoa_id = $ana"), 'she says now that she was in no team');
+        $this->assertSame(['Não'], $this->banco->coluna('SELECT texto FROM pessoa_relacao_equipe WHERE pessoa_id = ?', [$ana]), 'what she says now about teams');
         $this->assertSame(1, $this->quantas('voluntario_preferencia', "candidatura_id = $candidatura"));
         $this->assertTrue($this->s->candidaturas->disponibilidade($candidatura)->cobre('2099-03-18 08:00', '2099-03-21 18:00'));
         $this->assertSame([2, 2], [$this->quantas('voluntario_envio', 'cadastro_id IS NOT NULL'), $this->quantas('voluntario_envio', 'inscricao_id IS NOT NULL')]);
@@ -249,5 +249,82 @@ final class InscricoesTest extends InscricaoDbTestCase
         $this->clock->moveTo('2099-01-11 10:00:00');
         $this->carregar(self::exemplo('inscricao.json'));
         $this->assertSame($antes, $fotografar());
+    }
+
+    /**
+     * Sign-up closed on 20 January. Ana looks at her page in February: her
+     * sign-up is still there, and stays until the last day of the event, 21
+     * March. The next day it is gone. Nothing says that she was selected
+     * before HR publishes the result.
+     */
+    public function testMySignUpsStayAfterSignUpCloses(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $this->assertSame([], $this->s->inscricoes->minhas($ana));
+        $candidatura = $this->inscrever($ana);
+        [$aberta] = $this->s->inscricoes->minhas($ana);
+        $this->assertSame([$this->campanha, 'exemplo-2099', 'Nacional 2099', 'ZZEXEMPLO', '2099-01-20 23:59:59', true, 'enviada'], [$aberta['campanha_id'], $aberta['codigo'], $aberta['nome'], $aberta['programa_id'], $aberta['fecha_em'], $aberta['recebendo'], $aberta['estado']]);
+        $this->assertSame([[
+            'candidatura_id' => $candidatura, 'rodada_id' => $this->rodada, 'codigo' => 'presencial', 'nome' => 'Competição', 'estado' => 'inscrito', 'rotulo' => $aberta['candidaturas'][0]['rotulo'], 'contato' => null,
+            'inicio' => '2099-03-18', 'fim' => '2099-03-21', 'conclusao' => 'presenca', 'evento' => 'Evento de teste', 'explicacao' => null,
+        ]], $aberta['candidaturas']);
+        $this->assertArrayNotHasKey('envio', $aberta);
+
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao');
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::SELECIONADO, 'selecao');
+        $this->clock->moveTo('2099-02-05 10:00:00');
+        $this->assertSame([['recebendo' => false] + $aberta], array_map(static fn(array $i) => ['recebendo' => $i['recebendo']] + $i, $this->s->inscricoes->minhas($ana)));
+        $this->publicar();
+        $this->assertSame('selecionado', $this->s->inscricoes->minhas($ana)[0]['candidaturas'][0]['estado']);
+
+        $this->s->campanhas->mudarEstado($this->campanha, 'encerrada');
+        $this->clock->moveTo('2099-03-21 23:00:00');
+        $this->assertCount(1, $this->s->inscricoes->minhas($ana), 'HR closing it by hand changes nothing, and the last day still counts');
+        $this->clock->moveTo('2099-03-22 00:00:00');
+        $this->assertSame([], $this->s->inscricoes->minhas($ana));
+    }
+
+    /**
+     * Ana signed up to two events, on two records that HR joined later. Bia
+     * only began the form. Hers is on her page while she can still send it.
+     * Nobody sees what is not theirs.
+     */
+    public function testMySignUpsInSeveralEvents(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $this->inscrever($ana);
+        $regional = $this->s->rodadas->salvarCampanha('ZZEXEMPLO', 'zz-regional', 'Regional 2099', null, null, null);
+        $dia = $this->s->rodadas->salvarRodada($regional, 'dia', ['nome' => 'Dia da prova', 'conclusao' => 'presenca', 'inicio' => '2099-02-14', 'fim' => '2099-02-14']);
+        $outra = $this->pessoa('Ana Teste');
+        $this->s->candidaturas->importar($outra, $dia, EstadoCandidatura::INSCRITO, null);
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$ana, $outra]);
+        $this->assertSame(['zz-regional', 'exemplo-2099'], array_column($this->s->inscricoes->minhas($ana), 'codigo'), 'in the order they happen');
+        $this->assertNull($this->s->inscricoes->minhas($ana)[0]['candidaturas'][0]['evento'], 'HR has not linked this one to an event yet');
+
+        $bia = $this->novata('Bia Teste');
+        $this->s->inscricoes->salvarRascunho($this->campanha, $bia, ['observacoes' => 'Chego'], null);
+        $this->assertSame([['exemplo-2099', 'rascunho', []]], array_map(static fn(array $i) => [$i['codigo'], $i['estado'], $i['candidaturas']], $this->s->inscricoes->minhas($bia)));
+        $this->s->inscricoes->cancelar($this->campanha, $ana);
+        $this->clock->moveTo('2099-02-15 10:00:00');
+        $this->assertSame([], $this->s->inscricoes->minhas($bia));
+        $this->assertSame([['exemplo-2099', 'cancelada']], array_map(static fn(array $i) => [$i['codigo'], $i['estado']], $this->s->inscricoes->minhas($ana)));
+    }
+
+    /** What the person reads when something is no longer possible has no name of an internal state in it. */
+    public function testWhatTheyReadWhenItIsTooLate(): void
+    {
+        $candidatura = $this->selecionada('Ana Teste');
+        $ana = (int) $this->banco->valor("SELECT pessoa_id FROM pessoa WHERE nome = 'Ana Teste'");
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::DESISTIU, 'pessoa');
+        $this->assertSame('Este item é só para quem tem lugar no evento.', $this->recusa(Recusado::ESTADO, fn() => $this->s->itens->confirmar($this->item('confirmar'), $candidatura))->getMessage());
+        $this->banco->executar("UPDATE voluntario_candidatura SET estado = 'presente' WHERE candidatura_id = ?", [$candidatura]);
+        $frases = [$this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->desistir($candidatura, $ana))->getMessage()];
+        $outra = $this->s->rodadas->salvarRodada($this->campanha, 'outra', ['nome' => 'Outra parte', 'conclusao' => 'entrega', 'inicio' => '2099-02-01', 'fim' => '2099-02-10']);
+        $this->s->campanhas->mudarEstadoDaRodada($outra, 'aberta');
+        $frases[] = $this->recusa(Recusado::ESTADO, fn() => $this->inscrever($ana, ['rodadas' => ['outra'], 'quando' => null, 'preferencia' => null]))->getMessage();
+        foreach ($frases as $frase) {
+            $this->assertStringContainsString('já terminou', $frase);
+            $this->assertDoesNotMatchRegularExpression('/rodada|presente|desistiu/', $frase);
+        }
     }
 }

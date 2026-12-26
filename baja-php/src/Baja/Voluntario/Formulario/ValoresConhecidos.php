@@ -7,6 +7,7 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\CofreCpf;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
+use Baja\Voluntario\RelacoesEquipe;
 use DateTimeImmutable;
 
 /**
@@ -26,7 +27,7 @@ final class ValoresConhecidos
     /** Shown when they typed a CPF that we did not store. They are not told why (AnaliseCadastros is). */
     private const TODO_MASCARADO = '•••••••••••';
 
-    public function __construct(private Banco $banco, private Pessoas $pessoas, private CofreCpf $cpf, private Envios $envios)
+    public function __construct(private Banco $banco, private Pessoas $pessoas, private CofreCpf $cpf, private Envios $envios, private RelacoesEquipe $relacoes)
     {
     }
 
@@ -75,6 +76,7 @@ final class ValoresConhecidos
             $fatos["pessoa.$campo"] = $campo === 'sae_associado' && $valor !== null ? (bool) $valor : $valor;
         }
         $fatos['pessoa.tem_cpf'] = $this->cpf->tem($registros[0]) ? true : null;
+        $fatos['relacao_equipes'] = $this->relacoes->texto($registros[0], $programaId);
         $fatos['pessoa.areas'] = array_map(static fn($nome) => ['rotulo' => $nome], $this->banco->coluna("SELECT DISTINCT nome FROM pessoa_area JOIN area_atuacao USING (area_id) WHERE pessoa_id IN ($em) ORDER BY nome", $registros));
         $fatos['pessoa.participacoes'] = $this->banco->valor("SELECT quantidade FROM pessoa_participacoes WHERE programa_id = ? AND pessoa_id IN ($em) ORDER BY declarado_em DESC LIMIT 1", [$programaId, ...$registros]);
         // The first degree fills "formacao", the second "formacao2", in the order they were written.

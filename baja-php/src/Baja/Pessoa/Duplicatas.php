@@ -18,6 +18,10 @@ use Baja\Voluntario\EstadoCandidatura;
  *     decidir()    the same person, or two people
  *     separar()    undoes a join
  *
+ * A pair is decided once: decidir() refuses one that already was. Undoing a
+ * join is separar(), and a pair comes back to the list by itself only when
+ * both turn out to use the same CPF (Pessoas::apontarDuplicata).
+ *
  * SEEING needs voluntario.manage, and deciding needs voluntario.approve:
  * joining somebody to an approved record approves them.
  *
@@ -187,9 +191,14 @@ final class Duplicatas
         $a = $this->pessoas->travar((int) $linha['pessoa_a_id']);
         $b = $this->pessoas->travar((int) $linha['pessoa_b_id']);
         $this->exigir($autor, [$a[0], $b[0]]);
+        // Read only now, and locked: somebody else may have decided a moment ago.
+        $antes = $this->banco->valor('SELECT decisao FROM pessoa_duplicata WHERE duplicata_id = ? FOR UPDATE', [$par]);
+        if ($antes !== null) {
+            throw new Recusado(Recusado::ESTADO, $antes === self::DIFERENTE ? 'Este par já foi decidido: são duas pessoas.' : 'Este par já foi decidido: é a mesma pessoa. Para desfazer, separe os cadastros.');
+        }
         if ($a[0] === $b[0]) {
             return $decisao === self::DIFERENTE
-                ? throw new Recusado(Recusado::ESTADO, 'Estes cadastros já foram unidos. Para desfazer, use --separar.')
+                ? throw new Recusado(Recusado::ESTADO, 'Estes cadastros já foram unidos. Para desfazer, separe os cadastros.')
                 : 'já eram a mesma pessoa';
         }
         if ($decisao === self::DIFERENTE) {

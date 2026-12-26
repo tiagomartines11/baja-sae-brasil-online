@@ -31,11 +31,7 @@
         {"codigo": "ano-formatura", "tipo": "numero", "enunciado": "Em que ano?", "obrigatoria": true, "so_se": {"pergunta": "formado", "igual": true}, "limites": {"min": 1950, "max": 2100}, "fato": "formacao.ano"}
       ]},
       {"titulo": "Equipes", "ajuda": "Serve para ninguém avaliar a própria equipe.", "perguntas": [
-        {"codigo": "ja-foi-equipe", "tipo": "sim_nao", "enunciado": "Você já fez parte de uma equipe?", "obrigatoria": true},
-        {"codigo": "vinculo", "tipo": "escolha", "enunciado": "Qual foi o vínculo?", "obrigatoria": true, "so_se": {"pergunta": "ja-foi-equipe", "igual": true}, "fato": "vinculo.tipo", "opcoes": [
-          {"codigo": "ex-membro", "rotulo": "Fui membro da equipe"}
-        ]},
-        {"codigo": "equipe", "tipo": "texto_curto", "enunciado": "Qual equipe?", "obrigatoria": true, "so_se": {"pergunta": "ja-foi-equipe", "igual": true}, "fato": "vinculo.equipe"}
+        {"codigo": "vinculo-equipe", "tipo": "texto_longo", "enunciado": "Você tem algum vínculo com alguma equipe de baja", "obrigatoria": true, "fato": "relacao_equipes"}
       ]}
     ]},
     {"codigo": "inscricao", "nome": "Inscrição no evento", "publicar": true, "secoes": [

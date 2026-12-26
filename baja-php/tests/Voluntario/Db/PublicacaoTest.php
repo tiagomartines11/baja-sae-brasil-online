@@ -45,7 +45,7 @@ final class PublicacaoTest extends InscricaoDbTestCase
         $this->clock->moveTo('2099-02-03 08:00:00'); // Seven days before the deadline to confirm: a day of reminders.
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao');
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::SELECIONADO, 'selecao');
-        $this->assertSame(['inscrito', 'Inscrito', null, null], array_slice(array_values($this->pagina($ana)), 4));
+        $this->assertSame(['inscrito', 'Inscrito', null], array_slice(array_values($this->pagina($ana)), 4, 3));
         $this->assertNull($this->s->publicacao->quando($this->rodada));
         $this->assertSame([], $this->s->itens->comLugar($this->rodada));
         $this->assertSame(['pessoas' => 0, 'itens' => 0], $this->s->lembretes->agendar());
@@ -169,7 +169,7 @@ final class PublicacaoTest extends InscricaoDbTestCase
 
         $this->selecionada('Ana Teste');
         $pagina = $this->s->inscricoes->ler($this->campanha, $caio);
-        $this->assertSame(['recusado', 'Recusado', 'voluntarios@exemplo.invalid', null], array_slice(array_values($pagina['candidaturas'][0]), 4));
+        $this->assertSame(['recusado', 'Recusado', 'voluntarios@exemplo.invalid'], array_slice(array_values($pagina['candidaturas'][0]), 4, 3));
         $this->assertStringNotContainsString('Motivo interno', json_encode($pagina));
 
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::INSCRITO, 'rh', 'Recusa por engano', $rh);

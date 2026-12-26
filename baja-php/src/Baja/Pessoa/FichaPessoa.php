@@ -134,13 +134,23 @@ final class FichaPessoa
     /** One of SITUACOES. Somebody nobody ever wrote about is regular. */
     public function situacaoEm(int $pessoaId, string $programaId, string $dia): string
     {
+        return $this->situacao($pessoaId, $programaId, $dia)['situacao'] ?? self::SITUACAO_PADRAO;
+    }
+
+    /**
+     * The row that says so, without the reason, which has its own permission; null when there is none.
+     *
+     * @return array{situacao_id: int, situacao: string, inicio: string, expira_em: ?string}|null
+     */
+    public function situacao(int $pessoaId, string $programaId, string $dia): ?array
+    {
         $programas = $this->cadastros->programaEAcima($programaId);
         $registros = $this->pessoas->registros($pessoaId);
-        return (string) ($this->banco->valor(
-            'SELECT situacao FROM pessoa_situacao WHERE pessoa_id IN (' . Banco::marcas($registros) . ') AND inicio <= ? AND (expira_em IS NULL OR expira_em >= ?)
+        return $this->banco->linha(
+            'SELECT situacao_id, situacao, inicio, expira_em FROM pessoa_situacao WHERE pessoa_id IN (' . Banco::marcas($registros) . ') AND inicio <= ? AND (expira_em IS NULL OR expira_em >= ?)
              AND programa_id IN (' . Banco::marcas($programas) . ') ORDER BY inicio DESC, situacao_id DESC LIMIT 1',
             [...$registros, $dia, $dia, ...$programas]
-        ) ?? self::SITUACAO_PADRAO);
+        );
     }
 
     /** Why the standing was changed. Sensitive: needs its own permission, in the program of that standing, and is logged. */
