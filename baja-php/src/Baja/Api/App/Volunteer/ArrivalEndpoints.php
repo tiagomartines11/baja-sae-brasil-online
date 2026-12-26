@@ -16,7 +16,8 @@ use Baja\Pessoa\Recusado;
  *     arrive     somebody already on file, if the forum confirmed their address
  *     start      "É minha primeira vez"
  *     ask-link   "Já fui voluntário": e-mails a link to the address on file
- *     use-link   they opened a link we e-mailed
+ *     read-link  they opened a link we e-mailed: whom it was sent to
+ *     use-link   "Sou eu": connects the account by that link
  *     stop       "Parar de receber convites", from an e-mail, without login
  *
  * When we cannot tell who somebody is, the answer is the same whatever the
@@ -34,6 +35,8 @@ final class ArrivalEndpoints
             $saves('arrive', self::arrive(...)),
             $saves('start', self::start(...)),
             $saves('ask-link', self::askLink(...), new StricterLimit('volunteer-link', perAccount: 5, perAddress: 20)),
+            // POST, although it saves nothing: the secret goes in the body, not in the address.
+            $saves('read-link', self::readLink(...)),
             $saves('use-link', self::useLink(...)),
             new Endpoint(
                 'POST', '/api/app/volunteer/stop', Access::anyone(), VolunteerArea::handler(self::stop(...)),
@@ -68,6 +71,15 @@ final class ArrivalEndpoints
         $area->services->contas->pedirLink($email, $area->program);
         // Nothing about what happened: the page always says the same.
         return ['asked' => true];
+    }
+
+    private static function readLink(VolunteerArea $area, Request $request): array
+    {
+        $link = $area->services->contas->lerLink(self::secret($request), $area->account($request->caller()));
+        if ($link === null) {
+            throw new ApiError(422, ApiError::INVALID_LINK, 'Este link não vale mais.');
+        }
+        return ['first_name' => $link['primeiro_nome'], 'already_connected' => $link['ja_conectada'], 'event_name' => $link['campanha']['nome'] ?? null];
     }
 
     private static function useLink(VolunteerArea $area, Request $request): array

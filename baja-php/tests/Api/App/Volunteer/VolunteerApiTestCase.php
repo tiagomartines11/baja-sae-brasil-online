@@ -118,11 +118,17 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         return $this->ask('POST', $caller, $address, $body);
     }
 
-    /** @param array<string, mixed> $answers */
-    protected function saveDraft(Caller $caller, string $form, array $answers, array $more = []): Answer
+    /**
+     * Saves a draft, starting from the last save as the page does. $revision
+     * says another one, as an old screen would.
+     *
+     * @param array<string, mixed> $answers
+     */
+    protected function saveDraft(Caller $caller, string $form, array $answers, ?int $revision = null): Answer
     {
+        $revision ??= $this->get($caller, $form)->body['saved']['revision'] ?? null;
         [$path, $query] = explode('?', $form, 2) + [1 => ''];
-        return $this->ask('PUT', $caller, "$path/draft" . ($query === '' ? '' : "?$query"), ['answers' => $answers === [] ? new \stdClass() : $answers] + $more);
+        return $this->ask('PUT', $caller, "$path/draft" . ($query === '' ? '' : "?$query"), ['answers' => $answers === [] ? new \stdClass() : $answers, 'revision' => $revision]);
     }
 
     /** Opens the form, as the page does, and sends it. @param array<string, mixed> $answers */
@@ -133,7 +139,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
     }
 
     /** @param array<string, mixed>|null $body */
-    private function ask(string $method, ?Caller $caller, string $address, ?array $body): Answer
+    protected function ask(string $method, ?Caller $caller, string $address, ?array $body): Answer
     {
         // A new request remembers nothing of the one before.
         $forum = new class ($this->accounts) implements ContasForum {
@@ -148,7 +154,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
             }
         };
         VolunteerArea::useForTests(new VolunteerArea(new Servicos($this->banco, $this->clock, $forum), 'ZZEXEMPLO'));
-        $uri = rtrim("/api/app/volunteer/$address", '/');
+        $uri = rtrim(str_starts_with($address, 'my-data') ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
         [$path, $query] = explode('?', $uri, 2) + [1 => ''];
         $dispatcher = new Dispatcher(Endpoints::all(), static fn(): ?Caller => $caller, new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
         $answer = $dispatcher->respond([

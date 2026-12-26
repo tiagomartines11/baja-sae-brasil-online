@@ -203,6 +203,37 @@ paths:
                 properties:
                   asked: { const: true }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/read-link:
+    post:
+      summary: Whom an e-mailed link was sent to, without using it
+      operationId: volunteerReadLink
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [secret]
+              properties:
+                secret: { type: string, description: 'What comes after the # of the link' }
+      responses:
+        '200':
+          description: Only the first name, and only to somebody logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [first_name, already_connected, event_name]
+                properties:
+                  first_name: { type: string }
+                  already_connected: { type: boolean, description: 'To this same account: nothing to ask' }
+                  event_name: { type: [string, 'null'] }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/volunteer/use-link:
     post:
       summary: Connects the account to the person a link was e-mailed to
@@ -319,9 +350,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [answers]
+              required: [answers, revision]
               properties:
                 answers: { $ref: '#/components/schemas/Answers' }
+                revision: { type: [integer, 'null'], description: 'Of the save this screen started from' }
       responses:
         '200':
           description: Saved
@@ -392,9 +424,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [answers]
+              required: [answers, revision]
               properties:
                 answers: { $ref: '#/components/schemas/Answers' }
+                revision: { type: [integer, 'null'], description: 'Of the save this screen started from' }
       responses:
         '200':
           description: Saved
@@ -432,6 +465,71 @@ paths:
                 required: [signup]
                 properties:
                   signup: { $ref: '#/components/schemas/VolunteerSignup' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/my-data:
+    get:
+      summary: '"Meus dados", what we have about the person'
+      operationId: getMyData
+      x-access: forum_account
+      responses:
+        '200':
+          description: To read only; the registration form changes it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyData' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/my-data/invitations:
+    put:
+      summary: Stops or resumes invitations to volunteer
+      operationId: setInvitations
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [receive]
+              properties:
+                receive: { type: boolean }
+      responses:
+        '200':
+          description: As it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [receives_invitations]
+                properties:
+                  receives_invitations: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/my-data/kept-answers:
+    delete:
+      summary: Deletes the dietary answer kept for the next event
+      operationId: deleteKeptAnswers
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: Nothing is kept
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kept_answers]
+                properties:
+                  kept_answers: { type: array, maxItems: 0, items: { type: string } }
         default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
@@ -541,12 +639,25 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [code, name, opens_at, closes_at]
+            required: [code, name, opens_at, closes_at, parts]
             properties:
               code: { type: string }
               name: { type: string }
               opens_at: { type: [string, 'null'] }
               closes_at: { type: [string, 'null'] }
+              parts:
+                type: array
+                description: What people can choose to take part in
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [code, name, first_day, last_day, on_site]
+                  properties:
+                    code: { type: string }
+                    name: { type: string }
+                    first_day: { type: string, description: '2027-03-18' }
+                    last_day: { type: string }
+                    on_site: { type: boolean, description: 'False for reports, which are read at home' }
         contact: { type: [string, 'null'], description: The address to write to }
         me:
           description: Null for a visitor, and for an account not connected to a person yet
@@ -604,7 +715,7 @@ components:
     VolunteerRegistrationForm:
       type: object
       additionalProperties: false
-      required: [status, contact, form, privacy, answers, cpf, draft_saved_at]
+      required: [status, contact, form, privacy, answers, cpf, saved, kept]
       properties:
         status: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
         contact: { type: [string, 'null'] }
@@ -612,11 +723,12 @@ components:
         privacy: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
         answers: { $ref: '#/components/schemas/Answers' }
         cpf: { type: [string, 'null'], description: 'Masked. When not null, the question about it may stay blank.' }
-        draft_saved_at: { type: [string, 'null'] }
+        saved: { $ref: '#/components/schemas/LastSave' }
+        kept: { $ref: '#/components/schemas/KeptAnswers' }
     VolunteerSignupForm:
       type: object
       additionalProperties: false
-      required: [event, registration, signup, sent_answers, form, privacy, answers, draft_saved_at]
+      required: [event, registration, signup, sent_answers, form, privacy, answers, saved, kept]
       properties:
         event:
           type: object
@@ -642,7 +754,61 @@ components:
         form: { oneOf: [{ $ref: '#/components/schemas/Form' }, { type: 'null' }] }
         privacy: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
         answers: { $ref: '#/components/schemas/Answers' }
-        draft_saved_at: { type: [string, 'null'] }
+        saved: { $ref: '#/components/schemas/LastSave' }
+        kept: { $ref: '#/components/schemas/KeptAnswers' }
+    MyData:
+      type: object
+      additionalProperties: false
+      required: [name, nickname, phone, emails, cpf, identity_checked, education, teams, areas, receives_invitations, kept_answers]
+      properties:
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        emails:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [email, is_main]
+            properties:
+              email: { type: string }
+              is_main: { type: boolean, description: The one we write to }
+        cpf: { type: [string, 'null'], description: Masked }
+        identity_checked: { type: boolean }
+        education:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [level, course, school, year, finished]
+            properties:
+              level: { type: string }
+              course: { type: [string, 'null'] }
+              school: { type: [string, 'null'] }
+              year: { type: [integer, 'null'] }
+              finished: { type: [boolean, 'null'] }
+        teams:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, team, school]
+            properties:
+              kind: { type: string }
+              team: { type: [string, 'null'] }
+              school: { type: [string, 'null'] }
+        areas: { type: array, items: { type: string } }
+        receives_invitations: { type: boolean }
+        kept_answers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [question, answer, kept_until]
+            properties:
+              question: { type: string }
+              answer: { type: string }
+              kept_until: { type: string }
     Answers:
       type: object
       description: >-
@@ -651,12 +817,30 @@ components:
         varias and ordem: a list of codes; dias: a list of days (2027-03-18);
         disponibilidade: {"periodos": [{"inicio", "fim", "nota"}]}.
       additionalProperties: true
+    LastSave:
+      description: The last time this form was saved or sent
+      oneOf:
+        - { type: 'null' }
+        - type: object
+          additionalProperties: false
+          required: [revision, is_draft, at]
+          properties:
+            revision: { type: integer, description: 'To send with the next draft, so that an old screen does not undo a newer one' }
+            is_draft: { type: boolean }
+            at: { type: string }
+    KeptAnswers:
+      type: array
+      description: >-
+        Questions with a saved answer that is never sent back (CPF, diet). To
+        keep one, answer it with {"manter": true}; leaving it out erases it.
+      items: { type: string }
     DraftSaved:
       type: object
       additionalProperties: false
-      required: [saved_at, not_saved]
+      required: [saved_at, revision, not_saved]
       properties:
         saved_at: { type: string }
+        revision: { type: integer }
         not_saved:
           type: object
           description: 'Answers left out because something is wrong with them: question code to what'
@@ -756,6 +940,7 @@ components:
         - closed                # 409, sign-up for the event is not open
         - unknown_person        # 409, go to /voluntarios, which asks who they are
         - account_in_use        # 409
+        - out_of_date           # 409, something newer was saved on another device
         - not_possible_now      # 409 or 422, the sentence says why
         - invalid_fields        # 422, see "fields"
         - invalid_link          # 422, expired, cancelled, used or never existed

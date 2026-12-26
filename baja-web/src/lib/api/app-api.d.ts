@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/volunteer/read-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whom an e-mailed link was sent to, without using it */
+        post: operations["volunteerReadLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/volunteer/use-link": {
         parameters: {
             query?: never;
@@ -244,6 +261,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/my-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Meus dados", what we have about the person */
+        get: operations["getMyData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/my-data/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stops or resumes invitations to volunteer */
+        put: operations["setInvitations"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/my-data/kept-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes the dietary answer kept for the next event */
+        delete: operations["deleteKeptAnswers"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -302,6 +370,16 @@ export interface components {
                 name: string;
                 opens_at: string | null;
                 closes_at: string | null;
+                /** @description What people can choose to take part in */
+                parts: {
+                    code: string;
+                    name: string;
+                    /** @description 2027-03-18 */
+                    first_day: string;
+                    last_day: string;
+                    /** @description False for reports, which are read at home */
+                    on_site: boolean;
+                }[];
             }[];
             /** @description The address to write to */
             contact: string | null;
@@ -352,7 +430,8 @@ export interface components {
             answers: components["schemas"]["Answers"];
             /** @description Masked. When not null, the question about it may stay blank. */
             cpf: string | null;
-            draft_saved_at: string | null;
+            saved: components["schemas"]["LastSave"];
+            kept: components["schemas"]["KeptAnswers"];
         };
         VolunteerSignupForm: {
             event: {
@@ -372,14 +451,57 @@ export interface components {
             form: components["schemas"]["Form"] | null;
             privacy: components["schemas"]["Agreement"] | null;
             answers: components["schemas"]["Answers"];
-            draft_saved_at: string | null;
+            saved: components["schemas"]["LastSave"];
+            kept: components["schemas"]["KeptAnswers"];
+        };
+        MyData: {
+            name: string;
+            nickname: string | null;
+            phone: string | null;
+            emails: {
+                email: string;
+                /** @description The one we write to */
+                is_main: boolean;
+            }[];
+            /** @description Masked */
+            cpf: string | null;
+            identity_checked: boolean;
+            education: {
+                level: string;
+                course: string | null;
+                school: string | null;
+                year: number | null;
+                finished: boolean | null;
+            }[];
+            teams: {
+                kind: string;
+                team: string | null;
+                school: string | null;
+            }[];
+            areas: string[];
+            receives_invitations: boolean;
+            kept_answers: {
+                question: string;
+                answer: string;
+                kept_until: string;
+            }[];
         };
         /** @description Question code to answer. texto_curto, texto_longo and data: a text; sim_nao and aceite: true or false; numero: a number; escolha: a code; varias and ordem: a list of codes; dias: a list of days (2027-03-18); disponibilidade: {"periodos": [{"inicio", "fim", "nota"}]}. */
         Answers: {
             [key: string]: unknown;
         };
+        /** @description The last time this form was saved or sent */
+        LastSave: null | {
+            /** @description To send with the next draft, so that an old screen does not undo a newer one */
+            revision: number;
+            is_draft: boolean;
+            at: string;
+        };
+        /** @description Questions with a saved answer that is never sent back (CPF, diet). To keep one, answer it with {"manter": true}; leaving it out erases it. */
+        KeptAnswers: string[];
         DraftSaved: {
             saved_at: string;
+            revision: number;
             /** @description Answers left out because something is wrong with them: question code to what */
             not_saved: {
                 [key: string]: string;
@@ -409,7 +531,7 @@ export interface components {
             show_if: components["schemas"]["Condition"];
             /** @description Of a number, a date (text), or how many options */
             min: number | string | null;
-            /** @description The same; of a text */
+            /** @description The same; of a text, how many characters */
             max: number | string | null;
             whole_numbers: boolean;
             options: {
@@ -444,7 +566,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "unknown_person" | "account_in_use" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
+        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
         /** @description Any failure */
@@ -675,6 +797,42 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    volunteerReadLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What comes after the # of the link */
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Only the first name, and only to somebody logged in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        first_name: string;
+                        /** @description To this same account: nothing to ask */
+                        already_connected: boolean;
+                        event_name: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     volunteerUseLink: {
         parameters: {
             query?: never;
@@ -811,6 +969,8 @@ export interface operations {
             content: {
                 "application/json": {
                     answers: components["schemas"]["Answers"];
+                    /** @description Of the save this screen started from */
+                    revision: number | null;
                 };
             };
         };
@@ -908,6 +1068,8 @@ export interface operations {
             content: {
                 "application/json": {
                     answers: components["schemas"]["Answers"];
+                    /** @description Of the save this screen started from */
+                    revision: number | null;
                 };
             };
         };
@@ -954,6 +1116,89 @@ export interface operations {
                 content: {
                     "application/json": {
                         signup: components["schemas"]["VolunteerSignup"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMyData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To read only; the registration form changes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyData"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setInvitations: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    receive: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description As it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        receives_invitations: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteKeptAnswers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Nothing is kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        kept_answers: string[];
                     };
                 };
             };

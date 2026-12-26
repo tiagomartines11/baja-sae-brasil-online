@@ -68,8 +68,7 @@ final class SignupEndpoints
         $campaignId = (int) $campaign['campanha_id'];
         $personId = $area->person($request);
         $signup = $area->services->inscricoes->ler($campaignId, $personId);
-        $owner = $signup === null ? null : Dono::inscricao($signup['inscricao_id']);
-        $sent = $owner === null ? null : $area->services->envios->ultimo($owner);
+        $sent = $signup === null ? null : $area->services->envios->ultimo(Dono::inscricao($signup['inscricao_id']));
         $screen = $area->isOpen($campaign) ? $area->services->inscricoes->formulario($campaignId, $personId) : null;
         return [
             'event' => ['code' => $campaign['codigo'], 'name' => $campaign['nome'], 'closes_at' => VolunteerArea::moment($campaign['fecha_em'])],
@@ -80,15 +79,14 @@ final class SignupEndpoints
             'form' => $screen === null ? null : FormView::form($screen['formulario']),
             'privacy' => $screen === null ? null : FormView::text($screen['privacidade']),
             'answers' => (object) ($screen['valores'] ?? []),
-            'draft_saved_at' => $owner === null ? null : Drafts::savedAt($area, $owner),
-        ];
+        ] + Drafts::earlier($screen);
     }
 
     private static function saveDraft(VolunteerArea $area, Request $request): array
     {
         $campaignId = (int) $area->campaign($request->query['event'])['campanha_id'];
         $personId = $area->person($request);
-        return Drafts::save($area, $request, static fn(array $answers) => $area->services->inscricoes->salvarRascunho($campaignId, $personId, $answers));
+        return Drafts::save($request, static fn(array $answers, ?int $from) => $area->services->inscricoes->salvarRascunho($campaignId, $personId, $answers, $from));
     }
 
     private static function send(VolunteerArea $area, Request $request): array

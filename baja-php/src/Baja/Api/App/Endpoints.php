@@ -21,6 +21,7 @@ final class Endpoints
             ...Volunteer\ArrivalEndpoints::all(),
             ...Volunteer\RegistrationEndpoints::all(),
             ...Volunteer\SignupEndpoints::all(),
+            ...Volunteer\MyDataEndpoints::all(),
         ];
     }
 }

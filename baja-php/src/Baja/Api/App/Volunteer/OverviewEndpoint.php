@@ -34,6 +34,9 @@ final class OverviewEndpoint
         return [
             'open_events' => array_map(static fn(array $c): array => [
                 'code' => $c['codigo'], 'name' => $c['nome'], 'opens_at' => VolunteerArea::moment($c['abre_em']), 'closes_at' => VolunteerArea::moment($c['fecha_em']),
+                'parts' => array_map(static fn(array $r): array => [
+                    'code' => $r['codigo'], 'name' => $r['nome'], 'first_day' => $r['inicio'], 'last_day' => $r['fim'], 'on_site' => $r['conclusao'] === 'presenca',
+                ], $c['rodadas']),
             ], $open),
             'contact' => $area->contact(),
             // Null for a visitor, and for an account that is not connected to anybody yet.

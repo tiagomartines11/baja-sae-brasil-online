@@ -106,6 +106,29 @@ final class ArrivalTest extends VolunteerApiTestCase
         $this->assertSame('Ana', $this->get($ana)->body['me']['first_name']);
     }
 
+    /**
+     * Ana forwards her invitation to Bia, who opens it. Without a question
+     * in between, Bia's account would be tied to Ana's record. So the page
+     * first asks what the link is, and shows "Este convite foi enviado para
+     * Ana". Asking uses nothing up and connects nothing, and tells the first
+     * name only.
+     */
+    public function testAForwardedInvitationSaysWhoItWasFor(): void
+    {
+        $secret = $this->linkFor($this->anaOnFile());
+        $bia = $this->account('bia');
+        $answer = $this->post($bia, 'read-link', ['secret' => $secret]);
+        $this->assertSame(['first_name' => 'Ana', 'already_connected' => false, 'event_name' => 'Nacional 2099'], $answer->body);
+        $this->assertNull($this->get($bia)->body['me'], 'Bia is still nobody\'s');
+        $this->assertRefused(401, 'not_logged_in', $this->post(null, 'read-link', ['secret' => $secret]));
+
+        // The real Ana can still use it, and asking again finds nothing left to ask.
+        $ana = $this->account('ana-nova', 'outro@exemplo.invalid');
+        $this->assertSame(200, $this->post($ana, 'use-link', ['secret' => $secret])->status);
+        $this->assertTrue($this->post($ana, 'read-link', ['secret' => $secret])->body['already_connected']);
+        $this->assertRefused(422, 'invalid_link', $this->post($bia, 'read-link', ['secret' => $secret]));
+    }
+
     /** Used by another account, expired, or invented: the same words, so a link found somewhere tells nothing. */
     public function testALinkThatIsNoLongerGood(): void
     {

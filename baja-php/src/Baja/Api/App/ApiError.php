@@ -29,6 +29,8 @@ final class ApiError extends \RuntimeException
     /** Expired, cancelled, used by another account or never existed: the same for all. */
     public const INVALID_LINK = 'invalid_link';
     public const ACCOUNT_IN_USE = 'account_in_use';
+    /** Something newer was saved on another device: load the page again. */
+    public const OUT_OF_DATE = 'out_of_date';
     /** The rules do not allow it from where things stand; the sentence says why. */
     public const NOT_POSSIBLE_NOW = 'not_possible_now';
     public const RATE_LIMITED = 'rate_limited';

@@ -41,14 +41,42 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
     public function testADraftIsThereOnAnotherDevice(): void
     {
         $bia = $this->newcomer('Bia Teste');
-        $this->assertNull($this->get($bia, 'registration')->body['draft_saved_at']);
+        $this->assertNull($this->get($bia, 'registration')->body['saved']);
         $saved = $this->saveDraft($bia, 'registration', ['nome' => 'Bia Teste', 'telefone' => '11 92222-2222']);
         $this->assertSame(200, $saved->status);
 
         $again = $this->get($bia, 'registration')->body;
         $this->assertSame('11 92222-2222', $again['answers']['telefone']);
-        $this->assertSame($saved->body['saved_at'], $again['draft_saved_at']);
+        $this->assertSame(['revision' => $saved->body['revision'], 'is_draft' => true, 'at' => $saved->body['saved_at']], $again['saved']);
         $this->assertSame('rascunho', $again['status']['state'], 'HR does not see it yet');
+    }
+
+    /**
+     * The phone and the computer have the same page open. She goes on at the
+     * computer, and later touches the phone, which still shows the old
+     * answers. Saving them would undo the newer ones without a word, so it is
+     * refused, and the page tells her.
+     */
+    public function testAnOldScreenDoesNotUndoANewerOne(): void
+    {
+        $bia = $this->newcomer('Bia Teste');
+        $phone = $this->saveDraft($bia, 'registration', ['telefone' => '11 90000-0001'])->body['revision'];
+        $this->saveDraft($bia, 'registration', ['telefone' => '11 90000-0002']);
+        $this->assertRefused(409, 'out_of_date', $this->saveDraft($bia, 'registration', ['telefone' => '11 90000-0003'], $phone));
+        $this->assertSame('11 90000-0002', $this->get($bia, 'registration')->body['answers']['telefone']);
+    }
+
+    /** She typed her CPF on the phone. The computer never receives it: it only learns that there is one, and says "keep it". */
+    public function testACpfInADraftIsKeptWithoutBeingShown(): void
+    {
+        $bia = $this->newcomer('Bia Teste');
+        $cpf = self::cpf('123456780');
+        $this->saveDraft($bia, 'registration', ['tem-cpf' => true, 'cpf' => $cpf]);
+        $screen = $this->get($bia, 'registration')->body;
+        $this->assertSame(['cpf'], $screen['kept']);
+        $this->assertStringNotContainsString($cpf, (string) json_encode($screen));
+        $this->assertSame(200, $this->sendForm($bia, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => ['manter' => true]]))->status);
+        $this->assertNotNull($this->get($bia, 'registration')->body['cpf']);
     }
 
     /** A year with two digits is wrong. The rest of the draft is saved all the same, and the page learns which one was not. */

@@ -7,7 +7,6 @@ use Baja\Api\App\Access;
 use Baja\Api\App\Endpoint;
 use Baja\Api\App\Request;
 use Baja\Voluntario\EstadoCadastro;
-use Baja\Voluntario\Formulario\Dono;
 
 /**
  * "Meu cadastro": who the person is. Filled in once, and HR approves it.
@@ -47,10 +46,9 @@ final class RegistrationEndpoints
         $status = self::status($area, $personId);
         if (($status['state'] ?? null) === EstadoCadastro::RECUSADO->value) {
             // Only HR can open it again: there is nothing to fill in.
-            return ['status' => $status, 'contact' => $area->contact(), 'form' => null, 'privacy' => null, 'answers' => (object) [], 'cpf' => null, 'draft_saved_at' => null];
+            return ['status' => $status, 'contact' => $area->contact(), 'form' => null, 'privacy' => null, 'answers' => (object) [], 'cpf' => null] + Drafts::earlier(null);
         }
         $screen = $area->services->cadastroVoluntario->formulario($area->program, $personId);
-        $id = $area->services->cadastroVoluntario->ler($area->program, $personId)['cadastro_id'] ?? null;
         return [
             'status' => $status,
             'contact' => $area->contact(),
@@ -58,14 +56,13 @@ final class RegistrationEndpoints
             'privacy' => FormView::text($screen['privacidade']),
             'answers' => (object) $screen['valores'],
             'cpf' => $screen['cpf'],
-            'draft_saved_at' => $id === null ? null : Drafts::savedAt($area, Dono::cadastro($id)),
-        ];
+        ] + Drafts::earlier($screen);
     }
 
     private static function saveDraft(VolunteerArea $area, Request $request): array
     {
         $personId = $area->person($request);
-        return Drafts::save($area, $request, static fn(array $answers) => $area->services->cadastroVoluntario->salvarRascunho($area->program, $personId, $answers));
+        return Drafts::save($request, static fn(array $answers, ?int $from) => $area->services->cadastroVoluntario->salvarRascunho($area->program, $personId, $answers, $from));
     }
 
     private static function send(VolunteerArea $area, Request $request): array

@@ -22,9 +22,9 @@ use Baja\Voluntario\Servicos;
  *
  * THREE THINGS HOLD FOR ALL OF THEM
  *
- *   - The person is worked out from who is logged in. No endpoint takes a
- *     person's number, or any other number, from the page: an event and a
- *     round are named by their codes, and looked up among what is theirs.
+ *   - The person is worked out from who is logged in. No endpoint takes the
+ *     number of a person or of a sign-up from the page: an event and a round
+ *     are named by their codes, and looked up among what is theirs.
  *   - What a round says about somebody is the PUBLIC state (EstadoPublico).
  *     The internal one, which tells the result before HR publishes it, is
  *     never read here.
@@ -147,6 +147,7 @@ final class VolunteerArea
             Recusado::NAO_EXISTE => ApiError::notFound('Não encontrado.'),
             Recusado::LINK_INVALIDO => new ApiError(422, ApiError::INVALID_LINK, 'Este link não vale mais.'),
             Recusado::CONTA_EM_USO => new ApiError(409, ApiError::ACCOUNT_IN_USE, $refused->getMessage()),
+            Recusado::DESATUALIZADO => new ApiError(409, ApiError::OUT_OF_DATE, $refused->getMessage()),
             Recusado::ESTADO => new ApiError(409, ApiError::NOT_POSSIBLE_NOW, $refused->getMessage()),
             Recusado::VALOR_INVALIDO => new ApiError(422, ApiError::NOT_POSSIBLE_NOW, $refused->getMessage()),
             Recusado::FORUM, Recusado::SEM_CHAVE => new ApiError(503, ApiError::UNAVAILABLE, 'O servidor está indisponível. Tente de novo em instantes.'),
