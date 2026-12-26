@@ -9,7 +9,6 @@
 	import { tick } from 'svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
-	import { describe } from '#lib/screens/voluntarios/answers.ts';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
@@ -218,13 +217,6 @@
 						<div class="buttons"><button type="button" class="button" onclick={() => (open = 'exception')}>Abrir uma exceção de público</button></div>
 						<p class="muted news" role="status">{news}</p>
 					</section>
-
-					{#if data.answers !== null}
-						<section>
-							<h2>O que respondeu no formulário antigo</h2>
-							<AnswerList rows={data.answers.map((answer, index) => ({ key: String(index), question: answer.text, lines: describe(answer.type, answer.value) }))} />
-						</section>
-					{/if}
 
 					<section>
 						<h2>O que já aconteceu</h2>

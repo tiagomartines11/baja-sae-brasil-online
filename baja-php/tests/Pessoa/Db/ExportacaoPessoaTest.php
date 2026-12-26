@@ -12,8 +12,6 @@ use Baja\Tests\Voluntario\Db\VoluntarioDbTestCase;
 use Baja\Voluntario\Cli\Comando;
 use Baja\Voluntario\Cli\ExportarPessoaComando;
 use Baja\Voluntario\EstadoCandidatura;
-use Baja\Voluntario\Formulario\Dono;
-use Baja\Voluntario\Formulario\Formularios;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -66,7 +64,7 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $copia = $this->s->exportacao->montar($ana, $this->admin, 'LGPD-1', comAnotacoes: true);
 
         $secoes = array_keys((new \ReflectionClassConstant(ExportacaoPessoa::class, 'SECOES'))->getValue());
-        $this->assertSame([], array_diff([...$secoes, 'CPF', 'Situação', 'Formulário 1: F, ' . $this->programa(), 'Formulário 2: F, Campanha', 'Guardado para o próximo evento, a seu pedido'], array_keys($copia)), 'Parts that came out empty.');
+        $this->assertSame([], array_diff([...$secoes, 'CPF', 'Situação', 'Formulário 1: F, Campanha', 'Formulário 2: F, Campanha', 'Guardado para o próximo evento, a seu pedido'], array_keys($copia)), 'Parts that came out empty.');
         $this->assertSame('Ana Teste', $copia['Cadastro'][0]['Nome']);
         $this->assertSame([['CPF' => self::cpf('123123123')]], $copia['CPF']);
         $this->assertSame('p123123123@exemplo.invalid', $copia['E-mails'][0]['E-mail']);
@@ -91,11 +89,6 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $candidatura = (int) $this->banco->valor('SELECT c.candidatura_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id = ?', [$pessoaId]);
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::RECUSADO, 'rh', 'Motivo da recusa', (int) $this->admin->getUserId());
         return $candidatura;
-    }
-
-    private function programa(): string
-    {
-        return (string) $this->banco->valor("SELECT nome FROM programa WHERE programa_id = 'BAJA'");
     }
 
     /**
@@ -135,30 +128,14 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $this->assertArrayNotHasKey('Resultados que ainda não saíram', $this->copia);
     }
 
-    /**
-     * Ana typed her CPF in the registration and did not send it yet. That CPF
-     * is nowhere else, so the copy takes it from the form. In Bia's form,
-     * already sent, the CPF is only in its own table. Hers is on another
-     * record: nothing in the copy says so.
-     */
-    public function testACpfThatIsOnlyInAForm(): void
+    /** Bia typed a CPF that is on another record. Nothing in the copy says so: somebody could be typing numbers to learn who is here. */
+    public function testACpfOfAnotherRecordLooksLikeAnyOther(): void
     {
-        $versao = $this->s->formularios->salvar('BAJA', 'zz-cadastro', 'Cadastro', [['titulo' => 'S', 'perguntas' => [['codigo' => 'cpf', 'tipo' => 'texto_curto', 'enunciado' => 'CPF?', 'fato' => 'pessoa.cpf', 'limites' => ['max' => 20]]]]], null);
-        $perguntas = Formularios::perguntas($this->s->formularios->montar($versao, null));
-        [$ana, $bia] = [$this->pessoa('Ana Teste'), $this->pessoa('Bia Teste')];
-        foreach ([[$ana, true, 'informado'], [$bia, false, 'em_conflito']] as [$quem, $rascunho, $situacao]) {
-            $cadastro = $this->banco->inserir('voluntario_cadastro', ['pessoa_id' => $quem, 'programa_id' => 'BAJA', 'estado' => 'em_analise', 'origem' => 'inscricao', 'cpf_situacao' => $situacao, 'criado_em' => '2099-03-01 10:00:00']);
-            $this->s->envios->gravar(Dono::cadastro($cadastro), $versao, $perguntas, ['cpf' => self::cpf('123123123')], $rascunho);
-        }
-        $copia = fn(int $quem) => $this->s->exportacao->montar($quem, $this->admin, 'LGPD-1');
-        $formulario = 'Formulário 1: Cadastro, ' . $this->programa();
-        $deAna = $copia($ana);
-        $this->assertSame(['Pergunta' => 'CPF?', 'Resposta' => self::cpf('123123123')], $deAna[$formulario][1]);
-        $this->assertSame(['CPF'], array_column($deAna['Quando lemos seu CPF ou seus dados sensíveis'], 'O quê'));
-        $deBia = $copia($bia);
-        $this->assertSame('(o CPF não fica guardado aqui)', $deBia[$formulario][1]['Resposta']);
-        $this->assertSame('Informado', $deBia['Cadastro de voluntário'][0]['CPF']);
-        $this->assertStringNotContainsStringIgnoringCase('conflito', ExportacaoPessoa::pagina($deBia, ''));
+        $bia = $this->pessoa('Bia Teste');
+        $this->banco->executar("UPDATE pessoa SET cpf_situacao = 'em_conflito', cpf_final = '909' WHERE pessoa_id = ?", [$bia]);
+        $copia = $this->s->exportacao->montar($bia, $this->admin, 'LGPD-1');
+        $this->assertSame('Informado', $copia['Cadastro'][0]['O que você disse do CPF']);
+        $this->assertStringNotContainsStringIgnoringCase('conflito', ExportacaoPessoa::pagina($copia, ''));
     }
 
     /** The volunteer's words, not ours: "rodada", "campanha" and "candidatura" are how we organise the work. */

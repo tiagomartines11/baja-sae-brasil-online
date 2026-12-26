@@ -29,7 +29,6 @@ use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Mensagens;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\Envios;
-use Baja\Voluntario\Formulario\Fatos;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
@@ -67,8 +66,6 @@ final class Servicos
     public readonly RelacoesEquipe $relacoes;
     public readonly Contas $contas;
     public readonly Duplicatas $duplicatas;
-    public readonly CadastroVoluntario $cadastroVoluntario;
-    public readonly MeusDados $meusDados;
     public readonly AnaliseCadastros $analiseCadastros;
     public readonly AnaliseInscricoes $analiseInscricoes;
     public readonly Inscricoes $inscricoes;
@@ -98,16 +95,15 @@ final class Servicos
         $this->links = new Links($banco, $relogio);
         $this->textos = new Textos($banco, $relogio, $this->cadastros);
         $this->formularios = new Formularios($banco, $relogio, $this->cadastros, $this->textos);
-        $this->programas = new Programas($banco, $relogio, $this->cadastros, $this->formularios, $this->textos);
+        $this->programas = new Programas($banco, $relogio, $this->cadastros, $this->textos);
         $this->relacoes = new RelacoesEquipe($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas);
         $this->guardadas = new SigilosasGuardadas($banco, $relogio, $this->pessoas);
         $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas);
         $this->exportacao = new ExportacaoPessoa($banco, $this->pessoas, $this->cpf, $this->ficha, $this->envios, $this->guardadas, $this->acesso);
         $rascunhos = new Rascunhos($this->envios);
-        $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->cpf, $this->envios, $this->relacoes);
+        $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->envios);
         $cpfInformado = new CpfInformado($banco, $this->pessoas, $this->cpf);
-        $fatos = new Fatos($banco, $relogio, $this->pessoas, $cpfInformado, $this->ficha, $this->cadastros, $this->relacoes);
-        $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->cpf, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos, $conhecidos, $this->guardadas);
+        $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $conhecidos, $this->guardadas);
         $publicos = new Publicos($banco, $relogio, $this->pessoas);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros);
         $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos));
@@ -115,8 +111,6 @@ final class Servicos
         $this->campanhas = new Campanhas($banco, $relogio, $this->cadastros, $this->textos, $this->formularios, $this->modelos, $this->programas, $this->pessoas, $publicos);
         $this->contas = new Contas($banco, $relogio, $this->pessoas, $this->links, $this->fila, $this->programas, $this->acesso, $this->guardadas);
         $this->duplicatas = new Duplicatas($banco, $relogio, $this->pessoas, $this->cpf, $this->acesso, $this->contas, $this->candidaturas);
-        $this->cadastroVoluntario = new CadastroVoluntario($banco, $relogio, $this->pessoas, $this->cpf, $this->programas, $this->registroCadastro, $this->formularios, $this->envios, $fatos, $conhecidos, $this->textos, $rascunhos, $cpfInformado);
-        $this->meusDados = new MeusDados($banco, $this->pessoas, $this->cpf, $this->registroCadastro, $conhecidos, $this->guardadas, $this->relacoes);
         $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->pessoas, $this->acesso, $this->cadastros, $this->programas, $this->fila);
         $this->publicacao = new Publicacao($banco, $relogio);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
@@ -132,9 +126,9 @@ final class Servicos
             new CartaoContato($banco, $relogio, $this->pessoas), new CartaoIdentificacao($banco, $relogio, $this->pessoas, $this->cpf, $cpfInformado), new CartaoFormacao($banco, $relogio, $this->pessoas), new CartaoTrabalho($banco, $this->pessoas),
         ], [$voluntarios]);
         $this->voluntariado = new Voluntariado($banco, $relogio, $this->pessoas, $this->perfil, $voluntarios, $this->registroCadastro, $this->historicoProprio, $cpfInformado, $this->modelos);
-        $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos, $this->fila, $this->cadastroVoluntario, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro);
+        $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro);
         $this->analiseCadastros = new AnaliseCadastros(
-            $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->envios, $this->fila, $this->relacoes, $this->perfil, $voluntarios
+            $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->fila, $this->relacoes, $this->perfil, $voluntarios
         );
     }
 

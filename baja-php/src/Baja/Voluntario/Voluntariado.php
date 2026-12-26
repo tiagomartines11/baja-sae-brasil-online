@@ -15,8 +15,7 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
  * Becoming a volunteer of a program, from the profile (BAJAAPP-135): the
- * person's side. HR's side is AnaliseCadastros. It takes the place of
- * CadastroVoluntario, which had a form of its own.
+ * person's side. HR's side is AnaliseCadastros.
  *
  * It is done once. After HR approves, the profile may change without another
  * approval; only a changed answer about teams waits for HR again.

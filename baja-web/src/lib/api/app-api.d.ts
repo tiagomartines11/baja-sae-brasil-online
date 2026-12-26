@@ -1629,8 +1629,6 @@ export interface components {
                 until: string | null;
                 has_reason: boolean;
             };
-            /** @description The form they sent last; null when they never did */
-            answers: null | components["schemas"]["SentAnswers"];
             signups: {
                 id: number;
                 event_name: string;

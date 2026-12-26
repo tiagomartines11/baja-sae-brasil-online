@@ -37,11 +37,6 @@ final class Formularios
             foreach ($secao['perguntas'] as &$p) {
                 $p['texto_id'] = $p['texto'] === null ? null : $this->textos->id($programaId, $p['texto']);
                 unset($p['texto']);
-                if ($p['fato'] === 'pessoa.areas') {
-                    $this->conferirAreas($p);
-                } elseif (preg_match('/^vinculo\d?\.tipo$/', (string) $p['fato']) === 1) {
-                    array_map(fn(array $o) => $this->cadastros->idDoCodigo('tipo_vinculo', null, $o['codigo']), $p['opcoes']);
-                }
             }
             unset($p);
         }
@@ -97,8 +92,8 @@ final class Formularios
 
     /**
      * A version as it is shown in this campaign: options taken from the round
-     * are there, by name, and so are the days each question may use. A form of
-     * no campaign (a registration) cannot name a round.
+     * are there, by name, and so are the days each question may use. Without
+     * a campaign, the form cannot name a round.
      *
      * @return array{versao_id: int, secoes: list<array<string, mixed>>}
      */
@@ -113,6 +108,9 @@ final class Formularios
             $opcoes[(int) $o['pergunta_id']][] = ['codigo' => $o['codigo'], 'rotulo' => $o['rotulo']];
         }
         foreach ($this->banco->linhas('SELECT * FROM voluntario_pergunta WHERE versao_id = ? ORDER BY ordem', [$versaoId]) as $p) {
+            if (Fatos::doPerfil($p['fato'])) {
+                continue; // A form from before the profile. Asked here, a CPF would be stored as an ordinary answer, readable.
+            }
             $id = (int) $p['pergunta_id'];
             $rodada = $p['rodada_codigo'] === null ? null : $this->rodadaDaCampanha($campanhaId, $p['rodada_codigo']);
             $secoes[(int) $p['secao_id']]['perguntas'][] = [
@@ -203,15 +201,6 @@ final class Formularios
     }
 
     /** The areas of expertise are one list for everybody: an option must be one of them. */
-    private function conferirAreas(array $p): void
-    {
-        foreach ($p['opcoes'] as $o) {
-            if ($this->banco->valor('SELECT 1 FROM area_atuacao WHERE nome = ?', [$o['rotulo']]) === null) {
-                throw Definicao::erro($p['codigo'], "\"{$o['rotulo']}\" não está na lista de áreas de atuação");
-            }
-        }
-    }
-
     private static function json(?string $texto): ?array
     {
         return $texto === null ? null : json_decode($texto, true, 32, JSON_THROW_ON_ERROR);
