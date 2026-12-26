@@ -89,6 +89,25 @@ test('logging out ends the session here and on the forum', async ({ page, isMobi
 	expect((await withOldCookies.json()).logged_in).toBe(false);
 });
 
+test('the menu button has its place before the account beside it is there', async ({ page }) => {
+	// The situation: on a slow phone the browser may draw the top bar when it
+	// has read only half of it. The account ("Entrar", or the person's name)
+	// comes last. If the menu button stood at the end of the bar until then,
+	// it would jump away from the finger that is about to press it.
+	await page.goto('/resultados');
+	await expect(page.locator('.bar-end .account')).toBeVisible();
+	const places = await page.evaluate(() => {
+		const button = document.querySelector('.bar-end button')!;
+		const account = document.querySelector<HTMLElement>('.bar-end .account')!;
+		const withAccount = button.getBoundingClientRect().left;
+		account.style.display = 'none'; // as if it had not been read yet
+		const withoutAccount = button.getBoundingClientRect().left;
+		account.style.display = '';
+		return { withAccount, withoutAccount };
+	});
+	expect(places.withoutAccount).toBe(places.withAccount);
+});
+
 test('with "Lembrar-me", the session comes back by itself', async ({ page, context }) => {
 	// The situation: a judge logged in yesterday with "Lembrar-me". The
 	// forum's session is over, but the forum still knows this browser. Opening

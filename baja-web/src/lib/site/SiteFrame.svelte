@@ -68,7 +68,7 @@
 			{/each}
 		</nav>
 
-		<div class="bar-end">
+		<div class="bar-end" class:with-account={account !== undefined}>
 			<SiteMenu {links} {currentPath} account={menuAccount} />
 			{@render account?.()}
 		</div>
@@ -152,6 +152,17 @@
 		align-items: center;
 		gap: var(--space-2);
 		margin-left: auto;
+	}
+	/* The menu button (44px), the gap and the account (AccountArea.svelte).
+	   A busy browser may draw the bar before it has read the last of the
+	   two: without this, the button would then jump to the left. */
+	.with-account {
+		width: calc(44px + var(--space-2) + 104px);
+	}
+	@media (min-width: 720px) {
+		.with-account {
+			width: calc(44px + var(--space-2) + 240px);
+		}
 	}
 
 	.brand-stripe {
