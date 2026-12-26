@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\Group;
  * BACKGROUND
  *
  * Volunteers judge university teams. Somebody who advises a team, or whose
- * brother is in it, should not judge that team. The registration form asks
+ * brother is in it, should not judge that team. The profile asks
  * one question, answered in the person's own words, and required:
  *
  *     Você tem algum vínculo com alguma equipe de baja
@@ -27,7 +27,7 @@ use PHPUnit\Framework\Attributes\Group;
  *
  * WHAT CAN GO WRONG, and is tested here: an answer nobody read counting as
  * read; HR's decision staying on an answer that changed; and a decision lost
- * because the form was sent again with nothing new in it.
+ * because the card was saved again with nothing new in it.
  */
 #[Group('voluntarios')]
 final class RelacoesEquipeTest extends InscricaoDbTestCase
@@ -44,14 +44,20 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
     private function quemDisse(string $texto, string $nome = 'Ana Teste'): int
     {
         $pessoa = $this->novata($nome);
-        $this->cadastrar($pessoa, ['vinculo-equipe' => $texto]);
+        $this->pedirParaSer($pessoa, ['equipes' => ['texto' => $texto]]);
         return $pessoa;
+    }
+
+    /** They change the answer in their profile. */
+    private function disse(int $pessoa, string $texto): void
+    {
+        $this->salvarCartao($pessoa, 'equipes', ['texto' => $texto]);
     }
 
     /** What HR's page about the person shows. */
     private function relacao(int $pessoa): ?array
     {
-        return $this->s->analiseCadastros->ler($this->s->cadastroVoluntario->ler('ZZEXEMPLO', $pessoa)['cadastro_id'], $this->rh)['relacao'];
+        return $this->s->analiseCadastros->ler($this->cadastroDe($pessoa)['cadastro_id'], $this->rh)['relacao'];
     }
 
     private function id(int $pessoa): int
@@ -63,18 +69,6 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
     private function nomes(string $relacao): array
     {
         return array_column($this->s->analiseCadastros->listar('ZZEXEMPLO', ['relacao' => $relacao], $this->rh)->itens, 'nome');
-    }
-
-    /** The question, word for word as João wrote it: one free text, required, and nothing about a kind of tie, a team or dates. */
-    public function testTheQuestion(): void
-    {
-        $ana = $this->novata('Ana Teste');
-        $perguntas = array_merge(...array_column($this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $ana)['formulario']['secoes'], 'perguntas'));
-        [$p] = array_values(array_filter($perguntas, static fn(array $p) => $p['fato'] === 'relacao_equipes'));
-        $this->assertSame(['Você tem algum vínculo com alguma equipe de baja', 'texto_longo', true], [$p['enunciado'], $p['tipo'], $p['obrigatoria']]);
-        $this->assertSame([], preg_grep('/^vinculo/', array_filter(array_column($perguntas, 'fato'))));
-        $this->expectException(\Baja\Voluntario\Formulario\RespostasInvalidas::class);
-        $this->cadastrar($ana, ['vinculo-equipe' => '  ']);
     }
 
     /** Three people, three answers. To the system they are the same: all wait, "Não" too. HR's list has the words, so HR can read them there. */
@@ -125,7 +119,7 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
     {
         [$ana, $bia, $caio, $eva] = [$this->quemDisse('Não'), $this->quemDisse('Não', 'Bia Teste'), $this->quemDisse('Fui de uma', 'Caio Teste'), $this->quemDisse('Não tenho', 'Eva Teste')];
         $naTela = array_map($this->id(...), [$ana, $bia, $caio, $eva]);
-        $this->cadastrar($bia, ['vinculo-equipe' => 'Sim, com uma']);
+        $this->disse($bia, 'Sim, com uma');
         $this->s->relacoes->restringir($naTela[2], 'Ainda ajuda', $this->rh, ['Equipe Inventada']);
 
         $r = $this->s->relacoes->semImpedimento('ZZEXEMPLO', [...$naTela, $naTela[0], 999999999], $this->rh);
@@ -166,7 +160,7 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
     }
 
     /**
-     * Ana sends her form again to correct her phone: HR's decision stays.
+     * Ana saves the card again with the same words: HR's decision stays.
      * Then she writes something else: it waits again, and HR still sees what
      * was decided about the earlier words. Going back to those words is one
      * more change, so it waits too.
@@ -177,18 +171,18 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
         $antes = $this->id($ana);
         $this->s->relacoes->naoElegivel($antes, 'Orienta uma equipe', $this->rh);
 
-        $this->cadastrar($ana, ['telefone' => '11 92222-2222', 'vinculo-equipe' => "  Oriento a\nEquipe Inventada "]);
+        $this->disse($ana, "  Oriento a\nEquipe Inventada ");
         $this->assertSame([$antes, false, 'nao_elegivel'], [$this->id($ana), $this->relacao($ana)['aguarda'], $this->relacao($ana)['avaliacao']['resultado']]);
-        $this->assertSame("Oriento a\nEquipe Inventada", $this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $ana)['valores']['vinculo-equipe']);
+        $this->assertSame("Oriento a\nEquipe Inventada", $this->s->perfil->cartao($ana, 'ZZEXEMPLO', 'equipes')['dados']['texto']);
 
-        $this->cadastrar($ana, ['vinculo-equipe' => 'Não']);
+        $this->disse($ana, 'Não');
         $r = $this->relacao($ana);
         $this->assertSame([true, null, 'Não'], [$r['aguarda'], $r['avaliacao'], $r['texto']]);
         $this->assertSame(["Oriento a\nEquipe Inventada", 'nao_elegivel', 'Orienta uma equipe'], [$r['anterior']['texto'], $r['anterior']['avaliacao']['resultado'], $r['anterior']['avaliacao']['motivo']]);
         // HR had the page open since before: the decision would be about words that are gone.
         $this->recusa(Recusado::ESTADO, fn() => $this->s->relacoes->naoElegivel($antes, 'Tarde demais', $this->rh));
 
-        $this->cadastrar($ana, ['vinculo-equipe' => "Oriento a\nEquipe Inventada"]);
+        $this->disse($ana, "Oriento a\nEquipe Inventada");
         $this->assertTrue($this->relacao($ana)['aguarda']);
         $this->assertSame(2, $this->quantas('pessoa_relacao_equipe', "pessoa_id = $ana"), 'an answer HR never decided about is not kept');
     }
@@ -198,7 +192,7 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
     {
         $ana = $this->quemDisse('Não');
         $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$this->id($ana)], $this->rh);
-        $this->cadastrar($ana, ['vinculo-equipe' => 'nao']);
+        $this->disse($ana, 'nao');
         $this->assertTrue($this->relacao($ana)['aguarda']);
     }
 
@@ -237,7 +231,7 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
     /**
      * Ana has two records, with an answer on each, and HR joins them. One
      * still waits, so she waits. Once both are decided, the stricter one
-     * counts. When she sends the form again, there is one answer.
+     * counts. When she answers again, there is one answer.
      */
     public function testJoinedRecords(): void
     {
@@ -252,32 +246,19 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
         $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$daOutra], $this->rh);
         $this->assertSame([['Ana Teste'], [], []], [$this->nomes('nao_elegivel'), $this->nomes('sem_impedimento'), $this->nomes('aguarda')]);
 
-        $this->cadastrar($ana, ['vinculo-equipe' => 'Não']);
+        $this->disse($ana, 'Não');
         $this->assertSame([true, 'Não'], [$this->relacao($outra)['aguarda'], $this->relacao($outra)['texto']]);
         $this->assertSame(1, $this->quantas('pessoa_relacao_equipe', 'substituida_em IS NULL'));
     }
 
-    /** The facts vinculo.* still record a tie, for a form or a spreadsheet that has them. They ask nothing of HR and are not mixed with the answer. */
+    /** An old spreadsheet may say that somebody was in a team. That is only a record: it asks nothing of HR and is not mixed with the person's answer. */
     public function testATieIsOnlyARecord(): void
     {
-        $dados = self::exemplo('inscricao.json');
-        foreach ($dados['formularios'][0]['secoes'] as &$secao) {
-            if ($secao['titulo'] === 'Equipes') {
-                $secao['perguntas'] = [
-                    ['codigo' => 'tipo', 'tipo' => 'escolha', 'enunciado' => 'Qual foi?', 'fato' => 'vinculo.tipo', 'opcoes' => [['codigo' => 'ex-membro', 'rotulo' => 'Fui membro']]],
-                    ['codigo' => 'equipe', 'tipo' => 'texto_curto', 'enunciado' => 'Qual equipe?', 'fato' => 'vinculo.equipe', 'limites' => ['max' => 200]],
-                ];
-            }
-        }
-        unset($secao);
-        $this->carregar(['programa' => 'ZZEXEMPLO', 'formularios' => [$dados['formularios'][0]]]);
-        $ana = $this->novata('Ana Teste');
-        $this->cadastrar($ana, ['vinculo-equipe' => null, 'tipo' => 'ex-membro', 'equipe' => 'Equipe Inventada']);
-        $this->assertSame(['Equipe Inventada'], array_column($this->s->meusDados->ler($ana, 'ZZEXEMPLO')['vinculos'], 'equipe'));
+        $ana = $this->pessoa('Ana Teste');
+        $this->s->registroCadastro->completarImportados('ZZEXEMPLO', [$ana], null);
+        $this->s->ficha->registrarVinculo($ana, $this->s->cadastros->idDoCodigo('tipo_vinculo', null, 'ex-membro'), 'ZZEXEMPLO', ['equipe' => 'Equipe Inventada'], 'importacao');
         $this->assertNull($this->relacao($ana));
         $this->assertSame(['Ana Teste'], $this->nomes('nenhuma'));
-        $this->cadastrar($ana, ['vinculo-equipe' => null]);
-        $this->assertSame(0, $this->quantas('pessoa_vinculo'), 'left blank, the tie she declared goes away');
     }
 
     /** The three results have names for a page, all different. */

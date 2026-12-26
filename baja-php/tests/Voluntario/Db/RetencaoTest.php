@@ -25,7 +25,7 @@ final class RetencaoTest extends InscricaoDbTestCase
         parent::setUp();
         $this->ana = $this->selecionada('Ana Teste');
         $this->clock->moveTo('2099-02-01 10:00:00');
-        foreach (['alimentacao' => ['restricao' => ['valor' => ['gluten'], 'consentimento' => true]], 'camiseta' => ['tamanho' => 'M', 'cpf' => self::cpf('123123123')]] as $item => $respostas) {
+        foreach (['alimentacao' => ['restricao' => ['valor' => ['gluten'], 'consentimento' => true]], 'camiseta' => ['tamanho' => 'M']] as $item => $respostas) {
             $this->s->itens->responder($this->item($item), $this->ana, $this->s->itens->formulario($this->item($item), $this->ana)['versao_id'], $respostas);
         }
         $this->enviarFila();
@@ -70,15 +70,15 @@ final class RetencaoTest extends InscricaoDbTestCase
         $this->s->retencao->definir('logistica', 60, null);
         $this->s->retencao->definir('inscricao', 200, null);
         $this->assertSame(['logistica' => 2], $this->aplicar('2099-06-01 10:00:00'));
-        $this->assertSame([1, 1], [$this->quantas('voluntario_envio', 'inscricao_id IS NOT NULL'), $this->quantas('voluntario_envio', 'cadastro_id IS NOT NULL')]);
+        $this->assertSame(1, $this->quantas('voluntario_envio'));
         // The sign-up form, one period of availability and two preferences.
         $this->assertSame(['inscricao' => 4], $this->aplicar('2099-11-01 10:00:00'));
-        $this->assertSame([0, 1], [$this->quantas('voluntario_envio', 'inscricao_id IS NOT NULL'), $this->quantas('voluntario_envio', 'cadastro_id IS NOT NULL')], 'her registration is not about the event: it stays');
+        $this->assertSame([0, 'em_analise'], [$this->quantas('voluntario_envio'), $this->banco->valor('SELECT estado FROM voluntario_cadastro')], 'her registration is not about the event: it stays');
 
         $this->assertSame('confirmado', $this->estado($this->ana));
         $this->assertSame(4, $this->quantas('voluntario_candidatura_mudanca', "candidatura_id = {$this->ana}"));
         $this->assertSame(4, $this->quantas('voluntario_aceite'));
-        $this->assertSame('Ana Teste', $this->s->pessoas->nome((int) $this->banco->valor('SELECT pessoa_id FROM pessoa_documento')));
+        $this->assertSame(1, $this->quantas('pessoa', "nome = 'Ana Teste' AND telefone IS NOT NULL"));
     }
 
     /**

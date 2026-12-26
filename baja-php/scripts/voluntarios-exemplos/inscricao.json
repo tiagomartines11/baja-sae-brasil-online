@@ -12,28 +12,6 @@
     {"codigo": "termo", "versao": "2027-1", "titulo": "Termo de voluntariado", "endereco": "https://exemplo.invalid/termo-2027.pdf"}
   ],
   "formularios": [
-    {"codigo": "cadastro", "nome": "Cadastro de voluntário", "publicar": true, "secoes": [
-      {"titulo": "Sobre você", "ajuda": "Confira se está tudo atualizado.", "perguntas": [
-        {"codigo": "nome", "tipo": "texto_curto", "enunciado": "Nome completo", "ajuda": "Como deve sair no certificado.", "obrigatoria": true, "fato": "pessoa.nome"},
-        {"codigo": "apelido", "tipo": "texto_curto", "enunciado": "Como prefere ser chamado?", "limites": {"max": 60}, "fato": "pessoa.apelido"},
-        {"codigo": "telefone", "tipo": "texto_curto", "enunciado": "Celular, com DDD", "obrigatoria": true, "limites": {"max": 30}, "fato": "pessoa.telefone"},
-        {"codigo": "tem-cpf", "tipo": "sim_nao", "enunciado": "Você tem CPF?", "ajuda": "Se você é estrangeiro e não tem, responda não.", "obrigatoria": true, "fato": "pessoa.tem_cpf"},
-        {"codigo": "cpf", "tipo": "texto_curto", "enunciado": "CPF", "ajuda": "Identifica você de um ano para o outro, e é usado nos certificados.", "obrigatoria": true, "so_se": {"pergunta": "tem-cpf", "igual": true}, "limites": {"max": 20}, "fato": "pessoa.cpf"},
-        {"codigo": "areas", "tipo": "varias", "enunciado": "Áreas em que você tem experiência", "limites": {"max": 2}, "fato": "pessoa.areas", "opcoes": [
-          {"codigo": "mecanica", "rotulo": "Projeto mecânico"}, {"codigo": "eletronica", "rotulo": "Eletrônica"}
-        ]}
-      ]},
-      {"titulo": "Formação", "perguntas": [
-        {"codigo": "nivel", "tipo": "escolha", "enunciado": "Sua formação mais alta", "obrigatoria": true, "fato": "formacao.nivel", "opcoes": [
-          {"codigo": "tecnico", "rotulo": "Técnico"}, {"codigo": "graduacao", "rotulo": "Graduação"}, {"codigo": "mestrado", "rotulo": "Mestrado"}
-        ]},
-        {"codigo": "formado", "tipo": "sim_nao", "enunciado": "Já concluiu?", "obrigatoria": true, "fato": "formacao.concluida"},
-        {"codigo": "ano-formatura", "tipo": "numero", "enunciado": "Em que ano?", "obrigatoria": true, "so_se": {"pergunta": "formado", "igual": true}, "limites": {"min": 1950, "max": 2100}, "fato": "formacao.ano"}
-      ]},
-      {"titulo": "Equipes", "ajuda": "Serve para ninguém avaliar a própria equipe.", "perguntas": [
-        {"codigo": "vinculo-equipe", "tipo": "texto_longo", "enunciado": "Você tem algum vínculo com alguma equipe de baja", "obrigatoria": true, "fato": "relacao_equipes"}
-      ]}
-    ]},
     {"codigo": "inscricao", "nome": "Inscrição no evento", "publicar": true, "secoes": [
       {"titulo": "Quando e onde", "perguntas": [
         {"codigo": "rodadas", "tipo": "varias", "enunciado": "Do que você quer participar?", "obrigatoria": true, "opcoes_de": "rodadas", "fato": "rodadas"},
@@ -56,8 +34,7 @@
         {"codigo": "tamanho", "tipo": "escolha", "enunciado": "Tamanho da camiseta", "obrigatoria": true, "opcoes": [
           {"codigo": "P", "rotulo": "P"}, {"codigo": "M", "rotulo": "M"}, {"codigo": "G", "rotulo": "G"}, {"codigo": "GG", "rotulo": "GG"}
         ]},
-        {"codigo": "noites", "tipo": "dias", "enunciado": "Em que noites precisa de hotel?", "rodada": "presencial"},
-        {"codigo": "cpf", "tipo": "texto_curto", "enunciado": "CPF, se ainda não informou", "ajuda": "Identifica você de um ano para o outro, e é usado nos certificados.", "limites": {"max": 20}, "fato": "pessoa.cpf"}
+        {"codigo": "noites", "tipo": "dias", "enunciado": "Em que noites precisa de hotel?", "rodada": "presencial"}
       ]}
     ]}
   ],
@@ -73,7 +50,7 @@
     {"codigo": "resultado_publicado", "assunto": "Saiu o resultado: {campanha}", "corpo": ["Olá, {nome}!", "", "O resultado da seleção de voluntários de {campanha}, {rodada}, já está na sua página: {link}"]}
   ],
   "remetente": {"nome": "Voluntários (exemplo)", "responder_a": "voluntarios@exemplo.invalid"},
-  "cadastro": {"formulario": "cadastro", "privacidade": "privacidade", "contas_confirmadas_desde": "2017-03-17"},
+  "cadastro": {"privacidade": "privacidade", "contas_confirmadas_desde": "2017-03-17"},
   "campanhas": [
     {"codigo": "exemplo-2027", "nome": "Nacional 2027", "abre_em": "2027-01-08 09:00:00", "fecha_em": "2027-01-20 23:59:59", "publico": "todos", "formulario": "inscricao", "privacidade": "privacidade", "estado": "aberta", "rodadas": [
       {"codigo": "presencial", "nome": "Competição", "conclusao": "presenca", "inicio": "2027-03-18", "fim": "2027-03-21", "estado": "aberta", "itens": [

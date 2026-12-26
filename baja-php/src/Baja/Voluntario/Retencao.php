@@ -111,8 +111,6 @@ final class Retencao
     private function inscricao(string $antesDe): int
     {
         $linhas = $this->banco->executar('DELETE e FROM voluntario_envio e WHERE e.item_id IS NULL AND ' . self::FIM . ' < ?', [$antesDe]);
-        // A registration somebody started and never sent, with what they had typed.
-        $linhas += $this->banco->executar("DELETE FROM voluntario_envio WHERE cadastro_id IS NOT NULL AND estado = 'rascunho' AND criado_em < ?", [$antesDe]);
         foreach (['voluntario_disponibilidade', 'voluntario_preferencia'] as $tabela) {
             $linhas += $this->banco->executar(
                 "DELETE t FROM $tabela t JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id)
@@ -151,7 +149,7 @@ final class Retencao
                 UNION ALL SELECT i.pessoa_id, m.criado_em FROM voluntario_inscricao i JOIN voluntario_candidatura c USING (inscricao_id) JOIN voluntario_candidatura_mudanca m USING (candidatura_id)
                 UNION ALL SELECT k.pessoa_id, COALESCE(k.enviado_em, k.criado_em) FROM voluntario_cadastro k
                 UNION ALL SELECT k.pessoa_id, m.criado_em FROM voluntario_cadastro k JOIN voluntario_cadastro_mudanca m USING (cadastro_id)
-                UNION ALL SELECT k.pessoa_id, e.atualizado_em FROM voluntario_cadastro k JOIN voluntario_envio e USING (cadastro_id)
+                UNION ALL SELECT i.pessoa_id, e.atualizado_em FROM voluntario_inscricao i JOIN voluntario_envio e USING (inscricao_id)
                 UNION ALL SELECT h.pessoa_id, CONCAT(h.ano, '-12-31 23:59:59') FROM voluntario_historico h WHERE h.ano IS NOT NULL
                 UNION ALL SELECT pessoa_id, criado_em FROM voluntario_historico
                 UNION ALL SELECT pessoa_id, criado_em FROM voluntario_aceite

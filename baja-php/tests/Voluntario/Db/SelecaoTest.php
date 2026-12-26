@@ -64,13 +64,13 @@ final class SelecaoTest extends SelecaoDbTestCase
     public function testAnApprovedPersonWhoseCpfIsOnAnotherRecord(): void
     {
         $cpf = self::cpf('123123123');
-        $bia = $this->aprovada('Bia Teste', null, 'assessor', ['tem-cpf' => true, 'cpf' => $cpf]);
+        $bia = $this->aprovada('Bia Teste', null, 'assessor', ['identificacao' => ['cpf' => $cpf]]);
         $ana = $this->aprovada('Ana Teste');
         $this->preparar();
         $this->linha('projeto', self::QUA, 5);
         $this->assertSame(['selecionado', 'selecionado'], $this->de($this->rodar(), [$ana, $bia]));
 
-        $this->cadastrar($this->pessoaDe($ana), ['tem-cpf' => true, 'cpf' => $cpf]);
+        $this->salvarCartao($this->pessoaDe($ana), 'identificacao', ['cpf' => $cpf]);
 
         $this->assertSame('aprovado', $this->banco->valor('SELECT estado FROM voluntario_cadastro WHERE pessoa_id = ?', [$this->pessoaDe($ana)]));
         $selecao = $this->rodar();
@@ -287,7 +287,7 @@ final class SelecaoTest extends SelecaoDbTestCase
      */
     public function testTheFacts(): void
     {
-        $ana = $this->aprovada('Ana Teste', [self::QUA, [self::QUI . ' 14:00', self::SEX . ' 00:00']], 'assessor', ['ano-formatura' => 2090, 'preferencia' => ['final', 'projeto']]);
+        $ana = $this->aprovada('Ana Teste', [self::QUA, [self::QUI . ' 14:00', self::SEX . ' 00:00']], 'assessor', [], ['preferencia' => ['final', 'projeto']]);
         $pessoa = $this->pessoaDe($ana);
         $f = $this->s->ficha;
         $f->darCargo($pessoa, $this->cargo('juiz'), '2099-03-19', 'Promoção', null);
@@ -323,19 +323,20 @@ final class SelecaoTest extends SelecaoDbTestCase
      *            on record                  number declared   "Nunca
      *                                       years ago         participei"
      *     Ana    -                          -                 ticked        new, 0 events
-     *     Bia    1 event                    3                 -             not new, 3: the larger one
-     *     Caio   4 events                   3                 -             not new, 4: the larger one
-     *     Duda   1 event, but was absent    -                 -             not new to us, 0 events
+     *     Bia    1 event                    3                 ticked        not new, 3: the larger one
+     *     Caio   4 events                   3                 ticked        not new, 4: the larger one
+     *     Duda   1 event, but was absent    -                 ticked        not new to us, 0 events
      *     Eva    -                          -                 never asked   we don't know
      *
-     * Eva could not sign up like that today, because signing up asks. The
-     * system does not guess: a rule about newcomers leaves her to a person,
-     * and she gets no place kept for them.
+     * What we have on record comes before a tick that contradicts it. Eva
+     * could not sign up like that today, because signing up asks. The system
+     * does not guess: a rule about newcomers leaves her to a person, and she
+     * gets no place kept for them.
      */
     public function testNewcomersAndHowManyEvents(): void
     {
         [$ana, $bia, $caio, $duda, $eva] = array_map(fn(string $n): int => $this->aprovada("$n Teste"), ['Ana', 'Bia', 'Caio', 'Duda', 'Eva']);
-        $this->s->historicoProprio->nuncaParticipei($this->pessoaDe($ana), 'ZZEXEMPLO', true);
+        $this->s->historicoProprio->nuncaParticipei($this->pessoaDe($eva), 'ZZEXEMPLO', false);
         foreach ([$bia, $caio] as $quem) {
             $this->banco->executar("INSERT INTO pessoa_participacoes (pessoa_id, programa_id, quantidade, declarado_em) VALUES (?, 'ZZEXEMPLO', 3, '2098-01-01')", [$this->pessoaDe($quem)]);
         }
@@ -442,7 +443,7 @@ final class SelecaoTest extends SelecaoDbTestCase
      */
     public function testTheSameSeedGivesTheSameResult(): void
     {
-        $todos = array_map(fn(int $i) => $this->aprovada("Pessoa $i"), range(1, 10));
+        $todos = array_map(fn(string $letra) => $this->aprovada("Pessoa $letra"), range('A', 'J'));
         $this->preparar();
         $this->linha('projeto', self::QUA, 3);
         $primeira = $this->rodar('abc');

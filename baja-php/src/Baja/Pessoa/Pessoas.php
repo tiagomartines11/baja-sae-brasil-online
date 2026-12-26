@@ -108,19 +108,6 @@ final class Pessoas
     }
 
     /**
-     * What the person says about themselves today: it replaces what was there.
-     * An empty value changes nothing.
-     */
-    public function corrigir(int $pessoaId, #[\SensitiveParameter] array $dados): void
-    {
-        $novos = array_filter(self::validar($dados), static fn(mixed $v) => $v !== null);
-        if ($novos !== []) {
-            $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($novos)));
-            $this->banco->executar("UPDATE pessoa SET $atribuicoes, atualizado_em = ? WHERE pessoa_id = ?", [...array_values($novos), $this->agora(), $pessoaId]);
-        }
-    }
-
-    /**
      * What the person decides on their own profile: exactly this, and null
      * clears it. Cleared on every record of theirs, or dados() would bring the
      * old value back from a duplicate.
