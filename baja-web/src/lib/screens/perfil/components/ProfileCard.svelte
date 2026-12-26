@@ -18,6 +18,7 @@
 		onsaved,
 		onnewer,
 		ondirty,
+		isBusyBelow = false,
 		below
 	}: {
 		card: Card;
@@ -28,7 +29,9 @@
 		/** Whether something typed here would be lost. */
 		ondirty: (isDirty: boolean) => void;
 		/** More to read or do, under what is on file. */
-		below?: Snippet;
+		below?: Snippet<[HeldHeight]>;
+		/** Something is open there: the card itself is not edited meanwhile. */
+		isBusyBelow?: boolean;
 	} = $props();
 
 	const texts = $derived(CARD_TEXTS[card.code]);
@@ -46,6 +49,8 @@
 
 	async function open() {
 		box.press();
+		await tick(); // without the height kept from before
+		box.floor();
 		wasSaved = false;
 		draft = new CardDraft(card);
 		await tick();
@@ -55,6 +60,7 @@
 		// The field with the keyboard leaves while there is still a draft to tell.
 		if (document.activeElement instanceof HTMLElement && box.element?.contains(document.activeElement)) document.activeElement.blur();
 		draft = null;
+		box.noFloor();
 		await tick();
 		opener?.focus({ preventScroll: true });
 	}
@@ -108,7 +114,7 @@
 		<h2 id="card-{card.code}">{texts.title}</h2>
 		<!-- Always there, so that the button beside it does not move. -->
 		<span class="saved" role="status">{wasSaved ? 'Salvo' : ''}</span>
-		{#if draft === null}
+		{#if draft === null && !isBusyBelow}
 			<button type="button" class="button" bind:this={opener} onclick={open}>
 				{isEmpty ? 'Adicionar' : 'Editar'}<span class="visually-hidden"> {texts.title}</span>
 			</button>
@@ -128,7 +134,7 @@
 				<p class="failure" role="alert">{confirmFailure}</p>
 			{/if}
 		{/if}
-		{@render below?.()}
+		{@render below?.(box)}
 	{:else}
 		<form
 			novalidate
@@ -147,6 +153,7 @@
 					class="button quiet"
 					disabled={draft.isSaving}
 					onclick={() => {
+						box.noFloor();
 						box.press();
 						void close();
 					}}>Cancelar</button

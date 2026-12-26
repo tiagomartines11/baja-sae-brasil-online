@@ -9,6 +9,7 @@
 	import { askBeforeLeaving } from '#lib/screens/perfil/askBeforeLeaving.svelte.ts';
 	import type { Card, Profile } from '#lib/screens/perfil/cards.ts';
 	import HistoryCard from '#lib/screens/perfil/components/HistoryCard.svelte';
+	import MoreEmails from '#lib/screens/perfil/components/MoreEmails.svelte';
 	import ProfileCard from '#lib/screens/perfil/components/ProfileCard.svelte';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
 	import WhoAreYou from '#lib/screens/voluntarios/components/WhoAreYou.svelte';
@@ -38,7 +39,8 @@
 
 	/** The cards with something typed and not saved. */
 	const dirty = $state<Record<string, boolean>>({});
-	askBeforeLeaving(() => Object.values(dirty).some(Boolean));
+	let isAddingEmail = $state(false);
+	askBeforeLeaving(() => isAddingEmail || Object.values(dirty).some(Boolean));
 
 	let isDeleting = $state(false);
 	async function deleteKept() {
@@ -68,8 +70,9 @@
 						{#if card.code === 'history'}
 							<HistoryCard {card} onsaved={(saved) => put(saved)} ondirty={(is) => (dirty[card.code] = is)} />
 						{:else}
-							<ProfileCard {card} {privacy} onsaved={(saved) => put(saved)} onnewer={(newer) => put(newer, false)} ondirty={(is) => (dirty[card.code] = is)}>
-								{#snippet below()}
+							<ProfileCard {card} {privacy} isBusyBelow={card.code === 'contact' && isAddingEmail} onsaved={(saved) => put(saved)} onnewer={(newer) => put(newer, false)} ondirty={(is) => (dirty[card.code] = is)}>
+								{#snippet below(box)}
+									{#if card.code === 'contact'}<MoreEmails {card} {box} bind:isAdding={isAddingEmail} onchanged={(changed) => put(changed, false)} />{/if}
 									{#if card.code === 'preferences' && card.data.kept_answers.length > 0}
 										<p class="kept">Você pediu para guardarmos isto para o próximo evento:</p>
 										<AnswerList rows={card.data.kept_answers.map((kept, index) => ({ key: String(index), question: kept.question, lines: [kept.answer] }))} />

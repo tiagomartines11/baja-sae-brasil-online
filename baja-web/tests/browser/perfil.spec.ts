@@ -6,8 +6,8 @@
  * page moves by itself (fixtures.ts), with answers as slow as on a bad
  * connection.
  */
-import { expect, test } from './fixtures';
-import { accountOf, cardOf, openAs, slowAnswers } from './volunteers';
+import { expect, fillLogin, test } from './fixtures';
+import { accountOf, cardOf, linksOf, openAs, slowAnswers } from './volunteers';
 
 test.beforeEach(({ page }) => slowAnswers(page));
 
@@ -176,4 +176,62 @@ test('stopping the invitations and deleting the diet', async ({ page }, info) =>
 	await page.reload();
 	await expect(preferences).toContainText('Não quero receber');
 	await expect(preferences).not.toContainText('Vegana');
+});
+
+test('another e-mail address: added, waiting for its link, and taken back', async ({ page }, info) => {
+	await openAs(page, accountOf('emailnovo', info), '/perfil');
+	const contact = cardOf(page, 'Contato');
+	await contact.getByRole('button', { name: 'Adicionar outro e-mail' }).click();
+	const field = contact.getByLabel('Outro e-mail');
+	await field.fill('ester.exemplo.invalid');
+	await contact.getByRole('button', { name: 'Enviar o link' }).click();
+	await expect(contact.getByText('Falta o @ no e-mail.')).toBeVisible();
+	// A usual slip of the fingers. It is offered, and never applied by itself.
+	await field.fill('ester@gmial.com');
+	await field.press('Tab');
+	await expect(contact.getByRole('button', { name: 'ester@gmail.com' })).toBeVisible();
+
+	const address = `ester-${info.project.name}@exemplo.invalid`;
+	await field.fill(address);
+	await field.press('Enter');
+	const line = contact.getByRole('listitem').filter({ hasText: address });
+	await expect(line).toContainText('Falta abrir o link');
+	await expect(contact).toContainText(`Enviamos um link para ${address}`);
+	await expect(contact.getByRole('button', { name: 'Adicionar outro e-mail' })).toBeFocused();
+
+	await line.getByRole('button', { name: 'Remover' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Remover' }).click();
+	await expect(line).toHaveCount(0);
+	await page.reload();
+	await expect(contact).toBeVisible();
+	await expect(contact).not.toContainText(address);
+});
+
+test('the link in the e-mail confirms the address, after logging in', async ({ page }, info) => {
+	const secret = linksOf(info).emaillink;
+	const asked: string[] = [];
+	page.on('request', (request) => asked.push(request.url().split('#')[0]));
+	await page.goto(`/perfil/email#${secret}`);
+	await expect(page.getByRole('heading', { name: 'Falta entrar na sua conta' })).toBeVisible();
+	await expect(page).toHaveURL(/\/perfil\/email$/);
+	await page.locator('main').getByRole('link', { name: 'Entrar' }).click();
+	await fillLogin(page, accountOf('emaillink', info));
+	await expect(page.getByRole('heading', { name: 'E-mail confirmado' })).toBeVisible();
+	await page.getByRole('link', { name: 'Ir para o meu perfil' }).click();
+	const line = cardOf(page, 'Contato').getByRole('listitem').filter({ hasText: 'emaillink-' });
+	await expect(line).toBeVisible();
+	await expect(line).not.toContainText('Falta abrir o link');
+	expect(asked.filter((url) => url.includes(secret))).toEqual([]);
+});
+
+test('that link, opened with another account, changes nothing and says why', async ({ page }, info) => {
+	await openAs(page, accountOf('visita', info), '/perfil');
+	await expect(cardOf(page, 'Contato')).toBeVisible();
+	await page.goto(`/perfil/email#${linksOf(info).emailoutra}`);
+	await expect(page.getByRole('alert')).toContainText('outra conta do fórum');
+	await expect(page.locator('main')).toContainText(accountOf('visita', info));
+	await expect(page.getByRole('link', { name: 'Usar outra conta' })).toBeVisible();
+	await page.getByRole('link', { name: 'Ir para o meu perfil' }).click();
+	await expect(cardOf(page, 'Contato')).toBeVisible();
+	await expect(cardOf(page, 'Contato')).not.toContainText('emailoutra-');
 });

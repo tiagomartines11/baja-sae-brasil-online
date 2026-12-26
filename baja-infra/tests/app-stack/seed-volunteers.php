@@ -246,6 +246,14 @@ foreach (['celular', 'computador'] as $device) {
     $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$wrong]);
     $db->executar('UPDATE pessoa_formacao SET confirmada_em = NULL WHERE pessoa_id = ?', [$wrong]);
 
+    // Two who added another address, and have not opened its link yet.
+    foreach (['emaillink' => 'Elza de Teste', 'emailoutra' => 'Enzo de Teste'] as $who => $name) {
+        $s->emailsPessoa->pedir($asker = $newcomer($u($who), $name), PROGRAM, "$who-$device@exemplo.invalid");
+        $waitingId = (int) $db->valor('SELECT pendente_id FROM pessoa_email_pendente WHERE pessoa_id = ?', [$asker]);
+        $told[$device][$who] = Baja\Pessoa\EmailsPessoa::criarLink($db, new DateTimeImmutable(), $waitingId)['segredo'];
+    }
+    $newcomer($u('emailnovo'), 'Ester de Teste');
+
     // The same, for somebody who goes straight to the sign-up.
     $register($old = $newcomer($u('foneantigo'), 'Olga de Teste'));
     $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$old]);

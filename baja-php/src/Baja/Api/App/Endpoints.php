@@ -19,6 +19,7 @@ final class Endpoints
             HomeEndpoint::endpoint(),
             ...Profile\ProfileEndpoints::all(),
             ...Profile\HistoryEndpoints::all(),
+            ...Profile\EmailEndpoints::all(),
             Volunteer\OverviewEndpoint::endpoint(),
             ...Volunteer\ArrivalEndpoints::all(),
             ...Volunteer\RegistrationEndpoints::all(),

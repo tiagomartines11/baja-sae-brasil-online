@@ -129,6 +129,7 @@ the events to choose from. The list comes from `Baja\Juiz\Inicio`, which
 | `GET`, `PUT profile/card?card=` | one card; saves that card, and nothing else |
 | `GET profile/history/options`; `POST`, `PUT`, `DELETE profile/history` | what they did at Baja, one event at a time |
 | `POST profile/history/mistake`, `PUT profile/history/never` | "this is wrong", about one of ours; "Nunca participei" |
+| `POST`, `DELETE profile/email`, `POST profile/email/confirm` | another address: asks for its link, removes it, and what the link's page calls |
 | `DELETE profile/kept-answers` | the diet kept for the next event |
 
 - **The server says which cards and fields somebody has,** and why each is asked

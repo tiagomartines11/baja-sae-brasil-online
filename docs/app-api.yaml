@@ -635,6 +635,92 @@ paths:
                 properties:
                   card: { $ref: '#/components/schemas/ProfileCard' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/email:
+    post:
+      summary: 'Another e-mail address: sends it a link. The same one again sends another link'
+      operationId: askProfileEmail
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string }
+      responses:
+        '200':
+          description: The card "contact" as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [card]
+                properties:
+                  card: { $ref: '#/components/schemas/ProfileCard' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Removes an address that is not the forum's, also while it waits for its link
+      operationId: removeProfileEmail
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string }
+      responses:
+        '200':
+          description: The card "contact" as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [card]
+                properties:
+                  card: { $ref: '#/components/schemas/ProfileCard' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/email/confirm:
+    post:
+      summary: They opened the link sent to another address. Only for the account that asked
+      operationId: confirmProfileEmail
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [secret]
+              properties:
+                secret: { type: string, description: 'What comes after the # of the link' }
+      responses:
+        '200':
+          description: It is in their profile. Opened twice, it says yes twice
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [confirmed]
+                properties:
+                  confirmed: { type: boolean, const: true }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/programs:
     get:
       summary: 'The programs whose volunteers this person manages, and what they may do in each'
