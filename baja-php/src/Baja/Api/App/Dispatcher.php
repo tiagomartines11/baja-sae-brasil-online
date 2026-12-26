@@ -20,7 +20,8 @@ use Baja\Url;
  *
  *   1. address and method        404, 405
  *   2. ceiling per address       429
- *   3. session                   401 when the endpoint needs login
+ *   3. session                   401 when the endpoint needs login; 403 when
+ *                                the page loads with another login's token
  *   4. limit per person          429
  *   5. place, from the address   400 (its shape)
  *   6. permission there          403, the same whether the place exists or not
@@ -115,6 +116,9 @@ final class Dispatcher
         $this->limits->countCaller($caller, $address, $endpoint->saves());
         if ($caller === null && $endpoint->access->needsLogin()) {
             throw ApiError::notLoggedIn();
+        }
+        if (!$endpoint->saves()) {
+            SessionToken::checkLoading($server);
         }
 
         $query = Query::parse((string) ($server['QUERY_STRING'] ?? ''), $endpoint->parameters());

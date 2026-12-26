@@ -7,7 +7,7 @@ use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
 use Baja\Api\App\Dispatcher;
 use Baja\Api\App\Limits;
-use Baja\Api\App\SavingRules;
+use Baja\Api\App\SessionToken;
 use Baja\Tests\Support\AppContract;
 use Baja\Tests\Support\AppTestEndpoints;
 use PHPUnit\Framework\TestCase;
@@ -92,7 +92,7 @@ abstract class AppApiTestCase extends TestCase
         return $this->call($method, $address, $caller ?? self::volunteer(), $changes + [
             'HTTP_ORIGIN' => self::APP,
             'HTTP_SEC_FETCH_SITE' => 'same-origin',
-            'HTTP_X_CSRF_TOKEN' => SavingRules::token(),
+            'HTTP_X_CSRF_TOKEN' => SessionToken::current(),
             'CONTENT_TYPE' => 'application/json',
         ], $body);
     }

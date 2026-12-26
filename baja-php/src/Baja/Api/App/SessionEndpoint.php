@@ -72,7 +72,7 @@ final class SessionEndpoint
                 static fn(Permission $permission): string => $permission->value,
                 array_filter(Permission::cases(), static fn(Permission $permission): bool => Authorization::canAnywhere($user, $permission))
             )),
-            'csrf_token' => SavingRules::token(),
+            'csrf_token' => SessionToken::current(),
             // Also now: "entrar com outra conta", when somebody else logged in
             // while a form was open. The forum replaces the session.
             'login' => self::loginForm(null),

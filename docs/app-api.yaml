@@ -13,7 +13,9 @@ info:
   version: '1'
   description: >-
     Only for the app's own pages, on the app's own address. It may change
-    together with them at any time.
+    together with them at any time. Every GET also accepts X-CSRF-Token, the
+    csrf_token of the last GET /api/app/session: when it belongs to another
+    login the answer is 403 csrf.
 paths:
   /api/app/session:
     get:

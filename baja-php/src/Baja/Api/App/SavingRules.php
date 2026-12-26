@@ -3,8 +3,6 @@ declare(strict_types=1);
 
 namespace Baja\Api\App;
 
-use Baja\Auth\Csrf;
-
 /**
  * What a request that changes something must prove, besides the permission.
  *
@@ -16,15 +14,6 @@ use Baja\Auth\Csrf;
  */
 final class SavingRules
 {
-    /** The form name of the app's token (Baja\Auth\Csrf). Not the judge area's. */
-    public const CSRF_FORM = 'app';
-
-    /** The token GET /api/app/session gives, to be sent as X-CSRF-Token. */
-    public static function token(): string
-    {
-        return Csrf::token(self::CSRF_FORM);
-    }
-
     /**
      * @param array<string, mixed> $server $_SERVER
      * @param string $ownOrigin the app's own address, e.g. https://app.example.test
@@ -43,7 +32,7 @@ final class SavingRules
 
         // The header only, never a field of the body: another site cannot
         // make a browser send a header of its own invention.
-        if (!Csrf::isValid(self::CSRF_FORM, $server['HTTP_X_CSRF_TOKEN'] ?? null)) {
+        if (!SessionToken::isCurrent($server)) {
             throw new ApiError(403, ApiError::CSRF, 'Nada foi salvo: a sessão mudou desde que a página abriu. Tente de novo.');
         }
 

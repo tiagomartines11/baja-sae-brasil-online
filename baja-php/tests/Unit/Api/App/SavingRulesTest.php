@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Unit\Api\App;
 
-use Baja\Api\App\SavingRules;
+use Baja\Api\App\SessionToken;
 use Baja\Tests\Support\AppTestEndpoints;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -109,7 +109,7 @@ final class SavingRulesTest extends AppApiTestCase
     /** A token inside the body does not count: a form on another site could send one there. */
     public function testATokenInTheBodyDoesNotCount(): void
     {
-        $body = (string) json_encode(['_csrf' => SavingRules::token()]);
+        $body = (string) json_encode(['_csrf' => SessionToken::current()]);
         $this->assertRefused(403, 'csrf', $this->save(['HTTP_X_CSRF_TOKEN' => null], $body));
     }
 
@@ -119,9 +119,9 @@ final class SavingRulesTest extends AppApiTestCase
      */
     public function testATokenFromAnotherLoginIsRefused(): void
     {
-        $old = SavingRules::token();
+        $old = SessionToken::current();
         $_COOKIE['fake_sid'] = 'the-session-of-a-later-login';
-        $this->assertNotSame($old, SavingRules::token());
+        $this->assertNotSame($old, SessionToken::current());
         $this->assertRefused(403, 'csrf', $this->save(['HTTP_X_CSRF_TOKEN' => $old]));
     }
 

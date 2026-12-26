@@ -8,6 +8,7 @@ use Baja\Api\App\Endpoint;
 use Baja\Auth\SessionStoreException;
 use Baja\Api\App\Caller;
 use Baja\Api\App\Dispatcher;
+use Baja\Api\App\SessionToken;
 use Baja\Model\User;
 use Baja\Rbac\Permission\Permission;
 
@@ -91,6 +92,37 @@ final class DispatcherTest extends AppApiTestCase
         $this->assertSame('juiz_de_teste', $who(new Caller(9003, 'juiz_de_teste', $user)));
         $this->assertNull($who(self::volunteer()));
         $this->assertNull($who(null));
+    }
+
+    // ------------------------------------------------------------------
+    // Loading with the token of another login
+    // ------------------------------------------------------------------
+
+    /** The usual case: the page sends the token of the login it was opened with. */
+    public function testLoadingWithTheTokenOfThisLoginWorks(): void
+    {
+        $answer = $this->call('GET', '/api/app/test/me', self::volunteer(), ['HTTP_X_CSRF_TOKEN' => SessionToken::current()]);
+        $this->assertSame(200, $answer->status);
+    }
+
+    /** A page that has just opened has no token yet. It must still be able to load. */
+    public function testLoadingWithoutATokenWorks(): void
+    {
+        $this->assertSame(200, $this->call('GET', '/api/app/test/me', self::volunteer())->status);
+    }
+
+    /**
+     * Ana has a page open. Bia logs in on the same browser, so the browser now
+     * sends Bia's cookie. Ana's page still holds the token of Ana's login: it
+     * must get nothing, or it would show Bia's data under Ana's name.
+     */
+    public function testAPageOfAnEarlierLoginReceivesNobodysData(): void
+    {
+        $tokenOfAna = SessionToken::current();
+        $_COOKIE['fake_sid'] = 'the-session-of-bia';
+        $answer = $this->call('GET', '/api/app/test/me', self::volunteer(9002), ['HTTP_X_CSRF_TOKEN' => $tokenOfAna]);
+        $this->assertRefused(403, 'csrf', $answer);
+        $this->assertStringNotContainsString('voluntario9002', (string) json_encode($answer->body));
     }
 
     // ------------------------------------------------------------------

@@ -220,6 +220,24 @@ describe("when somebody else logged in, on Ana's page", () => {
 		expect(calls.some((call) => call.address.endsWith('/ficha'))).toBe(false);
 	});
 
+	it("asks with Ana's token, and shows the message when the server refuses it", async () => {
+		// Bia logged in on the forum. Ana's page has no way to know, so it is
+		// the server that notices: the token is not of Bia's login.
+		const session = await pageOfAna();
+		answers = [refused(403, 'csrf'), ok(loggedIn('bia'))];
+		await expect(session.get('/ficha')).rejects.toMatchObject({ code: OTHER_PERSON });
+		expect(calls.find((call) => call.address.endsWith('/ficha'))?.token).toBe('token of ana');
+		expect(session.isDialogOpen).toBe(true);
+	});
+
+	it('loads with the new token when it was Ana herself who logged in again', async () => {
+		const session = await pageOfAna();
+		answers = [refused(403, 'csrf'), ok(loggedIn('ana', 'newest')), ok({ name: 'Ana' })];
+		await expect(session.get('/ficha')).resolves.toEqual({ name: 'Ana' });
+		expect(calls.at(-1)?.token).toBe('newest');
+		expect(session.problem).toBeNull();
+	});
+
 	it("throws Bia's data away when she is noticed while it is on its way", async () => {
 		const session = await pageOfAna();
 		answers = [ok({ name: 'Bia' })];

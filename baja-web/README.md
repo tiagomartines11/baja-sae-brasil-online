@@ -152,8 +152,9 @@ await session.send('PUT', '/some/address', { score: 10 }); // save
   the message and throws an error with the code `OTHER_PERSON`. The answer would
   be the other person's data under the owner's name. `src/routes/+page.svelte`
   shows how a screen loads again once the owner is back.
-- `send()` adds the token that proves the request came from our page, and gets
-  a new one when it is too old.
+- Both add the token of the login the page was opened with, and get a new one
+  when the same person logged in again. By it the server notices a change of
+  person that the page cannot see, such as a login on the forum.
 - **"Lembrar-me"** needs one trip to the forum and back. Only a page that has
   nothing typed in it yet may leave for that: it says so in its `+page.ts`, with
   `mayLeaveToResume: true` (see `src/routes/+page.ts`).

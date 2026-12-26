@@ -19,7 +19,7 @@ export interface AppRequest {
 	method?: 'GET' | SavingMethod;
 	/** What to save. Sent as JSON. */
 	body?: Record<string, unknown>;
-	/** The token for saving (csrf_token of the session). */
+	/** csrf_token of the session: which login the page was opened with. */
 	token?: string;
 	signal?: AbortSignal;
 }

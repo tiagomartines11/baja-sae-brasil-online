@@ -123,6 +123,18 @@ final class SessionTest extends AppHttpTestCase
         $this->assertSame([403, 'csrf'], [$answer['status'], $answer['json']['code']]);
     }
 
+    /** The same for loading, with real logins: juiz1's open page gets nothing of juiz2's. */
+    public function testAnOpenPageLoadsNothingOfTheNextPersons(): void
+    {
+        $this->logInToTheApp($this->browser, 'juiz1');
+        $token = 'X-CSRF-Token: ' . $this->session($this->browser)['csrf_token'];
+        $this->assertSame(200, $this->api($this->browser, 'GET', '/api/app/home', headers: [$token])['status']);
+
+        $this->logInToTheApp($this->browser, 'juiz2');
+        $answer = $this->api($this->browser, 'GET', '/api/app/home', headers: [$token]);
+        $this->assertSame([403, 'csrf'], [$answer['status'], $answer['json']['code']]);
+    }
+
     /** Made-up session cookies are nobody, not an error. */
     public function testAMadeUpSessionIsNobody(): void
     {

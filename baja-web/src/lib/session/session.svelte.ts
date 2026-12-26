@@ -147,12 +147,21 @@ export class Session {
 		// that appears later would make them load again, and lose what was typed.
 		if (untrack(() => this.problem) !== null) await this.ask(); // perhaps solved meanwhile
 		this.#refuseForOtherPerson();
+		// The token tells the server which login this page belongs to. If
+		// somebody logged in on the forum meanwhile, which this page cannot
+		// notice by itself, the server refuses instead of sending their data.
+		const attempt = () => callApp<Answer>(path, { token: untrack(() => this.#answer?.csrf_token) ?? undefined, signal });
 		let answer: Answer;
 		try {
-			answer = await callApp<Answer>(path, { signal });
+			answer = await attempt();
 		} catch (error) {
-			if (isCode(error, 'not_logged_in') && this.#owner !== null) await this.ask();
-			throw error;
+			const isOldToken = isCode(error, 'csrf');
+			if (this.#owner === null || (!isOldToken && !isCode(error, 'not_logged_in'))) throw error;
+			await this.ask();
+			this.#refuseForOtherPerson();
+			// The same person logged in again: once more, with the new token.
+			if (!isOldToken || this.problem !== null) throw error;
+			answer = await attempt();
 		}
 		// Again: they may have been noticed while the answer was on its way.
 		this.#refuseForOtherPerson();

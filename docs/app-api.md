@@ -23,6 +23,7 @@ failure. The handler runs last, so it never repeats any of this.
 | 1 | the address and the method exist | 404 `not_found`, 405 `method_not_allowed` |
 | 2 | 3000 requests a minute per internet address | 429 `rate_limited` |
 | 3 | the forum session, when login is needed | 401 `not_logged_in` |
+| | when it loads: `X-CSRF-Token`, if sent, is of this login | 403 `csrf` |
 | 4 | the limit per person | 429 `rate_limited` |
 | 5 | the parameters in the address have the right shape | 400 |
 | 6 | the permission at that place | 403 `forbidden` |
@@ -68,6 +69,14 @@ judge area. `forumUserId` is the forum's id, not `user.user_id`.
 
 A visitor has no token, so nothing can be saved without logging in, not even on
 an `anyone()` endpoint.
+
+### Loading, on a shared browser
+
+A page that is already open also sends `X-CSRF-Token` when it **loads**. If
+somebody else logged in meanwhile, the browser sends that person's cookie, and
+the token is what gives it away: the answer is 403 `csrf`, never the other
+person's data. It is optional, because a page that is just opening has no token
+yet. In the app, `session.get()` does all this.
 
 ### Limits
 

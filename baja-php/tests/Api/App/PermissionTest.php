@@ -7,7 +7,7 @@ use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
 use Baja\Api\App\Dispatcher;
 use Baja\Api\App\Limits;
-use Baja\Api\App\SavingRules;
+use Baja\Api\App\SessionToken;
 use Baja\Model\UserQuery;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Scope\ScopeNode;
@@ -52,7 +52,7 @@ final class PermissionTest extends RbacDbTestCase
             'REQUEST_METHOD' => 'POST',
             'REQUEST_URI' => "/api/app/test/scores?$query",
             'QUERY_STRING' => $query,
-            'HTTP_X_CSRF_TOKEN' => SavingRules::token(),
+            'HTTP_X_CSRF_TOKEN' => SessionToken::current(),
             'CONTENT_TYPE' => 'application/json',
         ], '{"score":10}');
     }

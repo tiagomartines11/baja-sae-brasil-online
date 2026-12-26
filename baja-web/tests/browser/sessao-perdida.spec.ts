@@ -13,7 +13,7 @@
  * session.spec.ts.
  */
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, expectLoggedInAs, fillLogin, logIn, test } from './fixtures';
+import { expect, expectLoggedInAs, fillLogin, logIn, PASSWORD, test } from './fixtures';
 
 const TYPED = 'Freio traseiro com vazamento, refazer o teste';
 
@@ -153,6 +153,33 @@ test("another page does not show the other person's data under the first one's n
 	await expect(dialog).toBeHidden();
 	const { items } = await (await page.request.get('/api/app/home')).json();
 	await expect(page.locator('main li a')).toHaveText(items.map((item: { label: string }) => item.label));
+});
+
+test('a login made in the judge area is noticed before any data is shown', async ({ page, context, isMobile }) => {
+	// The app's own login tells the other tabs. The judge area's and the
+	// forum's do not, so juiz1's page knows nothing about juiz2 when it asks
+	// for the list. The server must notice, and send nothing of juiz2's.
+	await logIn(page, 'juiz1');
+	await page.goto('/resultados?evt=26BR');
+	await expectLoggedInAs(page, 'juiz1');
+	const received: number[] = [];
+	page.on('response', (response) => {
+		if (response.url().includes('/api/app/home')) received.push(response.status());
+	});
+	await context.clearCookies();
+	const other = await context.newPage();
+	await other.goto('http://juiz.baja.local/login.php');
+	await other.locator('#username').fill('juiz2');
+	await other.locator('#password').fill(PASSWORD);
+	await other.getByRole('button', { name: 'Entrar' }).click();
+	await expect(other.locator('#password')).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+
+	if (isMobile) await page.getByRole('button', { name: 'Menu' }).click();
+	await page.getByRole('link', { name: 'Início', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Outra pessoa entrou neste navegador' })).toBeVisible();
+	await expect(page.locator('main li a')).toHaveCount(0);
+	expect(received, 'asked once, and refused').toEqual([403]);
 });
 
 test('"Agora não" closes the message, and the bar still offers the login', async ({ page, context }) => {
