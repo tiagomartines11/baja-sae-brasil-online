@@ -12,7 +12,9 @@ stages.
 - [Deploying](#deploying)
 - [Files and the container](#files-and-the-container)
 - [Setting up a program](#setting-up-a-program)
+- [Registration and approval](#registration-and-approval)
 - [Sign-up](#sign-up)
+- [The result of a round](#the-result-of-a-round)
 - [Writing a form](#writing-a-form)
 - [After selection: the items](#after-selection-the-items)
 - [E-mails](#e-mails)
@@ -77,7 +79,8 @@ experience for it, even if our records say they were assigned.
 
 | Permission | Allows | Who has it |
 |---|---|---|
-| `voluntario.manage` | the volunteers of a program or event, imports | platform_admin, program_manager, volunteer_manager |
+| `voluntario.manage` | the volunteers of a program or event, imports | platform_admin, program_manager, volunteer_manager, volunteer_hr |
+| `voluntario.approve` | the decisions: registrations, candidates, two records of one person, publishing a result | platform_admin, volunteer_hr |
 | `voluntario.read_cpf` | one person's full CPF | platform_admin, volunteer_cpf_reader |
 | `voluntario.read_sensitive` | why a standing changed, dietary restrictions | platform_admin, volunteer_sensitive_reader |
 
