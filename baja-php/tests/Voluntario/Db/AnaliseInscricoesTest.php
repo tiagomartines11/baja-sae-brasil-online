@@ -169,4 +169,68 @@ final class AnaliseInscricoesTest extends InscricaoDbTestCase
         $segunda = $this->s->analiseInscricoes->listar($this->campanha, [], $this->gerente, 2);
         $this->assertSame([60, 2, 10], [$segunda->total, $segunda->paginas(), count($segunda->itens)]);
     }
+
+    /**
+     * For the spreadsheet, HR needs how to reach everybody in the list it is
+     * looking at, of all its pages. One line in the log for each person says
+     * who read, when and why. The numbers are personal, so the list itself
+     * does not have them.
+     */
+    public function testContactsForTheSpreadsheet(): void
+    {
+        ['Ana' => $ana, 'Bia' => $bia, 'Caio' => $caio] = $this->ids;
+        // Bia has a second record, joined to hers, with one more address. Caio left no phone.
+        $outra = $this->s->pessoas->criar(['nome' => 'Bia Teste', 'telefone' => '11 90000-0000'], 'importacao');
+        $this->s->pessoas->adicionarEmail($outra, 'antigo@exemplo.invalid');
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$bia, $outra]);
+        $this->banco->executar('UPDATE pessoa SET telefone = NULL WHERE pessoa_id = ?', [$caio]);
+
+        $lidos = $this->s->analiseInscricoes->contatos($this->campanha, ['dia' => '2099-03-21'], $this->gerente, 'Planilha de inscritos');
+        $this->assertSame([$bia => ['email' => 'bia@exemplo.invalid', 'telefone' => '11 91111-1111'], $caio => ['email' => 'caio@exemplo.invalid', 'telefone' => null]], $lidos);
+        $this->assertSame([
+            [$bia, 'contato', 'Planilha de inscritos', $this->gerente->getUserId(), self::ABERTA], [$caio, 'contato', 'Planilha de inscritos', $this->gerente->getUserId(), self::ABERTA],
+        ], array_map('array_values', $this->banco->linhas('SELECT pessoa_id, tipo, finalidade, autor_id, criado_em FROM pessoa_acesso_restrito ORDER BY pessoa_id')));
+        foreach ($lidos as $id => $contato) {
+            $this->assertSame([$this->s->pessoas->emailPrincipal($id)['email'], $this->s->pessoas->dados($id)['telefone']], array_values($contato), 'the same as on the page of one person');
+        }
+
+        $this->assertCount(3, $this->s->analiseInscricoes->contatos($this->campanha, [], $this->gerente, 'Planilha'));
+        $this->assertSame([], $this->s->analiseInscricoes->contatos($this->campanha, ['texto' => 'zzz'], $this->gerente, 'Planilha'));
+        $antes = $this->quantas('pessoa_acesso_restrito');
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->analiseInscricoes->contatos($this->campanha, [], $this->gerente, ' '));
+        $outro = $this->usuarioCom('outro', 'volunteer_manager', ScopeNode::programa('AERO'));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->analiseInscricoes->contatos($this->campanha, [], $outro, 'Planilha'));
+        $this->assertSame($antes, $this->quantas('pessoa_acesso_restrito'));
+        $this->assertStringNotContainsString('exemplo.invalid', json_encode($this->s->analiseInscricoes->listar($this->campanha, [], $this->gerente)->itens));
+    }
+
+    /** The log of a long list is written in parts, and still has everybody, once. */
+    public function testContactsOfALongList(): void
+    {
+        $this->banco->executar("INSERT INTO pessoa (codigo, nome, origem, criado_em) WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n WHERE i < 700) SELECT CONCAT('zz', LPAD(i, 20, '0')), CONCAT('Pessoa ', i), 'manual', ? FROM n", [self::ABERTA]);
+        $this->banco->executar("INSERT INTO voluntario_inscricao (campanha_id, pessoa_id, estado, origem, enviada_em, criado_em) SELECT ?, pessoa_id, 'enviada', 'inscricao', ?, ? FROM pessoa WHERE nome LIKE 'Pessoa %'", [$this->campanha, self::ABERTA, self::ABERTA]);
+        $this->assertCount(703, $this->s->analiseInscricoes->contatos($this->campanha, [], $this->gerente, 'Planilha'));
+        $this->assertSame([703, 703], [$this->quantas('pessoa_acesso_restrito'), (int) $this->banco->valor('SELECT COUNT(DISTINCT pessoa_id) FROM pessoa_acesso_restrito')]);
+    }
+
+    /** One person's sign-ups, for HR's page about them: internal states, whether there is a sensitive answer but not which, and no draft. */
+    public function testTheSignUpsOfOnePerson(): void
+    {
+        $bia = $this->ids['Bia'];
+        $a = $this->s->analiseInscricoes;
+        $this->s->candidaturas->importar($bia, $this->s->rodadas->idDaRodada('exemplo-2098', 'presencial'), EstadoCandidatura::NAO_SELECIONADO, null);
+        $lista = $a->daPessoa($bia, 'ZZEXEMPLO', $this->gerente);
+        $porNome = array_column($lista, null, 'campanha_id');
+        $this->assertCount(2, $lista);
+        $this->assertSame(['enviada', self::ABERTA, false, [['candidatura_id' => $this->candidatura($bia), 'codigo' => 'presencial', 'nome' => 'Competição', 'estado' => 'inscrito']]], array_values(array_slice($porNome[$this->campanha], 3)));
+        $this->assertGreaterThan($lista[1]['campanha_id'], $lista[0]['campanha_id'], 'the newest first');
+        $this->assertContains('nao_selecionado', array_merge(...array_map(static fn(array $i) => array_column($i['rodadas'], 'estado'), $lista)));
+
+        $eva = $this->novata('Eva Teste');
+        $this->s->inscricoes->salvarRascunho($this->campanha, $eva, [], null);
+        $this->assertSame([], $a->daPessoa($eva, 'ZZEXEMPLO', $this->gerente));
+        $outro = $this->usuarioCom('outro', 'volunteer_manager', ScopeNode::programa('AERO'));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $a->daPessoa($bia, 'ZZEXEMPLO', $outro));
+        $this->assertSame([], $a->daPessoa($bia, 'AERO', $outro), 'a program only sees its own');
+    }
 }

@@ -30,7 +30,9 @@ stages.
 **A person** (`pessoa`) is one permanent record, shared by every program. A
 person does not need a login, and creating one never creates a login. From a
 person hang, each with its dates: rank, standing, credentials, committee
-seats, ties to teams, education and areas of expertise.
+seats, ties to teams, education and areas of expertise. What they answered
+about teams, and what HR decided about it, is
+[apart](#relations-with-teams).
 
 - **Rank** (`cargo`) belongs to a program: Comissário, Assessor Técnico, Juiz.
   Each program has its own list. Two of them may be marked as the first rank
@@ -80,7 +82,7 @@ experience for it, even if our records say they were assigned.
 | Permission | Allows | Who has it |
 |---|---|---|
 | `voluntario.manage` | the volunteers of a program or event, imports | platform_admin, program_manager, volunteer_manager, volunteer_hr |
-| `voluntario.approve` | the decisions: registrations, candidates, two records of one person, publishing a result | platform_admin, volunteer_hr |
+| `voluntario.approve` | the decisions: registrations, relations with teams, candidates, two records of one person, which forum account is whose, publishing a result | platform_admin, volunteer_hr |
 | `voluntario.read_cpf` | one person's full CPF | platform_admin, volunteer_cpf_reader |
 | `voluntario.read_sensitive` | why a standing changed, dietary restrictions | platform_admin, volunteer_sensitive_reader |
 
@@ -95,6 +97,9 @@ worked. A rank, a seat or a credential is a tie to the program that owns the
 list it comes from: Juiz from BAJA's list is a tie to BAJA, not to BAJA_SU.
 A person with no tie at all is seen only by who holds
 the permission in every program.
+
+**E-mails and phones for a spreadsheet** need only `voluntario.manage`, but who
+took them is written down in `pessoa_acesso_restrito`, one line for each person.
 
 ## CPFs
 
@@ -124,7 +129,7 @@ the CPFs are lost**: people have to give them again.
    ```
 
 3. Run the migrations as usual. `17985000` is the one for sign-up, and
-   `17986000` and `17986001` the ones for registration and approval.
+   `17986000` to `17986002` the ones for registration and approval.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `17984000` is there and `17984001` and `17984002` are
@@ -234,6 +239,35 @@ They still fill in the form once before signing up, to confirm what is on file.
 the form they sent last. Never a sensitive answer, never "I agree", and of the
 CPF only the last digits.
 
+### Relations with teams
+
+The registration form asks everybody one question, required, answered in their
+own words: "Você tem algum vínculo com alguma equipe de baja". **The system
+never interprets the answer, not even a "Não".** Every one waits until somebody
+with `voluntario.approve` reads it and decides:
+
+| Result | What it means | What it needs |
+|---|---|---|
+| `sem_impedimento` | nothing to worry about | may be marked for many answers at once |
+| `restrito` | the person stays away from some teams or activities. An activity includes everything under it | a reason, and which |
+| `nao_elegivel` | cannot be selected while the relation lasts | a reason |
+
+Who decided, when and why stay written down. The person never sees the result.
+A waiting answer does not stop the approval of the registration.
+
+- **A changed answer waits again**, whatever changed in it. HR still sees what
+  was decided about the earlier one.
+- **The same answer keeps its result**, also when the form is sent again.
+- Marking many at once skips two kinds, and says which: an answer that changed
+  while HR was reading, and one that already has another result. To lift a
+  restriction, give a reason.
+- Two records that were joined may have an answer each. One that waits comes
+  first, then the stricter result. It settles when the person sends the form
+  again.
+
+Whether somebody **was** in a team in the past is only a record (the facts
+`vinculo.*`, and imports). Nobody evaluates it, and it changes nothing.
+
 ## Sign-up
 
 A volunteer needs a **forum account**, and signing up never creates a login in
@@ -248,7 +282,7 @@ written down in `pessoa_conta_mudanca`:
 | by itself | the forum made the account confirm its address, the account is not from before `contas_confirmadas_desde`, and exactly one person without an account has the same address, letter by letter |
 | a one-time link | they ask for it. It goes to the address on file, never to a new one |
 | "I am new" | a new person. If the name or the address looks like somebody's, HR gets the pair in `pessoa_duplicata` |
-| HR, by hand | with a reason |
+| HR, by hand | with a reason, and `voluntario.approve`. Connecting and disconnecting delete the diet the person had kept for the next event, so that a mistake shows it to nobody |
 
 Never by a name or a CPF they typed. When the system cannot tell, the page
 says the same thing whatever the reason, so nobody learns who is on file.
@@ -327,8 +361,10 @@ count for something (a rule, the profile, the certificate), give the question a
 `fato`: `pessoa.nome`, `pessoa.apelido`, `pessoa.telefone`, `pessoa.empresa`,
 `pessoa.empresa_cidade`, `pessoa.tem_cpf`, `pessoa.cpf`, `pessoa.sae_associado`, `pessoa.areas`,
 `pessoa.participacoes`, `formacao.nivel|curso|escola|ano|concluida`,
-`vinculo.tipo|escola|equipe|inicio|fim`, `disponibilidade`, `preferencia`,
-`rodadas`. For a second degree or a second team, `formacao2.nivel`,
+`vinculo.tipo|escola|equipe|inicio|fim`, `relacao_equipes`,
+`disponibilidade`, `preferencia`, `rodadas`. `relacao_equipes` is the free text
+of [Relations with teams](#relations-with-teams), and needs none of the
+`vinculo.*`. For a second degree or a second team, `formacao2.nivel`,
 `vinculo2.equipe`, up to 5. What somebody says about themselves replaces what
 was there. The rules of the next stage will only read facts.
 
@@ -642,7 +678,10 @@ Seeing the list needs `voluntario.manage`, and deciding needs
    | `mesma-cpf-errado` | the same person, and the CPF of the **other** row is wrong. It is deleted. Ask the person first |
    | `diferente` | two people. They are not listed again |
 
-   A pair left empty stays on the list.
+   A pair left empty stays on the list. **A pair is decided once**: a second
+   decision is refused, here and on the page. To undo a join, see
+   [Undoing](#undoing). A pair said to be two people comes back only if both
+   turn out to have the same CPF.
 3. Simulate, and then add `--gravar`:
 
    ```
@@ -767,6 +806,10 @@ and sends it **in the body** of a POST. Do not put it in an address.
    somebody refused, `contato` is the address to write to. Never read
    `voluntario_candidatura.estado` for the person's page: before the result is
    published it says what they must not see yet.
+   **Everything they signed up to:** `inscricoes->minhas($pessoaId)`, for the
+   first page. It has every event that is not over, of any program, **also after
+   sign-up closed**, which `campanhas->abertas()` does not. `recebendo` says
+   whether the answers can still be changed. The states are the public ones.
 7. For an item, **always** `inscricoes->exigirDona($candidaturaId, $pessoaId)`
    before `itens->...`: those functions trust the number they are given.
    `itens->preenchimento($itemId, $candidaturaId)` has what to fill in
@@ -781,7 +824,8 @@ and sends it **in the body** of a POST. Do not put it in an address.
    any time calls `guardadas->apagar($pessoaId)`.
 
 **The person's own page:** `meusDados->ler($pessoaId, $programa)` has contact,
-e-mails, education, teams, areas, the masked CPF, whether the identity was
+e-mails, education, teams, what they answered about teams
+(`relacao_equipes`), areas, the masked CPF, whether the identity was
 checked, whether they get invitations, and the diet they asked to keep, with the
 day it will be deleted. To change something: the registration form for the data,
 `guardadas->apagar($pessoaId)` for the diet, `convites->pararDe($pessoaId)` and
@@ -802,16 +846,24 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 
 | Page | Service |
 |---|---|
+| the programs this user manages, with their ranks and what the user may do | `analiseCadastros->programas($user)` |
 | registrations: list and filters | `analiseCadastros->listar($programa, $filtros, $user, $pagina)` |
 | one registration | `analiseCadastros->ler($cadastroId, $user)` |
 | ask for something, approve, refuse, open again | `analiseCadastros->pedirInformacao`, `aprovar`, `recusar`, `reabrir` |
+| answers about teams: waiting, or by result | the filter `relacao` of `analiseCadastros->listar`: `aguarda`, `sem_impedimento`, `restrito`, `nao_elegivel`, `nenhuma`. Each item has the text |
+| decide about an answer | `relacoes->semImpedimento($programa, $ids, $user)` for many, `restringir`, `naoElegivel` for one. `relacoes->atividades($programa, $user)` has the activities to choose from |
 | suggested promotions | `analiseCadastros->promocoesSugeridas`, `promover` |
+| the standing in force today | `analiseCadastros->situacao($pessoaId, $programa, $user)`. The reason: `ficha->lerMotivoDaSituacao` |
+| from the people of a list to their registrations | `analiseCadastros->cadastrosDe($pessoaIds, $programa, $user)` |
+| connect a forum account by hand, or take it away | `contas->conectar`, `desconectar` |
 | two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar` |
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
 | the campaigns of a program | `analiseInscricoes->campanhas($programa, $user)` |
 | the campaign in numbers: invited, signed up, e-mails, the queue | `analiseInscricoes->resumo($campanhaId, $user)`. `fila.atrasado_desde` more than some minutes old means that the sending command stopped |
 | who signed up: list and filters | `analiseInscricoes->listar($campanhaId, $filtros, $user, $pagina)` |
+| their e-mails and phones, for a spreadsheet | `analiseInscricoes->contatos($campanhaId, $filtros, $user, $finalidade)`: the whole filtered list, not one page. Each person read is written down, so call it only when the file is made |
+| where one person signed up | `analiseInscricoes->daPessoa($pessoaId, $programa, $user)` |
 | how many people for each day and rank | `analiseInscricoes->totais($campanhaId, $user)` |
 | publish the result of a round | `publicacao->publicar($rodadaId, $user)`; `quando($rodadaId)` says when and who |
 
@@ -824,7 +876,10 @@ Label the two fields so that nobody mixes them up.
 ### For both
 
 Refusals are `Baja\Pessoa\Recusado`, whose message is in Portuguese, can be
-shown as it is, and never has personal data.
+shown as it is, and never has personal data. In what a volunteer can read,
+there are no internal words: a round is "parte do evento", a campaign is "evento"
+and a candidacy is "inscrição". `PalavrasTest` checks the classes behind their
+pages.
 
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*` and `17986000*`, and

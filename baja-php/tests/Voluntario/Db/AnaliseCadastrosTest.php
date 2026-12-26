@@ -266,4 +266,56 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
             $this->assertSame($formado, $this->s->analiseCadastros->ler($cadastro, $this->rh)['formado'], "$nivel, $ano");
         }
     }
+
+    /**
+     * The programs on HR's first page. BAJA keeps the registrations of its
+     * regionals too. Whoever manages BAJA sees one line for all of them. A
+     * regional is a line of its own only for somebody who manages it and not
+     * BAJA, and only once it has something to manage.
+     */
+    public function testTheProgramsIManage(): void
+    {
+        $programas = fn(User $quem): array => array_column($this->s->analiseCadastros->programas($quem), null, 'programa_id');
+        $meu = $programas($this->rh);
+        $this->assertSame(['ZZEXEMPLO'], array_keys($meu));
+        $this->assertSame(['Programa de teste', true, true, false, false], [$meu['ZZEXEMPLO']['nome'], $meu['ZZEXEMPLO']['guarda_cadastros'], $meu['ZZEXEMPLO']['pode_decidir'], $meu['ZZEXEMPLO']['pode_ler_cpf'], $meu['ZZEXEMPLO']['pode_ler_sigilosas']]);
+        $this->assertSame(['cargo_id' => $this->cargo('comissario'), 'codigo' => 'comissario', 'nome' => 'Comissário'], $meu['ZZEXEMPLO']['cargos'][0]);
+
+        $this->con->exec("INSERT INTO programa (programa_id, nome, parent_id) VALUES ('ZZSUB', 'Regional de teste', 'ZZEXEMPLO')");
+        $doRegional = $this->usuarioCom('regional', 'volunteer_manager', ScopeNode::programa('ZZSUB'));
+        $this->assertSame([], $programas($doRegional), 'no campaign yet');
+        $this->s->rodadas->salvarCampanha('ZZSUB', 'zz-regional', 'Regional', null, null, null);
+        $this->assertSame([false, false], [$programas($doRegional)['ZZSUB']['guarda_cadastros'], $programas($doRegional)['ZZSUB']['pode_decidir']]);
+        $this->assertContains('comissario', array_column($programas($doRegional)['ZZSUB']['cargos'], 'codigo'), 'the ranks of the program above serve here');
+        $this->assertSame(['ZZEXEMPLO'], array_keys($programas($this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO')))));
+        $this->assertSame([], $programas($this->usuarioCom('fora', 'volunteer_hr', ScopeNode::programa('BAJA_SE'))));
+    }
+
+    /** From people to their registrations, for the links of a list. Whoever has none, or only a draft, is left out. */
+    public function testTheRegistrationsOfSomePeople(): void
+    {
+        [$ana, $id] = $this->cadastrada('Ana Teste');
+        $bia = $this->novata('Bia Teste');
+        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $bia, ['nome' => 'Bia Teste'], null);
+        $a = $this->s->analiseCadastros;
+        $this->assertSame([$ana => $id], $a->cadastrosDe([$ana, $bia, 999999999, $ana], 'ZZEXEMPLO', $this->rh));
+        $this->assertSame([], $a->cadastrosDe([], 'ZZEXEMPLO', $this->rh));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $a->cadastrosDe([$ana], 'AERO', $this->rh));
+    }
+
+    /** The standing in force today, and until when, without the reason. A person or a program that is not HR's is refused. */
+    public function testTheStandingToday(): void
+    {
+        [$ana] = $this->cadastrada('Ana Teste');
+        $a = $this->s->analiseCadastros;
+        $this->assertNull($a->situacao($ana, 'ZZEXEMPLO', $this->rh));
+        $this->s->ficha->mudarSituacao($ana, 'ZZEXEMPLO', 'suspenso', '2099-01-05', 'Motivo sigiloso', null, '2099-01-31');
+        $s = $a->situacao($ana, 'ZZEXEMPLO', $this->rh);
+        $this->assertSame(['suspenso', '2099-01-05', '2099-01-31'], array_values(array_diff_key($s, ['situacao_id' => 0])));
+        $this->assertStringNotContainsString('sigiloso', json_encode($s));
+        $this->clock->moveTo('2099-02-01 10:00:00');
+        $this->assertNull($a->situacao($ana, 'ZZEXEMPLO', $this->rh));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $a->situacao($ana, 'AERO', $this->rh));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $a->situacao($this->pessoa('Caio Teste'), 'ZZEXEMPLO', $this->rh));
+    }
 }

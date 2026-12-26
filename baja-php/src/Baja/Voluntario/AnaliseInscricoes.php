@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Voluntario;
 
 use Baja\Model\User;
+use Baja\Pessoa\AcessoPessoa;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Pessoas;
@@ -28,7 +29,7 @@ use Baja\Voluntario\Email\Modelos;
  */
 final class AnaliseInscricoes
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Programas $programas, private Fila $fila)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Cadastros $cadastros, private Programas $programas, private Fila $fila)
     {
     }
 
@@ -59,7 +60,88 @@ final class AnaliseInscricoes
      */
     public function listar(int $campanhaId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
-        $c = $this->campanha($campanhaId, $leitor);
+        [$lista, $valores] = $this->filtrar($this->campanha($campanhaId, $leitor), $filtros);
+        $pagina = max(1, $pagina);
+        $total = (int) $this->banco->valor("$lista SELECT COUNT(*) FROM filtrada", $valores);
+        $linhas = $this->banco->linhas("$lista SELECT * FROM filtrada ORDER BY nome, inscricao_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
+        $rodadas = $this->rodadas($campanhaId, array_column($linhas, 'pessoa_id'));
+        return new Pagina(array_map(static fn(array $l) => [
+            'inscricao_id' => (int) $l['inscricao_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'estado' => $l['estado'], 'origem' => $l['origem'], 'enviada_em' => $l['enviada_em'],
+            'cadastro' => $l['cadastro'], 'cargo' => $l['cargo_codigo'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
+            'rodadas' => $rodadas[$l['pessoa_id']] ?? [],
+        ], $linhas), $total, $pagina);
+    }
+
+    /**
+     * How to reach everybody in that list, of all its pages, for a
+     * spreadsheet. Who read whose contact is written down, one line for each
+     * person (AcessoPessoa).
+     *
+     * @param array<string, string> $filtros   as in listar()
+     * @param string                $finalidade why, up to 120 characters
+     * @return array<int, array{email: ?string, telefone: ?string}> person => the address we write to, and their phone
+     */
+    public function contatos(int $campanhaId, array $filtros, User $leitor, string $finalidade): array
+    {
+        [$lista, $valores] = $this->filtrar($this->campanha($campanhaId, $leitor), $filtros);
+        return $this->banco->transacao(function () use ($lista, $valores, $leitor, $finalidade): array {
+            $contatos = [];
+            // The same choices as Pessoas::emailPrincipal() and dados(), for many people at once.
+            foreach ($this->banco->linhas(
+                "$lista, emails AS (
+                    SELECT d.raiz, e.email, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY e.principal DESC, e.pessoa_id = d.raiz DESC, e.email_id) AS lugar FROM pessoa_email e JOIN dono d USING (pessoa_id)
+                 ), telefones AS (
+                    SELECT d.raiz, p.telefone, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.pessoa_id = d.raiz DESC, p.pessoa_id) AS lugar FROM pessoa p JOIN dono d USING (pessoa_id) WHERE p.telefone IS NOT NULL
+                 ) SELECT f.pessoa_id, e.email, t.telefone FROM filtrada f LEFT JOIN emails e ON e.raiz = f.pessoa_id AND e.lugar = 1 LEFT JOIN telefones t ON t.raiz = f.pessoa_id AND t.lugar = 1 ORDER BY f.nome, f.inscricao_id",
+                $valores
+            ) as $l) {
+                $contatos[(int) $l['pessoa_id']] = ['email' => $l['email'], 'telefone' => $l['telefone']];
+            }
+            $this->acesso->registrarLeituras(array_keys($contatos), 'contato', $finalidade, $leitor);
+            return $contatos;
+        });
+    }
+
+    /**
+     * Where one person signed up, in this program and those under it, the
+     * newest campaign first. What they never sent is not here.
+     *
+     * @return list<array{inscricao_id: int, campanha_id: int, nome: string, estado: string, enviada_em: ?string, tem_sigilosas: bool, rodadas: list<array{candidatura_id: int, codigo: string, nome: string, estado: string}>}>
+     *         nome: of the campaign; tem_sigilosas: it has sensitive answers. To read them: Envios::ultimo() and lerSigilosas()
+     */
+    public function daPessoa(int $pessoaId, string $programaId, User $leitor): array
+    {
+        $this->exigir($leitor, $programaId);
+        $registros = $this->pessoas->registros($pessoaId);
+        $programas = array_values(array_unique([$programaId, ...$this->cadastros->programasAbaixo($programaId)]));
+        $inscricoes = [];
+        foreach ($this->banco->linhas(
+            "SELECT i.inscricao_id, i.campanha_id, i.estado, i.enviada_em, c.nome, k.candidatura_id, k.estado AS da_rodada, r.codigo, r.nome AS rodada,
+                EXISTS (SELECT 1 FROM voluntario_envio e JOIN voluntario_resposta_sigilosa s USING (envio_id) WHERE e.inscricao_id = i.inscricao_id AND e.item_id IS NULL AND e.estado = 'enviado') AS tem_sigilosas
+             FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) LEFT JOIN voluntario_candidatura k USING (inscricao_id) LEFT JOIN voluntario_rodada r ON r.rodada_id = k.rodada_id
+             WHERE i.estado <> 'rascunho' AND i.pessoa_id IN (" . Banco::marcas($registros) . ') AND c.programa_id IN (' . Banco::marcas($programas) . ') ORDER BY c.campanha_id DESC, i.inscricao_id, r.ordem, r.rodada_id',
+            [...$registros, ...$programas]
+        ) as $l) {
+            $id = (int) $l['inscricao_id'];
+            $inscricoes[$id] ??= [
+                'inscricao_id' => $id, 'campanha_id' => (int) $l['campanha_id'], 'nome' => $l['nome'], 'estado' => $l['estado'], 'enviada_em' => $l['enviada_em'], 'tem_sigilosas' => (bool) $l['tem_sigilosas'], 'rodadas' => [],
+            ];
+            if ($l['candidatura_id'] !== null) {
+                $inscricoes[$id]['rodadas'][] = ['candidatura_id' => (int) $l['candidatura_id'], 'codigo' => $l['codigo'], 'nome' => $l['rodada'], 'estado' => $l['da_rodada']];
+            }
+        }
+        return array_values($inscricoes);
+    }
+
+    /**
+     * The people of a campaign that pass the filters of listar(), one row for
+     * each: the start of a query, which ends in the table "filtrada".
+     *
+     * @return array{0: string, 1: list<mixed>} the start and its values
+     */
+    private function filtrar(array $c, array $filtros): array
+    {
+        $campanhaId = (int) $c['campanha_id'];
         [$onde, $valores, $naRodada, $daRodada] = [['1 = 1'], [], [], []];
         foreach ($filtros as $filtro => $valor) {
             if (!is_string($valor)) {
@@ -121,18 +203,8 @@ final class AnaliseInscricoes
                 SELECT m.inscricao_id, m.raiz AS pessoa_id, p.nome, p.apelido, m.estado, m.origem, m.enviada_em, g.estado AS cadastro, k.codigo AS cargo_codigo, k.nome AS cargo_nome
                 FROM minhas m JOIN pessoa p ON p.pessoa_id = m.raiz LEFT JOIN registros g ON g.raiz = m.raiz AND g.lugar = 1 LEFT JOIN cargos k ON k.raiz = m.raiz AND k.lugar = 1
                 WHERE m.lugar = 1
-            )";
-        $valores = [$campanhaId, $this->programas->doCadastro((string) $c['programa_id']), ...$programas, $hoje, $hoje, ...$valores];
-        $onde = implode(' AND ', $onde);
-        $pagina = max(1, $pagina);
-        $total = (int) $this->banco->valor("$com SELECT COUNT(*) FROM lista WHERE $onde", $valores);
-        $linhas = $this->banco->linhas("$com SELECT * FROM lista WHERE $onde ORDER BY nome, inscricao_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
-        $rodadas = $this->rodadas($campanhaId, array_column($linhas, 'pessoa_id'));
-        return new Pagina(array_map(static fn(array $l) => [
-            'inscricao_id' => (int) $l['inscricao_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'estado' => $l['estado'], 'origem' => $l['origem'], 'enviada_em' => $l['enviada_em'],
-            'cadastro' => $l['cadastro'], 'cargo' => $l['cargo_codigo'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
-            'rodadas' => $rodadas[$l['pessoa_id']] ?? [],
-        ], $linhas), $total, $pagina);
+            ), filtrada AS (SELECT * FROM lista WHERE " . implode(' AND ', $onde) . ')';
+        return [$com, [$campanhaId, $this->programas->doCadastro((string) $c['programa_id']), ...$programas, $hoje, $hoje, ...$valores]];
     }
 
     /**

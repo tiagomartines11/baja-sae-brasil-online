@@ -110,7 +110,7 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
     protected static function doCadastro(array $mudar = []): array
     {
         return array_filter($mudar + [
-            'nome' => 'Ana Teste', 'telefone' => '11 91111-1111', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2090, 'ja-foi-equipe' => false,
+            'nome' => 'Ana Teste', 'telefone' => '11 91111-1111', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2090, 'vinculo-equipe' => 'Não',
         ], static fn(mixed $v) => $v !== null);
     }
 

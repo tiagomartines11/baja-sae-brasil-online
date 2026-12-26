@@ -56,14 +56,27 @@ final class AcessoPessoa
     /** One line per read of something restricted: who, about whom, what, why. */
     public function registrarLeitura(int $pessoaId, string $tipo, string $finalidade, ?User $leitor): void
     {
+        $this->registrarLeituras([$pessoaId], $tipo, $finalidade, $leitor);
+    }
+
+    /**
+     * The same for a list: still one line for each person, written together.
+     *
+     * @param int[] $pessoaIds
+     */
+    public function registrarLeituras(array $pessoaIds, string $tipo, string $finalidade, ?User $leitor): void
+    {
         $finalidade = trim($finalidade);
         if ($finalidade === '' || mb_strlen($finalidade) > 120) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Informe a finalidade da leitura, com até 120 caracteres.');
         }
-        $this->banco->inserir('pessoa_acesso_restrito', [
-            'pessoa_id' => $pessoaId, 'tipo' => $tipo, 'finalidade' => $finalidade,
-            'autor_id' => $leitor?->getUserId(), 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
-        ]);
+        foreach (array_chunk($pessoaIds, 500) as $parte) {
+            $valores = array_map(fn(int $id) => [$id, $tipo, $finalidade, $leitor?->getUserId(), $this->relogio->now()->format('Y-m-d H:i:s')], $parte);
+            $this->banco->executar(
+                'INSERT INTO pessoa_acesso_restrito (pessoa_id, tipo, finalidade, autor_id, criado_em) VALUES ' . implode(', ', array_fill(0, count($parte), '(?, ?, ?, ?, ?)')),
+                array_merge(...$valores)
+            );
+        }
     }
 
     /** @return ScopeNode[] the programs and events this person has a tie to, whichever of their records it is on */

@@ -232,7 +232,12 @@ final class Itens
     public function confirmar(int $itemId, int $candidaturaId): void
     {
         $this->abertoPara($itemId, $candidaturaId, 'confirmacao');
-        $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::CONFIRMADO, 'pessoa');
+        try {
+            $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::CONFIRMADO, 'pessoa');
+        } catch (Recusado $e) {
+            // The original words name the internal states.
+            throw $e->motivo === Recusado::ESTADO ? new Recusado(Recusado::ESTADO, 'Não dá mais para confirmar por aqui. Recarregue a página.') : $e;
+        }
     }
 
     /** Staff tick, or untick, an item of theirs. Who and when stay written down. */
@@ -349,11 +354,11 @@ final class Itens
         $item = $this->item($itemId);
         $c = $this->candidatura($candidaturaId);
         if ((int) $item['rodada_id'] !== (int) $c['rodada_id'] || !$item['ativo'] || ($tipo !== null && $item['tipo'] !== $tipo)) {
-            throw new Recusado(Recusado::NAO_EXISTE, 'Este item não é desta candidatura.');
+            throw new Recusado(Recusado::NAO_EXISTE, 'Este item não é desta inscrição.');
         }
         if ($c['resultado_publicado_em'] === null || !in_array($c['estado'], EstadoCandidatura::COM_LUGAR, true)) {
             // One message for the two: the other would tell them the result.
-            throw new Recusado(Recusado::ESTADO, 'Este item é só para quem tem lugar na rodada.');
+            throw new Recusado(Recusado::ESTADO, 'Este item é só para quem tem lugar no evento.');
         }
         return [$item, $c];
     }
@@ -381,14 +386,14 @@ final class Itens
             'SELECT c.*, i.pessoa_id, i.campanha_id, k.programa_id, r.resultado_publicado_em FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id)
              JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_campanha k ON k.campanha_id = i.campanha_id WHERE c.candidatura_id = ?',
             [$candidaturaId]
-        ) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Candidatura não encontrada.');
+        ) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Inscrição não encontrada.');
         return ['estado' => EstadoCandidatura::from($c['estado'])] + $c;
     }
 
     private function rodada(int $rodadaId): array
     {
         return $this->banco->linha('SELECT r.campanha_id, c.programa_id FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = ?', [$rodadaId])
-            ?? throw new Recusado(Recusado::NAO_EXISTE, 'Rodada não encontrada.');
+            ?? throw new Recusado(Recusado::NAO_EXISTE, 'Parte do evento não encontrada.');
     }
 
     private static function momento(string $texto): bool

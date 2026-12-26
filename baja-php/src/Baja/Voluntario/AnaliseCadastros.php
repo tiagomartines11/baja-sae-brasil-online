@@ -52,17 +52,90 @@ final class AnaliseCadastros
         private RegistroCadastro $registro,
         private Envios $envios,
         private Fila $fila,
+        private RelacoesEquipe $relacoes,
     ) {
+    }
+
+    /**
+     * The programs whose volunteers this user manages, in the site's order.
+     *
+     * A program that keeps no registrations of its own (Programas::doCadastro)
+     * is here only when it has campaigns and the user does not manage the one
+     * above it: otherwise its campaigns are already among those of that one.
+     *
+     * @return list<array{programa_id: string, nome: string, guarda_cadastros: bool, pode_decidir: bool, pode_ler_cpf: bool, pode_ler_sigilosas: bool, cargos: list<array{cargo_id: int, codigo: string, nome: string}>}>
+     *         cargos: the ranks aprovar() and promover() take, the lowest first
+     */
+    public function programas(User $leitor): array
+    {
+        $programas = [];
+        foreach ($this->banco->linhas('SELECT programa_id, nome FROM programa ORDER BY ordem, programa_id') as $p) {
+            $id = (string) $p['programa_id'];
+            $pode = static fn(Permission $permissao, string $em): bool => Authorization::can($leitor, $permissao, ScopeNode::programa($em));
+            if (!$pode(Permission::VOLUNTARIO_MANAGE, $id)) {
+                continue;
+            }
+            $acima = $this->programas->doCadastro($id);
+            $guarda = $acima === $id && $this->banco->valor('SELECT 1 FROM voluntario_programa WHERE programa_id = ? UNION SELECT 1 FROM voluntario_cadastro WHERE programa_id = ? LIMIT 1', [$id, $id]) !== null;
+            $temCampanhas = $this->banco->valor('SELECT 1 FROM voluntario_campanha WHERE programa_id = ? LIMIT 1', [$id]) !== null;
+            if (!$guarda && (!$temCampanhas || ($acima !== $id && $pode(Permission::VOLUNTARIO_MANAGE, $acima)))) {
+                continue;
+            }
+            $dos = $this->cadastros->programaEAcima($id);
+            $programas[] = [
+                'programa_id' => $id, 'nome' => $p['nome'], 'guarda_cadastros' => $guarda,
+                'pode_decidir' => $pode(Permission::VOLUNTARIO_APPROVE, $id), 'pode_ler_cpf' => $pode(Permission::VOLUNTARIO_READ_CPF, $id), 'pode_ler_sigilosas' => $pode(Permission::VOLUNTARIO_READ_SENSITIVE, $id),
+                'cargos' => $this->banco->linhas('SELECT cargo_id, codigo, nome FROM cargo WHERE ativo = 1 AND programa_id IN (' . Banco::marcas($dos) . ') ORDER BY ordem, cargo_id', $dos),
+            ];
+        }
+        return $programas;
+    }
+
+    /**
+     * The registration that counts for each of these people, for a list to
+     * link to it. Whoever has none, or never sent it, is left out.
+     *
+     * @param int[] $pessoaIds
+     * @return array<int, int> person => cadastro_id
+     */
+    public function cadastrosDe(array $pessoaIds, string $programaId, User $leitor): array
+    {
+        $programaId = $this->programas->doCadastro($programaId);
+        $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
+        $pessoaIds = array_values(array_unique(array_map('intval', $pessoaIds)));
+        return $pessoaIds === [] ? [] : array_map(intval(...), array_column($this->banco->linhas(
+            Pessoas::DONO . ', cada AS (
+                SELECT d.raiz, k.cadastro_id, k.estado, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY ' . RegistroCadastro::ORDEM . ') AS lugar
+                FROM voluntario_cadastro k JOIN dono d USING (pessoa_id) WHERE k.programa_id = ? AND d.raiz IN (' . Banco::marcas($pessoaIds) . ")
+             ) SELECT raiz, cadastro_id FROM cada WHERE lugar = 1 AND estado <> 'rascunho'",
+            [$programaId, ...$pessoaIds]
+        ), 'cadastro_id', 'raiz'));
+    }
+
+    /**
+     * The standing in force today. Null: nobody ever wrote one, so the person
+     * is regular. Why it was changed is FichaPessoa::lerMotivoDaSituacao(),
+     * which needs its own permission and is logged.
+     *
+     * @return array{situacao_id: int, situacao: string, inicio: string, expira_em: ?string}|null
+     */
+    public function situacao(int $pessoaId, string $programaId, User $leitor): ?array
+    {
+        $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
+        $this->acesso->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $pessoaId);
+        return $this->ficha->situacao($pessoaId, $programaId, $this->relogio->now()->format('Y-m-d'));
     }
 
     /**
      * The ones waiting longest first; those only imported at the end.
      *
-     * @param array{estado?: string, texto?: string, cargo?: string, identidade?: string, cpf?: string} $filtros
+     * @param array{estado?: string, texto?: string, cargo?: string, identidade?: string, cpf?: string, relacao?: string} $filtros
      *        estado: see EstadoCadastro; texto: part of a name, nickname or e-mail; cargo: code, or "sem";
-     *        identidade: "conferida" or "nao_conferida"; cpf: see CPF. "nao_informado" is somebody who was not asked yet
+     *        identidade: "conferida" or "nao_conferida"; cpf: see CPF. "nao_informado" is somebody who was not asked yet;
+     *        relacao: what they answered about teams: "aguarda" (HR has to read it), "nenhuma" (never asked), or a ResultadoRelacao
      * @return Pagina each item: cadastro_id, pessoa_id, nome, apelido, estado, origem, enviado_em, cpf, identidade_conferida (bool),
-     *         cargo (codigo and nome, or null), formado (bool or null), duplicatas (pairs waiting for a decision)
+     *         cargo (codigo and nome, or null), formado (bool or null), duplicatas (pairs waiting for a decision),
+     *         relacao (null: never asked; else relacao_id, texto: their own words, aguarda: bool, resultado: ResultadoRelacao or null). Decide with RelacoesEquipe
      */
     public function listar(string $programaId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
@@ -87,6 +160,13 @@ final class AnaliseCadastros
                 case 'identidade':
                     [$onde[], $valores[]] = ['identidade_conferida = ?', match ($valor) { 'conferida' => 1, 'nao_conferida' => 0, default => throw self::filtroInvalido() }];
                     break;
+                case 'relacao':
+                    if ($valor === RelacoesEquipe::AGUARDA || $valor === RelacoesEquipe::NENHUMA) {
+                        $onde[] = $valor === RelacoesEquipe::NENHUMA ? 'relacao_id IS NULL' : 'relacao_id IS NOT NULL AND relacao_resultado IS NULL';
+                        break;
+                    }
+                    [$onde[], $valores[]] = ['relacao_resultado = ?', (ResultadoRelacao::tryFrom($valor) ?? throw self::filtroInvalido())->value];
+                    break;
                 case 'cargo':
                     $onde[] = $valor === 'sem' ? 'cargo_id IS NULL' : 'cargo_codigo = ?';
                     $valores = [...$valores, ...($valor === 'sem' ? [] : [$valor])];
@@ -107,7 +187,7 @@ final class AnaliseCadastros
      *
      * @return array<string, mixed> what listar() gives, and: cpf_mascarado, dados (Pessoas::dados), emails, formacoes, vinculos, areas, historico,
      *         identidade (meio, em, por; null when it was not checked), respostas (Envios::ler, null when they never sent the form), cargo_sugerido (cargo_id, codigo, nome or null),
-     *         mudancas (de, para, origem, motivo, mensagem, quem, quando), duplicatas (Duplicatas::pendentes, only about them)
+     *         relacao (RelacoesEquipe::ler: also quando, avaliacao with who decided, when and why, and anterior), mudancas (de, para, origem, motivo, mensagem, quem, quando), duplicatas (Duplicatas::pendentes, only about them)
      */
     public function ler(int $cadastroId, User $leitor): array
     {
@@ -141,6 +221,7 @@ final class AnaliseCadastros
                 $registros
             ),
             'respostas' => $envio === null ? null : $this->envios->ler((int) $envio['envio_id']),
+            'relacao' => $this->relacoes->ler($registros[0], $c['programa_id']),
             'cargo_sugerido' => $sugerido === null ? null : $this->cargo($sugerido),
             'mudancas' => $this->banco->linhas(
                 'SELECT m.de, m.para, m.origem, m.motivo, m.mensagem, u.username AS quem, m.criado_em AS quando FROM voluntario_cadastro_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.cadastro_id = ? ORDER BY m.mudanca_id',
@@ -273,18 +354,22 @@ final class AnaliseCadastros
                 ) t GROUP BY raiz
             ), formados AS (
                 SELECT d.raiz, $formado AS formado FROM pessoa_formacao f JOIN dono d USING (pessoa_id) GROUP BY d.raiz
+            ), relacoes AS (
+                " . RelacoesEquipe::sql() . "
             ), lista AS (
                 SELECT v.cadastro_id, v.raiz AS pessoa_id, p.nome, p.apelido, v.estado, v.origem, v.enviado_em,
                     CASE WHEN v.cpf_situacao = 'em_conflito' AND (cpfs.raiz IS NULL OR pares.de_cpf = 1) THEN 'em_conflito'
                          WHEN cpfs.raiz IS NOT NULL THEN 'informado'
                          WHEN v.cpf_situacao IS NULL OR v.cpf_situacao = 'informado' THEN 'nao_informado' ELSE v.cpf_situacao END AS cpf,
                     conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.inicial_para AS cargo_inicial_para,
-                    formados.formado, COALESCE(pares.quantos, 0) AS duplicatas
+                    formados.formado, COALESCE(pares.quantos, 0) AS duplicatas,
+                    e.relacao_id, e.texto AS relacao_texto, e.resultado AS relacao_resultado
                 FROM vale v JOIN pessoa p ON p.pessoa_id = v.raiz LEFT JOIN cargos k ON k.raiz = v.raiz AND k.lugar = 1 LEFT JOIN cpfs ON cpfs.raiz = v.raiz
                     LEFT JOIN conferidas ON conferidas.raiz = v.raiz LEFT JOIN pares ON pares.raiz = v.raiz LEFT JOIN formados ON formados.raiz = v.raiz
+                    LEFT JOIN relacoes e ON e.raiz = v.raiz AND e.lugar = 1
                 WHERE v.lugar = 1
             )";
-        $valores = [$programaId, ...$programas, $hoje, $hoje, ...$valores];
+        $valores = [$programaId, ...$programas, $hoje, $hoje, $programaId, ...$valores];
         $total = (int) $this->banco->valor("$com SELECT COUNT(*) FROM lista WHERE $onde", $valores);
         $linhas = $this->banco->linhas("$com SELECT * FROM lista WHERE $onde ORDER BY $ordem LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
         return new Pagina(array_map(static fn(array $l) => [
@@ -292,6 +377,9 @@ final class AnaliseCadastros
             'enviado_em' => $l['enviado_em'], 'cpf' => $l['cpf'], 'identidade_conferida' => (bool) $l['identidade_conferida'],
             'cargo' => $l['cargo_id'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
             'formado' => $l['formado'] === null ? null : (bool) $l['formado'], 'duplicatas' => (int) $l['duplicatas'],
+            'relacao' => $l['relacao_id'] === null ? null : [
+                'relacao_id' => (int) $l['relacao_id'], 'texto' => $l['relacao_texto'], 'aguarda' => $l['relacao_resultado'] === null, 'resultado' => $l['relacao_resultado'],
+            ],
         ], $linhas), $total, $pagina);
     }
 

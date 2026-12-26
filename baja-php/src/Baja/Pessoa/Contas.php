@@ -3,10 +3,13 @@ declare(strict_types=1);
 
 namespace Baja\Pessoa;
 
+use Baja\Model\User;
 use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Programas;
+use Baja\Voluntario\SigilosasGuardadas;
 
 /**
  * Which forum account is which person (BAJAAPP-119).
@@ -35,8 +38,16 @@ final class Contas
     /** One link per person in this many minutes, however many times it is asked for. */
     private const ENTRE_LINKS = 15;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Fila $fila, private Programas $programas)
-    {
+    public function __construct(
+        private Banco $banco,
+        private Clock $relogio,
+        private Pessoas $pessoas,
+        private Links $links,
+        private Fila $fila,
+        private Programas $programas,
+        private AcessoPessoa $acesso,
+        private SigilosasGuardadas $guardadas,
+    ) {
     }
 
     /**
@@ -175,28 +186,46 @@ final class Contas
         return $resultado instanceof Recusado ? throw $resultado : $resultado;
     }
 
-    /** HR connects by hand. The page has checked voluntario.manage and the person (AcessoPessoa). */
-    public function conectar(int $pessoaId, ContaForum $conta, string $motivo, ?int $autorId, string $programaId): void
+    /**
+     * HR connects by hand. From then on that account sees this person's page,
+     * so it needs voluntario.approve, and the diet they had asked to keep
+     * (SigilosasGuardadas) is deleted: if HR picked the wrong account, it
+     * shows nothing sensitive.
+     *
+     * @throws Recusado SEM_PERMISSAO, CONTA_EM_USO
+     */
+    public function conectar(int $pessoaId, ContaForum $conta, string $motivo, User $autor, string $programaId): void
     {
+        $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
         $motivo = self::exigirMotivo($motivo);
-        $this->banco->transacao(function () use ($pessoaId, $conta, $motivo, $autorId, $programaId): void {
+        $this->banco->transacao(function () use ($pessoaId, $conta, $motivo, $autor, $programaId): void {
             $registros = $this->pessoas->travar($pessoaId);
             if ($this->pessoas->contaForum($registros[0]) !== null || $this->pessoas->porConta($conta->id) !== null) {
                 throw new Recusado(Recusado::CONTA_EM_USO, 'Esta pessoa já tem uma conta, ou esta conta já é de alguém. Desligue antes.');
             }
-            $this->ligar($registros[0], $conta, 'rh', $programaId, $this->pessoas->emailPrincipal($registros[0])['email_id'] ?? null, $motivo, $autorId);
+            $this->ligar($registros[0], $conta, 'rh', $programaId, $this->pessoas->emailPrincipal($registros[0])['email_id'] ?? null, $motivo, $autor->getUserId());
+            $this->guardadas->apagar($registros[0]);
         });
     }
 
-    /** HR takes the account away. It will not connect again by e-mail: only by a link or by HR. */
-    public function desconectar(int $pessoaId, string $motivo, ?int $autorId): void
+    /**
+     * HR takes the account away. It will not connect again by e-mail: only by
+     * a link or by HR. Needs voluntario.approve, and deletes the diet that was
+     * kept: whoever had the account may be the one who wrote it, or the next
+     * one to see it.
+     *
+     * @throws Recusado SEM_PERMISSAO, NAO_EXISTE
+     */
+    public function desconectar(int $pessoaId, string $motivo, User $autor): void
     {
+        $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
         $motivo = self::exigirMotivo($motivo);
-        $this->banco->transacao(function () use ($pessoaId, $motivo, $autorId): void {
+        $this->banco->transacao(function () use ($pessoaId, $motivo, $autor): void {
             $registros = $this->pessoas->travar($pessoaId);
             $conta = $this->pessoas->contaForum($registros[0]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não tem conta do fórum ligada.');
             $this->banco->executar('UPDATE pessoa SET user_id = NULL WHERE forum_user_id = ?', [$conta]);
-            $this->soltar($registros, $conta, $motivo, $autorId);
+            $this->soltar($registros, $conta, $motivo, $autor->getUserId());
+            $this->guardadas->apagar($registros[0]);
         });
     }
 

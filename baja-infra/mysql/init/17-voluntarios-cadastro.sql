@@ -1,8 +1,8 @@
 -- Volunteers, stage 2b (BAJAAPP-119), for the dev database.
 --
 -- Runs once, on the first boot of the mysql container, after 16. The same SQL
--- as PropelMigration_1798600000 (tables) and _1798600100 (permission and role), which
--- explain it, and records both as applied.
+-- as PropelMigration_1798600000 (tables), _1798600100 (permission and role) and _1798600200
+-- (answers about teams), which explain it, and records the three as applied.
 
 SET NAMES utf8mb4;
 
@@ -112,6 +112,57 @@ SELECT NOW(), NULL, 'role_create', `role_id`,
        JSON_OBJECT('code', `code`, 'source', 'PropelMigration_1798600100')
 FROM `role` WHERE `code` = 'volunteer_hr';
 
+ALTER TABLE `tipo_vinculo`
+    DROP COLUMN `conflita`;
+
+ALTER TABLE `pessoa_acesso_restrito`
+    MODIFY `tipo` VARCHAR(20) NOT NULL COMMENT 'cpf, motivo_situacao, resposta_sigilosa or contato';
+
+CREATE TABLE IF NOT EXISTS `pessoa_relacao_equipe` (
+    `relacao_id` INT NOT NULL AUTO_INCREMENT,
+    `pessoa_id` INT NOT NULL,
+    `programa_id` VARCHAR(16) CHARACTER SET latin1 COLLATE latin1_swedish_ci NOT NULL COMMENT 'the program that keeps the registration',
+    `texto` VARCHAR(2000) NOT NULL,
+    `criado_em` DATETIME NOT NULL,
+    `substituida_em` DATETIME NULL COMMENT 'a newer answer took its place',
+    PRIMARY KEY (`relacao_id`),
+    KEY `pessoa_relacao_equipe_pessoa_id_idx` (`pessoa_id`),
+    KEY `pessoa_relacao_equipe_programa_id_idx` (`programa_id`),
+    CONSTRAINT `pessoa_relacao_equipe_pessoa_id` FOREIGN KEY (`pessoa_id`) REFERENCES `pessoa` (`pessoa_id`) ON DELETE CASCADE,
+    CONSTRAINT `pessoa_relacao_equipe_programa_id` FOREIGN KEY (`programa_id`) REFERENCES `programa` (`programa_id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='What a person answered, in their own words, when asked about relations with teams. One row for each text: another answer is another row, so that what HR decided always belongs to the text they read. Nothing reads the text by itself: while its row has no pessoa_relacao_avaliacao, it waits for HR.';
+
+CREATE TABLE IF NOT EXISTS `pessoa_relacao_avaliacao` (
+    `avaliacao_id` INT NOT NULL AUTO_INCREMENT,
+    `relacao_id` INT NOT NULL,
+    `resultado` VARCHAR(20) NOT NULL COMMENT 'sem_impedimento, restrito or nao_elegivel',
+    `motivo` VARCHAR(1000) NULL COMMENT 'for HR only, the person never reads it. Only sem_impedimento may have none',
+    `autor_id` INT NULL COMMENT 'who did it, empty when that login is deleted',
+    `criado_em` DATETIME NOT NULL,
+    PRIMARY KEY (`avaliacao_id`),
+    KEY `pessoa_relacao_avaliacao_relacao_id_idx` (`relacao_id`),
+    KEY `pessoa_relacao_avaliacao_autor_id_idx` (`autor_id`),
+    CONSTRAINT `pessoa_relacao_avaliacao_relacao_id` FOREIGN KEY (`relacao_id`) REFERENCES `pessoa_relacao_equipe` (`relacao_id`) ON DELETE CASCADE,
+    CONSTRAINT `pessoa_relacao_avaliacao_autor_id` FOREIGN KEY (`autor_id`) REFERENCES `user` (`user_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='What HR decided about one answer. Added to, never changed: the newest one counts.';
+
+CREATE TABLE IF NOT EXISTS `pessoa_relacao_restricao` (
+    `restricao_id` INT NOT NULL AUTO_INCREMENT,
+    `avaliacao_id` INT NOT NULL,
+    `equipe` VARCHAR(200) NULL COMMENT 'name of the team, as HR wrote it',
+    `atividade_catalogo_id` INT NULL COMMENT 'this activity and everything under it',
+    PRIMARY KEY (`restricao_id`),
+    KEY `pessoa_relacao_restricao_avaliacao_id_idx` (`avaliacao_id`),
+    KEY `pessoa_relacao_restricao_atividade_catalogo_id_idx` (`atividade_catalogo_id`),
+    CONSTRAINT `pessoa_relacao_restricao_avaliacao_id` FOREIGN KEY (`avaliacao_id`) REFERENCES `pessoa_relacao_avaliacao` (`avaliacao_id`) ON DELETE CASCADE,
+    CONSTRAINT `pessoa_relacao_restricao_atividade_catalogo_id` FOREIGN KEY (`atividade_catalogo_id`) REFERENCES `atividade_catalogo` (`atividade_catalogo_id`) ON DELETE RESTRICT,
+    CONSTRAINT `pessoa_relacao_restricao_check_1` CHECK ((`equipe` IS NULL) <> (`atividade_catalogo_id` IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='What a "restrito" keeps the person away from: a team or an activity, one of the two in each row.';
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798600000),
-  (NULL, 1798600100);
+  (NULL, 1798600100),
+  (NULL, 1798600200);
