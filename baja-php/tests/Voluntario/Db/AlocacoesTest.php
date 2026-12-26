@@ -191,30 +191,36 @@ final class AlocacoesTest extends AlocacaoDbTestCase
     }
 
     /**
-     * Two places on Wednesday. Both could go to Ana, but Bia can only do one:
+     * Three places on Wednesday, and who can do each (HR keeps some of them
+     * away from some activities):
      *
-     *     Projeto   Ana, Bia
-     *     Final     Ana              (Bia is kept away from it)
+     *     Projeto     Ana, Bia
+     *     Final       Ana, Caio
+     *     Segurança   Ana, Caio
      *
-     * Giving Projeto to Ana would leave Final empty. The suggestion fills
-     * both. Caio cannot come that day, so he is not suggested. Nothing is
-     * saved until HR accepts.
+     * Ana did Projeto before, so she looks best for it. But Final and
+     * Segurança need both her and Caio, and Bia can only do Projeto. The
+     * suggestion fills all three. Davi cannot come that day, so he is not
+     * suggested. Nothing is saved until HR accepts.
      */
     public function testSuggestions(): void
     {
-        ['Ana' => $ana, 'Bia' => $bia, 'Caio' => $caio] = $this->comLugar(['Ana' => null, 'Bia' => null, 'Caio' => [self::SEX]]);
-        $this->s->relacoes->restringir($this->relacao($bia), 'Teste', $this->rh, [], [$this->catalogo('final')]);
+        ['Ana' => $ana, 'Bia' => $bia, 'Caio' => $caio, 'Davi' => $davi] = $this->comLugar(['Ana' => null, 'Bia' => null, 'Caio' => null, 'Davi' => [self::SEX]]);
+        $this->s->relacoes->restringir($this->relacao($bia), 'Teste', $this->rh, [], [$this->catalogo('final'), $this->catalogo('seguranca')]);
+        $this->s->relacoes->restringir($this->relacao($caio), 'Teste', $this->rh, [], [$this->catalogo('projeto')]);
         $this->s->historico->registrar($this->pessoaDe($ana), ['atividade_catalogo_id' => $this->catalogo('projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
-        [$projeto, $final] = [$this->linha('projeto', self::QUA), $this->linha('final', self::QUA)];
+        [$projeto, $final, $seguranca] = [$this->linha('projeto', self::QUA), $this->linha('final', self::QUA), $this->linha('seguranca', self::QUA)];
         $sugestoes = $this->s->alocacoes->sugerir($this->rodada, $this->gerente);
-        $this->assertSame([$projeto => $bia, $final => $ana], array_column($sugestoes, 'candidatura_id', 'demanda_id'));
+        $onde = array_column($sugestoes, 'candidatura_id', 'demanda_id');
+        $this->assertSame($bia, $onde[$projeto]);
+        $this->assertEqualsCanonicalizing([$ana, $caio], [$onde[$final], $onde[$seguranca]]);
         $this->assertSame([], $this->lugares($ana));
 
-        // Meanwhile somebody else took Final's place: Bia goes in, and Ana is named as left out.
-        $this->s->alocacoes->colocar($caio, $final, $this->rh, 'Vem na quarta também', mesmoAssim: true);
+        // Meanwhile somebody else took Final's place: the other two go in, and who was meant for Final is named as left out.
+        $this->s->alocacoes->colocar($davi, $final, $this->rh, 'Vem na quarta também', mesmoAssim: true);
         $feito = $this->s->alocacoes->aceitar($this->rodada, array_map(static fn(array $s) => ['candidatura_id' => $s['candidatura_id'], 'demanda_id' => $s['demanda_id']], $sugestoes), $this->gerente);
-        $this->assertSame([1, [$ana]], [$feito['colocadas'], array_column($feito['recusadas'], 'candidatura_id')]);
-        $this->assertSame([[$projeto], []], [$this->lugares($bia), $this->lugares($ana)]);
+        $this->assertSame([2, [$onde[$final]]], [$feito['colocadas'], array_column($feito['recusadas'], 'candidatura_id')]);
+        $this->assertSame([[$projeto], []], [$this->lugares($bia), $this->lugares($onde[$final])]);
     }
 
     /** One person is suggested once a day, on as many days as they can come; and never more people than a line needs. */

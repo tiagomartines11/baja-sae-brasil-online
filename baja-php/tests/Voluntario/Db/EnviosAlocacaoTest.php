@@ -192,7 +192,9 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->por($ana, $linha = $this->linha('projeto', self::QUA));
         $this->mandar($ana);
         $this->s->alocacoes->tirar($ana, $linha, $this->rh);
+        $this->assertSame(['mudou', 'pendente'], [$this->situacao($ana), $this->naLista($ana)['estado']]);
         $this->assertSame(1, $this->mandar($ana));
+        $this->assertSame('feito', $this->naLista($ana)['estado']);
         $minha = $this->minha($ana);
         $this->assertSame([[], [self::QUA], false, 'sem_atividade'], [$minha['dias'], array_column($minha['mudancas'], 'dia'), $minha['pode_responder'], $this->situacao($ana)]);
     }

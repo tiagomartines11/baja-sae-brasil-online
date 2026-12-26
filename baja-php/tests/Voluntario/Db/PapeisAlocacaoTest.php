@@ -8,6 +8,7 @@ use Baja\Pessoa\Recusado;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -165,7 +166,9 @@ final class PapeisAlocacaoTest extends AlocacaoDbTestCase
         $this->assertContains('judge', $codigos('Suspensão'));
         $this->assertNotContains('judge', $codigos('Final'));
         $this->assertContains('timer_operator', $codigos('Final'));
-        foreach (['judge', 'platform_admin', 'nao_existe'] as $papel) {
+        $this->createRole('zz_sistema', [ScopeType::EVENTO], [Permission::TIMER_OPERATE], isSystem: true); // System roles are given by hand, on the users' page.
+        $this->novaRequisicao();
+        foreach (['judge', 'platform_admin', 'zz_sistema', 'nao_existe'] as $papel) {
             $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->papeisAlocacao->definir($this->local('final'), $papel, $this->rh));
         }
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->papeisAlocacao->definir($this->local('final'), 'timer_operator', $this->gerente));

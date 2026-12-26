@@ -23,13 +23,26 @@ final class AlocacaoSimultaneaTest extends AlocacaoDbTestCase
         $this->assertSame(1, $this->quantas('voluntario_alocacao', "demanda_id = $linha AND encerrada_em IS NULL"));
     }
 
-    /** HR puts Ana on a line as she leaves the event. Whoever comes first, she is on no line in the end. */
+    /**
+     * Ana is leaving the event, and it is not finished yet, when HR puts her
+     * on a line. HR's button waits, and then finds that she left.
+     */
     public function testSomebodyLeavingMeanwhile(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
-        $fim = $this->aoMesmoTempo([['alocacoes', 'colocar', [$ana, $this->linha('projeto', self::QUA), '@']], ['inscricoes', 'desistir', [$ana, $this->pessoaDe($ana)]]]);
-        $this->assertContains($fim, [['ok' => 2], ['estado' => 1, 'ok' => 1]]);
-        $this->assertSame(['desistiu', []], [$this->estado($ana), $this->lugares($ana)]);
+        $colocar = ['alocacoes', 'colocar', [$ana, $this->linha('projeto', self::QUA), '@']];
+        $this->con->beginTransaction();
+        $this->s->inscricoes->desistir($ana, $this->pessoaDe($ana));
+        $fim = $this->aoMesmoTempo([$colocar], function (): void {
+            // Until HR's button has been waiting for her for a second. Nothing else it does takes that long.
+            $espera = "SELECT 1 FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND USER = SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AND COMMAND <> 'Sleep' AND TIME >= 1 LIMIT 1";
+            for ($i = 0; $i < 100 && $this->banco->valor($espera) === null; $i++) {
+                usleep(100_000);
+            }
+            $this->con->commit();
+            $this->assertLessThan(100, $i, 'nobody waited, so this test says nothing');
+        });
+        $this->assertSame([['estado' => 1], 'desistiu', []], [$fim, $this->estado($ana), $this->lugares($ana)]);
     }
 
     /** Ana presses "I will be there" in four tabs. It is one answer, and one change of her place. */

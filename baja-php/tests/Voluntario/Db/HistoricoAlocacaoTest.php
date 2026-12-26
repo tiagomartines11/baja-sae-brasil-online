@@ -53,12 +53,15 @@ final class HistoricoAlocacaoTest extends AlocacaoDbTestCase
     public function testWhatAPersonCorrected(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
-        $this->por($ana, $this->linha(['projeto', 'final'], self::QUA));
+        $this->por($ana, $linha = $this->linha(['projeto', 'final'], self::QUA));
         $this->clock->moveTo('2099-03-22 08:00:00');
         $this->s->historicoAlocacao->gravar($this->rodada, $this->rh);
         $this->s->historico->anular((int) $this->banco->valor('SELECT historico_id FROM voluntario_historico WHERE atividade_catalogo_id = ?', [$this->catalogo('final')]), 'Não esteve lá', null);
         $this->assertSame(0, $this->s->historicoAlocacao->gravar($this->rodada, $this->rh)['novos']);
         $this->assertSame([['projeto', self::QUA]], $this->historico($ana));
+        // Off the line altogether, only Projeto is one too many: Final was already cancelled.
+        $this->s->alocacoes->tirar($ana, $linha, $this->rh);
+        $this->assertSame(1, $this->s->historicoAlocacao->previa($this->rodada, $this->rh)['sobram']);
     }
 
     /** Somebody fixed the allocation after it was written. The new fact is added. The old one is only counted: history is not undone by itself. */

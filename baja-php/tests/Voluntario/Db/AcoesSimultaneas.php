@@ -12,8 +12,12 @@ use Baja\Model\User;
  */
 trait AcoesSimultaneas
 {
-    /** @param list<array{0: string, 1: string, 2: array, 3?: User}> $acoes service, function, arguments ("@": the user), who (the test's $rh). @return array<string, int> how each one ended => how many */
-    private function aoMesmoTempo(array $acoes): array
+    /**
+     * @param list<array{0: string, 1: string, 2: array, 3?: User}> $acoes service, function, arguments ("@": the user), who (the test's $rh)
+     * @param callable|null $enquanto what this test does meanwhile, once all of them are waiting for the instant
+     * @return array<string, int> how each one ended => how many
+     */
+    private function aoMesmoTempo(array $acoes, ?callable $enquanto = null): array
     {
         $comeca = (string) (microtime(true) + 1); // Time for all of them to be ready.
         $processos = [];
@@ -25,6 +29,7 @@ trait AcoesSimultaneas
             fclose($canos[0]);
             $processos[] = [$processo, $canos[1]];
         }
+        $enquanto === null || $enquanto();
         $fim = [];
         foreach ($processos as [$processo, $cano]) {
             $fim[] = (string) stream_get_contents($cano);
