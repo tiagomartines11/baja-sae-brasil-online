@@ -30,7 +30,7 @@ final class Perfil
     /** @var array<string, array{obrigatorio: bool, porque: string}> what everybody has */
     private const DE_TODOS = [
         'contato.telefone' => ['obrigatorio' => false, 'porque' => 'Para falarmos com você.'],
-        'contato.emails' => ['obrigatorio' => false, 'porque' => 'É por eles que avisamos você. O principal é o da sua conta do fórum.'],
+        'contato.emails' => ['obrigatorio' => false, 'porque' => 'Os avisos vão para o principal, que é o da sua conta do fórum.'],
         'identificacao.nome' => ['obrigatorio' => true, 'porque' => 'Sai assim nos certificados.'],
         'identificacao.apelido' => ['obrigatorio' => false, 'porque' => 'Como você prefere que chamem você.'],
     ];

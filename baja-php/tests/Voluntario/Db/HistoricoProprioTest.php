@@ -101,6 +101,15 @@ final class HistoricoProprioTest extends InscricaoDbTestCase
         $this->assertSame([3, 2], [count($this->ler()['fatos']), $this->ler()['eventos']]);
     }
 
+    /** There is a limit of 200 lines, so that nobody fills the database. It is far from any real history, so the message says who can help, with the address. */
+    public function testAFullHistorySaysWhoToWriteTo(): void
+    {
+        for ($i = 0; $i < 200; $i++) {
+            $this->nosso(['evento_texto' => "Regional $i"]);
+        }
+        $this->assertSame(['evento' => 'O seu histórico está cheio. Para incluir mais, escreva para voluntarios@exemplo.invalid.'], $this->errosDe(fn() => $this->adicionar(['evento_texto' => 'Mais um', 'ano' => '2001'])));
+    }
+
     /** She corrects and removes what she wrote. */
     public function testSheChangesOnlyWhatSheWrote(): void
     {

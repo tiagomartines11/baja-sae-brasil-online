@@ -35,6 +35,32 @@ final class PalavrasTest extends TestCase
         $this->assertSame([], self::frasesCom((string) file_get_contents(dirname(__DIR__, 3) . "/src/Baja/$classe.php")));
     }
 
+    /**
+     * "Escreva para o RH" does not say where to. The messages take the address
+     * from the program's settings (Modelos::escrevaPara), so nobody writes one
+     * like this again.
+     */
+    #[DataProvider('classes')]
+    public function testNobodyIsToldToWriteWithoutAnAddress(string $classe): void
+    {
+        $this->assertDoesNotMatchRegularExpression('/(escreva|fale|contato) (para|com) (o|a) (RH|equipe|organização)/iu', (string) file_get_contents(dirname(__DIR__, 3) . "/src/Baja/$classe.php"));
+    }
+
+    /**
+     * Next to a field, the page says why we ask. That is a promise about what
+     * SAE does with the data, so it may only say what SAE confirmed. The CPF
+     * once said "é usado no seguro", and nobody had said so.
+     */
+    public function testTheCpfSaysOnlyWhatSaeConfirmed(): void
+    {
+        $src = dirname(__DIR__, 3);
+        $porque = 'Identifica você de um ano para o outro, e é usado nos certificados.';
+        $this->assertStringContainsString("'identificacao.cpf' => [true, '$porque']", (string) file_get_contents("$src/src/Baja/Voluntario/ParteVoluntarios.php"));
+        $exemplo = (string) file_get_contents("$src/scripts/voluntarios-exemplos/inscricao.json");
+        $this->assertStringContainsString($porque, $exemplo);
+        $this->assertStringNotContainsStringIgnoringCase('no seguro', $exemplo);
+    }
+
     /** The search itself finds a bad sentence, and leaves queries, codes and comments alone. */
     public function testTheSearchWorks(): void
     {
