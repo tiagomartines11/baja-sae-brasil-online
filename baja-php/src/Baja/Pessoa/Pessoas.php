@@ -61,17 +61,17 @@ final class Pessoas
      */
     public function completar(int $pessoaId, #[\SensitiveParameter] array $dados): array
     {
-        $atual = $this->banco->linha('SELECT * FROM pessoa WHERE pessoa_id = ?', [$pessoaId])
-            ?? throw new Recusado(Recusado::NAO_EXISTE, 'Pessoa não encontrada.');
+        $cadastros = $this->cadastros($pessoaId);
         $novos = [];
         $diferentes = [];
         foreach (self::validar($dados) as $campo => $valor) {
             if ($valor === null) {
                 continue;
             }
-            if ($atual[$campo] === null) {
+            $atuais = array_filter(array_column($cadastros, $campo), static fn(mixed $v) => $v !== null);
+            if ($atuais === []) {
                 $novos[$campo] = $valor;
-            } elseif (!self::mesmoValor($atual[$campo], $valor)) {
+            } elseif (array_filter($atuais, static fn(mixed $v) => self::mesmoValor($v, $valor)) === []) {
                 $diferentes[] = $campo;
             }
         }
@@ -98,11 +98,29 @@ final class Pessoas
         }
     }
 
+    /**
+     * What we know about the person: CAMPOS, each from the surviving record,
+     * or from a duplicate when it is empty there.
+     *
+     * @return array<string, mixed>
+     */
+    public function dados(int $pessoaId): array
+    {
+        $dados = array_fill_keys(array_keys(self::CAMPOS), null);
+        foreach ($this->cadastros($pessoaId) as $cadastro) {
+            foreach ($dados as $campo => $valor) {
+                $dados[$campo] = $valor ?? $cadastro[$campo];
+            }
+        }
+        return $dados;
+    }
+
     /** @return bool false when the person already had this address */
     public function adicionarEmail(int $pessoaId, #[\SensitiveParameter] string $email): bool
     {
         $email = self::email($email) ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'E-mail inválido.');
-        $tem = $this->banco->coluna('SELECT email FROM pessoa_email WHERE pessoa_id = ?', [$pessoaId]);
+        $registros = $this->registros($pessoaId);
+        $tem = $this->banco->coluna('SELECT email FROM pessoa_email WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
         if (in_array($email, $tem, true)) {
             return false;
         }
@@ -164,6 +182,12 @@ final class Pessoas
             ?? throw new Recusado(Recusado::NAO_EXISTE, 'Pessoa não encontrada.'));
     }
 
+    /** @return string[] the name on each of the person's records, the surviving one's first */
+    public function nomes(int $pessoaId): array
+    {
+        return array_column($this->cadastros($pessoaId), 'nome');
+    }
+
     /**
      * Every record of the same person: the surviving one first, then the
      * duplicates merged into it, at any depth.
@@ -190,7 +214,8 @@ final class Pessoas
     }
 
     /**
-     * The address we write to, whichever record it is on.
+     * The address we write to, whichever record it is on. Two records just
+     * joined may have one each: then it is the surviving one's.
      *
      * @return array{email_id: int, email: string}|null
      */
@@ -198,7 +223,7 @@ final class Pessoas
     {
         $registros = $this->registros($pessoaId);
         return $this->banco->linha(
-            'SELECT email_id, email FROM pessoa_email WHERE pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY pessoa_id = ? DESC, principal DESC, email_id LIMIT 1',
+            'SELECT email_id, email FROM pessoa_email WHERE pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY principal DESC, pessoa_id = ? DESC, email_id LIMIT 1',
             [...$registros, $registros[0]]
         );
     }
@@ -206,7 +231,8 @@ final class Pessoas
     /** From now on we write to this address, which the person already has. */
     public function tornarPrincipal(int $pessoaId, #[\SensitiveParameter] string $email): void
     {
-        $this->banco->executar('UPDATE pessoa_email SET principal = (email = ?) WHERE pessoa_id = ?', [$email, $pessoaId]);
+        $registros = $this->registros($pessoaId);
+        $this->banco->executar('UPDATE pessoa_email SET principal = (email = ?) WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', [$email, ...$registros]);
     }
 
     /** The forum account connected to this person, on whichever record. */
@@ -231,17 +257,38 @@ final class Pessoas
         return $registros;
     }
 
-    /** Two records that may be the same person. Asked once: a pair already listed, decided or not, is left alone. */
+    /**
+     * Two records that may be the same person. Asked once: a pair already
+     * listed, decided or not, is left alone. What was decided about one
+     * record of a person holds for all of them.
+     */
     public function apontarDuplicata(int $umaId, int $outraId, array $sinais): bool
     {
         [$a, $b] = [min($umaId, $outraId), max($umaId, $outraId)];
-        if ($a === $b || $this->banco->valor('SELECT 1 FROM pessoa_duplicata WHERE pessoa_a_id = ? AND pessoa_b_id = ?', [$a, $b]) !== null) {
+        [$umas, $outras] = [$this->registros($a), $this->registros($b)];
+        if ($umas[0] === $outras[0] || $this->paresEntre($umas, $outras) !== []) {
             return false;
         }
         $this->banco->inserir('pessoa_duplicata', [
             'pessoa_a_id' => $a, 'pessoa_b_id' => $b, 'sinais' => implode(',', $sinais), 'criado_em' => $this->agora(),
         ]);
         return true;
+    }
+
+    /**
+     * The pairs already listed between two people, whichever records they are about.
+     *
+     * @param int[] $umas   every record of one of them
+     * @param int[] $outras every record of the other
+     * @return int[] duplicata_id
+     */
+    public function paresEntre(array $umas, array $outras): array
+    {
+        [$u, $o] = [Banco::marcas($umas), Banco::marcas($outras)];
+        return array_map('intval', $this->banco->coluna(
+            "SELECT duplicata_id FROM pessoa_duplicata WHERE (pessoa_a_id IN ($u) AND pessoa_b_id IN ($o)) OR (pessoa_a_id IN ($o) AND pessoa_b_id IN ($u)) ORDER BY duplicata_id",
+            [...$umas, ...$outras, ...$outras, ...$umas]
+        ));
     }
 
     /** The address in the form it is stored and compared in, or null when it is not one. */
@@ -275,6 +322,14 @@ final class Pessoas
     private static function mesmoValor(mixed $a, mixed $b): bool
     {
         return \Baja\Certificado\Nome::chave((string) $a) === \Baja\Certificado\Nome::chave((string) $b);
+    }
+
+    /** @return list<array<string, mixed>> the pessoa row of each record, the surviving one's first */
+    private function cadastros(int $pessoaId): array
+    {
+        $registros = $this->registros($pessoaId);
+        $linhas = $this->banco->linhas('SELECT * FROM pessoa WHERE pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY pessoa_id = ? DESC, pessoa_id', [...$registros, $registros[0]]);
+        return $linhas === [] ? throw new Recusado(Recusado::NAO_EXISTE, 'Pessoa não encontrada.') : $linhas;
     }
 
     /** @param array<mixed> $ids @return int[] each id's surviving record, once */

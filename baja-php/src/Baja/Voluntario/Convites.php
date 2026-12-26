@@ -19,7 +19,8 @@ use Baja\Voluntario\Email\Modelos;
  * WHO is invited: whoever has history in the campaign's program, or signed up
  * to an earlier campaign of it. Programs above and below count: BAJA_SU
  * invites who worked in BAJA. Not invited: who asked to stop, has no address,
- * is suspended today, or already signed up to this one.
+ * is suspended today, or already sent the form of this one. Somebody who is
+ * in it only because a report round was imported is invited.
  *
  * Importing never invites anybody. Only the command does, when somebody runs it.
  */
@@ -52,7 +53,7 @@ final class Convites
             $registros = $this->pessoas->registros($pessoaId);
             $em = Banco::marcas($registros);
             $motivo = match (true) {
-                $this->banco->valor("SELECT 1 FROM voluntario_inscricao WHERE campanha_id = ? AND estado <> 'rascunho' AND pessoa_id IN ($em) LIMIT 1", [$campanhaId, ...$registros]) !== null => 'ja_inscritas',
+                $this->banco->valor("SELECT 1 FROM voluntario_inscricao WHERE campanha_id = ? AND enviada_em IS NOT NULL AND pessoa_id IN ($em) LIMIT 1", [$campanhaId, ...$registros]) !== null => 'ja_inscritas',
                 $this->banco->valor("SELECT 1 FROM pessoa WHERE sem_convites_em IS NOT NULL AND pessoa_id IN ($em) LIMIT 1", $registros) !== null => 'pediram_para_parar',
                 $this->ficha->situacaoEm($pessoaId, (string) $c['programa_id'], $this->relogio->now()->format('Y-m-d')) === 'suspenso' => 'suspensas',
                 $this->pessoas->emailPrincipal($pessoaId) === null => 'sem_email',

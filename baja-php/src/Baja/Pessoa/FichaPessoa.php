@@ -134,7 +134,7 @@ final class FichaPessoa
     public function darCredencial(int $pessoaId, int $tipoId, string $inicio, ?string $fim, ?int $autorId): Gravacao
     {
         self::exigirPeriodo($inicio, $fim);
-        return $this->gravarUmaVez('pessoa_credencial', ['pessoa_id' => $pessoaId, 'tipo_credencial_id' => $tipoId, 'inicio' => $inicio], ['fim' => $fim], ['autor_id' => $autorId, 'criado_em' => $this->agora()]);
+        return $this->gravarUmaVez('pessoa_credencial', $pessoaId, ['tipo_credencial_id' => $tipoId, 'inicio' => $inicio], ['fim' => $fim], ['autor_id' => $autorId, 'criado_em' => $this->agora()]);
     }
 
     public function temCredencialEm(int $pessoaId, int $tipoId, string $dia): bool
@@ -151,7 +151,8 @@ final class FichaPessoa
         self::exigirPeriodo($inicio, $fim);
         return $this->gravarUmaVez(
             'pessoa_comite',
-            ['pessoa_id' => $pessoaId, 'comite_id' => $comiteId, 'comite_funcao_id' => $funcaoId, 'inicio' => $inicio],
+            $pessoaId,
+            ['comite_id' => $comiteId, 'comite_funcao_id' => $funcaoId, 'inicio' => $inicio],
             ['fim' => $fim],
             ['autor_id' => $autorId, 'criado_em' => $this->agora()]
         );
@@ -166,7 +167,8 @@ final class FichaPessoa
         }
         return $this->gravarUmaVez(
             'pessoa_vinculo',
-            ['pessoa_id' => $pessoaId, 'tipo_vinculo_id' => $tipoId, 'programa_id' => $programaId, 'escola' => $dados['escola'], 'equipe' => $dados['equipe'], 'inicio' => $dados['inicio']],
+            $pessoaId,
+            ['tipo_vinculo_id' => $tipoId, 'programa_id' => $programaId, 'escola' => $dados['escola'], 'equipe' => $dados['equipe'], 'inicio' => $dados['inicio']],
             ['fim' => $dados['fim']],
             ['origem' => $origem, 'criado_em' => $this->agora()]
         );
@@ -179,7 +181,8 @@ final class FichaPessoa
         }
         return $this->gravarUmaVez(
             'pessoa_formacao',
-            ['pessoa_id' => $pessoaId, 'nivel' => $nivel, 'curso' => $curso, 'escola' => $escola, 'ano_conclusao' => $ano],
+            $pessoaId,
+            ['nivel' => $nivel, 'curso' => $curso, 'escola' => $escola, 'ano_conclusao' => $ano],
             ['concluida' => $concluida === null ? null : (int) $concluida]
         );
     }
@@ -187,7 +190,7 @@ final class FichaPessoa
     public function adicionarArea(int $pessoaId, string $area): Gravacao
     {
         $id = $this->banco->valor('SELECT area_id FROM area_atuacao WHERE nome = ?', [$area]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Área de atuação fora da lista.');
-        return $this->gravarUmaVez('pessoa_area', ['pessoa_id' => $pessoaId, 'area_id' => $id]);
+        return $this->gravarUmaVez('pessoa_area', $pessoaId, ['area_id' => $id]);
     }
 
     /**
@@ -200,44 +203,49 @@ final class FichaPessoa
         if ($quantidade < 0 || $quantidade > 200) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Número de participações inválido.');
         }
-        $atual = $this->banco->linha('SELECT quantidade, declarado_em FROM pessoa_participacoes WHERE pessoa_id = ? AND programa_id = ?', [$pessoaId, $programaId]);
-        if ($atual === null) {
-            $this->banco->inserir('pessoa_participacoes', ['pessoa_id' => $pessoaId, 'programa_id' => $programaId, 'quantidade' => $quantidade, 'declarado_em' => $em]);
-            return true;
-        }
-        if ($em < $atual['declarado_em'] || ($em === $atual['declarado_em'] && !$substituir)) {
+        $registros = $this->pessoas->registros($pessoaId);
+        $onde = 'programa_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')';
+        $ultima = $this->banco->valor("SELECT MAX(declarado_em) FROM pessoa_participacoes WHERE $onde", [$programaId, ...$registros]);
+        if ($ultima !== null && ($em < $ultima || ($em === $ultima && !$substituir))) {
             return false;
         }
-        $this->banco->executar('UPDATE pessoa_participacoes SET quantidade = ?, declarado_em = ? WHERE pessoa_id = ? AND programa_id = ?', [$quantidade, $em, $pessoaId, $programaId]);
+        $this->banco->executar("DELETE FROM pessoa_participacoes WHERE $onde", [$programaId, ...$registros]);
+        $this->banco->inserir('pessoa_participacoes', ['pessoa_id' => $pessoaId, 'programa_id' => $programaId, 'quantidade' => $quantidade, 'declarado_em' => $em]);
         return true;
     }
 
     /**
-     * @param array<string, mixed> $chave   what makes two rows the same one
+     * Looks at every record of the person: what a duplicate already has is not written again.
+     *
+     * @param array<string, mixed> $chave   what makes two rows of a person the same one
      * @param array<string, mixed> $valores what may be filled in later, and is never replaced
      * @param array<string, mixed> $resto   only for a new row
      */
-    private function gravarUmaVez(string $tabela, #[\SensitiveParameter] array $chave, #[\SensitiveParameter] array $valores = [], array $resto = []): Gravacao
+    private function gravarUmaVez(string $tabela, int $pessoaId, #[\SensitiveParameter] array $chave, #[\SensitiveParameter] array $valores = [], array $resto = []): Gravacao
     {
         // <=> is "equal, and empty equals empty".
         $iguais = implode(' AND ', array_map(static fn(string $c) => "`$c` <=> ?", array_keys($chave)));
-        $atual = $this->banco->linha("SELECT * FROM `$tabela` WHERE $iguais LIMIT 1", array_values($chave));
-        if ($atual === null) {
-            $this->banco->inserir($tabela, $chave + $valores + $resto);
+        $registros = $this->pessoas->registros($pessoaId);
+        $atuais = $this->banco->linhas("SELECT * FROM `$tabela` WHERE pessoa_id IN (" . Banco::marcas($registros) . ") AND $iguais", [...$registros, ...array_values($chave)]);
+        if ($atuais === []) {
+            $this->banco->inserir($tabela, ['pessoa_id' => $pessoaId] + $chave + $valores + $resto);
             return Gravacao::NOVO;
         }
-        $novos = array_filter($valores, static fn(mixed $v, string $c) => $v !== null && $atual[$c] === null, ARRAY_FILTER_USE_BOTH);
-        if ($novos !== []) {
-            $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($novos)));
-            $this->banco->executar("UPDATE `$tabela` SET $atribuicoes WHERE $iguais", [...array_values($novos), ...array_values($chave)]);
-            return Gravacao::COMPLETADO;
+        $valores = array_filter($valores, static fn(mixed $v) => $v !== null);
+        $vazias = static fn(array $linha): array => array_filter($valores, static fn(string $c) => $linha[$c] === null, ARRAY_FILTER_USE_KEY);
+        // The rows that do not contradict what came, the ones with nothing left to fill in first.
+        $servem = array_filter($atuais, static fn(array $linha) => array_filter(array_diff_key($valores, $vazias($linha)), static fn(mixed $v, string $c) => (string) $linha[$c] !== (string) $v, ARRAY_FILTER_USE_BOTH) === []);
+        usort($servem, static fn(array $a, array $b) => count($vazias($a)) <=> count($vazias($b)));
+        if ($servem === []) {
+            return Gravacao::DIFERENTE;
         }
-        foreach ($valores as $coluna => $valor) {
-            if ($valor !== null && (string) $atual[$coluna] !== (string) $valor) {
-                return Gravacao::DIFERENTE;
-            }
+        $novos = $vazias($servem[0]);
+        if ($novos === []) {
+            return Gravacao::IGUAL;
         }
-        return Gravacao::IGUAL;
+        $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($novos)));
+        $this->banco->executar("UPDATE `$tabela` SET $atribuicoes WHERE pessoa_id = ? AND $iguais", [...array_values($novos), $servem[0]['pessoa_id'], ...array_values($chave)]);
+        return Gravacao::COMPLETADO;
     }
 
     private static function exigirPeriodo(string $inicio, ?string $fim): void

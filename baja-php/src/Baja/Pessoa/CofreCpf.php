@@ -81,7 +81,17 @@ final class CofreCpf
         if ($mudou === 0) {
             $this->banco->inserir('pessoa_documento', ['pessoa_id' => $pessoaId, 'cpf_cifrado' => $valores[0], 'cpf_indice' => $indice, 'origem' => $origem, 'criado_em' => $valores[3]]);
         }
+        // One person, one CPF: the new number also replaces the one on a duplicate record.
+        $registros = $this->pessoas->registros($pessoaId);
+        $this->banco->executar('DELETE FROM pessoa_documento WHERE pessoa_id <> ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$pessoaId, ...$registros]);
         return self::GRAVADO;
+    }
+
+    /** The number on file is not theirs. */
+    public function apagar(int $pessoaId): void
+    {
+        $registros = $this->pessoas->registros($pessoaId);
+        $this->banco->executar('DELETE FROM pessoa_documento WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
     }
 
     public function tem(int $pessoaId): bool

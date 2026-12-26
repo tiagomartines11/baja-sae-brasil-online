@@ -235,6 +235,33 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $this->assertSame('José Antônio Teste', $this->s->pessoas->nome($jose), 'Accents survive.');
     }
 
+    /**
+     * Ana was imported, and then signed up as somebody new, with another
+     * address. HR joined the two records, and the new one stayed. João imports
+     * the same spreadsheet again: Ana's facts are on the record that went, and
+     * the import must find them there and not write them a second time.
+     */
+    public function testImportingAgainAfterTwoRecordsWereJoined(): void
+    {
+        $planilha = $this->planilha();
+        $this->gravar($planilha);
+        $importada = $this->quem('ana@exemplo.invalid');
+        $nova = $this->s->pessoas->criar(['nome' => 'Ana C. Exemplo', 'telefone' => '11 91111-1111'], 'inscricao');
+        $this->s->pessoas->adicionarEmail($nova, 'ana.nova@exemplo.invalid');
+        $this->s->pessoas->apontarDuplicata($importada, $nova, ['nome']);
+        [$par] = $this->s->pessoas->paresEntre([$importada], [$nova]);
+        $codigo = (string) $this->banco->valor('SELECT codigo FROM pessoa WHERE pessoa_id = ?', [$nova]);
+        $admin = \Baja\Model\UserQuery::create()->findOneByUsername('zzrbac_admin');
+        [$r] = $this->s->duplicatas->decidir([['par' => $par, 'decisao' => 'mesma', 'fica' => $codigo]], $admin, true);
+        $this->assertTrue($r['feito'], $r['texto']);
+
+        $antes = $this->contagens();
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+        $this->assertStringContainsString('nada: tudo já estava no sistema', $this->saida);
+        $this->assertSame($antes, $this->contagens());
+        $this->assertSame($nova, $this->quem('ana@exemplo.invalid'));
+    }
+
     /** The same file twice: the second run finds everyone and writes nothing, not even a line saying it ran. The same for the base data. */
     public function testRunningTwiceChangesNothing(): void
     {

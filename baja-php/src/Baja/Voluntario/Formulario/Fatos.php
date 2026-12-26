@@ -100,6 +100,8 @@ final class Fatos
     public function gravar(int $pessoaId, string $programaId, array $perguntas, #[\SensitiveParameter] array $respostas): array
     {
         $deRodada = ['avisos' => [], 'rodadas' => null, 'disponibilidade' => [], 'preferencia' => []];
+        // What they say now replaces what they said before, on any of their records.
+        $registros = $this->pessoas->registros($pessoaId);
         $campos = $grupos = [];
         foreach ($perguntas as $p) {
             $valor = $respostas[$p['codigo']] ?? null;
@@ -124,7 +126,7 @@ final class Fatos
                     $deRodada['avisos'] = [...$deRodada['avisos'], ...($aviso === null ? [] : [$aviso])];
                     break;
                 case $p['fato'] === 'pessoa.areas':
-                    $this->banco->executar('DELETE FROM pessoa_area WHERE pessoa_id = ?', [$pessoaId]);
+                    $this->banco->executar('DELETE FROM pessoa_area WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
                     array_map(fn(array $o) => $this->ficha->adicionarArea($pessoaId, $o['rotulo']), $valor);
                     break;
                 case $p['fato'] === 'pessoa.participacoes':
@@ -138,9 +140,9 @@ final class Fatos
             }
         }
         $this->pessoas->corrigir($pessoaId, $campos);
-        $this->gravarFormacoes($pessoaId, array_filter($grupos, static fn(array $g, string $n) => str_starts_with($n, 'formacao') && isset($g['nivel']), ARRAY_FILTER_USE_BOTH));
+        $this->gravarFormacoes($registros, array_filter($grupos, static fn(array $g, string $n) => str_starts_with($n, 'formacao') && isset($g['nivel']), ARRAY_FILTER_USE_BOTH));
         if (preg_grep('/^vinculo/', array_map(static fn(array $p) => (string) $p['fato'], $perguntas)) !== []) {
-            $this->gravarVinculos($pessoaId, $programaId, array_filter($grupos, static fn(array $g, string $n) => str_starts_with($n, 'vinculo') && isset($g['tipo']), ARRAY_FILTER_USE_BOTH));
+            $this->gravarVinculos($registros, $programaId, array_filter($grupos, static fn(array $g, string $n) => str_starts_with($n, 'vinculo') && isset($g['tipo']), ARRAY_FILTER_USE_BOTH));
         }
         return $deRodada;
     }
@@ -165,23 +167,23 @@ final class Fatos
     }
 
     /** What the person says about a level replaces what we had for that level. */
-    private function gravarFormacoes(int $pessoaId, array $formacoes): void
+    private function gravarFormacoes(array $registros, array $formacoes): void
     {
         foreach (array_unique(array_column($formacoes, 'nivel')) as $nivel) {
-            $this->banco->executar('DELETE FROM pessoa_formacao WHERE pessoa_id = ? AND nivel = ?', [$pessoaId, $nivel]);
+            $this->banco->executar('DELETE FROM pessoa_formacao WHERE nivel = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$nivel, ...$registros]);
         }
         foreach ($formacoes as $f) {
-            $this->ficha->registrarFormacao($pessoaId, $f['nivel'], $f['curso'] ?? null, $f['escola'] ?? null, isset($f['ano']) ? (int) $f['ano'] : null, $f['concluida'] ?? null);
+            $this->ficha->registrarFormacao($registros[0], $f['nivel'], $f['curso'] ?? null, $f['escola'] ?? null, isset($f['ano']) ? (int) $f['ano'] : null, $f['concluida'] ?? null);
         }
     }
 
     /** Ties declared in an earlier sign-up are replaced; those HR or an import wrote stay. */
-    private function gravarVinculos(int $pessoaId, string $programaId, array $vinculos): void
+    private function gravarVinculos(array $registros, string $programaId, array $vinculos): void
     {
-        $this->banco->executar("DELETE FROM pessoa_vinculo WHERE pessoa_id = ? AND programa_id <=> ? AND origem = 'inscricao'", [$pessoaId, $programaId]);
+        $this->banco->executar("DELETE FROM pessoa_vinculo WHERE programa_id <=> ? AND origem = 'inscricao' AND pessoa_id IN (" . Banco::marcas($registros) . ')', [$programaId, ...$registros]);
         foreach ($vinculos as $v) {
             if (isset($v['escola']) || isset($v['equipe'])) {
-                $this->ficha->registrarVinculo($pessoaId, $this->cadastros->idDoCodigo('tipo_vinculo', null, $v['tipo']), $programaId, array_diff_key($v, ['tipo' => 0]), 'inscricao');
+                $this->ficha->registrarVinculo($registros[0], $this->cadastros->idDoCodigo('tipo_vinculo', null, $v['tipo']), $programaId, array_diff_key($v, ['tipo' => 0]), 'inscricao');
             }
         }
     }

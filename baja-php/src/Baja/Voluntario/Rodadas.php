@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Voluntario;
 
 use Baja\Pessoa\Banco;
+use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Programa\ProgramaResolver;
 use Baja\Rbac\Clock;
@@ -192,6 +193,8 @@ final class Rodadas
     /** @return int[] */
     public function lideres(int $atividadeId): array
     {
-        return array_map('intval', $this->banco->coluna('SELECT pessoa_id FROM voluntario_atividade_lider WHERE atividade_id = ? ORDER BY pessoa_id', [$atividadeId]));
+        $pessoas = new Pessoas($this->banco, $this->relogio);
+        $ids = $this->banco->coluna('SELECT pessoa_id FROM voluntario_atividade_lider WHERE atividade_id = ? ORDER BY pessoa_id', [$atividadeId]);
+        return array_values(array_unique(array_map(static fn($id) => $pessoas->sobrevivente((int) $id), $ids)));
     }
 }

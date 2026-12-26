@@ -19,6 +19,7 @@ stages.
 - [How long things are kept](#how-long-things-are-kept)
 - [Runbook: the scheduled commands](#runbook-the-scheduled-commands)
 - [Imports](#imports)
+- [Two records of one person](#two-records-of-one-person)
 - [Erasing a person](#erasing-a-person)
 - [For developers](#for-developers)
 
@@ -513,12 +514,67 @@ the CPF and the e-mail point at different people, when the e-mail belongs to
 someone with another name or another CPF, when only the username and the name
 agree and the e-mail does not, and when the row has only a name.
 Someone new with the name of somebody already there is created, and the pair
-goes to `pessoa_duplicata`, to be decided later.
+goes to `pessoa_duplicata`, [to be decided by you](#two-records-of-one-person).
 
 What is already in the system is never replaced. If the phone, the rank, a
 result or the days are different, the ones in the system stay, and the row gets
 an `aviso`. So when two spreadsheets cover the same round, import the one with
 the final states first. Importing sends no e-mail.
+
+## Two records of one person
+
+Somebody who was imported may come back with another address and say "I am
+new". The system notices the same name, e-mail, CPF or forum username, and
+lists the pair. **It never joins them by itself.**
+
+1. Make the list. The file has personal data, so it goes to the folder of
+   [Files and the container](#files-and-the-container):
+
+   ```
+   docker compose exec baja-app php scripts/pessoa-duplicatas.php --autor=<your username> --detalhes=/tmp/vol/pares.csv
+   ```
+
+   Expected: `12 par(es) para decidir.`, or `Nenhum par para você decidir.`
+2. Each pair has two rows, one for each record. Compare them and fill in
+   `decisao` on **one** of the two:
+
+   | Write | When |
+   |---|---|
+   | `mesma` | the same person. Write it on the record that **stays**: its name and its forum account are the ones that count. What is empty there is taken from the other |
+   | `mesma-cpf-errado` | the same person, and the CPF of the **other** row is wrong. It is deleted. Ask the person first |
+   | `diferente` | two people. They are not listed again |
+
+   A pair left empty stays on the list.
+3. Simulate, and then add `--gravar`:
+
+   ```
+   docker compose exec baja-app php scripts/pessoa-duplicatas.php --autor=<your username> --decisoes=/tmp/vol/pares.csv
+   ```
+
+   It prints one line for each pair, with codes and no names. One that is
+   refused does not stop the others.
+4. Delete the files.
+
+What a person can have only one of is settled when joining:
+
+- **CPF:** two CPFs mean two people, so it is refused.
+- **Forum account:** if both have one, the account of the record that stays is
+  kept. Tell the person which.
+- **Round:** if both signed up to the same round, the one with a place counts,
+  or else the last one sent. The other is withdrawn, and the reason is written
+  down. If both have a place, it is refused: withdraw one first.
+
+### Undoing
+
+```
+docker compose exec baja-app php scripts/pessoa-duplicatas.php --autor=<your username> --separar=<code> --gravar
+```
+
+The code is the one of the record that was joined to the other: step 3 printed
+it. Joining moves nothing, so each record has again what was its own. What does
+not come back by itself: a withdrawn sign-up, a deleted CPF, and a forum
+account that was let go (the person asks for a link on the sign-up page).
+Anything written after the join stays on the record that stayed.
 
 ## Erasing a person
 

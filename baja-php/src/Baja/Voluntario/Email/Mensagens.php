@@ -43,8 +43,9 @@ final class Mensagens
     {
         $registros = $this->pessoas->registros((int) $linha['pessoa_id']);
         $pessoaId = $registros[0];
+        // The address must still be this person's: two records joined by mistake may have been separated since.
         $email = $linha['email_id'] !== null
-            ? $this->banco->linha('SELECT email_id, email FROM pessoa_email WHERE email_id = ?', [$linha['email_id']])
+            ? $this->banco->linha('SELECT email_id, email FROM pessoa_email WHERE email_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$linha['email_id'], ...$registros])
             : $this->pessoas->emailPrincipal($pessoaId);
         if ($email === null) {
             return 'sem_endereco';
@@ -66,7 +67,7 @@ final class Mensagens
                 if ($this->banco->valor("SELECT 1 FROM pessoa WHERE sem_convites_em IS NOT NULL AND pessoa_id IN ($em) LIMIT 1", $registros) !== null) {
                     return 'pediu_para_parar';
                 }
-                if ($this->banco->valor("SELECT 1 FROM voluntario_inscricao WHERE campanha_id = ? AND estado <> 'rascunho' AND pessoa_id IN ($em) LIMIT 1", [$linha['campanha_id'], ...$registros]) !== null) {
+                if ($this->banco->valor("SELECT 1 FROM voluntario_inscricao WHERE campanha_id = ? AND enviada_em IS NOT NULL AND pessoa_id IN ($em) LIMIT 1", [$linha['campanha_id'], ...$registros]) !== null) {
                     return 'ja_inscrita';
                 }
                 $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::CONVITE, (int) $linha['campanha_id']);

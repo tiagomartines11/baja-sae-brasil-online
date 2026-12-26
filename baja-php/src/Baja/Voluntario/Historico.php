@@ -57,15 +57,20 @@ final class Historico
     public function importar(int $pessoaId, array $fato, int $importacaoId, ?int $autorId): Gravacao
     {
         $fato = self::validar($fato);
-        $chave = hash('sha256', json_encode([$pessoaId, array_diff_key($fato, ['resultado' => 0])], JSON_THROW_ON_ERROR));
-        $atual = $this->banco->linha(
-            'SELECT h.resultado, c.historico_id AS correcao FROM voluntario_historico h LEFT JOIN voluntario_historico c ON c.substitui_id = h.historico_id WHERE h.chave_importacao = ?',
-            [$chave]
+        // It may have been imported on another record of the same person, before the two were joined.
+        $chaves = array_map(
+            static fn(int $id) => hash('sha256', json_encode([$id, array_diff_key($fato, ['resultado' => 0])], JSON_THROW_ON_ERROR)),
+            array_unique([$pessoaId, ...(new Pessoas($this->banco, $this->relogio))->registros($pessoaId)])
         );
-        if ($atual !== null) {
-            return $atual['correcao'] !== null || $atual['resultado'] === $fato['resultado'] ? Gravacao::IGUAL : Gravacao::DIFERENTE;
+        $atuais = $this->banco->linhas(
+            'SELECT h.resultado, c.historico_id AS correcao FROM voluntario_historico h LEFT JOIN voluntario_historico c ON c.substitui_id = h.historico_id WHERE h.chave_importacao IN (' . Banco::marcas($chaves) . ')',
+            array_values($chaves)
+        );
+        if ($atuais !== []) {
+            $iguais = array_filter($atuais, static fn(array $a) => $a['correcao'] !== null || $a['resultado'] === $fato['resultado']);
+            return $iguais !== [] ? Gravacao::IGUAL : Gravacao::DIFERENTE;
         }
-        $this->gravar($pessoaId, $fato, ['autor_id' => $autorId, 'importacao_id' => $importacaoId, 'chave_importacao' => $chave]);
+        $this->gravar($pessoaId, $fato, ['autor_id' => $autorId, 'importacao_id' => $importacaoId, 'chave_importacao' => $chaves[0]]);
         return Gravacao::NOVO;
     }
 

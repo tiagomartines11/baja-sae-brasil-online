@@ -260,11 +260,18 @@ final class Itens
     public function comLugar(int $rodadaId): array
     {
         $estados = array_column(EstadoCandidatura::COM_LUGAR, 'value');
-        return $this->banco->linhas(
-            'SELECT c.candidatura_id, c.inscricao_id, i.pessoa_id, p.nome FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN pessoa p USING (pessoa_id)
+        $linhas = $this->banco->linhas(
+            'SELECT c.candidatura_id, c.inscricao_id, i.pessoa_id, p.nome, p.unida_a_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN pessoa p USING (pessoa_id)
              WHERE c.rodada_id = ? AND c.estado IN (' . Banco::marcas($estados) . ') ORDER BY p.nome, c.candidatura_id',
             [$rodadaId, ...$estados]
         );
+        return array_map(function (array $l): array {
+            if ($l['unida_a_id'] !== null) { // They signed up with a record that was joined to another since.
+                $l['pessoa_id'] = $this->pessoas->sobrevivente((int) $l['pessoa_id']);
+                $l['nome'] = $this->pessoas->nome($l['pessoa_id']);
+            }
+            return array_diff_key($l, ['unida_a_id' => 0]);
+        }, $linhas);
     }
 
     /** A web address, https only: people will click on it. */

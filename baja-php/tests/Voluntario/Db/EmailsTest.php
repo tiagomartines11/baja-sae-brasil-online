@@ -179,6 +179,22 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->assertSame(['ana'], $this->para());
     }
 
+    /**
+     * This season's report rounds were done outside the system, and were
+     * imported into the same campaign as the competition. Ana evaluated
+     * reports, so she is already "in" the campaign, but never filled in the
+     * form. She must be invited, or the best evaluators would be forgotten.
+     */
+    public function testWhoOnlyHasAnImportedReportRoundIsInvited(): void
+    {
+        $ana = $this->antigas('Ana')['Ana'];
+        $relatorio = $this->s->rodadas->salvarRodada($this->campanha, 'relatorio-2099', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
+        $this->s->candidaturas->importar($ana, $relatorio, EstadoCandidatura::ENTREGUE, null);
+        $this->assertSame(1, $this->s->convites->convidar($this->campanha, true)['convidar']);
+        $this->enviarFila();
+        $this->assertSame(['ana'], $this->para());
+    }
+
     /** Importing brings hundreds of people. Not one e-mail comes out of it. */
     public function testImportingInvitesNobody(): void
     {

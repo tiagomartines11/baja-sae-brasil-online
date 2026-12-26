@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario\Importacao;
 
-use Baja\Pessoa\Recusado;
+use Baja\Voluntario\ArquivoPessoal;
 
 /**
  * What an import did, or would do (BAJAAPP-119).
@@ -86,24 +86,7 @@ final class Relatorio
     /** One line per thing to look at. The column "decisao" is for João to fill in and give back with --decisoes. */
     public function gravarDetalhes(string $caminho, string $pastaDoProjeto): void
     {
-        $pasta = realpath(dirname($caminho));
-        if ($pasta === false || str_starts_with($pasta . '/', rtrim((string) realpath($pastaDoProjeto), '/') . '/')) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, 'O arquivo de detalhes tem dados pessoais: ele precisa ficar numa pasta que exista, fora da pasta do projeto.');
-        }
-        $umask = umask(0077);
-        // "x": never over a file that exists, whose permissions may be wider, or which may hold decisions.
-        $arquivo = @fopen($pasta . '/' . basename($caminho), 'x');
-        umask($umask);
-        if ($arquivo === false) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, 'Não consegui criar o arquivo de detalhes. Ele já existe? Use outro nome.');
-        }
-        fwrite($arquivo, "\xEF\xBB\xBF");
-        fputcsv($arquivo, ['linha', 'chave', 'tipo', 'detalhe', 'nome', 'pessoas', 'decisao'], ';', '"', '', "\r\n");
-        foreach ($this->detalhes as $d) {
-            // A cell starting with = + - @ would run as a formula when the file is opened.
-            $celulas = array_map(static fn($c) => preg_match('/^[=+\-@]/', (string) $c) === 1 ? "'" . $c : (string) $c, array_values($d));
-            fputcsv($arquivo, [...$celulas, ''], ';', '"', '', "\r\n");
-        }
-        fclose($arquivo);
+        $linhas = array_map(static fn(array $d) => [...array_values($d), ''], $this->detalhes);
+        ArquivoPessoal::csv($caminho, $pastaDoProjeto, [['linha', 'chave', 'tipo', 'detalhe', 'nome', 'pessoas', 'decisao'], ...$linhas]);
     }
 }

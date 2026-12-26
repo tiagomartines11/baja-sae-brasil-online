@@ -5,6 +5,7 @@ namespace Baja\Voluntario;
 
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Gravacao;
+use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use DateTimeImmutable;
@@ -102,14 +103,21 @@ final class Candidaturas
         $agora = $this->relogio->now()->format('Y-m-d H:i:s');
         $campanhaId = $this->banco->valor('SELECT campanha_id FROM voluntario_rodada WHERE rodada_id = ?', [$rodadaId])
             ?? throw new Recusado(Recusado::NAO_EXISTE, 'Rodada não encontrada.');
-        $inscricaoId = $this->banco->valor('SELECT inscricao_id FROM voluntario_inscricao WHERE campanha_id = ? AND pessoa_id = ?', [$campanhaId, $pessoaId])
-            ?? $this->banco->inserir('voluntario_inscricao', [
-                'campanha_id' => $campanhaId, 'pessoa_id' => $pessoaId, 'estado' => 'enviada', 'origem' => 'importacao', 'criado_em' => $agora,
-            ]);
-        $atual = $this->banco->linha('SELECT candidatura_id, estado FROM voluntario_candidatura WHERE inscricao_id = ? AND rodada_id = ?', [$inscricaoId, $rodadaId]);
+        // On any record of the person: they may have been joined since the last import.
+        $registros = (new Pessoas($this->banco, $this->relogio))->registros($pessoaId);
+        $em = Banco::marcas($registros);
+        $atual = $this->banco->linha(
+            "SELECT c.candidatura_id, c.estado FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id)
+             WHERE c.rodada_id = ? AND i.pessoa_id IN ($em) ORDER BY c.estado = ? DESC, i.pessoa_id = ? DESC LIMIT 1",
+            [$rodadaId, ...$registros, $estado->value, $pessoaId]
+        );
         if ($atual !== null) {
             return [(int) $atual['candidatura_id'], $atual['estado'] === $estado->value ? Gravacao::IGUAL : Gravacao::DIFERENTE];
         }
+        $inscricaoId = $this->banco->valor("SELECT inscricao_id FROM voluntario_inscricao WHERE campanha_id = ? AND pessoa_id IN ($em) ORDER BY pessoa_id = ? DESC LIMIT 1", [$campanhaId, ...$registros, $pessoaId])
+            ?? $this->banco->inserir('voluntario_inscricao', [
+                'campanha_id' => $campanhaId, 'pessoa_id' => $pessoaId, 'estado' => 'enviada', 'origem' => 'importacao', 'criado_em' => $agora,
+            ]);
         $id = $this->banco->inserir('voluntario_candidatura', ['inscricao_id' => $inscricaoId, 'rodada_id' => $rodadaId, 'estado' => $estado->value, 'criado_em' => $agora]);
         $this->banco->inserir('voluntario_candidatura_mudanca', ['candidatura_id' => $id, 'para' => $estado->value, 'origem' => 'importacao', 'autor_id' => $autorId, 'criado_em' => $agora]);
         return [$id, Gravacao::NOVO];

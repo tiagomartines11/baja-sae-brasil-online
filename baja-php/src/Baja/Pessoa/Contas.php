@@ -168,10 +168,25 @@ final class Contas
         $this->banco->transacao(function () use ($pessoaId, $motivo, $autorId): void {
             $registros = $this->pessoas->travar($pessoaId);
             $conta = $this->pessoas->contaForum($registros[0]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não tem conta do fórum ligada.');
-            $this->banco->executar('UPDATE pessoa SET forum_user_id = NULL, user_id = NULL, atualizado_em = ? WHERE forum_user_id = ?', [$this->agora(), $conta]);
-            $this->links->cancelarTodos($registros);
-            $this->anotar($registros[0], 'desconectada', 'rh', $conta, $motivo, $autorId);
+            $this->banco->executar('UPDATE pessoa SET user_id = NULL WHERE forum_user_id = ?', [$conta]);
+            $this->soltar($registros, $conta, $motivo, $autorId);
         });
+    }
+
+    /**
+     * Two records of one person have an account each, and only one can stay
+     * (Duplicatas). The judge-area login stays: it is still this person's.
+     */
+    public function dispensar(int $pessoaId, ?int $autorId): void
+    {
+        $this->soltar($this->pessoas->registros($pessoaId), (int) $this->pessoas->contaForum($pessoaId), 'Cadastros repetidos: ficou a outra conta.', $autorId);
+    }
+
+    private function soltar(array $registros, int $conta, string $motivo, ?int $autorId): void
+    {
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = NULL, atualizado_em = ? WHERE forum_user_id = ?', [$this->agora(), $conta]);
+        $this->links->cancelarTodos($registros);
+        $this->anotar($registros[0], 'desconectada', 'rh', $conta, $motivo, $autorId);
     }
 
     /** @param int|null $avisarEm where to tell the person. Null for somebody new, who has just done it themselves */
@@ -201,7 +216,8 @@ final class Contas
         $this->pessoas->adicionarEmail($pessoaId, $email);
         $this->pessoas->tornarPrincipal($pessoaId, $email);
         if ($conta->emailConfirmado) {
-            $this->banco->executar('UPDATE pessoa_email SET confirmado_em = ? WHERE pessoa_id = ? AND email = ? AND confirmado_em IS NULL', [$this->agora(), $pessoaId, $email]);
+            $registros = $this->pessoas->registros($pessoaId);
+            $this->banco->executar('UPDATE pessoa_email SET confirmado_em = ? WHERE email = ? AND confirmado_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $email, ...$registros]);
         }
     }
 

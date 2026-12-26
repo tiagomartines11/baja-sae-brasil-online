@@ -281,9 +281,9 @@ final class Importador
         if ($candidato === null) {
             return $cpf === null && $emails === [] && $usuario === '' ? 'A linha só tem o nome: um nome não identifica ninguém.' : null;
         }
-        $mesmoNome = Nome::matches($nome, $pessoas->nome($candidato)) || Tabela::chave($nome) === Tabela::chave($pessoas->nome($candidato));
+        $mesmoNome = array_filter($pessoas->nomes($candidato), static fn(string $n) => Nome::matches($nome, $n) || Tabela::chave($nome) === Tabela::chave($n)) !== [];
         $outroCpf = $cpf !== null && $this->s->cpf->tem($candidato);
-        $outroEmail = $porEmail === [] && $emails !== [] && $this->s->banco->valor('SELECT 1 FROM pessoa_email WHERE pessoa_id = ? LIMIT 1', [$candidato]) !== null;
+        $outroEmail = $porEmail === [] && $emails !== [] && $pessoas->emailPrincipal($candidato) !== null;
         if ($mesmoNome && !$outroCpf && !$outroEmail) {
             $this->candidatos = [];
             return $candidato;

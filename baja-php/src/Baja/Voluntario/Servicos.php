@@ -9,6 +9,7 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\CofreCpf;
 use Baja\Pessoa\Contas;
 use Baja\Pessoa\ContasForum;
+use Baja\Pessoa\Duplicatas;
 use Baja\Pessoa\ExclusaoPessoa;
 use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Links;
@@ -49,6 +50,7 @@ final class Servicos
     public readonly Fila $fila;
     public readonly Campanhas $campanhas;
     public readonly Contas $contas;
+    public readonly Duplicatas $duplicatas;
     public readonly Inscricoes $inscricoes;
     public readonly Lembretes $lembretes;
     public readonly Convites $convites;
@@ -76,6 +78,7 @@ final class Servicos
         $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens));
         $this->campanhas = new Campanhas($banco, $this->textos, $this->formularios, $this->modelos);
         $this->contas = new Contas($banco, $relogio, $this->pessoas, $this->links, $this->fila);
+        $this->duplicatas = new Duplicatas($banco, $relogio, $this->pessoas, $this->cpf, $this->acesso, $this->contas, $this->candidaturas);
         $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos, $this->fila);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila);

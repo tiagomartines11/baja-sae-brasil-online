@@ -92,7 +92,7 @@ final class Inscricoes
             $this->envios->gravar($inscricaoId, null, null, $versaoId, $perguntas, $respostas, rascunho: false);
             $this->textos->registrar($pessoaId, $privacidadeId, 'ciencia', $inscricaoId);
             $fatos = $this->fatos->gravar($pessoaId, (string) $campanha['programa_id'], $perguntas, $respostas);
-            $this->candidatar($campanhaId, $inscricaoId, $fatos, (string) (array_column($perguntas, 'codigo', 'fato')['rodadas'] ?? 'rodadas'));
+            $this->candidatar($campanhaId, $pessoaId, $inscricaoId, $fatos, (string) (array_column($perguntas, 'codigo', 'fato')['rodadas'] ?? 'rodadas'));
             $agora = $this->relogio->now()->format('Y-m-d H:i:s');
             $this->banco->executar("UPDATE voluntario_inscricao SET estado = 'enviada', enviada_em = ? WHERE inscricao_id = ?", [$agora, $inscricaoId]);
             // Once per sign-up: correcting an answer does not send another e-mail.
@@ -101,15 +101,37 @@ final class Inscricoes
         });
     }
 
-    /** The person's sign-up in this campaign, with the state of each round; null when there is none. */
+    /**
+     * The person's sign-up in this campaign, with the state of each round;
+     * null when there is none.
+     *
+     * Somebody whose records were joined may have a sign-up on each. The form
+     * is the one of the last they sent. The rounds are those of all of them,
+     * once each: where they signed up twice, the one they did not leave.
+     *
+     * "enviada_em" is empty when only an import put them in the campaign:
+     * they never filled in the form.
+     */
     public function ler(int $campanhaId, int $pessoaId): ?array
     {
         $registros = $this->pessoas->registros($pessoaId);
-        $i = $this->banco->linha('SELECT * FROM voluntario_inscricao WHERE campanha_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY pessoa_id = ? DESC LIMIT 1', [$campanhaId, ...$registros, $registros[0]]);
-        return $i === null ? null : $i + [
-            'candidaturas' => $this->banco->linhas('SELECT c.candidatura_id, c.estado, r.codigo, r.nome FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.inscricao_id = ? ORDER BY r.ordem, r.rodada_id', [$i['inscricao_id']]),
-            'envio' => $this->envios->ultimo((int) $i['inscricao_id'], null, null, serveRascunho: true),
-        ];
+        $em = Banco::marcas($registros);
+        $i = $this->banco->linha(
+            "SELECT * FROM voluntario_inscricao WHERE campanha_id = ? AND pessoa_id IN ($em) ORDER BY FIELD(estado, 'enviada', 'rascunho', 'cancelada'), enviada_em DESC, pessoa_id = ? DESC, inscricao_id LIMIT 1",
+            [$campanhaId, ...$registros, $registros[0]]
+        );
+        if ($i === null) {
+            return null;
+        }
+        $candidaturas = [];
+        foreach ($this->banco->linhas(
+            "SELECT c.candidatura_id, c.estado, c.rodada_id, r.codigo, r.nome FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id)
+             WHERE i.campanha_id = ? AND i.pessoa_id IN ($em) ORDER BY r.ordem, r.rodada_id, c.estado = 'desistiu', c.inscricao_id = ? DESC, c.candidatura_id",
+            [$campanhaId, ...$registros, $i['inscricao_id']]
+        ) as $c) {
+            $candidaturas[$c['rodada_id']] ??= $c;
+        }
+        return $i + ['candidaturas' => array_values($candidaturas), 'envio' => $this->envios->ultimo((int) $i['inscricao_id'], null, null, serveRascunho: true)];
     }
 
     /** At any time, also after being selected: HR has to know. */
@@ -129,7 +151,8 @@ final class Inscricoes
                     $this->candidaturas->mudar((int) $c['candidatura_id'], EstadoCandidatura::DESISTIU, 'pessoa', $motivo);
                 }
             }
-            $this->banco->executar("UPDATE voluntario_inscricao SET estado = 'cancelada' WHERE inscricao_id = ?", [$i['inscricao_id']]);
+            $registros = $this->pessoas->registros((int) $i['pessoa_id']);
+            $this->banco->executar("UPDATE voluntario_inscricao SET estado = 'cancelada' WHERE campanha_id = ? AND pessoa_id IN (" . Banco::marcas($registros) . ')', [$i['campanha_id'], ...$registros]);
         });
     }
 
@@ -147,14 +170,14 @@ final class Inscricoes
      *
      * @param string $perguntaDasRodadas its code, for the error message to point at
      */
-    private function candidatar(int $campanhaId, int $inscricaoId, array $fatos, string $perguntaDasRodadas): void
+    private function candidatar(int $campanhaId, int $pessoaId, int $inscricaoId, array $fatos, string $perguntaDasRodadas): void
     {
         $abertas = array_column($this->banco->linhas("SELECT rodada_id, codigo FROM voluntario_rodada WHERE campanha_id = ? AND estado = 'aberta'", [$campanhaId]), 'rodada_id', 'codigo');
         $escolhidas = $fatos['rodadas'] === null ? $abertas : array_intersect_key($abertas, array_flip($fatos['rodadas']));
         if ($escolhidas === []) {
             throw new RespostasInvalidas([$perguntaDasRodadas => 'Escolha pelo menos uma rodada.']);
         }
-        $atuais = array_column($this->banco->linhas('SELECT candidatura_id, rodada_id, estado FROM voluntario_candidatura WHERE inscricao_id = ?', [$inscricaoId]), null, 'rodada_id');
+        $atuais = array_column($this->ler($campanhaId, $pessoaId)['candidaturas'], null, 'rodada_id');
         foreach ($abertas as $rodadaId) {
             $atual = $atuais[$rodadaId] ?? null;
             $candidaturaId = $atual === null ? null : (int) $atual['candidatura_id'];
