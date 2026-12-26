@@ -5,14 +5,16 @@
 	per prova, under the same groups as the results menu: position, the value
 	the prova is ranked by, and the other columns as small "name / value"
 	details. A prova where the team ran several times shows every run; a prova
-	where it has no result shows a dash.
+	where it has no result shows a dash. In an event with classes, only the
+	provas of the team's own class are listed.
 
 	Each prova's name is a link to that prova's table, with the team's row
 	highlighted there.
 -->
 <script lang="ts">
 	import type { EventAnswer } from '#lib/api/types.ts';
-	import type { MenuGroup } from '#lib/screens/resultados/menu.ts';
+	import { site } from '#site';
+	import { groupsOfTeam, nameWithClass, overallResultados, type MenuGroup } from '#lib/screens/resultados/menu.ts';
 	import type { TeamScreen } from '#lib/screens/resultados/teamScreen.svelte.ts';
 	import CellValue from './CellValue.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -21,6 +23,7 @@
 	let {
 		event,
 		menu,
+		classes,
 		carNumber,
 		team,
 		tableAddressFor
@@ -28,15 +31,23 @@
 		event: EventAnswer;
 		/** The event's results menu; the page follows its groups and order. */
 		menu: MenuGroup[];
+		/** The groups that are classes (classNames() in menu.ts). */
+		classes: string[];
 		carNumber: number;
 		team: TeamScreen;
 		/** Address of a prova's table with this team highlighted. */
 		tableAddressFor: (resultadoId: string) => string;
 	} = $props();
 
+	/** Whether the team is in a table. */
+	function hasRows(resultadoId: string): boolean {
+		const outcome = team.outcomes[resultadoId];
+		return outcome?.status === 'loaded' && outcome.rows.length > 0;
+	}
+
 	/** The menu's groups, keeping only results tables (no live races, no tournaments). */
-	const groups = $derived(
-		menu
+	const groups = $derived.by(() => {
+		const withTables = menu
 			.map((group) => ({
 				title: group.title,
 				provas: group.entries
@@ -44,15 +55,17 @@
 					.map((entry) => ({ resultadoId: entry.value.slice(2), name: entry.label }))
 					.filter((prova) => team.outcomes[prova.resultadoId] !== undefined)
 			}))
-			.filter((group) => group.provas.length > 0)
-	);
+			.filter((group) => group.provas.length > 0);
+		return groupsOfTeam(withTables, classes, hasRows);
+	});
 
-	/** The overall standings (their id ends in "_GER"), for the summary at the top. */
+	/** The overall standings the team is in, for the summary at the top. */
 	const overall = $derived.by(() => {
-		const resultado = event.resultados.find((candidate) => candidate.id.endsWith('_GER'));
-		const outcome = resultado ? team.outcomes[resultado.id] : undefined;
-		if (!outcome || outcome.status !== 'loaded' || outcome.rows.length === 0) return null;
-		return { row: outcome.rows[0], teamCount: outcome.teamCount };
+		const resultado = overallResultados(event, site.overallEndings).find(({ id }) => hasRows(id));
+		const outcome = resultado && team.outcomes[resultado.id];
+		if (!outcome || outcome.status !== 'loaded') return null;
+		const className = resultado.group !== null && classes.includes(resultado.group) ? resultado.group : null;
+		return { row: outcome.rows[0], teamCount: outcome.teamCount, className };
 	});
 </script>
 
@@ -75,7 +88,7 @@
 <!-- Fixed height, so the list under it stays put while the summary loads. -->
 <div class="summary">
 	<div class="summary-item">
-		<span class="summary-label">Geral</span>
+		<span class="summary-label">{overall?.className ? nameWithClass('Geral', overall.className) : 'Geral'}</span>
 		{#if overall}
 			<span
 				class="summary-value"

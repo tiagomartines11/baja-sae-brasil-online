@@ -23,22 +23,30 @@ const events: EventListEntry[] = [
 	entry('06NE', 2006, 'Nordeste')
 ];
 
+/** Baja's regional stages (src/lib/sites/baja.ts). */
+const STAGES = ['Sudeste', 'Nordeste', 'Sul'];
+
 describe('shortEventLabel', () => {
+	it('never says "Etapa" on a site whose competition has no stages', () => {
+		// Fórmula has one event a year. "Etapa" would promise others.
+		expect(shortEventLabel('Sul', [])).toBe('Sul');
+	});
+
 	it('calls the regional events "Etapa ..."', () => {
-		expect(shortEventLabel('Sudeste')).toBe('Etapa Sudeste');
-		expect(shortEventLabel('Sul')).toBe('Etapa Sul');
+		expect(shortEventLabel('Sudeste', STAGES)).toBe('Etapa Sudeste');
+		expect(shortEventLabel('Sul', STAGES)).toBe('Etapa Sul');
 	});
 
 	it('leaves other kinds as they are', () => {
-		expect(shortEventLabel('Nacional')).toBe('Nacional');
+		expect(shortEventLabel('Nacional', STAGES)).toBe('Nacional');
 		// A kind the page has never seen, such as another SAE program's.
-		expect(shortEventLabel('Fórmula')).toBe('Fórmula');
+		expect(shortEventLabel('Fórmula', STAGES)).toBe('Fórmula');
 	});
 });
 
 describe('buildEventsMenu', () => {
 	it('groups events by year, in the order the API sends them (newest first)', () => {
-		const menu = buildEventsMenu(events);
+		const menu = buildEventsMenu(events, STAGES);
 		expect(menu.map((year) => year.year)).toEqual([2026, 2025, 2006]);
 		expect(menu[0].entries).toEqual([
 			{ eventId: '26BR', label: 'Nacional' },
@@ -50,7 +58,7 @@ describe('buildEventsMenu', () => {
 	it('leaves out events the organisers keep unlisted', () => {
 		const notListed = false;
 		const withHiddenEvent = [...events, entry('00NE', 2000, 'Nordeste', false, notListed)];
-		const allIds = buildEventsMenu(withHiddenEvent).flatMap((year) => year.entries.map((e) => e.eventId));
+		const allIds = buildEventsMenu(withHiddenEvent, STAGES).flatMap((year) => year.entries.map((e) => e.eventId));
 		expect(allIds).not.toContain('00NE');
 	});
 });

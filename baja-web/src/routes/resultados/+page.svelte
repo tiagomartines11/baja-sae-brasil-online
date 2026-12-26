@@ -12,13 +12,15 @@
 	src/lib/screens/resultados/resultsScreen.svelte.ts.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { untrack } from 'svelte';
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
-	import { DEFAULT_EVENT_ID, REFRESH_INTERVAL_MS } from '#lib/config.ts';
+	import { REFRESH_INTERVAL_MS } from '#lib/config.ts';
 	import { buildEventsMenu, defaultEventId } from '#lib/screens/resultados/eventsMenu.ts';
 	import {
 		buildMenu,
+		classNames,
 		defaultSelectionValue,
 		labelForSelectionValue,
 		parseSelectionValue
@@ -48,19 +50,25 @@
 	/**
 	 * The event to show. From the address when it names one; otherwise the
 	 * site's default event, which we only know once the list of events has
-	 * loaded (null until then). If the list cannot be loaded, the fallback
-	 * from src/lib/config.ts is used so the page still works.
+	 * loaded (null until then). If the list cannot be loaded, the fallback of
+	 * the site's settings is used so the page still works.
 	 */
 	const eventId = $derived.by(() => {
 		const fromAddress = addressParameters.get('evt');
 		if (fromAddress) return fromAddress;
 		if (screen.eventList) return defaultEventId(screen.eventList);
-		return screen.eventListFailed ? DEFAULT_EVENT_ID : null;
+		return screen.eventListFailed ? site.fallbackEventId : null;
 	});
 
-	const eventsMenu = $derived(screen.eventList ? buildEventsMenu(screen.eventList) : null);
+	/** A site whose program has no event yet: the list came, and it is empty. */
+	const hasNoEvents = $derived(eventId === null && screen.eventList !== null);
+	/** There is no event to show, and there will not be one unless the visitor does something. */
+	const nothingToShow = $derived(hasNoEvents || screen.eventError !== null);
+
+	const eventsMenu = $derived(screen.eventList ? buildEventsMenu(screen.eventList, site.regionalStages) : null);
 
 	const menu = $derived(screen.event ? buildMenu(screen.event) : null);
+	const classes = $derived(screen.event ? classNames(screen.event, site.overallEndings) : []);
 
 	/** A car number given in the address, or null when it is missing or not a number. */
 	function carNumberFrom(parameter: string | null): number | null {
@@ -81,7 +89,7 @@
 		if (liveProva) return `live:${liveProva}`;
 		const resultado = addressParameters.get('r');
 		if (resultado) return `r:${resultado}`;
-		return defaultSelectionValue(screen.event);
+		return defaultSelectionValue(screen.event, site.overallEndings);
 	});
 
 	const isLive = $derived(screen.event !== null && !screen.event.status.finished);
@@ -168,7 +176,7 @@
 	const lastUpdateText = $derived.by(() => {
 		if (!screen.lastUpdatedAt) return 'Carregando';
 		if (screen.refreshError) return `Sem atualização. Dados das ${timeOfDay.format(screen.lastUpdatedAt)}.`;
-		if (!isLive) return 'Resultado oficial';
+		if (!isLive) return site.demonstration ? 'Resultado de demonstração' : 'Resultado oficial';
 		return `Atualizado às ${timeOfDay.format(screen.lastUpdatedAt)}`;
 	});
 
@@ -204,20 +212,20 @@
 	let sectionWidth = $state(0);
 
 	const heading = $derived(
-		selectionValue && menu ? labelForSelectionValue(selectionValue, menu) : ''
+		selectionValue && menu ? labelForSelectionValue(selectionValue, menu, classes) : ''
 	);
 </script>
 
-<svelte:head><title>Resultados - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Resultados - {site.name}</title></svelte:head>
 
-<EventHeader event={screen.event} hasFailed={screen.eventError !== null} />
+<EventHeader event={screen.event} hasFailed={nothingToShow} />
 
 <div class="columns">
 	<aside bind:this={sideColumn}>
 		<div class="event-picker">
 			<EventPicker years={eventsMenu} selectedEventId={eventId} />
 		</div>
-		<div class="picker"><ResultPicker menu={screen.eventError ? [] : menu} selectedValue={selectionValue} addressFor={addressForSelection} /></div>
+		<div class="picker"><ResultPicker menu={nothingToShow ? [] : menu} {classes} selectedValue={selectionValue} addressFor={addressForSelection} /></div>
 
 	</aside>
 
@@ -227,6 +235,7 @@
 				<TeamResults
 					event={screen.event}
 					{menu}
+					{classes}
 					carNumber={teamCarNumber}
 					{team}
 					tableAddressFor={addressForTableOfTeam}
@@ -248,7 +257,12 @@
 		{:else if screen.eventError}
 			<!-- Here and not at the top of the page: nothing comes after this
 			     place, so the message pushes nothing down when it appears. -->
-			<Notice kind="danger" title="Não foi possível abrir o evento {eventId ?? ''}">{screen.eventError}</Notice>
+			<Notice kind={screen.eventError.kind} title={screen.eventError.title}>
+				{screen.eventError.text}
+				{#each screen.eventError.links as link (link.address)}<a class="elsewhere" href={link.address} rel="external">{link.label}</a>{/each}
+			</Notice>
+		{:else if hasNoEvents}
+			<Notice title="Ainda não há eventos aqui">Os resultados aparecem quando o primeiro evento for publicado.</Notice>
 		{:else if screen.event !== null}
 			<!-- Drawn only once the event is known: a running event's strip is
 			     taller than a finished one's, so drawing it earlier would mean
@@ -320,6 +334,10 @@
 	.heading-flags {
 		height: 24px;
 		margin-top: var(--space-1);
+	}
+	.elsewhere {
+		margin-right: var(--space-3);
+		color: var(--link);
 	}
 	/* The event comes first and the list of results last: the list has an
 	   unknown length, and nothing sits under it to be pushed. */
