@@ -52,10 +52,10 @@ final class Preparo
 
     /**
      * @param array<string, mixed> $plano who the robots are, made by robos/planejar.ts
-     * @param User $autor who runs it: the HR robots' role is given in their name
+     * @param User|null $autor who runs it: the HR robots' role is given in their name. Null only for a plan without HR
      * @return array<string, mixed> what a robot cannot see on the pages
      */
-    public function fazer(array $plano, User $autor): array
+    public function fazer(array $plano, ?User $autor): array
     {
         self::conferirPlano($plano);
         return $this->s->banco->transacao(function () use ($plano, $autor): array {

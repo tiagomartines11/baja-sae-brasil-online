@@ -3,7 +3,7 @@
  * does, and then sends the same requests the app's pages send.
  */
 import { NOTA_INTERNA, type Cena } from './cena.ts'
-import { Parou } from './diario.ts'
+import { ARQUIVO, Parou } from './diario.ts'
 import { Navegador } from './navegador.ts'
 import { robosCitados } from './nome.ts'
 
@@ -20,6 +20,7 @@ export class Sessao {
   readonly #cena: Cena
   readonly #navegador: Navegador
   readonly #voluntario: boolean
+  #digitou = ''
   #token = ''
 
   /** @param voluntario whether what comes back is looked at for other people's data (HR is meant to see it) */
@@ -44,6 +45,27 @@ export class Sessao {
     this.#token = dados.csrf_token!
   }
 
+  /**
+   * Opens a page of the app as a browser does, which the other requests do
+   * not need. The files (programs, styles, letters) only come on the first
+   * visit: after it the browser has them.
+   */
+  async abrirPagina(caminho: string, primeiraVez: boolean): Promise<void> {
+    const { diario } = this.#cena
+    const buscar = async (passo: string, endereco: string): Promise<string> => {
+      const r = await this.#navegador.pedir('GET', new URL(endereco, `${this.#navegador.site('app')}${caminho}`).href).catch((erro: Error) => this.parar(passo, `sem resposta: ${erro.message}`))
+      diario.conferir('sem_erro_500', this.conta, passo, r.status < 500, `resposta ${r.status}`)
+      if (r.status !== 200) this.parar(passo, `resposta ${r.status}`)
+      diario.tempo(passo, r.ms)
+      return r.corpo
+    }
+    const pagina = await buscar('baixar a página', caminho)
+    if (!primeiraVez) return
+    const arquivos = new Set([...pagina.matchAll(/(?:href|src)="(\.?\/(?:_app|fonts)\/[^"]+)"/g)].map((m) => m[1]!))
+    if (arquivos.size === 0) this.parar('baixar a página', 'veio sem os arquivos dela')
+    await Promise.all([...arquivos].map((arquivo) => buscar(ARQUIVO, arquivo)))
+  }
+
   /** The browser was closed, or the session ran out. */
   perder(): void {
     this.#navegador.esquecerTudo()
@@ -59,7 +81,7 @@ export class Sessao {
    *
    * @param passo what the person is doing, in the words of the report
    */
-  async pedir<T = Record<string, unknown>>(passo: string, metodo: 'GET' | 'POST' | 'PUT', caminho: string, corpo?: unknown, aceitos: number[] = [200]): Promise<Resposta<T>> {
+  async pedir<T = Record<string, unknown>>(passo: string, metodo: 'GET' | 'POST' | 'PUT' | 'DELETE', caminho: string, corpo?: unknown, aceitos: number[] = [200]): Promise<Resposta<T>> {
     const { diario } = this.#cena
     const cabecalhos: Record<string, string> = { 'Sec-Fetch-Site': 'same-origin' }
     if (metodo !== 'GET') Object.assign(cabecalhos, { Origin: this.#navegador.site('app'), 'X-CSRF-Token': this.#token, 'Content-Type': 'application/json' })
@@ -88,9 +110,19 @@ export class Sessao {
     throw new Parou(`${this.conta}: ${passo}: ${detalhe}`)
   }
 
+  /** Meanwhile, `texto` in an answer is only what the person has just typed, and not somebody else's data that got out. */
+  async digitando(texto: string, fazer: () => Promise<void>): Promise<void> {
+    this.#digitou = texto
+    try {
+      await fazer()
+    } finally {
+      this.#digitou = ''
+    }
+  }
+
   /** Every robot's name and address has its number, so anybody else's is easy to see. */
   #procurarDadosAlheios(passo: string, texto: string): void {
-    const alheio = robosCitados(texto).find((n) => n !== this.conta.slice(-3))
+    const alheio = robosCitados(this.#digitou === '' ? texto : texto.replaceAll(this.#digitou, '')).find((n) => n !== this.conta.slice(-3))
     this.#cena.diario.conferir('dados_alheios', this.conta, passo, alheio === undefined, `apareceu algo de robo-${alheio}`)
     this.#cena.diario.conferir('nota_interna', this.conta, passo, !texto.includes(NOTA_INTERNA), 'a nota do RH apareceu')
   }

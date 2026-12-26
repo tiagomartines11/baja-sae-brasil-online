@@ -28,19 +28,48 @@ which git ignores.
 Only one such stack fits on a computer, because it uses staging's own network
 numbers.
 
-## The three things they do
+## The four things they do
 
 | Command | Where | What happens |
 | --- | --- | --- |
 | `temporada` | test stack | Everybody signs up, HR decides about everybody, and those HR sent back return to correct |
 | `popular --ate=inscritos` | test stack, staging | Everybody signs up and HR does half of its work. The rest is left for you to try |
+| `abertura` | test stack, staging | Opening day: everybody arrives in a few minutes. The report also says how long each step took and how the server was |
 | `limpar` | test stack, staging | Shows, and with `--apagar` deletes, everything the robots made. Also after a run that was interrupted |
 
 On the test stack, three robots also create their forum account on the forum's
 own page. On staging that page asks for a picture to be read, to keep robots
 out, so there all accounts are made by phpBB's own function.
 
-Opening day, selection, publishing and the waiting list are not here yet.
+Selection, publishing and the waiting list are not here yet.
+
+## Opening day
+
+```bash
+./robos.sh teste abertura --quantos=300 --minutos=5
+```
+
+`--minutos` is the time in which they all arrive, from 1 to 60. Most come at
+the start, as when the news goes out: half of them in the first quarter of the
+time. Unlike in the other modes, **nobody waits for anybody**, so a site that
+cannot keep up gets fuller and fuller, as it would with real people.
+
+Each one also loads the pages and their files, as a browser does. The limits
+of requests per address and per person stay on. HR does nothing that day.
+
+If more than half of the last twenty to finish had to give up, nobody else
+arrives: the site is already down, and the report says so.
+
+What to know when reading the times:
+
+- The robots don't stop to read or type, so each one asks for more per minute
+  than a person would. It is a harder day than the real one with as many people.
+- They run on the server that they test, and weigh on it. The report says how
+  much.
+- On your own computer the times say little about staging: only a run there
+  tells how staging would do.
+- Two seconds or more for one in twenty is called slow. That is a warning, not
+  a broken rule.
 
 ## Who the robots are
 
@@ -93,16 +122,17 @@ that is what CI looks at.
 | [bastidores/](bastidores/) | "Backstage", in PHP: the refusals, the event, HR's role, the rules read from the database, the cleaning. Lent to the site's container during a run and removed afterwards |
 | [forum/](forum/) | Makes and deletes the forum accounts, with phpBB's own functions |
 
-## When the registration becomes a profile (BAJAAPP-135)
+## The profile
 
-Everything a volunteer does with the registration is in one file,
-[robos/cadastro.ts](robos/cadastro.ts), so that is the file to rewrite. In it,
-`TELEFONE_E_CONFERIDO` changes to `true`: from then on, a wrong phone that the
-system accepts is a broken rule, and not only a line in the report. The
-sign-up keeps its form ([robos/tela.ts](robos/tela.ts)) and should not need
+The registration is "Meu perfil" (BAJAAPP-135). Everything a volunteer does
+with it is in [robos/cadastro.ts](robos/cadastro.ts), and what they write in
+[robos/perfil.ts](robos/perfil.ts), so those are the files to change when it
 changes. On HR's side, look at [robos/rh.ts](robos/rh.ts),
 [bastidores/Preparo.php](bastidores/Preparo.php) and
 [bastidores/Regras.php](bastidores/Regras.php).
+
+The profile refuses names with digits, so the robots' have the number in
+words: `robo-012` is "… Zero Um Dois".
 
 ## What they type wrong
 

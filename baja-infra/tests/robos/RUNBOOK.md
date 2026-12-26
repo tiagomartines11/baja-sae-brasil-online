@@ -1,7 +1,8 @@
 # Runbook: the volunteer robots on staging
 
 For whoever runs staging. It fills staging with 300 made-up volunteers, for
-you to try HR's pages, and then deletes them. Never in production: there the
+you to try HR's pages, and then deletes them. It can also try opening day, to
+see whether staging keeps up. Never in production: there the
 robots refuse to run.
 
 The outputs below come from real runs on the test stack, which has the same
@@ -186,7 +187,52 @@ cause is somebody using the site at that moment: run it again.
 
 Step 3 again must now find zero.
 
-## 7. Afterwards
+## 7. Opening day
+
+Do this apart from step 5, with nothing of the robots there (step 3). **It is
+meant to make staging busy**, so choose a time when nobody needs it, and
+remember what else runs on that server. HR does nothing here, so `--autor` is
+not needed.
+
+Start small, and go on only while the result is good. Clean (step 6) after each
+one:
+
+```bash
+baja-infra/tests/robos/robos.sh staging abertura --quantos=50 --minutos=5
+baja-infra/tests/robos/robos.sh staging abertura --quantos=300 --minutos=30
+baja-infra/tests/robos/robos.sh staging abertura --quantos=300 --minutos=10
+```
+
+Each takes the minutes you asked for, and one or two more. Every 30 seconds it
+says how it is going:
+
+```
+  Abriram as inscrições: 300 pessoas chegando em 3 minuto(s)...
+  133 chegaram, 95 ainda no site, 0 surpresa(s)
+```
+
+If "ainda no site" only grows, staging is not keeping up. You can stop at any
+time with Ctrl-C, and clean. If most people start to fail, the robots stop
+arriving by themselves.
+
+Expected: ✅, and a new part at the top, "Como o site aguentou":
+
+@@EXEMPLO@@
+The times on staging will be others: that is what this is for. 🟡 is a warning
+and not a broken rule. Under "Regras que ninguém chegou a testar" come all the
+rules about HR.
+
+Send the report on. What to look at first:
+
+| Line | What it means |
+| --- | --- |
+| `entrar pelo fórum` is the slowest | The forum's PHP answers 5 requests at a time, and each login takes a while. See `docker compose logs phpbb-baja \| grep max_children` |
+| `PHP do site: … na fila` | The same, for the site: it answers 8 at a time |
+| `banco: até … de 151 conexões` | Near 151, new requests would start to fail |
+| `memória livre` | Near zero, the server starts to stop programs |
+| `os próprios robôs` | What the robots themselves used. With real people this is not there |
+
+## 8. Afterwards
 
 Take `@robos.invalid` out of `VOLUNTARIO_EMAIL_PERMITIDOS`, if no other run is
 planned, and `docker compose up -d baja-app`. `conferir` then refuses, as it

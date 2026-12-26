@@ -24,13 +24,13 @@ switch (oQue) {
   case 'pedido': {
     const [plano, senha, contexto] = linhas
     const lugar = { alvo: opcao.alvo, dominio: opcao.dominio, esquema: opcao.esquema }
-    console.log(JSON.stringify({ modo: opcao.modo, juntos: Number(opcao.juntos), mailpit: 'http://mailpit:8025', cena: { lugar, plano, senha, evento: contexto.evento, programa: contexto.programa, fatos: contexto.fatos } }))
+    console.log(JSON.stringify({ modo: opcao.modo, juntos: Number(opcao.juntos), minutos: Number(opcao.minutos), mailpit: 'http://mailpit:8025', cena: { comPaginas: opcao.modo === 'abertura', lugar, plano, senha, evento: contexto.evento, programa: contexto.programa, fatos: contexto.fatos } }))
     break
   }
-  /** what rodar.ts found, what Regras.php found, what the logs had => what relatorio.ts needs */
+  /** what rodar.ts found, what Regras.php found, what the logs had, and on opening day what medidas.ts made => what relatorio.ts needs */
   case 'tudo': {
-    const [robos, banco, logs] = linhas
-    console.log(JSON.stringify({ semente: Number(opcao.semente), modo: opcao.modo, lugar: opcao.lugar, comecou: opcao.comecou, minutos: Number(opcao.minutos), robos, banco: [...banco, logs] }))
+    const [robos, banco, logs, medidas] = linhas
+    console.log(JSON.stringify({ semente: Number(opcao.semente), modo: opcao.modo, lugar: opcao.lugar, comecou: opcao.comecou, minutos: Number(opcao.minutos), robos, banco: [...banco, logs], medidas: medidas ?? null }))
     break
   }
   /** the system's tables, the forum's => a list to read */

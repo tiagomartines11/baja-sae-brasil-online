@@ -23,7 +23,7 @@ final class ComandosTest extends ComBanco
     public function testThereAreCommandsToTest(): void
     {
         self::assertContains(['apagar'], self::comandos());
-        self::assertCount(7, self::comandos());
+        self::assertCount(8, self::comandos());
     }
 
     /** What the containers of each server really have in their environment. */

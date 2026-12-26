@@ -15,6 +15,8 @@ export interface Cena {
   programa: string
   /** Of the sign-up form. */
   fatos: Fatos
+  /** Opening day: also load the pages and their files, as a browser does before it asks for anything. */
+  comPaginas: boolean
   diario: Diario
   correio: Correio
 }
@@ -23,7 +25,7 @@ export interface Cena {
 export const NOTA_INTERNA = 'NOTA-INTERNA-DO-RH'
 
 /** Runs `fazer` for each one, never more than `juntos` at the same time. */
-export async function emFila<T>(lista: readonly T[], juntos: number, fazer: (item: T) => Promise<void>): Promise<void> {
+export async function emFila<T>(lista: readonly T[], juntos: number, fazer: (item: T) => Promise<unknown>): Promise<void> {
   const fila = [...lista]
   const caixas = Array.from({ length: Math.min(juntos, fila.length) }, async () => {
     for (let item = fila.shift(); item !== undefined; item = fila.shift()) await fazer(item)
@@ -31,4 +33,4 @@ export async function emFila<T>(lista: readonly T[], juntos: number, fazer: (ite
   await Promise.all(caixas)
 }
 
-export const esperar = (ms: number): Promise<void> => new Promise((pronto) => setTimeout(pronto, ms))
+export const esperar = (ms: number): Promise<void> => new Promise((pronto) => setTimeout(pronto, Math.max(0, ms)))

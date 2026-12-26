@@ -30,9 +30,12 @@ export class Voluntario {
   /** From the first visit to the sign-up. */
   async inscreverSe(avisarQueEnviou: () => void): Promise<void> {
     const { faz } = this.pessoa
+    const inicio = performance.now()
     try {
       if (this.pessoa.cria_conta) await this.#criarConta()
+      if (this.#cena.comPaginas) await this.#sessao.abrirPagina('/voluntarios', true)
       await this.#sessao.entrar()
+      if (this.#cena.comPaginas) await this.#sessao.abrirPagina('/voluntarios', false) // Back from the forum.
       await this.#cadastro.chegar()
       if (faz.bisbilhota) await this.#bisbilhotar()
       if (faz.usa_cpf_de !== null) await this.#enviou.get(faz.usa_cpf_de)
@@ -45,6 +48,8 @@ export class Voluntario {
       await this.#cadastro.antesDeInscrever()
       await this.#inscricao.preencherEEnviar((aberta, respostas) => this.#equipesEmBranco(aberta, respostas))
       this.#cena.diario.feito('inscrições enviadas')
+      // Who waited for an e-mail, or for another robot, would not say how quick the site is.
+      if (faz.usa_cpf_de === null && ['nova', 'repetida', 'mesmo_email'].includes(this.pessoa.chegada)) this.#cena.diario.jornada(performance.now() - inicio)
       await this.#cadastro.mexerNoPerfil()
       if (faz.cancela) await this.#cancelar()
     } finally {

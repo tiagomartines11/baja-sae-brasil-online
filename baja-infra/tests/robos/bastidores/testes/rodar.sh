@@ -13,14 +13,14 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
 INFRA="${REPO}/baja-infra"
 NAME=baja-robos-testes
 KEEP="${1:-}"
-# The PHP tests in three groups, each with a database of its own, so that they
+# The PHP tests in four groups, each with a database of its own, so that they
 # can run at the same time. A test file that is in none of them is an error.
-GROUPS_OF_TESTS=("Comandos Guarda" "Limpeza" "Preparo Regras")
+GROUPS_OF_TESTS=("Comandos Guarda" "Limpeza" "Preparo" "Regras")
 
 # shellcheck disable=SC2329  # called by the trap
 finish() {
     [[ "$KEEP" == --manter ]] && return
-    docker rm -f "$NAME-mysql-0" "$NAME-mysql-1" "$NAME-mysql-2" "$NAME-forum" "$NAME-mailpit" > /dev/null 2>&1 || true
+    docker rm -f "$NAME-mysql-0" "$NAME-mysql-1" "$NAME-mysql-2" "$NAME-mysql-3" "$NAME-forum" "$NAME-mailpit" > /dev/null 2>&1 || true
     docker network rm "$NAME" > /dev/null 2>&1 || true
 }
 trap finish EXIT
@@ -36,7 +36,7 @@ wait
 
 is_running() { [[ -n "$(docker ps -q -f "name=^$1$")" ]]; }
 docker network create "$NAME" > /dev/null 2>&1 || true
-for n in 0 1 2; do
+for n in 0 1 2 3; do
     is_running "$NAME-mysql-$n" && continue
     docker rm -f "$NAME-mysql-$n" > /dev/null 2>&1 || true
     # In memory (tmpfs): nothing stays on the disk, and it starts sooner.
@@ -47,7 +47,7 @@ for n in 0 1 2; do
         -v "${INFRA}/mysql/init:/docker-entrypoint-initdb.d:ro" mysql:8.4 > /dev/null
 done
 # Over TCP: while the seed is loading, MySQL answers only on its socket.
-for n in 0 1 2; do
+for n in 0 1 2 3; do
     for (( i = 0; i < 180; i++ )); do
         docker exec "$NAME-mysql-$n" mysql -h127.0.0.1 -uroot -proot -e 'SELECT 1' > /dev/null 2>&1 && break
         sleep 1
@@ -83,7 +83,7 @@ backstage() {
         --filter "/Robos.Testes.(${tests// /|})Test::/" /robos/testes
 }
 robots > "$LOGS/0" 2>&1 & PIDS=($!)
-for n in 0 1 2; do
+for n in 0 1 2 3; do
     backstage "$n" > "$LOGS/$((n + 1))" 2>&1 & PIDS+=($!)
 done
 failed=0

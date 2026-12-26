@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { Diario } from '../diario.ts'
 import { relatorio, type Tudo } from '../relatorio.ts'
 
-const tudo = (d: Diario, banco: Tudo['banco'] = []): Tudo => ({ semente: 7, modo: 'temporada', lugar: 'pilha de teste', comecou: '02/01/2027 10:00', minutos: 3, robos: d.resultado(20), banco })
+const tudo = (d: Diario, banco: Tudo['banco'] = []): Tudo => ({ semente: 7, modo: 'temporada', lugar: 'pilha de teste', comecou: '02/01/2027 10:00', minutos: 3, robos: d.resultado(20), banco, medidas: null })
 
 test('a rule nobody checked is not shown as one that held', () => {
   const d = new Diario()
@@ -35,5 +35,17 @@ test('many robots with the same trouble are one line', () => {
 test('the typical time is the one in the middle, not the average', () => {
   const d = new Diario()
   for (const ms of [100, 100, 100, 100, 9000]) d.tempo('enviar cadastro', ms)
-  assert.match(relatorio(tudo(d)), /típico 0,1 s, pior 9,0 s \(5 vezes\)/)
+  assert.match(relatorio(tudo(d)), /típico 0,1 s, 19 de cada 20 até 9,0 s, pior 9,0 s \(5 vezes\)/)
+})
+
+test('opening day says what got slow, minute by minute, and that the server was not measured', () => {
+  const d = new Diario()
+  d.abriu()
+  d.chegou()
+  for (const ms of [100, 100, 3000]) d.tempo('entrar pelo fórum', ms)
+  const texto = relatorio({ ...tudo(d), modo: 'abertura' })
+  assert.match(texto, /🟡 Ficou lento.*\n- entrar pelo fórum/)
+  assert.match(texto, /1º: 1 chegaram, 3 pedidos/)
+  assert.match(texto, /o servidor não foi medido/)
+  assert.doesNotMatch(relatorio(tudo(d)), /Como o site aguentou/, 'only on opening day')
 })

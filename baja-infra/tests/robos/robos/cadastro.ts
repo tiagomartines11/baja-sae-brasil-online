@@ -3,7 +3,7 @@
  * (BAJAAPP-135), and asks to be a volunteer.
  *
  * EVERYTHING A VOLUNTEER DOES WITH IT IS HERE, with what they write in
- * perfil.ts, and nowhere else. voluntario.ts only calls
+ * perfil.ts (another e-mail address: outro-email.ts), and nowhere else. voluntario.ts only calls
  *
  *     chegar()             is this somebody we know?
  *     fazer()              from nothing to "sent to HR"; nothing for who is on file
@@ -19,6 +19,7 @@
 import type { Cena } from './cena.ts'
 import { cpfInventado } from './cpf.ts'
 import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO } from './errados.ts'
+import { mexerNosEmails } from './outro-email.ts'
 import { comVersao, cpfEstaEscondido, diferentesNoPerfil, oQueEscreve, oQueFalta, type Cartao, type Escrito, type Falta } from './perfil.ts'
 import type { Pessoa } from './pessoas.ts'
 import type { Resposta, Sessao } from './sessao.ts'
@@ -126,7 +127,7 @@ export class Cadastro {
     return { teams: aberta.teams.text === null ? this.#pessoa.equipe.texto : null }
   }
 
-  /** The same page in two tabs; and a detail changed, which must not need HR again. */
+  /** The same page in two tabs; a detail changed, which must not need HR again; and another e-mail address. */
   async mexerNoPerfil(): Promise<void> {
     const { diario } = this.#cena
     const { conta, faz, numero } = this.#pessoa
@@ -146,6 +147,7 @@ export class Cadastro {
       const depois = (await this.visao()).me?.registration?.state
       diario.conferir('continua_aprovado', conta, 'mudar o perfil', antes === depois, `o cadastro foi de "${antes}" para "${depois}"`)
     }
+    await mexerNosEmails(this.#cena, this.#pessoa, this.#sessao)
   }
 
   /** After HR has decided: reads the answer, and corrects what HR asked for. */

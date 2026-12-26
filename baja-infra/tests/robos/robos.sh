@@ -9,6 +9,7 @@
 #
 #   <comando>    conferir   may the robots run here? Changes nothing
 #                popular    fills the site up to a point and stops there, for you to look at
+#                abertura   opening day: everybody arrives in a few minutes. Says how long each step took and how the server was
 #                temporada  also what comes after: HR decides everything, people come back (only teste)
 #                limpar     shows what the robots left; with --apagar, deletes it
 #                pilha up|down   starts or deletes the test stack (only teste)
@@ -16,8 +17,9 @@
 #   opções       --quantos=300   how many volunteers, from 20 to 900
 #                --semente=1     the same number gives the same people and the same decisions
 #                --ate=inscritos where popular stops: everybody signed up, and HR's work half done
-#                --juntos=8      how many use the site at the same time
-#                --autor=NOME    your username in the judge area: the HR robots' role is given in your name
+#                --juntos=8      how many use the site at the same time (not in abertura: there nobody waits for anybody)
+#                --minutos=10    only for abertura: in how many minutes they all arrive, from 1 to 60
+#                --autor=NOME    your username in the judge area: the HR robots' role is given in your name (not needed in abertura)
 #                --apagar        only for limpar
 #
 # The robots' own tests: bastidores/testes/rodar.sh
@@ -30,21 +32,22 @@ export APP_STACK_PORT="${APP_STACK_PORT:-8133}"
 export APP_STACK_EXTRA="${HERE}/docker-compose.robos.yml"
 
 die() { echo "$*" >&2; exit 1; }
-usage() { sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # ---- What was asked ----------------------------------------------------------
 
 [[ $# -ge 2 ]] || usage
 PLACE="$1" COMMAND="$2"
 shift 2
-HOW_MANY=300 SEED=1 TOGETHER=8 DELETE=no AUTHOR=
+HOW_MANY=300 SEED=1 TOGETHER=8 MINUTES=10 DELETE=no AUTHOR=
 case "$PLACE" in
     teste)
         APP="${APP_STACK_PROJECT}-baja-app-1" FORUM="${APP_STACK_PROJECT}-phpbb-baja-1" NGINX="${APP_STACK_PROJECT}-nginx-1" WEB="${APP_STACK_PROJECT}-baja-web-1"
+        MYSQL="${APP_STACK_PROJECT}-mysql-1" REDIS="${APP_STACK_PROJECT}-redis-1"
         INSIDE="${APP_STACK_PROJECT}_baja" EDGE="${APP_STACK_PROJECT}_robos-edge" DOMAIN=baja.local AUTHOR=superadmin
         ;;
     staging)
-        APP=baja-app FORUM=baja-phpbb-baja NGINX=baja-nginx WEB=baja-web EDGE=baja-edge DOMAIN=bajasaebrasil.com.br
+        APP=baja-app FORUM=baja-phpbb-baja NGINX=baja-nginx WEB=baja-web MYSQL=baja-mysql REDIS=baja-redis EDGE=baja-edge DOMAIN=bajasaebrasil.com.br
         INSIDE="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$APP" 2> /dev/null | cut -d' ' -f1)" || die "O contêiner $APP não está rodando aqui."
         ;;
     *) usage ;;
@@ -60,12 +63,13 @@ for option in "$@"; do
         # The only point there is so far. The selection will bring others.
         --ate=inscritos) [[ "$COMMAND" == popular ]] || usage ;;
         --juntos=*) TOGETHER="${option#*=}" ;;
+        --minutos=*) [[ "$COMMAND" == abertura ]] || usage; MINUTES="${option#*=}" ;;
         --autor=*) AUTHOR="${option#*=}" ;;
         --apagar) DELETE=yes ;;
         *) usage ;;
     esac
 done
-[[ "$HOW_MANY" =~ ^[0-9]{1,3}$ && "$SEED" =~ ^[0-9]{1,6}$ && "$TOGETHER" =~ ^[1-9][0-9]?$ ]] || usage
+[[ "$HOW_MANY" =~ ^[0-9]{1,3}$ && "$SEED" =~ ^[0-9]{1,6}$ && "$TOGETHER" =~ ^[1-9][0-9]?$ && "$MINUTES" =~ ^([1-9]|[1-5][0-9]|60)$ ]] || usage
 
 # It never asks anything. Without this, the containers would eat the input of a script that calls it.
 exec < /dev/null
@@ -74,7 +78,7 @@ exec < /dev/null
 
 TMP="$(mktemp -d -t robos.XXXXXX)" # Only this user can read it: it holds the password of the run.
 REMOTE="/tmp/robos-$$"
-MAIL_PID='' HR_IN=no ROBOTS=''
+MAIL_PID='' HR_IN=no ROBOTS='' EYES=''
 
 # Whatever happens, also Ctrl-C: nobody keeps sending e-mails, HR robots stop
 # being HR, and nothing of ours stays in the containers. The people stay, for
@@ -83,6 +87,7 @@ finish() {
     local status=$?
     trap - EXIT INT TERM
     [[ -z "$ROBOTS" ]] || docker rm -f "$ROBOTS" > /dev/null 2>&1 || true
+    stop_measuring
     stop_mail || true
     if [[ "$HR_IN" == yes ]]; then
         backstage tirar-papeis "--autor=$AUTHOR" > /dev/null || echo "ATENÇÃO: não consegui tirar o papel dos robôs do RH. Ele acaba sozinho em 12 horas, ou rode limpar --apagar." >&2
@@ -117,6 +122,26 @@ stop_mail() {
     local pid="$MAIL_PID"
     MAIL_PID=''
     wait "$pid"
+}
+
+# Two pairs of eyes: medir.sh on the server, and Medidor.php beside the
+# database. They must not hold the mail's pipe (7) open, or it would never end.
+start_measuring() {
+    mkfifo "$TMP/eyes"
+    "${HERE}/medir.sh" "$APP" "$FORUM" "$NGINX" "$WEB" "$MYSQL" "$REDIS" "robos-$$" > "$TMP/server" 2> /dev/null 7>&- &
+    EYES=$!
+    backstage medir < "$TMP/eyes" > "$TMP/database" 2> /dev/null 7>&- &
+    EYES="$EYES $!"
+    exec 8> "$TMP/eyes"
+}
+stop_measuring() {
+    [[ -n "$EYES" ]] || return 0
+    local server database
+    read -r server database <<< "$EYES"
+    EYES=''
+    kill "$server" 2> /dev/null || true
+    exec 8>&-
+    wait "$server" "$database" || true
 }
 
 # The robots stand where Caddy stands (EDGE), and can also open their mailbox (INSIDE).
@@ -189,30 +214,42 @@ run() {
     local mode="$1" began since scheme=https address report how=
     # A few create their own account on the forum's page. Not on staging: see robos/conta-forum.ts.
     [[ "$PLACE" == staging ]] || how=pelo-forum
-    [[ -n "$AUTHOR" ]] || die "Falta --autor=<seu usuário na área de juízes>."
+    # Opening day is only volunteers: no HR robot, so no role to give.
+    [[ "$mode" != abertura ]] || how=sem-rh
+    [[ -n "$AUTHOR" || "$mode" == abertura ]] || die "Falta --autor=<seu usuário na área de juízes>."
     began="$(date +%s)" since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     address="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$EDGE\").IPAddress}}" "$NGINX")"
 
     echo "Preparando $HOW_MANY voluntários (semente $SEED)..."
     node_alone planejar.ts "$SEED" "$HOW_MANY" "$how" > "$TMP/plan"
     echo "\"$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')\"" > "$TMP/password"
-    HR_IN=yes
+    [[ "$mode" == abertura ]] || HR_IN=yes
     # All or nothing: when it refuses, there is no role to take back.
     backstage preparar "--autor=$AUTHOR" < "$TMP/plan" > "$TMP/context" || { HR_IN=no; exit 1; }
     cat "$TMP/plan" "$TMP/password" | node_alone juntar.ts contas | forum criar > /dev/null
     cat "$TMP/plan" "$TMP/password" "$TMP/context" \
-        | node_alone juntar.ts pedido "modo=$mode" "juntos=$TOGETHER" "alvo=http://$address" "dominio=$DOMAIN" "esquema=$scheme" > "$TMP/request"
+        | node_alone juntar.ts pedido "modo=$mode" "juntos=$TOGETHER" "minutos=$MINUTES" "alvo=http://$address" "dominio=$DOMAIN" "esquema=$scheme" > "$TMP/request"
 
     start_mail
+    if [[ "$mode" == abertura ]]; then
+        start_measuring
+        sleep 8 # To know how the server is when nobody is arriving.
+    fi
     with_network /robos/rodar.ts < "$TMP/request" > "$TMP/result"
+    : > "$TMP/measures"
+    if [[ "$mode" == abertura ]]; then
+        stop_measuring
+        cat "$TMP/server" "$TMP/database" | node_alone medidas.ts "$(nproc)" "robos-$$" > "$TMP/measures"
+    fi
     stop_mail || { cat "$TMP/mail.out" >&2; echo "ATENÇÃO: os e-mails pararam no meio." >&2; }
 
     echo "Conferindo as regras..."
-    backstage regras > "$TMP/rules"
+    # A site that fell must not take the report with it: that is when it matters most.
+    backstage regras > "$TMP/rules" || echo '[{"frase":"Deu para conferir as regras no banco","vezes":1,"falhas":[{"robo":"(site)","passo":"conferir as regras","detalhe":"o contêiner do site não respondeu"}]}]' > "$TMP/rules"
     look_at_logs "$since" > "$TMP/logs"
     mkdir -p "${HERE}/relatorios"
     report="${HERE}/relatorios/$(date +%Y-%m-%d-%H%M)-$PLACE-$mode.md"
-    cat "$TMP/result" "$TMP/rules" "$TMP/logs" \
+    cat "$TMP/result" "$TMP/rules" "$TMP/logs" "$TMP/measures" \
         | node_alone juntar.ts tudo "semente=$SEED" "modo=$mode" "lugar=$PLACE" "comecou=$(date -d "@$began" '+%d/%m/%Y %H:%M')" "minutos=$(( ($(date +%s) - began + 59) / 60 ))" \
         | node_alone relatorio.ts > "$report"
     cat "$report"
@@ -225,6 +262,7 @@ run() {
 case "$COMMAND" in
     conferir) ;; # Already done above.
     popular) run popular ;;
+    abertura) run abertura ;;
     temporada)
         [[ "$PLACE" == teste ]] || die "A temporada inteira é só na pilha de teste. No staging: popular."
         run temporada

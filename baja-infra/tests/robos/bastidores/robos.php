@@ -8,6 +8,7 @@ declare(strict_types=1);
  *     php robos.php conferir                     may the robots run here?
  *     php robos.php preparar --autor=X < plano   the event, the people on file and HR's roles
  *     php robos.php entregar                     sends the e-mails until its input closes
+ *     php robos.php medir                        how busy the database and PHP are, one line of JSON every 2 seconds, until its input closes
  *     php robos.php regras                       checks the rules, prints JSON
  *     php robos.php tirar-papeis --autor=X       HR robots stop being HR
  *     php robos.php olhar                        what cleaning would delete, as JSON
@@ -29,6 +30,7 @@ use Robos\Ambiente;
 use Robos\Entregador;
 use Robos\Guarda;
 use Robos\Limpeza;
+use Robos\Medidor;
 use Robos\Preparo;
 use Robos\Regras;
 
@@ -59,6 +61,12 @@ $autor = static function () use ($argv, $sair): User {
     $nome = preg_match('/^--autor=(.+)$/', $argv[2] ?? '', $p) === 1 ? $p[1] : $sair('Falta --autor=<seu usuário na área de juízes>: o papel dos robôs do RH é dado em seu nome.', 2);
     return UserQuery::create()->findOneByUsername($nome) ?? $sair('O usuário de --autor não existe na área de juízes.', 2);
 };
+// Whoever started this closes its input to say "enough"; the same happens if that program dies.
+$chega = static function (): bool {
+    stream_set_blocking(STDIN, false);
+    fread(STDIN, 1024);
+    return feof(STDIN);
+};
 $preparo = static fn(): Preparo => new Preparo($s, RbacServices::create($banco->con, new SystemClock()));
 
 try {
@@ -71,16 +79,14 @@ try {
             if (getenv('ROBOS_PERMITIDOS') === 'teste') {
                 $preparo()->carregarExemplo('/var/www/html/scripts/voluntarios-exemplos');
             }
-            $mostrar($preparo()->fazer($plano, $autor()));
+            // On opening day there is nobody of HR, so nobody gives a role.
+            $mostrar($preparo()->fazer($plano, $plano['rh'] === [] ? null : $autor()));
             break;
         case 'entregar':
-            // Whoever started this closes its input to say "enough"; the same happens if that program dies.
-            stream_set_blocking(STDIN, false);
-            $foram = (new Entregador($s, new CarteiroSmtp()))->ate(static function (): bool {
-                fread(STDIN, 1024);
-                return feof(STDIN);
-            });
-            $mostrar(['enviados' => $foram]);
+            $mostrar(['enviados' => (new Entregador($s, new CarteiroSmtp()))->ate($chega)]);
+            break;
+        case 'medir':
+            (new Medidor($banco))->ate($chega, $mostrar);
             break;
         case 'regras':
             $mostrar((new Regras($banco))->conferir());
