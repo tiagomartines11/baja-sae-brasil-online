@@ -56,11 +56,12 @@ final class Itens
     /**
      * Creates an item of the round, or updates the one with this code.
      *
-     * @param array<string, mixed> $dados nome, tipo; ajuda, ordem, prazo, lembretes ("7,3,1"), ativo, formulario or texto (codes)
+     * @param array<string, mixed> $dados nome, tipo; ajuda, ordem, prazo, lembretes ("7,3,1"), ativo, formulario or texto (codes); dias_para_chamados: how many
+     *        days somebody called from the waitlist has, when the deadline of the others is sooner than that or gone
      */
     public function salvar(int $rodadaId, string $codigo, array $dados): int
     {
-        $dados += ['ajuda' => null, 'ordem' => 0, 'prazo' => null, 'lembretes' => null, 'ativo' => true, 'formulario' => null, 'texto' => null];
+        $dados += ['ajuda' => null, 'ordem' => 0, 'prazo' => null, 'lembretes' => null, 'ativo' => true, 'formulario' => null, 'texto' => null, 'dias_para_chamados' => null];
         $erro = static fn(string $m) => new Recusado(Recusado::VALOR_INVALIDO, "Item $codigo: $m.");
         if (preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', $codigo) !== 1 || !is_string($dados['nome'] ?? null) || trim($dados['nome']) === '' || mb_strlen($dados['nome']) > 120) {
             throw $erro('precisa de um código (letras minúsculas, números, "-" e "_") e de um nome');
@@ -77,9 +78,13 @@ final class Itens
         if ($dados['lembretes'] !== null && ($dados['prazo'] === null || preg_match('/^\d{1,2}(,\d{1,2}){0,9}$/', $dados['lembretes']) !== 1)) {
             throw $erro('"lembretes" são os dias antes do prazo, como "7,3,1", e precisam de um prazo');
         }
+        if ($dados['dias_para_chamados'] !== null && ($dados['prazo'] === null || !is_int($dados['dias_para_chamados']) || $dados['dias_para_chamados'] < 1 || $dados['dias_para_chamados'] > 90)) {
+            throw $erro('"dias_para_chamados" é um número de 1 a 90, e precisa de um prazo');
+        }
         $rodada = $this->rodada($rodadaId);
         $valores = [
             'nome' => $dados['nome'], 'ajuda' => $dados['ajuda'], 'tipo' => $dados['tipo'], 'ordem' => $dados['ordem'], 'prazo' => $dados['prazo'], 'lembretes' => $dados['lembretes'], 'ativo' => (int) $dados['ativo'],
+            'dias_para_chamados' => $dados['dias_para_chamados'],
             'formulario_id' => $dados['formulario'] === null ? null : $this->formularios->id($rodada['programa_id'], $dados['formulario']),
             'texto_id' => $dados['texto'] === null ? null : $this->textos->id($rodada['programa_id'], $dados['texto']),
         ];

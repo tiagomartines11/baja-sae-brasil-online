@@ -59,6 +59,28 @@ final class Fila
         ) === 1;
     }
 
+    /**
+     * The same message to many people, about one campaign.
+     *
+     * @param array<string, array{pessoa_id: int, candidatura_id: int}> $para by "chave"
+     */
+    public function colocarVarios(string $modelo, string $programaId, int $campanhaId, array $para): void
+    {
+        $modeloId = $this->modelos->id($programaId, $modelo); // Also with nobody to write to: a missing text is noticed now.
+        $agora = $this->agora();
+        foreach (array_chunk($para, 200, true) as $parte) {
+            $valores = [];
+            foreach ($parte as $chave => $p) {
+                array_push($valores, $chave, $modeloId, $p['pessoa_id'], $campanhaId, $p['candidatura_id'], $agora, $agora);
+            }
+            $this->banco->executar(
+                'INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, campanha_id, candidatura_id, estado, enviar_apos, criado_em) VALUES ' . implode(', ', array_fill(0, count($parte), "(?, ?, ?, ?, ?, 'pendente', ?, ?)"))
+                . ' ON DUPLICATE KEY UPDATE chave = chave',
+                $valores
+            );
+        }
+    }
+
     /** Is an e-mail of this kind, about this campaign, still waiting to go to this person? */
     public function temPendente(string $modelo, int $pessoaId, int $campanhaId): bool
     {

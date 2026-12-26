@@ -9,6 +9,7 @@ use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Clock;
 use Baja\Url;
 use Baja\Voluntario\Campanhas;
+use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Itens;
 
 /**
@@ -97,6 +98,19 @@ final class Mensagens
                     return 'nada_pendente';
                 }
                 $valores['itens'] = implode("\n", array_map(static fn(array $i) => "- {$i['nome']}: até " . date('d/m/Y H:i', strtotime($i['prazo'])), $pendentes));
+                break;
+            case Modelos::RESULTADO_SELECIONADO:
+            case Modelos::RESULTADO_PUBLICADO:
+                $c = $this->banco->linha('SELECT c.estado, r.nome FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$linha['candidatura_id']]);
+                $estado = EstadoCandidatura::tryFrom((string) ($c['estado'] ?? ''));
+                if ($estado === null || $estado === EstadoCandidatura::DESISTIU) {
+                    return 'saiu_da_rodada';
+                }
+                // Between the queue and now, they were called from the waitlist, or lost the place.
+                if (in_array($estado, EstadoCandidatura::COM_LUGAR, true) !== ($modelo['codigo'] === Modelos::RESULTADO_SELECIONADO)) {
+                    return 'resultado_mudou';
+                }
+                $valores['rodada'] = $c['nome'];
                 break;
         }
         return ['para' => $email['email'], 'remetente' => $remetente, 'link_id' => $linkId] + $this->modelos->preencher((int) $linha['modelo_id'], $valores);

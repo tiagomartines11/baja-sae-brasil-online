@@ -25,6 +25,12 @@ final class Modelos
     public const CADASTRO = 'cadastro_novidade';
     public const INSCRICAO_RECEBIDA = 'inscricao_recebida';
     public const LEMBRETE = 'lembrete';
+    /** The person has a place: when the round is published, or when they are called from the waitlist. */
+    public const RESULTADO_SELECIONADO = 'resultado_selecionado';
+    /** To everybody else in the round: only that the result is out. No e-mail says that somebody was not chosen. */
+    public const RESULTADO_PUBLICADO = 'resultado_publicado';
+    /** Needed for publishing a result, not for opening a campaign. */
+    public const DO_RESULTADO = [self::RESULTADO_SELECIONADO, self::RESULTADO_PUBLICADO];
 
     /** @var array<string, array<string, array{0: string, 1?: bool}>> e-mail => what it may have: an example, and whether it must be there */
     private const CAMPOS = [
@@ -40,6 +46,8 @@ final class Modelos
             'nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'itens' => ["- Restrições alimentares: até 01/03/2099 18:00\n- Tamanho da camiseta: até 05/03/2099 23:59", true],
             'link' => ['https://app.exemplo.invalid/voluntarios', true],
         ],
+        self::RESULTADO_SELECIONADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
+        self::RESULTADO_PUBLICADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
     ];
 
     public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)

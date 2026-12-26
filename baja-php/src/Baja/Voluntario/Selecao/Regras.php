@@ -7,7 +7,10 @@ use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+use Baja\Voluntario\AcessoRodada;
 use Baja\Voluntario\Cadastros;
+use Baja\Voluntario\LinhasDemanda;
 
 /**
  * The rules of a round (BAJAAPP-119): versions of a definition, see
@@ -30,15 +33,23 @@ final class Regras
      */
     public function fatos(int $rodadaId, User $leitor): array
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        $fatos = $this->conhecidos(AcessoRodada::exigir($this->banco, $rodadaId, $leitor));
+        return array_map(static fn(string $codigo, array $f) => ['codigo' => $codigo, 'nome' => $f[0], 'tipo' => $f[1], 'explicacao' => $f[2]], array_keys($fatos), $fatos);
     }
 
     /**
      * @return array{rascunho: ?array{versao_id: int, numero: int, definicao: array, atualizado_em: string}, publicada: ?array{versao_id: int, numero: int, definicao: array, publicada_em: string, por: ?string}}
+     *         publicada: the one that applies now
      */
     public function ler(int $rodadaId, User $leitor): array
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        $nova = $this->maisNova($rodadaId);
+        $publicada = $this->publicada($rodadaId);
+        return [
+            'rascunho' => $nova === null || $nova['publicada_em'] !== null ? null : array_intersect_key($nova, ['versao_id' => 0, 'numero' => 0, 'definicao' => 0, 'atualizado_em' => 0]),
+            'publicada' => $publicada === null ? null : array_intersect_key($publicada, ['versao_id' => 0, 'numero' => 0, 'definicao' => 0, 'publicada_em' => 0, 'por' => 0]),
+        ];
     }
 
     /**
@@ -49,13 +60,40 @@ final class Regras
      */
     public function salvar(int $rodadaId, array $definicao, User $autor): int
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        return $this->banco->transacao(function () use ($rodadaId, $definicao, $autor): int {
+            $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true);
+            $definicao = DefinicaoRegras::conferir($definicao, $this->conhecidos($r), LinhasDemanda::dias($r));
+            foreach (array_filter([$definicao['ajustes']['rodada_anterior'], ...($definicao['ajustes']['rodadas_de_relatorio'] ?? [])]) as $qual) {
+                [$campanha, $rodada] = explode('/', $qual, 2);
+                if ($this->banco->valor('SELECT 1 FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE c.codigo = ? AND r.codigo = ?', [$campanha, $rodada]) === null) {
+                    throw new RegrasInvalidas(['ajustes' => "Não existe a rodada \"$qual\"."]);
+                }
+            }
+            $agora = $this->relogio->now()->format('Y-m-d H:i:s');
+            $json = json_encode($definicao, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            $nova = $this->maisNova($rodadaId);
+            if ($nova !== null && $nova['publicada_em'] === null) {
+                $this->banco->executar('UPDATE voluntario_regra_versao SET definicao = ?, autor_id = ?, atualizado_em = ? WHERE versao_id = ?', [$json, $autor->getUserId(), $agora, $nova['versao_id']]);
+                return $nova['versao_id'];
+            }
+            return $this->banco->inserir('voluntario_regra_versao', [
+                'rodada_id' => $rodadaId, 'numero' => ($nova['numero'] ?? 0) + 1, 'definicao' => $json, 'autor_id' => $autor->getUserId(), 'criado_em' => $agora, 'atualizado_em' => $agora,
+            ]);
+        });
     }
 
     /** From now on this version applies, and people may read its public texts. */
     public function publicar(int $versaoId, User $autor): void
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        $this->banco->transacao(function () use ($versaoId, $autor): void {
+            $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_regra_versao WHERE versao_id = ?', [$versaoId]);
+            AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+            $nova = $this->maisNova($rodadaId);
+            if ($nova['versao_id'] !== $versaoId || $nova['publicada_em'] !== null) {
+                throw new Recusado(Recusado::ESTADO, 'Esta versão das regras já foi publicada.');
+            }
+            $this->banco->executar('UPDATE voluntario_regra_versao SET publicada_em = ?, publicada_por = ? WHERE versao_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $versaoId]);
+        });
     }
 
     /**
@@ -65,6 +103,32 @@ final class Regras
      */
     public function publicas(int $rodadaId): array
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        return array_values(array_filter(array_column($this->publicada($rodadaId)['definicao']['elegibilidade'] ?? [], 'texto_publico')));
+    }
+
+    /** The version HR is working on: the draft, or the last published one. Does not ask who wants it. */
+    public function maisNova(int $rodadaId): ?array
+    {
+        return $this->versao('v.rodada_id = ?', [$rodadaId]);
+    }
+
+    /** The version that applies. Does not ask who wants it. */
+    public function publicada(int $rodadaId): ?array
+    {
+        return $this->versao('v.rodada_id = ? AND v.publicada_em IS NOT NULL', [$rodadaId]);
+    }
+
+    /** @return array{versao_id: int, numero: int, definicao: array, publicada_em: ?string, por: ?string, atualizado_em: string}|null */
+    private function versao(string $onde, array $valores): ?array
+    {
+        $v = $this->banco->linha("SELECT v.*, u.username AS por FROM voluntario_regra_versao v LEFT JOIN user u ON u.user_id = v.publicada_por WHERE $onde ORDER BY v.numero DESC LIMIT 1", $valores);
+        return $v === null ? null : ['versao_id' => (int) $v['versao_id'], 'numero' => (int) $v['numero'], 'definicao' => json_decode($v['definicao'], true, 32, JSON_THROW_ON_ERROR)] + $v;
+    }
+
+    /** @return array<string, array{0: string, 1: string, 2: string}> */
+    private function conhecidos(array $rodada): array
+    {
+        $programas = $this->cadastros->programaEAcima((string) $rodada['programa_id']);
+        return Fatos::todos(array_column($this->banco->linhas('SELECT codigo, nome FROM tipo_credencial WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY codigo', $programas), 'nome', 'codigo'));
     }
 }

@@ -139,7 +139,7 @@ final class Campanhas
         }
         // Nobody can sign up without a registration.
         $tentar(fn() => $this->programas->conferirFormulario((int) $this->programas->cadastro((string) $c['programa_id'])['formulario_id']));
-        foreach (Modelos::codigos() as $codigo) {
+        foreach (array_diff(Modelos::codigos(), Modelos::DO_RESULTADO) as $codigo) {
             $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo));
         }
         $tentar(fn() => $this->modelos->remetente((string) $c['programa_id']));

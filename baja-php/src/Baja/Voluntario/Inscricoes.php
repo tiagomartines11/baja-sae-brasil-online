@@ -140,14 +140,32 @@ final class Inscricoes
         if ($i === null) {
             return null;
         }
-        $candidaturas = array_map(function (array $c) use ($campanhaId): array {
+        $explicacoes = $this->porQueNaoElegivel(array_column($i['candidaturas'], 'candidatura_id'));
+        $candidaturas = array_map(function (array $c) use ($campanhaId, $explicacoes): array {
             $estado = EstadoPublico::de(EstadoCandidatura::from($c['estado']), $c['resultado_publicado_em'] !== null);
             return [
                 'candidatura_id' => (int) $c['candidatura_id'], 'rodada_id' => (int) $c['rodada_id'], 'codigo' => $c['codigo'], 'nome' => $c['nome'], 'estado' => $estado->value, 'rotulo' => $estado->rotulo(),
                 'contato' => $estado === EstadoPublico::RECUSADO ? $this->modelos->remetente((string) $this->campanhas->ler($campanhaId)['programa_id'])['responder_a'] : null,
+                'explicacao' => $estado === EstadoPublico::NAO_ELEGIVEL ? $explicacoes[$c['candidatura_id']] ?? null : null,
             ];
         }, $i['candidaturas']);
         return ['inscricao_id' => (int) $i['inscricao_id'], 'estado' => $i['estado'], 'enviada_em' => $i['enviada_em'], 'envio' => $i['envio'], 'candidaturas' => $candidaturas];
+    }
+
+    /**
+     * The rule that kept them out, in the words HR wrote for them, as the
+     * approved selection stored it.
+     *
+     * @param array<int|string> $candidaturaIds
+     * @return array<int, string> by candidatura_id
+     */
+    private function porQueNaoElegivel(array $candidaturaIds): array
+    {
+        return $candidaturaIds === [] ? [] : array_column($this->banco->linhas(
+            "SELECT c.candidatura_id, c.explicacao FROM voluntario_selecao_candidato c JOIN voluntario_selecao s USING (selecao_id)
+             WHERE s.estado = 'aprovada' AND c.resultado = 'nao_elegivel' AND c.explicacao IS NOT NULL AND c.candidatura_id IN (" . Banco::marcas($candidaturaIds) . ')',
+            $candidaturaIds
+        ), 'explicacao', 'candidatura_id');
     }
 
     /**

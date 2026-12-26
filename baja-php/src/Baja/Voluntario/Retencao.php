@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Baja\Voluntario;
 
 use Baja\Pessoa\Banco;
+use Baja\Pessoa\ExclusaoPessoa;
+use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 
@@ -17,20 +19,25 @@ use Baja\Rbac\Clock;
  *     inscricao   the answers of the sign-up form, days and preferences, after
  *                 the last round of the campaign ends; and a registration left as a
  *                 draft, after it was last saved
+ *     selecao     what each run of the selection copied and decided about each
+ *                 person, and the requests of chiefs, after the campaign's last
+ *                 round ends. The runs themselves stay: rules, demand, who approved
+ *     pessoa      the whole record of somebody who has done nothing since. See
+ *                 pessoasInativas()
  *     mensagens   the record of e-mails sent and one-time links, after they were made
  *
  * HOW LONG is SAE's decision, so there is no number in the code. A kind with
  * no number is kept, and the command says so.
  *
  * NOT DELETED: that the person signed up and how it ended, their history,
- * and what they accepted and when. The person's record and the selection have
- * their own periods, to be added with stage 3.
+ * and what they accepted and when. Only "pessoa" takes these, with everything
+ * else about the person.
  */
 final class Retencao
 {
-    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'mensagens'];
+    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'selecao', 'mensagens', 'pessoa'];
 
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private ExclusaoPessoa $exclusao)
     {
     }
 
@@ -66,6 +73,8 @@ final class Retencao
                         SigilosasGuardadas::RETENCAO => $this->banco->executar('DELETE FROM voluntario_sigilosa_guardada WHERE criado_em < ?', [$limite->format('Y-m-d H:i:s')]),
                         'logistica' => $this->logistica($limite->format('Y-m-d')),
                         'inscricao' => $this->inscricao($limite->format('Y-m-d')),
+                        'selecao' => $this->selecao($limite->format('Y-m-d')),
+                        'pessoa' => $this->pessoasInativas($limite->format('Y-m-d H:i:s')),
                         'mensagens' => $this->mensagens($limite->format('Y-m-d H:i:s')),
                     };
                     $gravar ? $this->banco->con->commit() : $this->banco->con->rollBack();
@@ -110,6 +119,53 @@ final class Retencao
                  JOIN (SELECT campanha_id, MAX(fim) AS fim FROM voluntario_rodada GROUP BY campanha_id) f USING (campanha_id) WHERE f.fim < ?",
                 [$antesDe]
             );
+        }
+        return $linhas;
+    }
+
+    private function selecao(string $antesDe): int
+    {
+        $acabou = 'SELECT r.rodada_id FROM voluntario_rodada r JOIN (SELECT campanha_id, MAX(fim) AS fim FROM voluntario_rodada GROUP BY campanha_id) f USING (campanha_id) WHERE f.fim < ?';
+        $linhas = 0;
+        foreach (['voluntario_selecao_alteracao', 'voluntario_selecao_candidato'] as $tabela) {
+            $linhas += $this->banco->executar("DELETE t FROM $tabela t JOIN voluntario_selecao s USING (selecao_id) WHERE s.rodada_id IN ($acabou)", [$antesDe]);
+        }
+        return $linhas + $this->banco->executar("DELETE FROM voluntario_pedido_chefe WHERE rodada_id IN ($acabou)", [$antesDe]);
+    }
+
+    /**
+     * Erases who has not signed up, sent or changed anything, been to a round
+     * or been edited by HR since that moment, on any of their joined records.
+     * Whoever has a login of the judge area or a seat on a committee stays.
+     *
+     * It goes through ExclusaoPessoa, like a request from the person, so a
+     * restored backup can erase them again.
+     */
+    private function pessoasInativas(string $antesDe): int
+    {
+        $codigos = $this->banco->coluna(
+            Pessoas::DONO . ", sinais AS (
+                SELECT pessoa_id, GREATEST(criado_em, COALESCE(atualizado_em, criado_em)) AS quando FROM pessoa
+                UNION ALL SELECT i.pessoa_id, COALESCE(i.enviada_em, i.criado_em) FROM voluntario_inscricao i
+                UNION ALL SELECT i.pessoa_id, CONCAT(r.fim, ' 23:59:59') FROM voluntario_inscricao i JOIN voluntario_candidatura c USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id)
+                UNION ALL SELECT i.pessoa_id, m.criado_em FROM voluntario_inscricao i JOIN voluntario_candidatura c USING (inscricao_id) JOIN voluntario_candidatura_mudanca m USING (candidatura_id)
+                UNION ALL SELECT k.pessoa_id, COALESCE(k.enviado_em, k.criado_em) FROM voluntario_cadastro k
+                UNION ALL SELECT k.pessoa_id, m.criado_em FROM voluntario_cadastro k JOIN voluntario_cadastro_mudanca m USING (cadastro_id)
+                UNION ALL SELECT k.pessoa_id, e.atualizado_em FROM voluntario_cadastro k JOIN voluntario_envio e USING (cadastro_id)
+                UNION ALL SELECT h.pessoa_id, CONCAT(h.ano, '-12-31 23:59:59') FROM voluntario_historico h WHERE h.ano IS NOT NULL
+                UNION ALL SELECT pessoa_id, criado_em FROM voluntario_historico
+                UNION ALL SELECT pessoa_id, criado_em FROM voluntario_aceite
+                UNION ALL SELECT pessoa_id, criado_em FROM pessoa_cargo
+                UNION ALL SELECT pessoa_id, criado_em FROM pessoa_credencial
+                UNION ALL SELECT pessoa_id, criado_em FROM pessoa_conta_mudanca
+             ) SELECT p.codigo FROM dono d JOIN pessoa p ON p.pessoa_id = d.raiz JOIN pessoa q ON q.pessoa_id = d.pessoa_id JOIN sinais s ON s.pessoa_id = d.pessoa_id
+               LEFT JOIN pessoa_comite o ON o.pessoa_id = d.pessoa_id AND (o.fim IS NULL OR o.fim >= ?)
+             GROUP BY p.pessoa_id, p.codigo HAVING MAX(s.quando) < ? AND MAX(q.user_id) IS NULL AND MAX(o.pessoa_comite_id) IS NULL ORDER BY p.pessoa_id",
+            [$this->relogio->now()->format('Y-m-d'), $antesDe]
+        );
+        $linhas = 0;
+        foreach ($codigos as $codigo) {
+            $linhas += count($this->exclusao->excluir($codigo, 'retencao-' . $this->relogio->now()->format('Y-m-d'), null));
         }
         return $linhas;
     }

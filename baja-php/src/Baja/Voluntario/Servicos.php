@@ -114,17 +114,18 @@ final class Servicos
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->envios, $this->fila
         );
         $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->cadastros, $this->programas, $this->fila);
-        $this->publicacao = new Publicacao($banco, $relogio);
         $this->ajustes = new AjustesRodada($banco, $relogio);
         $this->demandas = new Demandas($banco, $relogio, $this->cadastros);
-        $this->lideres = new Lideres($banco, $this->pessoas, $this->rodadas);
+        $this->lideres = new Lideres($banco, $relogio, $this->pessoas, $this->acesso, $forum);
         $this->regras = new Regras($banco, $relogio, $this->cadastros);
-        $this->pedidosChefe = new PedidosChefe($banco, $relogio, $this->pessoas);
-        $this->selecoes = new Selecoes($banco, $relogio, new Entrada(), $this->candidaturas);
-        $this->candidatos = new Candidatos($banco, $relogio, $this->pessoas, $this->candidaturas, $this->fila);
+        $this->pedidosChefe = new PedidosChefe($banco, $relogio, $this->pessoas, $this->regras);
+        $entrada = new Entrada($banco, $relogio, $this->cadastros, $this->programas);
+        $this->selecoes = new Selecoes($banco, $relogio, $entrada, $this->regras, $this->rodadas, $this->candidaturas);
+        $this->publicacao = new Publicacao($banco, $relogio, $this->selecoes, $this->candidaturas, $this->fila);
+        $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila);
-        $this->retencao = new Retencao($banco, $relogio);
+        $this->retencao = new Retencao($banco, $relogio, $this->exclusao);
     }
 
     public static function daAplicacao(): self

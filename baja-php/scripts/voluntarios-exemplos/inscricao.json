@@ -71,7 +71,9 @@
     {"codigo": "conta_ligada", "assunto": "Sua conta do fórum foi ligada ao seu cadastro", "corpo": ["Olá, {nome}!", "", "Uma conta do fórum foi ligada ao seu cadastro de voluntário.", "Se não foi você, responda a este e-mail."]},
     {"codigo": "cadastro_novidade", "assunto": "Novidade no seu cadastro de voluntário", "corpo": ["Olá, {nome}!", "", "O RH olhou o seu cadastro de voluntário. Veja a resposta na sua página: {link}"]},
     {"codigo": "inscricao_recebida", "assunto": "Recebemos sua inscrição: {campanha}", "corpo": ["Olá, {nome}!", "", "Recebemos sua inscrição para:", "{rodadas}", "", "Você pode mudar suas respostas enquanto as inscrições estiverem abertas: {link}"]},
-    {"codigo": "lembrete", "assunto": "Falta pouco: {campanha}", "corpo": ["Olá, {nome}!", "", "Ainda falta:", "{itens}", "", "Responda aqui: {link}"]}
+    {"codigo": "lembrete", "assunto": "Falta pouco: {campanha}", "corpo": ["Olá, {nome}!", "", "Ainda falta:", "{itens}", "", "Responda aqui: {link}"]},
+    {"codigo": "resultado_selecionado", "assunto": "Você foi selecionado: {campanha}", "corpo": ["Olá, {nome}!", "", "Você foi selecionado como voluntário em {campanha}, {rodada}.", "Entre na sua página para confirmar e ver o que falta: {link}"]},
+    {"codigo": "resultado_publicado", "assunto": "Saiu o resultado: {campanha}", "corpo": ["Olá, {nome}!", "", "O resultado da seleção de voluntários de {campanha}, {rodada}, já está na sua página: {link}"]}
   ],
   "remetente": {"nome": "Voluntários (exemplo)", "responder_a": "voluntarios@exemplo.invalid"},
   "cadastro": {"formulario": "cadastro", "privacidade": "privacidade", "contas_confirmadas_desde": "2017-03-17"},

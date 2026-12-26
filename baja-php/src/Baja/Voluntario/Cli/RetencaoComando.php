@@ -34,6 +34,9 @@ final class RetencaoComando extends Comando
         foreach ($resultado as $tipo => $r) {
             $this->dizer(sprintf("  %-20s %6d linhas   %s\n", $tipo, $r['linhas'], $r['dias'] === null ? 'sem prazo definido: tudo fica' : "prazo de {$r['dias']} dias"));
         }
+        if (isset($o['gravar']) && $resultado['pessoa']['linhas'] > 0) {
+            $this->dizer("\nCadastros inteiros foram apagados. Registre-os no erasure log, ou um backup restaurado os traria de volta:\n  php scripts/pessoa-excluir.php --pendentes\n");
+        }
         return self::OK;
     }
 }

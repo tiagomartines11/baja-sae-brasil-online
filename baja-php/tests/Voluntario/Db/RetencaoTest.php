@@ -81,13 +81,69 @@ final class RetencaoTest extends InscricaoDbTestCase
         $this->assertSame('Ana Teste', $this->s->pessoas->nome((int) $this->banco->valor('SELECT pessoa_id FROM pessoa_documento')));
     }
 
+    /**
+     * The selection: what was copied and decided about each person goes, and
+     * so do the requests of head judges. That there was a run, with which
+     * rules, and who approved it, stays. So does how it ended for Ana.
+     */
+    public function testTheSelection(): void
+    {
+        $agora = '2099-02-01 10:00:00';
+        $versao = $this->banco->inserir('voluntario_regra_versao', ['rodada_id' => $this->rodada, 'numero' => 1, 'definicao' => '{}', 'criado_em' => $agora, 'atualizado_em' => $agora]);
+        $selecao = $this->banco->inserir('voluntario_selecao', [
+            'rodada_id' => $this->rodada, 'estado' => 'aprovada', 'algoritmo' => 1, 'semente' => 'x', 'regra_versao_id' => $versao, 'configuracao' => '{}', 'configuracao_sha256' => str_repeat('0', 64),
+            'entrada_sha256' => str_repeat('0', 64), 'resultado_sha256' => str_repeat('0', 64), 'criado_em' => $agora, 'aprovada_em' => $agora,
+        ]);
+        $this->banco->inserir('voluntario_selecao_candidato', ['selecao_id' => $selecao, 'candidatura_id' => $this->ana, 'dados' => '{}', 'resultado' => 'selecionado', 'ordem' => 1, 'motivo' => 'x']);
+        $this->banco->inserir('voluntario_selecao_alteracao', ['selecao_id' => $selecao, 'candidatura_id' => $this->ana, 'decisao' => 'selecionar', 'motivo' => 'x', 'criado_em' => $agora]);
+        $pessoa = (int) $this->banco->valor('SELECT pessoa_id FROM voluntario_inscricao');
+        $this->banco->inserir('voluntario_pedido_chefe', ['rodada_id' => $this->rodada, 'pessoa_id' => $pessoa, 'solicitante' => 'Chefe', 'motivo' => 'x', 'criado_em' => $agora]);
+        $this->s->retencao->definir('selecao', 100, null);
+        $this->assertSame([], $this->aplicar('2099-06-29 10:00:00'));
+        $this->assertSame(['selecao' => 3], $this->aplicar('2099-06-30 10:00:00'));
+        $this->assertSame([1, 'confirmado'], [$this->quantas('voluntario_selecao'), $this->estado($this->ana)]);
+    }
+
+    /**
+     * WHO HAS DONE NOTHING FOR LONG, 1000 days here. Ana was last at the
+     * competition, 21 March 2099. Counting from there:
+     *
+     *     Ana     nothing since                                 erased, with everything
+     *     Bia     the same, but signed in to the judge area     stays
+     *     Caio    the same, but sits on a committee             stays
+     *     Duda    signed up again, on her other record          stays, both records
+     *     Eva     HR corrected her telephone later              stays
+     */
+    public function testInactivePeople(): void
+    {
+        [$bia, $caio, $duda, $duda2, $eva] = array_map($this->pessoa(...), ['Bia Teste', 'Caio Teste', 'Duda Teste', 'Duda Testes', 'Eva Teste']);
+        $this->banco->executar('UPDATE pessoa SET user_id = ? WHERE pessoa_id = ?', [$this->user('bia'), $bia]);
+        $this->s->ficha->darAssento($caio, (int) $this->banco->valor("SELECT comite_id FROM comite WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'nacional'"), (int) $this->banco->valor("SELECT comite_funcao_id FROM comite_funcao WHERE codigo = 'membro'"), '2099-01-01', null, null);
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$duda, $duda2]);
+        $this->banco->inserir('voluntario_inscricao', ['campanha_id' => $this->campanha, 'pessoa_id' => $duda2, 'estado' => 'cancelada', 'origem' => 'pessoa', 'enviada_em' => '2101-06-01 10:00:00', 'criado_em' => '2101-06-01 10:00:00']);
+        $this->banco->executar("UPDATE pessoa SET telefone = '1', atualizado_em = '2101-06-01 10:00:00' WHERE pessoa_id = ?", [$eva]);
+        $this->s->retencao->definir('pessoa', 1000, null);
+        $codigo = $this->banco->valor("SELECT codigo FROM pessoa WHERE nome = 'Ana Teste'");
+
+        $this->assertSame([], $this->aplicar('2101-12-15 10:00:00'));
+        $this->assertSame(['pessoa' => 1], $this->aplicar('2101-12-17 10:00:00', gravar: false));
+        $this->assertSame(0, $this->quantas('exclusao_pessoa'), 'only trying');
+        $this->assertSame(['pessoa' => 1], $this->aplicar('2101-12-17 10:00:00'));
+
+        $this->assertSame(['Bia Teste', 'Caio Teste', 'Duda Teste', 'Duda Testes', 'Eva Teste'], $this->banco->coluna('SELECT nome FROM pessoa ORDER BY nome'));
+        $this->assertSame(0, $this->quantas('voluntario_candidatura'));
+        $this->assertSame([['pedido' => 'retencao-2101-12-17', 'pessoa_codigo' => $codigo]], $this->s->exclusao->pendentes(), 'the operator still has to put it in the erasure log');
+        $this->assertSame([], $this->aplicar('2101-12-18 10:00:00'));
+    }
+
     /** Sent e-mails go; one that is still waiting stays, however old. */
     public function testMessages(): void
     {
         $this->s->retencao->definir('mensagens', 90, null);
         $this->s->fila->colocar('zz:1', 'conta_ligada', 'ZZEXEMPLO', $this->pessoa('Bia Teste'));
         $this->assertSame([], $this->aplicar('2099-04-01 10:00:00'));
-        $this->assertSame(['mensagens' => 1], $this->aplicar('2099-06-01 10:00:00'));
+        // "We got your sign-up" and "you were selected".
+        $this->assertSame(['mensagens' => 2], $this->aplicar('2099-06-01 10:00:00'));
         $this->assertSame(['pendente'], $this->banco->coluna('SELECT estado FROM voluntario_email'));
     }
 }

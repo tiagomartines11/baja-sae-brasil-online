@@ -143,7 +143,7 @@ final class CadastroBase
             $this->s->campanhas->mudarEstadoDaRodada($rodadaId, $r['estado']);
         }
         foreach ($r['itens'] ?? [] as $i) {
-            Json::bloco($i, 'itens', ['codigo', 'nome', 'tipo'], ['ajuda', 'ordem', 'prazo', 'lembretes', 'ativo', 'formulario', 'texto']);
+            Json::bloco($i, 'itens', ['codigo', 'nome', 'tipo'], ['ajuda', 'ordem', 'prazo', 'lembretes', 'ativo', 'formulario', 'texto', 'dias_para_chamados']);
             $this->s->itens->salvar($rodadaId, $i['codigo'], $i);
         }
         return count($r['itens'] ?? []);

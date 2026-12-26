@@ -7,8 +7,16 @@ use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
+use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\Email\Fila;
+use Baja\Voluntario\Email\Modelos;
+use Baja\Voluntario\Selecao\DefinicaoRegras;
+use Baja\Voluntario\Selecao\Entrada;
+use Baja\Voluntario\Selecao\Motor;
+use Baja\Voluntario\Selecao\Regras;
 
 /**
  * HR decides about one candidate at a time, outside a run (BAJAAPP-119):
@@ -21,30 +29,78 @@ final class Candidatos
 {
     /** The states HR may put somebody in with decidir(). A place is only given by a selection or by chamar(). */
     public const DECISOES = [EstadoCandidatura::RECUSADO, EstadoCandidatura::DESISTIU, EstadoCandidatura::LISTA_DE_ESPERA, EstadoCandidatura::CONFIRMADO, EstadoCandidatura::INSCRITO];
+    /** Who can be called: after publishing, all of these read "Lista de espera". */
+    private const ESPERAM = [EstadoCandidatura::LISTA_DE_ESPERA, EstadoCandidatura::INSCRITO, EstadoCandidatura::ELEGIVEL, EstadoCandidatura::NAO_SELECIONADO];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Candidaturas $candidaturas, private Fila $fila)
-    {
+    private LinhasDemanda $linhas;
+
+    public function __construct(
+        private Banco $banco,
+        private Clock $relogio,
+        private Cadastros $cadastros,
+        private Candidaturas $candidaturas,
+        private Itens $itens,
+        private Fila $fila,
+        private Entrada $entrada,
+        private Regras $regras,
+    ) {
+        $this->linhas = new LinhasDemanda($banco);
     }
 
     /**
-     * The open places: demand lines with fewer people than they need.
+     * The open places: demand lines with fewer people than they need, and that are not over yet.
      *
      * @return list<array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, atividades: string[], quantidade: int, faltam: int, cabem: int}> cabem: people on the waitlist who fit
      */
     public function vagas(int $rodadaId, User $leitor): array
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        $esperam = $this->esperam($r);
+        $vagas = [];
+        foreach ($this->abertas($r) as $l) {
+            $vagas[] = [
+                'demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome'), 'quantidade' => $l['quantidade'],
+                'faltam' => $l['quantidade'] - $l['ocupadas'], 'cabem' => count(array_filter($esperam, static fn(array $p) => Motor::podeFazer($l, $p))),
+            ];
+        }
+        return $vagas;
     }
 
     /**
-     * Who on the waitlist fits this place: they can work then, have the rank and the credential, and are not on another line that day. In the order of the selection.
+     * Who on the waitlist fits this place: they can work then, and have the rank and the credential. In the order of the selection.
      *
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, ordem (null: signed up after the selection), cargo, experiencia (events in these activities),
-     *         preferencia (their place for it, or null), outros_lugares (other open lines they fit: demanda_id, dia, atividades), avisos (in words: registration not approved, CPF on another record...)
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, ordem (null: signed up after the selection), cargo (name), experiencia (events in these activities),
+     *         preferencia (their place for it, or null), outros_lugares (other open lines they fit: demanda_id, dia, atividades), avisos (in words: registration not approved, CPF on another record)
      */
     public function quemCabe(int $demandaId, User $leitor, int $pagina = 1): Pagina
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        $r = AcessoRodada::exigir($this->banco, (int) $this->banco->valor('SELECT rodada_id FROM voluntario_demanda WHERE demanda_id = ?', [$demandaId]), $leitor);
+        $abertas = $this->abertas($r);
+        $linha = $abertas[$demandaId] ?? throw new Recusado(Recusado::ESTADO, 'Este lugar não está aberto: já foi preenchido, foi fechado ou já passou.');
+        $cabem = array_filter($this->esperam($r), static fn(array $p) => Motor::podeFazer($linha, $p));
+        $pagina = max(1, $pagina);
+        $itens = [];
+        $daPagina = array_slice($cabem, ($pagina - 1) * Pagina::POR_PAGINA, Pagina::POR_PAGINA, true);
+        $pessoas = $daPagina === [] ? [] : array_column($this->banco->linhas(
+            Pessoas::DONO . ' SELECT c.candidatura_id, d.raiz AS pessoa_id, p.nome, p.apelido, p.telefone FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id) JOIN pessoa p ON p.pessoa_id = d.raiz
+             WHERE c.candidatura_id IN (' . Banco::marcas($daPagina) . ')',
+            array_keys($daPagina)
+        ), null, 'candidatura_id');
+        $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
+        $cargos = array_column($this->banco->linhas('SELECT codigo, nome FROM cargo WHERE programa_id IN (' . Banco::marcas($programas) . ')', $programas), 'nome', 'codigo');
+        foreach ($daPagina as $id => $p) {
+            $outros = array_filter($abertas, static fn(array $l) => $l['demanda_id'] !== $demandaId && $l['dia'] !== $linha['dia'] && Motor::podeFazer($l, $p));
+            $preferencia = Motor::preferencia($linha, $p);
+            $itens[] = ['candidatura_id' => $id, 'pessoa_id' => (int) $pessoas[$id]['pessoa_id'], 'nome' => $pessoas[$id]['nome'], 'apelido' => $pessoas[$id]['apelido'], 'telefone' => $pessoas[$id]['telefone'],
+                'ordem' => $p['ordem'], 'cargo' => $cargos[$p['fatos']['cargo']] ?? null, 'experiencia' => Motor::experiencia($linha, $p), 'preferencia' => $preferencia === PHP_INT_MAX ? null : $preferencia,
+                'outros_lugares' => array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($outros)),
+                'avisos' => array_keys(array_filter([
+                    'O cadastro de voluntário ainda não foi aprovado: aprove antes de chamar.' => $p['cadastro'] !== EstadoCadastro::APROVADO->value,
+                    'O CPF que a pessoa informou está em outro cadastro.' => $p['cpf_em_conflito'],
+                ])),
+            ];
+        }
+        return new Pagina($itens, count($cabem), $pagina);
     }
 
     /**
@@ -55,7 +111,37 @@ final class Candidatos
      */
     public function chamar(int $candidaturaId, array $demandaIds, string $motivo, User $autor): void
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        $this->banco->transacao(function () use ($candidaturaId, $demandaIds, $motivo, $autor): void {
+            $r = $this->rodadaDa($candidaturaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+            if ($r['resultado_publicado_em'] === null) {
+                throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada ainda não foi publicado. Antes disso, mude a proposta da seleção.');
+            }
+            $p = $this->esperam($r)[$candidaturaId] ?? throw new Recusado(Recusado::ESTADO, 'Esta pessoa não está na lista de espera.');
+            if ($p['cadastro'] !== EstadoCadastro::APROVADO->value) {
+                throw new Recusado(Recusado::ESTADO, 'O cadastro desta pessoa ainda não foi aprovado.');
+            }
+            $comLugar = array_column(EstadoCandidatura::COM_LUGAR, 'value');
+            $quantas = (int) $this->banco->valor('SELECT COUNT(*) FROM voluntario_candidatura WHERE rodada_id = ? AND estado IN (' . Banco::marcas($comLugar) . ')', [$r['rodada_id'], ...$comLugar]);
+            if ($r['limite_pessoas'] !== null && $quantas >= (int) $r['limite_pessoas']) {
+                throw new Recusado(Recusado::ESTADO, "A rodada já tem $quantas pessoas, que é o limite. Mude o limite nos ajustes, se for o caso.");
+            }
+            $abertas = $this->abertas($r);
+            $dias = [];
+            foreach (array_unique($demandaIds) as $id) {
+                $l = $abertas[$id] ?? throw new Recusado(Recusado::EM_USO, 'Este lugar já foi preenchido, foi fechado ou já passou. Veja de novo os lugares abertos.');
+                if (!Motor::podeFazer($l, $p) || isset($dias[(string) $l['dia']])) {
+                    throw new Recusado(Recusado::VALOR_INVALIDO, 'Esta pessoa não cabe nestes lugares: confira os dias e horários, o cargo e a credencial, e um lugar só por dia.');
+                }
+                $dias[(string) $l['dia']] = $id;
+            }
+            $this->levar($candidaturaId, EstadoCandidatura::SELECIONADO, $motivo, $autor);
+            foreach ($dias as $demandaId) {
+                $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidaturaId, 'demanda_id' => $demandaId, 'origem' => 'chamada', 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora()]);
+            }
+            $this->darPrazo($r, $candidaturaId, (int) $autor->getUserId());
+            $mudanca = $this->banco->valor('SELECT MAX(mudanca_id) FROM voluntario_candidatura_mudanca WHERE candidatura_id = ?', [$candidaturaId]);
+            $this->fila->colocarVarios(Modelos::RESULTADO_SELECIONADO, (string) $r['programa_id'], (int) $r['campanha_id'], ["chamada:$mudanca" => ['pessoa_id' => (int) $r['pessoa_id'], 'candidatura_id' => $candidaturaId]]);
+        });
     }
 
     /**
@@ -66,22 +152,121 @@ final class Candidatos
      */
     public function decidir(int $candidaturaId, EstadoCandidatura $para, string $motivo, User $autor): void
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        if (!in_array($para, self::DECISOES, true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Um lugar só é dado pela seleção, ou chamando da lista de espera.');
+        }
+        $this->banco->transacao(function () use ($candidaturaId, $para, $motivo, $autor): void {
+            $this->rodadaDa($candidaturaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+            if ($para === EstadoCandidatura::LISTA_DE_ESPERA) {
+                $this->levar($candidaturaId, $para, $motivo, $autor);
+            } else {
+                $this->candidaturas->mudar($candidaturaId, $para, 'rh', $motivo, $autor->getUserId());
+            }
+        });
     }
 
     /** @return list<array{de: ?string, para: string, origem: string, motivo: ?string, quem: ?string, quando: string}> everything that happened to a candidate, oldest first */
     public function mudancas(int $candidaturaId, User $leitor): array
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        $this->rodadaDa($candidaturaId, $leitor, Permission::VOLUNTARIO_MANAGE);
+        return $this->banco->linhas(
+            'SELECT m.de, m.para, m.origem, m.motivo, u.username AS quem, m.criado_em AS quando FROM voluntario_candidatura_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.candidatura_id = ? ORDER BY m.mudanca_id',
+            [$candidaturaId]
+        );
     }
 
     /**
      * Who is counted on an activity and on those below it. For HR, and for who leads it (voluntario.demand there). Empty until the result is published.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, telefone, estado, cargo, lugares (demanda_id, dia, inicio, fim, atividades)
+     * @return Pagina each item: candidatura_id, nome, apelido, telefone, estado, cargo (name), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities
      */
     public function daAtividade(int $atividadeId, User $leitor, int $pagina = 1): Pagina
     {
-        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+        $r = AcessoRodada::ler($this->banco, (int) $this->banco->valor('SELECT rodada_id FROM voluntario_atividade WHERE atividade_id = ?', [$atividadeId]));
+        if ($r === null || !(AcessoRodada::pode($r, $leitor, Permission::VOLUNTARIO_DEMAND) || Authorization::can($leitor, Permission::VOLUNTARIO_DEMAND, ScopeNode::atividade($atividadeId)))) {
+            throw AcessoRodada::recusar();
+        }
+        $pagina = max(1, $pagina);
+        if ($r['resultado_publicado_em'] === null) {
+            return new Pagina([], 0, $pagina);
+        }
+        $arvore = new ArvoreAtividades(array_column($this->banco->linhas('SELECT atividade_id, parent_id FROM voluntario_atividade WHERE rodada_id = ?', [$r['rodada_id']]), 'parent_id', 'atividade_id'));
+        $aqui = [$atividadeId, ...$arvore->abaixoDe($atividadeId)];
+        $linhas = array_filter($this->linhas->daRodada($r), static fn(array $l) => array_intersect(array_column($l['atividades'], 'atividade_id'), $aqui) !== []);
+        if ($linhas === []) {
+            return new Pagina([], 0, $pagina);
+        }
+        $em = Banco::marcas($linhas);
+        $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
+        $total = (int) $this->banco->valor("SELECT COUNT(DISTINCT candidatura_id) FROM voluntario_alocacao WHERE encerrada_em IS NULL AND demanda_id IN ($em)", array_keys($linhas));
+        $pessoas = $this->banco->linhas(
+            Pessoas::DONO . ', cargos AS (' . \Baja\Pessoa\FichaPessoa::cargosSql(Banco::marcas($programas)) . ") SELECT c.candidatura_id, p.nome, p.apelido, p.telefone, c.estado, k.nome AS cargo, JSON_ARRAYAGG(a.demanda_id) AS lugares
+             FROM voluntario_alocacao a JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id) JOIN pessoa p ON p.pessoa_id = d.raiz
+             LEFT JOIN cargos k ON k.raiz = d.raiz AND k.lugar = 1 WHERE a.encerrada_em IS NULL AND a.demanda_id IN ($em)
+             GROUP BY c.candidatura_id, p.nome, p.apelido, p.telefone, c.estado, k.nome ORDER BY p.nome, c.candidatura_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA,
+            [...$programas, $r['inicio'], $r['inicio'], ...array_keys($linhas)]
+        );
+        return new Pagina(array_map(static function (array $p) use ($linhas): array {
+            $lugares = array_intersect_key($linhas, array_flip(json_decode($p['lugares'], true))); // In the order of the lines: day and hour.
+            return ['candidatura_id' => (int) $p['candidatura_id'], 'lugares' => array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($lugares))] + $p;
+        }, $pessoas), $total, $pagina);
+    }
+
+    /** @return array<int, array> the lines with a place nobody has, and that are not over */
+    private function abertas(array $r): array
+    {
+        $agora = $this->agora();
+        return array_filter($this->linhas->daRodada($r, soAbertas: true), static fn(array $l) => $l['ocupadas'] < $l['quantidade'] && ($l['fim'] === null || $l['fim'] > $agora));
+    }
+
+    /** @return array<int, array> everybody waiting, by candidatura_id, in the order of the selection; what Entrada says of each, and "ordem" */
+    private function esperam(array $r): array
+    {
+        $regras = ($this->regras->publicada((int) $r['rodada_id']) ?? ['definicao' => DefinicaoRegras::conferir([], [], LinhasDemanda::dias($r))])['definicao'];
+        $ordens = array_column($this->banco->linhas(
+            "SELECT k.candidatura_id, k.ordem FROM voluntario_selecao_candidato k JOIN voluntario_selecao s USING (selecao_id) WHERE s.rodada_id = ? AND s.estado = 'aprovada' AND k.resultado = 'lista_de_espera'",
+            [$r['rodada_id']]
+        ), 'ordem', 'candidatura_id');
+        $esperam = array_column(self::ESPERAM, 'value');
+        $ids = array_flip($this->banco->coluna('SELECT candidatura_id FROM voluntario_candidatura WHERE rodada_id = ? AND estado IN (' . Banco::marcas($esperam) . ')', [$r['rodada_id'], ...$esperam]));
+        $pessoas = [];
+        foreach (array_intersect_key($this->entrada->pessoas($r, $this->entrada->configuracao($r, $regras)), $ids) as $id => $p) {
+            $pessoas[$id] = $p + ['ordem' => isset($ordens[$id]) ? (int) $ordens[$id] : null];
+        }
+        uksort($pessoas, static fn(int $a, int $b) => [$pessoas[$a]['ordem'] ?? PHP_INT_MAX, $a] <=> [$pessoas[$b]['ordem'] ?? PHP_INT_MAX, $b]);
+        return $pessoas;
+    }
+
+    /** One step at a time to a state that is further away, each one written down with the same reason. */
+    private function levar(int $candidaturaId, EstadoCandidatura $para, string $motivo, User $autor): void
+    {
+        $de = EstadoCandidatura::from((string) $this->banco->valor('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidaturaId]));
+        $caminho = Candidaturas::caminho($de, $para) ?? throw new Recusado(Recusado::ESTADO, "Não dá para passar de \"{$de->value}\" para \"{$para->value}\" nesta rodada.");
+        foreach ($caminho as $estado) {
+            $this->candidaturas->mudar($candidaturaId, $estado, 'rh', $motivo, $autor->getUserId());
+        }
+    }
+
+    /** Called two days before the event, nobody can answer by a deadline of last month: each item says how many days they have. */
+    private function darPrazo(array $r, int $candidaturaId, int $autorId): void
+    {
+        foreach ($this->banco->linhas('SELECT item_id, prazo, dias_para_chamados FROM voluntario_item WHERE rodada_id = ? AND ativo = 1 AND prazo IS NOT NULL AND dias_para_chamados IS NOT NULL', [$r['rodada_id']]) as $i) {
+            $ate = $this->relogio->now()->modify("+{$i['dias_para_chamados']} days")->format('Y-m-d 23:59:59');
+            if ($ate > $i['prazo']) {
+                $this->itens->mudarPrazo((int) $i['item_id'], $candidaturaId, $ate, $autorId);
+            }
+        }
+    }
+
+    /** @return array<string, mixed> the round of this candidate, and pessoa_id */
+    private function rodadaDa(int $candidaturaId, User $usuario, Permission $permissao, bool $travar = false): array
+    {
+        $c = $this->banco->linha('SELECT c.rodada_id, i.pessoa_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
+        return AcessoRodada::exigir($this->banco, (int) ($c['rodada_id'] ?? 0), $usuario, $permissao, $travar) + ['pessoa_id' => $c['pessoa_id'] ?? null];
+    }
+
+    private function agora(): string
+    {
+        return $this->relogio->now()->format('Y-m-d H:i:s');
     }
 }
