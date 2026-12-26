@@ -37,6 +37,8 @@ final class RegrasTest extends ComBanco
         return [
             'two presses made two people' => ["INSERT INTO pessoa_email (pessoa_id, email, principal, criado_em) SELECT pessoa_id, 'robo-001@robos.invalid', 0, NOW() FROM pessoa WHERE nome = 'Pessoa Extra'", 'um só cadastro', 'robo-001'],
             'a sign-up without a registration' => ["UPDATE voluntario_cadastro SET enviado_em = NULL WHERE pessoa_id = {$de(1)}", 'Só quem mandou o cadastro', 'robo-001'],
+            'a sign-up with a phone that cannot be right' => ["UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = {$de(1)}", 'no perfil', 'robo-001'],
+            'a sign-up without education' => ["DELETE FROM pessoa_formacao WHERE pessoa_id = {$de(1)}", 'no perfil', 'robo-001'],
             'a place without approval' => ["UPDATE voluntario_candidatura SET estado = 'selecionado'; UPDATE voluntario_cadastro SET estado = 'em_analise' WHERE pessoa_id = {$de(1)}; INSERT INTO voluntario_cadastro_mudanca (cadastro_id, de, para, origem, criado_em) VALUES ($cadastro, 'aprovado', 'em_analise', 'pessoa', NOW())", 'vaga sem cadastro aprovado', 'robo-001'],
             'a place while the answer about teams waits' => ["UPDATE voluntario_candidatura SET estado = 'confirmado'; DELETE FROM pessoa_relacao_avaliacao", 'não leu a resposta sobre equipes', 'robo-001'],
             'a place for somebody not eligible' => ["UPDATE voluntario_candidatura SET estado = 'confirmado'; UPDATE pessoa_relacao_avaliacao SET resultado = 'nao_elegivel', motivo = 'x'", 'não leu a resposta sobre equipes', 'robo-001'],
@@ -44,7 +46,7 @@ final class RegrasTest extends ComBanco
             'a decision without an author' => [sprintf($umaMudanca, 'autor_id = NULL'), 'tem autor', 'robo-001'],
             'a refusal without a reason' => ["UPDATE pessoa_relacao_avaliacao SET resultado = 'restrito', motivo = NULL", 'motivo ou o recado', 'robo-001'],
             'approved without a rank' => ["DELETE FROM pessoa_cargo WHERE pessoa_id = {$de(1)}", 'tem cargo', 'robo-001'],
-            "approved with somebody else's CPF" => ["UPDATE voluntario_cadastro SET cpf_situacao = 'em_conflito' WHERE pessoa_id = {$de(1)}", 'CPF não é de outra', 'robo-001'],
+            "approved with somebody else's CPF" => ["UPDATE pessoa SET cpf_situacao = 'em_conflito' WHERE pessoa_id = {$de(1)}", 'CPF não é de outra', 'robo-001'],
             'a state nobody wrote down' => ["UPDATE voluntario_cadastro SET estado = 'aprovado' WHERE pessoa_id = {$de(4)}", 'termina na situação de hoje', 'robo-004'],
             'the same e-mail twice' => ["INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, campanha_id, estado, enviar_apos, criado_em) SELECT CONCAT(chave, ':2'), modelo_id, pessoa_id, campanha_id, estado, enviar_apos, criado_em FROM voluntario_email WHERE chave LIKE 'convite:%'", 'uma vez só', 'robo-003'],
             'an e-mail that was held' => ["UPDATE voluntario_email SET estado = 'bloqueado' WHERE chave LIKE 'convite:%'", 'ficou preso', 'robo-003'],

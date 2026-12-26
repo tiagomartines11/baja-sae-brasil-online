@@ -40,7 +40,8 @@ for n in 0 1 2; do
     is_running "$NAME-mysql-$n" && continue
     docker rm -f "$NAME-mysql-$n" > /dev/null 2>&1 || true
     # In memory (tmpfs): nothing stays on the disk, and it starts sooner.
-    docker run -d --name "$NAME-mysql-$n" --network "$NAME" --tmpfs /var/lib/mysql \
+    # The forum looks for a server called mysql: the first one.
+    docker run -d --name "$NAME-mysql-$n" --network "$NAME" --network-alias "$([[ $n == 0 ]] && echo mysql || echo "mysql-$n")" --tmpfs /var/lib/mysql \
         -e MYSQL_ROOT_PASSWORD=root -e MYSQL_RESULTADOS_PASSWORD=x -e MYSQL_PHPBB_BAJA_PASSWORD=x -e MYSQL_PHPBB_FORMULA_PASSWORD=x \
         -e MYSQL_BACKUP_USER=backup -e MYSQL_BACKUP_PASSWORD=x -e TZ=America/Sao_Paulo \
         -v "${INFRA}/mysql/init:/docker-entrypoint-initdb.d:ro" mysql:8.4 > /dev/null
@@ -52,9 +53,6 @@ for n in 0 1 2; do
         sleep 1
     done
 done
-# The forum looks for a server called mysql: the first database.
-docker network disconnect "$NAME" "$NAME-mysql-0"
-docker network connect --alias mysql "$NAME" "$NAME-mysql-0"
 
 if ! is_running "$NAME-forum"; then
     docker rm -f "$NAME-forum" > /dev/null 2>&1 || true

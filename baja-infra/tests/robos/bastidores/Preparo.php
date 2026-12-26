@@ -10,6 +10,7 @@ use Baja\Voluntario\CadastroBase;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\EstadoCadastro;
 use Baja\Voluntario\Formulario\Formularios;
+use Baja\Voluntario\Historico;
 use Baja\Voluntario\Servicos;
 use DateTimeImmutable;
 use RuntimeException;
@@ -117,7 +118,7 @@ final class Preparo
     {
         [$banco, $rodadas] = [$this->s->banco, $this->s->rodadas];
         $modelo = $this->eventoModelo() ?? throw new RuntimeException('Não há nenhum evento com formulário de inscrição para copiar. O RH precisa carregar um antes.');
-        $cadastro = $this->s->programas->cadastro(Robo::PROGRAMA); // Refuses when the registration has no form.
+        $this->s->programas->cadastro(Robo::PROGRAMA); // Refuses when HR has not set the registration up.
 
         $dia = static fn(string $quando): string => (new DateTimeImmutable($quando))->format('Y-m-d');
         $id = $rodadas->salvarCampanha(Robo::PROGRAMA, Robo::EVENTO, 'Teste com robôs (não se inscreva)', $dia('-1 day') . ' 00:00:00', $dia('+30 days') . ' 23:59:59', null);
@@ -138,10 +139,7 @@ final class Preparo
         return [
             'evento' => Robo::EVENTO, 'programa' => Robo::PROGRAMA, 'campanha_id' => $id, 'rodadas' => $contadas,
             // The pages do not say what a question is for (its "fato"), and a robot needs to know which one is the phone.
-            'fatos' => [
-                'cadastro' => $this->fatos((int) $cadastro['formulario_id'], null),
-                'inscricao' => $this->fatos((int) $modelo['formulario_id'], $id),
-            ],
+            'fatos' => $this->fatos((int) $modelo['formulario_id'], $id),
         ];
     }
 
@@ -155,7 +153,7 @@ final class Preparo
     }
 
     /** @return array<string, string> code of the question => its fact */
-    private function fatos(int $formularioId, ?int $campanhaId): array
+    private function fatos(int $formularioId, int $campanhaId): array
     {
         $perguntas = Formularios::perguntas($this->s->formularios->montar($this->s->formularios->versaoAtual($formularioId), $campanhaId));
         return array_filter(array_column($perguntas, 'fato', 'codigo'));
@@ -170,6 +168,16 @@ final class Preparo
         $pessoa = $this->s->pessoas->criar(['nome' => $p['nome'], 'telefone' => $p['telefone_no_cadastro'] ?? $p['telefone']], 'manual');
         $this->s->pessoas->adicionarEmail($pessoa, $p['email_no_cadastro'] ?? $p['email']);
         $this->s->registroCadastro->criar(Robo::PROGRAMA, $pessoa, EstadoCadastro::APROVADO, 'importacao');
+        if ($p['formacao_no_cadastro']) {
+            foreach ($p['formacoes'] as $f) {
+                // As an import leaves it: nobody confirmed it yet ("confirmada_em" is empty).
+                $this->s->banco->inserir('pessoa_formacao', ['pessoa_id' => $pessoa, 'nivel' => $f['level'], 'curso' => $f['course'], 'escola' => $f['school'], 'concluida' => (int) $f['finished'], 'ano_conclusao' => $f['year']]);
+            }
+        }
+        if ($p['historico'] === 'registrado') {
+            $atividade = $this->s->cadastros->catalogoEmOrdem(Robo::PROGRAMA)[0]['atividade_catalogo_id'] ?? throw new RuntimeException('Não há nenhuma atividade no catálogo. O RH precisa carregar um antes.');
+            $this->s->historico->registrar($pessoa, ['atividade_catalogo_id' => (int) $atividade, 'certeza' => Historico::ALOCADO, 'evento_texto' => 'Evento Inventado', 'ano' => 2018], null);
+        }
         if ($p['chegada'] === 'convidada') {
             // Not scripts/voluntarios-convidar.php: that one invites everybody on file, real people too.
             $this->s->fila->colocar("convite:$campanhaId:$pessoa", Modelos::CONVITE, Robo::PROGRAMA, $pessoa, ['campanha_id' => $campanhaId]);

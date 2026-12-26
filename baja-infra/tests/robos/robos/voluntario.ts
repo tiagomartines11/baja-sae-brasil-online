@@ -1,11 +1,12 @@
-/** What a volunteer does, in order: arrives, registers, signs up, comes back after HR has looked. */
+/** What a volunteer does, in order: arrives, asks to be one, signs up, comes back after HR has looked. */
 import { Cadastro, type Inscricao } from './cadastro.ts'
 import type { Cena } from './cena.ts'
 import { criarConta } from './conta-forum.ts'
+import type { Respostas } from './formulario.ts'
 import type { Pessoa } from './pessoas.ts'
 import { Sessao } from './sessao.ts'
 import { Sorte } from './sorte.ts'
-import { Tela } from './tela.ts'
+import { Tela, type Aberta } from './tela.ts'
 
 export class Voluntario {
   readonly pessoa: Pessoa
@@ -22,8 +23,8 @@ export class Voluntario {
     this.#enviou = enviou
     this.#sessao = new Sessao(cena, pessoa.conta, true)
     const sorte = new Sorte(cena.plano.semente, `escolhas de ${pessoa.conta}`)
-    this.#cadastro = new Cadastro(cena, pessoa, this.#sessao, sorte)
-    this.#inscricao = new Tela(cena, pessoa, this.#sessao, sorte, { nome: 'inscrição', caminho: 'volunteer/signup', consulta: `?event=${cena.evento}`, fatos: cena.fatos.inscricao })
+    this.#cadastro = new Cadastro(cena, pessoa, this.#sessao)
+    this.#inscricao = new Tela(cena, pessoa, this.#sessao, sorte, { nome: 'inscrição', caminho: 'volunteer/signup', consulta: `?event=${cena.evento}`, fatos: cena.fatos, mais: (aberta) => this.#cadastro.naInscricao(aberta) })
   }
 
   /** From the first visit to the sign-up. */
@@ -41,13 +42,22 @@ export class Voluntario {
         await this.#sohRascunho()
         return
       }
-      await this.#inscricao.preencherEEnviar()
+      await this.#cadastro.antesDeInscrever()
+      await this.#inscricao.preencherEEnviar((aberta, respostas) => this.#equipesEmBranco(aberta, respostas))
       this.#cena.diario.feito('inscrições enviadas')
+      await this.#cadastro.mexerNoPerfil()
       if (faz.cancela) await this.#cancelar()
     } finally {
       avisarQueEnviou() // Also when it stopped: nobody must wait for ever.
       this.#sessao.sair()
     }
+  }
+
+  /** Who is on file answers about teams here, and some first send only spaces. */
+  async #equipesEmBranco(aberta: Aberta, respostas: Respostas): Promise<void> {
+    if (aberta.teams.text !== null || this.pessoa.equipe.tipo !== 'em_branco') return
+    const r = await this.#inscricao.mandar(aberta, respostas, [200, 422], { teams: '   ' })
+    this.#cena.diario.conferir('recusa_explicada', this.pessoa.conta, 'só espaços na pergunta sobre equipes', Boolean(r.dados.fields?.teams), r.codigo === null ? 'foi aceito' : 'foi recusado sem dizer qual campo')
   }
 
   async #criarConta(): Promise<void> {

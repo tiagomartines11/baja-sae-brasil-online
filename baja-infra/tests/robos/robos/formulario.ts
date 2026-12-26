@@ -52,11 +52,6 @@ export function preencher(formulario: Formulario, fatos: Fatos, pessoa: Pessoa, 
   return respostas
 }
 
-/** The code of the question with this purpose, or undefined when the form does not ask it. */
-export function perguntaSobre(fatos: Fatos, fato: string): string | undefined {
-  return Object.keys(fatos).find((codigo) => fatos[codigo] === fato)
-}
-
 /** What this robot knows about itself. */
 function sabida(p: Pergunta, fato: string, pessoa: Pessoa, sorte: Sorte): Resposta {
   switch (fato) {

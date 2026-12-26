@@ -72,7 +72,7 @@ await emFila(pessoas, pedido.juntos, (p) => semParar(p.conta, async () => {
   const pagina = await new Voluntario(cena, p, enviou).oQueVe()
   const [cadastro, inscricoes] = pagina
   // Joined with an old record, a person has that one's history: compared only with others like them.
-  const grupo = JSON.stringify([p.chegada === 'repetida', cadastro?.state, inscricoes.map((i) => [i.state, i.parts.map((parte) => parte.code)])])
+  const grupo = JSON.stringify([p.chegada === 'repetida', cadastro?.state, cadastro?.sent_at, inscricoes.map((i) => [i.state, i.parts.map((parte) => parte.code)])])
   vistas.push({ conta: p.conta, resultado: p.rh.equipe ?? 'sem decisão', grupo, pagina })
 }))
 compararPaginas(vistas, diario)

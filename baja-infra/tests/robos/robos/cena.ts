@@ -13,7 +13,8 @@ export interface Cena {
   /** From bastidores/Preparo.php. */
   evento: string
   programa: string
-  fatos: { cadastro: Fatos; inscricao: Fatos }
+  /** Of the sign-up form. */
+  fatos: Fatos
   diario: Diario
   correio: Correio
 }

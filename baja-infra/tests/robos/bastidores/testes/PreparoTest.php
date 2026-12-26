@@ -22,9 +22,18 @@ final class PreparoTest extends ComBanco
     {
         $cena = $this->preparo()->fazer(self::plano(), $this->quemRoda);
         self::assertContains(Robo::EVENTO, array_column($this->s->campanhas->abertas(Robo::PROGRAMA), 'codigo'));
-        self::assertSame('pessoa.telefone', $cena['fatos']['cadastro']['telefone']);
-        self::assertSame('disponibilidade', $cena['fatos']['inscricao']['quando']);
+        self::assertSame('disponibilidade', $cena['fatos']['quando']);
         self::assertGreaterThan(date('Y-m-d'), $cena['rodadas'][0]['inicio']);
+    }
+
+    /** Somebody from an old spreadsheet: the profile must ask "is it still the same?", not accept it as said. */
+    public function testWhoIsOnFileHasAnEducationThatNobodyConfirmed(): void
+    {
+        $this->preparo()->fazer(self::plano(), $this->quemRoda);
+        $pessoa = (int) $this->banco->valor("SELECT pessoa_id FROM pessoa_email WHERE email = 'robo-002@robos.invalid'");
+        $faltas = array_column($this->s->voluntariado->situacao($pessoa, Robo::PROGRAMA)['faltas'], 'motivo', 'cartao');
+        self::assertSame('confirmar', $faltas['formacao']);
+        self::assertSame(1, $this->s->historicoProprio->ler($pessoa, Robo::PROGRAMA)['eventos']);
     }
 
     public function testRobotsOfHrAreHrOnlyDuringTheTest(): void

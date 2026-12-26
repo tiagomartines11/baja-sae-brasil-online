@@ -39,6 +39,13 @@ final class Regras
             'SELECT robo FROM candidaturas k WHERE enviada_em IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cadastros c WHERE c.robo = k.robo AND c.enviado_em IS NOT NULL)',
             'está inscrita sem ter mandado o cadastro',
         ],
+        'Quem se inscreveu tem telefone, formação e resposta sobre equipes no perfil' => [
+            'SELECT COUNT(*) FROM candidaturas WHERE enviada_em IS NOT NULL',
+            "SELECT k.robo FROM candidaturas k JOIN pessoa p USING (pessoa_id) WHERE k.enviada_em IS NOT NULL AND p.unida_a_id IS NULL
+             AND (REGEXP_REPLACE(COALESCE(p.telefone, ''), '[^0-9]', '') NOT REGEXP '^(55)?0?[1-9]{2}9[0-9]{8}$' OR NOT EXISTS (SELECT 1 FROM equipes e WHERE e.robo = k.robo)
+                  OR NOT EXISTS (SELECT 1 FROM robos r JOIN pessoa_formacao f USING (pessoa_id) WHERE r.robo = k.robo AND f.concluida IS NOT NULL AND f.ano_conclusao IS NOT NULL AND f.confirmada_em IS NOT NULL))",
+            'se inscreveu com o perfil incompleto',
+        ],
         'Ninguém tem vaga sem cadastro aprovado' => [
             'SELECT COUNT(*) FROM com_vaga',
             "SELECT robo FROM com_vaga v WHERE NOT EXISTS (SELECT 1 FROM cadastros c WHERE c.robo = v.robo AND c.estado = 'aprovado')",
@@ -68,7 +75,7 @@ final class Regras
         'Quem o RH aprovou tem cargo, e o CPF não é de outra pessoa' => [
             "SELECT COUNT(DISTINCT cadastro_id) FROM mudancas WHERE para = 'aprovado'",
             "SELECT c.robo FROM cadastros c JOIN pessoa p USING (pessoa_id) WHERE c.estado = 'aprovado' AND p.unida_a_id IS NULL AND c.cadastro_id IN (SELECT cadastro_id FROM mudancas WHERE para = 'aprovado')
-             AND (c.cpf_situacao = 'em_conflito' OR NOT EXISTS (SELECT 1 FROM pessoa_cargo g WHERE g.pessoa_id = c.pessoa_id))",
+             AND (p.cpf_situacao = 'em_conflito' OR NOT EXISTS (SELECT 1 FROM pessoa_cargo g WHERE g.pessoa_id = c.pessoa_id))",
             'foi aprovada sem cargo, ou com o CPF de outra pessoa',
         ],
         'O histórico de cada cadastro termina na situação de hoje' => [

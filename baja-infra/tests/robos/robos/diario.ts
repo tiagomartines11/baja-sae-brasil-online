@@ -23,6 +23,9 @@ export const REGRAS = {
   dois_toques: 'Apertar "enviar" duas vezes funcionou como apertar uma',
   sessao_caiu: 'Com a sessão vencida, o sistema pediu para entrar de novo, sem gravar nada',
   um_decide: 'Quando dois do RH decidiram ao mesmo tempo, só uma decisão valeu',
+  perfil_pede: 'O sistema pediu o que faltava no perfil de cada pessoa, e só isso',
+  cpf_escondido: 'Do CPF a pessoa só vê o final, e nada diz se ele já é de outra pessoa',
+  continua_aprovado: 'Mudar o perfil não mudou a situação do cadastro',
   cpf_de_outro: 'O RH não conseguiu aprovar quem usou o CPF de outra pessoa',
   recado_do_rh: 'Quem teve o cadastro devolvido ou recusado viu o recado do RH',
 } as const

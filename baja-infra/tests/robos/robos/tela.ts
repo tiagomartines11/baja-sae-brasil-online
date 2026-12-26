@@ -14,6 +14,8 @@ export interface Aberta {
   privacy: { id: number } | null
   answers: Respostas
   saved: { revision: number; is_draft: boolean } | null
+  /** What they answered about teams, in the profile. */
+  teams: { text: string | null }
 }
 /** Which form it is. */
 export interface Qual {
@@ -22,6 +24,8 @@ export interface Qual {
   caminho: string
   consulta: string
   fatos: Fatos
+  /** What goes with the answers when it is sent. */
+  mais: (aberta: Aberta) => Record<string, unknown>
 }
 
 export class Tela {
@@ -86,9 +90,9 @@ export class Tela {
     this.#cena.diario.conferir('guardou_certo', conta, `reler ${nome}`, mudou.length === 0, `diferente do que mandou: ${mudou.join(', ')}`)
   }
 
-  mandar(aberta: Aberta, answers: Respostas, aceitos: number[]): Promise<Resposta<{ fields?: Record<string, string> }>> {
+  mandar(aberta: Aberta, answers: Respostas, aceitos: number[], outros: Record<string, unknown> = {}): Promise<Resposta<{ fields?: Record<string, string> }>> {
     const { nome, caminho, consulta } = this.#qual
-    return this.#sessao.pedir(`enviar ${nome}`, 'POST', caminho + consulta, { version_id: aberta.form!.version_id, privacy_id: aberta.privacy!.id, answers }, aceitos)
+    return this.#sessao.pedir(`enviar ${nome}`, 'POST', caminho + consulta, { version_id: aberta.form!.version_id, privacy_id: aberta.privacy!.id, answers, ...this.#qual.mais(aberta), ...outros }, aceitos)
   }
 
   salvarRascunho(answers: Respostas, revision: number | null, aceitos = [200]): Promise<Resposta<{ revision: number }>> {

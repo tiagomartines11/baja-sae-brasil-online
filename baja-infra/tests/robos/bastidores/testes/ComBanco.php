@@ -76,10 +76,16 @@ abstract class ComBanco extends TestCase
     protected function voluntario(string $conta, string $email, string $nome, string $equipe = 'Não'): int
     {
         $pessoa = $this->s->contas->criar($this->s->forum->buscar($this->conta($conta, $email)), $nome, Robo::PROGRAMA);
-        $tela = $this->s->cadastroVoluntario->formulario(Robo::PROGRAMA, $pessoa);
-        $this->s->cadastroVoluntario->enviar(Robo::PROGRAMA, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], [
-            'nome' => $nome, 'telefone' => '11 90000-0000', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2020, 'vinculo-equipe' => $equipe,
-        ]);
+        $tela = $this->s->voluntariado->situacao($pessoa, Robo::PROGRAMA);
+        $versoes = array_column($tela['cartoes'], 'versao', 'codigo');
+        $cartoes = [
+            'contato' => ['telefone' => '11 90000-0000'], 'identificacao' => ['sem_cpf' => true], 'equipes' => ['texto' => $equipe],
+            'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'concluida' => true, 'ano' => 2020]]],
+        ];
+        array_walk($cartoes, static function (array &$dados, string $cartao) use ($versoes): void {
+            $dados = ['versao' => $versoes[$cartao], 'dados' => $dados];
+        });
+        $this->s->voluntariado->pedir($pessoa, Robo::PROGRAMA, (int) $tela['privacidade']['texto_id'], $cartoes);
         return $pessoa;
     }
 
@@ -88,10 +94,11 @@ abstract class ComBanco extends TestCase
     {
         $id = $this->s->campanhas->id($evento);
         $dia = $this->banco->valor("SELECT inicio FROM voluntario_rodada WHERE campanha_id = ? AND codigo = 'presencial'", [$id]);
+        $this->s->historicoProprio->nuncaParticipei($pessoa, Robo::PROGRAMA, true);
         $tela = $this->s->inscricoes->formulario($id, $pessoa);
-        $this->s->inscricoes->enviar($id, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], [
+        $this->s->inscricoes->inscrever($id, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], [
             'rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$dia 08:00", 'fim' => "$dia 12:00"]]], 'compromisso' => true,
-        ]);
+        ], null);
     }
 
     /**
@@ -118,6 +125,7 @@ abstract class ComBanco extends TestCase
     {
         $pessoa = static fn(int $n, string $nome, string $chegada, ?string $antigo = null): array => [
             'conta' => sprintf('robo-%03d', $n), 'email' => sprintf('robo-%03d@robos.invalid', $n), 'nome' => $nome, 'telefone' => '11 90000-0000', 'chegada' => $chegada, 'email_no_cadastro' => $antigo, 'cpf' => null,
+            'formacao_no_cadastro' => $chegada !== 'nova', 'formacoes' => [['level' => 'graduacao', 'course' => 'Engenharia de Robôs', 'school' => null, 'finished' => true, 'year' => 2015]], 'historico' => $chegada === 'nova' ? 'nunca' : 'registrado',
         ];
         return ['pessoas' => [
             $pessoa(1, 'Robô Um', 'nova'),

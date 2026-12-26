@@ -48,7 +48,7 @@ export class Sorte {
    * the small run of CI must have at least one of each.
    */
   repartir<T extends string>(quantos: number, pesos: Readonly<Record<T, number>>): T[] {
-    const tipos = (Object.keys(pesos) as T[]).sort((a, b) => pesos[a] - pesos[b])
+    const tipos = (Object.keys(pesos) as T[]).filter((t) => pesos[t] > 0).sort((a, b) => pesos[a] - pesos[b])
     const total = tipos.reduce((soma, t) => soma + pesos[t], 0)
     const lugares = tipos.flatMap((t) => Array<T>(Math.max(1, Math.round((quantos * pesos[t]) / total))).fill(t))
     // Rounding may miss by a few: the most common kind, the last, pays or receives the difference.

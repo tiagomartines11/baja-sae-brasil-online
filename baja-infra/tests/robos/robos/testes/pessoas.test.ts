@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cpfInventado } from '../cpf.ts'
 import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO, cpfDoSeuJeito, telefoneDoSeuJeito } from '../errados.ts'
+import { robosCitados } from '../nome.ts'
 import { inventarPlano } from '../pessoas.ts'
 
 /** The rule of the check digits, written another way, to check the one that makes them. */
@@ -23,7 +24,9 @@ test('nobody could be taken for a real person', () => {
     assert.match(p.conta, /^robo-\d{3}$/)
     assert.match(p.email, /^robo-\d{3}@robos\.invalid$/)
     assert.match(p.email_no_cadastro ?? p.email, /@robos\.invalid$/)
-    assert.match(p.nome, /^Robô \S+ \d{3}$/)
+    assert.match(p.nome, /^Robô \S+ \S+ \S+ \S+$/)
+    assert.doesNotMatch(p.nome, /\d/, 'the profile does not take a name with digits')
+    assert.deepEqual(robosCitados(p.nome), [p.conta.slice(-3)], 'the name says whose it is')
   }
   assert.equal(new Set(pessoas.map((p) => p.nome)).size, 300, 'no two have the same name')
   assert.ok(rh.every((conta) => !pessoas.some((p) => p.conta === conta)), 'HR and volunteers are different robots')
@@ -54,6 +57,16 @@ test('with 300, the shares are the ones agreed', () => {
   assert.equal(quantas((p) => p.formada), 180)
   assert.equal(quantas((p) => p.faz.aperta_duas_vezes), 60)
   for (const r of ['sem_impedimento', 'restrito', 'nao_elegivel']) assert.ok(quantas((p) => p.rh.equipe === r) >= 5, `HR uses "${r}"`)
+})
+
+test('with 20, the profile already meets everybody it must know how to treat', () => {
+  for (const semente of [1, 2, 3, 4, 5]) {
+    const { pessoas } = inventarPlano(semente, 20)
+    assert.deepEqual(new Set(pessoas.map((p) => p.historico)), new Set(['registrado', 'nunca', 'da_lista', 'escrito']))
+    assert.ok(pessoas.some((p) => p.formacao_no_cadastro), 'somebody only says "Continua igual"')
+    assert.ok(pessoas.some((p) => p.formacoes.length === 2), 'a graduate who studies again')
+    assert.ok(pessoas.some((p) => p.formacoes[0]!.level === 'medio'), 'somebody who never went to a university')
+  }
 })
 
 test('CPFs have the right check digits', () => {

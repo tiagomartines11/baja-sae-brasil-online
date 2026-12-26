@@ -6,6 +6,7 @@
 import { cpfInventado } from './cpf.ts'
 import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO, type ErroCpf, type ErroEmail, type ErroTelefone } from './errados.ts'
 import { VINCULOS, type Resultado, type Vinculo } from './equipes.ts'
+import { nomeDeRobo } from './nome.ts'
 import { Sorte } from './sorte.ts'
 
 /** How they get to the system. */
@@ -17,6 +18,17 @@ export type Chegada =
   | 'repetida' // on file, but says "é minha primeira vez": HR will see two records
 export type Dias = 'todos' | 'alguns' | 'poucas_horas' | 'nenhum'
 export type Decisao = 'aprovar' | 'perguntar' | 'recusar' | 'deixar'
+
+/** A course, as the profile keeps it. For one not finished, the year they expect to. */
+export interface Formacao {
+  level: string
+  course: string | null
+  school: string | null
+  finished: boolean
+  year: number
+}
+/** What they did at Baja before: on record, never, one of the events of the list, or one that is not there. */
+export type Historico = 'registrado' | 'nunca' | 'da_lista' | 'escrito'
 
 export interface Pessoa {
   numero: number
@@ -33,6 +45,10 @@ export interface Pessoa {
   /** Creates the forum account on the forum's page, instead of finding it ready. */
   cria_conta: boolean
   formada: boolean
+  formacoes: Formacao[]
+  /** An old spreadsheet had their education: the page only asks if it is still the same. */
+  formacao_no_cadastro: boolean
+  historico: Historico
   dias: Dias
   equipe: { tipo: Vinculo; texto: string }
   faz: {
@@ -58,9 +74,7 @@ export interface Plano {
   rh: string[]
 }
 
-// Every name starts with "Robô" and ends with the robot's number, so that no real person has the same one
-// (the system would show the two to HR as a possible duplicate), and so that anybody sees that it is a robot.
-const NOMES = ['Abel', 'Bia', 'Caio', 'Dora', 'Enzo', 'Flora', 'Guto', 'Helena', 'Ivo', 'Joana', 'Kauã', 'Lia', 'Mário', 'Nina', 'Otto', 'Paula', 'Quirino', 'Rute', 'Saulo', 'Tainá', 'Ugo', 'Vera', 'Wilson', 'Xênia', 'Yara', 'Zeca']
+const NOMES = ['Abel', "D'Ávila", 'Ana-Lia', 'Bia', 'Caio', 'Dora', 'Enzo', 'Flora', 'Guto', 'Helena', 'Ivo', 'Joana', 'Kauã', 'Lia', 'Mário', 'Nina', 'Otto', 'Paula', 'Quirino', 'Rute', 'Saulo', 'Tainá', 'Ugo', 'Vera', 'Wilson', 'Xênia', 'Yara', 'Zeca']
 const RH = ['robo-901', 'robo-902']
 
 /**
@@ -80,8 +94,14 @@ export function inventarPlano(semente: number, quantos: number, peloForum = fals
   const espera = (c: Chegada): boolean => c === 'nova' || c === 'repetida'
   const daFila = s.repartir<Decisao>(chegadas.filter(espera).length, { aprovar: 80, perguntar: 10, recusar: 4, deixar: 6 })
   const decisoes = chegadas.map((c): Decisao => (espera(c) ? daFila.pop()! : s.numero() < 0.06 ? 'deixar' : 'aprovar'))
+  const h = new Sorte(semente, 'histórico')
+  const novos = chegadas.filter(espera).length
+  const dosNovos = h.repartir<Historico>(novos, { registrado: 0, nunca: 50, da_lista: 25, escrito: 25 })
+  const dosAntigos = h.repartir<Historico>(quantos - novos, { registrado: 70, nunca: 30, da_lista: 0, escrito: 0 })
+  const semFormacao = h.alguns(quantos, 0.4)
   const parte = (quanto: number): Set<number> => s.alguns(quantos, quanto)
   const [formadas, estrangeiras, voltam, duasVezes, corrigem, duasAbas, desistem, cancelam, sessoes, curiosas] = [0.6, 0.03, 0.25, 0.2, 0.15, 0.08, 0.08, 0.06, 0.05, 0.1].map(parte) as Set<number>[]
+  const semFaculdade = new Set(h.embaralhar(chegadas.map((_, i) => i).filter((i) => !formadas!.has(i))).slice(0, Math.max(1, Math.round(quantos * 0.08))))
 
   const pessoas = chegadas.map((chegada, i): Pessoa => {
     const n = i + 1
@@ -95,13 +115,16 @@ export function inventarPlano(semente: number, quantos: number, peloForum = fals
       conta,
       email: `${conta}@robos.invalid`,
       email_no_cadastro: outroEmail ? `${conta}-antigo@robos.invalid` : null,
-      nome: `Robô ${eu.um(NOMES)} ${String(n).padStart(3, '0')}`,
+      nome: nomeDeRobo(eu.um(NOMES), n),
       telefone: `11 90000-0${String(n).padStart(3, '0')}`,
       telefone_no_cadastro: null,
       cpf,
       chegada,
       cria_conta: false,
       formada: formadas!.has(i),
+      formacoes: estudos(n, formadas!.has(i), semFaculdade.has(i)),
+      formacao_no_cadastro: !espera(chegada) && !semFormacao.has(i),
+      historico: (espera(chegada) ? dosNovos : dosAntigos).pop()!,
       dias: dias[i]!,
       equipe: { tipo, texto: eu.um(VINCULOS[tipo].textos) },
       faz: {
@@ -130,6 +153,18 @@ export function inventarPlano(semente: number, quantos: number, peloForum = fals
     for (const p of quem) p.cria_conta = true
   }
   return { semente, pessoas, rh: RH }
+}
+
+/** Graduates of several years, some of them studying again; students; and people who never went to a university. */
+function estudos(n: number, formada: boolean, semFaculdade: boolean): Formacao[] {
+  const [curso, escola, este] = ['Engenharia de Robôs', 'Universidade Inventada', new Date().getFullYear()]
+  if (!formada) {
+    return semFaculdade
+      ? [{ level: 'medio', course: null, school: null, finished: true, year: 2005 + (n % 15) }]
+      : [{ level: 'graduacao', course: curso, school: n % 2 === 0 ? escola : null, finished: false, year: este + 1 + (n % 4) }]
+  }
+  const graduacao = { level: 'graduacao', course: curso, school: escola, finished: true, year: 2010 + (n % 15) }
+  return n % 5 === 0 ? [graduacao, { level: 'mestrado', course: null, school: escola, finished: false, year: este + 1 }] : [graduacao]
 }
 
 /**

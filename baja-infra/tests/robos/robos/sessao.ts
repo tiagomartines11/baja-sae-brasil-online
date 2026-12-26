@@ -5,6 +5,7 @@
 import { NOTA_INTERNA, type Cena } from './cena.ts'
 import { Parou } from './diario.ts'
 import { Navegador } from './navegador.ts'
+import { robosCitados } from './nome.ts'
 
 export interface Resposta<T> {
   status: number
@@ -89,8 +90,7 @@ export class Sessao {
 
   /** Every robot's name and address has its number, so anybody else's is easy to see. */
   #procurarDadosAlheios(passo: string, texto: string): void {
-    const numeros = [...texto.matchAll(/robo-(\d{3})|Robô [\p{L}]+ (\d{3})/gu)].map((m) => m[1] ?? m[2])
-    const alheio = numeros.find((n) => n !== this.conta.slice(-3))
+    const alheio = robosCitados(texto).find((n) => n !== this.conta.slice(-3))
     this.#cena.diario.conferir('dados_alheios', this.conta, passo, alheio === undefined, `apareceu algo de robo-${alheio}`)
     this.#cena.diario.conferir('nota_interna', this.conta, passo, !texto.includes(NOTA_INTERNA), 'a nota do RH apareceu')
   }
