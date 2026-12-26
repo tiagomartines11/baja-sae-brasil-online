@@ -153,6 +153,15 @@ class Prova extends BaseProva
         return !empty($this->getParams()->type) ? $this->getParams()->type : 'normal';
     }
 
+    /**
+     * A prova where every save adds an entry to the car's list
+     * (juiz/rolling_entry.php): any type that is not one of the others, as
+     * juiz/index.php decides which page to open.
+     */
+    public function isRolling(): bool {
+        return !in_array($this->getType(), ['normal', 'tournament', 'laps'], true);
+    }
+
     public function getFullCode() {
         return $this->getEventoId().'_'.$this->getProvaId();
     }

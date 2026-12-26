@@ -200,6 +200,27 @@ final class JudgeSavesTest extends JudgeWorldTestCase
         $this->assertNull($this->world->stored('ROL', 9));
     }
 
+    /**
+     * WHAT WENT WRONG: the list of cars had an "Editar" link in a rolling
+     * prova too. It opened the form of a normal prova, empty, and saving it
+     * replaced all the car's entries by that one form. Now the link is gone,
+     * and a form that was still open cannot do it either.
+     */
+    public function testARollingListCannotBeReplacedByOneForm(): void
+    {
+        $this->saveRolling('ROL', 3, ['PTS' => '5', 'MOT' => 'Excesso']);
+        $this->saveRolling('ROL', 3, ['PTS' => '10', 'MOT' => 'Bandeira']);
+        $list = $this->world->stored('ROL', 3);
+
+        $dashboard = fn(string $prova) => $this->openPage(self::EVENT, 'dashboard.php', $this->world->judge, ['p' => $prova])['body'];
+        $this->assertStringNotContainsString('Editar', $dashboard('ROL'));
+        $this->assertStringContainsString('Editar', $dashboard('NOR'));
+        $this->assertSame('rolling_entry.php?p=ROL', $this->openEntry('ROL', 3)['location']);
+        $this->assertSame('rolling_entry.php?p=ROL', $this->saveEntry('ROL', 3, ['PTS' => '1', 'MOT' => 'Excesso'])['location']);
+        $this->assertSame('rolling_entry.php?p=ROL', $this->deleteEntry('ROL', 3)['location']);
+        $this->assertSame($list, $this->world->stored('ROL', 3));
+    }
+
     // --- A lap counting prova --------------------------------------------------
 
     /**

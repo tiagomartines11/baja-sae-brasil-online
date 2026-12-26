@@ -27,6 +27,8 @@ $equipe = EquipeQuery::create()->filterByEventoId($currentEventId)->findOneByEqu
 if (!$equipe) { header("Location: dashboard.php?p=$_page"); exit; }
 
 $prova = ProvaQuery::create()->filterByEventoId($currentEventId)->findOneByProvaId($_page);
+// This form knows one value per field; a rolling prova has a list of entries.
+if ($prova->isRolling()) { header('Location: rolling_entry.php?p=' . rawurlencode((string)$_page)); exit; }
 
 // What is stored, and how many times it was saved: the form carries that
 // number, and the save is refused if somebody else saves the car meanwhile.

@@ -20,7 +20,7 @@ trait JuizPages
      * @param array<string, string> $query the address's ?a=b part
      * @return array{status: int, location: string, body: string, logged: string}
      */
-    private function openPage(string $event, string $page, string $username, array $query): array
+    protected function openPage(string $event, string $page, string $username, array $query): array
     {
         return $this->runPage(['page' => $page, 'username' => $username, 'event' => $event, 'get' => $query, 'post' => []]);
     }

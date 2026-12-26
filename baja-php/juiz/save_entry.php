@@ -28,6 +28,8 @@ if (!$equipe) { header("Location: dashboard.php?p=$_page"); exit; }
 
 $prova = ProvaQuery::create()->filterByEventoId($currentEventId)->findOneByProvaId($_page);
 if (!$prova) { header("Location: index.php"); exit; }
+// A form left open from before: saving it would replace the car's list of entries.
+if ($prova->isRolling()) { header("Location: rolling_entry.php?p=$_page"); exit; }
 
 if (!array_key_exists("submit", $_POST) && !array_key_exists("delete", $_POST)) { header("Location: dashboard.php?p=$_page"); exit; }
 
