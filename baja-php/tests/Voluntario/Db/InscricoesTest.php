@@ -266,7 +266,7 @@ final class InscricoesTest extends InscricaoDbTestCase
         $this->assertSame([$this->campanha, 'exemplo-2099', 'Nacional 2099', 'ZZEXEMPLO', '2099-01-20 23:59:59', true, 'enviada'], [$aberta['campanha_id'], $aberta['codigo'], $aberta['nome'], $aberta['programa_id'], $aberta['fecha_em'], $aberta['recebendo'], $aberta['estado']]);
         $this->assertSame([[
             'candidatura_id' => $candidatura, 'rodada_id' => $this->rodada, 'codigo' => 'presencial', 'nome' => 'Competição', 'estado' => 'inscrito', 'rotulo' => $aberta['candidaturas'][0]['rotulo'], 'contato' => null,
-            'inicio' => '2099-03-18', 'fim' => '2099-03-21', 'conclusao' => 'presenca', 'evento' => 'Evento de teste',
+            'inicio' => '2099-03-18', 'fim' => '2099-03-21', 'conclusao' => 'presenca', 'evento' => 'Evento de teste', 'explicacao' => null,
         ]], $aberta['candidaturas']);
         $this->assertArrayNotHasKey('envio', $aberta);
 

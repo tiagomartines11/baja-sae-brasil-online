@@ -7,6 +7,7 @@ use Baja\Rbac\Clock;
 use Baja\Rbac\Delegation\GrantRefused;
 use Baja\Rbac\Grant\GrantRepository;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 use Baja\SysConfig;
 use Closure;
 use DateTimeImmutable;
@@ -27,6 +28,9 @@ use Throwable;
  * DAYS is the config key rbac.dias_apos_evento (Baja\SysConfig), 0 when
  * it is not set (BAJAAPP-116; it was 7 before). The key stays, so the
  * days can be raised again without a code change.
+ *
+ * A grant on a volunteer activity (BAJAAPP-119) ends the same way, with the
+ * last day of its round: a round may have no event yet, and always has dates.
  *
  * An event without data_fim gives no default: the grant is REFUSED unless
  * the granter gives valid_until themselves. Guessing either way is worse:
@@ -55,11 +59,13 @@ final class GrantExpiry
 
     /**
      * @param Closure(string): ?string $eventLastDay evento_id => evento.data_fim ('Y-m-d'), null when not set
+     * @param (Closure(int): ?string)|null $activityLastDay atividade_id => the last day of its round, null when there is no such activity
      */
     public function __construct(
         private Closure $eventLastDay,
         private Clock $clock,
         private int $daysAfterEvent = self::DEFAULT_DAYS_AFTER_EVENT,
+        private ?Closure $activityLastDay = null,
     ) {
     }
 
@@ -71,7 +77,13 @@ final class GrantExpiry
             $dataFim = $statement->fetchAll(PDO::FETCH_COLUMN)[0] ?? null;
             return $dataFim === null ? null : (string) $dataFim;
         };
-        return new self($eventLastDay, $clock, self::configuredDays());
+        $activityLastDay = function (int $atividadeId) use ($con): ?string {
+            $statement = $con->prepare('SELECT r.fim FROM voluntario_atividade a JOIN voluntario_rodada r ON r.rodada_id = a.rodada_id WHERE a.atividade_id = ?');
+            $statement->execute([$atividadeId]);
+            $fim = $statement->fetchAll(PDO::FETCH_COLUMN)[0] ?? null;
+            return $fim === null ? null : (string) $fim;
+        };
+        return new self($eventLastDay, $clock, self::configuredDays(), $activityLastDay);
     }
 
     /**
@@ -106,9 +118,16 @@ final class GrantExpiry
         return $validUntil;
     }
 
-    /** The event's last day (+ DAYS), for a node inside an event; null above one. */
+    /** The event's last day (+ DAYS), for a node inside an event; the round's, for an activity; null above an event. */
     private function defaultEnd(ScopeNode $node): ?DateTimeImmutable
     {
+        if ($node->type === ScopeType::ATIVIDADE) {
+            $lastDay = $this->activityLastDay === null ? null : ($this->activityLastDay)((int) $node->id);
+            if ($lastDay === null) {
+                throw new GrantRefused(GrantRefused::VALID_UNTIL_REQUIRED, "Activity {$node->id} has no last day, so this grant needs an explicit end (valid_until).");
+            }
+            return self::endAfterEvent(new DateTimeImmutable($lastDay), $this->daysAfterEvent);
+        }
         if (!$node->type->isInsideAnEvent()) {
             return null;
         }

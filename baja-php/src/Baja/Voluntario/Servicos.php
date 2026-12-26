@@ -11,6 +11,7 @@ use Baja\Pessoa\Contas;
 use Baja\Pessoa\ContasForum;
 use Baja\Pessoa\Duplicatas;
 use Baja\Pessoa\ExclusaoPessoa;
+use Baja\Pessoa\ExportacaoPessoa;
 use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Links;
 use Baja\Pessoa\MesmaPessoa;
@@ -25,6 +26,9 @@ use Baja\Voluntario\Formulario\Fatos;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
+use Baja\Voluntario\Selecao\Entrada;
+use Baja\Voluntario\Selecao\Regras;
+use Baja\Voluntario\Selecao\Selecoes;
 
 /**
  * The volunteer classes, already wired to each other (BAJAAPP-119). A page,
@@ -45,6 +49,7 @@ final class Servicos
     public readonly Rodadas $rodadas;
     public readonly Candidaturas $candidaturas;
     public readonly ExclusaoPessoa $exclusao;
+    public readonly ExportacaoPessoa $exportacao;
     public readonly Links $links;
     public readonly Textos $textos;
     public readonly Formularios $formularios;
@@ -64,6 +69,13 @@ final class Servicos
     public readonly AnaliseInscricoes $analiseInscricoes;
     public readonly Inscricoes $inscricoes;
     public readonly Publicacao $publicacao;
+    public readonly AjustesRodada $ajustes;
+    public readonly Demandas $demandas;
+    public readonly Lideres $lideres;
+    public readonly Regras $regras;
+    public readonly PedidosChefe $pedidosChefe;
+    public readonly Selecoes $selecoes;
+    public readonly Candidatos $candidatos;
     public readonly SigilosasGuardadas $guardadas;
     public readonly Lembretes $lembretes;
     public readonly Convites $convites;
@@ -89,6 +101,7 @@ final class Servicos
         $this->relacoes = new RelacoesEquipe($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas);
         $this->guardadas = new SigilosasGuardadas($banco, $relogio, $this->pessoas);
         $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas);
+        $this->exportacao = new ExportacaoPessoa($banco, $this->pessoas, $this->cpf, $this->ficha, $this->envios, $this->guardadas, $this->acesso);
         $rascunhos = new Rascunhos($this->envios);
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->cpf, $this->envios, $this->relacoes);
         $fatos = new Fatos($banco, $relogio, $this->pessoas, $this->cpf, $this->ficha, $this->cadastros, $this->relacoes);
@@ -106,10 +119,18 @@ final class Servicos
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->envios, $this->fila, $this->relacoes
         );
         $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->pessoas, $this->acesso, $this->cadastros, $this->programas, $this->fila);
-        $this->publicacao = new Publicacao($banco, $relogio);
+        $this->ajustes = new AjustesRodada($banco, $relogio);
+        $this->demandas = new Demandas($banco, $relogio, $this->cadastros);
+        $this->lideres = new Lideres($banco, $relogio, $this->pessoas, $this->acesso, $forum);
+        $this->regras = new Regras($banco, $relogio, $this->cadastros);
+        $this->pedidosChefe = new PedidosChefe($banco, $relogio, $this->pessoas, $this->regras);
+        $entrada = new Entrada($banco, $relogio, $this->cadastros, $this->programas);
+        $this->selecoes = new Selecoes($banco, $relogio, $entrada, $this->regras, $this->rodadas, $this->candidaturas);
+        $this->publicacao = new Publicacao($banco, $relogio, $this->selecoes, $this->candidaturas, $this->fila);
+        $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila);
-        $this->retencao = new Retencao($banco, $relogio);
+        $this->retencao = new Retencao($banco, $relogio, $this->exclusao);
     }
 
     public static function daAplicacao(): self

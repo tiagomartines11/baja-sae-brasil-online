@@ -1213,9 +1213,10 @@
        that is more than 15 levels deep.
 
        Times are DATETIME in the application's time zone. Created by
-       PropelMigration_1798400000, _1798500000, _1798600000 and _1798600200, and for
+       PropelMigration_1798400000, _1798500000, _1798600000, _1798600200 and _1798700000, and for
        fresh dev databases by baja-infra/mysql/init/15-voluntarios.sql,
-       16-voluntarios-inscricao.sql and 17-voluntarios-cadastro.sql.
+       16-voluntarios-inscricao.sql, 17-voluntarios-cadastro.sql and
+       18-voluntarios-selecao.sql.
        =================================================================== -->
   <!-- One run of the importer that wrote something. No personal data: fingerprints and counts. -->
   <table name="voluntario_importacao" idMethod="native" phpName="VoluntarioImportacao">
@@ -1947,6 +1948,8 @@
     <column name="estado" phpName="Estado" type="VARCHAR" size="12" required="true" defaultValue="rascunho" description="rascunho, aberta or encerrada"/>
     <column name="resultado_publicado_em" phpName="ResultadoPublicadoEm" type="TIMESTAMP" sqlType="DATETIME" description="until then the person only reads that they signed up"/>
     <column name="resultado_publicado_por" phpName="ResultadoPublicadoPor" type="INTEGER" description="who published it"/>
+    <column name="dia_comeca" phpName="DiaComeca" type="TIME" description="the normal day: a demand line without hours means these. Set by HR, there is no default"/>
+    <column name="dia_termina" phpName="DiaTermina" type="TIME" description="the normal day ends. Empty with dia_comeca: not set yet"/>
     <foreign-key foreignTable="voluntario_campanha" name="voluntario_rodada_campanha_id" phpName="CampanhaIdRef" refPhpName="VoluntarioRodadaCampanhaId" onDelete="RESTRICT">
       <reference local="campanha_id" foreign="campanha_id"/>
     </foreign-key>
@@ -2533,6 +2536,7 @@
     <column name="prazo" phpName="Prazo" type="TIMESTAMP" sqlType="DATETIME" description="empty: no deadline, no reminders"/>
     <column name="lembretes" phpName="Lembretes" type="VARCHAR" size="40" description="days before the deadline, for example 7,3,1"/>
     <column name="ativo" phpName="Ativo" type="BOOLEAN" required="true" defaultValue="true"/>
+    <column name="dias_para_chamados" phpName="DiasParaChamados" type="SMALLINT" description="somebody called from the waitlist has at least this many days, even after the deadline"/>
     <foreign-key foreignTable="voluntario_rodada" name="voluntario_item_rodada_id" phpName="RodadaIdRef" refPhpName="VoluntarioItemRodadaId" onDelete="RESTRICT">
       <reference local="rodada_id" foreign="rodada_id"/>
     </foreign-key>
@@ -3090,6 +3094,400 @@
     </index>
     <index name="pessoa_relacao_restricao_atividade_catalogo_id_idx">
       <index-column name="atividade_catalogo_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- Every change HR makes to the settings of a round the selection reads: normal hours of a day, limit of people, approvals needed. -->
+  <table name="voluntario_rodada_mudanca" idMethod="native" phpName="VoluntarioRodadaMudanca">
+    <column name="mudanca_id" phpName="MudancaId" type="BIGINT" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="rodada_id" phpName="RodadaId" type="INTEGER" required="true"/>
+    <column name="campo" phpName="Campo" type="VARCHAR" size="30" required="true" description="horas, limite_pessoas or aprovacoes_necessarias"/>
+    <column name="de" phpName="De" type="VARCHAR" size="40" description="empty: it was not set"/>
+    <column name="para" phpName="Para" type="VARCHAR" size="40" description="empty: it was cleared"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_rodada" name="voluntario_rodada_mudanca_rodada_id" phpName="RodadaIdRef" refPhpName="VoluntarioRodadaMudancaRodadaId" onDelete="CASCADE">
+      <reference local="rodada_id" foreign="rodada_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_rodada_mudanca_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioRodadaMudancaAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_rodada_mudanca_rodada_id_idx">
+      <index-column name="rodada_id"/>
+    </index>
+    <index name="voluntario_rodada_mudanca_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- What a round needs: one line is one persons job for one day, times how many. A person has at most one line a day.
+       CHECK ((inicio IS NULL) = (fim IS NULL)), written by hand in the migration. -->
+  <table name="voluntario_demanda" idMethod="native" phpName="VoluntarioDemanda">
+    <column name="demanda_id" phpName="DemandaId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="rodada_id" phpName="RodadaId" type="INTEGER" required="true"/>
+    <column name="recurso" phpName="Recurso" type="VARCHAR" size="12" required="true" defaultValue="pessoa" description="only pessoa today. Leaves room for equipment"/>
+    <column name="dia" phpName="Dia" type="DATE" description="empty in a round of reports"/>
+    <column name="inicio" phpName="Inicio" type="TIMESTAMP" sqlType="DATETIME" description="own hours of this line. Empty: the normal day of the round, whatever it is now"/>
+    <column name="fim" phpName="Fim" type="TIMESTAMP" sqlType="DATETIME" description="may be on the next day"/>
+    <column name="quantidade" phpName="Quantidade" type="SMALLINT" required="true"/>
+    <column name="cargo_id" phpName="CargoId" type="INTEGER" description="the rank needed. Empty: any"/>
+    <column name="cargo_exato" phpName="CargoExato" type="BOOLEAN" required="true" defaultValue="false" description="1: that rank only. 0: that one or higher"/>
+    <column name="tipo_credencial_id" phpName="TipoCredencialId" type="INTEGER" description="the credential needed. Empty: none"/>
+    <column name="nota" phpName="Nota" type="VARCHAR" size="200"/>
+    <column name="estado" phpName="Estado" type="VARCHAR" size="10" required="true" defaultValue="aberta" description="aberta or fechada (no longer needed)"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_rodada" name="voluntario_demanda_rodada_id" phpName="RodadaIdRef" refPhpName="VoluntarioDemandaRodadaId" onDelete="RESTRICT">
+      <reference local="rodada_id" foreign="rodada_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="cargo" name="voluntario_demanda_cargo_id" phpName="CargoIdRef" refPhpName="VoluntarioDemandaCargoId" onDelete="RESTRICT">
+      <reference local="cargo_id" foreign="cargo_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="tipo_credencial" name="voluntario_demanda_tipo_credencial_id" phpName="TipoCredencialIdRef" refPhpName="VoluntarioDemandaTipoCredencialId" onDelete="RESTRICT">
+      <reference local="tipo_credencial_id" foreign="tipo_credencial_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_demanda_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioDemandaAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_demanda_rodada_dia_idx">
+      <index-column name="rodada_id"/>
+      <index-column name="dia"/>
+    </index>
+    <index name="voluntario_demanda_cargo_id_idx">
+      <index-column name="cargo_id"/>
+    </index>
+    <index name="voluntario_demanda_tipo_credencial_id_idx">
+      <index-column name="tipo_credencial_id"/>
+    </index>
+    <index name="voluntario_demanda_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- The activities of a line, in the order they are done: one job may be FIN, then DIN, then SPP. -->
+  <table name="voluntario_demanda_atividade" idMethod="native" phpName="VoluntarioDemandaAtividade">
+    <column name="demanda_id" phpName="DemandaId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="ordem" phpName="Ordem" type="SMALLINT" primaryKey="true" required="true"/>
+    <column name="atividade_id" phpName="AtividadeId" type="INTEGER" required="true"/>
+    <foreign-key foreignTable="voluntario_demanda" name="voluntario_demanda_atividade_demanda_id" phpName="DemandaIdRef" refPhpName="VoluntarioDemandaAtividadeDemandaId" onDelete="CASCADE">
+      <reference local="demanda_id" foreign="demanda_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="voluntario_atividade" name="voluntario_demanda_atividade_atividade_id" phpName="AtividadeIdRef" refPhpName="VoluntarioDemandaAtividadeAtividadeId" onDelete="RESTRICT">
+      <reference local="atividade_id" foreign="atividade_id"/>
+    </foreign-key>
+    <unique name="voluntario_demanda_atividade_demanda_atividade_unique">
+      <unique-column name="demanda_id"/>
+      <unique-column name="atividade_id"/>
+    </unique>
+    <index name="voluntario_demanda_atividade_atividade_id_idx">
+      <index-column name="atividade_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- Every change of a line: how it was, how it is, who and when. -->
+  <table name="voluntario_demanda_mudanca" idMethod="native" phpName="VoluntarioDemandaMudanca">
+    <column name="mudanca_id" phpName="MudancaId" type="BIGINT" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="demanda_id" phpName="DemandaId" type="INTEGER" required="true"/>
+    <column name="antes" phpName="Antes" type="LONGVARCHAR" sqlType="TEXT" description="JSON. Empty: the line was created"/>
+    <column name="depois" phpName="Depois" type="LONGVARCHAR" sqlType="TEXT" required="true" description="JSON"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_demanda" name="voluntario_demanda_mudanca_demanda_id" phpName="DemandaIdRef" refPhpName="VoluntarioDemandaMudancaDemandaId" onDelete="CASCADE">
+      <reference local="demanda_id" foreign="demanda_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_demanda_mudanca_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioDemandaMudancaAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_demanda_mudanca_demanda_id_idx">
+      <index-column name="demanda_id"/>
+    </index>
+    <index name="voluntario_demanda_mudanca_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- The rules of a round, as data. A published version never changes: another wording is another version. -->
+  <table name="voluntario_regra_versao" idMethod="native" phpName="VoluntarioRegraVersao">
+    <column name="versao_id" phpName="VersaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="rodada_id" phpName="RodadaId" type="INTEGER" required="true"/>
+    <column name="numero" phpName="Numero" type="SMALLINT" required="true"/>
+    <column name="definicao" phpName="Definicao" type="LONGVARCHAR" sqlType="TEXT" required="true" description="JSON, see Baja\Voluntario\Selecao\DefinicaoRegras"/>
+    <column name="publicada_em" phpName="PublicadaEm" type="TIMESTAMP" sqlType="DATETIME" description="empty: still a draft"/>
+    <column name="publicada_por" phpName="PublicadaPor" type="INTEGER"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="atualizado_em" phpName="AtualizadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_rodada" name="voluntario_regra_versao_rodada_id" phpName="RodadaIdRef" refPhpName="VoluntarioRegraVersaoRodadaId" onDelete="RESTRICT">
+      <reference local="rodada_id" foreign="rodada_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_regra_versao_publicada_por" phpName="PublicadaPorRef" refPhpName="VoluntarioRegraVersaoPublicadaPor" onDelete="SETNULL">
+      <reference local="publicada_por" foreign="user_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_regra_versao_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioRegraVersaoAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <unique name="voluntario_regra_versao_rodada_numero_unique">
+      <unique-column name="rodada_id"/>
+      <unique-column name="numero"/>
+    </unique>
+    <index name="voluntario_regra_versao_publicada_por_idx">
+      <index-column name="publicada_por"/>
+    </index>
+    <index name="voluntario_regra_versao_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- A head judge asks for a person. Only breaks ties, and only so many count. -->
+  <table name="voluntario_pedido_chefe" idMethod="native" phpName="VoluntarioPedidoChefe">
+    <column name="pedido_id" phpName="PedidoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="rodada_id" phpName="RodadaId" type="INTEGER" required="true"/>
+    <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
+    <column name="solicitante" phpName="Solicitante" type="VARCHAR" size="120" required="true" description="who asked, in words"/>
+    <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" required="true"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="retirado_em" phpName="RetiradoEm" type="TIMESTAMP" sqlType="DATETIME"/>
+    <foreign-key foreignTable="voluntario_rodada" name="voluntario_pedido_chefe_rodada_id" phpName="RodadaIdRef" refPhpName="VoluntarioPedidoChefeRodadaId" onDelete="RESTRICT">
+      <reference local="rodada_id" foreign="rodada_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="pessoa" name="voluntario_pedido_chefe_pessoa_id" phpName="PessoaIdRef" refPhpName="VoluntarioPedidoChefePessoaId" onDelete="CASCADE">
+      <reference local="pessoa_id" foreign="pessoa_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_pedido_chefe_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioPedidoChefeAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_pedido_chefe_rodada_pessoa_idx">
+      <index-column name="rodada_id"/>
+      <index-column name="pessoa_id"/>
+    </index>
+    <index name="voluntario_pedido_chefe_pessoa_id_idx">
+      <index-column name="pessoa_id"/>
+    </index>
+    <index name="voluntario_pedido_chefe_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- One run of the selection. The copies it worked with are here and in voluntario_selecao_candidato, so the same run can be done again. -->
+  <table name="voluntario_selecao" idMethod="native" phpName="VoluntarioSelecao">
+    <column name="selecao_id" phpName="SelecaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="rodada_id" phpName="RodadaId" type="INTEGER" required="true"/>
+    <column name="estado" phpName="Estado" type="VARCHAR" size="12" required="true" description="proposta, aprovada or substituida (another run took its place)"/>
+    <column name="algoritmo" phpName="Algoritmo" type="SMALLINT" required="true" description="version of the code that decides. Only the same version promises the same result"/>
+    <column name="semente" phpName="Semente" type="VARCHAR" size="32" required="true" description="of the draw"/>
+    <column name="regra_versao_id" phpName="RegraVersaoId" type="INTEGER" required="true"/>
+    <column name="configuracao" phpName="Configuracao" type="LONGVARCHAR" sqlType="MEDIUMTEXT" required="true" description="JSON: the round, its hours, the demand and the rules, as they were"/>
+    <column name="configuracao_sha256" phpName="ConfiguracaoSha256" type="CHAR" size="64" required="true">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+        <parameter name="Collate" value="ascii_bin"/>
+      </vendor>
+    </column>
+    <column name="entrada_sha256" phpName="EntradaSha256" type="CHAR" size="64" required="true" description="of everything the run read, people included">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+        <parameter name="Collate" value="ascii_bin"/>
+      </vendor>
+    </column>
+    <column name="resultado_sha256" phpName="ResultadoSha256" type="CHAR" size="64" required="true" description="changes when a person changes the proposal, and then earlier approvals no longer count">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+        <parameter name="Collate" value="ascii_bin"/>
+      </vendor>
+    </column>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="aprovada_em" phpName="AprovadaEm" type="TIMESTAMP" sqlType="DATETIME" description="when it had all the approvals and took effect"/>
+    <foreign-key foreignTable="voluntario_rodada" name="voluntario_selecao_rodada_id" phpName="RodadaIdRef" refPhpName="VoluntarioSelecaoRodadaId" onDelete="RESTRICT">
+      <reference local="rodada_id" foreign="rodada_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="voluntario_regra_versao" name="voluntario_selecao_regra_versao_id" phpName="RegraVersaoIdRef" refPhpName="VoluntarioSelecaoRegraVersaoId" onDelete="RESTRICT">
+      <reference local="regra_versao_id" foreign="versao_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_selecao_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioSelecaoAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_selecao_rodada_estado_idx">
+      <index-column name="rodada_id"/>
+      <index-column name="estado"/>
+    </index>
+    <index name="voluntario_selecao_regra_versao_id_idx">
+      <index-column name="regra_versao_id"/>
+    </index>
+    <index name="voluntario_selecao_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- A person in a run: what was known about them, and what came out. Goes with the person. -->
+  <table name="voluntario_selecao_candidato" idMethod="native" phpName="VoluntarioSelecaoCandidato">
+    <column name="selecao_id" phpName="SelecaoId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="candidatura_id" phpName="CandidaturaId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="dados" phpName="Dados" type="LONGVARCHAR" sqlType="MEDIUMTEXT" required="true" description="JSON: the facts the rules read, days, preferences. No name and no contact"/>
+    <column name="resultado" phpName="Resultado" type="VARCHAR" size="20" required="true" description="selecionado, lista_de_espera, nao_elegivel or decidir (a person has to)"/>
+    <column name="ordem" phpName="Ordem" type="INTEGER" description="place among the selected, or in the waitlist"/>
+    <column name="faixa" phpName="Faixa" type="SMALLINT" description="which priority, 1 being the first. Empty: none"/>
+    <column name="reservado" phpName="Reservado" type="BOOLEAN" required="true" defaultValue="false" description="took one of the places kept for newcomers"/>
+    <column name="motivo" phpName="Motivo" type="VARCHAR" size="1000" required="true" description="in Portuguese, for HR"/>
+    <column name="explicacao" phpName="Explicacao" type="VARCHAR" size="500" description="what the person may read when a published rule keeps them out"/>
+    <column name="lugares" phpName="Lugares" type="LONGVARCHAR" sqlType="TEXT" description="JSON: the lines they are counted on"/>
+    <foreign-key foreignTable="voluntario_selecao" name="voluntario_selecao_candidato_selecao_id" phpName="SelecaoIdRef" refPhpName="VoluntarioSelecaoCandidatoSelecaoId" onDelete="RESTRICT">
+      <reference local="selecao_id" foreign="selecao_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="voluntario_candidatura" name="voluntario_selecao_candidato_candidatura_id" phpName="CandidaturaIdRef" refPhpName="VoluntarioSelecaoCandidatoCandidaturaId" onDelete="CASCADE">
+      <reference local="candidatura_id" foreign="candidatura_id"/>
+    </foreign-key>
+    <index name="voluntario_selecao_candidato_selecao_resultado_ordem_idx">
+      <index-column name="selecao_id"/>
+      <index-column name="resultado"/>
+      <index-column name="ordem"/>
+    </index>
+    <index name="voluntario_selecao_candidato_candidatura_id_idx">
+      <index-column name="candidatura_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- What a person changed in a proposal, always with a reason. A new run takes them along. -->
+  <table name="voluntario_selecao_alteracao" idMethod="native" phpName="VoluntarioSelecaoAlteracao">
+    <column name="alteracao_id" phpName="AlteracaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="selecao_id" phpName="SelecaoId" type="INTEGER" required="true"/>
+    <column name="candidatura_id" phpName="CandidaturaId" type="INTEGER" required="true"/>
+    <column name="decisao" phpName="Decisao" type="VARCHAR" size="15" required="true" description="selecionar, concorrer, espera or nao_elegivel"/>
+    <column name="regra" phpName="Regra" type="SMALLINT" description="for nao_elegivel: which published rule, 1 being the first"/>
+    <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" required="true"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="desfeita_em" phpName="DesfeitaEm" type="TIMESTAMP" sqlType="DATETIME"/>
+    <foreign-key foreignTable="voluntario_selecao" name="voluntario_selecao_alteracao_selecao_id" phpName="SelecaoIdRef" refPhpName="VoluntarioSelecaoAlteracaoSelecaoId" onDelete="RESTRICT">
+      <reference local="selecao_id" foreign="selecao_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="voluntario_candidatura" name="voluntario_selecao_alteracao_candidatura_id" phpName="CandidaturaIdRef" refPhpName="VoluntarioSelecaoAlteracaoCandidaturaId" onDelete="CASCADE">
+      <reference local="candidatura_id" foreign="candidatura_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_selecao_alteracao_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioSelecaoAlteracaoAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_selecao_alteracao_selecao_candidatura_idx">
+      <index-column name="selecao_id"/>
+      <index-column name="candidatura_id"/>
+    </index>
+    <index name="voluntario_selecao_alteracao_candidatura_id_idx">
+      <index-column name="candidatura_id"/>
+    </index>
+    <index name="voluntario_selecao_alteracao_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- Who approved which result. -->
+  <table name="voluntario_selecao_aprovacao" idMethod="native" phpName="VoluntarioSelecaoAprovacao">
+    <column name="aprovacao_id" phpName="AprovacaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="selecao_id" phpName="SelecaoId" type="INTEGER" required="true"/>
+    <column name="resultado_sha256" phpName="ResultadoSha256" type="CHAR" size="64" required="true" description="the approval counts only while the result is this one">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+        <parameter name="Collate" value="ascii_bin"/>
+      </vendor>
+    </column>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_selecao" name="voluntario_selecao_aprovacao_selecao_id" phpName="SelecaoIdRef" refPhpName="VoluntarioSelecaoAprovacaoSelecaoId" onDelete="RESTRICT">
+      <reference local="selecao_id" foreign="selecao_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_selecao_aprovacao_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioSelecaoAprovacaoAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_selecao_aprovacao_selecao_id_idx">
+      <index-column name="selecao_id"/>
+    </index>
+    <index name="voluntario_selecao_aprovacao_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- The line a selected person is counted on. Provisional: the allocation of stage 4 goes on from here. -->
+  <table name="voluntario_alocacao" idMethod="native" phpName="VoluntarioAlocacao">
+    <column name="alocacao_id" phpName="AlocacaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="candidatura_id" phpName="CandidaturaId" type="INTEGER" required="true"/>
+    <column name="demanda_id" phpName="DemandaId" type="INTEGER" required="true"/>
+    <column name="origem" phpName="Origem" type="VARCHAR" size="12" required="true" description="selecao, or chamada (from the waitlist)"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="encerrada_em" phpName="EncerradaEm" type="TIMESTAMP" sqlType="DATETIME" description="they left, or were moved. Empty: it counts"/>
+    <foreign-key foreignTable="voluntario_candidatura" name="voluntario_alocacao_candidatura_id" phpName="CandidaturaIdRef" refPhpName="VoluntarioAlocacaoCandidaturaId" onDelete="CASCADE">
+      <reference local="candidatura_id" foreign="candidatura_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="voluntario_demanda" name="voluntario_alocacao_demanda_id" phpName="DemandaIdRef" refPhpName="VoluntarioAlocacaoDemandaId" onDelete="RESTRICT">
+      <reference local="demanda_id" foreign="demanda_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_alocacao_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioAlocacaoAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_alocacao_demanda_encerrada_em_idx">
+      <index-column name="demanda_id"/>
+      <index-column name="encerrada_em"/>
+    </index>
+    <index name="voluntario_alocacao_candidatura_id_idx">
+      <index-column name="candidatura_id"/>
+    </index>
+    <index name="voluntario_alocacao_autor_id_idx">
+      <index-column name="autor_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>

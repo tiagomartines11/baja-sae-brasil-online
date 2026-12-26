@@ -159,9 +159,14 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
         $this->banco->executar("DELETE FROM pessoa WHERE $deTeste");
         $campanhas = "SELECT campanha_id FROM voluntario_campanha WHERE $deTeste";
         $rodadas = "SELECT rodada_id FROM voluntario_rodada WHERE campanha_id IN ($campanhas)";
+        $this->banco->executar("DELETE FROM voluntario_demanda WHERE rodada_id IN ($rodadas)");
         $this->banco->executar("UPDATE voluntario_atividade SET parent_id = NULL WHERE rodada_id IN ($rodadas)");
         $this->banco->executar("DELETE FROM voluntario_atividade WHERE rodada_id IN ($rodadas)");
         $this->banco->executar("DELETE FROM voluntario_item WHERE rodada_id IN ($rodadas)");
+        $selecoes = "SELECT selecao_id FROM voluntario_selecao WHERE rodada_id IN ($rodadas)";
+        $this->banco->executar("DELETE FROM voluntario_selecao_aprovacao WHERE selecao_id IN ($selecoes)");
+        $this->banco->executar("DELETE FROM voluntario_selecao WHERE rodada_id IN ($rodadas)");
+        $this->banco->executar("DELETE FROM voluntario_regra_versao WHERE rodada_id IN ($rodadas)");
         $this->banco->executar("DELETE FROM voluntario_rodada WHERE campanha_id IN ($campanhas)");
         $this->banco->executar("DELETE FROM voluntario_campanha WHERE $deTeste");
         $this->banco->executar("DELETE v FROM voluntario_formulario_versao v JOIN voluntario_formulario f USING (formulario_id) WHERE f.programa_id = 'ZZEXEMPLO' OR f.codigo LIKE 'zz%'");

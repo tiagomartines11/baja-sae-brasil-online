@@ -67,14 +67,16 @@
     {"codigo": "conta_ligada", "assunto": "Sua conta do fórum foi ligada ao seu cadastro", "corpo": ["Olá, {nome}!", "", "Uma conta do fórum foi ligada ao seu cadastro de voluntário.", "Se não foi você, responda a este e-mail."]},
     {"codigo": "cadastro_novidade", "assunto": "Novidade no seu cadastro de voluntário", "corpo": ["Olá, {nome}!", "", "O RH olhou o seu cadastro de voluntário. Veja a resposta na sua página: {link}"]},
     {"codigo": "inscricao_recebida", "assunto": "Recebemos sua inscrição: {campanha}", "corpo": ["Olá, {nome}!", "", "Recebemos sua inscrição para:", "{rodadas}", "", "Você pode mudar suas respostas enquanto as inscrições estiverem abertas: {link}"]},
-    {"codigo": "lembrete", "assunto": "Falta pouco: {campanha}", "corpo": ["Olá, {nome}!", "", "Ainda falta:", "{itens}", "", "Responda aqui: {link}"]}
+    {"codigo": "lembrete", "assunto": "Falta pouco: {campanha}", "corpo": ["Olá, {nome}!", "", "Ainda falta:", "{itens}", "", "Responda aqui: {link}"]},
+    {"codigo": "resultado_selecionado", "assunto": "Você foi selecionado: {campanha}", "corpo": ["Olá, {nome}!", "", "Você foi selecionado como voluntário em {campanha}, {rodada}.", "Entre na sua página para confirmar e ver o que falta: {link}"]},
+    {"codigo": "resultado_publicado", "assunto": "Saiu o resultado: {campanha}", "corpo": ["Olá, {nome}!", "", "O resultado da seleção de voluntários de {campanha}, {rodada}, já está na sua página: {link}"]}
   ],
   "remetente": {"nome": "Voluntários (exemplo)", "responder_a": "voluntarios@exemplo.invalid"},
   "cadastro": {"formulario": "cadastro", "privacidade": "privacidade", "contas_confirmadas_desde": "2017-03-17"},
   "campanhas": [
     {"codigo": "exemplo-2027", "nome": "Nacional 2027", "abre_em": "2027-01-08 09:00:00", "fecha_em": "2027-01-20 23:59:59", "formulario": "inscricao", "privacidade": "privacidade", "estado": "aberta", "rodadas": [
       {"codigo": "presencial", "nome": "Competição", "conclusao": "presenca", "inicio": "2027-03-18", "fim": "2027-03-21", "estado": "aberta", "itens": [
-        {"codigo": "confirmar", "nome": "Confirmar presença", "tipo": "confirmacao", "ordem": 1, "prazo": "2027-02-10 23:59:59", "lembretes": "7,3,1"},
+        {"codigo": "confirmar", "nome": "Confirmar presença", "tipo": "confirmacao", "ordem": 1, "prazo": "2027-02-10 23:59:59", "lembretes": "7,3,1", "dias_para_chamados": 3},
         {"codigo": "alimentacao", "nome": "Restrições alimentares", "tipo": "perguntas", "ordem": 2, "formulario": "alimentacao", "prazo": "2027-02-20 23:59:59", "lembretes": "7,3,1"},
         {"codigo": "camiseta", "nome": "Camiseta e hotel", "tipo": "perguntas", "ordem": 3, "formulario": "camiseta", "prazo": "2027-02-20 23:59:59", "lembretes": "7,3,1"},
         {"codigo": "termo", "nome": "Termo de voluntariado", "tipo": "documento", "ordem": 4, "texto": "termo", "prazo": "2027-03-01 23:59:59", "lembretes": "7,1"},
