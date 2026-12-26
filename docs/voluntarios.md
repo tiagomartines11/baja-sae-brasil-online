@@ -713,6 +713,43 @@ not come back by itself: a withdrawn sign-up, a deleted CPF, and a forum
 account that was let go (the person asks for a link on the sign-up page).
 Anything written after the join stays on the record that stayed.
 
+## Giving a person a copy of their data
+
+The law (LGPD) lets a person ask what we hold about them.
+
+```
+docker compose exec baja-app php scripts/pessoa-exportar.php \
+    --pedido=LGPD-2027-003 --autor=<your username> --arquivo=/tmp/vol/copia.html
+```
+
+It asks who on the terminal, as erasing does, and makes a page that opens in any
+browser. Your user needs `voluntario.manage`, `voluntario.read_cpf` and
+`voluntario.read_sensitive` in every program. Expected: the person's initials,
+then `PRONTO: o arquivo tem N partes.`
+
+1. Copy the file out of the container and **read it**: an answer may name
+   somebody else.
+2. Give it to the person, and to nobody else.
+3. Delete it, on your computer and in the container.
+
+**The copy is complete, or there is none.** It has the CPF and the sensitive
+answers. If one cannot be read, no file is left. Every one of these reads is
+written down.
+
+Two things are not handed over by accident. The copy says that they exist:
+
+- **What HR wrote for itself,** such as the reason of a refusal. The command says
+  how many of these notes were left out. `--com-anotacoes` puts them in.
+- **A result that was not published.** The person can ask for another copy later.
+
+Not in it, so check them by hand: certificates, the login in the judge area and
+the forum account. Also left out: who in the staff did something, and that another
+record looks like this one, because both are about somebody else.
+
+A new table or column about a person must go into
+`Baja\Pessoa\ExportacaoPessoa`. `ExportacaoPessoaTest` fails until it does, or
+until the test says why not.
+
 ## Erasing a person
 
 ```

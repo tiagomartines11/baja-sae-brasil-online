@@ -11,6 +11,7 @@ use Baja\Pessoa\Contas;
 use Baja\Pessoa\ContasForum;
 use Baja\Pessoa\Duplicatas;
 use Baja\Pessoa\ExclusaoPessoa;
+use Baja\Pessoa\ExportacaoPessoa;
 use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Links;
 use Baja\Pessoa\MesmaPessoa;
@@ -45,6 +46,7 @@ final class Servicos
     public readonly Rodadas $rodadas;
     public readonly Candidaturas $candidaturas;
     public readonly ExclusaoPessoa $exclusao;
+    public readonly ExportacaoPessoa $exportacao;
     public readonly Links $links;
     public readonly Textos $textos;
     public readonly Formularios $formularios;
@@ -89,6 +91,7 @@ final class Servicos
         $this->relacoes = new RelacoesEquipe($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas);
         $this->guardadas = new SigilosasGuardadas($banco, $relogio, $this->pessoas);
         $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas);
+        $this->exportacao = new ExportacaoPessoa($banco, $this->pessoas, $this->cpf, $this->ficha, $this->envios, $this->guardadas, $this->acesso);
         $rascunhos = new Rascunhos($this->envios);
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->cpf, $this->envios, $this->relacoes);
         $fatos = new Fatos($banco, $relogio, $this->pessoas, $this->cpf, $this->ficha, $this->cadastros, $this->relacoes);
