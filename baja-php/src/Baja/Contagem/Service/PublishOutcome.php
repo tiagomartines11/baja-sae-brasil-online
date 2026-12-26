@@ -29,7 +29,7 @@ final class PublishOutcome
      */
     public array $corrections = [];
 
-    /** True when points were recalculated (Prova::refreshVarsAndPontos()). */
+    /** True when points were recalculated, or asked for because another process was at it (ScorePublisher). */
     public bool $refreshRan = false;
 
     public function anythingChanged(): bool
