@@ -34,7 +34,8 @@ final class Browser
      * One request, no redirect followed.
      *
      * @param string[] $headers
-     * @return array{url: string, status: int, location: string, body: string, setCookies: array<string, string>}
+     * @return array{url: string, status: int, location: string, body: string, setCookies: array<string, string>, headers: array<string, string>}
+     *         headers: names in lower case; the last one when repeated
      */
     public function request(string $method, string $url, ?string $body = null, array $headers = []): array
     {
@@ -50,6 +51,7 @@ final class Browser
 
         $location = '';
         $setCookies = [];
+        $responseHeaders = [];
         $curl = curl_init(self::WEB_SERVER . $path);
         curl_setopt_array($curl, [
             CURLOPT_CUSTOMREQUEST => $method,
@@ -57,7 +59,11 @@ final class Browser
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_TIMEOUT => 20,
-            CURLOPT_HEADERFUNCTION => function ($curl, string $line) use (&$location, &$setCookies, $host): int {
+            CURLOPT_HEADERFUNCTION => function ($curl, string $line) use (&$location, &$setCookies, &$responseHeaders, $host): int {
+                if (str_contains($line, ':')) {
+                    [$name, $value] = explode(':', $line, 2);
+                    $responseHeaders[strtolower($name)] = trim($value);
+                }
                 if (stripos($line, 'Location:') === 0) {
                     $location = trim(substr($line, 9));
                 } elseif (stripos($line, 'Set-Cookie:') === 0) {
@@ -85,6 +91,7 @@ final class Browser
             'location' => $location === '' ? '' : $this->absolute($url, $location),
             'body' => (string)$responseBody,
             'setCookies' => $setCookies,
+            'headers' => $responseHeaders,
         ];
     }
 

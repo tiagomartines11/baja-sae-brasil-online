@@ -229,6 +229,22 @@ services:
     networks:
       - baja
 
+  # The app at app.${BAJA_DOMAIN}: plain files served by a small nginx of its
+  # own. Built from baja-web/; see docs/dev-workflow.md.
+  baja-web:
+    build:
+      context: ..
+      dockerfile: baja-infra/baja-web/Dockerfile
+    image: baja-web:latest
+    container_name: baja-web
+    restart: unless-stopped
+    environment:
+      TZ: America/Sao_Paulo
+      # The Content-Security-Policy names the forum of this domain.
+      BAJA_DOMAIN: ${BAJA_DOMAIN}
+    networks:
+      - baja
+
   # Nightly encrypted backup of the three databases, the files kept
   # outside them, and the erasure log, to the SAE BRASIL `baja-backups`
   # Google Shared Drive. See docs/backup-restore.md.
@@ -392,6 +408,7 @@ services:
       - phpbb-formula
       - baja-app
       - baja-js
+      - baja-web
     networks:
       - baja
 
