@@ -150,11 +150,11 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertSame('em_analise', $this->state($ana));
     }
 
-    /** A registration still being filled in is not HR's to see: it answers like one that does not exist. */
+    /** The old form left some registrations half filled in. They are not HR's to see: they answer like one that does not exist. */
     public function testADraftIsNobodysBusiness(): void
     {
         $ana = $this->newcomer('Ana Teste');
-        $this->saveDraft($ana, 'registration', ['nome' => 'Ana Teste']);
+        $this->banco->inserir('voluntario_cadastro', ['pessoa_id' => $this->s->pessoas->porConta($ana->forumUserId), 'programa_id' => self::PROGRAM, 'estado' => 'rascunho', 'origem' => 'inscricao', 'criado_em' => self::ABERTA]);
         $this->assertRefused(403, 'forbidden', $this->record($this->hr(), $this->registrationOf($ana)));
         $this->assertSame([], $this->listed($this->hr()));
     }

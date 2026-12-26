@@ -1,0 +1,179 @@
+/*
+ * "Meu perfil", in a real browser against the real forum, API and database.
+ *
+ * Everybody with an account has one, volunteer or not. Every test has its own
+ * made-up person (volunteers.ts). All of them also fail when something on the
+ * page moves by itself (fixtures.ts), with answers as slow as on a bad
+ * connection.
+ */
+import { expect, test } from './fixtures';
+import { accountOf, cardOf, openAs, slowAnswers } from './volunteers';
+
+test.beforeEach(({ page }) => slowAnswers(page));
+
+test('somebody who is not a volunteer is asked nothing about volunteering', async ({ page }, info) => {
+	await openAs(page, accountOf('visita', info));
+	await page.goto('/perfil');
+	await expect(page.getByRole('heading', { level: 1, name: 'Vito de Teste' })).toBeVisible();
+	await expect(page.locator('main').getByRole('heading', { level: 2 })).toHaveText(['Contato', 'Identificação']);
+	await cardOf(page, 'Identificação').getByRole('button', { name: 'Editar' }).click();
+	await expect(page.getByLabel('Como prefere ser chamado')).toBeVisible();
+	await expect(page.getByLabel('CPF', { exact: true })).toHaveCount(0);
+	await expect(page.locator('main')).not.toContainText(/voluntári|equipe|CPF/i);
+});
+
+test('an account nobody knows says who it is, right there', async ({ page }, info) => {
+	await openAs(page, accountOf('perfilnovo', info), '/perfil');
+	await page.getByRole('button', { name: 'É minha primeira vez' }).click();
+	await page.getByLabel('Seu nome completo').fill('Pia de Teste');
+	await page.getByRole('button', { name: 'Continuar' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Pia de Teste' })).toBeVisible();
+	await expect(page).toHaveURL(/\/perfil$/);
+});
+
+test('the name in the bar and the old address lead there', async ({ page }, info) => {
+	const username = accountOf('dados', info);
+	await openAs(page, username, '/meus-dados');
+	await expect(page).toHaveURL(/\/perfil$/);
+	await page.goto('/');
+	await page.locator('.account').getByRole('link', { name: new RegExp(username) }).click();
+	await expect(page).toHaveURL(/\/perfil$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Nina de Teste' })).toBeVisible();
+});
+
+test('one card at a time: what is open in another is not touched', async ({ page }, info) => {
+	await openAs(page, accountOf('perfil', info), '/perfil');
+	const [contact, identity, work] = [cardOf(page, 'Contato'), cardOf(page, 'Identificação'), cardOf(page, 'Trabalho')];
+	await identity.getByRole('button', { name: 'Editar' }).click();
+	await identity.getByLabel('Como prefere ser chamado').fill('Pê');
+
+	await contact.getByRole('button', { name: 'Editar' }).click();
+	await contact.getByLabel('Celular, com DDD').fill('21 3333-4444');
+	await contact.getByRole('button', { name: 'Salvar' }).click();
+	await expect(contact.getByText('Este parece ser um telefone fixo.')).toBeVisible();
+	await contact.getByLabel('Celular, com DDD').fill('021 98888-7777');
+	await contact.getByRole('button', { name: 'Salvar' }).click();
+	await expect(contact).toContainText('Salvo');
+	await expect(contact).toContainText('(21) 98888-7777');
+
+	// Still open, still typed. "Cancelar" forgets it.
+	await expect(identity.getByLabel('Como prefere ser chamado')).toHaveValue('Pê');
+	await identity.getByRole('button', { name: 'Cancelar' }).click();
+	await expect(identity).toContainText('Não informado');
+
+	// An empty card says what it is good for.
+	await expect(work).toContainText('ajuda a encontrar a atividade certa');
+	await work.getByRole('button', { name: 'Adicionar' }).click();
+	await work.getByLabel('Cidade').fill('Cidade Exemplo');
+	await work.getByRole('button', { name: 'Salvar' }).click();
+	await expect(work).toContainText('Cidade Exemplo');
+	await page.reload();
+	await expect(work).toContainText('Cidade Exemplo');
+	await expect(contact).toContainText('(21) 98888-7777');
+});
+
+test('the same card on two devices: both versions are shown, and the person chooses', async ({ page }, info) => {
+	await openAs(page, accountOf('perfildois', info), '/perfil');
+	const other = await page.context().newPage();
+	await other.goto('/perfil');
+	for (const [window, name] of [[page, 'No celular'], [other, 'No computador']] as const) {
+		await cardOf(window, 'Identificação').getByRole('button', { name: 'Editar' }).click();
+		await window.getByLabel('Como prefere ser chamado').fill(name);
+	}
+	await cardOf(other, 'Identificação').getByRole('button', { name: 'Salvar' }).click();
+	await expect(cardOf(other, 'Identificação')).toContainText('Salvo');
+
+	const card = cardOf(page, 'Identificação');
+	await card.getByRole('button', { name: 'Salvar' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Isto mudou em outro aparelho' });
+	await expect(dialog).toContainText('No computador');
+	// Closing it decides nothing, and loses nothing.
+	await dialog.getByRole('button', { name: 'Cancelar' }).click();
+	await expect(page.getByLabel('Como prefere ser chamado')).toHaveValue('No celular');
+	await card.getByRole('button', { name: 'Salvar' }).click();
+	await dialog.getByRole('button', { name: 'Salvar o que escrevi aqui' }).click();
+	await expect(card).toContainText('Salvo');
+	await expect(card).toContainText('No celular');
+});
+
+test('a phone that was never right: shown, explained, and in nobody\'s way', async ({ page }, info) => {
+	await openAs(page, accountOf('fonerrado', info), '/perfil');
+	const contact = cardOf(page, 'Contato');
+	await expect(contact).toContainText('9111-11');
+	await expect(contact).toContainText('Faltam números no telefone.');
+	// Another card can be saved all the same.
+	await cardOf(page, 'Identificação').getByRole('button', { name: 'Editar' }).click();
+	await page.getByLabel('Como prefere ser chamado').fill('Fô');
+	await cardOf(page, 'Identificação').getByRole('button', { name: 'Salvar' }).click();
+	await expect(cardOf(page, 'Identificação')).toContainText('Salvo');
+
+	await contact.getByRole('button', { name: 'Editar' }).click();
+	await expect(page.getByLabel('Celular, com DDD')).toHaveValue('9111-11');
+	await expect(contact).toContainText('Faltam números no telefone.');
+	await page.getByLabel('Celular, com DDD').fill('11 91111-1111');
+	await contact.getByRole('button', { name: 'Salvar' }).click();
+	await expect(contact).toContainText('(11) 91111-1111');
+	await expect(contact).not.toContainText('Faltam números');
+});
+
+test('courses from an old spreadsheet: one touch says that they are still right', async ({ page }, info) => {
+	await openAs(page, accountOf('fonerrado', info), '/perfil');
+	const education = cardOf(page, 'Formação');
+	await expect(education).toContainText('continua igual');
+	await education.getByRole('button', { name: 'Continua igual' }).click();
+	await expect(education).toContainText('Salvo');
+	await expect(education.getByRole('button', { name: 'Continua igual' })).toHaveCount(0);
+});
+
+test('the history: adding, correcting and removing their own, and pointing out a mistake in ours', async ({ page }, info) => {
+	await openAs(page, accountOf('perfil', info), '/perfil');
+	const history = cardOf(page, 'Histórico no Baja');
+	const ours = history.getByRole('listitem').filter({ hasText: 'Nacional de Antes' });
+	await expect(ours).toContainText('Nos nossos registros');
+	await expect(ours.getByRole('button', { name: 'Remover' })).toHaveCount(0);
+
+	await history.getByRole('button', { name: 'Adicionar' }).click();
+	await history.getByLabel('Evento', { exact: true }).selectOption('Outro evento');
+	await history.getByLabel('Nome do evento').fill('Regional Inventado');
+	await history.getByLabel('Ano').fill('2999');
+	await history.getByLabel('O que você fez').selectOption({ index: 1 });
+	await history.getByRole('button', { name: 'Salvar' }).click();
+	await expect(history.getByLabel('Ano')).toHaveAttribute('aria-invalid', 'true');
+	await history.getByLabel('Ano').fill('2014');
+	await history.getByRole('button', { name: 'Salvar' }).click();
+	const own = history.getByRole('listitem').filter({ hasText: 'Regional Inventado 2014' });
+	await expect(own).toContainText('Você informou');
+
+	await own.getByRole('button', { name: 'Corrigir' }).click();
+	await expect(history.getByLabel('Nome do evento')).toHaveValue('Regional Inventado');
+	await history.getByLabel('Ano').fill('2013');
+	await history.getByRole('button', { name: 'Salvar' }).click();
+	const corrected = history.getByRole('listitem').filter({ hasText: 'Regional Inventado 2013' });
+	await expect(corrected).toBeVisible();
+	await expect(own).toHaveCount(0);
+	await corrected.getByRole('button', { name: 'Remover' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Remover' }).click();
+	await expect(corrected).toHaveCount(0);
+
+	await ours.getByRole('button', { name: 'Está errado' }).click();
+	await page.getByRole('dialog').getByRole('textbox').fill('Fui em outra atividade.');
+	await page.getByRole('dialog').getByRole('button', { name: 'Enviar' }).click();
+	await expect(ours).toContainText('Você avisou que há um erro.');
+});
+
+test('stopping the invitations and deleting the diet', async ({ page }, info) => {
+	await openAs(page, accountOf('dados', info), '/perfil');
+	const preferences = cardOf(page, 'Preferências');
+	await expect(preferences).toContainText('Vegana');
+	await preferences.getByRole('button', { name: 'Apagar' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Apagar' }).click();
+	await expect(preferences).not.toContainText('Vegana');
+
+	await preferences.getByRole('button', { name: 'Editar' }).click();
+	await preferences.getByLabel('Não quero').check();
+	await preferences.getByRole('button', { name: 'Salvar' }).click();
+	await expect(preferences).toContainText('Não quero receber');
+	await page.reload();
+	await expect(preferences).toContainText('Não quero receber');
+	await expect(preferences).not.toContainText('Vegana');
+});

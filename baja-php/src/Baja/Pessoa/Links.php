@@ -34,7 +34,7 @@ final class Links
      */
     public function criar(int $pessoaId, int $emailId, string $finalidade, ?int $campanhaId): array
     {
-        $segredo = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $segredo = self::novoSegredo();
         $agora = $this->relogio->now();
         $expira = $agora->modify(self::VALIDADE[$finalidade]);
         $id = $this->banco->inserir('pessoa_link', [
@@ -82,7 +82,14 @@ final class Links
         );
     }
 
-    private static function marca(#[\SensitiveParameter] string $segredo): string
+    /** 43 characters that nobody can guess. */
+    public static function novoSegredo(): string
+    {
+        return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    }
+
+    /** What we keep of a secret. */
+    public static function marca(#[\SensitiveParameter] string $segredo): string
     {
         return hash('sha256', $segredo);
     }

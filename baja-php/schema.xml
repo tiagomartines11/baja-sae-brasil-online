@@ -1213,9 +1213,10 @@
        that is more than 15 levels deep.
 
        Times are DATETIME in the application's time zone. Created by
-       PropelMigration_1798400000, _1798500000, _1798600000 and _1798600200, and for
+       PropelMigration_1798400000, _1798500000, _1798600000, _1798600200 and _1798650000, and for
        fresh dev databases by baja-infra/mysql/init/15-voluntarios.sql,
-       16-voluntarios-inscricao.sql and 17-voluntarios-cadastro.sql.
+       16-voluntarios-inscricao.sql, 17-voluntarios-cadastro.sql and
+       17-z-perfil.sql.
        =================================================================== -->
   <!-- One run of the importer that wrote something. No personal data: fingerprints and counts. -->
   <table name="voluntario_importacao" idMethod="native" phpName="VoluntarioImportacao">
@@ -1290,6 +1291,14 @@
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="atualizado_em" phpName="AtualizadoEm" type="TIMESTAMP" sqlType="DATETIME"/>
     <column name="sem_convites_em" phpName="SemConvitesEm" type="TIMESTAMP" sqlType="DATETIME" description="when the person asked for no more invitations"/>
+    <column name="camiseta" phpName="Camiseta" type="VARCHAR" size="8" description="shirt size"/>
+    <column name="cpf_situacao" phpName="CpfSituacao" type="VARCHAR" size="12" description="what they said about the CPF: informado, nao_tem, em_conflito (it is on another record) or nao_guardado (the key was missing)"/>
+    <column name="cpf_final" phpName="CpfFinal" type="CHAR" size="3" description="only for em_conflito: the last digits, so that the person sees it masked like any other and learns nothing">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+        <parameter name="Collate" value="ascii_bin"/>
+      </vendor>
+    </column>
     <foreign-key foreignTable="user" name="pessoa_user_id" phpName="UserIdRef" refPhpName="PessoaUserId" onDelete="SETNULL">
       <reference local="user_id" foreign="user_id"/>
     </foreign-key>
@@ -1455,11 +1464,12 @@
   <table name="pessoa_formacao" idMethod="native" phpName="PessoaFormacao">
     <column name="formacao_id" phpName="FormacaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
-    <column name="nivel" phpName="Nivel" type="VARCHAR" size="20" required="true" description="tecnico, graduacao, especializacao, mestrado or doutorado"/>
+    <column name="nivel" phpName="Nivel" type="VARCHAR" size="20" required="true" description="medio, tecnico, graduacao, especializacao, mestrado or doutorado"/>
     <column name="curso" phpName="Curso" type="VARCHAR" size="120"/>
     <column name="escola" phpName="Escola" type="VARCHAR" size="200"/>
-    <column name="ano_conclusao" phpName="AnoConclusao" type="SMALLINT" description="year only: nobody is asked for the date"/>
+    <column name="ano_conclusao" phpName="AnoConclusao" type="SMALLINT" description="year only: nobody is asked for the date. When not finished yet, the year they expect to"/>
     <column name="concluida" phpName="Concluida" type="BOOLEAN" description="empty: not known"/>
+    <column name="confirmada_em" phpName="ConfirmadaEm" type="TIMESTAMP" sqlType="DATETIME" description="when the person last said that it is right. Empty: only an import said so"/>
     <foreign-key foreignTable="pessoa" name="pessoa_formacao_pessoa_id" phpName="PessoaIdRef" refPhpName="PessoaFormacaoPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>
@@ -1896,6 +1906,7 @@
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="formulario_id" phpName="FormularioId" type="INTEGER" description="the sign-up form"/>
     <column name="privacidade_texto_id" phpName="PrivacidadeTextoId" type="INTEGER" description="the privacy notice people are shown when they sign up"/>
+    <column name="publico" phpName="Publico" type="VARCHAR" size="12" required="true" defaultValue="todos" description="who it is for: todos, graduandos (a degree in progress and none finished) or demais (everybody else)"/>
     <foreign-key foreignTable="programa" name="voluntario_campanha_programa_id" phpName="ProgramaIdRef" refPhpName="VoluntarioCampanhaProgramaId" onDelete="RESTRICT">
       <reference local="programa_id" foreign="programa_id"/>
     </foreign-key>
@@ -2072,6 +2083,7 @@
     <column name="origem" phpName="Origem" type="VARCHAR" size="12" required="true" description="inscricao, importacao or manual"/>
     <column name="enviada_em" phpName="EnviadaEm" type="TIMESTAMP" sqlType="DATETIME"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="equipes_confirmada_em" phpName="EquipesConfirmadaEm" type="TIMESTAMP" sqlType="DATETIME" description="when they looked at their answer about teams in this sign-up, and kept or changed it"/>
     <foreign-key foreignTable="voluntario_campanha" name="voluntario_inscricao_campanha_id" phpName="CampanhaIdRef" refPhpName="VoluntarioInscricaoCampanhaId" onDelete="RESTRICT">
       <reference local="campanha_id" foreign="campanha_id"/>
     </foreign-key>
@@ -2215,6 +2227,7 @@
     <column name="importacao_id" phpName="ImportacaoId" type="INTEGER"/>
     <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="da_pessoa" phpName="DaPessoa" type="BOOLEAN" required="true" defaultValue="false" description="the person wrote it on their own page: they may correct or remove it"/>
     <foreign-key foreignTable="pessoa" name="voluntario_historico_pessoa_id" phpName="PessoaIdRef" refPhpName="VoluntarioHistoricoPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>
@@ -2755,18 +2768,26 @@
     <column name="corpo" phpName="Corpo" type="LONGVARCHAR" sqlType="TEXT" required="true"/>
     <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
     <column name="atualizado_em" phpName="AtualizadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="campanha_id" phpName="CampanhaId" type="INTEGER" description="the text of this campaign only. Empty: the one of the program"/>
     <foreign-key foreignTable="programa" name="voluntario_email_modelo_programa_id" phpName="ProgramaIdRef" refPhpName="VoluntarioEmailModeloProgramaId" onDelete="RESTRICT">
       <reference local="programa_id" foreign="programa_id"/>
     </foreign-key>
     <foreign-key foreignTable="user" name="voluntario_email_modelo_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioEmailModeloAutorId" onDelete="SETNULL">
       <reference local="autor_id" foreign="user_id"/>
     </foreign-key>
-    <unique name="voluntario_email_modelo_programa_codigo_unique">
+    <foreign-key foreignTable="voluntario_campanha" name="voluntario_email_modelo_campanha_id" phpName="CampanhaIdRef" refPhpName="VoluntarioEmailModeloCampanhaId" onDelete="CASCADE">
+      <reference local="campanha_id" foreign="campanha_id"/>
+    </foreign-key>
+    <unique name="voluntario_email_modelo_programa_codigo_campanha_unique">
       <unique-column name="programa_id"/>
       <unique-column name="codigo"/>
+      <unique-column name="campanha_id"/>
     </unique>
     <index name="voluntario_email_modelo_autor_id_idx">
       <index-column name="autor_id"/>
+    </index>
+    <index name="voluntario_email_modelo_campanha_id_idx">
+      <index-column name="campanha_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
@@ -2790,6 +2811,7 @@
     <column name="enviado_em" phpName="EnviadoEm" type="TIMESTAMP" sqlType="DATETIME"/>
     <column name="erro" phpName="Erro" type="VARCHAR" size="40" description="a code, never the servers answer"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="pendente_id" phpName="PendenteId" type="INTEGER" description="for the link that proves an address: the address is there"/>
     <foreign-key foreignTable="voluntario_email_modelo" name="voluntario_email_modelo_id" phpName="ModeloIdRef" refPhpName="VoluntarioEmailModeloId" onDelete="RESTRICT">
       <reference local="modelo_id" foreign="modelo_id"/>
     </foreign-key>
@@ -2804,6 +2826,9 @@
     </foreign-key>
     <foreign-key foreignTable="voluntario_candidatura" name="voluntario_email_candidatura_id" phpName="CandidaturaIdRef" refPhpName="VoluntarioEmailCandidaturaId" onDelete="CASCADE">
       <reference local="candidatura_id" foreign="candidatura_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="pessoa_email_pendente" name="voluntario_email_pendente_id" phpName="PendenteIdRef" refPhpName="VoluntarioEmailPendenteId" onDelete="CASCADE">
+      <reference local="pendente_id" foreign="pendente_id"/>
     </foreign-key>
     <unique name="voluntario_email_chave_unique">
       <unique-column name="chave"/>
@@ -2826,6 +2851,9 @@
     </index>
     <index name="voluntario_email_candidatura_id_idx">
       <index-column name="candidatura_id"/>
+    </index>
+    <index name="voluntario_email_pendente_id_idx">
+      <index-column name="pendente_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
@@ -2937,6 +2965,8 @@
     <column name="enviado_em" phpName="EnviadoEm" type="TIMESTAMP" sqlType="DATETIME" description="when the person last sent the form. Empty: only an import put them here"/>
     <column name="cpf_situacao" phpName="CpfSituacao" type="VARCHAR" size="12" description="what they said about the CPF: informado, nao_tem, em_conflito (it is on another record) or nao_guardado (the key was missing)"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="motivacao" phpName="Motivacao" type="VARCHAR" size="1000" description="why they want to take part. Optional, and only asked of who has no history"/>
+    <column name="nunca_participou_em" phpName="NuncaParticipouEm" type="TIMESTAMP" sqlType="DATETIME" description="when they ticked &quot;Nunca participei&quot;. Counts only while there is nothing on record"/>
     <foreign-key foreignTable="pessoa" name="voluntario_cadastro_pessoa_id" phpName="PessoaIdRef" refPhpName="VoluntarioCadastroPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>
@@ -3090,6 +3120,118 @@
     </index>
     <index name="pessoa_relacao_restricao_atividade_catalogo_id_idx">
       <index-column name="atividade_catalogo_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <table name="pessoa_email_pendente" idMethod="native" phpName="PessoaEmailPendente" description="Addresses somebody typed and has not proved yet. Apart from pessoa_email on purpose: an address there connects a forum account, so one that nobody proved must never be in it.">
+    <column name="pendente_id" phpName="PendenteId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
+    <column name="email" phpName="Email" type="VARCHAR" size="254" required="true" description="lower case, as in pessoa_email">
+      <vendor type="mysql">
+        <parameter name="Charset" value="utf8mb4"/>
+        <parameter name="Collate" value="utf8mb4_bin"/>
+      </vendor>
+    </column>
+    <column name="token_hash" phpName="TokenHash" type="CHAR" size="64" description="SHA-256 of the random token of the link: the token itself is only in the e-mail. Empty until it is sent">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+        <parameter name="Collate" value="ascii_bin"/>
+      </vendor>
+    </column>
+    <column name="expira_em" phpName="ExpiraEm" type="TIMESTAMP" sqlType="DATETIME"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="pessoa" name="pessoa_email_pendente_pessoa_id" phpName="PessoaIdRef" refPhpName="PessoaEmailPendentePessoaId" onDelete="CASCADE">
+      <reference local="pessoa_id" foreign="pessoa_id"/>
+    </foreign-key>
+    <unique name="pessoa_email_pendente_pessoa_email_unique">
+      <unique-column name="pessoa_id"/>
+      <unique-column name="email"/>
+    </unique>
+    <unique name="pessoa_email_pendente_token_hash_unique">
+      <unique-column name="token_hash"/>
+    </unique>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <table name="pessoa_nome_mudanca" idMethod="native" phpName="PessoaNomeMudanca" description="A name the person changed after their identity was checked. The check stays until HR looks at it.">
+    <column name="mudanca_id" phpName="MudancaId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
+    <column name="nome_antes" phpName="NomeAntes" type="VARCHAR" size="200" required="true"/>
+    <column name="nome_depois" phpName="NomeDepois" type="VARCHAR" size="200" required="true"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="decidido_em" phpName="DecididoEm" type="TIMESTAMP" sqlType="DATETIME" description="empty: it waits for HR"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <foreign-key foreignTable="pessoa" name="pessoa_nome_mudanca_pessoa_id" phpName="PessoaIdRef" refPhpName="PessoaNomeMudancaPessoaId" onDelete="CASCADE">
+      <reference local="pessoa_id" foreign="pessoa_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="pessoa_nome_mudanca_autor_id" phpName="AutorIdRef" refPhpName="PessoaNomeMudancaAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="pessoa_nome_mudanca_pessoa_id_idx">
+      <index-column name="pessoa_id"/>
+    </index>
+    <index name="pessoa_nome_mudanca_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <table name="voluntario_historico_apontamento" idMethod="native" phpName="VoluntarioHistoricoApontamento" description="&quot;This is wrong&quot;, said by the person about something we recorded. It changes nothing by itself: HR corrects the fact, or not.">
+    <column name="apontamento_id" phpName="ApontamentoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="historico_id" phpName="HistoricoId" type="BIGINT" required="true" description="the fact the person says is wrong"/>
+    <column name="texto" phpName="Texto" type="VARCHAR" size="500" required="true" description="in their words"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="respondido_em" phpName="RespondidoEm" type="TIMESTAMP" sqlType="DATETIME" description="empty: it waits for HR"/>
+    <column name="corrigido" phpName="Corrigido" type="BOOLEAN" description="what HR did: 1 corrected the fact, 0 it is right as it is"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <foreign-key foreignTable="voluntario_historico" name="voluntario_historico_apontamento_historico_id" phpName="HistoricoIdRef" refPhpName="VoluntarioHistoricoApontamentoHistoricoId" onDelete="CASCADE">
+      <reference local="historico_id" foreign="historico_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_historico_apontamento_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioHistoricoApontamentoAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_historico_apontamento_historico_id_idx">
+      <index-column name="historico_id"/>
+    </index>
+    <index name="voluntario_historico_apontamento_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <table name="voluntario_campanha_excecao" idMethod="native" phpName="VoluntarioCampanhaExcecao" description="HR let this person sign up to a campaign that is not for them.">
+    <column name="campanha_id" phpName="CampanhaId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="pessoa_id" phpName="PessoaId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" required="true" description="for HR only"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_campanha" name="voluntario_campanha_excecao_campanha_id" phpName="CampanhaIdRef" refPhpName="VoluntarioCampanhaExcecaoCampanhaId" onDelete="CASCADE">
+      <reference local="campanha_id" foreign="campanha_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="pessoa" name="voluntario_campanha_excecao_pessoa_id" phpName="PessoaIdRef" refPhpName="VoluntarioCampanhaExcecaoPessoaId" onDelete="CASCADE">
+      <reference local="pessoa_id" foreign="pessoa_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_campanha_excecao_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioCampanhaExcecaoAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_campanha_excecao_pessoa_id_idx">
+      <index-column name="pessoa_id"/>
+    </index>
+    <index name="voluntario_campanha_excecao_autor_id_idx">
+      <index-column name="autor_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>

@@ -11,6 +11,7 @@ use Baja\Api\App\Request;
 use Baja\Api\App\StricterLimit;
 use Baja\Api\App\Volunteer\VolunteerArea;
 use Baja\Rbac\Permission\Permission;
+use Baja\Validacao\Telefone;
 use Baja\Voluntario\Pagina;
 
 /**
@@ -172,7 +173,7 @@ final class EventEndpoints
                         implode('; ', array_map(static fn(array $p): string => self::period($p['inicio'], $p['fim']), $r['disponibilidade'])),
                         implode('; ', array_unique(array_filter(array_column($r['disponibilidade'], 'nota')))),
                         implode(', ', $r['preferencias']),
-                    ]), ...($withContacts ? [$contacts[$i['pessoa_id']]['email'] ?? '', $contacts[$i['pessoa_id']]['telefone'] ?? ''] : [])];
+                    ]), ...($withContacts ? [$contacts[$i['pessoa_id']]['email'] ?? '', Telefone::mostrar($contacts[$i['pessoa_id']]['telefone'] ?? '')] : [])];
                 }
             }
         } while ($number++ < $page->paginas());

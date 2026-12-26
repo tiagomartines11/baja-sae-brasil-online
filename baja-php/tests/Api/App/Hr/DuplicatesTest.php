@@ -24,7 +24,7 @@ final class DuplicatesTest extends HrApiTestCase
         $ids = [];
         foreach ([$first, $second] as $change) {
             $ana = $this->newcomer('Ana Teste');
-            $this->assertSame(200, $this->sendForm($ana, 'registration', self::doCadastro($change))->status);
+            $this->assertSame(200, $this->askToVolunteer($ana, $change)->status);
             $ids[] = $this->registrationOf($ana);
         }
         return $ids;
@@ -48,7 +48,7 @@ final class DuplicatesTest extends HrApiTestCase
     /** HR finds the pair, sees both side by side, with the CPF masked, and can open each. */
     public function testTheTwoSideBySide(): void
     {
-        [$first, $second] = $this->anaTwice(['tem-cpf' => true, 'cpf' => self::cpf('123123123')]);
+        [$first, $second] = $this->anaTwice(['cpf' => self::cpf('123123123')]);
         $hr = $this->hr();
         [$pair] = $this->pairs($hr);
         $this->assertSame([['Ana Teste', 'Ana Teste'], ['nome', 'email']], [$pair['names'], $pair['signs']]);
@@ -110,7 +110,7 @@ final class DuplicatesTest extends HrApiTestCase
      */
     public function testTwoCpfs(): void
     {
-        [$first, $second] = $this->anaTwice(['tem-cpf' => true, 'cpf' => self::cpf('123123123')], ['tem-cpf' => true, 'cpf' => self::cpf('456456456')]);
+        [$first, $second] = $this->anaTwice(['cpf' => self::cpf('123123123')], ['cpf' => self::cpf('456456456')]);
         $hr = $this->hr();
         [$pair] = $this->pairs($hr);
         [, $b] = $this->pair($hr, $pair['id'])->body['records'];

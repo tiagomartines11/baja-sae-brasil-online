@@ -4,12 +4,14 @@ declare(strict_types=1);
 namespace Baja\Voluntario\Email;
 
 use Baja\Pessoa\Banco;
+use Baja\Pessoa\EmailsPessoa;
 use Baja\Pessoa\Links;
 use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Clock;
 use Baja\Url;
 use Baja\Voluntario\Campanhas;
 use Baja\Voluntario\Itens;
+use Baja\Voluntario\Publicos;
 
 /**
  * Turns a row of the queue into an e-mail, at the moment it is sent
@@ -30,23 +32,29 @@ final class Mensagens
     public const PAGINA_ENTRAR = '/voluntarios/entrar';
     public const PAGINA_PARAR = '/voluntarios/parar';
     public const PAGINA_INICIAL = '/voluntarios';
+    public const PAGINA_EMAIL = '/perfil/email';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos)
     {
     }
 
     /**
      * @param array<string, mixed> $linha of voluntario_email
-     * @return array{para: string, assunto: string, corpo: string, remetente: array{nome: string, responder_a: string}, link_id: int|null}|string why it must not go, as a code
+     * @return array{para: string, assunto: string, corpo: string, remetente: array{nome: string, responder_a: string}, link_id: int|null, pendente_id: int|null}|string why it must not go, as a code
      */
     public function montar(array $linha): array|string
     {
         $registros = $this->pessoas->registros((int) $linha['pessoa_id']);
         $pessoaId = $registros[0];
         // The address must still be this person's: two records joined by mistake may have been separated since.
-        $email = $linha['email_id'] !== null
-            ? $this->banco->linha('SELECT email_id, email FROM pessoa_email WHERE email_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$linha['email_id'], ...$registros])
-            : $this->pessoas->emailPrincipal($pessoaId);
+        $email = match (true) {
+            $linha['pendente_id'] !== null => $this->banco->linha(
+                'SELECT NULL AS email_id, email FROM pessoa_email_pendente WHERE pendente_id = ? AND (expira_em IS NULL OR expira_em > ?) AND pessoa_id IN (' . Banco::marcas($registros) . ')',
+                [$linha['pendente_id'], $this->relogio->now()->format('Y-m-d H:i:s'), ...$registros]
+            ),
+            $linha['email_id'] !== null => $this->banco->linha('SELECT email_id, email FROM pessoa_email WHERE email_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$linha['email_id'], ...$registros]),
+            default => $this->pessoas->emailPrincipal($pessoaId),
+        };
         if ($email === null) {
             return 'sem_endereco';
         }
@@ -70,6 +78,9 @@ final class Mensagens
                 if ($this->banco->valor("SELECT 1 FROM voluntario_inscricao WHERE campanha_id = ? AND enviada_em IS NOT NULL AND pessoa_id IN ($em) LIMIT 1", [$linha['campanha_id'], ...$registros]) !== null) {
                     return 'ja_inscrita';
                 }
+                if ($this->publicos->serve($campanha, $pessoaId) === false) {
+                    return 'fora_do_publico'; // They graduated since, or HR changed who it is for.
+                }
                 $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::CONVITE, (int) $linha['campanha_id']);
                 $linkId = $link['link_id'];
                 $valores['link'] = self::comSegredo(self::PAGINA_ENTRAR, $link['segredo']);
@@ -83,6 +94,10 @@ final class Mensagens
                 $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::CONTA, $linha['campanha_id'] === null ? null : (int) $linha['campanha_id']);
                 $linkId = $link['link_id'];
                 $valores = ['link' => self::comSegredo(self::PAGINA_ENTRAR, $link['segredo']), 'validade' => $link['expira_em']->format('d/m/Y H:i')];
+                break;
+            case Modelos::CONFIRMAR_EMAIL:
+                $link = EmailsPessoa::criarLink($this->banco, $this->relogio->now(), (int) $linha['pendente_id']);
+                $valores = ['link' => self::comSegredo(self::PAGINA_EMAIL, $link['segredo']), 'validade' => $link['expira_em']->format('d/m/Y H:i')];
                 break;
             case Modelos::INSCRICAO_RECEBIDA:
                 $valores['rodadas'] = implode("\n", array_map(static fn($nome) => '- ' . $nome, $this->banco->coluna(
@@ -99,7 +114,7 @@ final class Mensagens
                 $valores['itens'] = implode("\n", array_map(static fn(array $i) => "- {$i['nome']}: até " . date('d/m/Y H:i', strtotime($i['prazo'])), $pendentes));
                 break;
         }
-        return ['para' => $email['email'], 'remetente' => $remetente, 'link_id' => $linkId] + $this->modelos->preencher((int) $linha['modelo_id'], $valores);
+        return ['para' => $email['email'], 'remetente' => $remetente, 'link_id' => $linkId, 'pendente_id' => $linha['pendente_id'] === null ? null : (int) $linha['pendente_id']] + $this->modelos->preencher((int) $linha['modelo_id'], $valores);
     }
 
     /** The message did not go: the link in it opens nothing. */
@@ -107,6 +122,9 @@ final class Mensagens
     {
         if ($mensagem['link_id'] !== null) {
             $this->links->cancelar($mensagem['link_id']);
+        }
+        if ($mensagem['pendente_id'] !== null) {
+            $this->banco->executar('UPDATE pessoa_email_pendente SET token_hash = NULL, expira_em = NULL WHERE pendente_id = ?', [$mensagem['pendente_id']]);
         }
     }
 

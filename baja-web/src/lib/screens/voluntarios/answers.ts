@@ -27,6 +27,9 @@ export interface FieldState {
 
 export type FieldStates = Record<string, FieldState>;
 
+/** "Which parts of the event?", when it has only one: it is answered already, and not asked. */
+export const isSettled = (question: Question): boolean => question.is_parts && question.required && question.options?.length === 1;
+
 export const questionsOf = (form: Form): Question[] => form.sections.flatMap((section) => section.questions);
 
 // ---- From the API to the screen, and back ----------------------------------
@@ -51,8 +54,8 @@ export function fieldStates(form: Form, answers: Record<string, unknown>, kept: 
 	return Object.fromEntries(
 		questionsOf(form).map((question) => {
 			const known = answers[question.code];
-			let value = blankValue(question);
-			if (known !== undefined && known !== null) {
+			let value = isSettled(question) ? question.options!.map((option) => option.code) : blankValue(question);
+			if (known !== undefined && known !== null && !isSettled(question)) {
 				if (question.type === 'disponibilidade') value = fromAvailability(known as Availability, daysOf(question));
 				else if (question.type === 'numero') value = String(known).replace('.', ',');
 				else value = known as FieldValue;

@@ -14,7 +14,7 @@ final class PersonRecordTest extends HrApiTestCase
     /** Everything that helps to decide is there. The full CPF is not: only that there is one, masked. */
     public function testWhatTheRecordHas(): void
     {
-        $id = $this->waiting('Ana Teste', '123123123', ['vinculo-equipe' => 'Fui da Equipe Inventada até 2080.']);
+        $id = $this->waiting('Ana Teste', '123123123', ['teams' => 'Fui da Equipe Inventada até 2080.']);
         $person = $this->personOf($id);
         $activity = $this->s->cadastros->salvar('atividade_catalogo', self::PROGRAM, 'zz-projeto', ['nome' => 'Projeto de teste']);
         $this->s->historico->registrar($person, ['atividade_catalogo_id' => $activity, 'certeza' => 'confirmado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
@@ -29,8 +29,9 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertSame('assessor', $record['suggested_rank']['code']);
         $this->assertStringEndsWith(substr(self::cpf('123123123'), -3), $record['cpf_masked']);
         $this->assertStringNotContainsString(self::cpf('123123123'), (string) json_encode($record));
-        // What she answered, with the questions as they were asked.
-        $this->assertContains('Você tem algum vínculo com alguma equipe de baja', array_column($record['answers'], 'text'));
+        // The answers of the old form, which only somebody who sent it has.
+        $this->assertNull($record['answers']);
+        $this->assertSame('(11) 91111-1111', $record['phone']);
     }
 
     /** She typed a CPF that is on somebody else's record. HR sees it, with whom, and she does not. */

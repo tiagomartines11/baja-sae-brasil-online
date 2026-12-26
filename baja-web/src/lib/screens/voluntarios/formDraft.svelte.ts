@@ -43,10 +43,12 @@ export class FormDraft {
 	readonly privacy: Agreement;
 	readonly cpf: string | null;
 	states: FieldStates = $state({});
-	/** What is wrong, by question code. A field reads its own when it opens (Field.svelte). */
+	/** What is wrong, by question code. */
 	errors = $state.raw<Record<string, string>>({});
 	status = $state.raw<SaveStatus>({ kind: 'nothing' });
 	isSending = $state(false);
+	/** Why the server did not take it, when that is not about one question: "you are in another event on the same days". */
+	refusal = $state('');
 
 	/** Questions the server asked for. They stay on the screen while they are being answered. */
 	#askedFor = $state.raw<Record<string, string>>({});
@@ -126,6 +128,12 @@ export class FormDraft {
 		this.#timer = setTimeout(() => void this.save(), SAVE_AFTER_MS);
 	}
 
+	/** They are done with this field, for now. A blank one waits for "Enviar". */
+	leave(question: Question): void {
+		const problem = problemWith(question, this.states[question.code], true);
+		if (problem !== null) this.errors = { ...this.errors, [question.code]: problem };
+	}
+
 	// ---- Saving --------------------------------------------------------------
 
 	/** Saves now what is not saved yet. Never throws: `status` says how it went. */
@@ -178,14 +186,25 @@ export class FormDraft {
 	}
 
 	/**
-	 * "Enviar". Returns the server's answer, or null when it was not sent:
-	 * `problems` then names the questions, or `status` says why.
+	 * Everything wrong is said at once, next to each question.
+	 *
+	 * @return whether it may be sent
 	 */
-	async send<Answer>(): Promise<Answer | null> {
-		if (this.isSending) return null;
+	checkAll(): boolean {
 		this.errors = this.problems;
-		if (Object.keys(this.errors).length > 0) return null;
+		return Object.keys(this.errors).length === 0;
+	}
+
+	/**
+	 * "Enviar". Returns the server's answer, or null when it was not sent:
+	 * `errors` then names the questions, or `refusal` or `status` says why.
+	 *
+	 * @param more what goes along and is not a question of the form
+	 */
+	async send<Answer>(more: Record<string, unknown> = {}): Promise<Answer | null> {
+		if (this.isSending || !this.checkAll()) return null;
 		this.isSending = true;
+		this.refusal = '';
 		try {
 			// A draft arriving after the form itself would look like a new change.
 			clearTimeout(this.#timer);
@@ -193,17 +212,19 @@ export class FormDraft {
 			const answer = await session.send<Answer>('POST', `${this.#path}${this.#query}`, {
 				version_id: this.form.version_id,
 				privacy_id: this.privacy.id,
-				answers: answersToSend(this.form, this.states, this.#askedFor)
+				answers: answersToSend(this.form, this.states, this.#askedFor),
+				...more
 			});
 			this.#isDirty = false;
 			return answer;
 		} catch (cause) {
-			if (cause instanceof ApiError && cause.code === 'invalid_fields') {
+			const code = cause instanceof ApiError ? cause.code : null;
+			if (cause instanceof ApiError && code === 'invalid_fields') {
 				this.#askedFor = { ...this.#askedFor, ...cause.fields };
 				this.errors = cause.fields;
-			}
-			if (cause instanceof ApiError && cause.code === 'out_of_date') this.status = { kind: 'outdated' };
-			else if (Object.keys(this.problems).length === 0) this.status = { kind: 'failed', message: `Não foi enviado. ${sentence(cause)}` };
+			} else if (code === 'out_of_date') this.status = { kind: 'outdated' };
+			else if (cause instanceof ApiError && (code === 'not_possible_now' || code === 'closed')) this.refusal = cause.message;
+			else this.status = { kind: 'failed', message: `Não foi enviado. ${sentence(cause)}` };
 			return null;
 		} finally {
 			this.isSending = false;

@@ -69,9 +69,7 @@ final class ExclusaoPessoa
      */
     public function excluir(string $codigo, string $pedido, ?int $autorId, bool $manterPapeis = false): array
     {
-        if (preg_match('/^[A-Za-z0-9._-]{1,40}$/', $pedido) !== 1) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, 'A referência do pedido deve ter até 40 letras, números, ".", "_" ou "-", sem dados da pessoa.');
-        }
+        self::exigirPedido($pedido);
         return $this->banco->transacao(function () use ($codigo, $pedido, $autorId, $manterPapeis): array {
             $plano = $this->plano($codigo);
             if ($plano['papeis'] > 0 && !$manterPapeis) {
@@ -83,6 +81,14 @@ final class ExclusaoPessoa
             }
             return $plano['codigos'];
         });
+    }
+
+    /** The reference of a request, as it goes into logs: also used by ExportacaoPessoa. */
+    public static function exigirPedido(string $pedido): void
+    {
+        if (preg_match('/^[A-Za-z0-9._-]{1,40}$/', $pedido) !== 1) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'A referência do pedido deve ter até 40 letras, números, ".", "_" ou "-", sem dados da pessoa.');
+        }
     }
 
     /** The operator confirms that the erasure log has this code. */

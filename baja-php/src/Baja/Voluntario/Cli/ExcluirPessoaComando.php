@@ -3,32 +3,14 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario\Cli;
 
-use Baja\Certificado\Nome;
-use Baja\Pessoa\CofreCpf;
-use Baja\Pessoa\Pessoas;
-use Baja\Pessoa\Recusado;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
-use Baja\Voluntario\Servicos;
 
 /**
  * scripts/pessoa-excluir.php, minus the wiring.
- *
- * Who to erase is asked on the terminal, never given as an option: options
- * stay in the shell's history and in the list of running programs.
  */
-final class ExcluirPessoaComando extends Comando
+final class ExcluirPessoaComando extends PessoaComando
 {
-    /** @var callable(string): string */
-    private $perguntar;
-
-    /** @param callable(string): string $perguntar asks, and returns what was typed */
-    public function __construct(Servicos $s, callable $saida, callable $perguntar)
-    {
-        parent::__construct($s, $saida);
-        $this->perguntar = $perguntar;
-    }
-
     protected function uso(): string
     {
         return <<<'TXT'
@@ -73,11 +55,10 @@ final class ExcluirPessoaComando extends Comando
         // The record is shared by every program, so erasing it needs all of them.
         $this->exigir(Authorization::canEverywhere($autor, Permission::VOLUNTARIO_MANAGE));
 
-        $pessoaId = $this->procurar(trim(($this->perguntar)('CPF, e-mail ou código da pessoa: ')));
+        $pessoaId = $this->perguntarQuem();
         $codigo = (string) $this->s->banco->valor('SELECT codigo FROM pessoa WHERE pessoa_id = ?', [$pessoaId]);
         $plano = $exclusao->plano($codigo);
-        $iniciais = implode(' ', array_map(static fn(string $p) => mb_strtoupper(mb_substr($p, 0, 1)) . '.', Nome::parts($this->s->pessoas->nome($pessoaId))));
-        $this->dizer(sprintf("Pessoa %s (iniciais %s), %d cadastro(s).\n", $codigo, $iniciais, count($plano['codigos'])));
+        $this->apresentar($pessoaId);
         if ($plano['importacoes'] !== []) {
             $this->dizer('Veio das importações ' . implode(', ', $plano['importacoes']) . ". Importar de novo uma planilha com esta pessoa a traria de volta: tire a linha da planilha.\n");
         }
@@ -95,22 +76,6 @@ final class ExcluirPessoaComando extends Comando
         $codigos = $exclusao->excluir($codigo, $o['pedido'], $autor->getUserId(), isset($o['manter-papeis']));
         $this->dizer("\nAPAGADO.\n" . self::comandos(array_map(static fn(string $c) => ['pedido' => $o['pedido'], 'pessoa_codigo' => $c], $codigos)));
         return self::OK;
-    }
-
-    private function procurar(#[\SensitiveParameter] string $texto): int
-    {
-        $pessoas = $this->s->pessoas;
-        $achadas = match (true) {
-            // Only digits, dots and dashes: an e-mail or a code can have the digits of a valid CPF inside.
-            preg_match('/^[\d.\-\s]+$/', $texto) === 1 && CofreCpf::normalizar($texto) !== null => array_filter([$this->s->cpf->buscar($texto)]),
-            Pessoas::email($texto) !== null => $pessoas->porEmail($texto),
-            default => array_filter([$pessoas->porCodigo($texto)]),
-        };
-        return match (count($achadas)) {
-            1 => array_values($achadas)[0],
-            0 => throw new Recusado(Recusado::NAO_EXISTE, 'Ninguém encontrado.'),
-            default => throw new Recusado(Recusado::VALOR_INVALIDO, 'Mais de uma pessoa tem este e-mail: use o CPF ou o código.'),
-        };
     }
 
     /** @param list<array{pedido: string, pessoa_codigo: string}> $exclusoes */

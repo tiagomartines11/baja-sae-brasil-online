@@ -43,10 +43,11 @@ final class Historico
 
     /**
      * @param array<string, mixed> $fato atividade_catalogo_id, certeza and ano (of the event); evento_id or evento_texto; dia, rodada_id, resultado if known
+     * @param bool $daPessoa they wrote it on their own page (HistoricoProprio)
      */
-    public function registrar(int $pessoaId, array $fato, ?int $autorId): int
+    public function registrar(int $pessoaId, array $fato, ?int $autorId, bool $daPessoa = false): int
     {
-        return $this->gravar($pessoaId, $fato, ['autor_id' => $autorId]);
+        return $this->gravar($pessoaId, $fato, ['autor_id' => $autorId, 'da_pessoa' => (int) $daPessoa]);
     }
 
     /**
@@ -75,15 +76,15 @@ final class Historico
     }
 
     /** @param array<string, mixed> $mudancas only what was wrong; the rest is copied from the corrected row */
-    public function corrigir(int $historicoId, array $mudancas, string $motivo, ?int $autorId): int
+    public function corrigir(int $historicoId, array $mudancas, string $motivo, ?int $autorId, bool $daPessoa = false): int
     {
-        return $this->substituir($historicoId, $mudancas, 'fato', $motivo, $autorId);
+        return $this->substituir($historicoId, $mudancas, 'fato', $motivo, $autorId, $daPessoa);
     }
 
     /** It did not happen, and nothing takes its place. */
-    public function anular(int $historicoId, string $motivo, ?int $autorId): int
+    public function anular(int $historicoId, string $motivo, ?int $autorId, bool $daPessoa = false): int
     {
-        return $this->substituir($historicoId, [], 'anulacao', $motivo, $autorId);
+        return $this->substituir($historicoId, [], 'anulacao', $motivo, $autorId, $daPessoa);
     }
 
     /**
@@ -142,18 +143,25 @@ final class Historico
         return (new Cadastros($this->banco))->arvoreDoCatalogo()->experiencia($fatos);
     }
 
-    private static function faltou(array $h): bool
+    /** Recorded as absent, or as not having delivered: it happened, and it is not taking part. */
+    public static function faltou(array $h): bool
     {
         return in_array($h['resultado'], ['ausente', 'nao_entregue'], true);
     }
 
     /** What makes two facts the same event: its code, or its year and name when it is not in the system. */
-    private static function evento(array $h): string
+    public static function evento(array $h): string
     {
-        return $h['evento_id'] ?? $h['ano'] . ' ' . trim(Texto::normalizarEspacos(Nome::fold((string) $h['evento_texto'])));
+        return $h['evento_id'] ?? $h['ano'] . ' ' . self::nomeSimples((string) $h['evento_texto']);
     }
 
-    private function substituir(int $historicoId, array $mudancas, string $tipo, string $motivo, ?int $autorId): int
+    /** The name of an event without what people write in different ways: accents, capitals, spaces. */
+    public static function nomeSimples(string $nome): string
+    {
+        return trim(Texto::normalizarEspacos(Nome::fold($nome)));
+    }
+
+    private function substituir(int $historicoId, array $mudancas, string $tipo, string $motivo, ?int $autorId, bool $daPessoa): int
     {
         $motivo = trim($motivo);
         if ($motivo === '' || mb_strlen($motivo) > 500) {
@@ -168,7 +176,7 @@ final class Historico
         } elseif (isset($mudancas['evento_texto'])) {
             $mudancas += ['evento_id' => null];
         }
-        return $this->banco->transacao(function () use ($historicoId, $mudancas, $tipo, $motivo, $autorId): int {
+        return $this->banco->transacao(function () use ($historicoId, $mudancas, $tipo, $motivo, $autorId, $daPessoa): int {
             $errada = $this->banco->linha('SELECT * FROM voluntario_historico WHERE historico_id = ? FOR UPDATE', [$historicoId])
                 ?? throw new Recusado(Recusado::NAO_EXISTE, 'Fato não encontrado.');
             if ($errada['tipo'] === 'anulacao' || $this->banco->valor('SELECT 1 FROM voluntario_historico WHERE substitui_id = ?', [$historicoId]) !== null) {
@@ -177,7 +185,7 @@ final class Historico
             return $this->gravar(
                 (int) $errada['pessoa_id'],
                 $mudancas + array_intersect_key($errada, array_flip(self::CAMPOS)),
-                ['tipo' => $tipo, 'substitui_id' => $historicoId, 'motivo' => $motivo, 'autor_id' => $autorId]
+                ['tipo' => $tipo, 'substitui_id' => $historicoId, 'motivo' => $motivo, 'autor_id' => $autorId, 'da_pessoa' => (int) $daPessoa]
             );
         });
     }

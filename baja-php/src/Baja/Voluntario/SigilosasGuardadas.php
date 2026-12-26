@@ -119,7 +119,29 @@ final class SigilosasGuardadas
     public function mostrar(int $pessoaId): array
     {
         $dias = $this->dias();
-        return $dias === null ? [] : array_map(fn(array $l) => [
+        return $dias === null ? [] : array_map(
+            fn(array $l) => $this->mostrada($l) + ['apaga_em' => (new DateTimeImmutable($l['criado_em']))->modify("+$dias days")->format('Y-m-d H:i:s')],
+            $this->linhas($pessoaId, (string) $this->desde())
+        );
+    }
+
+    /**
+     * Everything still in the table, also what is past its period and waits
+     * for the daily command. For the copy of a person's data, which must say
+     * what we have and not what we should have.
+     *
+     * @return list<array{programa_id: string, pergunta: string, resposta: string, guardada_em: string}>
+     */
+    public function todas(int $pessoaId): array
+    {
+        $registros = $this->pessoas->registros($pessoaId);
+        return array_map($this->mostrada(...), $this->banco->linhas('SELECT * FROM voluntario_sigilosa_guardada WHERE pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY criado_em, pessoa_id, pergunta_codigo', $registros));
+    }
+
+    /** @return array{programa_id: string, pergunta: string, resposta: string, guardada_em: string} */
+    private function mostrada(array $l): array
+    {
+        return [
             'programa_id' => $l['programa_id'],
             'pergunta' => (string) $this->banco->valor(
                 'SELECT p.enunciado FROM voluntario_pergunta p JOIN voluntario_formulario_versao v USING (versao_id) JOIN voluntario_formulario f USING (formulario_id)
@@ -128,8 +150,7 @@ final class SigilosasGuardadas
             ),
             'resposta' => self::emPalavras(self::abrir($l)),
             'guardada_em' => $l['criado_em'],
-            'apaga_em' => (new DateTimeImmutable($l['criado_em']))->modify("+$dias days")->format('Y-m-d H:i:s'),
-        ], $this->linhas($pessoaId, (string) $this->desde()));
+        ];
     }
 
     /** The consent was taken back: under any version of that text. */

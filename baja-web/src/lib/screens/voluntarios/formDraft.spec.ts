@@ -11,7 +11,7 @@ import { FormDraft } from './formDraft.svelte.ts';
 
 const question = (code: string, more: Partial<Question> = {}): Question => ({
 	code, type: 'texto_curto', text: code, help: null, required: true, show_if: null, min: null, max: 100, whole_numbers: true,
-	options: null, first_day: null, last_day: null, sensitive: false, agreement: null, is_cpf: false, ...more
+	options: null, first_day: null, last_day: null, sensitive: false, agreement: null, is_cpf: false, is_parts: false, ...more
 });
 const NAME = question('nome');
 const CPF = question('cpf', { is_cpf: true });
@@ -79,7 +79,28 @@ describe('saving while the person types', () => {
 	});
 });
 
+describe('leaving a field', () => {
+	it('says what is wrong with it, and not that it is blank: they may come back', () => {
+		const SEATS = question('lugares', { type: 'numero' });
+		const draft = new FormDraft({ form: { version_id: 3, sections: [{ title: 'A', help: null, show_if: null, questions: [SEATS] }] }, privacy: PRIVACY, answers: {}, saved: null, kept: [] }, '/x');
+		draft.leave(SEATS);
+		expect(draft.errors).toEqual({});
+		draft.set(SEATS, 'dois');
+		draft.leave(SEATS);
+		expect(draft.errors).toEqual({ lugares: 'Escreva só o número.' });
+	});
+});
+
 describe('"Enviar"', () => {
+	it('keeps a refusal that is not about one question, for the page to say whole', async () => {
+		const draft = open('•••.456.789-••');
+		draft.set(NAME, 'Ana');
+		send.mockRejectedValue(new ApiError('Você já tem inscrição nesses dias.', 409, 'not_possible_now'));
+		expect(await draft.send({ teams: null })).toBeNull();
+		expect(draft.refusal).toBe('Você já tem inscrição nesses dias.');
+		expect(draft.errors).toEqual({});
+	});
+
 	it('does not go to the server while something is missing, and says what', async () => {
 		const draft = open();
 		expect(await draft.send()).toBeNull();

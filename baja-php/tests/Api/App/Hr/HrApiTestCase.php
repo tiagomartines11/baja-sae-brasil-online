@@ -54,11 +54,11 @@ abstract class HrApiTestCase extends VolunteerApiTestCase
         return $answer->body['items'];
     }
 
-    /** Somebody who sent their registration, with a CPF. @param array<string, mixed> $change @return int the registration */
+    /** Somebody who sent their registration, with a CPF. @param array<string, mixed> $change see askToVolunteer() @return int the registration */
     protected function waiting(string $fullName, string $nineDigits = '123123123', array $change = []): int
     {
         $caller = $this->newcomer($fullName);
-        $this->assertSame(200, $this->sendForm($caller, 'registration', self::doCadastro($change + ['nome' => $fullName, 'tem-cpf' => true, 'cpf' => self::cpf($nineDigits)]))->status);
+        $this->assertSame(200, $this->askToVolunteer($caller, $change + ['cpf' => self::cpf($nineDigits)])->status);
         return $this->registrationOf($caller);
     }
 

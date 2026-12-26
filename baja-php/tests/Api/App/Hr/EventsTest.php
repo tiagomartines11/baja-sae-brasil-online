@@ -7,6 +7,7 @@ use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
 use Baja\Model\User;
 use Baja\Pessoa\Recusado;
+use Baja\Validacao\Telefone;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Formulario\Formularios;
 use PHPUnit\Framework\Attributes\Group;
@@ -114,8 +115,7 @@ final class EventsTest extends HrApiTestCase
      */
     public function testTheSpreadsheetHasNothingRestricted(): void
     {
-        $ana = $this->newcomer('Ana Teste');
-        $this->sendForm($ana, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => self::cpf('123123123')]));
+        $ana = $this->registered('Ana Teste', ['cpf' => self::cpf('123123123')]);
         $signup = $this->sendForm($ana, 'signup?event=' . self::EVENT, self::respostas());
         $this->assertSame(200, $signup->status, (string) json_encode($signup->body));
         $answer = $this->export($this->hr());
@@ -140,8 +140,7 @@ final class EventsTest extends HrApiTestCase
      */
     public function testTheSpreadsheetWithContacts(): void
     {
-        $ana = $this->newcomer('Ana Teste');
-        $this->sendForm($ana, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => self::cpf('123123123')]));
+        $ana = $this->registered('Ana Teste', ['cpf' => self::cpf('123123123')]);
         $this->assertSame(200, $this->sendForm($ana, 'signup?event=' . self::EVENT, self::respostas())->status);
         // Ana also asked us to keep her diet for the next event.
         $this->con->exec("INSERT INTO voluntario_retencao (tipo, dias, atualizado_em) VALUES ('sigilosas_guardadas', 730, '2099-01-01 00:00:00')");
@@ -164,7 +163,7 @@ final class EventsTest extends HrApiTestCase
         foreach ([[$ana, $anasLine], [null, $biasLine]] as [$caller, $line]) {
             $person = $caller === null ? $bia : $this->personOf($this->registrationOf($caller));
             $this->assertNotNull($this->s->pessoas->dados($person)['telefone']);
-            $this->assertSame([$this->s->pessoas->emailPrincipal($person)['email'], $this->s->pessoas->dados($person)['telefone']], array_slice($line, -2));
+            $this->assertSame([$this->s->pessoas->emailPrincipal($person)['email'], Telefone::mostrar($this->s->pessoas->dados($person)['telefone'])], array_slice($line, -2));
             $this->assertCount(count($header), $line);
         }
         $this->assertSame('bia.antiga@exemplo.invalid', $biasLine[count($header) - 2]);
