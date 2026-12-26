@@ -30,6 +30,8 @@ export interface Pessoa {
   telefone_no_cadastro: string | null
   cpf: string | null
   chegada: Chegada
+  /** Creates the forum account on the forum's page, instead of finding it ready. */
+  cria_conta: boolean
   formada: boolean
   dias: Dias
   equipe: { tipo: Vinculo; texto: string }
@@ -61,8 +63,11 @@ export interface Plano {
 const NOMES = ['Abel', 'Bia', 'Caio', 'Dora', 'Enzo', 'Flora', 'Guto', 'Helena', 'Ivo', 'Joana', 'Kauã', 'Lia', 'Mário', 'Nina', 'Otto', 'Paula', 'Quirino', 'Rute', 'Saulo', 'Tainá', 'Ugo', 'Vera', 'Wilson', 'Xênia', 'Yara', 'Zeca']
 const RH = ['robo-901', 'robo-902']
 
-/** @param quantos from 20 (one of each kind) to 900 */
-export function inventarPlano(semente: number, quantos: number): Plano {
+/**
+ * @param quantos from 20 (one of each kind) to 900
+ * @param peloForum whether a few create their own forum account; the rest of the plan is the same either way
+ */
+export function inventarPlano(semente: number, quantos: number, peloForum = false): Plano {
   if (!Number.isInteger(semente) || semente < 0 || !Number.isInteger(quantos) || quantos < 20 || quantos > 900) {
     throw new Error('A semente é um número inteiro, e o número de robôs vai de 20 a 900.')
   }
@@ -95,6 +100,7 @@ export function inventarPlano(semente: number, quantos: number): Plano {
       telefone_no_cadastro: null,
       cpf,
       chegada,
+      cria_conta: false,
       formada: formadas!.has(i),
       dias: dias[i]!,
       equipe: { tipo, texto: eu.um(VINCULOS[tipo].textos) },
@@ -118,6 +124,11 @@ export function inventarPlano(semente: number, quantos: number): Plano {
   // The two of HR press at the same moment, about somebody who waits for them.
   const disputadas = s.embaralhar(pessoas.filter((p) => p.chegada === 'nova' && p.rh.decisao === 'aprovar'))
   for (const p of disputadas.slice(0, Math.max(1, Math.round(quantos * 0.03)))) p.rh.os_dois_juntos = true
+  if (peloForum) {
+    // Two newcomers, and one whose address is on file: connected only because the forum confirmed it.
+    const quem = [...pessoas.filter((p) => p.chegada === 'nova').slice(0, 2), pessoas.find((p) => p.chegada === 'mesmo_email')!]
+    for (const p of quem) p.cria_conta = true
+  }
   return { semente, pessoas, rh: RH }
 }
 

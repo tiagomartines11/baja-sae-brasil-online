@@ -13,10 +13,10 @@ const opcao = Object.fromEntries(opcoes.map((o) => [o.slice(0, o.indexOf('=')), 
 const linhas = (await text(process.stdin)).split('\n').filter((l) => l !== '').map((l) => JSON.parse(l))
 
 switch (oQue) {
-  /** plan, password => what forum/contas.php needs */
+  /** plan, password => what forum/contas.php needs: everybody but who creates their own account */
   case 'contas': {
     const [plano, senha] = linhas as [Plano, string]
-    const nomes = [...plano.pessoas.map((p) => p.conta), ...plano.rh]
+    const nomes = [...plano.pessoas.filter((p) => !p.cria_conta).map((p) => p.conta), ...plano.rh]
     console.log(JSON.stringify({ senha, contas: nomes.map((nome) => ({ nome, email: `${nome}@robos.invalid` })) }))
     break
   }

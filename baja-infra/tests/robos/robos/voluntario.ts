@@ -1,6 +1,7 @@
 /** What a volunteer does, in order: arrives, registers, signs up, comes back after HR has looked. */
 import { Cadastro, type Inscricao } from './cadastro.ts'
 import type { Cena } from './cena.ts'
+import { criarConta } from './conta-forum.ts'
 import type { Pessoa } from './pessoas.ts'
 import { Sessao } from './sessao.ts'
 import { Sorte } from './sorte.ts'
@@ -29,6 +30,7 @@ export class Voluntario {
   async inscreverSe(avisarQueEnviou: () => void): Promise<void> {
     const { faz } = this.pessoa
     try {
+      if (this.pessoa.cria_conta) await this.#criarConta()
       await this.#sessao.entrar()
       await this.#cadastro.chegar()
       if (faz.bisbilhota) await this.#bisbilhotar()
@@ -46,6 +48,13 @@ export class Voluntario {
       avisarQueEnviou() // Also when it stopped: nobody must wait for ever.
       this.#sessao.sair()
     }
+  }
+
+  async #criarConta(): Promise<void> {
+    const problema = await criarConta(this.#cena, this.pessoa)
+    this.#cena.diario.conferir('conta_criada', this.pessoa.conta, 'criar a conta no fórum', problema === null, problema ?? '')
+    if (problema !== null) this.#sessao.parar('criar a conta no fórum', problema)
+    this.#cena.diario.feito('contas criadas na página do fórum')
   }
 
   voltar(): Promise<void> {

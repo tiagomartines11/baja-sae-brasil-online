@@ -18,14 +18,19 @@ export class Correio {
    * The secret of the link to `pagina`, in the newest message to this robot;
    * null when none came in time.
    */
-  async segredo(para: string, pagina: string, segundos = 120): Promise<string | null> {
+  async segredo(para: string, pagina: string): Promise<string | null> {
+    return (await this.link(para, `${pagina}#`))?.split('#')[1] ?? null
+  }
+
+  /** The link with `parte` in it, in the newest message to this robot that has one. */
+  async link(para: string, parte: string, segundos = 120): Promise<string | null> {
     if (!para.endsWith('@robos.invalid')) throw new Error('Um robô ia abrir a caixa de outra pessoa, e parou.')
     for (const ate = Date.now() + segundos * 1000; Date.now() < ate; await esperar(1000)) {
       const busca = await this.#ler(`search?query=${encodeURIComponent(`to:"${para}"`)}`)
       for (const { ID } of (busca?.messages ?? []) as { ID: string }[]) {
         const texto = String((await this.#ler(`message/${ID}`))?.Text ?? '')
-        const link = texto.split(/\s+/).find((palavra) => palavra.includes(`${pagina}#`))
-        if (link !== undefined) return link.split('#')[1]!
+        const link = texto.split(/\s+/).find((palavra) => palavra.includes(parte))
+        if (link !== undefined) return link
       }
     }
     return null

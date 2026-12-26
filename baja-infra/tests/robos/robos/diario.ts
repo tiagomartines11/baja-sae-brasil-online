@@ -14,6 +14,7 @@ export const REGRAS = {
   nota_interna: 'O que o RH escreve só para si não chegou à pessoa',
   resultado_escondido: 'O que a pessoa vê não mudou por causa do que o RH decidiu sobre equipes',
   porta_fechada: 'Quem não é do RH não conseguiu abrir nem mudar nada nas páginas do RH',
+  conta_criada: 'Quem criou a conta na página do fórum recebeu o e-mail de confirmação e conseguiu usá-la',
   ligacao_certa: 'Cada pessoa foi reconhecida (ou não) como devia ao chegar',
   guardou_certo: 'O que a pessoa mandou é o que o sistema mostra depois',
   rascunho_volta: 'O rascunho estava lá quando a pessoa voltou',

@@ -186,13 +186,15 @@ look_at_logs() {
 }
 
 run() {
-    local mode="$1" began since scheme=https address report
+    local mode="$1" began since scheme=https address report how=
+    # A few create their own account on the forum's page. Not on staging: see robos/conta-forum.ts.
+    [[ "$PLACE" == staging ]] || how=pelo-forum
     [[ -n "$AUTHOR" ]] || die "Falta --autor=<seu usuário na área de juízes>."
     began="$(date +%s)" since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     address="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$EDGE\").IPAddress}}" "$NGINX")"
 
     echo "Preparando $HOW_MANY voluntários (semente $SEED)..."
-    node_alone planejar.ts "$SEED" "$HOW_MANY" > "$TMP/plan"
+    node_alone planejar.ts "$SEED" "$HOW_MANY" "$how" > "$TMP/plan"
     echo "\"$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')\"" > "$TMP/password"
     HR_IN=yes
     backstage preparar "--autor=$AUTHOR" < "$TMP/plan" > "$TMP/context"

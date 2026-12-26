@@ -100,6 +100,12 @@ test('the same CPF or phone, written in several ways, is still the same number',
   }
 })
 
+test('a few create their own forum account when asked, and nothing else changes', () => {
+  const [sem, com] = [inventarPlano(3, 20), inventarPlano(3, 20, true)]
+  assert.equal(com.pessoas.filter((p) => p.cria_conta).length, 3)
+  assert.deepEqual(com.pessoas.map((p) => ({ ...p, cria_conta: false })), sem.pessoas)
+})
+
 test('refuses a number of robots it cannot name', () => {
   for (const quantos of [0, 19, 901, 20.5, Number.NaN]) assert.throws(() => inventarPlano(1, quantos))
 })
