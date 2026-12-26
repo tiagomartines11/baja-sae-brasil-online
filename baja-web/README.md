@@ -161,19 +161,32 @@ await session.send('PUT', '/some/address', { score: 10 }); // save
 
 A new screen does not repeat any of that: `loadScreen()` loads its data and
 `LoadedPage.svelte` shows the waiting, the "Entre" and the errors
-(`src/lib/session/`). `routes/meus-dados/+page.svelte` is a short example.
+(`src/lib/session/`). `routes/voluntarios/cadastro/+page.svelte` is an example.
+
+## Meu perfil
+
+`/perfil`, for everybody who logs in (`src/lib/screens/perfil/`). `/meus-dados`,
+its old address, leads there. Nothing in it may assume that the person is a
+volunteer: the server says which cards and which fields somebody has.
+
+- **One card, one save.** `cardDraft.svelte.ts` is a card being edited: it checks a
+  field when the person leaves it, sends only what changed, and when another device
+  saved the same card, keeps what was typed and lets the person choose.
+- **The same fields elsewhere.** A page that needs something from the profile asks
+  only for what is missing, with `missingData.svelte.ts` and `MissingFields.svelte`.
+- **What is valid** is decided here (`src/lib/validation/`) and again by the server.
+  Both are tested with one list, `docs/validation-cases.json`.
 
 ## The volunteers' pages
 
 | Address | What it is |
 |---|---|
 | `/voluntarios` | for a visitor, what is open; for a volunteer, where they stand and the one next thing |
-| `/voluntarios/cadastro` | who they are, once for all years |
+| `/voluntarios/cadastro` | becoming a volunteer, once for all years: only what is missing from the profile |
 | `/voluntarios/inscricao?evento=…` | the sign-up for one event |
 | `/voluntarios/entrar#…`, `/voluntarios/parar#…` | links from e-mails |
-| `/meus-dados` | what we have about the person |
 
-- **The forms are data.** HR writes them ([docs/voluntarios.md](../docs/voluntarios.md));
+- **The sign-up form is data.** HR writes it ([docs/voluntarios.md](../docs/voluntarios.md));
   `FormWizard.svelte` shows any of them, one section at a time, and `Field.svelte`
   any type of question. A new type needs a case in `Field.svelte` and in `answers.ts`.
 - **Which questions are shown** is decided here (`conditions.ts`) and again by the

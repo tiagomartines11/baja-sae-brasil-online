@@ -80,11 +80,11 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         return $caller;
     }
 
-    /** The same, with the registration sent. */
+    /** The same, who asked to be a volunteer. */
     protected function registered(string $fullName): Caller
     {
         $caller = $this->newcomer($fullName);
-        $this->assertSame(200, $this->sendForm($caller, 'registration', self::doCadastro(['nome' => $fullName]))->status);
+        $this->assertSame(200, $this->askToVolunteer($caller)->status);
         return $caller;
     }
 
@@ -141,6 +141,54 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers]);
     }
 
+    /**
+     * Asks to be a volunteer as the page does: opens it, fills the cards and
+     * sends them. Whoever has no CPF yet says so, and only the tests about
+     * CPFs have one. $change replaces answers; null leaves one out.
+     *
+     * @param array{name?: string, cpf?: string, phone?: ?string, teams?: ?string, year?: ?int, finished?: bool, motivation?: string} $change
+     */
+    protected function askToVolunteer(Caller $caller, array $change = []): Answer
+    {
+        $screen = $this->get($caller, 'registration')->body;
+        $cards = array_column($screen['cards'], null, 'code');
+        $a = $change + ['phone' => '11 91111-1111', 'teams' => 'Não', 'year' => 2090, 'finished' => true];
+        $onFile = $cards['identity']['data'];
+        $noCpf = isset($a['cpf']) || $onFile['cpf'] !== null || $onFile['has_no_cpf'] ? [] : ['has_no_cpf' => true];
+        $filled = [
+            'contact' => $a['phone'] === null ? [] : ['phone' => $a['phone']],
+            'identity' => array_intersect_key($a, ['name' => 0, 'cpf' => 0]) + $noCpf,
+            'education' => $a['year'] === null ? [] : ['items' => [['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => $a['finished'], 'year' => $a['year']]]],
+            'teams' => $a['teams'] === null ? [] : ['text' => $a['teams']],
+        ];
+        $sent = [];
+        foreach (array_filter($filled) as $code => $data) {
+            $sent[$code] = ['version' => $cards[$code]['version'], 'data' => $data];
+        }
+        return $this->post($caller, 'registration', ['privacy_id' => $screen['privacy']['id'], 'cards' => (object) $sent, 'motivation' => $a['motivation'] ?? null]);
+    }
+
+    /** One card of the profile, as this person reads it now. @return array<string, mixed> */
+    protected function card(Caller $caller, string $code): array
+    {
+        $answer = $this->get($caller, "profile/card?card=$code");
+        $this->assertSame(200, $answer->status, (string) json_encode($answer->body));
+        return $answer->body;
+    }
+
+    /**
+     * Saves one card, starting from what is on file now. $version says
+     * another one, as an old screen would.
+     *
+     * @param array<string, mixed> $data only what changed
+     */
+    protected function saveCard(Caller $caller, string $code, array $data, ?string $version = null): Answer
+    {
+        $version ??= $this->card($caller, $code)['version'];
+        $privacy = $this->get($caller, 'profile')->body['privacy']['id'];
+        return $this->ask('PUT', $caller, "profile/card?card=$code", ['version' => $version, 'privacy_id' => $privacy, 'data' => (object) $data]);
+    }
+
     /** @param array<string, mixed>|null $body */
     protected function ask(string $method, ?Caller $caller, string $address, ?array $body): Answer
     {
@@ -161,7 +209,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null));
         $this->newRequest();
         Authorization::useServices($this->rbac);
-        $uri = rtrim(preg_match('#^(my-data|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
+        $uri = rtrim(preg_match('#^(profile|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
         [$path, $query] = explode('?', $uri, 2) + [1 => ''];
         $dispatcher = new Dispatcher(Endpoints::all(), static fn(): ?Caller => $caller, new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
         $answer = $dispatcher->respond([

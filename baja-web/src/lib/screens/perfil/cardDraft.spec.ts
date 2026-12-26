@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/client.ts';
 import { session } from '#lib/session/session.svelte.ts';
 import { CardDraft } from './cardDraft.svelte.ts';
-import type { CardOf, Education } from './cards.ts';
+import { cardRows, toConfirm, type CardOf, type Education } from './cards.ts';
 
 const send = vi.spyOn(session, 'send');
 const get = vi.spyOn(session, 'get');
@@ -114,6 +114,27 @@ describe('what is wrong', () => {
 		const draft = new CardDraft(education([COURSE]));
 		expect(await draft.save(PRIVACY)).toBeNull();
 		expect(draft.errors).toEqual({ 'items.0.year': 'Confira o ano.' });
+	});
+
+	it('is not said yet about what is only missing', () => {
+		expect(new CardDraft(contact(null, { problems: { phone: 'Escreva o seu celular.' } })).errors).toEqual({});
+	});
+
+	it('is not what a course on file asks to confirm', () => {
+		const card = { ...education([COURSE]), problems: { items: 'Confira se a sua formação continua igual.' } };
+		expect(new CardDraft(card).errors).toEqual({});
+		expect(toConfirm(card)).toContain('continua igual');
+		expect(cardRows(card)[0].problem).toBeUndefined();
+		// Something in it is wrong: that comes first.
+		expect(toConfirm({ ...card, problems: { 'items.0.year': 'Confira o ano.' } })).toBeNull();
+	});
+
+	it('asks of a course the level, whether it is finished and the year, and no more', () => {
+		const draft = new CardDraft(education([]));
+		expect(draft.checkAll()).toBe('items');
+		draft.addCourse();
+		draft.checkAll();
+		expect(Object.keys(draft.errors)).toEqual(['items.0.level', 'items.0.finished', 'items.0.year']);
 	});
 
 	it('looks at the year together with whether the course is finished', () => {

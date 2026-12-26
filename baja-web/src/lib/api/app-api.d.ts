@@ -181,28 +181,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** "Meu cadastro", with what we already know */
+        /** Becoming a volunteer: where they stand, and what is still missing from their profile */
         get: operations["getVolunteerRegistration"];
         put?: never;
-        /** Sends the registration to HR, or corrects it */
-        post: operations["sendVolunteerRegistration"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/volunteer/registration/draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Saves the registration as it is filled in */
-        put: operations["saveVolunteerRegistrationDraft"];
-        post?: never;
+        /** Saves these cards and asks HR, all of it or nothing */
+        post: operations["askToVolunteer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -378,57 +361,6 @@ export interface paths {
         post?: never;
         /** Deletes the dietary answer kept for the next event */
         delete: operations["deleteKeptProfileAnswers"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/my-data": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** "Meus dados", what we have about the person */
-        get: operations["getMyData"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/my-data/invitations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Stops or resumes invitations to volunteer */
-        put: operations["setInvitations"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/my-data/kept-answers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Deletes the dietary answer kept for the next event */
-        delete: operations["deleteKeptAnswers"];
         options?: never;
         head?: never;
         patch?: never;
@@ -988,16 +920,24 @@ export interface components {
                 contact: string | null;
             }[];
         };
-        VolunteerRegistrationForm: {
+        VolunteerRegistration: {
             status: components["schemas"]["VolunteerRegistrationStatus"];
             contact: string | null;
-            form: components["schemas"]["Form"] | null;
-            privacy: components["schemas"]["Agreement"] | null;
-            answers: components["schemas"]["Answers"];
-            /** @description Masked. When not null, the question about it may stay blank. */
-            cpf: string | null;
-            saved: components["schemas"]["LastSave"];
-            kept: components["schemas"]["KeptAnswers"];
+            /** @description Nothing is known of what they did at Baja: the page may ask why they want to take part */
+            asks_motivation: boolean;
+            missing: {
+                card: components["schemas"]["ProfileCardCode"];
+                field: string;
+                /**
+                 * @description confirm: it takes one tap, "Continua igual"
+                 * @enum {unknown}
+                 */
+                reason: "missing" | "wrong" | "confirm";
+                message: string;
+                why: string;
+            }[];
+            privacy: components["schemas"]["PrivacyShown"];
+            cards: components["schemas"]["ProfileCard"][];
         };
         VolunteerSignupForm: {
             event: {
@@ -1023,14 +963,15 @@ export interface components {
                 /** @description What they are here, in words. Empty for most people */
                 roles: string[];
             };
-            privacy: {
-                id: number;
-                title: string;
-                url: string;
-                /** @description False: show it before the first save */
-                was_seen: boolean;
-            };
+            privacy: components["schemas"]["PrivacyShown"];
             cards: components["schemas"]["ProfileCard"][];
+        };
+        PrivacyShown: {
+            id: number;
+            title: string;
+            url: string | null;
+            /** @description False: show it before the first save */
+            was_seen: boolean;
         };
         /** @enum {unknown} */
         ProfileCardCode: "contact" | "identity" | "education" | "work" | "history" | "teams" | "preferences";
@@ -1043,7 +984,7 @@ export interface components {
                 why: string;
             };
         };
-        /** @description Field to what is wrong with what is on file, or missing from it. A field of a list: "items.0.year" */
+        /** @description Field to what is wrong with what is on file, missing from it, or waiting for "Continua igual". A field of a list: "items.0.year" */
         CardProblems: {
             [key: string]: string;
         };
@@ -1066,8 +1007,9 @@ export interface components {
                     email: string;
                     /** @description The one we write to */
                     is_main: boolean;
-                    /** @description False: it waits for its link, and counts for nothing */
                     is_confirmed: boolean;
+                    /** @description Its link was not opened yet: it counts for nothing */
+                    is_waiting: boolean;
                 }[];
             };
         };
@@ -1113,9 +1055,8 @@ export interface components {
             data: {
                 company: string | null;
                 city: string | null;
-                /** @description Codes */
                 areas: string[];
-                area_options: components["schemas"]["CodeAndLabel"][];
+                area_options: string[];
             };
         };
         HistoryCard: {
@@ -1139,7 +1080,7 @@ export interface components {
             }[];
             /** @description A tree, written down in order */
             activities: {
-                code: string;
+                id: number;
                 name: string;
                 /** @description How deep in the tree; 0 is the top */
                 level: number;
@@ -1153,24 +1094,27 @@ export interface components {
             event: string | null;
             event_text: string | null;
             year: number | null;
-            /** @description The code */
-            activity: string | null;
+            /** @description The id */
+            activity: number | null;
         };
         OwnHistoryFact: {
             id: number;
             /** @description Null: an event that is not in our list */
             event_code: string | null;
-            activity_code: string | null;
             event: string;
-            year: number | null;
-            activity: string | null;
+            year: number;
+            activity: string;
+            activity_id: number;
             /** @description How sure we are, in words */
             certainty: string;
-            result: string | null;
+            /** @enum {unknown} */
+            result: "entregue" | "entregue_atrasado" | "nao_entregue" | "presente" | "ausente" | null;
             /** @description They wrote it: they may correct it or remove it */
             is_own: boolean;
             /** @description They said it is wrong, and HR has not answered yet */
             is_disputed: boolean;
+            /** @description They said it is wrong, and HR answered that it is right */
+            is_settled: boolean;
         };
         TeamsCard: {
             /** @constant */
@@ -1194,7 +1138,7 @@ export interface components {
             problems: components["schemas"]["CardProblems"];
             data: {
                 shirt: string | null;
-                shirt_options: components["schemas"]["CodeAndLabel"][];
+                shirt_options: string[];
                 receives_invitations: boolean;
                 /** @description The diet, kept for the next event because they asked */
                 kept_answers: {
@@ -1218,34 +1162,6 @@ export interface components {
             text?: string | null;
             shirt?: string | null;
             receives_invitations?: boolean;
-        };
-        MyData: {
-            name: string;
-            nickname: string | null;
-            phone: string | null;
-            emails: {
-                email: string;
-                /** @description The one we write to */
-                is_main: boolean;
-            }[];
-            /** @description Masked */
-            cpf: string | null;
-            identity_checked: boolean;
-            education: components["schemas"]["Education"][];
-            teams: {
-                kind: string;
-                team: string | null;
-                school: string | null;
-            }[];
-            /** @description What they answered about their relations with teams. Not what HR decided */
-            team_relation: string | null;
-            areas: string[];
-            receives_invitations: boolean;
-            kept_answers: {
-                question: string;
-                answer: string;
-                kept_until: string;
-            }[];
         };
         /** @description Question code to answer. texto_curto, texto_longo and data: a text; sim_nao and aceite: true or false; numero: a number; escolha: a code; varias and ordem: a list of codes; dias: a list of days (2027-03-18); disponibilidade: {"periodos": [{"inicio", "fim", "nota"}]}. */
         Answers: {
@@ -1622,7 +1538,7 @@ export interface components {
     parameters: {
         /** @description programa.programa_id */
         Programa: string;
-        ProfileCard: components["schemas"]["ProfileCardCode"];
+        ProfileCard: string;
         /** @description csrf_token of the last GET /api/app/session */
         CsrfToken: string;
     };
@@ -1948,19 +1864,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The form; null after HR refused the registration */
+            /** @description Also with every card a volunteer has, which /profile only shows after they ask */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VolunteerRegistrationForm"];
+                    "application/json": components["schemas"]["VolunteerRegistration"];
                 };
             };
             default: components["responses"]["Error"];
         };
     };
-    sendVolunteerRegistration: {
+    askToVolunteer: {
         parameters: {
             query?: never;
             header: {
@@ -1973,11 +1889,16 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Of the form that was on the screen */
-                    version_id: number;
                     /** @description Of the privacy notice that was shown */
                     privacy_id: number;
-                    answers: components["schemas"]["Answers"];
+                    /** @description Card code to what was filled in. The errors have the card first: "contact.phone" */
+                    cards: {
+                        [key: string]: {
+                            version: string;
+                            data: components["schemas"]["ProfileCardData"];
+                        };
+                    };
+                    motivation: string | null;
                 };
             };
         };
@@ -1993,38 +1914,6 @@ export interface operations {
                         label: string;
                         warnings: string[];
                     };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    saveVolunteerRegistrationDraft: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description csrf_token of the last GET /api/app/session */
-                "X-CSRF-Token": components["parameters"]["CsrfToken"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    answers: components["schemas"]["Answers"];
-                    /** @description Of the save this screen started from */
-                    revision: number | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DraftSaved"];
                 };
             };
             default: components["responses"]["Error"];
@@ -2395,97 +2284,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Nothing is kept */
+            /** @description The card as it is now, with nothing kept */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        kept_answers: string[];
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    getMyData: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description To read only; the registration form changes it */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MyData"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    setInvitations: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description csrf_token of the last GET /api/app/session */
-                "X-CSRF-Token": components["parameters"]["CsrfToken"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    receive: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description As it is now */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        receives_invitations: boolean;
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    deleteKeptAnswers: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description csrf_token of the last GET /api/app/session */
-                "X-CSRF-Token": components["parameters"]["CsrfToken"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": Record<string, never>;
-            };
-        };
-        responses: {
-            /** @description Nothing is kept */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        kept_answers: string[];
+                        card: components["schemas"]["ProfileCard"];
                     };
                 };
             };

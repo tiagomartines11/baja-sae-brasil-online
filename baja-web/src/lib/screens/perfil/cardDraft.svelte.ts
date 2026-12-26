@@ -20,7 +20,7 @@ import { checkCpf } from '#lib/validation/cpf.ts';
 import { checkPersonName } from '#lib/validation/personName.ts';
 import { checkPhone, showPhone } from '#lib/validation/phone.ts';
 import { checkGraduationYear } from '#lib/validation/year.ts';
-import type { Card, CardCode, Education } from './cards.ts';
+import { toConfirm, type Card, type CardCode, type Education } from './cards.ts';
 
 /** A course as it is being typed. */
 export interface CourseRow {
@@ -38,13 +38,13 @@ export const newCourse = (): CourseRow => ({ level: '', course: '', school: '', 
 /** What to say when something required was left blank, where no check says it (src/lib/validation). */
 const MISSING: Record<string, string> = {
 	level: 'Escolha o nível.',
-	course: 'Escreva o curso.',
-	school: 'Escreva onde você estuda ou estudou.',
 	finished: 'Diga se você já concluiu.',
 	year: 'Escreva o ano.',
 	text: 'Escreva a sua ligação com equipes. Se não tem nenhuma, escreva "nenhuma".',
 	shirt: 'Escolha um tamanho.'
 };
+
+const OPTIONAL_IN_A_COURSE = ['course', 'school'];
 
 export class CardDraft {
 	card = $state.raw() as Card;
@@ -69,8 +69,10 @@ export class CardDraft {
 		this.card = card;
 		this.#start = startValues(card);
 		this.#values = startValues(card);
-		// What is wrong on file is said from the start, next to the field.
-		this.errors = { ...card.problems };
+		// What is wrong on file is said from the start, next to the field. What
+		// is only missing waits until they try to save.
+		const isOnFile = (path: string) => !this.#isBlank(path) || path.includes('.') || (path === 'cpf' && card.code === 'identity' && card.data.cpf !== null);
+		this.errors = toConfirm(card) === null ? Object.fromEntries(Object.entries(card.problems).filter(([path]) => isOnFile(path))) : {};
 		this.suggestions = {};
 		this.newer = null;
 		this.failure = '';
@@ -178,8 +180,7 @@ export class CardDraft {
 	}
 
 	#isRequired(path: string): boolean {
-		// A course that is there must be whole; one not wanted is removed.
-		if (path.startsWith('items.')) return true;
+		if (path.startsWith('items.')) return !OPTIONAL_IN_A_COURSE.includes(path.split('.')[2]);
 		// The CPF on file is masked and does not come back: blank means "keep it".
 		if (path === 'cpf') return this.card.fields.cpf.is_required && this.#values.has_no_cpf !== true && (this.card.code !== 'identity' || this.card.data.cpf === null);
 		return this.card.fields[path]?.is_required ?? false;

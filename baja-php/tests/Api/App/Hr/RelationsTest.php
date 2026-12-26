@@ -45,17 +45,17 @@ final class RelationsTest extends HrApiTestCase
      */
     public function testClearingSeveralAndWhoWasSkipped(): void
     {
-        $ana = $this->waiting('Ana Teste', '111222333', ['vinculo-equipe' => self::BROTHER]);
+        $ana = $this->waiting('Ana Teste', '111222333', ['teams' => self::BROTHER]);
         $biaCaller = $this->registered('Bia Teste');
         $bia = $this->registrationOf($biaCaller);
         $caio = $this->waiting('Caio Teste', '333444555');
-        $davi = $this->waiting('Davi Teste', '444555666', ['vinculo-equipe' => 'Oriento uma equipe.']);
+        $davi = $this->waiting('Davi Teste', '444555666', ['teams' => 'Oriento uma equipe.']);
         $hr = $this->hr();
         $this->assertSame(['Ana Teste', 'Bia Teste', 'Caio Teste', 'Davi Teste'], $this->names($hr, 'aguarda'));
         $this->assertSame([self::BROTHER, null], [$this->listed($hr)[0]['relation']['text'], $this->listed($hr)[0]['relation']['result']]);
         $read = $this->relations($hr);
 
-        $this->assertSame(200, $this->sendForm($biaCaller, 'registration', self::doCadastro(['nome' => 'Bia Teste', 'vinculo-equipe' => 'Entrei numa equipe ontem.']))->status);
+        $this->assertSame(200, $this->askToVolunteer($biaCaller, ['teams' => 'Entrei numa equipe ontem.'])->status);
         $this->assertSame(200, $this->evaluate($this->hr('colega'), $davi, ['result' => 'restrito', 'reason' => 'Orienta', 'teams' => ['Equipe Inventada']])->status);
 
         $answer = $this->manage($hr, 'relations/clear', ['items' => array_map(static fn(int $id): array => ['id' => $id, 'relation' => $read[$id]], [$ana, $bia, $davi])]);
@@ -74,7 +74,7 @@ final class RelationsTest extends HrApiTestCase
     /** One of another program among them, or somebody else's answer: nothing is marked for them. */
     public function testOnlyTheAnswerOfThatPerson(): void
     {
-        [$ana, $caio] = [$this->waiting('Ana Teste', '111222333', ['vinculo-equipe' => self::BROTHER]), $this->waiting('Caio Teste', '333444555')];
+        [$ana, $caio] = [$this->waiting('Ana Teste', '111222333', ['teams' => self::BROTHER]), $this->waiting('Caio Teste', '333444555')];
         $hr = $this->hr();
         $read = $this->relations($hr);
         $this->assertRefused(403, 'forbidden', $this->manage($hr, 'relations/clear', ['items' => [['id' => $ana, 'relation' => $read[$ana]], ['id' => 999999999, 'relation' => 1]]]));
@@ -100,9 +100,9 @@ final class RelationsTest extends HrApiTestCase
     {
         $project = $this->s->cadastros->salvar('atividade_catalogo', self::PROGRAM, 'zz-projeto', ['nome' => 'Projeto de teste']);
         $caller = $this->newcomer('Ana Teste');
-        $this->sendForm($caller, 'registration', self::doCadastro(['nome' => 'Ana Teste', 'vinculo-equipe' => self::BROTHER]));
+        $this->askToVolunteer($caller, ['teams' => self::BROTHER]);
         $ana = $this->registrationOf($caller);
-        $before = [$this->get($caller)->body, $this->get($caller, 'registration')->body, $this->get($caller, 'my-data')->body];
+        $before = [$this->get($caller)->body, $this->get($caller, 'registration')->body, $this->get($caller, 'profile')->body];
         $hr = $this->hr();
         $activities = $this->get($hr, 'manage/volunteers/relations/activities?prog=' . self::PROGRAM)->body['activities'];
         $this->assertContains(['id' => $project, 'name' => 'Projeto de teste', 'level' => 0], $activities);
@@ -116,14 +116,14 @@ final class RelationsTest extends HrApiTestCase
             'previous' => null,
         ], $record['relation_record']);
         $this->assertNotContains('relation', $record['to_check']);
-        $this->assertEquals($before, [$this->get($caller)->body, $this->get($caller, 'registration')->body, $this->get($caller, 'my-data')->body], 'she learns nothing');
-        $this->assertSame(self::BROTHER, $before[2]['team_relation']);
+        $this->assertEquals($before, [$this->get($caller)->body, $this->get($caller, 'registration')->body, $this->get($caller, 'profile')->body], 'she learns nothing');
+        $this->assertSame(self::BROTHER, array_column($before[2]['cards'], null, 'code')['teams']['data']['text']);
     }
 
     /** What is missing is said next to its field, and nothing is saved. */
     public function testWhatIsMissingIsSaid(): void
     {
-        $ana = $this->waiting('Ana Teste', change: ['vinculo-equipe' => self::BROTHER]);
+        $ana = $this->waiting('Ana Teste', change: ['teams' => self::BROTHER]);
         $hr = $this->hr();
         foreach ([
             [['result' => 'talvez'], 'result'],
@@ -148,7 +148,7 @@ final class RelationsTest extends HrApiTestCase
      */
     public function testTheSecondOneIsToldThatItWasEvaluated(): void
     {
-        $ana = $this->waiting('Ana Teste', change: ['vinculo-equipe' => self::BROTHER]);
+        $ana = $this->waiting('Ana Teste', change: ['teams' => self::BROTHER]);
         [$first, $second] = [$this->hr('primeira'), $this->hr('segunda')];
         $this->assertSame(200, $this->evaluate($first, $ana, ['result' => 'nao_elegivel', 'reason' => 'É da equipe'])->status);
         $late = $this->evaluate($second, $ana, ['seen' => null, 'result' => 'sem_impedimento']);
@@ -168,7 +168,7 @@ final class RelationsTest extends HrApiTestCase
         $hr = $this->hr();
         $this->evaluate($hr, $ana, ['result' => 'sem_impedimento']);
         $this->assertNotContains('relation', $this->record($hr, $ana)->body['to_check']);
-        $this->sendForm($caller, 'registration', self::doCadastro(['nome' => 'Ana Teste', 'vinculo-equipe' => self::BROTHER]));
+        $this->askToVolunteer($caller, ['teams' => self::BROTHER]);
         $record = $this->record($hr, $ana)->body;
         $this->assertContains('relation', $record['to_check']);
         $this->assertSame([self::BROTHER, null], [$record['relation']['text'], $record['relation']['result']]);

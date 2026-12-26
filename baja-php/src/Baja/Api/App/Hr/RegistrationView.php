@@ -8,6 +8,7 @@ use Baja\Api\App\Volunteer\FormView;
 use Baja\Api\App\Volunteer\VolunteerArea;
 use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Recusado;
+use Baja\Validacao\Telefone;
 
 /** A registration as HR's pages get it: one line of the list, and the whole record. */
 final class RegistrationView
@@ -85,7 +86,7 @@ final class RegistrationView
         $data = $record['dados'];
         return self::item($record, $suggested === null ? null : ['id' => (int) $suggested['cargo_id'], 'code' => $suggested['codigo'], 'name' => $suggested['nome']]) + [
             'cpf_masked' => $record['cpf_mascarado'],
-            'phone' => $data['telefone'], 'company' => $data['empresa'], 'company_city' => $data['empresa_cidade'],
+            'phone' => $data['telefone'] === null ? null : Telefone::mostrar($data['telefone']), 'company' => $data['empresa'], 'company_city' => $data['empresa_cidade'],
             'sae_member' => $data['sae_associado'] === null ? null : (bool) $data['sae_associado'],
             'emails' => $record['emails'],
             'education' => array_map(static fn(array $f): array => [

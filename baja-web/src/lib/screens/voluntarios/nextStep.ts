@@ -33,11 +33,10 @@ export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[])
 	if (registration?.state === 'recusado') return null;
 	if (!isRegistrationDone(registration)) {
 		const step = (label: string, reason: string) => ({ label, reason, address: REGISTRATION_PATH });
-		if (registration === null) return step('Fazer meu cadastro', 'Primeiro, conte quem é você. O cadastro vale para todos os anos.');
+		if (registration === null) return step('Fazer meu cadastro', 'Pedimos só o que falta no seu perfil. Você faz uma vez, e vale para todos os anos.');
 		if (registration.state === 'falta_informacao') return step('Completar meu cadastro', 'Corrija o que pedimos e envie de novo.');
-		if (registration.state === 'rascunho') return step('Continuar meu cadastro', 'Você já começou. O que preencheu está salvo.');
 		// On file from past years: they confirm it once.
-		return step('Conferir meu cadastro', 'Já temos os seus dados. Confira se está tudo certo e envie.');
+		return step('Conferir meu cadastro', 'Já temos os seus dados de outros anos. Confira e envie: é uma vez só.');
 	}
 	const signupOf = (event: OpenEvent) => signups.find((signup) => signup.event.code === event.code);
 	for (const event of openEvents) {

@@ -4,12 +4,12 @@
 -->
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
-	import Notice from '#lib/components/Notice.svelte';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
 	import { CardDraft } from '../cardDraft.svelte.ts';
-	import { CARD_TEXTS, cardRows, type Card, type Profile } from '../cards.ts';
+	import { CARD_TEXTS, cardRows, toConfirm, type Card, type Profile } from '../cards.ts';
 	import { HeldHeight } from '../heldHeight.svelte.ts';
 	import CardFields from './CardFields.svelte';
+	import NewerVersion from './NewerVersion.svelte';
 	import PrivacyLine from './PrivacyLine.svelte';
 
 	let {
@@ -40,7 +40,9 @@
 	const isDirty = $derived(draft !== null && draft.changed.length > 0);
 	$effect(() => ondirty(isDirty));
 
-	const needsConfirming = $derived(card.code === 'education' && !card.is_empty && !card.data.is_confirmed);
+	const question = $derived(toConfirm(card));
+	/** The invitations are always there to read, even when nothing was chosen. */
+	const isEmpty = $derived(card.is_empty && card.code !== 'preferences');
 
 	async function open() {
 		box.press();
@@ -50,6 +52,8 @@
 		box.element?.querySelector<HTMLElement>('input, textarea, button')?.focus();
 	}
 	async function close() {
+		// The field with the keyboard leaves while there is still a draft to tell.
+		if (document.activeElement instanceof HTMLElement && box.element?.contains(document.activeElement)) document.activeElement.blur();
 		draft = null;
 		await tick();
 		opener?.focus({ preventScroll: true });
@@ -63,7 +67,7 @@
 		const saved = await current.save(privacy.id);
 		if (saved !== null) return show(saved);
 		await tick();
-		box.element?.querySelector<HTMLElement>('[aria-invalid="true"], .newer button')?.focus();
+		box.element?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 	}
 	async function show(saved: Card) {
 		box.beforeChange();
@@ -106,19 +110,19 @@
 		<span class="saved" role="status">{wasSaved ? 'Salvo' : ''}</span>
 		{#if draft === null}
 			<button type="button" class="button" bind:this={opener} onclick={open}>
-				{card.is_empty ? 'Adicionar' : 'Editar'}<span class="visually-hidden"> {texts.title}</span>
+				{isEmpty ? 'Adicionar' : 'Editar'}<span class="visually-hidden"> {texts.title}</span>
 			</button>
 		{/if}
 	</header>
 
 	{#if draft === null}
-		{#if card.is_empty}
+		{#if isEmpty}
 			<p class="invitation">{texts.invitation}</p>
 			{#each Object.entries(card.problems) as [field, problem] (field)}<p class="missing">{problem}</p>{/each}
 		{:else}
 			<AnswerList rows={cardRows(card)} blank="Não informado" />
-			{#if needsConfirming}
-				<p class="confirm">Isto ainda está certo?</p>
+			{#if question !== null}
+				<p class="confirm">{question}</p>
 				{#if !privacy.was_seen}<PrivacyLine {privacy} />{/if}
 				<button type="button" class="button" disabled={isConfirming} onclick={confirmSame}>Continua igual</button>
 				<p class="failure" role="alert">{confirmFailure}</p>
@@ -135,29 +139,21 @@
 		>
 			<CardFields {draft} />
 			{#if !privacy.was_seen}<PrivacyLine {privacy} />{/if}
-			{#if draft.newer !== null}
-				<div class="newer">
-					<Notice kind="warn" title="Isto mudou em outro aparelho">O que está salvo agora é:</Notice>
-					<AnswerList rows={cardRows(draft.newer)} blank="Não informado" />
-					<button type="button" class="button" onclick={keepMine}>Salvar o que escrevi aqui</button>
-					<button type="button" class="button" onclick={takeNewer}>Ficar com o que está salvo</button>
-				</div>
-			{:else}
-				<p class="failure" role="alert">{draft.failure}</p>
-				<div class="actions">
-					<button type="submit" class="button primary" disabled={draft.isSaving}>Salvar</button>
-					<button
-						type="button"
-						class="button quiet"
-						disabled={draft.isSaving}
-						onclick={() => {
-							box.press();
-							void close();
-						}}>Cancelar</button
-					>
-				</div>
-			{/if}
+			<p class="failure" role="alert">{draft.failure}</p>
+			<div class="actions">
+				<button type="submit" class="button primary" disabled={draft.isSaving}>Salvar</button>
+				<button
+					type="button"
+					class="button quiet"
+					disabled={draft.isSaving}
+					onclick={() => {
+						box.press();
+						void close();
+					}}>Cancelar</button
+				>
+			</div>
 		</form>
+		<NewerVersion {draft} mineLabel="Salvar o que escrevi aqui" onmine={keepMine} onnewer={takeNewer} />
 	{/if}
 </section>
 
@@ -206,8 +202,7 @@
 		color: var(--danger);
 		font-size: 15px;
 	}
-	.actions,
-	.newer {
+	.actions {
 		display: grid;
 		gap: var(--space-2);
 	}

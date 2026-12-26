@@ -193,12 +193,12 @@
 						{/each}
 					</section>
 
-					<section>
-						<h2>O que respondeu no cadastro</h2>
-						{#if data.answers === null}<p class="muted">Ainda não enviou o formulário.</p>{:else}
+					{#if data.answers !== null}
+						<section>
+							<h2>O que respondeu no formulário antigo</h2>
 							<AnswerList rows={data.answers.map((answer, index) => ({ key: String(index), question: answer.text, lines: describe(answer.type, answer.value) }))} />
-						{/if}
-					</section>
+						</section>
+					{/if}
 
 					<section>
 						<h2>O que já aconteceu</h2>

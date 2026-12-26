@@ -2,12 +2,12 @@
 <script lang="ts">
 	import type { Profile } from '../cards.ts';
 
-	let { privacy }: { privacy: Profile['privacy'] } = $props();
+	let { privacy, action = 'salvar' }: { privacy: Profile['privacy']; /** What their button says. */ action?: string } = $props();
 </script>
 
 <p>
-	Ao salvar, vale a
-	<a href={privacy.url} target="_blank" rel="noopener noreferrer">{privacy.title}<span class="visually-hidden"> (abre em outra aba)</span></a>.
+	Ao {action}, vale a
+	{#if privacy.url === null}{privacy.title}{:else}<a href={privacy.url} target="_blank" rel="noopener noreferrer">{privacy.title}<span class="visually-hidden"> (abre em outra aba)</span></a>{/if}.
 </p>
 
 <style>

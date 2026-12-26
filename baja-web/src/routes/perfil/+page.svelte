@@ -4,9 +4,9 @@
 	volunteer has more of them than somebody who never asked to be one.
 -->
 <script lang="ts">
-	import { beforeNavigate } from '$app/navigation';
 	import { ApiError } from '#lib/api/client.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import { askBeforeLeaving } from '#lib/screens/perfil/askBeforeLeaving.svelte.ts';
 	import type { Card, Profile } from '#lib/screens/perfil/cards.ts';
 	import HistoryCard from '#lib/screens/perfil/components/HistoryCard.svelte';
 	import ProfileCard from '#lib/screens/perfil/components/ProfileCard.svelte';
@@ -36,31 +36,17 @@
 		return { name, call_me: nickname ?? words[0], initials: (words[0].charAt(0) + (words.length > 1 ? words[words.length - 1].charAt(0) : '')).toUpperCase() };
 	}
 
-	// ---- Nothing typed is lost without a question ----------------------------
-
+	/** The cards with something typed and not saved. */
 	const dirty = $state<Record<string, boolean>>({});
-	const isDirty = $derived(Object.values(dirty).some(Boolean));
-	beforeNavigate(({ willUnload, cancel }) => {
-		if (isDirty && !willUnload && !confirm('Sair sem salvar? O que você escreveu será perdido.')) cancel();
-	});
+	askBeforeLeaving(() => Object.values(dirty).some(Boolean));
 
 	let isDeleting = $state(false);
 	async function deleteKept() {
-		await session.send('DELETE', '/profile/kept-answers', {});
-		if (screen.data === null) return;
-		screen.data = {
-			...screen.data,
-			cards: screen.data.cards.map((card) => (card.code === 'preferences' ? { ...card, data: { ...card.data, kept_answers: [] } } : card))
-		};
+		put((await session.send<{ card: Card }>('DELETE', '/profile/kept-answers', {})).card, false);
 	}
 </script>
 
 <svelte:head><title>Meu perfil - Baja SAE BRASIL</title></svelte:head>
-<svelte:window
-	onbeforeunload={(event) => {
-		if (isDirty) event.preventDefault();
-	}}
-/>
 
 <div class="page">
 	{#if isUnknown}
@@ -94,7 +80,7 @@
 						{/if}
 					{/each}
 				</div>
-				<p class="privacy"><a href={privacy.url} target="_blank" rel="noopener noreferrer">{privacy.title}<span class="visually-hidden"> (abre em outra aba)</span></a></p>
+				{#if privacy.url !== null}<p class="privacy"><a href={privacy.url} target="_blank" rel="noopener noreferrer">{privacy.title}<span class="visually-hidden"> (abre em outra aba)</span></a></p>{/if}
 			{/snippet}
 		</LoadedPage>
 	{/if}

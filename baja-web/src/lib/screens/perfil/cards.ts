@@ -41,7 +41,7 @@ export function cardRows(card: Card): Row[] {
 	switch (card.code) {
 		case 'contact':
 			add('phone', 'Telefone', card.data.phone_shown ?? (card.data.phone === null ? null : showPhone(card.data.phone)));
-			rows.push({ key: 'emails', question: 'E-mail', lines: card.data.emails.map((email) => describeEmail(email, card.data.emails.length)) });
+			add('emails', 'E-mail', ...card.data.emails.map((email) => describeEmail(email, card.data.emails.length)));
 			break;
 		case 'identity':
 			add('name', 'Nome completo', card.data.name);
@@ -54,14 +54,14 @@ export function cardRows(card: Card): Row[] {
 		case 'work':
 			add('company', 'Empresa', card.data.company);
 			add('city', 'Cidade', card.data.city);
-			add('areas', 'Áreas de experiência', ...card.data.areas.map((code) => labelOf(card.data.area_options, code)));
+			add('areas', 'Áreas de experiência', ...card.data.areas);
 			break;
 		case 'teams':
 			add('text', 'Sua ligação com equipes', card.data.text);
 			break;
 		case 'preferences':
 			add('receives_invitations', 'Convites por e-mail', card.data.receives_invitations ? 'Quero receber' : 'Não quero receber');
-			add('shirt', 'Camiseta', card.data.shirt === null ? null : labelOf(card.data.shirt_options, card.data.shirt));
+			add('shirt', 'Camiseta', card.data.shirt);
 			break;
 		case 'history':
 			break; // a list with its own buttons: HistoryCard.svelte
@@ -69,15 +69,22 @@ export function cardRows(card: Card): Row[] {
 	return rows;
 }
 
+/**
+ * "Is this still right?", about courses that are on file and nobody
+ * confirmed. Null when there is nothing to ask, or something to correct first.
+ */
+export const toConfirm = (card: Card): string | null => (card.code === 'education' && !card.is_empty ? (card.problems.items ?? null) : null);
+
 /** The first problem of a field, or of anything inside it ("items.1.year"). */
 function problemOf(card: Card, field: string): string | undefined {
+	if (toConfirm(card) !== null) return undefined; // a question, not something wrong
 	return Object.entries(card.problems).find(([key]) => key === field || key.startsWith(`${field}.`))?.[1];
 }
 
-export const labelOf = (options: { code: string; label: string }[], code: string): string => options.find((option) => option.code === code)?.label ?? code;
+const labelOf = (options: { code: string; label: string }[], code: string): string => options.find((option) => option.code === code)?.label ?? code;
 
-function describeEmail({ email, is_main, is_confirmed }: CardOf<'contact'>['data']['emails'][number], howMany: number): string {
-	if (!is_confirmed) return `${email} (falta abrir o link que enviamos)`;
+function describeEmail({ email, is_main, is_waiting }: CardOf<'contact'>['data']['emails'][number], howMany: number): string {
+	if (is_waiting) return `${email} (falta abrir o link que enviamos)`;
 	return is_main && howMany > 1 ? `${email} (escrevemos para este)` : email;
 }
 
@@ -85,3 +92,8 @@ export function describeCourse({ level, course, school, year, finished }: Educat
 	const end = year === null ? (finished === false ? 'em andamento' : null) : finished === false ? `termina em ${year}` : String(year);
 	return [labelOf(levels, level), course, school, end].filter((part) => part !== null && part !== '').join(', ');
 }
+
+/** How it went, in words for the person it is about. */
+export const RESULT_TEXTS: Record<NonNullable<CardOf<'history'>['data']['facts'][number]['result']>, string> = {
+	entregue: 'Entregue', entregue_atrasado: 'Entregue com atraso', nao_entregue: 'Não entregue', presente: 'Você esteve lá', ausente: 'Você não pôde ir'
+};

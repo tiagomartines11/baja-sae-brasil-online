@@ -293,20 +293,19 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/app/volunteer/registration:
     get:
-      summary: '"Meu cadastro", with what we already know'
+      summary: 'Becoming a volunteer: where they stand, and what is still missing from their profile'
       operationId: getVolunteerRegistration
       x-access: forum_account
       responses:
         '200':
-          description: The form; null after HR refused the registration
+          description: Also with every card a volunteer has, which /profile only shows after they ask
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/VolunteerRegistrationForm'
+              schema: { $ref: '#/components/schemas/VolunteerRegistration' }
         default: { $ref: '#/components/responses/Error' }
     post:
-      summary: Sends the registration to HR, or corrects it
-      operationId: sendVolunteerRegistration
+      summary: Saves these cards and asks HR, all of it or nothing
+      operationId: askToVolunteer
       x-access: forum_account
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
@@ -317,11 +316,20 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [version_id, privacy_id, answers]
+              required: [privacy_id, cards, motivation]
               properties:
-                version_id: { type: integer, description: 'Of the form that was on the screen' }
                 privacy_id: { type: integer, description: 'Of the privacy notice that was shown' }
-                answers: { $ref: '#/components/schemas/Answers' }
+                cards:
+                  type: object
+                  description: 'Card code to what was filled in. The errors have the card first: "contact.phone"'
+                  additionalProperties:
+                    type: object
+                    additionalProperties: false
+                    required: [version, data]
+                    properties:
+                      version: { type: string }
+                      data: { $ref: '#/components/schemas/ProfileCardData' }
+                motivation: { type: [string, 'null'] }
       responses:
         '200':
           description: Sent
@@ -335,32 +343,6 @@ paths:
                   state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
                   label: { type: string }
                   warnings: { type: array, items: { type: string } }
-        default: { $ref: '#/components/responses/Error' }
-  /api/app/volunteer/registration/draft:
-    put:
-      summary: Saves the registration as it is filled in
-      operationId: saveVolunteerRegistrationDraft
-      x-access: forum_account
-      parameters:
-        - $ref: '#/components/parameters/CsrfToken'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [answers, revision]
-              properties:
-                answers: { $ref: '#/components/schemas/Answers' }
-                revision: { type: [integer, 'null'], description: 'Of the save this screen started from' }
-      responses:
-        '200':
-          description: Saved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DraftSaved'
         default: { $ref: '#/components/responses/Error' }
   /api/app/volunteer/signup:
     get:
@@ -642,80 +624,15 @@ paths:
             schema: { type: object, maxProperties: 0 }
       responses:
         '200':
-          description: Nothing is kept
+          description: The card as it is now, with nothing kept
           content:
             application/json:
               schema:
                 type: object
                 additionalProperties: false
-                required: [kept_answers]
+                required: [card]
                 properties:
-                  kept_answers: { type: array, maxItems: 0, items: { type: string } }
-        default: { $ref: '#/components/responses/Error' }
-  /api/app/my-data:
-    get:
-      summary: '"Meus dados", what we have about the person'
-      operationId: getMyData
-      x-access: forum_account
-      responses:
-        '200':
-          description: To read only; the registration form changes it
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MyData' }
-        default: { $ref: '#/components/responses/Error' }
-  /api/app/my-data/invitations:
-    put:
-      summary: Stops or resumes invitations to volunteer
-      operationId: setInvitations
-      x-access: forum_account
-      parameters:
-        - $ref: '#/components/parameters/CsrfToken'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [receive]
-              properties:
-                receive: { type: boolean }
-      responses:
-        '200':
-          description: As it is now
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [receives_invitations]
-                properties:
-                  receives_invitations: { type: boolean }
-        default: { $ref: '#/components/responses/Error' }
-  /api/app/my-data/kept-answers:
-    delete:
-      summary: Deletes the dietary answer kept for the next event
-      operationId: deleteKeptAnswers
-      x-access: forum_account
-      parameters:
-        - $ref: '#/components/parameters/CsrfToken'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, maxProperties: 0 }
-      responses:
-        '200':
-          description: Nothing is kept
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [kept_answers]
-                properties:
-                  kept_answers: { type: array, maxItems: 0, items: { type: string } }
+                  card: { $ref: '#/components/schemas/ProfileCard' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/programs:
     get:
@@ -1577,7 +1494,7 @@ components:
       name: card
       in: query
       required: true
-      schema: { $ref: '#/components/schemas/ProfileCardCode' }
+      schema: { type: string, pattern: '^[a-z]{1,20}$' }
     CsrfToken:
       name: X-CSRF-Token
       in: header
@@ -1768,19 +1685,28 @@ components:
                 enum: [inscrito, selecionado, lista_de_espera, recusado, nao_elegivel, confirmado, desistiu]
               label: { type: string }
               contact: { type: [string, 'null'], description: 'Only with recusado: who to write to' }
-    VolunteerRegistrationForm:
+    VolunteerRegistration:
       type: object
       additionalProperties: false
-      required: [status, contact, form, privacy, answers, cpf, saved, kept]
+      required: [status, contact, asks_motivation, missing, privacy, cards]
       properties:
         status: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
         contact: { type: [string, 'null'] }
-        form: { oneOf: [{ $ref: '#/components/schemas/Form' }, { type: 'null' }] }
-        privacy: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
-        answers: { $ref: '#/components/schemas/Answers' }
-        cpf: { type: [string, 'null'], description: 'Masked. When not null, the question about it may stay blank.' }
-        saved: { $ref: '#/components/schemas/LastSave' }
-        kept: { $ref: '#/components/schemas/KeptAnswers' }
+        asks_motivation: { type: boolean, description: 'Nothing is known of what they did at Baja: the page may ask why they want to take part' }
+        missing:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [card, field, reason, message, why]
+            properties:
+              card: { $ref: '#/components/schemas/ProfileCardCode' }
+              field: { type: string }
+              reason: { enum: [missing, wrong, confirm], description: 'confirm: it takes one tap, "Continua igual"' }
+              message: { type: string }
+              why: { type: string }
+        privacy: { $ref: '#/components/schemas/PrivacyShown' }
+        cards: { type: array, items: { $ref: '#/components/schemas/ProfileCard' } }
     VolunteerSignupForm:
       type: object
       additionalProperties: false
@@ -1816,16 +1742,17 @@ components:
             call_me: { type: string, description: 'The nickname, or the first name' }
             initials: { type: string }
             roles: { type: array, items: { type: string }, description: 'What they are here, in words. Empty for most people' }
-        privacy:
-          type: object
-          additionalProperties: false
-          required: [id, title, url, was_seen]
-          properties:
-            id: { type: integer }
-            title: { type: string }
-            url: { type: string }
-            was_seen: { type: boolean, description: 'False: show it before the first save' }
+        privacy: { $ref: '#/components/schemas/PrivacyShown' }
         cards: { type: array, items: { $ref: '#/components/schemas/ProfileCard' } }
+    PrivacyShown:
+      type: object
+      additionalProperties: false
+      required: [id, title, url, was_seen]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        url: { type: [string, 'null'] }
+        was_seen: { type: boolean, description: 'False: show it before the first save' }
     ProfileCardCode:
       enum: [contact, identity, education, work, history, teams, preferences]
     ProfileCard:
@@ -1849,7 +1776,7 @@ components:
           why: { type: string, description: 'Why we ask, in one line' }
     CardProblems:
       type: object
-      description: 'Field to what is wrong with what is on file, or missing from it. A field of a list: "items.0.year"'
+      description: 'Field to what is wrong with what is on file, missing from it, or waiting for "Continua igual". A field of a list: "items.0.year"'
       additionalProperties: { type: string }
     CodeAndLabel:
       type: object
@@ -1880,11 +1807,12 @@ components:
               items:
                 type: object
                 additionalProperties: false
-                required: [email, is_main, is_confirmed]
+                required: [email, is_main, is_confirmed, is_waiting]
                 properties:
                   email: { type: string }
                   is_main: { type: boolean, description: The one we write to }
-                  is_confirmed: { type: boolean, description: 'False: it waits for its link, and counts for nothing' }
+                  is_confirmed: { type: boolean }
+                  is_waiting: { type: boolean, description: 'Its link was not opened yet: it counts for nothing' }
     IdentityCard:
       type: object
       additionalProperties: false
@@ -1940,8 +1868,8 @@ components:
           properties:
             company: { type: [string, 'null'] }
             city: { type: [string, 'null'] }
-            areas: { type: array, items: { type: string }, description: Codes }
-            area_options: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' } }
+            areas: { type: array, items: { type: string } }
+            area_options: { type: array, items: { type: string } }
     HistoryCard:
       type: object
       additionalProperties: false
@@ -1980,9 +1908,9 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [code, name, level]
+            required: [id, name, level]
             properties:
-              code: { type: string }
+              id: { type: integer }
               name: { type: string }
               level: { type: integer, minimum: 0, description: 'How deep in the tree; 0 is the top' }
     HistoryEntry:
@@ -1995,22 +1923,23 @@ components:
         event: { type: [string, 'null'], description: The code }
         event_text: { type: [string, 'null'] }
         year: { type: [integer, 'null'] }
-        activity: { type: [string, 'null'], description: The code }
+        activity: { type: [integer, 'null'], description: The id }
     OwnHistoryFact:
       type: object
       additionalProperties: false
-      required: [id, event, event_code, year, activity, activity_code, certainty, result, is_own, is_disputed]
+      required: [id, event, event_code, year, activity, activity_id, certainty, result, is_own, is_disputed, is_settled]
       properties:
         id: { type: integer }
         event_code: { type: [string, 'null'], description: 'Null: an event that is not in our list' }
-        activity_code: { type: [string, 'null'] }
         event: { type: string }
-        year: { type: [integer, 'null'] }
-        activity: { type: [string, 'null'] }
+        year: { type: integer }
+        activity: { type: string }
+        activity_id: { type: integer }
         certainty: { type: string, description: 'How sure we are, in words' }
-        result: { type: [string, 'null'] }
+        result: { enum: [entregue, entregue_atrasado, nao_entregue, presente, ausente, null] }
         is_own: { type: boolean, description: 'They wrote it: they may correct it or remove it' }
         is_disputed: { type: boolean, description: 'They said it is wrong, and HR has not answered yet' }
+        is_settled: { type: boolean, description: 'They said it is wrong, and HR answered that it is right' }
     TeamsCard:
       type: object
       additionalProperties: false
@@ -2044,7 +1973,7 @@ components:
           required: [shirt, shirt_options, receives_invitations, kept_answers]
           properties:
             shirt: { type: [string, 'null'] }
-            shirt_options: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' } }
+            shirt_options: { type: array, items: { type: string } }
             receives_invitations: { type: boolean }
             kept_answers:
               type: array
@@ -2079,49 +2008,6 @@ components:
         text: { type: [string, 'null'] }
         shirt: { type: [string, 'null'] }
         receives_invitations: { type: boolean }
-    MyData:
-      type: object
-      additionalProperties: false
-      required: [name, nickname, phone, emails, cpf, identity_checked, education, teams, team_relation, areas, receives_invitations, kept_answers]
-      properties:
-        name: { type: string }
-        nickname: { type: [string, 'null'] }
-        phone: { type: [string, 'null'] }
-        emails:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [email, is_main]
-            properties:
-              email: { type: string }
-              is_main: { type: boolean, description: The one we write to }
-        cpf: { type: [string, 'null'], description: Masked }
-        identity_checked: { type: boolean }
-        education: { type: array, items: { $ref: '#/components/schemas/Education' } }
-        teams:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [kind, team, school]
-            properties:
-              kind: { type: string }
-              team: { type: [string, 'null'] }
-              school: { type: [string, 'null'] }
-        team_relation: { type: [string, 'null'], description: 'What they answered about their relations with teams. Not what HR decided' }
-        areas: { type: array, items: { type: string } }
-        receives_invitations: { type: boolean }
-        kept_answers:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [question, answer, kept_until]
-            properties:
-              question: { type: string }
-              answer: { type: string }
-              kept_until: { type: string }
     Answers:
       type: object
       description: >-

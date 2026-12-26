@@ -23,7 +23,7 @@ final class DecidingTest extends HrApiTestCase
     public function testApprovingWithTheSuggestedRank(): void
     {
         $ana = $this->newcomer('Ana Teste');
-        $this->sendForm($ana, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => self::cpf('123123123')]));
+        $this->askToVolunteer($ana, ['cpf' => self::cpf('123123123')]);
         $id = $this->registrationOf($ana);
         $hr = $this->hr();
         [$line] = $this->listed($hr, ['state' => 'em_analise']);
@@ -83,13 +83,13 @@ final class DecidingTest extends HrApiTestCase
     public function testAlsoWhenThePersonSentItAgain(): void
     {
         $ana = $this->newcomer('Ana Teste');
-        $this->sendForm($ana, 'registration', self::doCadastro());
+        $this->askToVolunteer($ana);
         $id = $this->registrationOf($ana);
         $hr = $this->hr();
         $first = $this->seen($hr, $id);
         $this->manage($hr, 'registration/ask', ['id' => $id, 'seen' => $first, 'message' => 'Em que ano você se formou?']);
         $this->clock->moveTo('2099-01-11 09:00:00');
-        $this->sendForm($ana, 'registration', self::doCadastro(['ano-formatura' => 2091]));
+        $this->askToVolunteer($ana, ['year' => 2091]);
         $this->assertSame('em_analise', $this->state($id));
 
         $this->assertRefused(409, 'out_of_date', $this->manage($hr, 'registration/refuse', ['id' => $id, 'seen' => $first, 'message' => 'Não.', 'note' => 'Motivo']));
@@ -142,7 +142,7 @@ final class DecidingTest extends HrApiTestCase
     public function testApprovingSeveralAtOnce(): void
     {
         $ana = $this->waiting('Ana Teste', '111222333');
-        $bia = $this->waiting('Bia Teste', '222333444', ['formado' => false, 'ano-formatura' => null]);
+        $bia = $this->waiting('Bia Teste', '222333444', ['finished' => false, 'year' => 2100]);
         $caio = $this->registrationOf($this->registered('Caio Teste'));
         $this->pessoa('Davi Teste');
         $davi = $this->waiting('Davi Teste', '333444555');

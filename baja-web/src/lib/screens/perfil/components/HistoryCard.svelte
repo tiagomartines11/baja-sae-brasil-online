@@ -11,7 +11,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 	import type { CardOf } from '../cards.ts';
-	import { CARD_TEXTS } from '../cards.ts';
+	import { CARD_TEXTS, RESULT_TEXTS } from '../cards.ts';
 	import { HeldHeight } from '../heldHeight.svelte.ts';
 	import HistoryForm from './HistoryForm.svelte';
 
@@ -33,21 +33,26 @@
 	$effect(() => ondirty(editing !== null));
 
 	const facts = $derived(card.data.facts);
-	const nameOf = (fact: Fact) => (fact.year === null || fact.event.includes(String(fact.year)) ? fact.event : `${fact.event} ${fact.year}`);
+	const nameOf = (fact: Fact) => (fact.event.includes(String(fact.year)) ? fact.event : `${fact.event} ${fact.year}`);
+
+	function certaintyOf(fact: Fact): string {
+		if (fact.is_disputed) return 'Você avisou que há um erro. Vamos conferir.';
+		return fact.is_settled ? `${fact.certainty}. Você perguntou, e conferimos: está certo.` : fact.certainty;
+	}
 
 	async function edit(what: Fact | 'new') {
 		box.press();
 		failure = '';
-		isBusy = true;
+		// The form opens at once, and what there is to choose from arrives in it.
+		editing = what;
+		await tick();
+		box.element?.querySelector<HTMLElement>('select')?.focus();
 		try {
 			options ??= await session.get<components['schemas']['HistoryOptions']>('/profile/history/options');
-			editing = what;
-			await tick();
-			box.element?.querySelector<HTMLElement>('select')?.focus();
 		} catch (cause) {
+			box.beforeChange();
+			editing = null;
 			failure = cause instanceof ApiError ? cause.message : 'Tente de novo em instantes.';
-		} finally {
-			isBusy = false;
 		}
 	}
 	async function finish(saved: HistoryCard | null) {
@@ -108,9 +113,9 @@
 			{#each facts as fact (fact.id)}
 				<li>
 					<strong>{nameOf(fact)}</strong>
-					{#if fact.activity !== null}<span>{fact.activity}</span>{/if}
-					{#if fact.result !== null}<span>{fact.result}</span>{/if}
-					<span class="certainty">{fact.is_disputed ? 'Você avisou que há um erro. Vamos conferir.' : fact.certainty}</span>
+					<span>{fact.activity}</span>
+					{#if fact.result !== null}<span>{RESULT_TEXTS[fact.result]}</span>{/if}
+					<span class="certainty">{certaintyOf(fact)}</span>
 					{#if editing === null}
 						<div class="own">
 							{#if fact.is_own}
@@ -126,7 +131,7 @@
 		</ul>
 	{/if}
 
-	{#if editing !== null && options !== null}
+	{#if editing !== null}
 		<HistoryForm
 			fact={editing === 'new' ? null : editing}
 			{options}

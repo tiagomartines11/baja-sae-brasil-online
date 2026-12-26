@@ -22,7 +22,6 @@ const signup = (state: 'draft' | 'sent' | 'withdrawn', hasChanges = false, isOpe
 describe('nextStep', () => {
 	it('starts with the registration, also when nothing is open', () => {
 		expect(nextStep(me(null), [])?.label).toBe('Fazer meu cadastro');
-		expect(nextStep(me('rascunho', null), [EVENT])?.label).toBe('Continuar meu cadastro');
 	});
 
 	it('asks somebody approved years ago to check their data once', () => {

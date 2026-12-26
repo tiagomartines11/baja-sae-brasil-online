@@ -16,11 +16,11 @@
 	const card = $derived(draft.card);
 	const has = (field: string) => field in card.fields && (only === undefined || only.includes(field));
 
-	function toggleArea(code: string, isOn: boolean) {
+	function toggleArea(area: string, isOn: boolean) {
 		if (card.code !== 'work') return;
 		const chosen = draft.read('areas') as string[];
 		// In the order of the list, not the order of the touches.
-		draft.write('areas', card.data.area_options.map((option) => option.code).filter((other) => (other === code ? isOn : chosen.includes(other))));
+		draft.write('areas', card.data.area_options.filter((other) => (other === area ? isOn : chosen.includes(other))));
 	}
 </script>
 
@@ -46,15 +46,15 @@
 		<FieldFrame {draft} path="areas" label="Áreas de experiência" why={card.fields.areas.why} isOptional={!card.fields.areas.is_required} isGroup>
 			{#snippet children({ describedBy })}
 				<div class="areas">
-					{#each card.data.area_options as option (option.code)}
+					{#each card.data.area_options as area (area)}
 						<label class="choice">
 							<input
 								type="checkbox"
 								aria-describedby={describedBy}
-								checked={(draft.read('areas') as string[]).includes(option.code)}
-								onchange={(event) => toggleArea(option.code, event.currentTarget.checked)}
+								checked={(draft.read('areas') as string[]).includes(area)}
+								onchange={(event) => toggleArea(area, event.currentTarget.checked)}
 							/>
-							{option.label}
+							{area}
 						</label>
 					{/each}
 				</div>
@@ -68,7 +68,7 @@
 		<ChoiceField {draft} path="receives_invitations" label="Convites por e-mail" options={[{ value: true, label: 'Quero receber' }, { value: false, label: 'Não quero' }]} />
 	{/if}
 	{#if has('shirt')}
-		<ChoiceField {draft} path="shirt" label="Tamanho de camiseta" options={card.data.shirt_options.map(({ code, label }) => ({ value: code, label }))} />
+		<ChoiceField {draft} path="shirt" label="Tamanho de camiseta" options={card.data.shirt_options.map((size) => ({ value: size, label: size }))} />
 	{/if}
 {/if}
 

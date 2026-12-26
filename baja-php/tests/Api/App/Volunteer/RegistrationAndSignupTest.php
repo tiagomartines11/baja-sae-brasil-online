@@ -8,7 +8,7 @@ use Baja\Voluntario\EstadoCandidatura;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Filling in the two forms, and what the page is told afterwards.
+ * Asking to be a volunteer, signing up, and what the page is told afterwards.
  *
  * The rules (what is required, who may sign up) belong to the services and
  * are tested with them. Here the question is what crosses to the page: that
@@ -25,7 +25,7 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $bia = $this->newcomer('Bia Teste');
         $this->assertRefused(409, 'not_possible_now', $this->sendForm($bia, self::SIGNUP, self::respostas()));
 
-        $sent = $this->sendForm($bia, 'registration', self::doCadastro(['nome' => 'Bia Teste']));
+        $sent = $this->askToVolunteer($bia);
         $this->assertSame(['em_analise', 'Em análise'], [$sent->body['state'], $sent->body['label']]);
 
         $signup = $this->sendForm($bia, self::SIGNUP, self::respostas())->body['signup'];
@@ -37,79 +37,79 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $this->assertSame([$signup], $me['signups']);
     }
 
-    /** She stops halfway on her phone and goes on at a computer: what she had typed is there, and when it was saved. */
-    public function testADraftIsThereOnAnotherDevice(): void
+    /**
+     * What the page asks a newcomer: only the four things that are not on
+     * file, each with the reason. She has never been to an event, so it may
+     * also ask why she wants to come.
+     */
+    public function testOnlyWhatIsMissingIsAsked(): void
     {
         $bia = $this->newcomer('Bia Teste');
-        $this->assertNull($this->get($bia, 'registration')->body['saved']);
-        $saved = $this->saveDraft($bia, 'registration', ['nome' => 'Bia Teste', 'telefone' => '11 92222-2222']);
-        $this->assertSame(200, $saved->status);
+        $missing = fn(): array => array_map(static fn(array $m): string => "{$m['card']}.{$m['field']} {$m['reason']}", $this->get($bia, 'registration')->body['missing']);
+        $this->assertSame(['contact.phone missing', 'identity.cpf missing', 'education.items missing', 'teams.text missing'], $missing());
+        $screen = $this->get($bia, 'registration')->body;
+        $this->assertSame([null, true], [$screen['status'], $screen['asks_motivation']]);
+        $this->assertNotContains('', array_column($screen['missing'], 'why'));
 
-        $again = $this->get($bia, 'registration')->body;
-        $this->assertSame('11 92222-2222', $again['answers']['telefone']);
-        $this->assertSame(['revision' => $saved->body['revision'], 'is_draft' => true, 'at' => $saved->body['saved_at']], $again['saved']);
-        $this->assertSame('rascunho', $again['status']['state'], 'HR does not see it yet');
+        // She fills the phone in her profile, on another day. Then it is not asked again.
+        $this->assertSame(200, $this->saveCard($bia, 'contact', ['phone' => '11 91111-1111'])->status);
+        $this->assertSame(['identity.cpf missing', 'education.items missing', 'teams.text missing'], $missing());
+        $this->assertSame(200, $this->askToVolunteer($bia, ['phone' => null, 'motivation' => 'Quero aprender.'])->status);
+        $this->assertSame([], $missing());
     }
 
-    /**
-     * The phone and the computer have the same page open. She goes on at the
-     * computer, and later touches the phone, which still shows the old
-     * answers. Saving them would undo the newer ones without a word, so it is
-     * refused, and the page tells her.
-     */
+    /** "Enviar" with something missing or wrong: nothing is sent, nothing is saved, and each field has its own message. */
+    public function testSendingWithSomethingMissingNamesTheFields(): void
+    {
+        $bia = $this->newcomer('Bia Teste');
+        $answer = $this->askToVolunteer($bia, ['phone' => '11 9111', 'year' => null]);
+        $this->assertRefused(422, 'invalid_fields', $answer);
+        $this->assertEqualsCanonicalizing(['contact.phone', 'education.items'], array_keys($answer->body['fields']));
+        $answer = $this->askToVolunteer($bia, ['year' => 20]);
+        $this->assertSame(['education.items.0.year'], array_keys($answer->body['fields']), 'which course of the list, and which field of it');
+
+        $screen = $this->get($bia, 'registration')->body;
+        $this->assertNull($screen['status']);
+        $this->assertCount(4, $screen['missing'], 'the right ones were not saved either, or she would not know which were');
+    }
+
+    /** The page is open on two devices. She changed her phone on one, and sends from the other: it is refused, and the page shows her both. */
     public function testAnOldScreenDoesNotUndoANewerOne(): void
     {
         $bia = $this->newcomer('Bia Teste');
-        $phone = $this->saveDraft($bia, 'registration', ['telefone' => '11 90000-0001'])->body['revision'];
-        $this->saveDraft($bia, 'registration', ['telefone' => '11 90000-0002']);
-        $this->assertRefused(409, 'out_of_date', $this->saveDraft($bia, 'registration', ['telefone' => '11 90000-0003'], $phone));
-        $this->assertSame('11 90000-0002', $this->get($bia, 'registration')->body['answers']['telefone']);
+        $old = $this->get($bia, 'registration')->body;
+        $version = array_column($old['cards'], 'version', 'code')['contact'];
+        $this->saveCard($bia, 'contact', ['phone' => '11 90000-0002']);
+        $answer = $this->post($bia, 'registration', ['privacy_id' => $old['privacy']['id'], 'cards' => ['contact' => ['version' => $version, 'data' => ['phone' => '11 90000-0003']]], 'motivation' => null]);
+        $this->assertRefused(409, 'out_of_date', $answer);
+        $this->assertSame('(11) 90000-0002', $this->card($bia, 'contact')['data']['phone_shown']);
     }
 
-    /** She typed her CPF on the phone. The computer never receives it: it only learns that there is one, and says "keep it". */
-    public function testACpfInADraftIsKeptWithoutBeingShown(): void
+    /** What is not a card, or not a field of it, is refused. The page never sends these; somebody trying things might. */
+    public function testWhatIsNotACardIsRefused(): void
     {
         $bia = $this->newcomer('Bia Teste');
-        $cpf = self::cpf('123456780');
-        $this->saveDraft($bia, 'registration', ['tem-cpf' => true, 'cpf' => $cpf]);
-        $screen = $this->get($bia, 'registration')->body;
-        $this->assertSame(['cpf'], $screen['kept']);
-        $this->assertStringNotContainsString($cpf, (string) json_encode($screen));
-        $this->assertSame(200, $this->sendForm($bia, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => ['manter' => true]]))->status);
-        $this->assertNotNull($this->get($bia, 'registration')->body['cpf']);
+        $send = fn(mixed $cards): \Baja\Api\App\Answer => $this->post($bia, 'registration', ['privacy_id' => $this->get($bia, 'registration')->body['privacy']['id'], 'cards' => $cards, 'motivation' => null]);
+        $this->assertRefused(404, 'not_found', $send(['contato' => ['version' => 'x', 'data' => ['phone' => '11 91111-1111']]]));
+        foreach (['tudo', ['contact' => 'tudo'], ['contact' => ['version' => 'x', 'data' => ['telefone' => '11 91111-1111']]]] as $cards) {
+            $this->assertRefused(422, 'invalid_fields', $send($cards));
+        }
+        $this->assertNull($this->get($bia, 'registration')->body['status']);
     }
 
-    /** A year with two digits is wrong. The rest of the draft is saved all the same, and the page learns which one was not. */
-    public function testOneBadAnswerDoesNotLoseTheOthers(): void
-    {
-        $bia = $this->newcomer('Bia Teste');
-        $saved = $this->saveDraft($bia, 'registration', ['telefone' => '11 92222-2222', 'formado' => true, 'ano-formatura' => 20])->body;
-        $this->assertSame(['ano-formatura'], array_keys($saved['not_saved']));
-        $answers = $this->get($bia, 'registration')->body['answers'];
-        $this->assertSame('11 92222-2222', $answers['telefone']);
-        $this->assertArrayNotHasKey('ano-formatura', $answers);
-    }
-
-    /** "Enviar" with something missing: nothing is sent, and each wrong question has its own message. */
-    public function testSendingWithSomethingMissingNamesTheQuestions(): void
-    {
-        $answer = $this->sendForm($this->newcomer('Bia Teste'), 'registration', self::doCadastro(['telefone' => null, 'nivel' => null]));
-        $this->assertRefused(422, 'invalid_fields', $answer);
-        $this->assertEqualsCanonicalizing(['telefone', 'nivel'], array_keys($answer->body['fields']));
-    }
-
-    /** The CPF never goes back to the page whole. It is shown masked, and may stay blank from then on. */
+    /** The CPF never goes back to the page whole. It is shown masked, and is not asked again. */
     public function testTheCpfComesBackMasked(): void
     {
         $bia = $this->newcomer('Bia Teste');
         $cpf = self::cpf('123456780');
-        $this->sendForm($bia, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => $cpf]));
+        $this->askToVolunteer($bia, ['cpf' => $cpf]);
 
-        $screen = $this->get($bia, 'registration');
-        $this->assertNotNull($screen->body['cpf']);
-        $this->assertStringNotContainsString($cpf, (string) json_encode($screen->body));
-        $this->assertArrayNotHasKey('cpf', $screen->body['answers']);
-        $this->assertSame(200, $this->sendForm($bia, 'registration', self::doCadastro(['tem-cpf' => true, 'telefone' => '11 93333-3333']))->status);
+        foreach (['registration', 'profile'] as $address) {
+            $answer = $this->get($bia, $address)->body;
+            $this->assertNotNull(array_column($answer['cards'], null, 'code')['identity']['data']['cpf']);
+            $this->assertStringNotContainsString($cpf, (string) json_encode($answer));
+        }
+        $this->assertSame(200, $this->askToVolunteer($bia, ['phone' => '11 93333-3333'])->status);
     }
 
     /**
@@ -120,11 +120,12 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
     public function testACpfThatIsOnAnotherRecordIsNotMentioned(): void
     {
         $cpf = self::cpf('123456780');
-        $answers = self::doCadastro(['tem-cpf' => true, 'cpf' => $cpf]);
-        $first = $this->sendForm($this->newcomer('Ana Teste'), 'registration', $answers);
-        $second = $this->sendForm($this->newcomer('Bia Teste'), 'registration', $answers);
+        $first = $this->askToVolunteer($this->newcomer('Ana Teste'), ['cpf' => $cpf]);
+        $second = $this->askToVolunteer($bia = $this->newcomer('Bia Teste'), ['cpf' => $cpf]);
         $this->assertSame(200, $second->status);
         $this->assertEquals($first->body, $second->body);
+        // Nor later, on her profile.
+        $this->assertSame([], $this->card($bia, 'identity')['problems']);
     }
 
     /**
@@ -183,7 +184,7 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $status = $this->get($bia, 'registration')->body['status'];
         $this->assertSame(['falta_informacao', 'Confira o seu telefone.'], [$status['state'], $status['message']]);
         $this->assertStringNotContainsString('Nota só do RH', (string) json_encode($this->get($bia)->body));
-        $this->assertSame('em_analise', $this->sendForm($bia, 'registration', self::doCadastro(['telefone' => '11 94444-4444']))->body['state']);
+        $this->assertSame('em_analise', $this->askToVolunteer($bia, ['phone' => '11 94444-4444'])->body['state']);
     }
 
     /** She changes her days and leaves it halfway. What she had sent still counts, and the page says there is something unsent. */

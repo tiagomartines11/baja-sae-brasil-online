@@ -104,8 +104,7 @@
 		{/each}
 	{/if}
 	<p class="foot">
-		{#if me.registration?.state === 'aprovado' || me.registration?.state === 'em_analise'}<a class="link" href="/voluntarios/cadastro">Mudar meu cadastro</a>{/if}
-		<a class="link" href={PROFILE_PATH}>Meu perfil</a>
+		<a class="link" href={PROFILE_PATH}>Ver ou mudar o meu perfil</a>
 	</p>
 	{@render contact(overview)}
 {/snippet}

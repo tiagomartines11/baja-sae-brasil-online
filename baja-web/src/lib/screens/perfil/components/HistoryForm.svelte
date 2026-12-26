@@ -17,7 +17,8 @@
 	}: {
 		/** The one to correct, or null for a new one. */
 		fact: Fact | null;
-		options: components['schemas']['HistoryOptions'];
+		/** Null while they are on their way. */
+		options: components['schemas']['HistoryOptions'] | null;
 		onsaved: (card: CardOf<'history'>) => void;
 		oncancel: () => void;
 	} = $props();
@@ -30,7 +31,7 @@
 	let event = $state(start === null ? '' : (start.event_code ?? OTHER));
 	let eventText = $state(start !== null && start.event_code === null ? start.event : '');
 	let year = $state(start?.year?.toString() ?? '');
-	let activity = $state(start?.activity_code ?? '');
+	let activity = $state<number | null>(start?.activity_id ?? null);
 	let errors = $state<Record<string, string>>({});
 	let failure = $state('');
 	let isSaving = $state(false);
@@ -43,7 +44,7 @@
 		if (isOther && eventText.trim() === '') wrong.event_text = 'Escreva o nome do evento.';
 		const yearError = isOther ? checkEventYear(year).error : null;
 		if (yearError !== null) wrong.year = yearError;
-		if (activity === '') wrong.activity = 'Escolha o que você fez.';
+		if (activity === null) wrong.activity = 'Escolha o que você fez.';
 		return wrong;
 	}
 
@@ -58,7 +59,7 @@
 		submitted.preventDefault();
 		errors = check();
 		failure = '';
-		if (Object.keys(errors).length > 0 || isSaving) return;
+		if (Object.keys(errors).length > 0 || activity === null || isSaving) return;
 		isSaving = true;
 		const entry: Entry = {
 			...(fact === null ? {} : { id: fact.id }),
@@ -83,15 +84,15 @@
 <form novalidate onsubmit={save}>
 	<label for="history-event">Evento</label>
 	<select id="history-event" class="input" aria-describedby="history-event-message" aria-invalid={'event' in errors} bind:value={event}>
-		<option value="" disabled>Escolha</option>
-		{#each options.events as { code, name } (code)}<option value={code}>{name}</option>{/each}
+		<option value="" disabled>{options === null ? 'Carregando…' : 'Escolha'}</option>
+		{#each options?.events ?? [] as { code, name } (code)}<option value={code}>{name}</option>{/each}
 		<option value={OTHER}>Outro evento</option>
 	</select>
 	{@render message('event')}
 
 	{#if isOther}
 		<label for="history-event_text">Nome do evento</label>
-		<input id="history-event_text" class="input" type="text" maxlength="150" aria-describedby="history-event_text-message" aria-invalid={'event_text' in errors} bind:value={eventText} />
+		<input id="history-event_text" class="input" type="text" maxlength="100" aria-describedby="history-event_text-message" aria-invalid={'event_text' in errors} bind:value={eventText} />
 		{@render message('event_text')}
 		<label for="history-year">Ano</label>
 		<input id="history-year" class="input" type="text" inputmode="numeric" maxlength="4" aria-describedby="history-year-message" aria-invalid={'year' in errors} bind:value={year} onblur={leaveYear} />
@@ -100,9 +101,9 @@
 
 	<label for="history-activity">O que você fez</label>
 	<select id="history-activity" class="input" aria-describedby="history-activity-message" aria-invalid={'activity' in errors} bind:value={activity}>
-		<option value="" disabled>Escolha</option>
+		<option value={null} disabled>{options === null ? 'Carregando…' : 'Escolha'}</option>
 		<!-- The spaces show what is part of what: a <select> has no other way. -->
-		{#each options.activities as { code, name, level } (code)}<option value={code}>{'\u00a0\u00a0\u00a0'.repeat(level)}{name}</option>{/each}
+		{#each options?.activities ?? [] as { id, name, level } (id)}<option value={id}>{'\u00a0\u00a0\u00a0'.repeat(level)}{name}</option>{/each}
 	</select>
 	{@render message('activity')}
 
@@ -123,8 +124,10 @@
 		font: 600 16px/24px var(--font-data);
 	}
 	.message {
-		min-height: 28px;
+		/* Two lines, whatever it holds. */
+		height: 44px;
 		padding-top: var(--space-1);
+		overflow: hidden;
 		color: var(--danger);
 		font-size: 15px;
 		line-height: 20px;

@@ -2,7 +2,7 @@
  * Loads what a screen shows, and copes with the usual surprises: no
  * connection, nobody logged in, somebody else logged in meanwhile.
  *
- *     const screen = loadScreen<MyDataAnswer>(() => '/my-data');
+ *     const screen = loadScreen<Profile>(() => '/profile');
  *     screen.data      null until it arrives
  *     screen.view      'loading', 'visitor', 'failed' or 'ready'
  *     screen.reload()  again, leaving on the screen what is there meanwhile

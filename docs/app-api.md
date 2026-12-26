@@ -118,6 +118,31 @@ to `logout_url`, the forum's logout, also when this call failed.
 the events to choose from. The list comes from `Baja\Juiz\Inicio`, which
 `juiz/index.php` shows too: a new page of the judge area is added there, once.
 
+## Meu perfil
+
+`Profile/`, for every forum account, volunteer or not. The rules are in
+`Baja\Perfil` ([voluntarios.md](voluntarios.md)).
+
+| Address, after `/api/app` | What for |
+|---|---|
+| `GET profile` | the page `/perfil`: who they are, and the cards they have |
+| `GET`, `PUT profile/card?card=` | one card; saves that card, and nothing else |
+| `GET profile/history/options`; `POST`, `PUT`, `DELETE profile/history` | what they did at Baja, one event at a time |
+| `POST profile/history/mistake`, `PUT profile/history/never` | "this is wrong", about one of ours; "Nunca participei" |
+| `DELETE profile/kept-answers` | the diet kept for the next event |
+
+- **The server says which cards and fields somebody has,** and why each is asked
+  (`fields`). Somebody who is not a volunteer has two cards, and nothing in the
+  answer says that there are others.
+- **Send only what changed,** with the `version` of the card that was read. When
+  that card changed meanwhile, the answer is 409 `out_of_date` and nothing is
+  saved. Other cards are never in the way.
+- `problems` is what is wrong or missing on file, by field. It is shown, and only
+  a required field stops its own card from being saved.
+- The errors of a save are by field too; inside a list, `items.1.year`.
+- `CardView.php` is the one place that knows the names on both sides: English
+  here, Portuguese in the services.
+
 ## Volunteers
 
 `Volunteer/`, on the services of [voluntarios.md](voluntarios.md). Any forum
@@ -127,10 +152,11 @@ account may call them; none needs a permission.
 |---|---|
 | `GET volunteer` | the page `/voluntarios`: what is open, where the person stands |
 | `POST volunteer/arrive`, `start`, `ask-link`, `read-link`, `use-link` | which person this account is |
-| `volunteer/registration`, `volunteer/signup?event=` | the two forms: `GET`, `PUT …/draft`, `POST` |
+| `GET volunteer/registration` | becoming a volunteer: where they stand, what is missing from the profile, the cards |
+| `POST volunteer/registration` | saves these cards and asks HR, all of it or nothing. Its errors have the card first: `contact.phone` |
+| `volunteer/signup?event=` | the sign-up: `GET`, `PUT …/draft`, `POST` |
 | `POST volunteer/signup/withdraw` | leaves one part of an event, or all |
 | `POST volunteer/stop` | "stop inviting me", without a login |
-| `my-data`, `my-data/invitations`, `my-data/kept-answers` | the page `/meus-dados` |
 
 - **The person is worked out from who is logged in.** No endpoint takes the
   number of a person or of a sign-up, so nobody can ask for somebody else's.
@@ -156,7 +182,7 @@ account may call them; none needs a permission.
 | `POST registrations`, `GET registration?id=` | `manage` | the list, and one with its person |
 | `POST registration/ask`, `approve`, `refuse`, `reopen`; `POST registrations/approve` | `approve` | the decision |
 | `POST registration/check-identity` | `manage` | a document was compared with the record |
-| `POST registration/find-account`, `connect-account`, `disconnect-account` | `approve` | the person's forum account: whoever has it reads their "Meus dados" |
+| `POST registration/find-account`, `connect-account`, `disconnect-account` | `approve` | the person's forum account: whoever has it reads their "Meu perfil" |
 | `POST registration/read-cpf` | `read_cpf` | the full CPF |
 | `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
 | `POST relations/clear`, `registration/evaluate-relation`; `GET relations/activities` | `approve` | what HR decides about a relation with a team |

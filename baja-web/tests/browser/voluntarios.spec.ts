@@ -7,7 +7,7 @@
  * them fail when something on the page moves by itself (fixtures.ts).
  */
 import { expect, fillLogin, test } from './fixtures';
-import { accountOf, CLOSED_EVENT, draftSaved, EVENT_NAME, fillRegistration, goOn, openAs, SIGNUP, slowAnswers } from './volunteers';
+import { accountOf, addCourse, askToVolunteer, cardOf, CLOSED_EVENT, draftSaved, EVENT_NAME, goOn, openAs, SIGNUP, slowAnswers, TEAM_QUESTION } from './volunteers';
 
 test.beforeEach(({ page }) => slowAnswers(page));
 
@@ -33,7 +33,7 @@ test('with nothing open, a visitor can still register', async ({ page }) => {
 });
 
 test('somebody new registers and signs up in one visit', async ({ page }, info) => {
-	test.slow(); // the longest path there is: both forms, in many sections
+	test.slow(); // the longest path there is
 	await page.goto('/voluntarios');
 	await page.getByRole('link', { name: 'Quero ser voluntário' }).click();
 	await expect(page.getByRole('heading', { name: 'Ainda não tem conta?' })).toBeVisible();
@@ -41,9 +41,12 @@ test('somebody new registers and signs up in one visit', async ({ page }, info) 
 
 	await page.getByRole('button', { name: 'É minha primeira vez' }).click();
 	await page.getByLabel('Seu nome completo').fill('Noé de Teste');
-	await page.getByRole('button', { name: 'Começar meu cadastro' }).click();
-	await expect(page.getByLabel('Nome completo')).toHaveValue('Noé de Teste');
-	await fillRegistration(page);
+	await page.getByRole('button', { name: 'Continuar' }).click();
+	// Only what we do not know yet. They have just told us their name.
+	await expect(page.getByLabel(TEAM_QUESTION)).toBeVisible();
+	await expect(page.getByLabel('Nome completo')).toHaveCount(0);
+	await page.getByLabel('Por que você quer participar?').fill('Quero aprender.');
+	await askToVolunteer(page);
 
 	// The second half, and what it depends on.
 	await expect(page.getByText('ela só vale depois que o cadastro for aprovado')).toBeVisible();
@@ -75,12 +78,11 @@ test('somebody new registers and signs up in one visit', async ({ page }, info) 
 
 test('somebody already on file is recognised by the confirmed address', async ({ page }, info) => {
 	// Antônia volunteered years ago. HR approved her then, and the forum
-	// confirmed the same address we have. She only checks her data.
+	// confirmed the same address we have. She only fills in what is missing.
 	await openAs(page, accountOf('antiga', info));
 	await expect(page.getByText('Olá, Antônia. Encontramos o seu cadastro.')).toBeVisible();
 	await page.getByRole('link', { name: 'Conferir meu cadastro' }).click();
-	await expect(page.getByLabel('Nome completo')).toHaveValue('Antônia de Teste');
-	await fillRegistration(page);
+	await askToVolunteer(page, { hasPhone: true });
 	await expect(page.getByText('Ele continua aprovado.')).toBeVisible();
 
 	// Asked once: the second visit just says hello.
@@ -155,37 +157,69 @@ test('missing answers are named after "Enviar", and the page goes to the first',
 	await expect(page.getByRole('link', { name: 'Fazer a inscrição de novo' })).toBeVisible();
 });
 
-test("the phone's back button goes to the section before, with the answers", async ({ page }, info) => {
-	await openAs(page, accountOf('aparelhos', info), '/voluntarios/cadastro');
-	await page.getByLabel('Celular, com DDD').fill('11 95555-0001');
-	await goOn(page, 'Formação');
-	await page.goBack();
-	await expect(page.getByRole('heading', { name: 'Sobre você' })).toBeVisible();
-	await expect(page.getByLabel('Celular, com DDD')).toHaveValue('11 95555-0001');
-	await draftSaved(page);
+test('what is missing or wrong is said beside its field, and nothing typed is lost', async ({ page }, info) => {
+	await openAs(page, accountOf('erra', info), '/voluntarios/cadastro');
+	const phone = page.getByLabel('Celular, com DDD');
+	await phone.fill('91234-5678');
+	await expect(page.getByText('Falta o DDD')).toHaveCount(0); // not while they type
+	await page.getByLabel(TEAM_QUESTION).fill('Nenhuma');
+	await expect(page.getByText('Falta o DDD')).toBeVisible();
+	await expect(phone).toHaveAccessibleDescription(/Falta o DDD/);
 
-	// The same form, open on another device, which is now ahead of this one.
-	const other = await page.context().newPage();
-	await other.goto('/voluntarios/cadastro');
-	await expect(other.getByLabel('Celular, com DDD')).toHaveValue('11 95555-0001');
-	await other.getByLabel('Celular, com DDD').fill('11 95555-0002');
-	await other.getByRole('button', { name: 'Continuar' }).click();
-	await draftSaved(other);
+	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
+	await expect(phone).toBeFocused();
+	await expect(page.getByText('Conte pelo menos um curso.')).toBeVisible();
+	await phone.fill('11 91234-5678');
+	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
+	await addCourse(page);
+	await expect(page.getByLabel(TEAM_QUESTION)).toHaveValue('Nenhuma');
 
-	// This screen is old. Saving it would undo the other one without a word.
-	await page.getByLabel('Como prefere ser chamado?').fill('Dorinha');
-	await expect(page.getByText('Você preencheu este formulário em outro aparelho')).toBeVisible();
-	page.on('dialog', (dialog) => dialog.accept()); // "leave this page?"
-	await page.getByRole('button', { name: 'Abrir a versão mais nova' }).click();
-	await expect(page.getByLabel('Celular, com DDD')).toHaveValue('11 95555-0002');
+	// Going away without sending: the page asks first, and staying loses nothing.
+	page.once('dialog', (dialog) => dialog.dismiss());
+	await page.locator('main').getByRole('link').first().or(page.getByRole('link', { name: 'Início' })).first().click();
+	await expect(page.getByLabel(TEAM_QUESTION)).toHaveValue('Nenhuma');
+
+	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
+	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
+	// Asked once in a lifetime: opened again, the page has nothing to ask.
+	await page.goto('/voluntarios/cadastro');
+	await expect(page.getByRole('heading', { name: 'Não falta nada' })).toBeVisible();
 });
 
-test('the session ends halfway: nothing typed is lost, and it is saved after the login', async ({ page, context }, info) => {
+test('the same data on two devices: the person chooses, and the rest stays typed', async ({ page }, info) => {
+	await openAs(page, accountOf('aparelhos', info), '/voluntarios/cadastro');
+	await page.getByLabel('Celular, com DDD').fill('11 95555-0001');
+	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
+	await addCourse(page);
+	await page.getByLabel(TEAM_QUESTION).fill('Nenhuma');
+
+	// Meanwhile, on the profile, in another window.
+	const other = await page.context().newPage();
+	await other.goto('/perfil');
+	await cardOf(other, 'Contato').getByRole('button', { name: 'Adicionar' }).click();
+	await other.getByLabel('Celular, com DDD').fill('11 95555-0002');
+	await cardOf(other, 'Contato').getByRole('button', { name: 'Salvar' }).click();
+	await expect(cardOf(other, 'Contato')).toContainText('Salvo');
+
+	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Isto mudou em outro aparelho' });
+	await expect(dialog).toContainText('(11) 95555-0002');
+	await dialog.getByRole('button', { name: 'Ficar com o que está salvo' }).click();
+	await expect(page.getByLabel('Celular, com DDD')).toHaveValue('(11) 95555-0002');
+	await expect(page.getByLabel(TEAM_QUESTION)).toHaveValue('Nenhuma');
+	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
+	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
+});
+
+test('the session ends halfway: nothing typed is lost, and it can be sent after the login', async ({ page, context }, info) => {
 	const username = accountOf('sessao', info);
 	await openAs(page, username, '/voluntarios/cadastro');
-	await expect(page.getByLabel('Celular, com DDD')).toBeVisible();
-	await context.clearCookies();
 	await page.getByLabel('Celular, com DDD').fill('11 97777-0001');
+	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
+	await addCourse(page);
+	await page.getByLabel(TEAM_QUESTION).fill('Nenhuma');
+	await context.clearCookies();
+	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('Sua sessão terminou');
@@ -194,10 +228,12 @@ test('the session ends halfway: nothing typed is lost, and it is saved after the
 	await expect(second.getByRole('heading', { name: `Pronto, ${username}` })).toBeVisible();
 
 	await expect(dialog).toBeHidden();
-	await expect(page.getByLabel('Celular, com DDD')).toHaveValue('11 97777-0001');
-	await draftSaved(page);
-	await page.reload();
-	await expect(page.getByLabel('Celular, com DDD')).toHaveValue('11 97777-0001');
+	// Nothing goes by itself: they look at it again and press the button.
+	await expect(page.getByLabel(TEAM_QUESTION)).toHaveValue('Nenhuma');
+	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
+	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
+	await page.goto('/perfil');
+	await expect(cardOf(page, 'Contato')).toContainText('(11) 97777-0001');
 });
 
 test('HR asked for something: the message, and the way to answer it', async ({ page }, info) => {
@@ -205,7 +241,12 @@ test('HR asked for something: the message, and the way to answer it', async ({ p
 	await expect(page.getByText('Em que ano você se formou? O ano parece errado.')).toBeVisible();
 	await page.getByRole('link', { name: 'Completar meu cadastro' }).click();
 	await expect(page.getByText('Em que ano você se formou? O ano parece errado.')).toBeVisible();
-	await fillRegistration(page);
+	// What she had sent is there, to correct just that.
+	await expect(page.getByLabel(TEAM_QUESTION)).toHaveValue('Não');
+	await expect(page.getByLabel('Ano em que concluiu')).toHaveValue('2020');
+	await page.getByLabel('Ano em que concluiu').fill('2018');
+	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
+	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
 	await page.getByRole('link', { name: 'Voltar para Voluntários' }).click();
 	await expect(page.getByText('Em análise')).toBeVisible();
 });
@@ -258,23 +299,4 @@ test('sign-up closed: before and after the result, she sees it and can leave', a
 	await page.goto('/voluntarios');
 	await expect(card).toContainText('esisti');
 	await expect(card).not.toContainText('Selecionado');
-});
-
-test('"Meus dados": reading, stopping invitations, deleting the diet', async ({ page }, info) => {
-	await openAs(page, accountOf('dados', info), '/meus-dados');
-	const main = page.locator('main');
-	await expect(main).toContainText('Nina de Teste');
-	await expect(main).toContainText('Vegana');
-	await expect(main).toContainText('Vínculo com equipes');
-	await page.getByRole('button', { name: 'Apagar' }).click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Apagar' }).click();
-	await expect(main).toContainText('Não guardamos nenhuma resposta sobre a sua alimentação');
-
-	await page.getByRole('button', { name: 'Parar de receber convites' }).click();
-	await expect(page.getByRole('button', { name: 'Voltar a receber convites' })).toBeVisible();
-	await page.reload();
-	await expect(main).toContainText('Você não recebe convites por e-mail');
-	await expect(main).not.toContainText('Vegana');
-	await page.getByRole('button', { name: 'Voltar a receber convites' }).click();
-	await expect(page.getByRole('button', { name: 'Parar de receber convites' })).toBeVisible();
 });

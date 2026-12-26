@@ -29,8 +29,8 @@
 		<fieldset class="course">
 			<legend>{courses.length === 1 ? 'Curso' : `Curso ${index + 1}`}</legend>
 			<ChoiceField {draft} path="items.{index}.level" label="Nível" options={levels.map(({ code, label }) => ({ value: code, label }))} />
-			<TextField {draft} path="items.{index}.course" label="Curso" maxlength={150} />
-			<TextField {draft} path="items.{index}.school" label="Onde" maxlength={150} />
+			<TextField {draft} path="items.{index}.course" label="Curso" maxlength={120} isOptional />
+			<TextField {draft} path="items.{index}.school" label="Onde" maxlength={200} isOptional />
 			<ChoiceField
 				{draft}
 				path="items.{index}.finished"
