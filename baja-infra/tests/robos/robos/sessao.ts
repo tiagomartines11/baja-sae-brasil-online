@@ -1,0 +1,107 @@
+/**
+ * One robot in front of its browser: enters through the forum, as everybody
+ * does, and then sends the same requests the app's pages send.
+ */
+import { NOTA_INTERNA, type Cena } from './cena.ts'
+import { Parou } from './diario.ts'
+import { Navegador } from './navegador.ts'
+
+export interface Resposta<T> {
+  status: number
+  /** The code of the refusal ("out_of_date"); null when it worked. */
+  codigo: string | null
+  dados: T
+}
+type Entrada = { logged_in: boolean; user: { username: string } | null; csrf_token: string | null; login: { action: string; csrf_token: string } }
+
+export class Sessao {
+  readonly conta: string
+  readonly #cena: Cena
+  readonly #navegador: Navegador
+  readonly #voluntario: boolean
+  #token = ''
+
+  /** @param voluntario whether what comes back is looked at for other people's data (HR is meant to see it) */
+  constructor(cena: Cena, conta: string, voluntario: boolean) {
+    this.conta = conta
+    this.#cena = cena
+    this.#voluntario = voluntario
+    this.#navegador = new Navegador(cena.lugar, enderecoDe(Number(conta.slice(-3))))
+  }
+
+  async entrar(): Promise<void> {
+    const { login } = (await this.pedir<Entrada>('entrar', 'GET', 'session', undefined, [200])).dados
+    const r = await this.#navegador.pedir('POST', login.action, new URLSearchParams({ username: this.conta, password: this.#cena.senha, csrf: login.csrf_token }).toString(), {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Origin: this.#navegador.site('app'),
+    })
+    this.#cena.diario.tempo('entrar pelo fórum', r.ms)
+    const { dados } = await this.pedir<Entrada>('entrar', 'GET', 'session', undefined, [200])
+    if (!dados.logged_in || dados.user?.username !== this.conta) {
+      this.parar('entrar', `o fórum não deixou entrar (${r.status}${r.cabecalhos.location?.includes('error=') ? `, ${r.cabecalhos.location.split('error=')[1]}` : ''})`)
+    }
+    this.#token = dados.csrf_token!
+  }
+
+  /** The browser was closed, or the session ran out. */
+  perder(): void {
+    this.#navegador.esquecerTudo()
+  }
+
+  sair(): void {
+    this.#navegador.fechar()
+  }
+
+  /**
+   * A request to /api/app/. An answer with a status that is not in
+   * `aceitos` is a surprise, and the robot stops there.
+   *
+   * @param passo what the person is doing, in the words of the report
+   */
+  async pedir<T = Record<string, unknown>>(passo: string, metodo: 'GET' | 'POST' | 'PUT', caminho: string, corpo?: unknown, aceitos: number[] = [200]): Promise<Resposta<T>> {
+    const { diario } = this.#cena
+    const cabecalhos: Record<string, string> = { 'Sec-Fetch-Site': 'same-origin' }
+    if (metodo !== 'GET') Object.assign(cabecalhos, { Origin: this.#navegador.site('app'), 'X-CSRF-Token': this.#token, 'Content-Type': 'application/json' })
+    let r
+    try {
+      r = await this.#navegador.pedir(metodo, `${this.#navegador.site('app')}/api/app/${caminho}`, corpo === undefined ? null : JSON.stringify(corpo), cabecalhos)
+    } catch (erro) {
+      return this.parar(passo, `sem resposta: ${(erro as Error).message}`)
+    }
+    diario.tempo(passo, r.ms)
+    diario.conferir('sem_erro_500', this.conta, passo, r.status < 500, `resposta ${r.status}`)
+    let dados: T & { code?: string }
+    try {
+      dados = JSON.parse(r.corpo)
+    } catch {
+      return this.parar(passo, `resposta ${r.status} que não é JSON`)
+    }
+    if (this.#voluntario) this.#procurarDadosAlheios(passo, JSON.stringify(dados))
+    const codigo = r.status === 200 ? null : (dados.code ?? 'sem código')
+    if (!aceitos.includes(r.status)) this.parar(passo, `resposta ${r.status} (${codigo})`)
+    return { status: r.status, codigo, dados }
+  }
+
+  parar(passo: string, detalhe: string): never {
+    this.#cena.diario.surpresa(this.conta, passo, detalhe)
+    throw new Parou(`${this.conta}: ${passo}: ${detalhe}`)
+  }
+
+  /** Every robot's name and address has its number, so anybody else's is easy to see. */
+  #procurarDadosAlheios(passo: string, texto: string): void {
+    const numeros = [...texto.matchAll(/robo-(\d{3})|Robô [\p{L}]+ (\d{3})/gu)].map((m) => m[1] ?? m[2])
+    const alheio = numeros.find((n) => n !== this.conta.slice(-3))
+    this.#cena.diario.conferir('dados_alheios', this.conta, passo, alheio === undefined, `apareceu algo de robo-${alheio}`)
+    this.#cena.diario.conferir('nota_interna', this.conta, passo, !texto.includes(NOTA_INTERNA), 'a nota do RH apareceu')
+  }
+}
+
+/**
+ * Addresses kept by the Internet for examples, one for each robot. They only
+ * count where nginx stands behind Caddy (listen-proxied).
+ */
+export function enderecoDe(numero: number): string {
+  if (numero <= 254) return `198.51.100.${numero}`
+  if (numero <= 508) return `192.0.2.${numero - 254}`
+  return `2001:db8::${numero.toString(16)}`
+}

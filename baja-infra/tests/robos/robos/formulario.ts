@@ -74,7 +74,7 @@ function sabida(p: Pergunta, fato: string, pessoa: Pessoa, sorte: Sorte): Respos
     case 'formacao.ano':
       return 2010 + (pessoa.numero % 15)
     case 'relacao_equipes':
-      return pessoa.equipe.texto
+      return pessoa.equipe.texto.slice(0, Number(p.max ?? 2000))
     case 'rodadas':
       return rodadas(p, pessoa, sorte)
     default:

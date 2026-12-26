@@ -14,6 +14,7 @@ INFRA="${REPO}/baja-infra"
 NAME=baja-robos-testes
 KEEP="${1:-}"
 
+# shellcheck disable=SC2329  # called by the trap
 finish() {
     [[ "$KEEP" == --manter ]] && return
     docker rm -f "$NAME-mysql" "$NAME-forum" > /dev/null 2>&1 || true
@@ -46,10 +47,25 @@ if [[ -z "$(docker ps -q -f "name=^${NAME}-forum$")" ]]; then
     docker run -d --name "$NAME-forum" --network "$NAME" -e MYSQL_PHPBB_BAJA_PASSWORD=x -e BAJA_AUTH_ALLOWED_DOMAIN_SUFFIX=.baja.local \
         -e BAJA_AUTH_DEFAULT_REDIRECT=http://baja.local/ -v "${INFRA}/tests/robos/forum:/robos:ro" "$NAME-forum" > /dev/null
 fi
-"$(dirname "${BASH_SOURCE[0]}")/../../forum/testar.sh" "$NAME-forum" "$NAME-mysql"
-
-docker run --rm --network "$NAME" \
-    -e BAJA_TEST_DB=1 -e BAJA_TEST_DB_USER=root -e BAJA_TEST_DB_PASS=root -e PHPBB_DB_HOST="$NAME-mysql" -e PHPBB_DB_PORT=3306 -e PHPBB_DB_NAME=phpbb_baja \
-    -e PHPBB_DB_USER=root -e PHPBB_DB_PASS=root -e STORAGE_ENCRYPTION_KEY=ZmFrZS1rZXktZm9yLXRoZS10ZXN0LXN0YWNrLW9ubHk= -e BAJA_DOMAIN=baja.local \
-    -v "${REPO}/baja-php:/var/www/html:ro" -v "${INFRA}/tests/robos/bastidores:/robos:ro" --entrypoint php "$NAME-app" \
-    vendor/bin/phpunit --no-configuration --do-not-cache-result --fail-on-skipped --fail-on-warning --colors=auto --testdox --bootstrap /robos/carregar.php /robos/testes
+# Two groups that share nothing run at the same time. Inside a group, one
+# after the other: the forum's tests and PHP's use the same database.
+LOGS="$(mktemp -d)"
+robots() {
+    docker run --rm -v "${INFRA}/tests/robos/robos:/robos:ro" -w /robos node:24-alpine node --test --test-reporter=spec 'testes/*.test.ts'
+}
+backstage() {
+    "$(dirname "${BASH_SOURCE[0]}")/../../forum/testar.sh" "$NAME-forum" "$NAME-mysql" || return 1
+    docker run --rm --network "$NAME" \
+        -e BAJA_TEST_DB=1 -e BAJA_TEST_DB_USER=root -e BAJA_TEST_DB_PASS=root -e PHPBB_DB_HOST="$NAME-mysql" -e PHPBB_DB_PORT=3306 -e PHPBB_DB_NAME=phpbb_baja \
+        -e PHPBB_DB_USER=root -e PHPBB_DB_PASS=root -e STORAGE_ENCRYPTION_KEY=ZmFrZS1rZXktZm9yLXRoZS10ZXN0LXN0YWNrLW9ubHk= -e BAJA_DOMAIN=baja.local \
+        -v "${REPO}/baja-php:/var/www/html:ro" -v "${INFRA}/tests/robos/bastidores:/robos:ro" --entrypoint php "$NAME-app" \
+        vendor/bin/phpunit --no-configuration --do-not-cache-result --fail-on-skipped --fail-on-warning --colors=auto --testdox --bootstrap /robos/carregar.php /robos/testes
+}
+robots > "$LOGS/robots" 2>&1 & ROBOTS=$!
+backstage > "$LOGS/backstage" 2>&1 & BACKSTAGE=$!
+failed=0
+wait "$ROBOTS" || failed=1
+wait "$BACKSTAGE" || failed=1
+cat "$LOGS/robots" "$LOGS/backstage"
+rm -rf "$LOGS"
+exit "$failed"

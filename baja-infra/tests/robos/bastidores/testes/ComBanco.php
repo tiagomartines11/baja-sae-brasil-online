@@ -49,7 +49,10 @@ abstract class ComBanco extends TestCase
     {
         $this->banco->executar('SET FOREIGN_KEY_CHECKS = 0');
         foreach ($this->banco->coluna("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'baja_resultados' AND (TABLE_NAME LIKE 'voluntario\\_%' OR TABLE_NAME LIKE 'pessoa%' OR TABLE_NAME IN ('atividade_catalogo', 'cargo', 'comite', 'comite_funcao', 'tipo_credencial', 'tipo_vinculo', 'area_atuacao'))") as $tabela) {
-            $this->banco->executar("TRUNCATE TABLE `$tabela`");
+            // Emptying an empty table is what takes long, and DELETE is quicker than TRUNCATE for a few rows. History refuses DELETE.
+            if ($this->banco->valor("SELECT 1 FROM `$tabela` LIMIT 1") !== null) {
+                $this->banco->executar($tabela === 'voluntario_historico' ? "TRUNCATE TABLE `$tabela`" : "DELETE FROM `$tabela`");
+            }
         }
         $this->banco->executar('SET FOREIGN_KEY_CHECKS = 1');
         $this->banco->executar("DELETE FROM user_role WHERE user_id IN (SELECT user_id FROM user WHERE username LIKE 'robo-%')");
