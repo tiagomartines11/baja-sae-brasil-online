@@ -924,7 +924,7 @@ field is required.
 
 | Card | `dados` when read | `$dados` to save |
 |---|---|---|
-| contato | `telefone` (+5519999999999), `telefone_mostrado`, `emails`: list of `email`, `principal`, `confirmado` | `telefone`. E-mails: `emailsPessoa` |
+| contato | `telefone` (+5519999999999), `telefone_mostrado`, `emails`: list of `email`, `principal`, `confirmado`, `esperando` (its link was not opened yet) | `telefone`. E-mails: `emailsPessoa` |
 | identificacao | `nome`, `apelido`, `cpf` (masked, or null), `sem_cpf`, `identidade_conferida` | `nome`, `apelido`, and `cpf` or `sem_cpf: true`. Leave `cpf` out to keep the one on file |
 | formacao | `formacoes`: list of `nivel`, `curso`, `escola`, `concluida`, `ano`; `confirmada`; `niveis`: the options | `formacoes`, whole. The same list again means "Continua igual" |
 | trabalho | `empresa`, `cidade`, `areas`, `opcoes_areas` | `empresa`, `cidade`, `areas` |
@@ -933,7 +933,8 @@ field is required.
 | preferencias | `camiseta`, `tamanhos`, `recebe_convites`, `guardadas` (the diet they asked to keep) | `camiseta`, `recebe_convites`. The diet: `guardadas->apagar()` |
 
 - `ano` is the year of graduation, or the one they expect when the course is
-  not finished. Both are required.
+  not finished. It is required, with `nivel` and `concluida`. `curso` and
+  `escola` are not.
 - `nivel` has `medio` (Ensino médio), for whoever never went further.
 - A CPF that is on another record is saved like any other. Nothing in the
   answer tells the difference: not the mask, not a warning.
@@ -960,7 +961,7 @@ cancelar($pessoaId, $email): void              // one that still waits
 remover($pessoaId, $email): void               // never the main one, which is the forum's
 ```
 
-One that waits is in `emails` with `confirmado: false`, and counts for nothing.
+One that waits is in `emails` with `esperando: true`, and counts for nothing.
 The link works only for the account that asked for it.
 
 #### What they did at Baja: `historicoProprio`
@@ -976,7 +977,7 @@ apontarErro($pessoaId, $historicoId, $texto): void
 responder($apontamentoId, $corrigido, $user): void     // HR
 ```
 
-Each fact has `historico_id`, `evento`, `ano`, `dia`, `atividade`, `certeza`,
+Each fact has `historico_id`, `evento`, `evento_codigo`, `atividade_catalogo_id`, `ano`, `dia`, `atividade`, `certeza`,
 `certeza_rotulo`, `resultado`, `minha` (they wrote it, so they may correct or
 remove it), `apontada` (they said it is wrong, and HR did not answer yet) and
 `conferida` (HR answered that it is right).
@@ -999,6 +1000,9 @@ they want to take part) and what is still missing:
 ```
 faltas: list of { cartao, campo, motivo: falta | corrigir | confirmar, mensagem, porque }
 ```
+
+It also has `privacidade` and `cartoes`, as in `perfil->ler()`, with every card
+of a volunteer: before they ask, `ler()` shows only the two of everybody.
 
 `confirmar` needs one tap, "Continua igual": save that card again as it is.
 

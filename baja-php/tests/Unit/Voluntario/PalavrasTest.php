@@ -25,7 +25,7 @@ final class PalavrasTest extends TestCase
     {
         $classes = ['Pessoa/ExportacaoPessoa', 'Pessoa/Contas', 'Pessoa/Links', 'Pessoa/Pessoas', 'Voluntario/Inscricoes', 'Voluntario/Itens', 'Voluntario/CadastroVoluntario', 'Voluntario/RegistroCadastro', 'Voluntario/Programas', 'Voluntario/MeusDados', 'Voluntario/Convites',
             'Voluntario/SigilosasGuardadas', 'Voluntario/Textos', 'Voluntario/EstadoPublico', 'Voluntario/EstadoCadastro', 'Voluntario/RelacoesEquipe', 'Voluntario/Disponibilidade', 'Voluntario/Formulario/Formularios',
-            'Voluntario/Formulario/Envios', 'Perfil/Perfil', 'Pessoa/EmailsPessoa', 'Voluntario/HistoricoProprio', 'Voluntario/Voluntariado', 'Voluntario/Publico', 'Validacao/Ano', 'Validacao/Cpf', 'Validacao/Email', 'Validacao/NomePessoa', 'Validacao/Telefone', 'Voluntario/Formulario/Rascunhos', 'Voluntario/Formulario/Respostas', 'Voluntario/Formulario/ValoresConhecidos', 'Voluntario/Formulario/Fatos'];
+            'Voluntario/Formulario/Envios', 'Perfil/Perfil', 'Perfil/Entrada', 'Perfil/CartaoContato', 'Perfil/CartaoIdentificacao', 'Perfil/CartaoFormacao', 'Perfil/CartaoTrabalho', 'Pessoa/CpfInformado', 'Voluntario/CartaoEquipes', 'Voluntario/CartaoHistorico', 'Voluntario/CartaoPreferencias', 'Voluntario/ParteVoluntarios', 'Pessoa/EmailsPessoa', 'Voluntario/HistoricoProprio', 'Voluntario/Voluntariado', 'Voluntario/Publico', 'Validacao/Ano', 'Validacao/Cpf', 'Validacao/Email', 'Validacao/NomePessoa', 'Validacao/Telefone', 'Voluntario/Formulario/Rascunhos', 'Voluntario/Formulario/Respostas', 'Voluntario/Formulario/ValoresConhecidos', 'Voluntario/Formulario/Fatos'];
         return array_combine($classes, array_map(static fn(string $c) => [$c], $classes));
     }
 

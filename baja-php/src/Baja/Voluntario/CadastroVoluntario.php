@@ -5,6 +5,7 @@ namespace Baja\Voluntario;
 
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\CofreCpf;
+use Baja\Pessoa\CpfInformado;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
@@ -48,6 +49,7 @@ final class CadastroVoluntario
         private ValoresConhecidos $conhecidos,
         private Textos $textos,
         private Rascunhos $rascunhos,
+        private CpfInformado $cpfInformado,
     ) {
     }
 
@@ -133,6 +135,9 @@ final class CadastroVoluntario
                 default => 'nao_tem',
             };
             $this->banco->executar('UPDATE voluntario_cadastro SET enviado_em = ?, cpf_situacao = ? WHERE cadastro_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $situacao, $c['cadastro_id']]);
+            if ($fatos['cpf'] === null && $situacao !== $c['cpf_situacao']) {
+                $this->cpfInformado->dizerQueNaoTem($pessoaId, $situacao === 'nao_tem');
+            }
             $estado = EstadoCadastro::from($c['estado']);
             if (in_array($estado, [EstadoCadastro::RASCUNHO, EstadoCadastro::FALTA_INFORMACAO], true)) {
                 $this->registro->mudar((int) $c['cadastro_id'], $estado = EstadoCadastro::EM_ANALISE, 'pessoa');

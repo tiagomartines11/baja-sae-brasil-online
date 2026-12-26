@@ -22,7 +22,7 @@ final class Pessoas
     /** The columns a form or an import may fill in, with their longest value. */
     public const CAMPOS = [
         'nome' => 200, 'apelido' => 60, 'telefone' => 30, 'empresa' => 120, 'empresa_cidade' => 100,
-        'usuario_forum' => 100, 'sae_associado' => null,
+        'usuario_forum' => 100, 'sae_associado' => null, 'camiseta' => 8,
     ];
 
     /** Start of a query: "dono" says who each record belongs to (raiz: the surviving record). For lists, where registros() would be one query per person. */
@@ -118,6 +118,28 @@ final class Pessoas
             $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($novos)));
             $this->banco->executar("UPDATE pessoa SET $atribuicoes, atualizado_em = ? WHERE pessoa_id = ?", [...array_values($novos), $this->agora(), $pessoaId]);
         }
+    }
+
+    /**
+     * What the person decides on their own profile: exactly this, and null
+     * clears it. Cleared on every record of theirs, or dados() would bring the
+     * old value back from a duplicate.
+     */
+    public function definir(int $pessoaId, #[\SensitiveParameter] array $dados): void
+    {
+        $dados = self::validar($dados);
+        if ($dados === []) {
+            return;
+        }
+        $registros = $this->registros($pessoaId);
+        $vazios = array_keys($dados, null, true);
+        if ($vazios !== []) {
+            $this->banco->executar('UPDATE pessoa SET ' . implode(', ', array_map(static fn(string $c) => "`$c` = NULL", $vazios)) . ' WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
+        }
+        $this->banco->executar(
+            'UPDATE pessoa SET ' . implode('', array_map(static fn(string $c) => "`$c` = ?, ", array_keys($dados))) . 'atualizado_em = ? WHERE pessoa_id = ?',
+            [...array_values($dados), $this->agora(), $registros[0]]
+        );
     }
 
     /**
