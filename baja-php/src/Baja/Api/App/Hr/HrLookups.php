@@ -87,6 +87,35 @@ final class HrLookups
         ), 'cadastro_id', 'raiz'));
     }
 
+    /**
+     * How to reach each person: the address we write to, as
+     * Pessoas::emailPrincipal() chooses it, and the telephone, as
+     * Pessoas::dados() does. In two queries, however many people there are.
+     *
+     * @param int[] $people
+     * @return array<int, array{email: ?string, phone: ?string}> by person
+     */
+    public function contacts(array $people): array
+    {
+        if ($people === []) {
+            return [];
+        }
+        $first = fn(string $value, string $from, string $order): array => array_column($this->s->banco->linhas(
+            Pessoas::DONO . ", cada AS (
+                SELECT d.raiz, $value AS valor, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY $order) AS lugar
+                FROM $from t JOIN dono d USING (pessoa_id) WHERE $value IS NOT NULL AND d.raiz IN (" . Banco::marcas($people) . ')
+             ) SELECT raiz, valor FROM cada WHERE lugar = 1',
+            array_values($people)
+        ), 'valor', 'raiz');
+        $emails = $first('t.email', 'pessoa_email', 't.principal DESC, t.pessoa_id = d.raiz DESC, t.email_id');
+        $phones = $first('t.telefone', 'pessoa', 't.pessoa_id = d.raiz DESC, t.pessoa_id');
+        $contacts = [];
+        foreach ($people as $id) {
+            $contacts[$id] = ['email' => $emails[$id] ?? null, 'phone' => $phones[$id] ?? null];
+        }
+        return $contacts;
+    }
+
     /** What somebody approved can be, the lowest rank first. @return list<array{id: int, code: string, name: string}> */
     private function ranks(string $programId): array
     {

@@ -50,7 +50,8 @@ final class RegistrationEndpoints
 
     private static function programs(HrArea $area, Request $request): array
     {
-        return ['programs' => (new HrLookups($area->services))->programs($request->caller()->user)];
+        $mayExport = ['may_export_contacts' => $area->recordContacts !== null];
+        return ['programs' => array_map(static fn(array $program): array => $program + $mayExport, (new HrLookups($area->services))->programs($request->caller()->user))];
     }
 
     // ---- Seeing ------------------------------------------------------------

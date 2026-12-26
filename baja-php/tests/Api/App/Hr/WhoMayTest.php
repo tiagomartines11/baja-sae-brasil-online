@@ -121,6 +121,11 @@ final class WhoMayTest extends HrApiTestCase
     /**
      * The manager prepares, and only HR decides. The manager opens Ana's
      * record and may ask nothing of her, approve nothing, refuse nothing.
+     *
+     * Her forum account is HR's too. Whoever is connected to Ana's record
+     * reads Ana's "Meus dados", with the diet she kept: a manager who could
+     * connect an account of their own would read it without the permission.
+     * Even looking for an account is refused: only connecting needs it.
      */
     public function testAManagerSeesButDoesNotDecide(): void
     {
@@ -128,9 +133,12 @@ final class WhoMayTest extends HrApiTestCase
         $manager = $this->with('volunteer_manager');
         $this->assertSame(['Ana Teste'], array_column($this->listed($manager), 'name'));
         $this->assertSame(200, $this->record($manager, $ana)->status);
-        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve'] as $path) {
+        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
+        $this->assertSame('ana', $this->record($manager, $ana)->body['account']['username'], 'nothing was disconnected');
+        // Checking the identity gives nobody anything, so the manager may. (This CPF is hers.)
+        $this->assertSame(200, $this->manage($manager, 'registration/check-identity', $this->requests($ana, 0, 0)['/registration/check-identity'])->status);
         // Reading a CPF and reading a sensitive text are roles of their own.
         foreach (['read-cpf', 'read-answers', 'read-standing-reason'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($this->hr(), "registration/$path", $this->requests($ana, 0, 0)["/registration/$path"]));
@@ -153,7 +161,7 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertSame([], $this->get($this->account('curiosa'), 'manage/volunteers/programs')->body['programs']);
         $this->assertSame([], $this->get($this->with('head_judge', name: 'juiza'), 'manage/volunteers/programs')->body['programs']);
         [$program] = $this->get($this->with('volunteer_manager'), 'manage/volunteers/programs')->body['programs'];
-        $this->assertSame([self::PROGRAM, false, false, false], [$program['id'], $program['may_approve'], $program['may_read_cpf'], $program['may_read_sensitive']]);
+        $this->assertSame([self::PROGRAM, false, false, false, false], [$program['id'], $program['may_approve'], $program['may_read_cpf'], $program['may_read_sensitive'], $program['may_export_contacts']]);
         $this->assertSame(['comissario', 'assessor', 'juiz'], array_column($program['ranks'], 'code'));
         $this->with('volunteer_cpf_reader', name: 'rh');
         [$program] = $this->get($this->hr(), 'manage/volunteers/programs')->body['programs'];

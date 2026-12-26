@@ -140,11 +140,13 @@
 								row('Associado à SAE BRASIL', [data.sae_member === null ? null : data.sae_member ? 'Sim' : 'Não'])
 							]}
 						/>
-						<div class="buttons">
-							{#if program.may_read_cpf && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (reveal = readCpf())}>Ver o CPF completo</button>{/if}
-							{#if data.cpf_masked !== null}<button type="button" class="button" onclick={() => (open = 'identity')}>Conferir a identidade</button>{/if}
-							<button type="button" class="button" onclick={() => (open = 'account')}>{data.account.state === 'none' ? 'Ligar uma conta do fórum' : 'Desligar a conta do fórum'}</button>
-						</div>
+						{#if program.may_approve || data.cpf_masked !== null}
+							<div class="buttons">
+								{#if program.may_read_cpf && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (reveal = readCpf())}>Ver o CPF completo</button>{/if}
+								{#if data.cpf_masked !== null}<button type="button" class="button" onclick={() => (open = 'identity')}>Conferir a identidade</button>{/if}
+								{#if program.may_approve}<button type="button" class="button" onclick={() => (open = 'account')}>{data.account.state === 'none' ? 'Ligar uma conta do fórum' : 'Desligar a conta do fórum'}</button>{/if}
+							</div>
+						{/if}
 					</section>
 
 					<section>

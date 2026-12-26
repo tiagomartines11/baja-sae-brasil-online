@@ -644,7 +644,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The same list, whole, as a spreadsheet: no CPF, no diet, no contacts */
+        /** The same list, whole, as a spreadsheet: never a CPF or a diet */
         post: operations["exportSignups"];
         delete?: never;
         options?: never;
@@ -963,6 +963,8 @@ export interface components {
             may_approve: boolean;
             may_read_cpf: boolean;
             may_read_sensitive: boolean;
+            /** @description Whether the spreadsheet can have e-mail and telephone. False while no service records who downloads them */
+            may_export_contacts: boolean;
         };
         ManagedEvent: components["schemas"]["ManagedEventLine"];
         ManagedEventLine: {
@@ -2569,6 +2571,11 @@ export interface operations {
             content: {
                 "application/json": {
                     event: number;
+                    /**
+                     * @description With the main e-mail and the telephone. Who downloaded them, when and of which event is recorded
+                     * @default false
+                     */
+                    with_contacts?: boolean;
                     filters: {
                         /** @enum {unknown} */
                         state?: "enviada" | "cancelada";

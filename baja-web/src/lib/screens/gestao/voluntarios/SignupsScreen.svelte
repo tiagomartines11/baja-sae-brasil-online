@@ -18,6 +18,7 @@
 	const list = signupsOf(program.id, event.id);
 	const totals = loadScreen<{ rounds: Round[] }>(() => `${API}/event/totals?prog=${program.id}&event=${event.id}`);
 	let isExporting = $state(false);
+	let withContacts = $state(false);
 
 	onMount(() => void list.load());
 
@@ -39,12 +40,15 @@
 		list.outcome = '';
 		list.error = '';
 		try {
-			const { file_name, content } = await list.export();
+			const hasContacts = withContacts;
+			const { file_name, content } = await list.export(hasContacts);
 			const address = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
 			const link = Object.assign(document.createElement('a'), { href: address, download: file_name });
 			link.click();
 			setTimeout(() => URL.revokeObjectURL(address), 10_000);
-			list.outcome = 'Planilha pronta. Ela tem nomes de pessoas: apague depois de usar.';
+			list.outcome = hasContacts
+				? 'Planilha pronta, com e-mails e telefones: apague depois de usar. O download foi registrado.'
+				: 'Planilha pronta. Ela tem nomes de pessoas: apague depois de usar.';
 		} catch (cause) {
 			list.error = cause instanceof ApiError ? cause.message : 'Não foi possível fazer a planilha. Tente de novo.';
 		} finally {
@@ -108,7 +112,16 @@
 
 		<ListToolbar {list} nobody="Ninguém, com esses filtros.">
 			{#snippet button()}
-				<button type="button" class="button" disabled={isExporting || list.isLoading || (list.current?.total ?? 0) === 0} onclick={download}>Baixar a planilha</button>
+				<div class="export">
+					{#if program.may_export_contacts}
+						<label>
+							<input type="checkbox" aria-describedby="contacts-note" bind:checked={withContacts} />
+							Incluir e-mail e telefone
+						</label>
+						<span id="contacts-note">Fica registrado quem baixou.</span>
+					{/if}
+					<button type="button" class="button" disabled={isExporting || list.isLoading || (list.current?.total ?? 0) === 0} onclick={download}>Baixar a planilha</button>
+				</div>
 			{/snippet}
 			<SignupTable {list} />
 		</ListToolbar>
@@ -119,5 +132,20 @@
 	h2 {
 		margin: var(--space-8) 0 var(--space-3);
 		font: 600 20px/28px var(--font-data);
+	}
+	.export {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 var(--space-3);
+	}
+	.export label {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: 44px;
+	}
+	.export span {
+		color: var(--ink-muted);
 	}
 </style>

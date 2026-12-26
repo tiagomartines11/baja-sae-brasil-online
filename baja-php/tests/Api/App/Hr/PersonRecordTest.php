@@ -131,8 +131,8 @@ final class PersonRecordTest extends HrApiTestCase
         $id = $this->waiting('Ana Teste');
         $this->account('ana.nova', 'ana.nova@exemplo.invalid');
         $this->waiting('Bia Teste', '222333444');
-        $manager = $this->with('volunteer_manager');
-        $call = fn(string $path, array $body) => $this->manage($manager, "registration/$path", ['id' => $id] + $body);
+        $hr = $this->hr();
+        $call = fn(string $path, array $body) => $this->manage($hr, "registration/$path", ['id' => $id] + $body);
 
         $found = $call('find-account', ['username' => 'ana.nova'])->body;
         $this->assertSame(['username' => 'ana.nova', 'created_on' => '2099-01-02', 'has_known_email' => false, 'is_taken' => false], $found);
@@ -143,10 +143,10 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertRefused(409, 'account_in_use', $call('connect-account', ['username' => 'ana.nova', 'reason' => 'Perdeu a senha']));
         $this->assertRefused(422, 'invalid_fields', $call('disconnect-account', ['reason' => '']));
         $this->assertSame(200, $call('disconnect-account', ['reason' => 'Perdeu a senha'])->status);
-        $this->assertSame('none', $this->record($manager, $id)->body['account']['state']);
+        $this->assertSame('none', $this->record($hr, $id)->body['account']['state']);
         $this->assertRefused(409, 'account_in_use', $call('connect-account', ['username' => 'bia', 'reason' => 'Engano']));
         $this->assertSame('ana.nova', $call('connect-account', ['username' => 'ana.nova', 'reason' => 'Perdeu a senha'])->body['username']);
-        $this->assertSame(['connected', 'ana.nova'], array_values($this->record($manager, $id)->body['account']));
+        $this->assertSame(['connected', 'ana.nova'], array_values($this->record($hr, $id)->body['account']));
         // No forum account ever becomes a row of the judge area.
         $this->assertSame(0, $this->quantas('user', "username LIKE 'ana%'"));
     }

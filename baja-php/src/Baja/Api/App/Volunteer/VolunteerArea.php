@@ -55,7 +55,7 @@ final class VolunteerArea
     {
         return static function (Request $request) use ($handler): array {
             try {
-                return $handler(self::$forTests ?? new self(Servicos::daAplicacao(), SitePrograma::id()), $request);
+                return $handler(self::$forTests ?? new self(Servicos::daAplicacao(), SitePrograma::doPedido()->id()), $request);
             } catch (RespostasInvalidas $invalid) {
                 throw ApiError::invalidFields($invalid->erros);
             } catch (Recusado $refused) {

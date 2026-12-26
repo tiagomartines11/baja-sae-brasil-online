@@ -157,6 +157,8 @@ test('checking the identity against a document', async ({ page }, info) => {
 	await dialog.getByLabel('CPF que está no documento').fill(linksOf(info).cpf.ficha);
 	await dialog.getByRole('button', { name: 'Confere' }).click();
 	await expect(page.getByText(/^Conferida em .*, por vol-gerente/)).toBeVisible();
+	// A manager checks identities. The forum account is for who approves.
+	await expect(page.getByRole('button', { name: /conta do fórum/ })).toHaveCount(0);
 });
 
 test('changing the forum account of a person', async ({ page }, info) => {
@@ -190,6 +192,7 @@ test('a manager sees the registrations and has no button to decide', async ({ pa
 	await expect(page.getByText('Quem decide é o RH de voluntários.')).toBeVisible();
 	await expect(decision(page).getByRole('button')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Ver o CPF completo' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /conta do fórum/ })).toHaveCount(0);
 });
 
 test('HR of another program, a volunteer and a visitor get nothing', async ({ page }, info) => {

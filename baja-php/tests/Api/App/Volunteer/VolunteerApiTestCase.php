@@ -141,6 +141,9 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers]);
     }
 
+    /** What writes down a download of contacts (HrArea). Null, as in the app until BAJAAPP-119 has the service. */
+    protected ?\Closure $recordContacts = null;
+
     /** @param array<string, mixed>|null $body */
     protected function ask(string $method, ?Caller $caller, string $address, ?array $body): Answer
     {
@@ -158,7 +161,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         };
         $services = new Servicos($this->banco, $this->clock, $forum);
         VolunteerArea::useForTests(new VolunteerArea($services, 'ZZEXEMPLO'));
-        HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null));
+        HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null, $this->recordContacts));
         $this->newRequest();
         Authorization::useServices($this->rbac);
         $uri = rtrim(preg_match('#^(my-data|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');

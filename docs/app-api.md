@@ -142,7 +142,8 @@ account may call them; none needs a permission.
   saved meanwhile, the answer is 409 `out_of_date` and nothing changes. An answer
   that never goes back to the page (a CPF, a diet) is listed in `kept`; send
   `{"manter": true}` to keep it, because leaving it out erases it.
-- The program comes from the site (`SitePrograma`), never from the address.
+- The program comes from the site (`SitePrograma::doPedido()`), never from the
+  address's parameters.
 
 ### HR's
 
@@ -154,7 +155,8 @@ account may call them; none needs a permission.
 | `GET programs` | none | which programs, and what this user may do in each |
 | `POST registrations`, `GET registration?id=` | `manage` | the list, and one with its person |
 | `POST registration/ask`, `approve`, `refuse`, `reopen`; `POST registrations/approve` | `approve` | the decision |
-| `POST registration/check-identity`, `find-account`, `connect-account`, `disconnect-account` | `manage` | the person's record |
+| `POST registration/check-identity` | `manage` | a document was compared with the record |
+| `POST registration/find-account`, `connect-account`, `disconnect-account` | `approve` | the person's forum account: whoever has it reads their "Meus dados" |
 | `POST registration/read-cpf` | `read_cpf` | the full CPF |
 | `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
 | `GET events`, `event?event=`, `event/totals?event=` | `manage` | the events with a sign-up; how one is going; people per day and rank |
@@ -172,9 +174,11 @@ account may call them; none needs a permission.
   happens.
 - **Reading something restricted needs a `purpose`,** which is written down with
   who read it and when, and has a stricter limit.
-- **The spreadsheet has what the list shows:** no CPF, no diet, no e-mail, no
-  telephone. A text that a spreadsheet program would run as a formula gets a `'`
-  before it.
+- **The spreadsheet has what the list shows,** and never a CPF or a diet. E-mail
+  and telephone come only when asked for (`with_contacts`), and only once it is
+  recorded who downloads them: BAJAAPP-119 is making that service, and until
+  `HrArea::$recordContacts` calls it the answer is 409 and the page has no tick
+  box. A text that a spreadsheet program would run as a formula gets a `'` before it.
 - **A pair of records has no program:** the user must be allowed to see both
   people, and to decide about both. Of other pairs only the number is given.
 - `WhoMayTest` tries every one of these as somebody without the permission, with

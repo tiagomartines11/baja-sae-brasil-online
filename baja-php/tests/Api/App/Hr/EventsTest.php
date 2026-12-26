@@ -5,7 +5,10 @@ namespace Baja\Tests\Api\App\Hr;
 
 use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
+use Baja\Model\User;
+use Baja\Pessoa\Recusado;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Formulario\Formularios;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -26,9 +29,16 @@ final class EventsTest extends HrApiTestCase
         return $answer->body['items'];
     }
 
-    private function export(Caller $hr, array $filters = []): Answer
+    /** @param array<string, mixed> $more */
+    private function export(Caller $hr, array $filters = [], array $more = []): Answer
     {
-        return $this->manage($hr, 'event/signups/export', ['event' => $this->campanha, 'filters' => (object) $filters]);
+        return $this->manage($hr, 'event/signups/export', ['event' => $this->campanha, 'filters' => (object) $filters] + $more);
+    }
+
+    /** @return list<list<string>> the cells of the file, the header first */
+    private static function cells(Answer $file): array
+    {
+        return array_map(static fn(string $l): array => str_getcsv($l, ';', '"', ''), explode("\r\n", trim(substr($file->body['content'], 3))));
     }
 
     /**
@@ -99,7 +109,8 @@ final class EventsTest extends HrApiTestCase
     /**
      * The spreadsheet. Ana has a CPF, a diet, an e-mail and a telephone on
      * file, and none of the four is in it: files are copied, and forgotten in
-     * folders. Each person who downloads gets what the list shows.
+     * folders. Each person who downloads gets what the list shows. (Asking for
+     * the e-mail and the telephone: the tests below.)
      */
     public function testTheSpreadsheetHasNothingRestricted(): void
     {
@@ -107,15 +118,80 @@ final class EventsTest extends HrApiTestCase
         $this->sendForm($ana, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => self::cpf('123123123')]));
         $signup = $this->sendForm($ana, 'signup?event=' . self::EVENT, self::respostas());
         $this->assertSame(200, $signup->status, (string) json_encode($signup->body));
-        $file = $this->export($this->hr())->body;
+        $answer = $this->export($this->hr());
+        $file = $answer->body;
         $this->assertSame('inscricoes-exemplo-2099-2099-01-10.csv', $file['file_name']);
-        $lines = array_map(static fn(string $l): array => str_getcsv($l, ';', '"', ''), explode("\r\n", trim(substr($file['content'], 3))));
+        $lines = self::cells($answer);
         $this->assertSame(['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências'], $lines[0]);
         $this->assertSame(['Ana Teste', 'Em análise', 'Inscrito', '20/03 12:00 às 24:00'], [$lines[1][0], $lines[1][3], $lines[1][7], $lines[1][8]]);
         $cpf = self::cpf('123123123');
         foreach ([$cpf, substr($cpf, -3), '91111', '@exemplo.invalid'] as $secret) {
             $this->assertStringNotContainsString($secret, $file['content']);
         }
+    }
+
+    /**
+     * HR has to write to everybody, and ticks "Incluir e-mail e telefone". The
+     * file has two columns more, and still no CPF and no diet. Who downloaded
+     * it, and of which event, is written down once.
+     *
+     * Bia has two records, joined by HR: her main address is on the old one,
+     * and her telephone on the other. Both are found.
+     */
+    public function testTheSpreadsheetWithContacts(): void
+    {
+        $downloads = [];
+        $this->recordContacts = static function (int $event, User $who) use (&$downloads): void {
+            $downloads[] = [$event, $who->getUsername()];
+        };
+        $ana = $this->newcomer('Ana Teste');
+        $this->sendForm($ana, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => self::cpf('123123123')]));
+        $this->assertSame(200, $this->sendForm($ana, 'signup?event=' . self::EVENT, self::respostas())->status);
+        // Ana also asked us to keep her diet for the next event.
+        $this->con->exec("INSERT INTO voluntario_retencao (tipo, dias, atualizado_em) VALUES ('sigilosas_guardadas', 730, '2099-01-01 00:00:00')");
+        $diet = Formularios::perguntas($this->s->formularios->montar($this->s->formularios->versaoAtual($this->s->formularios->id(self::PROGRAM, 'alimentacao'))));
+        $this->s->guardadas->trocar($this->personOf($this->registrationOf($ana)), self::PROGRAM, $diet, ['restricao' => [['codigo' => 'vegana', 'rotulo' => 'Vegana']]], true);
+        $bia = $this->personOf($this->registrationOf($this->signedUp('Bia Teste')));
+        $old = $this->s->pessoas->criar(['nome' => 'Bia Antiga'], 'manual');
+        $this->s->pessoas->adicionarEmail($old, 'bia.antiga@exemplo.invalid');
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$bia, $old]);
+        $this->s->pessoas->tornarPrincipal($bia, 'bia.antiga@exemplo.invalid');
+        $hr = $this->hr();
+
+        $this->export($hr);
+        $this->assertSame([], $downloads, 'a file without contacts is not written down');
+
+        $file = $this->export($hr, more: ['with_contacts' => true]);
+        $this->assertSame(200, $file->status, (string) json_encode($file->body));
+        [$header, $anasLine, $biasLine] = self::cells($file);
+        $this->assertSame(['E-mail', 'Telefone'], array_slice($header, -2));
+        foreach ([[$ana, $anasLine], [null, $biasLine]] as [$caller, $line]) {
+            $person = $caller === null ? $bia : $this->personOf($this->registrationOf($caller));
+            $this->assertNotNull($this->s->pessoas->dados($person)['telefone']);
+            $this->assertSame([$this->s->pessoas->emailPrincipal($person)['email'], $this->s->pessoas->dados($person)['telefone']], array_slice($line, -2));
+            $this->assertCount(count($header), $line);
+        }
+        $this->assertSame('bia.antiga@exemplo.invalid', $biasLine[count($header) - 2]);
+        $cpf = self::cpf('123123123');
+        foreach ([$cpf, substr($cpf, -3), 'Vegana', 'vegana'] as $secret) {
+            $this->assertStringNotContainsString($secret, $file->body['content']);
+        }
+        $this->assertSame([[$this->campanha, $hr->username]], $downloads);
+    }
+
+    /** If it cannot be written down who downloaded them, nobody gets the contacts. */
+    public function testNoContactsWithoutWritingItDown(): void
+    {
+        $this->signedUp('Ana Teste');
+        // As it is today: nothing writes it down yet, and the page has no tick box.
+        $this->assertRefused(409, 'not_possible_now', $this->export($this->hr(), more: ['with_contacts' => true]));
+        $this->assertSame(422, $this->export($this->hr(), more: ['with_contacts' => 'sim'])->status);
+        // The service is there, and refuses.
+        $this->recordContacts = static fn() => throw new Recusado(Recusado::SEM_PERMISSAO, 'Não.');
+        $answer = $this->export($this->hr(), more: ['with_contacts' => true]);
+        $this->assertRefused(403, 'forbidden', $answer);
+        $this->assertStringNotContainsString('@exemplo.invalid', (string) json_encode($answer->body));
+        $this->assertSame(200, $this->export($this->hr())->status, 'without contacts it works as always');
     }
 
     /**

@@ -30,6 +30,10 @@ use Baja\Voluntario\Formulario\Dono;
  *     POST connect-account
  *     POST disconnect-account
  *
+ * THE ACCOUNT IS FOR WHO APPROVES (voluntario.approve), also to look for one:
+ * whoever has the account reads that person's "Meus dados", with the diet they
+ * kept. Checking the identity gives nobody anything, so voluntario.manage does.
+ *
  * READING IS A POST TOO. The first three write down who read what and why
  * (pessoa_acesso_restrito), and the purpose is typed by a person, so it does
  * not belong in an address.
@@ -55,9 +59,9 @@ final class PersonEndpoints
             $one('read-standing-reason', Permission::VOLUNTARIO_READ_SENSITIVE, self::readStandingReason(...), $restricted),
             // It says whether a CPF is this person's: a machine could try them all.
             $one('check-identity', Permission::VOLUNTARIO_MANAGE, self::checkIdentity(...), new StricterLimit('hr-identity', perAccount: 200, perAddress: 1000)),
-            $one('find-account', Permission::VOLUNTARIO_MANAGE, self::findAccount(...)),
-            $one('connect-account', Permission::VOLUNTARIO_MANAGE, self::connectAccount(...)),
-            $one('disconnect-account', Permission::VOLUNTARIO_MANAGE, self::disconnectAccount(...)),
+            $one('find-account', Permission::VOLUNTARIO_APPROVE, self::findAccount(...)),
+            $one('connect-account', Permission::VOLUNTARIO_APPROVE, self::connectAccount(...)),
+            $one('disconnect-account', Permission::VOLUNTARIO_APPROVE, self::disconnectAccount(...)),
         ];
     }
 
@@ -144,7 +148,7 @@ final class PersonEndpoints
     /** Before connecting: is this the account HR means? The account's address is not shown, only whether we know it. */
     private static function findAccount(HrArea $area, Request $request): array
     {
-        $registration = $area->registration($request);
+        $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
         $account = self::accountNamed($area, $request);
         $ours = $area->services->banco->coluna(
             'SELECT email FROM pessoa_email WHERE pessoa_id IN (' . Banco::marcas($records = $area->services->pessoas->registros($registration['person'])) . ')',
@@ -159,7 +163,7 @@ final class PersonEndpoints
 
     private static function connectAccount(HrArea $area, Request $request): array
     {
-        $registration = $area->registration($request);
+        $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
         $reason = HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.');
         $account = self::accountNamed($area, $request);
         $area->services->contas->conectar($registration['person'], $account, $reason, HrArea::user($request)->getUserId(), HrArea::program($request));
@@ -168,7 +172,7 @@ final class PersonEndpoints
 
     private static function disconnectAccount(HrArea $area, Request $request): array
     {
-        $registration = $area->registration($request);
+        $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
         $area->services->contas->desconectar($registration['person'], HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.'), HrArea::user($request)->getUserId());
         return ['username' => null];
     }

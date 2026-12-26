@@ -34,8 +34,13 @@ final class HrArea
 {
     private static ?self $forTests = null;
 
-    /** @param \Closure(string): ?int $accountNamed the number of the forum account with this username */
-    public function __construct(public readonly Servicos $services, public readonly \Closure $accountNamed)
+    /**
+     * @param \Closure(string): ?int           $accountNamed   the number of the forum account with this username
+     * @param (\Closure(int, User): void)|null $recordContacts writes down that this user downloaded the contacts of this event (campanha_id).
+     *                                                         Null: nothing can write it yet, so nobody downloads them. BAJAAPP-119 is making
+     *                                                         the service; it goes in handler(), below.
+     */
+    public function __construct(public readonly Servicos $services, public readonly \Closure $accountNamed, public readonly ?\Closure $recordContacts = null)
     {
     }
 

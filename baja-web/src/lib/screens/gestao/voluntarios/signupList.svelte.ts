@@ -17,8 +17,8 @@ export class SignupList extends PagedList<SignupItem, Filters> {
 	}
 
 	/** The spreadsheet of what the filters let through, every page of it. */
-	export(): Promise<{ file_name: string; content: string }> {
-		return session.send('POST', this.address.replace('/signups?', '/signups/export?'), { ...this.about, filters: this.asked });
+	export(withContacts: boolean): Promise<{ file_name: string; content: string }> {
+		return session.send('POST', this.address.replace('/signups?', '/signups/export?'), { ...this.about, filters: this.asked, with_contacts: withContacts });
 	}
 }
 

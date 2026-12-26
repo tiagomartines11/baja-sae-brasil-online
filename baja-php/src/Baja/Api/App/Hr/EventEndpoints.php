@@ -26,8 +26,9 @@ use Baja\Voluntario\Pagina;
  * All take ?prog=BAJA. An event of another program answers like one that does
  * not exist.
  *
- * THE SPREADSHEET HAS WHAT THE LIST SHOWS, and nothing else: no CPF, no diet,
- * no e-mail, no telephone. A file is copied and forgotten in folders.
+ * THE SPREADSHEET HAS WHAT THE LIST SHOWS, and never a CPF or a diet: a file
+ * is copied and forgotten in folders. E-mail and telephone are in it only when
+ * whoever downloads asks for them, and then it is written down who did.
  */
 final class EventEndpoints
 {
@@ -147,10 +148,19 @@ final class EventEndpoints
     private static function export(HrArea $area, Request $request): array
     {
         $campaign = self::chosen($area, $request);
-        $lines = [['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências']];
+        $withContacts = $request->body['with_contacts'] ?? false;
+        if (!is_bool($withContacts)) {
+            throw ApiError::invalidFields(['with_contacts' => 'Escolha sim ou não.']);
+        }
+        if ($withContacts && $area->recordContacts === null) {
+            throw new ApiError(409, ApiError::NOT_POSSIBLE_NOW, 'A planilha ainda não pode ter e-mail e telefone.');
+        }
+        $lookups = new HrLookups($area->services);
+        $lines = [['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências', ...($withContacts ? ['E-mail', 'Telefone'] : [])]];
         $number = 1;
         do {
             $page = self::page($area, $request, $campaign['campanha_id'], $number);
+            $contacts = $withContacts ? $lookups->contacts(array_column($page->itens, 'pessoa_id')) : [];
             foreach ($page->itens as $i) {
                 $person = [
                     $i['nome'], $i['apelido'], $i['cargo']['nome'] ?? '', $i['cadastro'] === null ? '' : self::REGISTRATION[$i['cadastro']],
@@ -162,10 +172,14 @@ final class EventEndpoints
                         implode('; ', array_map(static fn(array $p): string => self::period($p['inicio'], $p['fim']), $r['disponibilidade'])),
                         implode('; ', array_unique(array_filter(array_column($r['disponibilidade'], 'nota')))),
                         implode(', ', $r['preferencias']),
-                    ])];
+                    ]), ...array_values($contacts[$i['pessoa_id']] ?? [])];
                 }
             }
         } while ($number++ < $page->paginas());
+        if ($withContacts) {
+            // Before the file goes out: when it cannot be written down, nobody gets it.
+            ($area->recordContacts)($campaign['campanha_id'], HrArea::user($request));
+        }
         return ['file_name' => 'inscricoes-' . $campaign['codigo'] . '-' . $area->services->relogio->now()->format('Y-m-d') . '.csv', 'content' => self::csv($lines)];
     }
 

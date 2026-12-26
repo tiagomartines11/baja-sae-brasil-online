@@ -925,7 +925,7 @@ paths:
     post:
       summary: 'The forum account with this username, before connecting it'
       operationId: findForumAccount
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.approve
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -959,7 +959,7 @@ paths:
     post:
       summary: 'Connects a forum account to this person'
       operationId: connectForumAccount
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.approve
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -991,7 +991,7 @@ paths:
     post:
       summary: 'Takes the forum account away from this person'
       operationId: disconnectForumAccount
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.approve
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -1140,7 +1140,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/event/signups/export:
     post:
-      summary: 'The same list, whole, as a spreadsheet: no CPF, no diet, no contacts'
+      summary: 'The same list, whole, as a spreadsheet: never a CPF or a diet'
       operationId: exportSignups
       x-access: permission:voluntario.manage
       parameters:
@@ -1156,6 +1156,7 @@ paths:
               required: [event, filters]
               properties:
                 event: { type: integer }
+                with_contacts: { type: boolean, default: false, description: 'With the main e-mail and the telephone. Who downloaded them, when and of which event is recorded' }
                 filters:
                   type: object
                   additionalProperties: false
@@ -1661,7 +1662,7 @@ components:
     ManagedProgram:
       type: object
       additionalProperties: false
-      required: [id, name, ranks, keeps_registrations, may_approve, may_read_cpf, may_read_sensitive]
+      required: [id, name, ranks, keeps_registrations, may_approve, may_read_cpf, may_read_sensitive, may_export_contacts]
       properties:
         id: { type: string }
         name: { type: string }
@@ -1670,6 +1671,7 @@ components:
         may_approve: { type: boolean, description: Only to show the right buttons; every endpoint checks for itself }
         may_read_cpf: { type: boolean }
         may_read_sensitive: { type: boolean }
+        may_export_contacts: { type: boolean, description: 'Whether the spreadsheet can have e-mail and telephone. False while no service records who downloads them' }
     ManagedEvent:
       type: object
       unevaluatedProperties: false
