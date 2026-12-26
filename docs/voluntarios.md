@@ -1465,7 +1465,7 @@ which keeps them from stopping each other. `BancoTest` and
 `EnviosSimultaneosTest` show both.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*`, `17985000*`, `17986000*` `1798650000` and `17987000*`, and
+migrations `17984000*`, `17985000*`, `17986000*`, `1798650000` and `17987000*`, and
 `baja-infra/mysql/init/15-*.sql` to `18-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
