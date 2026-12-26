@@ -266,8 +266,9 @@ final class Selecoes
         if (!in_array($decisao, self::DECISOES, true) || $candidaturaIds === [] || ($regra !== null) !== ($decisao === 'nao_elegivel')) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha as pessoas e uma decisão. Só "não elegível" precisa de uma regra.');
         }
-        return $this->banco->transacao(function () use ($selecaoId, $candidaturaIds, $decisao, $motivo, $autor, $regra): array {
-            $s = $this->proposta($selecaoId, $autor);
+        $rodadaId = (int) $this->selecao($selecaoId)['rodada_id'];
+        return $this->banco->transacao(function () use ($rodadaId, $selecaoId, $candidaturaIds, $decisao, $motivo, $autor, $regra): array {
+            $s = $this->proposta($rodadaId, $selecaoId, $autor);
             if ($regra !== null && ($s['configuracao']['regras']['elegibilidade'][$regra - 1]['texto_publico'] ?? null) === null) {
                 throw new Recusado(Recusado::VALOR_INVALIDO, 'Esta regra não existe ou não tem texto público, então a pessoa não poderia ler por que não é elegível.');
             }
@@ -297,8 +298,9 @@ final class Selecoes
     /** Takes back what was decided about somebody. @return list<array{candidatura_id: int, nome: string, de: string, para: string}> as in mudar() */
     public function desfazer(int $selecaoId, int $candidaturaId, User $autor): array
     {
-        return $this->banco->transacao(function () use ($selecaoId, $candidaturaId, $autor): array {
-            $s = $this->proposta($selecaoId, $autor);
+        $rodadaId = (int) $this->selecao($selecaoId)['rodada_id'];
+        return $this->banco->transacao(function () use ($rodadaId, $selecaoId, $candidaturaId, $autor): array {
+            $s = $this->proposta($rodadaId, $selecaoId, $autor);
             if ($this->esquecer($selecaoId, [$candidaturaId]) === 0) {
                 throw new Recusado(Recusado::NAO_EXISTE, 'Ninguém mudou nada sobre esta pessoa.');
             }
@@ -312,8 +314,9 @@ final class Selecoes
      */
     public function aprovar(int $selecaoId, User $autor): bool
     {
-        return $this->banco->transacao(function () use ($selecaoId, $autor): bool {
-            $s = $this->proposta($selecaoId, $autor);
+        $rodadaId = (int) $this->selecao($selecaoId)['rodada_id'];
+        return $this->banco->transacao(function () use ($rodadaId, $selecaoId, $autor): bool {
+            $s = $this->proposta($rodadaId, $selecaoId, $autor);
             $r = (array) AcessoRodada::ler($this->banco, (int) $s['rodada_id']);
             $indecisos = (int) $this->banco->valor("SELECT COUNT(*) FROM voluntario_selecao_candidato WHERE selecao_id = ? AND resultado = 'decidir'", [$selecaoId]);
             $impede = $indecisos > 0 ? ["$indecisos pessoa(s) ainda precisam de uma decisão."] : [];
@@ -548,10 +551,10 @@ final class Selecoes
     }
 
     /** The run, its round locked, for whoever may decide about it. */
-    private function proposta(int $selecaoId, User $autor): array
+    private function proposta(int $rodadaId, int $selecaoId, User $autor): array
     {
-        AcessoRodada::exigir($this->banco, (int) $this->selecao($selecaoId)['rodada_id'], $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
-        $s = $this->selecao($selecaoId); // Again, now that nobody else is changing it.
+        AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+        $s = $this->selecao($selecaoId);
         if ($s['estado'] !== 'proposta') {
             throw new Recusado(Recusado::ESTADO, $s['estado'] === 'aprovada' ? 'Esta seleção já foi aprovada. Para mudar alguma coisa, rode outra.' : 'Outra seleção já tomou o lugar desta.');
         }

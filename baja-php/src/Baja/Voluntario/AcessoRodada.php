@@ -32,7 +32,13 @@ final class AcessoRodada
         return Authorization::can($usuario, $permissao, ScopeNode::programa((string) $rodada['programa_id']));
     }
 
-    /** Without asking who wants it: only for code that asks something else. */
+    /**
+     * Without asking who wants it: only for code that asks something else.
+     *
+     * TO CHANGE SOMETHING, $travar: two people of HR then take turns. It must be the FIRST query of the transaction. From its first ordinary
+     * SELECT on, a transaction sees the database as it was at that moment. One that looked something up and then waited here would not see
+     * what the other person did, and both would give away the last place. So look up which round it is before the transaction begins.
+     */
     public static function ler(Banco $banco, int $rodadaId, bool $travar = false): ?array
     {
         return $banco->linha(

@@ -85,8 +85,8 @@ final class Regras
     /** From now on this version applies, and people may read its public texts. */
     public function publicar(int $versaoId, User $autor): void
     {
-        $this->banco->transacao(function () use ($versaoId, $autor): void {
-            $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_regra_versao WHERE versao_id = ?', [$versaoId]);
+        $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_regra_versao WHERE versao_id = ?', [$versaoId]);
+        $this->banco->transacao(function () use ($rodadaId, $versaoId, $autor): void {
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $nova = $this->maisNova($rodadaId);
             if ($nova['versao_id'] !== $versaoId || $nova['publicada_em'] !== null) {
@@ -116,6 +116,12 @@ final class Regras
     public function publicada(int $rodadaId): ?array
     {
         return $this->versao('v.rodada_id = ? AND v.publicada_em IS NOT NULL', [$rodadaId]);
+    }
+
+    /** What the version that applies says, or a definition with no rule at all. @param array<string, mixed> $rodada its row */
+    public function vigente(array $rodada): array
+    {
+        return $this->publicada((int) $rodada['rodada_id'])['definicao'] ?? DefinicaoRegras::conferir([], [], LinhasDemanda::dias($rodada));
     }
 
     /** @return array{versao_id: int, numero: int, definicao: array, publicada_em: ?string, por: ?string, atualizado_em: string}|null */

@@ -8,6 +8,7 @@ use Baja\Pessoa\CofreCpf;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Voluntario\Alocacao\Versoes;
 use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\Envios;
 use Baja\Voluntario\Formulario\Fatos;
@@ -19,15 +20,19 @@ use Baja\Voluntario\Formulario\ValoresConhecidos;
  * What each selected person still has to do, or to be given (BAJAAPP-119).
  * Every round has its own list, which starts when the round's result is
  * published (Publicacao): before that, somebody selected is treated exactly
- * like somebody who was not. Four kinds ("tipo"):
+ * like somebody who was not. Five kinds ("tipo"):
  *
  *     perguntas    the person answers a form: diet, shirt, hotel nights, a missing CPF
  *     confirmacao  the person confirms their place
+ *     alocacao     the person confirms the activities and days they were last sent
+ *                  (MinhaAlocacao). Not on the list before the first is sent.
+ *                  Whoever said that they cannot has answered: HR has to decide
  *     documento    a text to sign; staff write down where it is and when it came back
  *     equipe       staff tick it: "got the shirt"
  *
- * WHETHER AN ITEM IS DONE is worked out, not stored, for the two the person
- * answers: the answers are there, or the candidacy is "confirmado". So it
+ * WHETHER AN ITEM IS DONE is worked out, not stored, for the three the person
+ * answers: the answers are there, or the candidacy is "confirmado", or the
+ * last version is confirmed. So it
  * cannot say "done" when the answers are gone (see Envios about restores).
  *
  * A DEADLINE only starts reminders and puts the person on HR's list of late
@@ -35,7 +40,7 @@ use Baja\Voluntario\Formulario\ValoresConhecidos;
  */
 final class Itens
 {
-    public const TIPOS = ['perguntas', 'confirmacao', 'documento', 'equipe'];
+    public const TIPOS = ['perguntas', 'confirmacao', 'alocacao', 'documento', 'equipe'];
     private const DOCUMENTO = ['pendente', 'enviado', 'assinado', 'recusado'];
 
     public function __construct(
@@ -50,6 +55,7 @@ final class Itens
         private Textos $textos,
         private ValoresConhecidos $conhecidos,
         private SigilosasGuardadas $guardadas,
+        private Versoes $versoes,
     ) {
     }
 
@@ -57,7 +63,7 @@ final class Itens
      * Creates an item of the round, or updates the one with this code.
      *
      * @param array<string, mixed> $dados nome, tipo; ajuda, ordem, prazo, lembretes ("7,3,1"), ativo, formulario or texto (codes); dias_para_chamados: how many
-     *        days somebody called from the waitlist has, when the deadline of the others is sooner than that or gone
+     *        days somebody called from the waitlist has, or for the kind alocacao somebody who is sent another version, when their deadline is sooner than that or gone
      */
     public function salvar(int $rodadaId, string $codigo, array $dados): int
     {
@@ -120,7 +126,7 @@ final class Itens
      * The lists of many people at once: the same few queries for one person or for 400.
      *
      * @param int[] $candidaturaIds
-     * @return array<int, list<array<string, mixed>>> see da(); who has no place, or no published result, is left out
+     * @return array<int, list<array<string, mixed>>> see da(). estado is also nao_pode, for the kind alocacao; who has no place, or no published result, is left out
      */
     public function listas(array $candidaturaIds): array
     {
@@ -137,17 +143,24 @@ final class Itens
             [...$candidaturaIds, ...$estados]
         );
         $respondidos = $this->envios->respondidos($candidaturaIds);
+        $versoes = in_array('alocacao', array_column($linhas, 'tipo'), true) ? array_map(static fn(array $v) => $v[0], $this->versoes->de($candidaturaIds)) : [];
         $listas = [];
         foreach ($linhas as $i) {
+            $versao = $versoes[$i['candidatura_id']] ?? null;
+            if ($i['tipo'] === 'alocacao' && $versao === null) {
+                continue;
+            }
             $feito = match ($i['tipo']) {
                 'perguntas' => isset($respondidos[$i['candidatura_id']][$i['item_id']]),
                 'confirmacao' => $i['da_candidatura'] === EstadoCandidatura::CONFIRMADO->value,
+                'alocacao' => $versao['conteudo'] === [] || Versoes::confirmou($versao),
                 'documento' => $i['estado'] === 'assinado',
                 'equipe' => $i['estado'] === 'feito',
             };
+            $naoPode = $i['tipo'] === 'alocacao' && !$feito && $versao['respostas'] !== [];
             $listas[(int) $i['candidatura_id']][] = [
                 'item_id' => (int) $i['item_id'], 'codigo' => $i['codigo'], 'nome' => $i['nome'], 'ajuda' => $i['ajuda'], 'tipo' => $i['tipo'], 'prazo' => $i['prazo'],
-                'feito' => $feito, 'atrasado' => !$feito && $i['prazo'] !== null && $i['prazo'] < $agora, 'estado' => $feito ? 'feito' : $i['estado'] ?? 'pendente',
+                'feito' => $feito, 'atrasado' => !$feito && !$naoPode && $i['prazo'] !== null && $i['prazo'] < $agora, 'estado' => $feito ? 'feito' : ($naoPode ? 'nao_pode' : $i['estado'] ?? 'pendente'),
                 'endereco' => $i['endereco'], 'recebido_em' => $i['recebido_em'], 'texto_id' => $i['texto_id'] === null ? null : (int) $i['texto_id'], 'lembretes' => $i['lembretes'],
             ];
         }
@@ -279,6 +292,25 @@ final class Itens
     }
 
     /**
+     * Somebody called two days before the event, or sent another allocation then, cannot answer by a deadline of last month: each item says how many days they have. Never less than they had.
+     *
+     * @param string|null $tipo only items of this kind
+     */
+    public function darPrazo(int $rodadaId, int $candidaturaId, ?int $autorId, ?string $tipo = null): void
+    {
+        foreach ($this->banco->linhas(
+            'SELECT i.item_id, COALESCE(p.prazo, i.prazo) AS prazo, i.dias_para_chamados FROM voluntario_item i LEFT JOIN voluntario_item_pessoa p ON p.item_id = i.item_id AND p.candidatura_id = ?
+             WHERE i.rodada_id = ? AND i.ativo = 1 AND i.prazo IS NOT NULL AND i.dias_para_chamados IS NOT NULL' . ($tipo === null ? '' : ' AND i.tipo = ?'),
+            [$candidaturaId, $rodadaId, ...($tipo === null ? [] : [$tipo])]
+        ) as $i) {
+            $ate = $this->relogio->now()->modify("+{$i['dias_para_chamados']} days")->format('Y-m-d 23:59:59');
+            if ($ate > $i['prazo']) {
+                $this->mudarPrazo((int) $i['item_id'], $candidaturaId, $ate, $autorId);
+            }
+        }
+    }
+
+    /**
      * Who passed a deadline, for HR to decide what to do.
      *
      * @return list<array{candidatura_id: int, pessoa_id: int, nome: string, itens: list<array<string, mixed>>}>
@@ -313,7 +345,7 @@ final class Itens
     /** Is it up to the person, not done, and still in time? A tick of the staff's is not theirs to be reminded of. */
     public static function daParaLembrar(array $item): bool
     {
-        return !$item['feito'] && !$item['atrasado'] && $item['prazo'] !== null && $item['lembretes'] !== null && $item['tipo'] !== 'equipe';
+        return !$item['feito'] && $item['estado'] !== 'nao_pode' && !$item['atrasado'] && $item['prazo'] !== null && $item['lembretes'] !== null && $item['tipo'] !== 'equipe';
     }
 
     /** Totals with no names, of everybody with a place in the round. See Envios::totais(). */

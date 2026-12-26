@@ -13,7 +13,6 @@ use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
-use Baja\Voluntario\Selecao\DefinicaoRegras;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Motor;
 use Baja\Voluntario\Selecao\Regras;
@@ -118,8 +117,9 @@ final class Candidatos
      */
     public function chamar(int $candidaturaId, array $demandaIds, string $motivo, User $autor, bool $mesmoAssim = false): void
     {
-        $this->banco->transacao(function () use ($candidaturaId, $demandaIds, $motivo, $autor, $mesmoAssim): void {
-            $r = $this->rodadaDa($candidaturaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+        $c = $this->candidatura($candidaturaId);
+        $this->banco->transacao(function () use ($c, $candidaturaId, $demandaIds, $motivo, $autor, $mesmoAssim): void {
+            $r = AcessoRodada::exigir($this->banco, $c['rodada_id'], $autor, Permission::VOLUNTARIO_APPROVE, travar: true) + $c;
             if ($r['resultado_publicado_em'] === null) {
                 throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada ainda não foi publicado. Antes disso, mude a proposta da seleção.');
             }
@@ -146,7 +146,7 @@ final class Candidatos
             foreach ($dias as $demandaId) {
                 $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidaturaId, 'demanda_id' => $demandaId, 'origem' => 'chamada', 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora()]);
             }
-            $this->darPrazo($r, $candidaturaId, (int) $autor->getUserId());
+            $this->itens->darPrazo((int) $r['rodada_id'], $candidaturaId, $autor->getUserId());
             $mudanca = $this->banco->valor('SELECT MAX(mudanca_id) FROM voluntario_candidatura_mudanca WHERE candidatura_id = ?', [$candidaturaId]);
             $this->fila->colocarVarios(Modelos::RESULTADO_SELECIONADO, (string) $r['programa_id'], (int) $r['campanha_id'], ["chamada:$mudanca" => ['pessoa_id' => (int) $r['pessoa_id'], 'candidatura_id' => $candidaturaId]]);
         });
@@ -163,8 +163,9 @@ final class Candidatos
         if (!in_array($para, self::DECISOES, true)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Um lugar só é dado pela seleção, ou chamando da lista de espera.');
         }
-        $this->banco->transacao(function () use ($candidaturaId, $para, $motivo, $autor): void {
-            $this->rodadaDa($candidaturaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+        $rodadaId = $this->candidatura($candidaturaId)['rodada_id'];
+        $this->banco->transacao(function () use ($rodadaId, $candidaturaId, $para, $motivo, $autor): void {
+            AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             if ($para === EstadoCandidatura::LISTA_DE_ESPERA) {
                 $this->levar($candidaturaId, $para, $motivo, $autor);
             } else {
@@ -209,15 +210,16 @@ final class Candidatos
         $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
         $total = (int) $this->banco->valor("SELECT COUNT(DISTINCT candidatura_id) FROM voluntario_alocacao WHERE encerrada_em IS NULL AND demanda_id IN ($em)", array_keys($linhas));
         $pessoas = $this->banco->linhas(
-            Pessoas::DONO . ', cargos AS (' . \Baja\Pessoa\FichaPessoa::cargosSql(Banco::marcas($programas)) . ") SELECT c.candidatura_id, p.nome, p.apelido, p.telefone, c.estado, k.nome AS cargo, JSON_ARRAYAGG(a.demanda_id) AS lugares
+            Pessoas::DONO . ', cargos AS (' . \Baja\Pessoa\FichaPessoa::cargosSql(Banco::marcas($programas)) . ") SELECT c.candidatura_id, p.pessoa_id, p.nome, p.apelido, p.telefone, c.estado, k.nome AS cargo, JSON_ARRAYAGG(a.demanda_id) AS lugares
              FROM voluntario_alocacao a JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id) JOIN pessoa p ON p.pessoa_id = d.raiz
              LEFT JOIN cargos k ON k.raiz = d.raiz AND k.lugar = 1 WHERE a.encerrada_em IS NULL AND a.demanda_id IN ($em)
-             GROUP BY c.candidatura_id, p.nome, p.apelido, p.telefone, c.estado, k.nome ORDER BY p.nome, c.candidatura_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA,
+             GROUP BY c.candidatura_id, p.pessoa_id, p.nome, p.apelido, p.telefone, c.estado, k.nome ORDER BY p.nome, c.candidatura_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA,
             [...$programas, $r['inicio'], $r['inicio'], ...array_keys($linhas)]
         );
-        return new Pagina(array_map(static function (array $p) use ($linhas): array {
+        $sabemos = $this->entrada->relacoesDe($r);
+        return new Pagina(array_map(static function (array $p) use ($linhas, $sabemos): array {
             $lugares = array_intersect_key($linhas, array_flip(json_decode($p['lugares'], true))); // In the order of the lines: day and hour.
-            return ['candidatura_id' => (int) $p['candidatura_id'], 'lugares' => array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($lugares))] + $p;
+            return ['candidatura_id' => (int) $p['candidatura_id'], 'lugares' => array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($lugares)), 'longe_de' => $sabemos[$p['pessoa_id']]['equipes'] ?? []] + array_diff_key($p, ['pessoa_id' => 0]);
         }, $pessoas), $total, $pagina);
     }
 
@@ -246,14 +248,13 @@ final class Candidatos
     /** @return array<int, array> everybody waiting, by candidatura_id, in the order of the selection; what Entrada says of each, "ordem", and "confirmar" (see Motor::aConfirmar) */
     private function esperam(array $r): array
     {
-        $regras = ($this->regras->publicada((int) $r['rodada_id']) ?? ['definicao' => DefinicaoRegras::conferir([], [], LinhasDemanda::dias($r))])['definicao'];
         $ordens = array_column($this->banco->linhas(
             "SELECT k.candidatura_id, k.ordem FROM voluntario_selecao_candidato k JOIN voluntario_selecao s USING (selecao_id) WHERE s.rodada_id = ? AND s.estado = 'aprovada' AND k.resultado = 'lista_de_espera'",
             [$r['rodada_id']]
         ), 'ordem', 'candidatura_id');
         $esperam = array_column(self::ESPERAM, 'value');
         $ids = array_flip($this->banco->coluna('SELECT candidatura_id FROM voluntario_candidatura WHERE rodada_id = ? AND estado IN (' . Banco::marcas($esperam) . ')', [$r['rodada_id'], ...$esperam]));
-        $configuracao = $this->entrada->configuracao($r, $regras);
+        $configuracao = $this->entrada->configuracao($r, $this->regras->vigente($r));
         $pessoas = array_intersect_key($this->entrada->pessoas($r, $configuracao), $ids);
         $confirmar = Motor::aConfirmar($configuracao, $pessoas);
         foreach ($pessoas as $id => $p) {
@@ -273,22 +274,17 @@ final class Candidatos
         }
     }
 
-    /** Called two days before the event, nobody can answer by a deadline of last month: each item says how many days they have. */
-    private function darPrazo(array $r, int $candidaturaId, int $autorId): void
+    /** @return array<string, mixed> the round of this candidate, and pessoa_id */
+    private function rodadaDa(int $candidaturaId, User $usuario, Permission $permissao): array
     {
-        foreach ($this->banco->linhas('SELECT item_id, prazo, dias_para_chamados FROM voluntario_item WHERE rodada_id = ? AND ativo = 1 AND prazo IS NOT NULL AND dias_para_chamados IS NOT NULL', [$r['rodada_id']]) as $i) {
-            $ate = $this->relogio->now()->modify("+{$i['dias_para_chamados']} days")->format('Y-m-d 23:59:59');
-            if ($ate > $i['prazo']) {
-                $this->itens->mudarPrazo((int) $i['item_id'], $candidaturaId, $ate, $autorId);
-            }
-        }
+        $c = $this->candidatura($candidaturaId);
+        return AcessoRodada::exigir($this->banco, $c['rodada_id'], $usuario, $permissao) + $c;
     }
 
-    /** @return array<string, mixed> the round of this candidate, and pessoa_id */
-    private function rodadaDa(int $candidaturaId, User $usuario, Permission $permissao, bool $travar = false): array
+    /** @return array{rodada_id: int, pessoa_id: ?int} which never change; no round when there is no such candidate */
+    private function candidatura(int $candidaturaId): array
     {
-        $c = $this->banco->linha('SELECT c.rodada_id, i.pessoa_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
-        return AcessoRodada::exigir($this->banco, (int) ($c['rodada_id'] ?? 0), $usuario, $permissao, $travar) + ['pessoa_id' => $c['pessoa_id'] ?? null];
+        return array_map(intval(...), $this->banco->linha('SELECT c.rodada_id, i.pessoa_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) WHERE c.candidatura_id = ?', [$candidaturaId]) ?? []) + ['rodada_id' => 0, 'pessoa_id' => null];
     }
 
     private function agora(): string

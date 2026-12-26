@@ -196,4 +196,10 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         $this->enviarFila();
         $this->carteiro->enviados = [];
     }
+
+    /** @return string[] who got something, without the domain */
+    protected function para(): array
+    {
+        return array_map(static fn(array $e) => strtok($e['para'], '@'), $this->carteiro->enviados);
+    }
 }

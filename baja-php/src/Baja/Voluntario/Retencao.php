@@ -15,7 +15,8 @@ use Baja\Rbac\Clock;
  *     sigilosas   sensitive answers (diet), so many days after the round ends
  *     sigilosas_guardadas   what the person asked to keep for the next event,
  *                 after they last answered. No period: nothing is kept
- *     logistica   the answers of the items (shirt, hotel), after the round ends
+ *     logistica   the answers of the items (shirt, hotel), and what people wrote when
+ *                 they answered about their activities, after the round ends
  *     inscricao   the answers of the sign-up form, days and preferences, after
  *                 the last round of the campaign ends; and a registration left as a
  *                 draft, after it was last saved
@@ -105,7 +106,10 @@ final class Retencao
 
     private function logistica(string $antesDe): int
     {
-        return $this->banco->executar('DELETE e FROM voluntario_envio e WHERE e.item_id IS NOT NULL AND ' . self::FIM . ' < ?', [$antesDe]);
+        return $this->banco->executar('DELETE e FROM voluntario_envio e WHERE e.item_id IS NOT NULL AND ' . self::FIM . ' < ?', [$antesDe])
+            // Which days they were told, and that they confirmed, stay. Why somebody could not come may be about their health.
+            + $this->banco->executar('UPDATE voluntario_alocacao_resposta a JOIN voluntario_alocacao_envio v USING (envio_id) JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id)
+                SET a.comentario = NULL WHERE a.comentario IS NOT NULL AND r.fim < ?', [$antesDe]);
     }
 
     private function inscricao(string $antesDe): int

@@ -29,8 +29,10 @@ final class Modelos
     public const RESULTADO_SELECIONADO = 'resultado_selecionado';
     /** To everybody else in the round: only that the result is out. No e-mail says that somebody was not chosen. */
     public const RESULTADO_PUBLICADO = 'resultado_publicado';
-    /** Needed for publishing a result, not for opening a campaign. */
-    public const DO_RESULTADO = [self::RESULTADO_SELECIONADO, self::RESULTADO_PUBLICADO];
+    /** HR sent them their activities, or sent them again because something changed. What they are is on the person's page. */
+    public const ALOCACAO = 'alocacao';
+    /** Needed for publishing a result or for what comes after it, not for opening a campaign. */
+    public const DEPOIS_DA_INSCRICAO = [self::RESULTADO_SELECIONADO, self::RESULTADO_PUBLICADO, self::ALOCACAO];
 
     /** @var array<string, array<string, array{0: string, 1?: bool}>> e-mail => what it may have: an example, and whether it must be there */
     private const CAMPOS = [
@@ -48,6 +50,7 @@ final class Modelos
         ],
         self::RESULTADO_SELECIONADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
         self::RESULTADO_PUBLICADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
+        self::ALOCACAO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
     ];
 
     public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)

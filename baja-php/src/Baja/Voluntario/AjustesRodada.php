@@ -8,6 +8,7 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
+use Baja\Voluntario\Alocacao\Retratos;
 
 /**
  * What HR sets in a round before the selection (BAJAAPP-119): the hours of a
@@ -30,7 +31,7 @@ final class AjustesRodada
 {
     private const CAMPOS = ['horas', 'limite_pessoas', 'aprovacoes_necessarias'];
 
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private Retratos $retratos)
     {
     }
 
@@ -64,7 +65,11 @@ final class AjustesRodada
      */
     public function previaHoras(int $rodadaId, string $inicio, string $fim, User $leitor): array
     {
-        throw new \LogicException('Not written yet.');
+        self::conferirHoras($inicio, $fim);
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        $igual = $r['dia_comeca'] === "$inicio:00" && $r['dia_termina'] === "$fim:00";
+        $deNovo = $this->confirmariamDeNovo($r, $inicio, $fim);
+        return ['linhas' => $igual ? 0 : count($this->semHoras($rodadaId)), 'pessoas_fora' => $igual ? 0 : $this->pessoasFora(['dia_comeca' => "$inicio:00", 'dia_termina' => "$fim:00"] + $r), 'confirmar_de_novo' => $deNovo['todas'], 'ja_confirmadas' => $deNovo['confirmadas']];
     }
 
     /**
@@ -79,10 +84,10 @@ final class AjustesRodada
     public function mudarHoras(int $rodadaId, ?string $inicio, ?string $fim, User $autor, bool $mesmoAssim = false): array
     {
         $limpar = $inicio === null && $fim === null;
-        if (!$limpar && (!self::hora($inicio) || !self::hora($fim) || $fim <= $inicio)) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, 'As horas de um dia normal são HH:MM, e o fim vem depois do início, no mesmo dia.');
+        if (!$limpar) {
+            self::conferirHoras($inicio, $fim);
         }
-        return $this->banco->transacao(function () use ($rodadaId, $inicio, $fim, $autor, $limpar): array {
+        return $this->banco->transacao(function () use ($rodadaId, $inicio, $fim, $autor, $mesmoAssim, $limpar): array {
             $r = $this->travar($rodadaId, $autor);
             $de = $r['dia_comeca'] === null ? null : substr($r['dia_comeca'], 0, 5) . '-' . substr($r['dia_termina'], 0, 5);
             $para = $limpar ? null : "$inicio-$fim";
@@ -93,9 +98,13 @@ final class AjustesRodada
             if ($limpar && $linhas !== []) {
                 throw new Recusado(Recusado::EM_USO, count($linhas) . ' linha(s) da demanda usam as horas do dia normal. Dê horas próprias a elas antes de apagar.');
             }
+            $deNovo = $limpar ? 0 : $this->confirmariamDeNovo($r, $inicio, $fim)['todas'];
+            if ($deNovo > 0 && !$mesmoAssim) {
+                throw new Recusado(Recusado::CONFIRMAR, "$deNovo pessoa(s) já receberam as atividades com as horas de antes: será preciso enviar de novo, e elas terão de confirmar outra vez. Para mudar mesmo assim, confirme.");
+            }
             $this->banco->executar('UPDATE voluntario_rodada SET dia_comeca = ?, dia_termina = ? WHERE rodada_id = ?', [$inicio, $fim, $rodadaId]);
             $this->registrar($rodadaId, 'horas', $de, $para, $autor);
-            return ['linhas' => count($linhas), 'pessoas_fora' => $this->pessoasFora($rodadaId)];
+            return ['linhas' => count($linhas), 'pessoas_fora' => $this->pessoasFora((array) AcessoRodada::ler($this->banco, $rodadaId))];
         });
     }
 
@@ -164,10 +173,10 @@ final class AjustesRodada
     }
 
     /** How many people counted on a line without hours of its own cannot work all of the normal day. */
-    private function pessoasFora(int $rodadaId): int
+    private function pessoasFora(array $rodada): int
     {
-        $linhas = (new LinhasDemanda($this->banco))->daRodada((array) AcessoRodada::ler($this->banco, $rodadaId));
-        $lugares = $this->banco->linhas('SELECT a.candidatura_id, a.demanda_id FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) WHERE d.rodada_id = ? AND a.encerrada_em IS NULL AND d.dia IS NOT NULL AND d.inicio IS NULL', [$rodadaId]);
+        $linhas = (new LinhasDemanda($this->banco))->daRodada($rodada);
+        $lugares = $this->banco->linhas('SELECT a.candidatura_id, a.demanda_id FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) WHERE d.rodada_id = ? AND a.encerrada_em IS NULL AND d.dia IS NOT NULL AND d.inicio IS NULL', [$rodada['rodada_id']]);
         if ($lugares === []) {
             return 0;
         }
@@ -177,6 +186,20 @@ final class AjustesRodada
         }
         $fora = array_filter($lugares, static fn(array $l) => !Disponibilidade::de($quando[$l['candidatura_id']] ?? [])->cobre($linhas[$l['demanda_id']]['inicio'], $linhas[$l['demanda_id']]['fim']));
         return count(array_unique(array_column($fora, 'candidatura_id')));
+    }
+
+    /** @return array{todas: int, confirmadas: int} */
+    private function confirmariamDeNovo(array $rodada, string $inicio, string $fim): array
+    {
+        $retrato = $this->retratos->de($rodada);
+        return $this->retratos->confirmariamDeNovo($retrato, $retrato->comHoras($inicio, $fim));
+    }
+
+    private static function conferirHoras(?string $inicio, ?string $fim): void
+    {
+        if (!self::hora($inicio) || !self::hora($fim) || $fim <= $inicio) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'As horas de um dia normal são HH:MM, e o fim vem depois do início, no mesmo dia.');
+        }
     }
 
     private static function hora(?string $hora): bool

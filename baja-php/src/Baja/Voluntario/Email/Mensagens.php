@@ -101,14 +101,18 @@ final class Mensagens
                 break;
             case Modelos::RESULTADO_SELECIONADO:
             case Modelos::RESULTADO_PUBLICADO:
+            case Modelos::ALOCACAO:
                 $c = $this->banco->linha('SELECT c.estado, r.nome FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$linha['candidatura_id']]);
                 $estado = EstadoCandidatura::tryFrom((string) ($c['estado'] ?? ''));
                 if ($estado === null || $estado === EstadoCandidatura::DESISTIU) {
                     return 'saiu_da_rodada';
                 }
                 // Between the queue and now, they were called from the waitlist, or lost the place.
-                if (in_array($estado, EstadoCandidatura::COM_LUGAR, true) !== ($modelo['codigo'] === Modelos::RESULTADO_SELECIONADO)) {
+                if (in_array($estado, EstadoCandidatura::COM_LUGAR, true) !== ($modelo['codigo'] !== Modelos::RESULTADO_PUBLICADO)) {
                     return 'resultado_mudou';
+                }
+                if ($modelo['codigo'] === Modelos::ALOCACAO && $this->banco->valor("SELECT 1 FROM voluntario_email WHERE modelo_id = ? AND candidatura_id = ? AND email_fila_id > ? LIMIT 1", [$linha['modelo_id'], $linha['candidatura_id'], $linha['email_fila_id']]) !== null) {
+                    return 'ha_outro_mais_novo'; // HR sent twice in a few minutes: the page only shows the last one.
                 }
                 $valores['rodada'] = $c['nome'];
                 break;

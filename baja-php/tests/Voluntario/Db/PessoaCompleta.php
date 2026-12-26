@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Links;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Formulario\Cifra;
 use Baja\Voluntario\Formulario\Dono;
@@ -75,7 +76,7 @@ trait PessoaCompleta
         $this->banco->inserir('voluntario_lembrete', ['item_id' => $item, 'candidatura_id' => $candidatura, 'prazo' => '2099-03-05', 'dias' => 1, 'criado_em' => '2099-03-01 10:00:00']);
     }
 
-    /** The person's part in a selection: what was copied about them, a decision, a line of the demand, and a head judge's request. */
+    /** The person's part in a selection: what was copied about them, a decision, a line of the demand, and a head judge's request. Then what they were told, both kinds of answer, and the role that came with it. */
     private function selecaoDe(int $id, int $rodada, int $atividade, int $candidatura): void
     {
         $em = ['criado_em' => '2099-03-01 10:00:00'];
@@ -89,7 +90,12 @@ trait PessoaCompleta
         $this->banco->inserir('voluntario_selecao_alteracao', ['selecao_id' => $selecao, 'candidatura_id' => $candidatura, 'decisao' => 'espera', 'motivo' => 'teste'] + $em);
         $demanda = $this->banco->inserir('voluntario_demanda', ['rodada_id' => $rodada, 'dia' => '2099-03-10', 'quantidade' => 1] + $em);
         $this->banco->inserir('voluntario_demanda_atividade', ['demanda_id' => $demanda, 'ordem' => 1, 'atividade_id' => $atividade]);
-        $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidatura, 'demanda_id' => $demanda, 'origem' => 'selecao'] + $em);
+        $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidatura, 'demanda_id' => $demanda, 'origem' => 'rh', 'motivo' => 'Nota da alocação', 'encerrada_em' => '2099-03-01 11:00:00', 'encerrada_motivo' => 'Nota da saída'] + $em);
+        $dia = ['dia' => '2099-03-10', 'inicio' => '2099-03-10 08:00:00', 'fim' => '2099-03-10 18:00:00', 'atividades' => [['id' => $atividade, 'nome' => 'Projeto'], ['id' => 0, 'nome' => 'Final']]];
+        $envio = $this->banco->inserir('voluntario_alocacao_envio', ['candidatura_id' => $candidatura, 'numero' => 1, 'conteudo' => json_encode([$dia]), 'impressao' => $sha] + $em);
+        $this->banco->inserir('voluntario_alocacao_resposta', ['envio_id' => $envio, 'resposta' => 'nao_posso', 'dias' => '["2099-03-10"]', 'comentario' => 'Tenho consulta', 'origem' => 'pessoa'] + $em);
+        $this->banco->inserir('voluntario_alocacao_resposta', ['envio_id' => $envio, 'resposta' => 'confirmada', 'comentario' => 'Nota do telefonema', 'origem' => 'rh'] + $em);
+        $this->banco->inserir('voluntario_papel_dado', ['grant_id' => $this->giveDirectly($this->user("completa$id"), 'judge', ScopeNode::evento('96BR')), 'candidatura_id' => $candidatura] + $em);
         $this->banco->inserir('voluntario_pedido_chefe', ['rodada_id' => $rodada, 'pessoa_id' => $id, 'solicitante' => 'Chefe de teste', 'motivo' => 'teste'] + $em);
     }
 }

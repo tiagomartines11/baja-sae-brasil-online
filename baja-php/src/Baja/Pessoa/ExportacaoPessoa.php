@@ -92,9 +92,28 @@ final class ExportacaoPessoa
             FROM voluntario_selecao_alteracao a JOIN voluntario_selecao s USING (selecao_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_candidatura c USING (candidatura_id)
             JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) AND s.estado = "aprovada" AND r.resultado_publicado_em IS NOT NULL ORDER BY a.alteracao_id',
         'Pedidos de juízes chefes por você' => 'SELECT r.nome AS "Etapa", p.criado_em AS "Quando", p.motivo AS "!Motivo", p.retirado_em AS "Retirado em" FROM voluntario_pedido_chefe p JOIN voluntario_rodada r USING (rodada_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.pedido_id',
-        'Suas atividades no evento' => 'SELECT DISTINCT k.nome AS "Evento", r.nome AS "Etapa", "A equipe ainda está preparando as suas atividades. Depois que elas forem enviadas, peça outra cópia." AS "Aviso"
+        // One row for each day they read. It is kept as they read it, so the names come from there.
+        'Suas atividades no evento' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", e.numero AS "Envio número", e.criado_em AS "Enviado em", IF(JSON_LENGTH(e.conteudo) = 0, "Sem atividades por enquanto", NULL) AS "Aviso",
+            d.dia AS "Dia", d.inicio AS "De", d.fim AS "Até", (SELECT GROUP_CONCAT(x.nome ORDER BY x.n SEPARATOR ", ") FROM JSON_TABLE(d.atividades, "$[*]" COLUMNS (n FOR ORDINALITY, nome VARCHAR(255) PATH "$.nome")) x) AS "Atividades",
+            e.encerrado_em AS "Deixou de valer em"
+            FROM voluntario_alocacao_envio e JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
+            LEFT JOIN JSON_TABLE(e.conteudo, "$[*]" COLUMNS (n FOR ORDINALITY, dia VARCHAR(10) PATH "$.dia", inicio VARCHAR(19) PATH "$.inicio", fim VARCHAR(19) PATH "$.fim", atividades JSON PATH "$.atividades")) d ON TRUE
+            WHERE i.pessoa_id IN ({em}) ORDER BY e.envio_id, d.n',
+        'Suas atividades: o que você respondeu' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", e.numero AS "Sobre o envio número", a.criado_em AS "Quando", a.resposta AS "#Resposta",
+            (SELECT GROUP_CONCAT(DATE_FORMAT(x.dia, "%d/%m/%Y") ORDER BY x.dia SEPARATOR ", ") FROM JSON_TABLE(a.dias, "$[*]" COLUMNS (dia DATE PATH "$")) x) AS "Dias em que não pode",
+            IF(a.origem = "pessoa", a.comentario, NULL) AS "Comentário", a.origem AS "#Por", IF(a.origem = "rh", a.comentario, NULL) AS "!O que a equipe anotou"
+            FROM voluntario_alocacao_resposta a JOIN voluntario_alocacao_envio e USING (envio_id) JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
+            WHERE i.pessoa_id IN ({em}) ORDER BY a.resposta_id',
+        // What HR is still changing and nobody was told. That it exists, and not what it is.
+        'Suas atividades: ainda em preparo' => 'SELECT DISTINCT k.nome AS "Evento", r.nome AS "Etapa", "A equipe ainda está preparando as suas atividades. Depois que elas forem enviadas, peça outra cópia." AS "Aviso"
             FROM voluntario_alocacao a JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
-            WHERE i.pessoa_id IN ({em}) AND r.resultado_publicado_em IS NOT NULL ORDER BY k.nome, r.nome',
+            WHERE i.pessoa_id IN ({em}) AND r.resultado_publicado_em IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM voluntario_alocacao_envio e WHERE e.candidatura_id = a.candidatura_id AND e.criado_em >= COALESCE(a.encerrada_em, a.criado_em)) ORDER BY k.nome, r.nome',
+        'Suas atividades: anotações da equipe' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", a.motivo AS "!Ao dar uma atividade", a.encerrada_motivo AS "!Ao tirar uma atividade"
+            FROM voluntario_alocacao a JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
+            WHERE i.pessoa_id IN ({em}) AND r.resultado_publicado_em IS NOT NULL AND (a.motivo IS NOT NULL OR a.encerrada_motivo IS NOT NULL) ORDER BY a.alocacao_id',
+        'Acessos que as atividades lhe deram' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", o.name AS "Papel na área de juízes", x.criado_em AS "Desde", g.valid_until AS "Até", g.revoked_at AS "Retirado em"
+            FROM voluntario_papel_dado x JOIN user_role g USING (grant_id) JOIN role o USING (role_id) JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) ORDER BY x.grant_id',
         'Disponibilidade' => 'SELECT r.nome AS "Etapa", d.inicio AS "De", d.fim AS "Até", d.nota AS "Observação"
             FROM voluntario_disponibilidade d JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) ORDER BY d.inicio',
         'Preferências' => 'SELECT r.nome AS "Etapa", p.ordem AS "Ordem", COALESCE(a.nome, k.nome) AS "Atividade" FROM voluntario_preferencia p JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id)
@@ -117,7 +136,7 @@ final class ExportacaoPessoa
         'alocado' => 'Alocação nos nossos registros, sem conferência', 'aceite' => 'Aceitou', 'anulacao' => 'Anulação', 'ciencia' => 'Viu', 'consentimento' => 'Consentiu', 'convite' => 'Convite', 'conta' => 'Ligar a conta',
         'cpf' => 'CPF', 'declarado' => 'Você informou', 'e-cpf' => 'e-CPF', 'elegivel' => 'Elegível', 'email' => 'Pelo e-mail', 'especializacao' => 'Especialização', 'gov.br' => 'gov.br', 'graduacao' => 'Graduação',
         'importacao' => 'Planilha de anos anteriores', 'inscricao' => 'Inscrição', 'motivo_situacao' => 'Motivo de uma situação', 'nao_elegivel' => 'Não elegível', 'nao_entregue' => 'Não entregue', 'nao_selecionado' => 'Não selecionado',
-        'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'concorrer' => 'Concorrer com os outros', 'espera' => 'Fim da lista de espera', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
+        'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'confirmada' => 'Confirmou', 'nao_posso' => 'Disse que não pode', 'concorrer' => 'Concorrer com os outros', 'espera' => 'Fim da lista de espera', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
     ];
 
     /** In the place of what HR wrote for itself, when the copy goes without it. */

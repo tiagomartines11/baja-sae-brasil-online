@@ -4,15 +4,11 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Model\User;
-use Baja\Model\UserQuery;
-use Baja\Pessoa\ContaForum;
-use Baja\Pessoa\ContasForum;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Expiry\GrantExpiry;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
-use Baja\Voluntario\Servicos;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -21,51 +17,12 @@ use PHPUnit\Framework\Attributes\Group;
  * Leading takes two things: being on the activity's list, and the role
  * "activity_leader" on it, which a login of the judge area holds. A volunteer
  * has no login. It is made here, and only here, from the forum account they
- * connected.
- *
- * THE FORUM is a made-up one, with the account of each person made by the
- * tests. No test asks the real one.
+ * connected (see ForumInventado).
  */
 #[Group('voluntarios')]
 final class LideresTest extends SelecaoDbTestCase
 {
-    /** @var array<int, string> the made-up forum: account number => username */
-    private array $forum = [];
-
-    protected function novaRequisicao(): void
-    {
-        parent::novaRequisicao();
-        $this->s = new Servicos($this->banco, $this->clock, new class($this->forum) implements ContasForum {
-            public function __construct(private array &$contas)
-            {
-            }
-
-            public function buscar(int $forumUserId): ?ContaForum
-            {
-                return isset($this->contas[$forumUserId]) ? new ContaForum($forumUserId, $this->contas[$forumUserId], "conta$forumUserId@exemplo.invalid", true, '2099-01-02') : null;
-            }
-        });
-    }
-
-    /** Somebody with a forum account called $usuario, whose name starts with "zzrbac_" so that the tests' cleaning finds the login. */
-    private function comConta(string $nome, string $usuario): int
-    {
-        $pessoa = $this->novata($nome);
-        $this->forum[$this->s->pessoas->contaForum($pessoa)] = $usuario;
-        $this->doPrograma($pessoa);
-        return $pessoa;
-    }
-
-    /** HR only reaches people their program knows. A rank in it is enough. */
-    private function doPrograma(int $pessoa): void
-    {
-        $this->s->ficha->darCargo($pessoa, $this->cargo('juiz'), '2099-01-01', 'Teste', null);
-    }
-
-    private function login(string $usuario): ?User
-    {
-        return UserQuery::create()->findOneByUsername($usuario);
-    }
+    use ForumInventado;
 
     private function pode(User $quem, string $atividade): bool
     {

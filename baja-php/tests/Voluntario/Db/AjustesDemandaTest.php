@@ -208,13 +208,15 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
      * Ana is counted on Projeto on Wednesday, because of what the line says.
      * The line may still get more people and another note. Its day, hours,
      * activity or rank may not change under her, and it cannot be closed.
+     * After the result is published HR may do a little more: see
+     * AlocacaoMudancasTest.
      */
     public function testALineWithPeopleOnIt(): void
     {
         $this->aprovada('Ana Teste');
         $this->preparar(1);
         $linha = $this->linha('projeto', self::QUA);
-        $this->selecionarEPublicar();
+        $this->s->selecoes->aprovar($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
         $agora = ['atividades' => [$this->local('projeto')], 'dia' => self::QUA, 'quantidade' => 1];
         foreach ([['dia' => self::QUI], ['inicio' => '09:00', 'fim' => '12:00'], ['atividades' => [$this->local('final')]], ['cargo_id' => $this->cargo('juiz')]] as $mudanca) {
             $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->salvar($this->rodada, $linha, $mudanca + $agora, $this->rh));

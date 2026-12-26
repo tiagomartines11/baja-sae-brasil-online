@@ -78,6 +78,9 @@ Experience is counted in events: three jobs at one event are one event.
 Someone recorded as absent, or who did not deliver the report, gets no
 experience for it, even if our records say they were assigned.
 
+`alocado` is written from [the allocation](#the-allocation-who-does-what), when
+HR asks for it after the round.
+
 ## Who may see what
 
 | Permission | Allows | Who has it |
@@ -343,11 +346,13 @@ start is on the next day. In a round of reports, a line has no day.
 Who leads an activity (`lideres->nomear`) edits the lines that are only theirs,
 and sees those shared with another activity. Appointing somebody creates their
 login in the judge area, if they have none, from the forum account they
-connected. It is the only place where a volunteer gets a login. The access ends
-by itself with the round.
+connected. A volunteer gets a login only here, and with
+[a role that their activity needs](#roles-of-the-judge-area). The access ends by
+itself with the round.
 
 Once people are counted on a line, only its note and a bigger quantity may
-change.
+change. After the result is published HR may do
+[a little more](#changing-the-plan-with-people-in-it).
 
 ### Rules
 
@@ -471,6 +476,81 @@ let through in the selection: calling is a new decision.
 Deadlines may be long gone by then. An item with `dias_para_chamados` gives that
 many days to whoever is called.
 
+## The allocation: who does what
+
+The selection says who comes, and on which days. After the result is published,
+HR decides the rest: who works where, on each day. It starts from the places
+the selection gave (`alocacoes`).
+
+**Volunteers see nothing of it until HR sends it to them.** So HR can move
+people around freely. One person has at most one line a day.
+
+| | |
+|---|---|
+| **Always refused** | the line is full or closed; the person already has a line that day; HR keeps them away from that activity because of a team |
+| **Refused until HR says why** | outside the days they gave; hours that overlap; without the rank or the credential; an answer about teams that nobody evaluated; a registration not approved; they answered that they cannot on that day |
+
+The board (`quadro`) goes on showing what is not right about each person, also
+when it became so later. `sugerir` proposes people for the empty places, only
+who fits with nothing to confirm. It moves nobody.
+
+### Sending it, and the answers
+
+HR sends to the people it chooses (`enviosAlocacao`). Each gets an e-mail that
+says "look at your page", and a new version there. Every version is kept
+exactly as they read it.
+
+| Where a person is | Meaning |
+|---|---|
+| `sem_atividade` | nothing to do for now |
+| `nunca_enviada` | has something to do, and was not told |
+| `sem_resposta` | was told, and did not answer |
+| `confirmada` | will be there |
+| `nao_pode` | cannot on some of the days |
+| `mudou` | it is different now from what they last read |
+
+- **Confirming the work confirms the place in the event** too, if they had not
+  done it. Confirming the place first, before any work, is still possible.
+- **"Não posso" is about days, not about leaving.** They keep their place and
+  their lines, with a flag, until HR decides. Leaving the event is another button.
+- They may change their mind. The last answer counts, and all are kept.
+- **What counts as a change is what they read.** Moving somebody from "Tenda 1" to
+  "Tenda 2", which volunteers read as "Segurança", changes nothing for them.
+- Somebody who loses their place and gets one again starts afresh: the old
+  versions stay on record and no longer count.
+
+### Changing the plan with people in it
+
+| Change | What happens |
+|---|---|
+| hours of a normal day | HR is told how many people would have to confirm again, and says yes |
+| hours or activities of a line | the same checks for everybody on it. HR sees who no longer fits, and says why they stay |
+| to an activity that somebody on the line is kept away from | refused, until they are moved |
+| day, rank or credential of a line | never. Make another line |
+
+Who leads an activity sees the people on it, and from which teams each must be
+kept away (`longe_de`): only the names of the teams, not why.
+
+### Roles of the judge area
+
+An activity may say which role it needs, such as "Juiz" on its prova
+(`papeisAlocacao->definir`). From that comes a list of roles to give, and of
+roles to take away from who was moved. **Nothing is given or taken by itself:**
+somebody presses a button, and must be allowed to give that role there. "RH de
+voluntários" is not, for the roles of judges: that takes a "Gestor de evento" who
+also manages volunteers.
+
+A role given here **ends with the last day of the event** (`evento.data_fim`),
+and cannot be given while that is empty. If that date changes later, the roles
+already given keep the old one. Roles given in any other way are never touched.
+
+### After the event
+
+`historicoAlocacao->gravar` writes one fact in each person's history for each
+activity and day, as `alocado`: our records say so, and nobody checked. Somebody
+recorded as absent is left out. Doing it again only adds what is missing. A
+fact that a person corrected or cancelled does not come back.
+
 ## The result of a round
 
 **Until HR publishes the result, everybody reads "Inscrito"**, whatever the
@@ -567,20 +647,22 @@ given (`itens`):
 | `confirmacao` | the person confirms their place |
 | `perguntas` | the person answers the `formulario`: diet, shirt, hotel, a missing CPF |
 | `documento` | staff write down that the signed `texto` came back, and on which day |
+| `alocacao` | the person confirms the activities and days they were last sent. It is on the list only after HR sends them. Whoever answered "não posso" is not late, and gets no reminder: it is HR's turn |
 | `equipe` | staff tick it, as in "got the shirt" |
 
 `prazo` is the deadline and `lembretes` the days before it, as in `"7,3,1"`.
 **A deadline never cancels anybody.** Whoever is late goes on HR's list
 (`itens->atrasados()`), and can still answer. One person can have a deadline of
 their own. `dias_para_chamados` is how many days somebody called from the
-waitlist gets.
+waitlist gets. For the kind `alocacao`, whoever is sent another version gets them too.
 
 ## E-mails
 
-There are eight, and their texts are in the JSON file: `convite`, `link_conta`,
+There are nine, and their texts are in the JSON file: `convite`, `link_conta`,
 `conta_ligada`, `cadastro_novidade`, `inscricao_recebida`, `lembrete`,
-`resultado_selecionado` and `resultado_publicado`. A campaign can open without
-the last two, but **no result can be published without them**. A text with a field that does
+`resultado_selecionado`, `resultado_publicado` and `alocacao`. A campaign can open without
+the last three, but **no result can be published without the two of the result**, and no
+allocation can be sent without its own. A text with a field that does
 not exist is refused when it is loaded. To see one as it arrives:
 
 ```
@@ -625,7 +707,7 @@ program:
 |---|---|---|
 | `sigilosas` | dietary restrictions | the end of the round |
 | `sigilosas_guardadas` | the diet a person asked to keep for the next event | their last answer |
-| `logistica` | answers to the items: shirt, hotel | the end of the round |
+| `logistica` | answers to the items: shirt, hotel; and what people wrote when they answered about their activities. The answer itself stays | the end of the round |
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
 | | a registration that was begun and never sent | the last save |
 | `selecao` | what each run copied and decided about each person, and the requests of head judges | the end of the campaign's last round |

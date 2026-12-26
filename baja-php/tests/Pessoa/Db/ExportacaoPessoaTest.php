@@ -82,6 +82,13 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $this->assertSame(['2099', '2098'], array_column($copia['Histórico de atividades'], 'Ano'));
         $this->assertSame(['De' => '10/03/2099 00:00', 'Até' => '11/03/2099 00:00'], array_intersect_key($copia['Disponibilidade'][0], ['De' => 0, 'Até' => 0]));
         $this->assertSame('Graduação', $copia['Formação'][0]['Nível']);
+        // What she was told she would do, as she read it, and her two answers: on her page, and by telephone. It ended when HR refused her.
+        $this->assertSame(['Envio número' => '1', 'Enviado em' => '01/03/2099 10:00', 'Dia' => '10/03/2099', 'De' => '10/03/2099 08:00', 'Até' => '10/03/2099 18:00', 'Atividades' => 'Projeto, Final', 'Deixou de valer em' => '01/03/2099 10:00'], array_slice($copia['Suas atividades no evento'][0], 2));
+        $this->assertSame([
+            ['Resposta' => 'Disse que não pode', 'Dias em que não pode' => '10/03/2099', 'Comentário' => 'Tenho consulta', 'Por' => 'Você'],
+            ['Resposta' => 'Confirmou', 'Por' => 'Equipe de RH', 'O que a equipe anotou' => 'Nota do telefonema'],
+        ], array_map(static fn(array $l) => array_slice($l, 4), $copia['Suas atividades: o que você respondeu']));
+        $this->assertSame(['Ao dar uma atividade' => 'Nota da alocação', 'Ao tirar uma atividade' => 'Nota da saída'], array_slice($copia['Suas atividades: anotações da equipe'][0], 2));
         // The reads made for this copy are in it: the CPF, the reason, the sensitive answers.
         $leituras = array_column($copia['Quando lemos seu CPF ou seus dados sensíveis'], 'Para quê', 'O quê');
         ksort($leituras);
@@ -116,6 +123,8 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
     public function testWhatHrWroteForItselfIsNotHandedOverByAccident(): void
     {
         $ana = $this->comTudo('Ana Teste', '123123123');
+        // Only a selection that nobody was told about: that alone is enough for the copy to say that a result is on its way.
+        $this->assertSame('R', $this->s->exportacao->montar($ana, $this->admin, 'LGPD-1')['Resultados que ainda não saíram'][0]['Etapa']);
         $this->semResultado($ana);
         $this->banco->executar("UPDATE voluntario_cadastro_mudanca m JOIN voluntario_cadastro c USING (cadastro_id) SET m.motivo = 'Nota interna', m.mensagem = 'Falta o seu telefone' WHERE c.pessoa_id = ?", [$ana]);
         $texto = fn(): string => ExportacaoPessoa::pagina($this->copia = $this->s->exportacao->montar($ana, $this->admin, 'LGPD-1'), '01/03/2099 10:00');
@@ -135,7 +144,9 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $depois = $texto();
         $this->assertStringContainsString('Recusado', $depois);
         $this->assertStringNotContainsString('Motivo da recusa', $depois);
-        $this->assertStringNotContainsString('Chefe de teste', $depois);
+        foreach (['Chefe de teste', 'Nota da alocação', 'Nota da saída', 'Nota do telefonema'] as $segredo) {
+            $this->assertStringNotContainsString($segredo, $depois);
+        }
         $this->assertSame(['Selecionado', ExportacaoPessoa::ANOTACAO], [$this->copia['Como a seleção decidiu'][0]['Resultado'], $this->copia['Como a seleção decidiu'][0]['Motivo']]);
         $this->assertArrayNotHasKey('Resultados que ainda não saíram', $this->copia);
     }
@@ -192,8 +203,10 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
             'pessoa_duplicata' => '*',
             // The facts the selection read are copies of what is in the other parts.
             'voluntario_selecao_candidato' => 'dados lugares',
-            // Still being prepared: nobody was told yet, and the copy says so.
+            // HR's own drafts. What the person was told is in voluntario_alocacao_envio.
             'voluntario_alocacao' => 'origem criado_em encerrada_em',
+            // Only useful to the system: it says whether two versions are the same.
+            'voluntario_alocacao_envio' => 'impressao',
             // Who asked is about somebody else.
             'voluntario_pedido_chefe' => 'solicitante',
             // Columns: only useful to the system, or a sign of how the row got here.
@@ -207,7 +220,7 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
             'pessoa_situacao' => 'motivo',
         ];
         // About whoever did it, and not about the person.
-        $deQuemFez = ['autor_id', 'identidade_conferida_por'];
+        $deQuemFez = ['autor_id', 'identidade_conferida_por', 'encerrada_por'];
 
         $fonte = file_get_contents((new \ReflectionClass(ExportacaoPessoa::class))->getFileName());
         preg_match_all("/'(SELECT (?:[^'\\\\]|\\\\.)*)'/s", $fonte, $consultas);

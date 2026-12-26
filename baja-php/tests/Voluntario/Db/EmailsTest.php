@@ -35,12 +35,6 @@ final class EmailsTest extends InscricaoDbTestCase
         return $ids;
     }
 
-    /** @return string[] who got something, without the domain */
-    private function para(): array
-    {
-        return array_map(static fn(array $e) => strtok($e['para'], '@'), $this->carteiro->enviados);
-    }
-
     private function filas(): array
     {
         return $this->banco->coluna('SELECT CONCAT(estado, COALESCE(CONCAT(" ", erro), "")) FROM voluntario_email ORDER BY email_fila_id');

@@ -7,6 +7,13 @@ use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+use Baja\Voluntario\Alocacao\Conteudo;
+use Baja\Voluntario\Alocacao\Retrato;
+use Baja\Voluntario\Alocacao\Retratos;
+use Baja\Voluntario\Alocacao\Versoes;
+use Baja\Voluntario\Email\Fila;
+use Baja\Voluntario\Email\Modelos;
 
 /**
  * Telling people what they will do (BAJAAPP-119). Each time HR sends, the
@@ -26,19 +33,30 @@ final class EnviosAlocacao
     /** What HR's list may be filtered by. Nobody is in two of them. */
     public const SITUACOES = ['sem_atividade', 'nunca_enviada', 'mudou', 'nao_pode', 'sem_resposta', 'confirmada'];
 
-    public function __construct(private Banco $banco, private Clock $relogio)
-    {
+    public function __construct(
+        private Banco $banco,
+        private Clock $relogio,
+        private Candidaturas $candidaturas,
+        private Itens $itens,
+        private Fila $fila,
+        private Retratos $retratos,
+        private Versoes $versoes,
+    ) {
     }
 
     /**
      * How many people are in each situation.
      *
-     * @return array<string, int> by each of SITUACOES. sem_atividade: on no line, and never told otherwise. nunca_enviada: they were told nothing yet. mudou: it is different from what they last read.
-     *         The others read the present one, and: nao_pode said that they cannot (they keep the place until HR decides); sem_resposta; confirmada
+     * @return array<string, int> by each of SITUACOES. sem_atividade: on no line, and what they last read says nothing else. nunca_enviada: they were told nothing yet. mudou: it is different from what they last read.
+     *         nao_pode: they said that they cannot on a day they still have (they keep the place until HR decides). The others read the present one: sem_resposta, or confirmada
      */
     public function resumo(int $rodadaId, User $leitor): array
     {
-        throw new \LogicException('Not written yet.');
+        $conta = array_fill_keys(self::SITUACOES, 0);
+        foreach ($this->situacoes(AcessoRodada::exigir($this->banco, $rodadaId, $leitor)) as $p) {
+            $conta[$p['situacao']]++;
+        }
+        return $conta;
     }
 
     /**
@@ -50,7 +68,21 @@ final class EnviosAlocacao
      */
     public function previa(int $rodadaId, ?string $situacao, User $leitor, int $pagina = 1): Pagina
     {
-        throw new \LogicException('Not written yet.');
+        if ($situacao !== null && !in_array($situacao, self::SITUACOES, true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Situação desconhecida.');
+        }
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        $retrato = $this->retratos->de($r);
+        $lista = array_values(array_filter($this->situacoes($r, $retrato), static fn(array $p) => $situacao === null || $p['situacao'] === $situacao));
+        $pagina = max(1, $pagina);
+        return new Pagina(array_map(static function (array $p) use ($retrato): array {
+            $versao = $p['versao'];
+            return array_diff_key($p, ['versao' => 0, 'cargo' => 0, 'estado' => 0]) + [
+                'impressao' => Conteudo::impressao($p['conteudo']), 'agora' => Conteudo::paraLer($p['conteudo']),
+                'mudancas' => $versao === null ? [] : Conteudo::mudancas($versao['conteudo'], $p['conteudo']),
+                'impede' => self::impede($p, $retrato), 'enviada_em' => $versao['criado_em'] ?? null, 'resposta' => $versao['respostas'][0] ?? null,
+            ];
+        }, array_slice($lista, ($pagina - 1) * Pagina::POR_PAGINA, Pagina::POR_PAGINA)), count($lista), $pagina);
     }
 
     /**
@@ -62,7 +94,30 @@ final class EnviosAlocacao
      */
     public function enviar(int $rodadaId, array $quem, User $autor): int
     {
-        throw new \LogicException('Not written yet.');
+        return $this->banco->transacao(function () use ($rodadaId, $quem, $autor): int {
+            $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+            $retrato = $this->retratos->de($r);
+            $pessoas = array_column($this->situacoes($r, $retrato), null, 'candidatura_id');
+            $emails = [];
+            foreach ($quem as $id => $impressao) {
+                $p = $pessoas[$id] ?? throw new Recusado(Recusado::ESTADO, 'Uma destas pessoas não tem mais lugar nesta rodada. Veja a lista de novo.');
+                if ($impressao !== Conteudo::impressao($p['conteudo'])) {
+                    throw new Recusado(Recusado::DESATUALIZADO, 'A alocação de uma destas pessoas mudou enquanto você conferia. Veja a lista de novo antes de enviar.');
+                }
+                $impede = self::impede($p, $retrato);
+                if ($impede !== null) {
+                    throw new Recusado(Recusado::ESTADO, $impede);
+                }
+                if (($p['versao']['impressao'] ?? null) === $impressao) {
+                    continue;
+                }
+                $envio = $this->versoes->enviar($id, $p['conteudo'], $autor->getUserId(), $this->agora());
+                $this->itens->darPrazo($rodadaId, $id, $autor->getUserId(), 'alocacao');
+                $emails["alocacao:$envio"] = ['pessoa_id' => $p['pessoa_id'], 'candidatura_id' => $id];
+            }
+            $this->fila->colocarVarios(Modelos::ALOCACAO, (string) $r['programa_id'], (int) $r['campanha_id'], $emails);
+            return count($emails);
+        });
     }
 
     /**
@@ -74,12 +129,72 @@ final class EnviosAlocacao
      */
     public function registrar(int $candidaturaId, string $resposta, array $dias, string $comentario, User $autor): void
     {
-        throw new \LogicException('Not written yet.');
+        $rodadaId = $this->rodadaDa($candidaturaId);
+        $this->banco->transacao(function () use ($rodadaId, $candidaturaId, $resposta, $dias, $comentario, $autor): void {
+            AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+            if (trim($comentario) === '') {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'Escreva o que a pessoa disse, e a quem.');
+            }
+            $this->versoes->registrar($this->candidaturas, $candidaturaId, null, $resposta, $dias, $comentario, $autor->getUserId(), $this->agora());
+        });
     }
 
     /** @return list<array{numero: int, enviada_em: string, por: ?string, encerrada_em: ?string, dias: array, respostas: list<array{resposta: string, dias: string[], comentario: ?string, origem: string, por: ?string, quando: string}>}> everything one person was told and answered, newest first */
     public function versoes(int $candidaturaId, User $leitor): array
     {
-        throw new \LogicException('Not written yet.');
+        AcessoRodada::exigir($this->banco, $this->rodadaDa($candidaturaId), $leitor);
+        return array_map(static fn(array $v) => [
+            'numero' => $v['numero'], 'enviada_em' => $v['criado_em'], 'por' => $v['por'], 'encerrada_em' => $v['encerrado_em'], 'dias' => Conteudo::paraLer($v['conteudo']), 'respostas' => $v['respostas'],
+        ], $this->versoes->de([$candidaturaId], encerradas: true)[$candidaturaId] ?? []);
+    }
+
+    /**
+     * Everybody with a place in the round, with what they would read now and what they last read.
+     *
+     * @return list<array<string, mixed>> as Retratos::gente(), and situacao, conteudo, versao (see Versoes::de(), or null)
+     */
+    private function situacoes(array $rodada, ?Retrato $retrato = null): array
+    {
+        $retrato ??= $this->retratos->de($rodada);
+        $gente = array_filter($rodada['resultado_publicado_em'] === null ? [] : $this->retratos->gente($rodada), static fn(array $p) => in_array(EstadoCandidatura::from($p['estado']), EstadoCandidatura::COM_LUGAR, true));
+        $versoes = $this->versoes->de(array_keys($gente));
+        return array_values(array_map(static function (array $p) use ($retrato, $versoes): array {
+            $conteudo = $retrato->conteudo($p['candidatura_id']);
+            $versao = $versoes[$p['candidatura_id']][0] ?? null;
+            $resposta = $versao['respostas'][0] ?? null;
+            $naoPode = ($resposta['resposta'] ?? null) === Versoes::NAO_POSSO && ($resposta['dias'] === [] ? $conteudo !== [] : array_intersect($resposta['dias'], array_column($conteudo, 'dia')) !== []);
+            return $p + ['conteudo' => $conteudo, 'versao' => $versao, 'situacao' => match (true) {
+                $conteudo === [] && ($versao['conteudo'] ?? []) === [] => 'sem_atividade',
+                $versao === null => 'nunca_enviada',
+                $naoPode => 'nao_pode',
+                $versao['impressao'] !== Conteudo::impressao($conteudo) => 'mudou',
+                Versoes::confirmou($versao) => 'confirmada',
+                default => 'sem_resposta',
+            }];
+        }, $gente));
+    }
+
+    /** @param array<string, mixed> $p of situacoes() */
+    private static function impede(array $p, Retrato $retrato): ?string
+    {
+        if ($p['conteudo'] === [] && $p['versao'] === null) {
+            return 'Uma das pessoas ainda não tem nenhuma atividade para enviar.';
+        }
+        foreach ($retrato->lugares()[$p['candidatura_id']] ?? [] as $demandaId) {
+            if ($retrato->impede($p['candidatura_id'], $demandaId) !== null) {
+                return 'Uma das pessoas está numa atividade de que o RH decidiu que ela fica fora. Mude-a de lugar antes de enviar.';
+            }
+        }
+        return null;
+    }
+
+    private function rodadaDa(int $candidaturaId): int
+    {
+        return (int) $this->banco->valor('SELECT rodada_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidaturaId]);
+    }
+
+    private function agora(): string
+    {
+        return $this->relogio->now()->format('Y-m-d H:i:s');
     }
 }

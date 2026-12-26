@@ -56,7 +56,7 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
             $this->banco->coluna("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'pessoa_id'"),
             array_keys($deBia)
         ), 'A table about people that comTudo() does not fill, so this test says nothing about it.');
-        $soltas = ['voluntario_selecao_candidato', 'voluntario_selecao_alteracao', 'voluntario_alocacao', 'voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete', 'voluntario_cadastro_mudanca'];
+        $soltas = ['voluntario_selecao_candidato', 'voluntario_selecao_alteracao', 'voluntario_alocacao', 'voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete', 'voluntario_cadastro_mudanca', 'voluntario_alocacao_envio', 'voluntario_papel_dado'];
         $antes = array_map(fn($t) => $this->quantas($t), $soltas);
         $formularios = $this->quantas('voluntario_envio');
         $this->s->pessoas->apontarDuplicata($ana, $bia, ['nome']);

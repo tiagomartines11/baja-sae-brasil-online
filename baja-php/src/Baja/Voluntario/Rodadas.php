@@ -97,11 +97,11 @@ final class Rodadas
      * is already there. Its place in the round's tree follows the catalogue:
      * under the nearest activity above it that is also in the round.
      *
-     * @param array<string, mixed> $dados nome, ordem, mostrar_ao_voluntario, avalia_equipes, prova_id, fila_id
+     * @param array<string, mixed> $dados nome, ordem, mostrar_ao_voluntario, avalia_equipes, prova_id, fila_id; papel_id only when copying another round (PapeisAlocacao::definir checks it)
      */
     public function salvarAtividade(int $rodadaId, int $catalogoId, array $dados = []): int
     {
-        $dados = array_intersect_key($dados, array_flip(['nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'prova_id', 'fila_id']));
+        $dados = array_intersect_key($dados, array_flip(['nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'prova_id', 'fila_id', 'papel_id']));
         return $this->banco->transacao(function () use ($rodadaId, $catalogoId, $dados): int {
             $rodada = $this->rodada($rodadaId, travar: true);
             $programa = $this->banco->valor('SELECT programa_id FROM atividade_catalogo WHERE atividade_catalogo_id = ?', [$catalogoId]);

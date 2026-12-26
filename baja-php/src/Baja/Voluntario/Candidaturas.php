@@ -161,7 +161,10 @@ final class Candidaturas
         ]);
         if (!in_array($para, EstadoCandidatura::COM_LUGAR, true) && $para->conclusao() === null) {
             // The places they were counted on are open again, for whoever is on the waitlist.
-            $this->banco->executar('UPDATE voluntario_alocacao SET encerrada_em = ? WHERE candidatura_id = ? AND encerrada_em IS NULL', [$this->relogio->now()->format('Y-m-d H:i:s'), $candidaturaId]);
+            $agora = $this->relogio->now()->format('Y-m-d H:i:s');
+            $this->banco->executar("UPDATE voluntario_alocacao SET encerrada_em = ?, encerrada_por = ?, encerrada_motivo = 'Deixou de ter lugar nesta rodada.' WHERE candidatura_id = ? AND encerrada_em IS NULL", [$agora, $autorId, $candidaturaId]);
+            // If they get a place again, what they were told and what they answered before says nothing about it.
+            $this->banco->executar('UPDATE voluntario_alocacao_envio SET encerrado_em = ? WHERE candidatura_id = ? AND encerrado_em IS NULL', [$agora, $candidaturaId]);
         }
     }
 

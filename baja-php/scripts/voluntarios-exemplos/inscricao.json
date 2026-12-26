@@ -69,7 +69,8 @@
     {"codigo": "inscricao_recebida", "assunto": "Recebemos sua inscrição: {campanha}", "corpo": ["Olá, {nome}!", "", "Recebemos sua inscrição para:", "{rodadas}", "", "Você pode mudar suas respostas enquanto as inscrições estiverem abertas: {link}"]},
     {"codigo": "lembrete", "assunto": "Falta pouco: {campanha}", "corpo": ["Olá, {nome}!", "", "Ainda falta:", "{itens}", "", "Responda aqui: {link}"]},
     {"codigo": "resultado_selecionado", "assunto": "Você foi selecionado: {campanha}", "corpo": ["Olá, {nome}!", "", "Você foi selecionado como voluntário em {campanha}, {rodada}.", "Entre na sua página para confirmar e ver o que falta: {link}"]},
-    {"codigo": "resultado_publicado", "assunto": "Saiu o resultado: {campanha}", "corpo": ["Olá, {nome}!", "", "O resultado da seleção de voluntários de {campanha}, {rodada}, já está na sua página: {link}"]}
+    {"codigo": "resultado_publicado", "assunto": "Saiu o resultado: {campanha}", "corpo": ["Olá, {nome}!", "", "O resultado da seleção de voluntários de {campanha}, {rodada}, já está na sua página: {link}"]},
+    {"codigo": "alocacao", "assunto": "Suas atividades: {campanha}", "corpo": ["Olá, {nome}!", "", "O que você vai fazer em {campanha}, {rodada}, está na sua página, dia por dia.", "Veja se está tudo certo e confirme, mesmo que já tenha confirmado antes: {link}"]}
   ],
   "remetente": {"nome": "Voluntários (exemplo)", "responder_a": "voluntarios@exemplo.invalid"},
   "cadastro": {"formulario": "cadastro", "privacidade": "privacidade", "contas_confirmadas_desde": "2017-03-17"},
@@ -80,7 +81,8 @@
         {"codigo": "alimentacao", "nome": "Restrições alimentares", "tipo": "perguntas", "ordem": 2, "formulario": "alimentacao", "prazo": "2027-02-20 23:59:59", "lembretes": "7,3,1"},
         {"codigo": "camiseta", "nome": "Camiseta e hotel", "tipo": "perguntas", "ordem": 3, "formulario": "camiseta", "prazo": "2027-02-20 23:59:59", "lembretes": "7,3,1"},
         {"codigo": "termo", "nome": "Termo de voluntariado", "tipo": "documento", "ordem": 4, "texto": "termo", "prazo": "2027-03-01 23:59:59", "lembretes": "7,1"},
-        {"codigo": "camiseta-entregue", "nome": "Camiseta entregue", "tipo": "equipe", "ordem": 5}
+        {"codigo": "camiseta-entregue", "nome": "Camiseta entregue", "tipo": "equipe", "ordem": 5},
+        {"codigo": "atividades", "nome": "Confirmar atividades e dias", "tipo": "alocacao", "ordem": 6, "prazo": "2027-03-05 23:59:59", "lembretes": "3,1", "dias_para_chamados": 3}
       ]}
     ]}
   ]

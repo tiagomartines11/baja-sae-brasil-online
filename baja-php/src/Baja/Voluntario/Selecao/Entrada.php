@@ -128,7 +128,7 @@ final class Entrada
         }
         $doPrograma = $this->credenciaisDo($programas);
         $arvore = $this->cadastros->arvoreDoCatalogo();
-        $atividades = $this->mapa('SELECT a.atividade_id AS k, a.atividade_catalogo_id AS v FROM voluntario_atividade a WHERE a.rodada_id = ? ORDER BY a.atividade_id', [$rodada['rodada_id']]);
+        $atividades = $this->atividades($rodada);
         $relacoes = $this->relacoes($programa, $atividades, $arvore);
 
         $pessoas = [];
@@ -208,6 +208,18 @@ final class Entrada
              FROM vale WHERE lugar = 1",
             [$this->programas->doCadastro($programa)]
         );
+    }
+
+    /** @param array<string, mixed> $rodada its row @return array<int, array{resultado: string, equipes: string[], atividades: int[]}> by person, see relacoes() */
+    public function relacoesDe(array $rodada): array
+    {
+        return $this->relacoes((string) $rodada['programa_id'], $this->atividades($rodada), $this->cadastros->arvoreDoCatalogo());
+    }
+
+    /** @return array<int, int|string> atividade_id => atividade_catalogo_id */
+    private function atividades(array $rodada): array
+    {
+        return $this->mapa('SELECT a.atividade_id AS k, a.atividade_catalogo_id AS v FROM voluntario_atividade a WHERE a.rodada_id = ? ORDER BY a.atividade_id', [$rodada['rodada_id']]);
     }
 
     /**
