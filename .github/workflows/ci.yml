@@ -258,11 +258,13 @@ jobs:
           BAJA_TEST_DB_PASS: root
         run: vendor/bin/phpunit --testsuite results-check-db --fail-on-skipped
 
-      # Prova totals ($Xmax, $Xcount, $Xsum...): saves a made-up event's prova
-      # and reads its totals back (BAJAAPP-65), then deletes the event. It
-      # writes, so it needs BAJA_TEST_DB=1 and the account that may write.
-      - name: PHPUnit (prova totals)
+      # Prova totals ($Xmax, $Xcount, $Xsum...) and judges' saves, alone and
+      # many at once (BAJAAPP-65, BAJAAPP-136): each saves in a made-up event
+      # and deletes it. They write, so they need BAJA_TEST_DB=1 and the
+      # account that may write. No Redis here: see REDIS_HOST above.
+      - name: PHPUnit (prova totals and judges' saves)
         env:
+          REDIS_HOST: 127.0.0.1
           BAJA_TEST_DB: '1'
           BAJA_TEST_DB_USER: root
           BAJA_TEST_DB_PASS: root

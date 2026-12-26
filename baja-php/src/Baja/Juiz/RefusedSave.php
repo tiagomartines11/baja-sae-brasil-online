@@ -75,7 +75,7 @@ final class RefusedSave
     /** @param array<string> $lines */
     private static function list(array $lines): string
     {
-        return '<ul>' . implode('', array_map(fn(string $line) => '<li>' . Html::e($line) . '</li>', $lines)) . '</ul>';
+        return '<ul style="margin: 4px 0; padding: 0; list-style-position: inside;">' . implode('', array_map(fn(string $line) => '<li>' . Html::e($line) . '</li>', $lines)) . '</ul>';
     }
 
     /** A value as the judge sees it in the form: the text of an option, not its code. */

@@ -5,9 +5,9 @@ namespace Baja\Tests\Prova\Db;
 
 use Baja\Model\ProvaQuery;
 use Baja\Notas\Recalculations;
+use Baja\Tests\Prova\Db\Support\JudgeWorld;
 use Baja\Tests\Prova\Db\Support\JudgeWorldTestCase;
 use Baja\Tests\Support\WritableTestDatabase;
-use Propel\Runtime\Propel;
 
 /**
  * What happens when the points could not be worked out (BAJAAPP-136).
@@ -193,7 +193,7 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
         $this->assertTrue($this->world->isOutdated('NOR'));
 
         $somebodyElse->query("SELECT RELEASE_LOCK('contagem_" . self::EVENT . "_NOR_pontos')")->fetchAll();
-        Recalculations::run(self::EVENT, 'NOR');
+        JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
         $this->assertFalse($this->world->isOutdated('NOR'));
     }
 
@@ -201,11 +201,9 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
     private function silently(callable $work): void
     {
         $log = ini_set('error_log', '/dev/null');
-        Propel::enableInstancePooling();  // as in a web request
         try {
-            $work();
+            JudgeWorld::asInARequest($work);
         } finally {
-            Propel::disableInstancePooling();
             ini_set('error_log', (string)$log);
         }
     }

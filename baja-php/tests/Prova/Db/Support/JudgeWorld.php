@@ -187,17 +187,27 @@ final class JudgeWorld
      */
     public function pointsAfterAFullRecalculation(string $prova): array
     {
-        // As in a web request, where Propel hands the same object back for the same row.
+        self::asInARequest(fn() => ProvaQuery::create()->filterByEventoId($this->event)->findOneByProvaId($prova)->refreshVarsAndPontos());
+        return $this->points($prova);
+    }
+
+    /**
+     * Runs the application's code in this process the way a web request
+     * does: Propel starts empty and hands the same object back for the same
+     * row. The calculation of the points relies on that. (The database tests
+     * switch it off, see WritableTestDatabase.)
+     */
+    public static function asInARequest(callable $work): mixed
+    {
         Propel::enableInstancePooling();
         try {
             foreach ([InputTableMap::class, ProvaTableMap::class, EquipeTableMap::class] as $map) {
                 $map::clearInstancePool();
             }
-            ProvaQuery::create()->filterByEventoId($this->event)->findOneByProvaId($prova)->refreshVarsAndPontos();
+            return $work();
         } finally {
             Propel::disableInstancePooling();
         }
-        return $this->points($prova);
     }
 
     public function one(string $sql, array $params): mixed
