@@ -197,7 +197,8 @@ run() {
     node_alone planejar.ts "$SEED" "$HOW_MANY" "$how" > "$TMP/plan"
     echo "\"$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')\"" > "$TMP/password"
     HR_IN=yes
-    backstage preparar "--autor=$AUTHOR" < "$TMP/plan" > "$TMP/context"
+    # All or nothing: when it refuses, there is no role to take back.
+    backstage preparar "--autor=$AUTHOR" < "$TMP/plan" > "$TMP/context" || { HR_IN=no; exit 1; }
     cat "$TMP/plan" "$TMP/password" | node_alone juntar.ts contas | forum criar > /dev/null
     cat "$TMP/plan" "$TMP/password" "$TMP/context" \
         | node_alone juntar.ts pedido "modo=$mode" "juntos=$TOGETHER" "alvo=http://$address" "dominio=$DOMAIN" "esquema=$scheme" > "$TMP/request"

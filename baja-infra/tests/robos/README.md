@@ -34,7 +34,11 @@ numbers.
 | --- | --- | --- |
 | `temporada` | test stack | Everybody signs up, HR decides about everybody, and those HR sent back return to correct |
 | `popular --ate=inscritos` | test stack, staging | Everybody signs up and HR does half of its work. The rest is left for you to try |
-| `limpar` | test stack, staging | Shows, and with `--apagar` deletes, everything the robots made |
+| `limpar` | test stack, staging | Shows, and with `--apagar` deletes, everything the robots made. Also after a run that was interrupted |
+
+On the test stack, three robots also create their forum account on the forum's
+own page. On staging that page asks for a picture to be read, to keep robots
+out, so there all accounts are made by phpBB's own function.
 
 Opening day, selection, publishing and the waiting list are not here yet.
 
@@ -49,6 +53,8 @@ who take the same decisions, so that a problem can be repeated. What can still
 change from one run to the next is the order in which they arrive.
 
 ## When they refuse
+
+On staging, follow [RUNBOOK.md](RUNBOOK.md).
 
 Before every command, `robos.sh` checks the server. Everything below must be
 right; what it cannot find out counts as wrong.
@@ -86,7 +92,28 @@ that is what CI looks at.
 | [bastidores/](bastidores/) | "Backstage", in PHP: the refusals, the event, HR's role, the rules read from the database, the cleaning. Lent to the site's container during a run and removed afterwards |
 | [forum/](forum/) | Makes and deletes the forum accounts, with phpBB's own functions |
 
-Good places to start reading: [robos/pessoas.ts](robos/pessoas.ts) (who the
+## When the registration becomes a profile (BAJAAPP-135)
+
+Everything a volunteer does with the registration is in one file,
+[robos/cadastro.ts](robos/cadastro.ts), so that is the file to rewrite. In it,
+`TELEFONE_E_CONFERIDO` changes to `true`: from then on, a wrong phone that the
+system accepts is a broken rule, and not only a line in the report. The
+sign-up keeps its form ([robos/tela.ts](robos/tela.ts)) and should not need
+changes. On HR's side, look at [robos/rh.ts](robos/rh.ts),
+[bastidores/Preparo.php](bastidores/Preparo.php) and
+[bastidores/Regras.php](bastidores/Regras.php).
+
+## What they type wrong
+
+Some robots type a wrong CPF, phone or e-mail before the right one, and some
+have a wrong phone on file from an "old spreadsheet". The right ones are also
+written in different ways, with and without dots, dashes and +55. The list is
+in [robos/errados.ts](robos/errados.ts). None of the wrong e-mails has a domain
+that could exist, so `gmial.com` is not there.
+
+## Where to start reading
+
+Good places: [robos/pessoas.ts](robos/pessoas.ts) (who the
 people are), [robos/voluntario.ts](robos/voluntario.ts) (what they do) and
 [bastidores/Regras.php](bastidores/Regras.php) (the rules).
 
