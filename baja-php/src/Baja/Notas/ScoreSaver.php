@@ -61,7 +61,7 @@ final class ScoreSaver
      */
     public function save(int $car, array $post, ?int $openedVersion = null): SaveOutcome
     {
-        return $this->attempt(false, function () use ($car, $post, $openedVersion): array {
+        return $this->attempt(false, $car, $post, function () use ($car, $post, $openedVersion): array {
             $fields = $this->currentFields();
             $engineOwned = ManualScoreFields::engineOwnedFields($this->prova);
             $errors = EntryValidator::forEntry($fields, $engineOwned)->errors($post);
@@ -103,7 +103,7 @@ final class ScoreSaver
      */
     public function addEntry(string $team, array $post): SaveOutcome
     {
-        return $this->attempt(false, function () use ($team, $post): array {
+        return $this->attempt(false, ctype_digit($team) ? (int) $team : null, $post, function () use ($team, $post): array {
             $fields = $this->currentFields();
             $errors = EntryValidator::forRolling($fields)->errors($post);
             $equipe = $team === '' ? null : EquipeQuery::create()->filterByEventoId($this->eventId)->findOneByEquipeId($team);
@@ -132,7 +132,7 @@ final class ScoreSaver
      */
     public function clear(int $car, array $post = [], ?int $openedVersion = null): SaveOutcome
     {
-        return $this->attempt(true, function () use ($car, $post, $openedVersion): array {
+        return $this->attempt(true, $car, $post, function () use ($car, $post, $openedVersion): array {
             $fields = $this->currentFields();
             $isLaps = ManualScoreFields::isLapsProva($this->prova);
             // The laps are never emptied here, whoever publishes them.
@@ -170,7 +170,7 @@ final class ScoreSaver
      *
      * @param callable(): array{SaveOutcome, array<string, mixed>} $step the outcome and the fields that changed
      */
-    private function attempt(bool $clearing, callable $step): SaveOutcome
+    private function attempt(bool $clearing, ?int $car, array $post, callable $step): SaveOutcome
     {
         $save = fn(): array => ScoreRows::step($step);
         try {
@@ -178,10 +178,26 @@ final class ScoreSaver
                 ? ManualScoreFields::underCountLock($this->prova, $save)
                 : $save()[0];
         } catch (LockBusy) {
+            $this->logNotSaved($clearing, $car, $post, 'a contagem de voltas estava ocupada, e a tela desistiu de esperar');
             return SaveOutcome::busy($clearing);
         } catch (Throwable $error) {
             error_log("Notas\ScoreSaver: $this->eventId/$this->provaId: " . $error->getMessage());
+            $this->logNotSaved($clearing, $car, $post, 'erro no servidor');
             return SaveOutcome::failed($clearing);
+        }
+    }
+
+    /** What the judge typed goes to the log also when it could not even be compared with what is stored. */
+    private function logNotSaved(bool $clearing, ?int $car, array $post, string $why): void
+    {
+        try {
+            $typed = self::values($this->prova->getParamsInputs(), $post, []);
+            ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, [
+                ScoreLog::REFUSED => ($clearing ? 'apagar: ' : '') . $why,
+                'digitado' => (object) array_filter($typed, fn($value) => $value !== null),
+            ]);
+        } catch (Throwable $error) {
+            error_log("Notas\ScoreSaver: $this->eventId/$this->provaId: " . $error->getMessage());  // the database itself is down
         }
     }
 

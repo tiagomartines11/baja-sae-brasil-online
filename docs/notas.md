@@ -39,7 +39,8 @@ merged, even when the two changed different fields.
 The judge sees the form again with what they typed, both values of every
 field that differs, who saved the other and when. Pressing Salvar again
 saves over it, because now they have seen it. Both values are in the log,
-the refused one under `RECUSADA`.
+the refused one under `RECUSADA`. So are the values of a save that failed for
+another reason: the lap count was busy for 10 seconds, or the server broke.
 
 | Situation | What happens |
 |---|---|

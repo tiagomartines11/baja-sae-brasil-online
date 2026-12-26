@@ -5,6 +5,7 @@ namespace Baja\Tests\Prova\Db\Support;
 
 use Baja\Tests\Support\WritableTestDatabase;
 use PHPUnit\Framework\TestCase;
+use Propel\Runtime\Propel;
 
 /**
  * What the tests of the judges' saves share: the made-up event (JudgeWorld),
@@ -32,6 +33,7 @@ abstract class JudgeWorldTestCase extends TestCase
         if ($skipped !== null) {
             $this->markTestSkipped($skipped);
         }
+        Propel::disableInstancePooling();  // see WritableTestDatabase, which does it only once
         $this->world = new JudgeWorld(WritableTestDatabase::separatePdo(), static::EVENT, 'zz136_' . strtolower(static::EVENT));
         $this->world->create();
     }
@@ -41,6 +43,12 @@ abstract class JudgeWorldTestCase extends TestCase
         if (isset($this->world)) {
             $this->world->remove();
         }
+    }
+
+    /** Back to how PHP starts: the test classes that run after this one count on it. */
+    public static function tearDownAfterClass(): void
+    {
+        Propel::enableInstancePooling();
     }
 
     /** The page a judge fills in for one car. */

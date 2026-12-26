@@ -6,6 +6,8 @@ namespace Baja\Tests\Contagem\Db;
 use Baja\Contagem\Review\ManualScoreFields;
 use Baja\Contagem\Review\SourceSettings;
 use Baja\Contagem\Service\Clock;
+use Baja\Notas\Recalculations;
+use Baja\Notas\ScoreSaver;
 
 /**
  * Classified cars, and the fields of a laps prova that people type.
@@ -91,12 +93,12 @@ final class ReviewClassificationTest extends ReviewDbTestCase
         $this->recompute();
         $this->assertEquals(0, $this->publishedData(self::CAR_C)['VOLTAS'] ?? 0);
 
-        $this->saveOnTheEntryPage(self::CAR_C, ['APTO' => 'SIM', 'DESCLAS' => null]);
+        $this->saveOnTheEntryPage(self::CAR_C, ['APTO' => 'SIM', 'DESCLAS' => 'NÃO']);
 
         $this->assertEquals(1, $this->publishedData(self::CAR_C)['VOLTAS']);
         $this->assertSame([], $this->flagsOfType($this->screenWithoutRecalculating(), 'carro_nao_classificado'));
 
-        $this->saveOnTheEntryPage(self::CAR_C, ['APTO' => 'NÃO', 'DESCLAS' => null]);
+        $this->saveOnTheEntryPage(self::CAR_C, ['APTO' => 'NÃO', 'DESCLAS' => 'NÃO']);
         $this->assertEquals(0, $this->publishedData(self::CAR_C)['VOLTAS']);
 
         $changesBefore = $this->screenWithoutRecalculating()['calculado_em_ms'];
@@ -165,14 +167,18 @@ final class ReviewClassificationTest extends ReviewDbTestCase
     }
 
     /**
-     * What juiz/save_entry.php does with the fields of its form.
+     * What juiz/save_entry.php does with the fields of its form, which
+     * arrive as text, an empty one as ''.
      *
      * @param array<string, mixed> $fields
      */
     private function saveOnTheEntryPage(int $car, array $fields): void
     {
         $this->newRequest();
-        ManualScoreFields::save($this->prova, $car, $fields);
+        $form = array_map(fn($value) => (string)$value, $fields);
+        $outcome = (new ScoreSaver($this->prova, self::USER_PREFIX . 'juiz'))->save($car, $form);
+        $this->assertFalse($outcome->wasRefused(), json_encode($outcome->errors));
+        Recalculations::run(self::EVENTO_ID, self::PROVA_ID);
         $this->newRequest();
     }
 

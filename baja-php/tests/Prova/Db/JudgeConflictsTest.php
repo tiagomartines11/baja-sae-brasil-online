@@ -250,7 +250,7 @@ final class JudgeConflictsTest extends JudgeWorldTestCase
         $this->assertSame('SIM', $this->world->stored('LAP', 1)['DESCLAS']);
     }
 
-    /** The lap counting was busy for too long: nothing is saved, and what was typed stays on the screen. */
+    /** The lap counting was busy for more than 10 s: nothing is saved, what was typed stays on the screen, and it is in the log. */
     public function testABusyLapCountKeepsWhatWasTyped(): void
     {
         $this->world->one('SELECT GET_LOCK(?, 0)', ['contagem_' . self::EVENT . '_LAP']);  // the count, working
@@ -261,6 +261,9 @@ final class JudgeConflictsTest extends JudgeWorldTestCase
         $this->assertStringContainsString('Nada foi salvo. A contagem de voltas está ocupada', $refused['body']);
         $this->assertMatchesRegularExpression('/<option value="SIM" selected>/', $refused['body']);
         $this->assertNull($this->world->stored('LAP', 1));
+        [$line] = $this->world->logLines('LAP');
+        $this->assertSame([$this->world->judge, 1, ['DESCLAS' => 'SIM']], [$line['user'], $line['car'], $line['data']['digitado']]);
+        $this->assertStringContainsString('desistiu de esperar', $line['data']['RECUSADA']);
     }
 
     /**
