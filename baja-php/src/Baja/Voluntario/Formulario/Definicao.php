@@ -67,7 +67,6 @@ final class Definicao
             }
             $prontas[] = ['titulo' => self::texto($secao['titulo'], 200, $onde), 'ajuda' => self::texto($secao['ajuda'] ?? null, 5000, $onde), 'so_se' => $secao['so_se'] ?? null, 'perguntas' => $perguntas];
         }
-        Fatos::conferirGrupos(array_map(static fn(string $c) => explode('/', $c)[0], array_keys($fatos)));
         return $prontas;
     }
 

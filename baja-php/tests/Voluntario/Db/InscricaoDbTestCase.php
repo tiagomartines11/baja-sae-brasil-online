@@ -102,26 +102,6 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         return $this->s->contas->criar(self::conta($numero, strtok(mb_strtolower($nome), ' ')), $nome, 'ZZEXEMPLO');
     }
 
-    /**
-     * The registration form, answered as Ana would. $mudar replaces answers;
-     * null leaves one blank. She says that she has no CPF, so that only the
-     * tests about CPFs have one.
-     */
-    protected static function doCadastro(array $mudar = []): array
-    {
-        return array_filter($mudar + [
-            'nome' => 'Ana Teste', 'telefone' => '11 91111-1111', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2090, 'vinculo-equipe' => 'Não',
-        ], static fn(mixed $v) => $v !== null);
-    }
-
-    /** Sends the person's registration. @return array what enviar() answers */
-    protected function cadastrar(int $pessoaId, array $mudar = []): array
-    {
-        $tela = $this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $pessoaId);
-        $entrada = self::doCadastro($mudar + ['nome' => $this->s->pessoas->nome($pessoaId)]);
-        return $this->s->cadastroVoluntario->enviar('ZZEXEMPLO', $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $entrada);
-    }
-
     /** Saves one card of the profile, as a page that has just read it would. @return array what salvar() answers */
     protected function salvarCartao(int $pessoaId, string $cartao, array $dados): array
     {
@@ -164,13 +144,27 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         return (int) $this->s->inscricoes->ler($campanhaId, $pessoaId)['candidaturas'][0]['candidatura_id'];
     }
 
-    /** Somebody who asked to be a volunteer and said "Nunca participei": nothing is missing to sign up. $mudar as in cartoes(). */
+    /** Asks to be a volunteer and, with no event on record, says "Nunca participei": nothing is missing to sign up. $mudar as in cartoes(). */
+    protected function completar(int $pessoaId, array $mudar = []): void
+    {
+        $this->pedirParaSer($pessoaId, $mudar);
+        if ($this->s->historicoProprio->ler($pessoaId, 'ZZEXEMPLO')['eventos'] === 0) {
+            $this->s->historicoProprio->nuncaParticipei($pessoaId, 'ZZEXEMPLO', true);
+        }
+    }
+
+    /** Somebody new, ready to sign up. $mudar as in cartoes(). @return int the person */
     protected function pronta(string $nome, array $mudar = []): int
     {
         $pessoaId = $this->novata($nome);
-        $this->pedirParaSer($pessoaId, $mudar);
-        $this->s->historicoProprio->nuncaParticipei($pessoaId, 'ZZEXEMPLO', true);
+        $this->completar($pessoaId, $mudar);
         return $pessoaId;
+    }
+
+    /** The row of the person's registration: "estado", "enviado_em", "cadastro_id". Null when there is none. */
+    protected function cadastroDe(int $pessoaId): ?array
+    {
+        return $this->s->registroCadastro->vale('ZZEXEMPLO', $pessoaId);
     }
 
     /** The education card of somebody who is still studying. */
@@ -210,22 +204,17 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
     }
 
     /**
-     * Signs the person up. The registration goes first, if it was not sent
-     * yet or if $mudar has answers to it: they may be mixed.
+     * Signs the person up. The first time, they ask to be a volunteer before.
+     * $mudar as in respostas().
      *
      * @return int the candidacy to the competition
      */
     protected function inscrever(int $pessoaId, array $mudar = []): int
     {
-        $deCadastro = array_column(array_merge(...array_column($this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $pessoaId)['formulario']['secoes'], 'perguntas')), null, 'codigo');
-        $deCadastro = array_intersect_key($mudar, $deCadastro);
-        if ($deCadastro !== [] || ($this->s->cadastroVoluntario->ler('ZZEXEMPLO', $pessoaId)['enviado_em'] ?? null) === null) {
-            $this->cadastrar($pessoaId, $deCadastro);
+        if (($this->cadastroDe($pessoaId)['enviado_em'] ?? null) === null) {
+            $this->completar($pessoaId);
         }
-        $mudar = array_diff_key($mudar, $deCadastro);
-        $tela = $this->s->inscricoes->formulario($this->campanha, $pessoaId);
-        $this->s->inscricoes->enviar($this->campanha, $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas($mudar));
-        return $this->candidatura($pessoaId);
+        return $this->inscreverPelaPagina($pessoaId, null, null, $mudar);
     }
 
     protected function candidatura(int $pessoaId): int
@@ -249,7 +238,7 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
     /** Somebody signed up and selected, who knows it: the result is published. @return int the candidacy */
     protected function selecionada(string $nome): int
     {
-        $candidatura = $this->inscrever($this->novata($nome), ['nome' => $nome]);
+        $candidatura = $this->inscrever($this->novata($nome));
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao');
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::SELECIONADO, 'selecao');
         $this->publicar();

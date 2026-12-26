@@ -6,11 +6,11 @@ namespace Baja\Voluntario\Formulario;
 use Baja\Pessoa\Recusado;
 
 /**
- * Saving a form as the person types, on any of their devices (BAJAAPP-119).
- * For the registration and for the sign-up.
+ * Saving the sign-up form as the person types, on any of their devices
+ * (BAJAAPP-119).
  *
- * WHAT NEVER GOES BACK TO THE PAGE: a CPF, and a sensitive answer. The page
- * only gets the codes of the ones that are saved ("guardadas"), and sends
+ * WHAT NEVER GOES BACK TO THE PAGE: a sensitive answer. The page only gets
+ * the codes of the ones that are saved ("guardadas"), and sends
  * {"manter": true} to keep them. A blank instead means blank.
  *
  * TWO DEVICES. Every save has a number (envio_id), and every save says which
@@ -91,8 +91,8 @@ final class Rascunhos
             $e = $escondidas[$p['codigo']] ?? null;
             $valor = $e === null ? null : ValoresConhecidos::inteira($p, $e['valor']);
             // The consent was to another text: they have to be asked again.
-            if ($valor !== null && (!$p['sensivel'] || $e['texto_id'] === $p['texto']['texto_id'])) {
-                $guardadas[$p['codigo']] = $p['sensivel'] ? ['valor' => $valor, 'consentimento' => true] : $valor;
+            if ($valor !== null && $e['texto_id'] === $p['texto']['texto_id']) {
+                $guardadas[$p['codigo']] = ['valor' => $valor, 'consentimento' => true];
             }
         }
         return $guardadas;
@@ -100,6 +100,6 @@ final class Rascunhos
 
     private static function escondida(array $p): bool
     {
-        return $p['sensivel'] || $p['fato'] === 'pessoa.cpf';
+        return $p['sensivel'];
     }
 }

@@ -77,7 +77,7 @@ final class InscreverTest extends InscricaoDbTestCase
         $this->assertSame(['equipes', 'compromisso'], array_keys($erros));
 
         $this->inscreverPelaPagina($ana, null, 'Entrei na equipe Exemplo.');
-        $this->assertSame('Entrei na equipe Exemplo.', $this->s->relacoes->texto($ana, 'ZZEXEMPLO'));
+        $this->assertSame('Entrei na equipe Exemplo.', $this->s->perfil->cartao($ana, 'ZZEXEMPLO', 'equipes')['dados']['texto']);
         $this->assertSame(1, $this->quantas('pessoa_relacao_equipe', "pessoa_id = $ana"), 'HR had not read the first one, so there is one answer to read, and not two.');
     }
 

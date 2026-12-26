@@ -55,7 +55,7 @@ final class ResultadoTest extends SelecaoDbTestCase
     public function testTheEmailsAndThePages(): void
     {
         [$ana, $bia, $duda, $eva] = [$this->aprovada('Ana Teste'), $this->aprovada('Bia Teste', [self::QUI]), $this->aprovada('Duda Teste'), $this->aprovada('Eva Teste')];
-        $caio = $this->aprovada('Caio Teste', null, 'comissario', ['ano-formatura' => 2098]);
+        $caio = $this->aprovada('Caio Teste', null, 'comissario', self::formadaEm(2098));
         $this->s->candidatos->decidir($duda, EstadoCandidatura::RECUSADO, 'Motivo interno', $this->rh);
         $this->s->inscricoes->desistir($eva, $this->pessoaDe($eva));
         $this->preparar(10, ['elegibilidade' => [self::REGRA]]);
@@ -168,7 +168,7 @@ final class ResultadoTest extends SelecaoDbTestCase
     {
         $c = [
             'ana' => $this->aprovada('Ana Teste', [self::QUA]), 'bia' => $this->aprovada('Bia Teste', [self::QUA]), 'caio' => $this->aprovada('Caio Teste', [self::QUI], 'comissario'),
-            'duda' => $this->aprovada('Duda Teste', [self::QUI, self::SEX], 'assessor', ['preferencia' => ['final']]),
+            'duda' => $this->aprovada('Duda Teste', [self::QUI, self::SEX], 'assessor', [], ['preferencia' => ['final']]),
         ];
         $this->preparar(3);
         $c['quarta'] = $this->linha('projeto', self::QUA, 2);
@@ -282,8 +282,8 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->selecionarEPublicar();
         $quinta = $this->linha('projeto', self::QUI, 4);
         $bia = $this->aprovada('Bia Teste');
-        $caio = $this->aprovada('Caio Teste', null, 'assessor', ['ano-formatura' => 2098]);
-        $duda = $this->aprovada('Duda Teste', null, 'assessor', ['ano-formatura' => 2097]);
+        $caio = $this->aprovada('Caio Teste', null, 'assessor', self::formadaEm(2098));
+        $duda = $this->aprovada('Duda Teste', null, 'assessor', self::formadaEm(2097));
         $eva = $this->aprovada('Eva Teste');
         $this->banco->executar('UPDATE pessoa_formacao SET concluida = 1, ano_conclusao = NULL WHERE pessoa_id = ?', [$this->pessoaDe($eva)]);
         $this->esvaziarFila();
@@ -322,7 +322,7 @@ final class ResultadoTest extends SelecaoDbTestCase
     public function testWhoStoppedMeetingARule(): void
     {
         $cpf = self::cpf('123123123');
-        $this->aprovada('Ana Teste', [self::QUA], 'assessor', ['tem-cpf' => true, 'cpf' => $cpf]);
+        $this->aprovada('Ana Teste', [self::QUA], 'assessor', ['identificacao' => ['cpf' => $cpf]]);
         $bia = $this->aprovada('Bia Teste', [self::QUI]);
         $caio = $this->aprovada('Caio Teste', [self::QUI]);
         $this->preparar(10, ['elegibilidade' => [self::REGRA]]);
@@ -334,7 +334,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->recusa(Recusado::CONFIRMAR, $chamar($bia));
         $chamar($bia, true)();
 
-        $this->cadastrar($this->pessoaDe($caio), ['tem-cpf' => true, 'cpf' => $cpf]);
+        $this->salvarCartao($this->pessoaDe($caio), 'identificacao', ['cpf' => $cpf]);
         $this->assertStringContainsString('CPF em outro cadastro', $this->recusa(Recusado::CONFIRMAR, $chamar($caio))->getMessage());
         $chamar($caio, true)();
         $this->assertSame([[$quinta], [$quinta]], [$this->lugares($bia), $this->lugares($caio)]);
@@ -392,7 +392,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->assertSame(0, $ver('projeto')->total, 'not published yet');
         $this->s->publicacao->publicar($this->rodada, $this->rh);
         [$linha] = $ver('projeto')->itens;
-        $this->assertSame([1, $ana, 'Ana Teste', '11 91111-1111', 'selecionado', 'Assessor Técnico', [$abaixo]], [$ver('projeto')->total, $linha['candidatura_id'], $linha['nome'], $linha['telefone'], $linha['estado'], $linha['cargo'], array_column($linha['lugares'], 'demanda_id')]);
+        $this->assertSame([1, $ana, 'Ana Teste', '+5511911111111', 'selecionado', 'Assessor Técnico', [$abaixo]], [$ver('projeto')->total, $linha['candidatura_id'], $linha['nome'], $linha['telefone'], $linha['estado'], $linha['cargo'], array_column($linha['lugares'], 'demanda_id')]);
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $ver('final'));
         foreach ([fn() => $this->s->candidatos->vagas($this->rodada, $leo), fn() => $this->s->candidatos->quemCabe($abaixo, $leo), fn() => $this->s->candidatos->mudancas($bia, $leo)] as $tentar) {
             $this->recusa(Recusado::SEM_PERMISSAO, $tentar);

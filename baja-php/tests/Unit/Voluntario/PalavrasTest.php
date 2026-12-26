@@ -23,7 +23,7 @@ final class PalavrasTest extends TestCase
     /** @return array<string, array{0: string}> */
     public static function classes(): array
     {
-        $classes = ['Pessoa/ExportacaoPessoa', 'Pessoa/Contas', 'Pessoa/Links', 'Pessoa/Pessoas', 'Voluntario/Inscricoes', 'Voluntario/Itens', 'Voluntario/CadastroVoluntario', 'Voluntario/RegistroCadastro', 'Voluntario/Programas', 'Voluntario/MeusDados', 'Voluntario/Convites', 'Voluntario/MinhaAlocacao', 'Voluntario/Alocacao/Versoes', 'Voluntario/Alocacao/Conteudo',
+        $classes = ['Pessoa/ExportacaoPessoa', 'Pessoa/Contas', 'Pessoa/Links', 'Pessoa/Pessoas', 'Voluntario/Inscricoes', 'Voluntario/Itens', 'Voluntario/RegistroCadastro', 'Voluntario/Programas', 'Voluntario/Convites', 'Voluntario/MinhaAlocacao', 'Voluntario/Alocacao/Versoes', 'Voluntario/Alocacao/Conteudo',
             'Voluntario/SigilosasGuardadas', 'Voluntario/Textos', 'Voluntario/EstadoPublico', 'Voluntario/EstadoCadastro', 'Voluntario/RelacoesEquipe', 'Voluntario/Disponibilidade', 'Voluntario/Formulario/Formularios',
             'Voluntario/Formulario/Envios', 'Perfil/Perfil', 'Perfil/Entrada', 'Perfil/CartaoContato', 'Perfil/CartaoIdentificacao', 'Perfil/CartaoFormacao', 'Perfil/CartaoTrabalho', 'Pessoa/CpfInformado', 'Voluntario/CartaoEquipes', 'Voluntario/CartaoHistorico', 'Voluntario/CartaoPreferencias', 'Voluntario/ParteVoluntarios', 'Pessoa/EmailsPessoa', 'Voluntario/HistoricoProprio', 'Voluntario/Voluntariado', 'Voluntario/Publico', 'Validacao/Ano', 'Validacao/Cpf', 'Validacao/Email', 'Validacao/NomePessoa', 'Validacao/Telefone', 'Voluntario/Formulario/Rascunhos', 'Voluntario/Formulario/Respostas', 'Voluntario/Formulario/ValoresConhecidos', 'Voluntario/Formulario/Fatos'];
         return array_combine($classes, array_map(static fn(string $c) => [$c], $classes));
@@ -56,9 +56,7 @@ final class PalavrasTest extends TestCase
         $src = dirname(__DIR__, 3);
         $porque = 'Identifica você de um ano para o outro, e é usado nos certificados.';
         $this->assertStringContainsString("'identificacao.cpf' => [true, '$porque']", (string) file_get_contents("$src/src/Baja/Voluntario/ParteVoluntarios.php"));
-        $exemplo = (string) file_get_contents("$src/scripts/voluntarios-exemplos/inscricao.json");
-        $this->assertStringContainsString($porque, $exemplo);
-        $this->assertStringNotContainsStringIgnoringCase('no seguro', $exemplo);
+        $this->assertStringNotContainsStringIgnoringCase('seguro', (string) file_get_contents("$src/scripts/voluntarios-exemplos/inscricao.json"));
     }
 
     /** The search itself finds a bad sentence, and leaves queries, codes and comments alone. */

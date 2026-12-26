@@ -135,8 +135,8 @@ the CPFs are lost**: people have to give them again.
 
 3. Run the migrations as usual. `1798500000` is the one for sign-up,
    `1798600000` to `1798600200` the ones for registration and approval, and
-   `1798650000` the one for the profile. That last one has no trigger: a server
-   that has all the others does not need steps 2 and 4.
+   `1798650000` and `1798650100` the ones for the profile. Those two have no
+   trigger: a server that has all the others does not need steps 2 and 4.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
@@ -205,7 +205,6 @@ campaigns and for the programs under it:
 | Key | What it says |
 |---|---|
 | `privacidade` | the text with the address and version of SAE's policy, shown before somebody saves for the first time |
-| `formulario` | optional, and going away: the old registration form. [The profile](#the-profile-for-every-person-bajaapp-135) takes its place |
 | `contas_confirmadas_desde` | forum accounts made before this day use the link: see [below](#sign-up) |
 
 A file that opens a campaign is checked as a whole: if one part is refused,
@@ -301,8 +300,8 @@ A waiting answer does not stop the approval of the registration.
 What the result does in a selection is in
 [What a run does](#what-a-run-does).
 
-Whether somebody **was** in a team in the past is only a record (the facts
-`vinculo.*`, and imports). Nobody evaluates it, and it changes nothing.
+Whether somebody **was** in a team in the past is only a record (it
+comes from imports). Nobody evaluates it, and it changes nothing.
 
 ## Sign-up
 
@@ -675,16 +674,14 @@ Types: `texto_curto`, `texto_longo`, `escolha` (one), `varias`, `ordem`
 ```
 
 **Facts.** The system does not understand a free question. If an answer has to
-count for something (a rule, the profile, the certificate), give the question a
-`fato`: `pessoa.nome`, `pessoa.apelido`, `pessoa.telefone`, `pessoa.empresa`,
-`pessoa.empresa_cidade`, `pessoa.tem_cpf`, `pessoa.cpf`, `pessoa.sae_associado`, `pessoa.areas`,
-`pessoa.participacoes`, `formacao.nivel|curso|escola|ano|concluida`,
-`vinculo.tipo|escola|equipe|inicio|fim`, `relacao_equipes`,
-`disponibilidade`, `preferencia`, `rodadas`. `relacao_equipes` is the free text
-of [Relations with teams](#relations-with-teams), and needs none of the
-`vinculo.*`. For a second degree or a second team, `formacao2.nivel`,
-`vinculo2.equipe`, up to 5. What somebody says about themselves replaces what
-was there. The rules of the next stage will only read facts.
+count for something (the round, the days, the allocation), give the question a
+`fato`: `rodadas`, `disponibilidade` or `preferencia`. The rules only read facts
+and the profile.
+
+What is about the person and not about the event (name, phone, CPF, education,
+teams, work) belongs to [the profile](#the-profile-for-every-person-bajaapp-135).
+A form that asks for it with a `fato` is refused, with a message that says to
+take the question out.
 
 **Versions.** `"publicar": true` publishes the form. From then on it never
 changes: different questions make a new version, and an old answer keeps the
@@ -707,7 +704,7 @@ given (`itens`):
 | `tipo` | Done when |
 |---|---|
 | `confirmacao` | the person confirms their place |
-| `perguntas` | the person answers the `formulario`: diet, shirt, hotel, a missing CPF |
+| `perguntas` | the person answers the `formulario`: diet, shirt, hotel |
 | `documento` | staff write down that the signed `texto` came back, and on which day |
 | `alocacao` | the person confirms the activities and days they were last sent. It is on the list only after HR sends them. Whoever answered "não posso" is not late, and gets no reminder: it is HR's turn |
 | `equipe` | staff tick it, as in "got the shirt" |
@@ -823,7 +820,7 @@ the e-mails open them, and until then they lead nowhere.
    SIMULAÇÃO: nada foi gravado.
      ...
      textos              4
-     formularios         4
+     formularios         3
      emails             10
      retencao            0
      campanhas           1
@@ -1156,27 +1153,22 @@ and sends it **in the body** of a POST. Do not put it in an address.
    nothing to ask. Null means that the link does not work: say the same thing
    whatever the reason, and offer the two ways above. It takes the account
    because **only somebody signed in may see that name**.
-3. **The registration comes first**, once for all years.
-   `cadastroVoluntario->ler($programa, $pessoaId)`: when it is null, or
-   `enviado_em` is empty, show `cadastroVoluntario->formulario(...)`. It has the
-   questions, the privacy notice, and what we already know (`valores`), for the
-   person to confirm. When `cpf` is not null, show it and let that question stay
-   blank. Then `salvarRascunho(...)` and `enviar(...)`. In `falta_informacao`,
-   show `mensagem` above the form. **Somebody from the old spreadsheets may be
-   `aprovado` with `enviado_em` empty**: they stay approved, and signing up
-   starts by confirming the registration once, now with the CPF.
+3. **Asking to be a volunteer comes first**, once for all years:
+   `voluntariado->situacao($pessoaId, $programa)` and `pedir(...)`, in
+   [the profile](#the-profile-for-every-person-bajaapp-135). **Somebody from the
+   old spreadsheets may already be `aprovado`**: they stay approved.
 4. `campanhas->abertas($programa)` has the open campaigns with their rounds,
    dates and event names. It works without a login. Then the event's own form:
    `inscricoes->formulario($campanhaId, $pessoaId)`, `salvarRascunho(...)`,
-   `enviar(...)`. It works while the registration waits for HR, and is refused
-   (`ESTADO`) before it is sent or after it is refused.
-5. For both forms: send `versao_id` and the notice's `texto_id` back with the
+   `inscrever(...)`. It works while the registration waits for HR, and is
+   refused (`ESTADO`) before it is sent or after it is refused.
+5. Send the form's `versao_id` and the notice's `texto_id` back with the
    answers. `RespostasInvalidas::$erros` has a message for each question.
    `Respostas` describes the format of each answer.
 
-   **Drafts.** Both `formulario()` give `salvo` (the last save: `envio_id`,
+   **Drafts.** `formulario()` gives `salvo` (the last save: `envio_id`,
    `estado`, `em`) and `guardadas` (the questions with a saved answer that never
-   comes back to a page: a CPF, or a sensitive one). To save:
+   comes back to a page, because it is sensitive). To save:
 
    - give `salvarRascunho` the `envio_id` the page started from, or null. Keep
      the one it returns for the next save. If something newer was saved on
@@ -1185,7 +1177,7 @@ and sends it **in the body** of a POST. Do not put it in an address.
    - it returns `em`, when it was saved, and `erros`, by question. Those were left
      out, and the others were saved.
    - for a question in `guardadas` that the person did not touch, send
-     `{"manter": true}`, in a draft and also in `enviar()`. Leaving it out erases it.
+     `{"manter": true}`, in a draft and also in `inscrever()`. Leaving it out erases it.
 6. `inscricoes->ler($campanhaId, $pessoaId)` has the state of each round **as
    the person may know it** (`EstadoPublico`), ready to show in `rotulo`. For
    somebody refused, `contato` is the address to write to. Never read
@@ -1218,16 +1210,9 @@ and sends it **in the body** of a POST. Do not put it in an address.
    these two: `inscricoes->desistir`. Send back the `numero` they had on
    screen. On `DESATUALIZADO`, tell them that it changed and load it again.
 
-**The person's own page:** `meusDados->ler($pessoaId, $programa)` has contact,
-e-mails, education, teams, what they answered about teams
-(`relacao_equipes`), areas, the masked CPF, whether the identity was
-checked, whether they get invitations, and the diet they asked to keep, with the
-day it will be deleted. To change something: the registration form for the data,
-`guardadas->apagar($pessoaId)` for the diet, `convites->pararDe($pessoaId)` and
-`voltarAConvidar($pessoaId)` for invitations.
-
-What to say to somebody whose CPF is already on another record: nothing.
-`enviar()` does not report it, and they read "em análise" like everybody else.
+**The person's own page** is [the profile](#the-profile-for-every-person-bajaapp-135).
+What to say to somebody whose CPF is already on another record: nothing. The
+page shows it like any other CPF, and only HR sees that it is on two records.
 
 `pedirLink` sends at most one e-mail to a person every 15 minutes. **Limiting
 how often one visitor may ask is up to the endpoint.** Cross-site request
@@ -1236,9 +1221,7 @@ protection is too.
 ### The profile, for every person (BAJAAPP-135)
 
 One profile, "Meu perfil", in cards that are saved one by one. It takes the
-place of the registration form and of `meusDados`. **The old functions stay
-until the screens no longer call them**, and are removed in the last commit of
-`feature/bajaapp-135-servicos`. See [what goes away](#what-goes-away).
+place of the old registration form. See [what went away](#what-went-away).
 
 **Why we ask.** Each field has one line for the person (`porque`), in
 `ParteVoluntarios` and `Perfil`. It is a promise about what SAE does with the
@@ -1395,7 +1378,7 @@ inscricoes->formulario($campanhaId, $pessoaId) // as before, + faltas, equipes {
 inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrada, $equipes): array
 ```
 
-- `inscrever()` takes the place of `enviar()`. `$equipes` null means "Continua
+- In `inscrever()`, `$equipes` null means "Continua
   igual". A text means "Mudou", and HR reads it again.
 - Whoever never asked to be a volunteer cannot sign up (`ESTADO`): take them to
   `voluntariado` first. HR does not have to have approved it.
@@ -1453,8 +1436,8 @@ they are skipped, unless you copy it:
 
 #### In the database
 
-`PropelMigration_1798650000` only adds. A second one, with the last commit,
-removes what is no longer used.
+`PropelMigration_1798650000` only adds. `PropelMigration_1798650100` removes
+what is [no longer used](#what-went-away).
 
 | Table | Change |
 |---|---|
@@ -1471,18 +1454,23 @@ removes what is no longer used.
 | `voluntario_email` | + `pendente_id`, for the link that proves an address |
 | `voluntario_inscricao` | + `equipes_confirmada_em` |
 
-#### What goes away
+#### What went away
 
-With the last commit, when no screen calls it:
+- The registration form: its functions, its question in the program's settings
+  (`"cadastro"` in the JSON file keeps `privacidade` and
+  `contas_confirmadas_desde`), and the forms people had sent. What they said is
+  in the profile, where it was written at the same time. An answer that filled
+  in nothing is deleted.
+- Questions of a form that fill in name, phone, CPF, education, work or teams.
+  The days, the preferences and the rounds stay, and so does any question
+  without a `fato`.
+- The columns `voluntario_programa.formulario_id`,
+  `voluntario_envio.cadastro_id` and `voluntario_cadastro.cpf_situacao`.
 
-- `cadastroVoluntario`, `meusDados` and `inscricoes->enviar`;
-- the registration form in the JSON file: `"cadastro"` keeps `privacidade` and
-  `contas_confirmadas_desde`;
-- questions of a form that fill in name, phone, CPF, education, work or teams.
-  Loading one is refused, and the message says that the profile asks for it.
-  The days, the preferences, the rounds and the shirt size stay;
-- `voluntario_programa.formulario_id`, `voluntario_envio.cadastro_id` and
-  `voluntario_cadastro.cpf_situacao`.
+**A form that was already published** with such a question goes on without it:
+the question is no longer shown, and an answer to it is refused. To take it out
+for good, load the file again without it. The new `inscricao.json` has it out.
+The migration's `down` brings the columns back, but not the forms.
 
 ### For HR's pages (BAJAAPP-120)
 
@@ -1575,7 +1563,7 @@ which keeps them from stopping each other. `BancoTest` and
 
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*`, `17986000*`,
-`1798650000`, `17987000*` and `17988000*`,
+`17986500*`, `17987000*` and `17988000*`,
 and `baja-infra/mysql/init/15-*.sql` to `19-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.

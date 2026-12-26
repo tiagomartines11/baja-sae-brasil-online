@@ -219,12 +219,7 @@ final class Campanhas
             });
         }
         // The profile of whoever signs up needs the program's privacy notice.
-        $tentar(function () use ($c): void {
-            $formulario = $this->programas->cadastro((string) $c['programa_id'])['formulario_id'];
-            if ($formulario !== null) {
-                $this->programas->conferirFormulario((int) $formulario);
-            }
-        });
+        $tentar(fn() => $this->programas->cadastro((string) $c['programa_id']));
         foreach (Modelos::obrigatorios() as $codigo) {
             $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo, $campanhaId));
         }

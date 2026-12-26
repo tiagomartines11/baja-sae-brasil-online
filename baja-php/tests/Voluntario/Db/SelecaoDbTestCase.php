@@ -91,16 +91,22 @@ abstract class SelecaoDbTestCase extends InscricaoDbTestCase
             : ['inicio' => "$d 00:00", 'fim' => date('Y-m-d 00:00', (int) strtotime("$d +1 day"))], $dias)];
     }
 
-    /** Somebody signed up, whose registration HR did not look at yet. @return int the candidacy */
-    protected function inscrita(string $nome, ?array $dias = null, array $mudar = []): int
+    /** Somebody signed up, whose registration HR did not look at yet. $cartoes as in cartoes(), $respostas as in respostas(). @return int the candidacy */
+    protected function inscrita(string $nome, ?array $dias = null, array $cartoes = [], array $respostas = []): int
     {
-        return $this->inscrever($this->novata($nome), $mudar + ['nome' => $nome, 'preferencia' => null, 'quando' => self::quando($dias ?? [self::QUA, self::QUI, self::SEX, self::SAB])]);
+        return $this->inscreverPelaPagina($this->pronta($nome, $cartoes), null, null, $respostas + ['preferencia' => null, 'quando' => self::quando($dias ?? [self::QUA, self::QUI, self::SEX, self::SAB])]);
+    }
+
+    /** The education card of somebody who graduated in this year. */
+    protected static function formadaEm(int $ano): array
+    {
+        return ['formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => true, 'ano' => $ano]]]];
     }
 
     /** The same, with the registration approved, this rank, and no impediment about teams. @return int the candidacy */
-    protected function aprovada(string $nome, ?array $dias = null, string $cargo = 'assessor', array $mudar = []): int
+    protected function aprovada(string $nome, ?array $dias = null, string $cargo = 'assessor', array $cartoes = [], array $respostas = []): int
     {
-        $candidatura = $this->inscrita($nome, $dias, $mudar);
+        $candidatura = $this->inscrita($nome, $dias, $cartoes, $respostas);
         $this->aprovarCadastro($candidatura, $cargo);
         return $candidatura;
     }
@@ -111,10 +117,10 @@ abstract class SelecaoDbTestCase extends InscricaoDbTestCase
         return $this->s->relacoes->ler($this->pessoaDe($candidatura), 'ZZEXEMPLO')['relacao_id'];
     }
 
-    /** The person sends the registration again with another answer about teams. It waits for HR. */
+    /** The person changes the answer about teams in their profile. It waits for HR. */
     protected function responderEquipes(int $candidatura, string $texto): void
     {
-        $this->cadastrar($this->pessoaDe($candidatura), ['vinculo-equipe' => $texto]);
+        $this->salvarCartao($this->pessoaDe($candidatura), 'equipes', ['texto' => $texto]);
     }
 
     protected function catalogo(string $codigo): int

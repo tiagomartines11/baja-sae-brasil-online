@@ -228,12 +228,8 @@ final class FichaPessoa
         return $this->gravarUmaVez('pessoa_area', $pessoaId, ['area_id' => $id]);
     }
 
-    /**
-     * What the person says today replaces what they said before: it is their own count, not a fact of ours.
-     *
-     * @param bool $substituir also what they said earlier on the same day
-     */
-    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em, bool $substituir = false): bool
+    /** What the person says later replaces what they said before: it is their own count, not a fact of ours. */
+    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em): bool
     {
         if ($quantidade < 0 || $quantidade > 200) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Número de participações inválido.');
@@ -241,7 +237,7 @@ final class FichaPessoa
         $registros = $this->pessoas->registros($pessoaId);
         $onde = 'programa_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')';
         $ultima = $this->banco->valor("SELECT MAX(declarado_em) FROM pessoa_participacoes WHERE $onde", [$programaId, ...$registros]);
-        if ($ultima !== null && ($em < $ultima || ($em === $ultima && !$substituir))) {
+        if ($ultima !== null && $em <= $ultima) {
             return false;
         }
         $this->banco->executar("DELETE FROM pessoa_participacoes WHERE $onde", [$programaId, ...$registros]);

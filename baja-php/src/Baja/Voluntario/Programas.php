@@ -6,13 +6,11 @@ namespace Baja\Voluntario;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
-use Baja\Voluntario\Formulario\Fatos;
-use Baja\Voluntario\Formulario\Formularios;
 
 /**
  * How a program works with volunteers (table voluntario_programa,
- * BAJAAPP-119): its privacy notice, its registration form, and since when a forum account counts
- * as having a confirmed address.
+ * BAJAAPP-119): its privacy notice, and since when a forum account counts as
+ * having a confirmed address.
  *
  * ONE REGISTRATION FOR A PROGRAM AND THOSE UNDER IT. The nearest program,
  * going up, that has a privacy notice is the one that keeps it: whoever is
@@ -20,25 +18,18 @@ use Baja\Voluntario\Formulario\Formularios;
  */
 final class Programas
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Formularios $formularios, private Textos $textos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos)
     {
     }
 
-    /**
-     * @param string|null $formulario the registration form, until the profile takes its place (BAJAAPP-135). Null: there is none
-     * @param string|null $contasDesde AAAA-MM-DD; null: no account connects by itself, all use the link
-     */
-    public function configurar(string $programaId, ?string $formulario, string $privacidade, ?string $contasDesde, ?int $autorId): void
+    /** @param string|null $contasDesde AAAA-MM-DD; null: no account connects by itself, all use the link */
+    public function configurar(string $programaId, string $privacidade, ?string $contasDesde, ?int $autorId): void
     {
         if ($contasDesde !== null && !Datas::valida($contasDesde)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, '"contas_confirmadas_desde" precisa ser uma data AAAA-MM-DD.');
         }
-        $formularioId = $formulario === null ? null : $this->formularios->id($programaId, $formulario);
-        if ($formularioId !== null) {
-            $this->conferirFormulario($formularioId);
-        }
-        $valores = ['formulario_id' => $formularioId, 'privacidade_texto_id' => $this->textos->id($programaId, $privacidade), 'contas_confirmadas_desde' => $contasDesde];
-        $atual = $this->banco->linha('SELECT formulario_id, privacidade_texto_id, contas_confirmadas_desde FROM voluntario_programa WHERE programa_id = ?', [$programaId]);
+        $valores = ['privacidade_texto_id' => $this->textos->id($programaId, $privacidade), 'contas_confirmadas_desde' => $contasDesde];
+        $atual = $this->banco->linha('SELECT privacidade_texto_id, contas_confirmadas_desde FROM voluntario_programa WHERE programa_id = ?', [$programaId]);
         if ($atual === $valores) {
             return;
         }
@@ -53,7 +44,7 @@ final class Programas
     }
 
     /**
-     * @return array{programa_id: string, formulario_id: ?int, privacidade_texto_id: int}
+     * @return array{programa_id: string, privacidade_texto_id: int}
      * @throws Recusado ESTADO
      */
     public function cadastro(string $programaId): array
@@ -73,27 +64,10 @@ final class Programas
         return false;
     }
 
-    /** @throws Recusado what is wrong with the form for a registration */
-    public function conferirFormulario(int $formularioId): void
-    {
-        $perguntas = Formularios::perguntas($this->formularios->montar($this->formularios->versaoAtual($formularioId)));
-        $fatos = array_column($perguntas, null, 'fato');
-        foreach (['pessoa.nome', 'pessoa.cpf'] as $fato) {
-            if (!($fatos[$fato]['obrigatoria'] ?? false)) {
-                throw new Recusado(Recusado::VALOR_INVALIDO, "O formulário de cadastro precisa de uma pergunta obrigatória com o fato $fato.");
-            }
-        }
-        foreach ($perguntas as $p) {
-            if ($p['sensivel'] || in_array($p['fato'], Fatos::DO_EVENTO, true) || $p['rodada_id'] !== null || $p['opcoes'] === []) {
-                throw new Recusado(Recusado::VALOR_INVALIDO, "Pergunta {$p['codigo']}: o cadastro não pode ter perguntas sigilosas, nem sobre um evento.");
-            }
-        }
-    }
-
     private function linha(string $programaId): ?array
     {
         foreach ($this->cadastros->programaEAcima($programaId) as $programa) {
-            $linha = $this->banco->linha('SELECT programa_id, formulario_id, privacidade_texto_id FROM voluntario_programa WHERE programa_id = ? AND privacidade_texto_id IS NOT NULL', [$programa]);
+            $linha = $this->banco->linha('SELECT programa_id, privacidade_texto_id FROM voluntario_programa WHERE programa_id = ? AND privacidade_texto_id IS NOT NULL', [$programa]);
             if ($linha !== null) {
                 return $linha;
             }

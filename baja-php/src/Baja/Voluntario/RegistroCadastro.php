@@ -10,8 +10,8 @@ use Baja\Rbac\Clock;
 
 /**
  * The rows of the registrations (BAJAAPP-119): which one counts, changing its
- * state, and what an import does. Pages use CadastroVoluntario (the person)
- * and AnaliseCadastros (HR), which check who is asking.
+ * state, and what an import does. Pages use Voluntariado (the person) and
+ * AnaliseCadastros (HR), which check who is asking.
  *
  * Somebody whose records were joined may have one registration on each. None
  * is touched by joining, so that it can be undone: ORDEM says which counts.

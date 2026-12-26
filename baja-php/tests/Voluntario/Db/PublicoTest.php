@@ -69,7 +69,6 @@ final class PublicoTest extends InscricaoDbTestCase
         $this->assertStringContainsString('para quem está na graduação.', $mensagem);
         $tela = $this->s->inscricoes->formulario($graduandos, $bruno);
         $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->inscrever($graduandos, $ana, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas(), null));
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->enviar($graduandos, $ana, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas()));
         $this->inscreverPelaPagina($bruno, $graduandos);
     }
 
@@ -176,13 +175,23 @@ final class PublicoTest extends InscricaoDbTestCase
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->modelos->salvar('ZZEXEMPLO', 'conta_ligada', 'Oi', 'Oi', null, $outra));
     }
 
-    /** A program without the old registration form works: the profile takes its place. */
-    public function testTheRegistrationFormIsNoLongerNeeded(): void
+    /**
+     * The program's settings only need a privacy notice. Without one, nobody's
+     * profile could be saved, so its campaigns do not open. A file from before
+     * the profile, with a registration form, is refused and says so.
+     */
+    public function testWhatAProgramNeeds(): void
     {
-        $this->carregar(['programa' => 'ZZEXEMPLO', 'cadastro' => ['privacidade' => 'privacidade']]);
         $this->assertSame([], $this->s->campanhas->oQueFalta($this->campanha));
-        $this->inscreverPelaPagina($this->pronta('Ana Teste'));
+        $this->banco->executar("DELETE FROM voluntario_programa WHERE programa_id = 'ZZEXEMPLO'");
+        $this->assertStringContainsString('cadastro de voluntários', implode($this->s->campanhas->oQueFalta($this->campanha)));
+        $antigo = ['programa' => 'ZZEXEMPLO', 'cadastro' => ['formulario' => 'inscricao', 'privacidade' => 'privacidade']];
+        $this->assertStringContainsString('formulario', $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->carregar($antigo))->getMessage());
+    }
 
+    /** A campaign for people we have no word for: refused, with the words there are. */
+    public function testAnAudienceThatDoesNotExist(): void
+    {
         $e = $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->outraCampanha('exemplo-b', 'alunos'));
         $this->assertStringContainsString('graduandos', $e->getMessage());
     }
