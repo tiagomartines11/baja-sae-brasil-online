@@ -22,7 +22,7 @@ test('does not answer a question that is not on the screen', () => {
   const f = formulario(pergunta('tem', 'sim_nao'), pergunta('qual', 'texto_curto', { show_if: { pergunta: 'tem', igual: true } }))
   const semCpf = { ...robo!, cpf: null }
   assert.deepEqual(preencher(f, { tem: 'pessoa.tem_cpf', qual: 'pessoa.cpf' }, semCpf, sorte()), { tem: false })
-  assert.deepEqual(preencher(f, { tem: 'pessoa.tem_cpf', qual: 'pessoa.cpf' }, { ...robo!, cpf: '90000000000' }, sorte()), { tem: true, qual: '90000000000' })
+  assert.deepEqual(preencher(f, { tem: 'pessoa.tem_cpf', qual: 'pessoa.cpf' }, { ...robo!, cpf: '90000000000' }, sorte()), { tem: true, qual: '900.000.000-00' })
 })
 
 test('asks for consent before a sensitive answer', () => {

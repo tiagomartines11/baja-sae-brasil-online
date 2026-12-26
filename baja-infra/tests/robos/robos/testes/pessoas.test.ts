@@ -1,7 +1,8 @@
 /** Are the invented people always the same, are they all robots, and is every kind of person there? */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cpfErrado, cpfInventado } from '../cpf.ts'
+import { cpfInventado } from '../cpf.ts'
+import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO, cpfDoSeuJeito, telefoneDoSeuJeito } from '../errados.ts'
 import { inventarPlano } from '../pessoas.ts'
 
 /** The rule of the check digits, written another way, to check the one that makes them. */
@@ -36,6 +37,11 @@ test('even the smallest run has everybody we want to see', () => {
     assert.equal(new Set(pessoas.map((p) => p.dias)).size, 4)
     assert.equal(new Set(pessoas.map((p) => p.equipe.tipo)).size, 8, 'the eight ways to answer about teams')
     assert.equal(new Set(pessoas.map((p) => p.rh.decisao)).size, 4)
+    const novas = pessoas.filter((p) => p.chegada === 'nova' || p.chegada === 'repetida')
+    assert.equal(new Set(novas.map((p) => p.rh.decisao)).size, 4, 'HR approves, asks, refuses and leaves somebody who waits')
+    assert.ok(pessoas.some((p) => p.rh.os_dois_juntos), 'the two of HR decide about somebody at once')
+    for (const campo of ['cpf', 'telefone', 'email'] as const) assert.ok(pessoas.some((p) => p.erra[campo] !== null), `somebody types a wrong ${campo}`)
+    assert.ok(pessoas.some((p) => p.telefone_no_cadastro !== null), 'somebody has a wrong phone on file')
     assert.ok(pessoas.some((p) => p.faz.usa_cpf_de !== null), "somebody uses another's CPF")
   }
 })
@@ -50,11 +56,48 @@ test('with 300, the shares are the ones agreed', () => {
   for (const r of ['sem_impedimento', 'restrito', 'nao_elegivel']) assert.ok(quantas((p) => p.rh.equipe === r) >= 5, `HR uses "${r}"`)
 })
 
-test('CPFs have the right check digits, except the one typed wrong', () => {
+test('CPFs have the right check digits', () => {
   const cpfs = Array.from({ length: 900 }, (_, n) => cpfInventado(42, n + 1))
   assert.ok(cpfs.every(cpfVale))
   assert.equal(new Set(cpfs).size, 900)
-  assert.ok(!cpfVale(cpfErrado(cpfs[0]!)))
+})
+
+test('with 300, every kind of mistake is made by somebody', () => {
+  const { pessoas } = inventarPlano(1, 300)
+  assert.deepEqual(new Set(pessoas.map((p) => p.erra.cpf)), new Set([null, ...Object.keys(CPF_ERRADO)]))
+  assert.deepEqual(new Set(pessoas.map((p) => p.erra.telefone)), new Set([null, ...Object.keys(TELEFONE_ERRADO)]))
+  assert.deepEqual(new Set(pessoas.map((p) => p.erra.email)), new Set([null, ...Object.keys(EMAIL_ERRADO)]))
+  assert.ok(pessoas.every((p) => p.erra.cpf === null || p.cpf !== null), 'a foreigner without a CPF does not type one')
+})
+
+// A "wrong" CPF that happens to be right would make the robots accuse the
+// system of taking a wrong one.
+test('a wrong CPF is always wrong, and a wrong phone never has the 11 or 13 digits of a right one with a real area code', () => {
+  for (let n = 1; n <= 900; n++) {
+    for (const [tipo, estragar] of Object.entries(CPF_ERRADO)) {
+      const errado = estragar(cpfInventado(42, n)).replace(/[.\s-]/g, '')
+      assert.ok(!cpfVale(errado) || /^(\d)\1+$/.test(errado), `${tipo}: ${n}`)
+    }
+  }
+  for (const [tipo, estragar] of Object.entries(TELEFONE_ERRADO)) assert.doesNotMatch(estragar('11 90000-0012').replace(/\D/g, ''), /^(55)?119\d{8}$/, tipo)
+})
+
+// Even spoiled, an address must not become one that could exist: somebody
+// real could receive the e-mail.
+test('no wrong e-mail could reach anybody', () => {
+  for (const estragar of Object.values(EMAIL_ERRADO)) {
+    const errado = estragar('robo-012-antigo@robos.invalid')
+    assert.ok(errado.endsWith('invalid') || errado.endsWith('@'), errado)
+    assert.doesNotMatch(errado, /^[^@\s]+@[^@\s,]+\.[a-z]+$/, 'it is not a complete address')
+  }
+})
+
+test('the same CPF or phone, written in several ways, is still the same number', () => {
+  const [cpf, telefone] = [cpfInventado(1, 12), '11 90000-0012']
+  for (let jeito = 0; jeito < 5; jeito++) {
+    assert.equal(cpfDoSeuJeito(cpf, jeito).replace(/\D/g, ''), cpf)
+    assert.match(telefoneDoSeuJeito(telefone, jeito).replace(/\D/g, ''), /^(55|0)?11900000012$/)
+  }
 })
 
 test('refuses a number of robots it cannot name', () => {

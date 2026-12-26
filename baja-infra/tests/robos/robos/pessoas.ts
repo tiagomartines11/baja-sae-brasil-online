@@ -4,6 +4,7 @@
  * before anything happens.
  */
 import { cpfInventado } from './cpf.ts'
+import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO, type ErroCpf, type ErroEmail, type ErroTelefone } from './errados.ts'
 import { VINCULOS, type Resultado, type Vinculo } from './equipes.ts'
 import { Sorte } from './sorte.ts'
 
@@ -25,6 +26,8 @@ export interface Pessoa {
   email_no_cadastro: string | null
   nome: string
   telefone: string
+  /** The old spreadsheet had it wrong, and the person will see it so. */
+  telefone_no_cadastro: string | null
   cpf: string | null
   chegada: Chegada
   formada: boolean
@@ -37,11 +40,12 @@ export interface Pessoa {
     duas_abas: boolean
     desiste_no_meio: boolean
     cancela: boolean
-    erra_cpf: boolean
     usa_cpf_de: string | null
     sessao_cai: boolean
     bisbilhota: boolean
   }
+  /** What they type wrong the first time, before getting it right. */
+  erra: { cpf: ErroCpf | null; telefone: ErroTelefone | null; email: ErroEmail | null }
   rh: { decisao: Decisao; equipe: Resultado | null; os_dois_juntos: boolean }
 }
 
@@ -67,9 +71,12 @@ export function inventarPlano(semente: number, quantos: number): Plano {
   const dias = s.repartir<Dias>(quantos, { todos: 45, alguns: 35, poucas_horas: 15, nenhum: 5 })
   const pesos = Object.fromEntries(Object.entries(VINCULOS).map(([tipo, v]) => [tipo, v.peso])) as Record<Vinculo, number>
   const vinculos = s.repartir<Vinculo>(quantos, pesos)
-  const decisoes = s.repartir<Decisao>(quantos, { aprovar: 80, perguntar: 10, recusar: 4, deixar: 6 })
+  // Only new records wait for HR's approval. The others were approved years ago, and HR reads their answer about teams.
+  const espera = (c: Chegada): boolean => c === 'nova' || c === 'repetida'
+  const daFila = s.repartir<Decisao>(chegadas.filter(espera).length, { aprovar: 80, perguntar: 10, recusar: 4, deixar: 6 })
+  const decisoes = chegadas.map((c): Decisao => (espera(c) ? daFila.pop()! : s.numero() < 0.06 ? 'deixar' : 'aprovar'))
   const parte = (quanto: number): Set<number> => s.alguns(quantos, quanto)
-  const [formadas, estrangeiras, voltam, duasVezes, corrigem, duasAbas, desistem, cancelam, erram, sessoes, curiosas, juntos] = [0.6, 0.03, 0.25, 0.2, 0.15, 0.08, 0.08, 0.06, 0.08, 0.05, 0.1, 0.05].map(parte) as Set<number>[]
+  const [formadas, estrangeiras, voltam, duasVezes, corrigem, duasAbas, desistem, cancelam, sessoes, curiosas] = [0.6, 0.03, 0.25, 0.2, 0.15, 0.08, 0.08, 0.06, 0.05, 0.1].map(parte) as Set<number>[]
 
   const pessoas = chegadas.map((chegada, i): Pessoa => {
     const n = i + 1
@@ -85,6 +92,7 @@ export function inventarPlano(semente: number, quantos: number): Plano {
       email_no_cadastro: outroEmail ? `${conta}-antigo@robos.invalid` : null,
       nome: `Robô ${eu.um(NOMES)} ${String(n).padStart(3, '0')}`,
       telefone: `11 90000-0${String(n).padStart(3, '0')}`,
+      telefone_no_cadastro: null,
       cpf,
       chegada,
       formada: formadas!.has(i),
@@ -97,16 +105,37 @@ export function inventarPlano(semente: number, quantos: number): Plano {
         duas_abas: duasAbas!.has(i),
         desiste_no_meio: desistem!.has(i),
         cancela: cancelam!.has(i),
-        erra_cpf: erram!.has(i) && cpf !== null,
         usa_cpf_de: null,
         sessao_cai: sessoes!.has(i),
         bisbilhota: curiosas!.has(i),
       },
-      rh: { decisao: decisoes[i]!, equipe: decisoes[i] === 'deixar' ? null : eu.um(VINCULOS[tipo].decisoes), os_dois_juntos: juntos!.has(i) && decisoes[i] === 'aprovar' },
+      erra: { cpf: null, telefone: null, email: null },
+      rh: { decisao: decisoes[i]!, equipe: decisoes[i] === 'deixar' ? null : eu.um(VINCULOS[tipo].decisoes), os_dois_juntos: false },
     }
   })
+  digitarErrado(pessoas, new Sorte(semente, 'erros'))
   usarCpfAlheio(pessoas, s, Math.max(1, Math.round(quantos * 0.02)))
+  // The two of HR press at the same moment, about somebody who waits for them.
+  const disputadas = s.embaralhar(pessoas.filter((p) => p.chegada === 'nova' && p.rh.decisao === 'aprovar'))
+  for (const p of disputadas.slice(0, Math.max(1, Math.round(quantos * 0.03)))) p.rh.os_dois_juntos = true
   return { semente, pessoas, rh: RH }
+}
+
+/**
+ * Chooses who types what wrong. Each kind of mistake goes round, so that with
+ * 300 people every kind is there several times, and with 20 at least one
+ * person gets each of CPF, phone and e-mail wrong.
+ */
+function digitarErrado(pessoas: Pessoa[], s: Sorte): void {
+  const escolher = <T extends string>(quem: Pessoa[], quanto: number, tipos: Record<T, unknown>, marcar: (p: Pessoa, tipo: T) => void): void => {
+    const nomes = s.embaralhar(Object.keys(tipos) as T[])
+    s.embaralhar(quem).slice(0, Math.max(1, Math.round(quem.length * quanto))).forEach((p, i) => marcar(p, nomes[i % nomes.length]!))
+  }
+  escolher(pessoas.filter((p) => p.cpf !== null), 0.12, CPF_ERRADO, (p, tipo) => { p.erra.cpf = tipo })
+  escolher(pessoas, 0.12, TELEFONE_ERRADO, (p, tipo) => { p.erra.telefone = tipo })
+  // The only ones who type an address: they ask for a link to the one on file.
+  escolher(pessoas.filter((p) => p.chegada === 'pede_link'), 0.5, EMAIL_ERRADO, (p, tipo) => { p.erra.email = tipo })
+  escolher(pessoas.filter((p) => p.chegada !== 'nova'), 0.2, TELEFONE_ERRADO, (p, tipo) => { p.telefone_no_cadastro = TELEFONE_ERRADO[tipo](p.telefone) })
 }
 
 /**
@@ -114,7 +143,7 @@ export function inventarPlano(semente: number, quantos: number): Plano {
  * people must be ordinary in everything else: here we want to see one thing.
  */
 function usarCpfAlheio(pessoas: Pessoa[], s: Sorte, quantas: number): void {
-  const comuns = s.embaralhar(pessoas.filter((p) => p.chegada === 'nova' && p.cpf !== null && !p.faz.desiste_no_meio && !p.faz.erra_cpf && p.rh.decisao === 'aprovar'))
+  const comuns = s.embaralhar(pessoas.filter((p) => p.chegada === 'nova' && p.cpf !== null && !p.faz.desiste_no_meio && p.erra.cpf === null && p.rh.decisao === 'aprovar'))
   for (let i = 0; i < quantas && comuns.length >= 2; i++) {
     const [um, outro] = [comuns.pop()!, comuns.pop()!]
     // The victim is the one with the smaller number, who arrives first.

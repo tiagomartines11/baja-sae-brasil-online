@@ -167,7 +167,7 @@ final class Preparo
      */
     private function jaNoCadastro(array $p, int $campanhaId): void
     {
-        $pessoa = $this->s->pessoas->criar(['nome' => $p['nome'], 'telefone' => $p['telefone']], 'manual');
+        $pessoa = $this->s->pessoas->criar(['nome' => $p['nome'], 'telefone' => $p['telefone_no_cadastro'] ?? $p['telefone']], 'manual');
         $this->s->pessoas->adicionarEmail($pessoa, $p['email_no_cadastro'] ?? $p['email']);
         $this->s->registroCadastro->criar(Robo::PROGRAMA, $pessoa, EstadoCadastro::APROVADO, 'importacao');
         if ($p['chegada'] === 'convidada') {

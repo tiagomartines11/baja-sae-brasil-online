@@ -53,7 +53,7 @@ switch (oQue) {
 function mostrar(titulo: string, tabelas: Tabelas): void {
   const nossas = Object.entries(tabelas).filter(([, n]) => n.robos > 0)
   const apagou = Object.values(tabelas).some((n) => n.depois !== undefined)
-  const coluna = (texto: string | number): string => String(texto).padStart(10)
+  const coluna = (texto: string | number): string => String(texto).padStart(12)
   console.log(`\n${titulo.padEnd(34)}${coluna('dos robôs')}${coluna('dos outros')}${apagou ? coluna('ficaram') : ''}`)
   for (const [tabela, n] of nossas) console.log(`  ${tabela.padEnd(32)}${coluna(n.robos)}${coluna(n.total - n.robos)}${apagou ? coluna(n.depois!) : ''}`)
   const soma = nossas.reduce((s, [, n]) => s + n.robos, 0)

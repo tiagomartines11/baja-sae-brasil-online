@@ -62,7 +62,8 @@ export class Rh {
 
   /** Goes through everybody of `quem` who waits for HR, the two robots sharing the work. */
   async trabalhar(quem: readonly Pessoa[]): Promise<void> {
-    await this.#avaliarEquipes(await this.#esperando(quem))
+    // Everybody's answer, also of who was approved years ago: without it they cannot have a place.
+    await this.#avaliarEquipes(await this.#listar(quem, { relation: 'aguarda' }))
     await this.#resolverDuplicatas(await this.#esperando(quem))
     const casos = await this.#esperando(quem) // Read again: joining two records changes the lists.
     const juntos = casos.filter((c) => c.pessoa.rh.os_dois_juntos)
@@ -83,11 +84,15 @@ export class Rh {
 
   // ---- The lists -------------------------------------------------------------
 
-  async #esperando(quem: readonly Pessoa[]): Promise<Caso[]> {
+  #esperando(quem: readonly Pessoa[]): Promise<Caso[]> {
+    return this.#listar(quem, { state: 'em_analise' })
+  }
+
+  async #listar(quem: readonly Pessoa[], filtro: Record<string, string>): Promise<Caso[]> {
     const nossas = new Map(quem.map((p) => [p.nome, p]))
     const casos: Caso[] = []
     for (let page = 1, pages = 1; page <= pages; page++) {
-      const { dados } = await this.#duas[0]!.pedir<{ items: Linha[]; pages: number }>('RH: ver a lista', 'POST', this.#url('registrations'), { filters: { text: '@robos.invalid', state: 'em_analise' }, page })
+      const { dados } = await this.#duas[0]!.pedir<{ items: Linha[]; pages: number }>('RH: ver a lista', 'POST', this.#url('registrations'), { filters: { text: '@robos.invalid', ...filtro }, page })
       pages = dados.pages
       for (const linha of dados.items) {
         const pessoa = nossas.get(linha.name)

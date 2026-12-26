@@ -6,6 +6,7 @@
  */
 import { text } from 'node:stream/consumers'
 import { emFila, type Cena } from './cena.ts'
+import { compararPaginas, type Vista } from './comparar.ts'
 import { Correio } from './correio.ts'
 import { Diario, Parou } from './diario.ts'
 import type { Pessoa } from './pessoas.ts'
@@ -66,32 +67,13 @@ await semParar('RH', async () => {
 rh.sair()
 
 contar('Todos olhando a própria página...')
-await compararOQueVeem(pessoas)
+const vistas: Vista[] = []
+await emFila(pessoas, pedido.juntos, (p) => semParar(p.conta, async () => {
+  const pagina = await new Voluntario(cena, p, enviou).oQueVe()
+  const [cadastro, inscricoes] = pagina
+  // Joined with an old record, a person has that one's history: compared only with others like them.
+  const grupo = JSON.stringify([p.chegada === 'repetida', cadastro?.state, inscricoes.map((i) => [i.state, i.parts.map((parte) => parte.code)])])
+  vistas.push({ conta: p.conta, resultado: p.rh.equipe ?? 'sem decisão', grupo, pagina })
+}))
+compararPaginas(vistas, diario)
 console.log(JSON.stringify(diario.resultado(pessoas.length)))
-
-/**
- * People in the same place must read the same thing, whatever HR decided
- * about their teams. Compared inside each group of equal visible states: if
- * the internal result changed one word, its group has two different pages.
- */
-async function compararOQueVeem(quem: Pessoa[]): Promise<void> {
-  const paginas = new Map<string, Map<string, Set<string>>>()
-  const vistas: { pessoa: Pessoa; grupo: string; pagina: string }[] = []
-  await emFila(quem, pedido.juntos, (p) => semParar(p.conta, async () => {
-    const pagina = await new Voluntario(cena, p, enviou).oQueVe()
-    const [cadastro, inscricoes] = JSON.parse(pagina) as [{ state: string } | null, { state: string; parts: { code: string; state: string }[] }[]]
-    const grupo = JSON.stringify([cadastro?.state, inscricoes.map((i) => [i.state, i.parts.map((parte) => parte.code)])])
-    vistas.push({ pessoa: p, grupo, pagina })
-  }))
-  for (const { pessoa, grupo, pagina } of vistas) {
-    const doGrupo = paginas.get(grupo) ?? new Map<string, Set<string>>()
-    paginas.set(grupo, doGrupo.set(pagina, (doGrupo.get(pagina) ?? new Set()).add(pessoa.rh.equipe ?? 'sem decisão')))
-  }
-  for (const { pessoa, grupo } of vistas) {
-    const doGrupo = paginas.get(grupo)!
-    // Only a group in which HR decided different things can show a difference.
-    if (new Set([...doGrupo.values()].flatMap((r) => [...r])).size > 1) {
-      diario.conferir('resultado_escondido', pessoa.conta, 'comparar as páginas', doGrupo.size === 1, 'pessoas na mesma situação leem coisas diferentes')
-    }
-  }
-}

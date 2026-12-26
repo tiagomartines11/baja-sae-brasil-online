@@ -67,9 +67,12 @@ for option in "$@"; do
 done
 [[ "$HOW_MANY" =~ ^[0-9]{1,3}$ && "$SEED" =~ ^[0-9]{1,6}$ && "$TOGETHER" =~ ^[1-9][0-9]?$ ]] || usage
 
+# It never asks anything. Without this, the containers would eat the input of a script that calls it.
+exec < /dev/null
+
 # ---- The tools, each in its container ----------------------------------------
 
-TMP="$(mktemp -d)" # Only this user can read it: it holds the password of the run.
+TMP="$(mktemp -d -t robos.XXXXXX)" # Only this user can read it: it holds the password of the run.
 REMOTE="/tmp/robos-$$"
 MAIL_PID='' HR_IN=no ROBOTS=''
 
@@ -119,7 +122,7 @@ stop_mail() {
 # The robots stand where Caddy stands (EDGE), and can also open their mailbox (INSIDE).
 with_network() {
     ROBOTS="robos-$$"
-    docker create -i --name "$ROBOTS" --network "$EDGE" -v "${HERE}/robos:/robos:ro" "$NODE" node "$@" > /dev/null
+    docker create -i --name "$ROBOTS" --label "robos=$PLACE" --network "$EDGE" -v "${HERE}/robos:/robos:ro" "$NODE" node "$@" > /dev/null
     docker network connect "$INSIDE" "$ROBOTS"
     docker start -a -i "$ROBOTS"
     docker rm "$ROBOTS" > /dev/null
@@ -135,6 +138,17 @@ backstage conferir || exit 3
 
 # ---- The commands ------------------------------------------------------------
 
+# When robos.sh is killed (or the connection to the server drops), its robots
+# go on alone, and nobody can clean while they still sign up.
+stop_old_robots() {
+    local old
+    mapfile -t old < <(docker ps -aq --filter "label=robos=$PLACE")
+    [[ ${#old[@]} -gt 0 ]] || return 0
+    echo "Ainda havia robôs trabalhando, de uma execução interrompida. Parando..."
+    docker rm -f "${old[@]}" > /dev/null
+    sleep 3 # For the requests they had already sent.
+}
+
 clean() {
     if [[ "$DELETE" == no ]]; then
         { backstage olhar; forum olhar; } > "$TMP/clean"
@@ -143,27 +157,32 @@ clean() {
         echo "Nada foi apagado. Para apagar: robos.sh $PLACE limpar --apagar"
         return
     fi
+    stop_old_robots
     # The forum is asked first, because it may refuse, and is cleaned last: without the accounts, a connected person could not be recognised.
     forum olhar > /dev/null
     backstage apagar > "$TMP/clean"
     forum apagar >> "$TMP/clean"
     node_alone juntar.ts limpeza < "$TMP/clean"
     with_network /robos/esvaziar-correio.ts
+    # What a killed run had no time to take away. The local one holds its password.
+    docker exec "$APP" find /tmp -maxdepth 1 -name 'robos-*' ! -name "robos-$$" -exec rm -rf {} +
+    docker exec "$FORUM" find /tmp -maxdepth 1 -name 'robos-*' ! -name "robos-$$" -exec rm -rf {} +
+    find "$(dirname "$TMP")" -maxdepth 1 -user "$(id -u)" -name 'robos.*' ! -path "$TMP" -exec rm -rf {} +
     echo "Limpo. As linhas de role_audit sobre os robôs do RH ficam: essa tabela não aceita apagar."
 }
 
-# Lines of the logs, since the run began, with a robot's name, address or CPF.
+# Lines of the logs, since the run began, with a robot's name, address, phone or CPF.
 look_at_logs() {
     local since="$1" cpf container lines=0 found=0
-    cpf="$(printf '900\\.?%03d\\.?[0-9]{3}-?[0-9]{2}' "$((10#$SEED % 1000))")"
+    cpf="$(printf '900[. ]?%03d[. ]?[0-9]{3}[- ]?[0-9]{2}' "$((10#$SEED % 1000))")"
     for container in "$APP" "$FORUM" "$NGINX" "$WEB"; do
         docker logs --since "$since" "$container" > "$TMP/log" 2>&1 || true
         lines=$((lines + $(wc -l < "$TMP/log")))
-        found=$((found + $(grep -cE "robos\\.invalid|Rob(ô|%C3%B4|\\\\u00f4)[ +%]|$cpf" "$TMP/log" || true)))
+        found=$((found + $(grep -cE "robos\\.invalid|Rob(ô|%C3%B4|\\\\u00f4)[ +%]|11[ )]{0,2}90000-?0[0-9]{3}|$cpf" "$TMP/log" || true)))
     done
     local failures='[]'
-    [[ "$found" == 0 ]] || failures="[{\"robo\":\"(logs)\",\"passo\":\"nos logs\",\"detalhe\":\"$found linha(s) com nome, e-mail ou CPF\"}]"
-    echo "{\"frase\":\"Nenhum nome, e-mail ou CPF apareceu nos logs\",\"vezes\":$lines,\"falhas\":$failures}"
+    [[ "$found" == 0 ]] || failures="[{\"robo\":\"(logs)\",\"passo\":\"nos logs\",\"detalhe\":\"$found linha(s) com nome, e-mail, telefone ou CPF\"}]"
+    echo "{\"frase\":\"Nenhum nome, e-mail, telefone ou CPF apareceu nos logs\",\"vezes\":$lines,\"falhas\":$failures}"
 }
 
 run() {

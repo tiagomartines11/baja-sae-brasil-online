@@ -11,8 +11,3 @@ export function cpfInventado(semente: number, numero: number): string {
   }
   return digitos.join('')
 }
-
-/** The same, with the last digit wrong: somebody typed it badly. */
-export function cpfErrado(cpf: string): string {
-  return cpf.slice(0, 10) + ((Number(cpf[10]) + 1) % 10)
-}

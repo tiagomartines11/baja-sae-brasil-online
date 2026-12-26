@@ -3,6 +3,7 @@
  * received and answers it by its type. The forms are HR's and change, so
  * nothing here knows a form by heart.
  */
+import { cpfDoSeuJeito, telefoneDoSeuJeito } from './errados.ts'
 import type { Dias, Pessoa } from './pessoas.ts'
 import { Sorte } from './sorte.ts'
 
@@ -64,11 +65,11 @@ function sabida(p: Pergunta, fato: string, pessoa: Pessoa, sorte: Sorte): Respos
     case 'pessoa.apelido':
       return `R${pessoa.numero}`
     case 'pessoa.telefone':
-      return pessoa.telefone
+      return telefoneDoSeuJeito(pessoa.telefone, pessoa.numero)
     case 'pessoa.tem_cpf':
       return pessoa.cpf !== null
     case 'pessoa.cpf':
-      return pessoa.cpf
+      return pessoa.cpf === null ? null : cpfDoSeuJeito(pessoa.cpf, pessoa.numero)
     case 'formacao.concluida':
       return pessoa.formada
     case 'formacao.ano':
