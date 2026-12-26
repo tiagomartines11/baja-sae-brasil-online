@@ -465,6 +465,13 @@ jobs:
           git fetch --no-tags --depth=1 origin a79769c31c74ca2a2433793873e2452721a82874
           OLD_REF=a79769c31c74ca2a2433793873e2452721a82874 baja-infra/tests/nginx-backends/run-tests.sh
 
+      # The address decides which program's site is shown (BAJAAPP-96,
+      # docs/program-sites.md). In throwaway containers: every location that
+      # runs the PHP site passes SITE_PROGRAMA, one line in the map makes an
+      # address another program's, and nothing the visitor sends changes it.
+      - name: nginx tells PHP which program's site it is
+        run: baja-infra/tests/nginx-sites/run-tests.sh
+
       # The phpBB entrypoints' wait for MySQL (BAJAAPP-98): by time, quiet,
       # and giving up only after the whole budget. Mostly with a fake MySQL
       # and a pretend clock; the last tests run the real PHP probe against
