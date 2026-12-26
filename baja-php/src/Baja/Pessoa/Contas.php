@@ -112,6 +112,31 @@ final class Contas
     }
 
     /**
+     * What a link is, without using it, so that the page can ask "this
+     * invitation was sent to Ana: is that you?" before connecting anything.
+     * Only for somebody signed in to the forum: that is why it takes the
+     * account. It never tells more about the person than the first name.
+     *
+     * @return array{finalidade: string, ja_conectada: bool, campanha: array{campanha_id: int, codigo: string, nome: string}|null, primeiro_nome: string}|null
+     *         finalidade: Links::CONVITE or CONTA; ja_conectada: this account is already this person's, so there is nothing to ask.
+     *         Null: the link does not work, whatever the reason
+     */
+    public function lerLink(#[\SensitiveParameter] string $segredo, ContaForum $conta): ?array
+    {
+        $link = $this->links->ler($segredo);
+        $ja = $link !== null && $this->pessoas->contaForum((int) $link['pessoa_id']) === $conta->id;
+        if ($link === null || (!$ja && !$this->links->vale($link))) {
+            return null;
+        }
+        $campanha = $link['campanha_id'] === null ? null : $this->banco->linha('SELECT campanha_id, codigo, nome FROM voluntario_campanha WHERE campanha_id = ?', [$link['campanha_id']]);
+        return [
+            'finalidade' => $link['finalidade'], 'ja_conectada' => $ja,
+            'campanha' => $campanha === null ? null : ['campanha_id' => (int) $campanha['campanha_id']] + $campanha,
+            'primeiro_nome' => explode(' ', $this->pessoas->nome($this->pessoas->sobrevivente((int) $link['pessoa_id'])))[0],
+        ];
+    }
+
+    /**
      * The person opened the link we sent, signed in with this account.
      *
      * @return int the person

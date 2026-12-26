@@ -15,7 +15,8 @@ use Baja\Rbac\Clock;
  *                 after they last answered. No period: nothing is kept
  *     logistica   the answers of the items (shirt, hotel), after the round ends
  *     inscricao   the answers of the sign-up form, days and preferences, after
- *                 the last round of the campaign ends
+ *                 the last round of the campaign ends; and a registration left as a
+ *                 draft, after it was last saved
  *     mensagens   the record of e-mails sent and one-time links, after they were made
  *
  * HOW LONG is SAE's decision, so there is no number in the code. A kind with
@@ -101,6 +102,8 @@ final class Retencao
     private function inscricao(string $antesDe): int
     {
         $linhas = $this->banco->executar('DELETE e FROM voluntario_envio e WHERE e.item_id IS NULL AND ' . self::FIM . ' < ?', [$antesDe]);
+        // A registration somebody started and never sent, with what they had typed.
+        $linhas += $this->banco->executar("DELETE FROM voluntario_envio WHERE cadastro_id IS NOT NULL AND estado = 'rascunho' AND criado_em < ?", [$antesDe]);
         foreach (['voluntario_disponibilidade', 'voluntario_preferencia'] as $tabela) {
             $linhas += $this->banco->executar(
                 "DELETE t FROM $tabela t JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id)

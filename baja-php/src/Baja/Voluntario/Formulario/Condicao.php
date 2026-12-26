@@ -68,6 +68,12 @@ final class Condicao
         return [$c['pergunta']];
     }
 
+    /** @return string[] the codes it looks at, for a condition already checked */
+    public static function perguntas(array $c): array
+    {
+        return isset($c['pergunta']) ? [$c['pergunta']] : array_merge(...array_map(self::perguntas(...), $c['todas'] ?? $c['qualquer']));
+    }
+
     /** @param array<string, mixed> $respostas code => answer as Respostas leaves it; a missing one was not answered */
     public static function vale(?array $c, array $respostas): bool
     {

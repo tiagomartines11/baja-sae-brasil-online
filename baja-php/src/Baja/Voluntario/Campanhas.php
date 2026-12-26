@@ -35,9 +35,12 @@ final class Campanhas
     }
 
     /**
-     * The campaigns receiving sign-ups now, of the program and of those under it.
+     * The campaigns receiving sign-ups now, of the program and of those under
+     * it, with the rounds people can choose. Nothing here is about anybody,
+     * so a page may show it without a login.
      *
-     * @return list<array{campanha_id: int, codigo: string, nome: string, programa_id: string, abre_em: ?string, fecha_em: ?string}>
+     * @return list<array{campanha_id: int, codigo: string, nome: string, programa_id: string, abre_em: ?string, fecha_em: ?string, rodadas: list<array{rodada_id: int, codigo: string, nome: string, conclusao: string, inicio: string, fim: string, evento: ?string}>}>
+     *         conclusao: "presenca" (people go there) or "entrega" (reports); evento: the event's name, null until HR links it
      */
     public function abertas(string $programaId): array
     {
@@ -45,7 +48,17 @@ final class Campanhas
             $this->banco->linhas("SELECT * FROM voluntario_campanha WHERE estado = 'aberta' ORDER BY fecha_em IS NULL, fecha_em, campanha_id"),
             fn(array $c) => self::recebendo($c, $this->relogio->now()) && in_array($programaId, $this->cadastros->programaEAcima((string) $c['programa_id']), true)
         );
-        return array_values(array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + array_intersect_key($c, array_flip(['codigo', 'nome', 'programa_id', 'abre_em', 'fecha_em'])), $abertas));
+        $ids = array_column($abertas, 'campanha_id');
+        $rodadas = [];
+        foreach ($ids === [] ? [] : $this->banco->linhas(
+            "SELECT r.campanha_id, r.rodada_id, r.codigo, r.nome, r.conclusao, r.inicio, r.fim, e.nome AS evento FROM voluntario_rodada r LEFT JOIN evento e USING (evento_id)
+             WHERE r.estado = 'aberta' AND r.campanha_id IN (" . Banco::marcas($ids) . ') ORDER BY r.ordem, r.rodada_id',
+            $ids
+        ) as $r) {
+            $rodadas[$r['campanha_id']][] = ['rodada_id' => (int) $r['rodada_id']] + array_diff_key($r, ['campanha_id' => 0]);
+        }
+        return array_values(array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + array_intersect_key($c, array_flip(['codigo', 'nome', 'programa_id', 'abre_em', 'fecha_em']))
+            + ['rodadas' => $rodadas[$c['campanha_id']] ?? []], $abertas));
     }
 
     /** @return array<string, mixed> its row */

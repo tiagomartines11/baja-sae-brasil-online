@@ -58,7 +58,7 @@ final class CadastroVoluntarioTest extends InscricaoDbTestCase
         };
         $this->assertNull($this->ler($ana));
         $this->recusa(Recusado::ESTADO, $assinar);
-        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $ana, ['telefone' => '11 91111-1111']);
+        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $ana, ['telefone' => '11 91111-1111'], null);
         $this->assertSame('rascunho', $this->ler($ana)['estado']);
         $this->recusa(Recusado::ESTADO, $assinar);
 
@@ -103,7 +103,7 @@ final class CadastroVoluntarioTest extends InscricaoDbTestCase
     {
         $ana = $this->novata('Ana Teste');
         $this->cadastrar($ana, ['telefone' => 'um']);
-        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $ana, ['telefone' => 'dois']);
+        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $ana, ['telefone' => 'dois'], $this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $ana)['salvo']['envio_id']);
         $this->assertSame('dois', $this->valores($ana)['telefone']);
         $this->cadastrar($ana, ['telefone' => 'tres']);
         $this->s->pessoas->corrigir($ana, ['telefone' => 'quatro']);
@@ -206,7 +206,7 @@ final class CadastroVoluntarioTest extends InscricaoDbTestCase
         $this->assertSame(['recusado', 'Não vamos seguir desta vez.'], [$this->ler($ana)['estado'], $this->ler($ana)['mensagem']]);
         $this->assertStringNotContainsString('só o RH lê', json_encode($this->ler($ana), JSON_UNESCAPED_UNICODE));
         $this->recusa(Recusado::ESTADO, fn() => $this->cadastrar($ana));
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $ana, []));
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $ana, [], null));
         $tela = $this->s->inscricoes->formulario($this->campanha, $ana);
         $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->enviar($this->campanha, $ana, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas()));
     }

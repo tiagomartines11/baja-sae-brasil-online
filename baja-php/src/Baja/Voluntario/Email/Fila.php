@@ -75,6 +75,12 @@ final class Fila
         return array_map(static fn(string $e) => (int) ($linhas[$e] ?? 0), array_combine(self::ESTADOS, self::ESTADOS));
     }
 
+    /** Since when the oldest waiting message should have gone; null when none is due. The sending command runs every few minutes, so an old date means it stopped. */
+    public function atrasadoDesde(): ?string
+    {
+        return $this->banco->valor("SELECT MIN(enviar_apos) FROM voluntario_email WHERE estado = 'pendente' AND enviar_apos <= ?", [$this->agora()]);
+    }
+
     /**
      * Sends what is due, oldest first.
      *

@@ -96,8 +96,8 @@ final class InscricoesTest extends InscricaoDbTestCase
     public function testADraft(): void
     {
         $ana = $this->novata('Ana Teste');
-        $this->s->inscricoes->salvarRascunho($this->campanha, $ana, ['observacoes' => 'Chego']);
-        $this->s->inscricoes->salvarRascunho($this->campanha, $ana, ['observacoes' => 'Chego tarde', 'rodadas' => ['presencial'], 'preferencia' => ['final']]);
+        $primeiro = $this->s->inscricoes->salvarRascunho($this->campanha, $ana, ['observacoes' => 'Chego'], null)['envio_id'];
+        $this->s->inscricoes->salvarRascunho($this->campanha, $ana, ['observacoes' => 'Chego tarde', 'rodadas' => ['presencial'], 'preferencia' => ['final']], $primeiro);
         $i = $this->s->inscricoes->ler($this->campanha, $ana);
         $this->assertSame(['rascunho', []], [$i['estado'], $i['candidaturas']]);
         $this->assertSame(['rodadas' => [['codigo' => 'presencial', 'rotulo' => 'Competição']], 'preferencia' => [['codigo' => 'final', 'rotulo' => 'Final']], 'observacoes' => 'Chego tarde'], array_column($this->s->envios->ler((int) $i['envio']['envio_id']), 'valor', 'codigo'));
@@ -127,7 +127,7 @@ final class InscricoesTest extends InscricaoDbTestCase
         }
         $this->clock->moveTo(self::ABERTA);
         $this->s->campanhas->mudarEstado($this->campanha, 'encerrada');
-        $this->recusa(Recusado::FECHADA, fn() => $this->s->inscricoes->salvarRascunho($this->campanha, $ana, []));
+        $this->recusa(Recusado::FECHADA, fn() => $this->s->inscricoes->salvarRascunho($this->campanha, $ana, [], null));
     }
 
     /** HR published another version of the form, or of the privacy notice, while Ana was typing: she is told to look again. */

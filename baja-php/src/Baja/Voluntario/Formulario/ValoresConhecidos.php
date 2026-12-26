@@ -135,6 +135,16 @@ final class ValoresConhecidos
         };
     }
 
+    /**
+     * The same for a sensitive answer, all of it or nothing. Half of a diet,
+     * confirmed without looking, would be worse than a blank.
+     */
+    public static function inteira(array $p, #[\SensitiveParameter] mixed $valor): mixed
+    {
+        $entrada = self::paraEntrada($p, $valor);
+        return is_array($entrada) && is_array($valor) && count($entrada) !== count($valor) ? null : $entrada;
+    }
+
     /** Whole days: two that touch are kept as one period. */
     private static function dias(array $periodos): array
     {

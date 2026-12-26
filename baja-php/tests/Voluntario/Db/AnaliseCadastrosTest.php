@@ -162,7 +162,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $antiga = $this->pessoa('Bia Teste');
         $this->s->pessoas->adicionarEmail($antiga, 'bia.antiga@exemplo.invalid');
         $this->s->registroCadastro->criar('ZZEXEMPLO', $antiga, EstadoCadastro::EM_ANALISE, 'importacao');
-        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $this->novata('Rascunho Teste'), []);
+        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $this->novata('Rascunho Teste'), [], null);
         $this->s->analiseCadastros->aprovar($idAna, $this->cargo('assessor'), $this->rh);
         $this->s->cpf->conferirIdentidade($ana, 'gov.br', $this->rh->getUserId());
 
