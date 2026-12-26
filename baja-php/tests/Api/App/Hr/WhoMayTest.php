@@ -19,14 +19,22 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('voluntarios')]
 final class WhoMayTest extends HrApiTestCase
 {
-    /** A complete request for each endpoint, so that nothing but the permission can refuse it. @return array<string, array<string, mixed>|null> */
-    private function requests(int $id): array
+    /** These answer with a list or a number, in which a person of another program is not. */
+    private const LISTS = ['/registrations', '/events', '/duplicates'];
+
+    /**
+     * A complete request for each endpoint, so that nothing but the permission
+     * can refuse it. A text is what a GET has after ?prog=.
+     *
+     * @return array<string, array<string, mixed>|string>
+     */
+    private function requests(int $id, int $event, int $pair): array
     {
         $seen = ['state' => 'em_analise', 'sent_at' => '2099-01-10T10:00:00-03:00'];
         return [
             '/registrations' => ['filters' => new \stdClass(), 'page' => 1],
             '/registrations/approve' => ['items' => [['id' => $id, 'sent_at' => $seen['sent_at']]]],
-            '/registration' => null,
+            '/registration' => "&id=$id",
             '/registration/ask' => ['id' => $id, 'seen' => $seen, 'message' => 'Texto'],
             '/registration/approve' => ['id' => $id, 'seen' => $seen, 'rank_id' => $this->rank('assessor'), 'without_cpf' => false],
             '/registration/refuse' => ['id' => $id, 'seen' => $seen, 'message' => 'Texto', 'note' => 'Texto'],
@@ -38,11 +46,20 @@ final class WhoMayTest extends HrApiTestCase
             '/registration/find-account' => ['id' => $id, 'username' => 'ana'],
             '/registration/connect-account' => ['id' => $id, 'username' => 'ana', 'reason' => 'Texto'],
             '/registration/disconnect-account' => ['id' => $id, 'reason' => 'Texto'],
+            '/events' => '',
+            '/event' => "&event=$event",
+            '/event/totals' => "&event=$event",
+            '/event/signups' => ['event' => $event, 'filters' => new \stdClass(), 'page' => 1],
+            '/event/signups/export' => ['event' => $event, 'filters' => new \stdClass()],
+            '/duplicates' => '',
+            '/duplicate' => "&pair=$pair",
+            '/duplicate/decide' => ['pair' => $pair, 'decision' => 'different', 'stays' => null],
         ];
     }
 
     /**
-     * Ana registered in the program ZZEXEMPLO. Nobody reaches her:
+     * Ana registered in the program ZZEXEMPLO and signed up for its event.
+     * Another Ana did too, so the two are a pair to look at. Nobody reaches them:
      *
      *   - a visitor (401), and a volunteer with an account and no role (403)
      *   - somebody with every volunteer role, but in AERO, who names AERO in
@@ -50,17 +67,19 @@ final class WhoMayTest extends HrApiTestCase
      *   - the same person naming her program: they have no role there
      *
      * And the last two hear exactly what they would hear about a
-     * registration that does not exist.
+     * registration, an event or a pair that does not exist.
      */
     public function testNobodyReachesAPersonOfAnotherProgram(): void
     {
         $ana = $this->waiting('Ana Teste');
+        $this->signedUp('Ana Teste');
+        $pair = (int) $this->banco->valor('SELECT duplicata_id FROM pessoa_duplicata');
         $volunteer = $this->account('curiosa');
         $elsewhere = $this->with('volunteer_hr', 'AERO', 'fora');
         foreach (['volunteer_cpf_reader', 'volunteer_sensitive_reader'] as $role) {
             $this->with($role, 'AERO', 'fora');
         }
-        [$requests, $noOne] = [$this->requests($ana), $this->requests(999999999)];
+        [$requests, $noOne] = [$this->requests($ana, $this->campanha, $pair), $this->requests(999999999, 999999999, 999999999)];
         $checked = 0;
         foreach (Endpoints::all() as $endpoint) {
             $path = substr($endpoint->path, strlen(RegistrationEndpoints::PATH));
@@ -68,23 +87,25 @@ final class WhoMayTest extends HrApiTestCase
                 continue;
             }
             $this->assertArrayHasKey($path, $requests, "$path is new: add a request for it above");
-            $call = fn(?\Baja\Api\App\Caller $who, string $program, int $id, ?array $body) => $this->ask($endpoint->method, $who, "manage/volunteers$path?prog=$program" . ($body === null ? "&id=$id" : ''), $body);
+            $call = fn(?\Baja\Api\App\Caller $who, string $program, array|string $request) => $this->ask($endpoint->method, $who, "manage/volunteers$path?prog=$program" . (is_string($request) ? $request : ''), is_string($request) ? null : $request);
 
-            $this->assertRefused(401, 'not_logged_in', $call(null, self::PROGRAM, $ana, $requests[$path]));
-            $this->assertRefused(403, 'forbidden', $call($volunteer, self::PROGRAM, $ana, $requests[$path]));
-            $this->assertRefused(403, 'forbidden', $call($elsewhere, self::PROGRAM, $ana, $requests[$path]));
-            if ($path === '/registrations') {
-                $this->assertSame([], $call($elsewhere, 'AERO', $ana, $requests[$path])->body['items'], 'the list of AERO does not have her');
+            $this->assertRefused(401, 'not_logged_in', $call(null, self::PROGRAM, $requests[$path]));
+            $this->assertRefused(403, 'forbidden', $call($volunteer, self::PROGRAM, $requests[$path]));
+            $this->assertRefused(403, 'forbidden', $call($elsewhere, self::PROGRAM, $requests[$path]));
+            $theirs = $call($elsewhere, 'AERO', $requests[$path]);
+            if (in_array($path, self::LISTS, true)) {
+                $this->assertSame(200, $theirs->status);
+                $this->assertStringNotContainsString('Ana', (string) json_encode($theirs->body), "$path of AERO does not have her");
             } else {
-                $hers = $call($elsewhere, 'AERO', $ana, $requests[$path]);
-                $this->assertRefused(403, 'forbidden', $hers);
-                $this->assertSame($call($elsewhere, 'AERO', 999999999, $noOne[$path])->body, $hers->body, $path);
+                $this->assertRefused(403, 'forbidden', $theirs);
+                $this->assertSame($call($elsewhere, 'AERO', $noOne[$path])->body, $theirs->body, $path);
             }
             $checked++;
         }
         $this->assertSame(count($requests), $checked);
         $this->assertSame('em_analise', $this->state($ana));
         $this->assertSame(0, $this->quantas('pessoa_acesso_restrito'), 'nothing was read');
+        $this->assertNull($this->banco->valor('SELECT decisao FROM pessoa_duplicata'), 'nothing was decided');
     }
 
     /** Somebody with the role in both programs still cannot open Ana as if she were AERO's: her address would say something false. */
@@ -108,11 +129,11 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertSame(['Ana Teste'], array_column($this->listed($manager), 'name'));
         $this->assertSame(200, $this->record($manager, $ana)->status);
         foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve'] as $path) {
-            $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana)[$path]));
+            $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
         // Reading a CPF and reading a sensitive text are roles of their own.
         foreach (['read-cpf', 'read-answers', 'read-standing-reason'] as $path) {
-            $this->assertRefused(403, 'forbidden', $this->manage($this->hr(), "registration/$path", $this->requests($ana)["/registration/$path"]));
+            $this->assertRefused(403, 'forbidden', $this->manage($this->hr(), "registration/$path", $this->requests($ana, 0, 0)["/registration/$path"]));
         }
         $this->assertSame('em_analise', $this->state($ana));
     }

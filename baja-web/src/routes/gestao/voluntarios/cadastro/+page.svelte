@@ -9,7 +9,7 @@
 	const id = $derived(browser ? (page.url.searchParams.get('id') ?? '') : '');
 </script>
 
-<ManagedPage title="Cadastro de voluntário">
+<ManagedPage title="Cadastro de voluntário" needsRegistrations>
 	{#snippet children(program: ManagedProgram)}
 		{#key id}<RecordScreen {program} {id} />{/key}
 	{/snippet}

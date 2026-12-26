@@ -233,6 +233,12 @@ foreach (['celular', 'computador'] as $device) {
     $told[$device]['record'] = $registration($known);
     $s->historico->registrar($known, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->ficha->mudarSituacao($known, PROGRAM, 'observacao', $day('-30 days'), 'Motivo que poucos podem ler', null);
+    // Two pairs who may be one person. And somebody who can only work on the last day.
+    foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
+        $register($newcomer($u($who), "$name de $device"));
+    }
+    $waiting('ultimodia', 'Eva Escalada');
+    $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
     $signUp($known, ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);
 }
 // The queue has messages about all of the above. Only what the tests cause is sent.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyLine, ranksOf, standingLine, teamLine, type RegistrationItem } from './words.ts';
+import { comparedLine, eventState, historyLine, isQueueStuck, periodLine, ranksOf, standingLine, teamLine, type RegistrationItem } from './words.ts';
 
 // The lines HR reads about a person. A wrong word here could decide against
 // somebody, so the unusual cases are the ones tested.
@@ -34,4 +34,37 @@ it('before approving many, how many get each rank: the one they have, or else th
 	const item = (rank: string | null, suggested: string | null) =>
 		({ rank: rank && { code: rank, name: rank }, suggested_rank: suggested && { id: 1, code: suggested, name: suggested } }) as RegistrationItem;
 	expect(ranksOf([item(null, 'Assessor'), item('Juiz', 'Assessor'), item(null, 'Assessor')])).toEqual(['Assessor: 2 pessoas', 'Juiz: 1 pessoa']);
+});
+
+describe('an event', () => {
+	const event = { state: 'aberta', opens_at: '2099-01-02T09:00:00-03:00', closes_at: '2099-01-20T23:59:00-03:00' };
+
+	it('says whether sign-up is open: "aberta" is not enough, the dates count too', () => {
+		expect(eventState(event, new Date('2099-01-01T12:00:00-03:00'))).toBe('As inscrições abrem em 02/01 às 09:00');
+		expect(eventState(event, new Date('2099-01-10T12:00:00-03:00'))).toBe('Inscrições abertas até 20/01 às 23:59');
+		expect(eventState(event, new Date('2099-01-21T00:00:00-03:00'))).toBe('As inscrições fecharam em 20/01 às 23:59');
+		expect(eventState({ ...event, state: 'rascunho' }, new Date('2099-01-10T12:00:00-03:00'))).toBe('Ainda em preparação');
+	});
+
+	// A thousand invitations take almost an hour to leave, so an hour is
+	// normal. Four hours late means that nothing is leaving.
+	it('warns when the e-mails stopped, and not before', () => {
+		const queue = { waiting: 3, late_since: '2099-01-10T12:00:00-03:00' };
+		expect(isQueueStuck(queue, new Date('2099-01-10T13:00:00-03:00'))).toBe(false);
+		expect(isQueueStuck(queue, new Date('2099-01-10T16:00:00-03:00'))).toBe(true);
+		expect(isQueueStuck({ waiting: 3, late_since: null }, new Date('2099-01-10T13:00:00-03:00'))).toBe(false);
+	});
+});
+
+it('when somebody can work: a whole day ends at 24:00 of that day, not at 00:00 of the next', () => {
+	const period = { from: '2099-03-20T12:00:00-03:00', to: '2099-03-21T00:00:00-03:00', note: null };
+	expect(periodLine(period)).toBe('20/03, 12:00 às 24:00');
+	expect(periodLine({ ...period, to: '2099-03-22T18:00:00-03:00', note: 'chego de ônibus' })).toBe('20/03 12:00 até 22/03 18:00 (chego de ônibus)');
+});
+
+it('two records compared: the words of the server become ours, and what a person typed stays', () => {
+	expect(comparedLine('education', 'graduacao, Mecânica, 2020')).toBe('Graduação, Mecânica, 2020');
+	expect(comparedLine('registrations', 'BAJA (em_analise)')).toBe('BAJA (Em análise)');
+	expect(comparedLine('created', '25/12/2026, importacao')).toBe('25/12/2026, de uma planilha');
+	expect(comparedLine('teams', 'graduacao, Equipe Inventada')).toBe('graduacao, Equipe Inventada');
 });

@@ -8,6 +8,6 @@
 	import type { ManagedProgram } from '#lib/screens/gestao/voluntarios/words.ts';
 </script>
 
-<ManagedPage title="Cadastros de voluntários">
+<ManagedPage title="Cadastros de voluntários" needsRegistrations>
 	{#snippet children(program: ManagedProgram)}<RegistrationsScreen {program} />{/snippet}
 </ManagedPage>

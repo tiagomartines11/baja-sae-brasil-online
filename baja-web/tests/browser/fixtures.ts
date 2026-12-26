@@ -42,12 +42,14 @@ function watchThePage() {
 			const shift = entry as PerformanceEntry & {
 				value: number;
 				hadRecentInput: boolean;
-				sources: { node: Node | null }[];
+				sources: { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[];
 			};
 			// Within half a second of a press, movement is an answer to it.
 			if (shift.hadRecentInput) continue;
-			const moved = shift.sources.map(({ node }) =>
-				node instanceof Element ? node.outerHTML.slice(0, 120) : String(node?.textContent).slice(0, 80)
+			const place = (r: DOMRectReadOnly) => [r.x, r.y, r.width, r.height].map(Math.round).join(' ');
+			const moved = shift.sources.map(
+				({ node, previousRect, currentRect }) =>
+					`[${place(previousRect)} -> ${place(currentRect)}] ${node instanceof Element ? node.outerHTML.slice(0, 120) : String(node?.textContent).slice(0, 80)}`
 			);
 			window.__report('moved', `${location.pathname}: ${shift.value} ${moved.join(' | ')}`);
 		}

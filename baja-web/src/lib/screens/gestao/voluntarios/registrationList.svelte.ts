@@ -1,31 +1,19 @@
 /**
- * The list of registrations: filters, pages, and which ones are marked.
- *
- * WHAT IS SEARCHED IS NOT IN THE ADDRESS. A name there would stay in the
- * browser's history and in the server's log. It is kept here, in memory, so
- * that coming back from somebody's record finds the list as it was.
- *
- * While a new page is on its way the old one stays on the screen (isLoading),
- * and nothing moves.
+ * The list of registrations: a PagedList in which some can be marked, to
+ * approve them together.
  */
 import type { components } from '#lib/api/app-api.d.ts';
-import { ApiError } from '#lib/api/client.ts';
 import { session } from '#lib/session/session.svelte.ts';
+import { PagedList } from './pagedList.svelte.ts';
 import { API, type RegistrationItem } from './words.ts';
 
-export interface Filters {
+type Filters = {
 	state: string;
 	text: string;
 	rank: string;
 	identity: string;
 	cpf: string;
-}
-interface Page {
-	items: RegistrationItem[];
-	total: number;
-	page: number;
-	pages: number;
-}
+};
 type Results = { results: { id: number; approved: boolean; problem: string | null }[] };
 type Seen = components['schemas']['RegistrationSeen'];
 
@@ -34,20 +22,18 @@ const AT_FIRST: Filters = { state: 'em_analise', text: '', rank: '', identity: '
 
 export const canApproveWithOthers = (item: RegistrationItem) => item.state === 'em_analise' && item.to_check.length === 0;
 
-export class RegistrationList {
+export class RegistrationList extends PagedList<RegistrationItem, Filters> {
 	readonly program: string;
-	filters = $state.raw<Filters>(AT_FIRST);
-	current = $state.raw<Page | null>(null);
 	/** The numbers of the marked registrations. Always of the page shown. */
 	marked = $state.raw<readonly number[]>([]);
-	isLoading = $state(false);
-	error = $state('');
-	/** What the last "Aprovar" did, in a sentence. */
-	outcome = $state('');
-	#newest = 0;
 
 	constructor(program: string) {
+		super(`${API}/registrations?prog=${program}`, AT_FIRST);
 		this.program = program;
+	}
+
+	protected override arrived(): void {
+		this.marked = [];
 	}
 
 	get canBeMarked(): RegistrationItem[] {
@@ -56,31 +42,6 @@ export class RegistrationList {
 
 	get markedItems(): RegistrationItem[] {
 		return this.canBeMarked.filter((item) => this.marked.includes(item.id));
-	}
-
-	async load(page = this.current?.page ?? 1): Promise<void> {
-		const request = ++this.#newest;
-		this.isLoading = true;
-		this.error = '';
-		try {
-			const filters = Object.fromEntries(Object.entries(this.filters).filter(([, value]) => value.trim() !== ''));
-			const answer = await session.send<Page>('POST', `${API}/registrations?prog=${this.program}`, { filters, page });
-			if (request !== this.#newest) return; // An older search, answered late.
-			// The last one of the last page was approved: that page is gone.
-			if (answer.items.length === 0 && answer.page > 1) return await this.load(answer.pages);
-			this.current = answer;
-			this.marked = [];
-		} catch (cause) {
-			if (request === this.#newest) this.error = cause instanceof ApiError ? cause.message : 'Não foi possível carregar a lista. Tente de novo.';
-		} finally {
-			if (request === this.#newest) this.isLoading = false;
-		}
-	}
-
-	filter(change: Partial<Filters>): Promise<void> {
-		this.filters = { ...this.filters, ...change };
-		this.outcome = '';
-		return this.load(1);
 	}
 
 	mark(id: number, isMarked: boolean): void {

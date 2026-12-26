@@ -145,7 +145,16 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
+		/* The menu button (44px), the gap and the account (AccountArea.svelte).
+		   A busy browser may draw the bar before it has read the last of the
+		   two: without this, the button would then jump to the left. */
+		width: calc(44px + var(--space-2) + 104px);
 		margin-left: auto;
+	}
+	@media (min-width: 720px) {
+		.bar-end {
+			width: calc(44px + var(--space-2) + 240px);
+		}
 	}
 
 	.brand-stripe {

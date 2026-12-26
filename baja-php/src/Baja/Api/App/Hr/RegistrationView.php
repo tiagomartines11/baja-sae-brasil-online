@@ -89,7 +89,7 @@ final class RegistrationView
             'duplicates' => [
                 'pairs' => array_map(static function (array $pair) use ($services, $person): array {
                     $other = $pair['pessoas'][0] === $person ? $pair['pessoas'][1] : $pair['pessoas'][0];
-                    return ['name' => $services->pessoas->nome($other), 'signs' => $pair['sinais']];
+                    return ['id' => $pair['par'], 'name' => $services->pessoas->nome($other), 'signs' => $pair['sinais']];
                 }, $record['duplicatas']['pares']),
                 // Of people this user may not see: only how many.
                 'hidden' => $record['duplicatas']['de_outros'],
@@ -103,7 +103,7 @@ final class RegistrationView
      *
      * @return array{state: string, username: ?string}
      */
-    private static function account(HrArea $area, int $person): array
+    public static function account(HrArea $area, int $person): array
     {
         $id = $area->services->pessoas->contaForum($person);
         if ($id === null) {

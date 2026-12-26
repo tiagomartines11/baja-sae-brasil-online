@@ -10,7 +10,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, logIn, test } from './fixtures';
-import { accountOf, linksOf, openAs } from './volunteers';
+import { accountOf, linksOf, openAs, slowAnswers } from './volunteers';
 
 const LIST = '/gestao/voluntarios?prog=BAJA';
 const record = (info: TestInfo) => `/gestao/voluntarios/cadastro?prog=BAJA&id=${linksOf(info).record}`;
@@ -28,6 +28,8 @@ async function openRecord(page: Page, name: string) {
 }
 
 const decision = (page: Page) => page.getByRole('region', { name: 'Decisão' });
+
+test.beforeEach(({ page }) => slowAnswers(page));
 
 test('HR approves somebody with the suggested rank, and the person reads it', async ({ page, browser }, info) => {
 	const name = `Dalva Decidida de ${info.project.name}`;
@@ -154,7 +156,7 @@ test('checking the identity against a document', async ({ page }, info) => {
 	await expect(dialog.getByRole('alert')).toContainText('Não é o CPF que está neste cadastro.');
 	await dialog.getByLabel('CPF que está no documento').fill(linksOf(info).cpf.ficha);
 	await dialog.getByRole('button', { name: 'Confere' }).click();
-	await expect(page.getByText(/^Conferida pessoalmente, com documento, em .*, por vol-gerente/)).toBeVisible();
+	await expect(page.getByText(/^Conferida em .*, por vol-gerente/)).toBeVisible();
 });
 
 test('changing the forum account of a person', async ({ page }, info) => {

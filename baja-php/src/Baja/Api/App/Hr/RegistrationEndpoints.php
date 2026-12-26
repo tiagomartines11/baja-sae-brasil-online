@@ -60,14 +60,7 @@ final class RegistrationEndpoints
 
     private static function list(HrArea $area, Request $request): array
     {
-        $asked = $request->body['filters'] ?? [];
-        if (!is_array($asked) || array_diff_key($asked, self::FILTERS) !== []) {
-            throw ApiError::invalidFields(['filters' => 'Filtro desconhecido.']);
-        }
-        $filters = [];
-        foreach ($asked as $name => $value) {
-            $filters[self::FILTERS[$name]] = $value;
-        }
+        $filters = HrArea::filters($request, self::FILTERS);
         $program = HrArea::program($request);
         $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)));
         $suggested = self::suggestedRanks($area, $program);

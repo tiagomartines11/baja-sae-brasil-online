@@ -20,7 +20,7 @@
 	import DecisionDialog, { type Decision } from './components/DecisionDialog.svelte';
 	import IdentityDialog from './components/IdentityDialog.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
-	import { API, CPF, educationLine, historyLine, MEANS, PART_STATE, SIGN, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration } from './words.ts';
+	import { API, CPF, educationLine, historyLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration } from './words.ts';
 
 	let { program, id }: { program: ManagedProgram; id: string } = $props();
 	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
@@ -36,6 +36,15 @@
 	const readAnswers = (signup: number): Reveal => ({
 		title: 'Respostas reservadas',
 		read: async (purpose) => (await ask<{ answers: { question: string; answer: string | null }[] }>('read-answers', { signup, purpose })).answers.map((a) => `${a.question} ${a.answer ?? 'Sem resposta'}`)
+	});
+
+	// On a phone the rest of the record is below the decision. A decided
+	// registration has fewer buttons and nothing to check, so the box keeps
+	// the height it had, or everything below would jump up.
+	let box = $state<HTMLElement>();
+	let boxHeight = $state(0);
+	$effect(() => {
+		if (open !== null && box !== undefined) boxHeight = box.offsetHeight;
 	});
 
 	// The button that opened a dialog may be gone when the record comes back
@@ -69,8 +78,8 @@
 			{@const isDecided = data.state === 'aprovado' || data.state === 'recusado'}
 			<h1 bind:this={heading} tabindex="-1">{data.name}{#if data.nickname !== null}<span class="nickname">{data.nickname}</span>{/if}</h1>
 			<div class="columns">
-				<section class="decision" aria-label="Decisão">
-					<p class="state"><StatusFlag kind={STATE[data.state].flag} text={STATE[data.state].text} /> {data.sent_at === null ? 'Nunca enviado' : `Enviado em ${momentLabel(data.sent_at)}`}</p>
+				<section class="decision" aria-label="Decisão" bind:this={box} style:min-height="{boxHeight}px">
+					<p class="state"><StatusFlag kind={STATE[data.state].flag} text={STATE[data.state].text} /><span>{data.sent_at === null ? 'Nunca enviado' : `Enviado em ${momentLabel(data.sent_at)}`}</span></p>
 					{#if !isDecided && data.to_check.length > 0}
 						<h2>Para conferir</h2>
 						<ul>{#each data.to_check as reason (reason)}<li>{TO_CHECK[reason].long}</li>{/each}</ul>
@@ -78,7 +87,7 @@
 					{#if data.duplicates.pairs.length > 0 || data.duplicates.hidden > 0}
 						<h2>Pode ser a mesma pessoa que</h2>
 						<ul>
-							{#each data.duplicates.pairs as pair, index (index)}<li>{pair.name} ({pair.signs.map((sign) => SIGN[sign] ?? sign).join(', ')})</li>{/each}
+							{#each data.duplicates.pairs as pair, index (index)}<li><a href={pairAddress(program.id, pair.id)}>{pair.name}</a> ({signsLine(pair.signs)})</li>{/each}
 							{#if data.duplicates.hidden > 0}<li>{data.duplicates.hidden === 1 ? 'Uma pessoa' : `${data.duplicates.hidden} pessoas`} de outro programa, que você não pode ver</li>{/if}
 						</ul>
 					{/if}
@@ -124,7 +133,8 @@
 								row('E-mail', data.emails),
 								row('Telefone', [data.phone]),
 								row('CPF', [data.cpf === 'informado' ? data.cpf_masked : CPF[data.cpf]]),
-								row('Identidade', [data.identity === null ? 'Ainda não conferida' : `Conferida ${MEANS[data.identity.means] ?? data.identity.means}, em ${momentLabel(data.identity.at)}${data.identity.by === null ? '' : `, por ${data.identity.by}`}`]),
+								// Two lines before and after, so that checking it moves nothing below.
+								row('Identidade', data.identity === null ? ['Ainda não conferida', 'Vale gov.br, e-CPF ou documento com foto'] : [`Conferida em ${momentLabel(data.identity.at)}${data.identity.by === null ? '' : `, por ${data.identity.by}`}`, MEANS[data.identity.means] ?? data.identity.means]),
 								row('Conta do fórum', [accountLine(data.account)]),
 								row('Empresa', [[data.company, data.company_city].filter(Boolean).join(', ')]),
 								row('Associado à SAE BRASIL', [data.sae_member === null ? null : data.sae_member ? 'Sim' : 'Não'])
@@ -250,14 +260,17 @@
 		margin-bottom: var(--space-2);
 	}
 	.state {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
+		display: grid;
+		justify-items: start;
 		gap: var(--space-2);
 	}
 	.actions {
 		display: grid;
+		align-content: start;
 		gap: var(--space-2);
+		/* The room of three buttons, also when there is one: opening the
+		   registration again does not push what is below. */
+		min-height: calc(3 * 44px + 2 * var(--space-2));
 		margin-top: var(--space-4);
 	}
 	.buttons {

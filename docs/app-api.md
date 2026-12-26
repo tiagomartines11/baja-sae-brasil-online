@@ -157,6 +157,10 @@ account may call them; none needs a permission.
 | `POST registration/check-identity`, `find-account`, `connect-account`, `disconnect-account` | `manage` | the person's record |
 | `POST registration/read-cpf` | `read_cpf` | the full CPF |
 | `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
+| `GET events`, `event?event=`, `event/totals?event=` | `manage` | the events with a sign-up; how one is going; people per day and rank |
+| `POST event/signups`, `event/signups/export` | `manage` | who signed up, and the same list as a spreadsheet |
+| `GET duplicates`, `duplicate?pair=` | `manage` | records that may be one person, and two of them side by side |
+| `POST duplicate/decide` | `approve` | the same person, or two people |
 
 - **The permission is not enough.** `HrArea::registration()` checks that the
   registration is of that program, and `acesso->exigir()` that this user may see
@@ -168,6 +172,11 @@ account may call them; none needs a permission.
   happens.
 - **Reading something restricted needs a `purpose`,** which is written down with
   who read it and when, and has a stricter limit.
+- **The spreadsheet has what the list shows:** no CPF, no diet, no e-mail, no
+  telephone. A text that a spreadsheet program would run as a formula gets a `'`
+  before it.
+- **A pair of records has no program:** the user must be allowed to see both
+  people, and to decide about both. Of other pairs only the number is given.
 - `WhoMayTest` tries every one of these as somebody without the permission, with
   it in another program, and about a person of another program. A new endpoint
   makes it fail until its request is added there.

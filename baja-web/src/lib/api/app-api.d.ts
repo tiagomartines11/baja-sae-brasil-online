@@ -567,6 +567,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events with a sign-up, of the program and of those under it */
+        get: operations["listManagedEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the sign-up of an event is going: dates, people and e-mails */
+        get: operations["getManagedEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many people there are for each round, day and rank */
+        get: operations["getEventTotals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/signups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who signed up for an event, a page at a time. A search, not a change */
+        post: operations["listSignups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/signups/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The same list, whole, as a spreadsheet: no CPF, no diet, no contacts */
+        post: operations["exportSignups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pairs of records that may be the same person */
+        get: operations["listDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The two records of a pair, side by side */
+        get: operations["getDuplicate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The same person, or two people */
+        post: operations["decideDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -821,10 +957,101 @@ export interface components {
             name: string;
             /** @description The lowest first */
             ranks: components["schemas"]["Rank"][];
+            /** @description False for a regional: its registrations are of the program above */
+            keeps_registrations: boolean;
             /** @description Only to show the right buttons; every endpoint checks for itself */
             may_approve: boolean;
             may_read_cpf: boolean;
             may_read_sensitive: boolean;
+        };
+        ManagedEvent: components["schemas"]["ManagedEventLine"];
+        ManagedEventLine: {
+            id: number;
+            name: string;
+            /** @description It may be one under the program asked about: a regional */
+            program: string;
+            /** @description Sign-up is open when this is "aberta" and now is between the two dates */
+            state: string;
+            opens_at: string | null;
+            closes_at: string | null;
+        };
+        EventProgress: {
+            /** @description People whose invitation went, or is waiting to go */
+            invited: number;
+            signed_up: number;
+            withdrew: number;
+            /** @description Began and did not send */
+            started: number;
+            /** @description Only an old spreadsheet put them here */
+            only_imported: number;
+            /** @description About this event */
+            emails: {
+                kind: string;
+                sent: number;
+                waiting: number;
+                not_sent: number;
+                /** @description The mail server did not say whether it took it */
+                unsure: number;
+            }[];
+            /** @description Of the whole site */
+            queue: {
+                waiting: number;
+                /** @description When the oldest late message should have gone. An old date means that nothing is being sent */
+                late_since: string | null;
+            };
+        } & components["schemas"]["ManagedEventLine"];
+        RankCount: {
+            /** @description Null for who has no rank yet */
+            code: string | null;
+            name: string | null;
+            people: number;
+        };
+        SignupItem: {
+            id: number;
+            name: string;
+            nickname: string | null;
+            /** @enum {unknown} */
+            state: "enviada" | "cancelada";
+            /** @description Null when only an import put them here */
+            sent_at: string | null;
+            /** @description Null when there is none, or it is of the program above */
+            registration_id: number | null;
+            registration: null | components["schemas"]["VolunteerRegistrationState"];
+            rank: string | null;
+            rounds: {
+                code: string;
+                name: string;
+                state: components["schemas"]["InternalState"];
+                /** @description The favourite first */
+                preferences: string[];
+                available: {
+                    from: string;
+                    to: string;
+                    note: string | null;
+                }[];
+            }[];
+        };
+        ComparedRecord: {
+            code: string;
+            names: string[];
+            registration_id: number | null;
+            has_cpf: boolean;
+            has_account: boolean;
+            /** @description What is on file, in words. The CPF is masked */
+            says: {
+                nickname: string[];
+                cpf: string[];
+                emails: string[];
+                phone: string[];
+                forum_username: string[];
+                company: string[];
+                education: string[];
+                teams: string[];
+                history: string[];
+                signups: string[];
+                registrations: string[];
+                created: string[];
+            };
         };
         RegistrationItem: components["schemas"]["RegistrationLine"];
         RegistrationLine: {
@@ -919,6 +1146,8 @@ export interface components {
             }[];
             duplicates: {
                 pairs: {
+                    /** @description The pair */
+                    id: number;
                     name: string;
                     signs: string[];
                 }[];
@@ -2168,6 +2397,316 @@ export interface operations {
                 content: {
                     "application/json": {
                         username: null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listManagedEvents: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: components["schemas"]["ManagedEvent"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getManagedEvent: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Numbers only, nobody in particular */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventProgress"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventTotals: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every round, and every day of each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rounds: {
+                            code: string;
+                            name: string;
+                            /** @description Without who left or was refused */
+                            people: number;
+                            by_rank: components["schemas"]["RankCount"][];
+                            days: {
+                                /** Format: date */
+                                day: string;
+                                /** @description Who can work at some time of this day, even if only in the afternoon */
+                                people: number;
+                                by_rank: components["schemas"]["RankCount"][];
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSignups: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    filters: {
+                        /** @enum {unknown} */
+                        state?: "enviada" | "cancelada";
+                        /** @description Part of a name, nickname or e-mail */
+                        text?: string;
+                        /** @description The code of a rank, or "sem" */
+                        rank?: string;
+                        /** @enum {unknown} */
+                        registration?: "em_analise" | "falta_informacao" | "aprovado" | "recusado" | "sem";
+                        /** @description The code of a round */
+                        round?: string;
+                        round_state?: components["schemas"]["InternalState"];
+                        /**
+                         * Format: date
+                         * @description Who can work at some time of this day
+                         */
+                        day?: string;
+                    };
+                    page: number;
+                };
+            };
+        };
+        responses: {
+            /** @description By name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SignupItem"][];
+                        /** @description In all the pages */
+                        total: number;
+                        page: number;
+                        pages: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    exportSignups: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    filters: {
+                        /** @enum {unknown} */
+                        state?: "enviada" | "cancelada";
+                        /** @description Part of a name, nickname or e-mail */
+                        text?: string;
+                        /** @description The code of a rank, or "sem" */
+                        rank?: string;
+                        /** @enum {unknown} */
+                        registration?: "em_analise" | "falta_informacao" | "aprovado" | "recusado" | "sem";
+                        /** @description The code of a round */
+                        round?: string;
+                        round_state?: components["schemas"]["InternalState"];
+                        /**
+                         * Format: date
+                         * @description Who can work at some time of this day
+                         */
+                        day?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description One line for each person and round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        file_name: string;
+                        /** @description CSV with ";", for Excel in Portuguese */
+                        content: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDuplicates: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only those waiting for a decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pairs: {
+                            id: number;
+                            names: string[];
+                            signs: string[];
+                        }[];
+                        /** @description Pairs with somebody this user may not see */
+                        hidden: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDuplicate: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                pair: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 409 out_of_date when somebody has already decided */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        signs: string[];
+                        /** @description Whether this user may decide about both people */
+                        may_decide: boolean;
+                        records: components["schemas"]["ComparedRecord"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    decideDuplicate: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pair: number;
+                    /**
+                     * @description "same_wrong_cpf" erases the CPF of the record that does not stay
+                     * @enum {unknown}
+                     */
+                    decision: "same" | "same_wrong_cpf" | "different";
+                    /** @description The code of the record that stays; null when they are different */
+                    stays: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 409 out_of_date when a colleague was quicker */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        decision: "same" | "same_wrong_cpf" | "different";
                     };
                 };
             };

@@ -124,6 +124,25 @@ final class HrArea
         });
     }
 
+    /**
+     * The filters of a list, from the page's names to the service's.
+     *
+     * @param array<string, string> $names the page's => the service's
+     * @return array<string, mixed>
+     */
+    public static function filters(Request $request, array $names): array
+    {
+        $asked = $request->body['filters'] ?? [];
+        if (!is_array($asked) || array_diff_key($asked, $names) !== []) {
+            throw ApiError::invalidFields(['filters' => 'Filtro desconhecido.']);
+        }
+        $filters = [];
+        foreach ($asked as $name => $value) {
+            $filters[$names[$name]] = $value;
+        }
+        return $filters;
+    }
+
     /** A text field of the body, trimmed. Whether it may be blank is the service's to say. */
     public static function text(Request $request, string $field): string
     {

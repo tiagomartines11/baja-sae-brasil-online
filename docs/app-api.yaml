@@ -1018,6 +1018,252 @@ paths:
                 properties:
                   username: { type: 'null' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/events:
+    get:
+      summary: 'The events with a sign-up, of the program and of those under it'
+      operationId: listManagedEvents
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+      responses:
+        '200':
+          description: 'The newest first'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [events]
+                properties:
+                  events: { type: array, items: { $ref: '#/components/schemas/ManagedEvent' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event:
+    get:
+      summary: 'How the sign-up of an event is going: dates, people and e-mails'
+      operationId: getManagedEvent
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Numbers only, nobody in particular'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventProgress'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/totals:
+    get:
+      summary: 'How many people there are for each round, day and rank'
+      operationId: getEventTotals
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Every round, and every day of each'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [rounds]
+                properties:
+                  rounds:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [code, name, people, by_rank, days]
+                      properties:
+                        code: { type: string }
+                        name: { type: string }
+                        people: { type: integer, description: Without who left or was refused }
+                        by_rank: { type: array, items: { $ref: '#/components/schemas/RankCount' } }
+                        days:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [day, people, by_rank]
+                            properties:
+                              day: { type: string, format: date }
+                              people: { type: integer, description: 'Who can work at some time of this day, even if only in the afternoon' }
+                              by_rank: { type: array, items: { $ref: '#/components/schemas/RankCount' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/signups:
+    post:
+      summary: 'Who signed up for an event, a page at a time. A search, not a change'
+      operationId: listSignups
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, filters, page]
+              properties:
+                event: { type: integer }
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    state: { enum: [enviada, cancelada] }
+                    text: { type: string, description: 'Part of a name, nickname or e-mail' }
+                    rank: { type: string, description: 'The code of a rank, or "sem"' }
+                    registration: { enum: [em_analise, falta_informacao, aprovado, recusado, sem] }
+                    round: { type: string, description: The code of a round }
+                    round_state: { $ref: '#/components/schemas/InternalState' }
+                    day: { type: string, format: date, description: 'Who can work at some time of this day' }
+                page: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: 'By name'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, total, page, pages]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/SignupItem' } }
+                  total: { type: integer, description: In all the pages }
+                  page: { type: integer }
+                  pages: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/signups/export:
+    post:
+      summary: 'The same list, whole, as a spreadsheet: no CPF, no diet, no contacts'
+      operationId: exportSignups
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, filters]
+              properties:
+                event: { type: integer }
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    state: { enum: [enviada, cancelada] }
+                    text: { type: string, description: 'Part of a name, nickname or e-mail' }
+                    rank: { type: string, description: 'The code of a rank, or "sem"' }
+                    registration: { enum: [em_analise, falta_informacao, aprovado, recusado, sem] }
+                    round: { type: string, description: The code of a round }
+                    round_state: { $ref: '#/components/schemas/InternalState' }
+                    day: { type: string, format: date, description: 'Who can work at some time of this day' }
+      responses:
+        '200':
+          description: 'One line for each person and round'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [file_name, content]
+                properties:
+                  file_name: { type: string }
+                  content: { type: string, description: 'CSV with ";", for Excel in Portuguese' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicates:
+    get:
+      summary: 'The pairs of records that may be the same person'
+      operationId: listDuplicates
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+      responses:
+        '200':
+          description: 'Only those waiting for a decision'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [pairs, hidden]
+                properties:
+                  pairs:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, names, signs]
+                      properties:
+                        id: { type: integer }
+                        names: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
+                        signs: { type: array, items: { type: string } }
+                  hidden: { type: integer, description: 'Pairs with somebody this user may not see' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicate:
+    get:
+      summary: 'The two records of a pair, side by side'
+      operationId: getDuplicate
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: pair, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: '409 out_of_date when somebody has already decided'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, signs, may_decide, records]
+                properties:
+                  id: { type: integer }
+                  signs: { type: array, items: { type: string } }
+                  may_decide: { type: boolean, description: Whether this user may decide about both people }
+                  records: { type: array, minItems: 2, maxItems: 2, items: { $ref: '#/components/schemas/ComparedRecord' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicate/decide:
+    post:
+      summary: 'The same person, or two people'
+      operationId: decideDuplicate
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pair, decision, stays]
+              properties:
+                pair: { type: integer }
+                decision: { enum: [same, same_wrong_cpf, different], description: '"same_wrong_cpf" erases the CPF of the record that does not stay' }
+                stays: { type: [string, 'null'], description: 'The code of the record that stays; null when they are different' }
+      responses:
+        '200':
+          description: '409 out_of_date when a colleague was quicker'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [decision]
+                properties:
+                  decision: { enum: [same, same_wrong_cpf, different] }
+        default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
     Programa:
@@ -1415,14 +1661,131 @@ components:
     ManagedProgram:
       type: object
       additionalProperties: false
-      required: [id, name, ranks, may_approve, may_read_cpf, may_read_sensitive]
+      required: [id, name, ranks, keeps_registrations, may_approve, may_read_cpf, may_read_sensitive]
       properties:
         id: { type: string }
         name: { type: string }
         ranks: { type: array, items: { $ref: '#/components/schemas/Rank' }, description: The lowest first }
+        keeps_registrations: { type: boolean, description: 'False for a regional: its registrations are of the program above' }
         may_approve: { type: boolean, description: Only to show the right buttons; every endpoint checks for itself }
         may_read_cpf: { type: boolean }
         may_read_sensitive: { type: boolean }
+    ManagedEvent:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/ManagedEventLine' }]
+    ManagedEventLine:
+      type: object
+      required: [id, name, program, state, opens_at, closes_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        program: { type: string, description: 'It may be one under the program asked about: a regional' }
+        state: { type: string, description: 'Sign-up is open when this is "aberta" and now is between the two dates' }
+        opens_at: { type: [string, 'null'] }
+        closes_at: { type: [string, 'null'] }
+    EventProgress:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/ManagedEventLine' }]
+      required: [invited, signed_up, withdrew, started, only_imported, emails, queue]
+      properties:
+        invited: { type: integer, description: 'People whose invitation went, or is waiting to go' }
+        signed_up: { type: integer }
+        withdrew: { type: integer }
+        started: { type: integer, description: Began and did not send }
+        only_imported: { type: integer, description: 'Only an old spreadsheet put them here' }
+        emails:
+          type: array
+          description: About this event
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, sent, waiting, not_sent, unsure]
+            properties:
+              kind: { type: string }
+              sent: { type: integer }
+              waiting: { type: integer }
+              not_sent: { type: integer }
+              unsure: { type: integer, description: 'The mail server did not say whether it took it' }
+        queue:
+          type: object
+          description: Of the whole site
+          additionalProperties: false
+          required: [waiting, late_since]
+          properties:
+            waiting: { type: integer }
+            late_since: { type: [string, 'null'], description: 'When the oldest late message should have gone. An old date means that nothing is being sent' }
+    RankCount:
+      type: object
+      additionalProperties: false
+      required: [code, name, people]
+      properties:
+        code: { type: [string, 'null'], description: Null for who has no rank yet }
+        name: { type: [string, 'null'] }
+        people: { type: integer }
+    SignupItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, nickname, state, sent_at, registration_id, registration, rank, rounds]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        state: { enum: [enviada, cancelada] }
+        sent_at: { type: [string, 'null'], description: 'Null when only an import put them here' }
+        registration_id: { type: [integer, 'null'], description: 'Null when there is none, or it is of the program above' }
+        registration: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/VolunteerRegistrationState' }] }
+        rank: { type: [string, 'null'] }
+        rounds:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, state, preferences, available]
+            properties:
+              code: { type: string }
+              name: { type: string }
+              state: { $ref: '#/components/schemas/InternalState' }
+              preferences: { type: array, items: { type: string }, description: The favourite first }
+              available:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [from, to, note]
+                  properties:
+                    from: { type: string }
+                    to: { type: string }
+                    note: { type: [string, 'null'] }
+    ComparedRecord:
+      type: object
+      additionalProperties: false
+      required: [code, names, registration_id, has_cpf, has_account, says]
+      properties:
+        code: { type: string }
+        names: { type: array, items: { type: string }, minItems: 1 }
+        registration_id: { type: [integer, 'null'] }
+        has_cpf: { type: boolean }
+        has_account: { type: boolean }
+        says:
+          type: object
+          description: 'What is on file, in words. The CPF is masked'
+          additionalProperties: false
+          required: [nickname, cpf, emails, phone, forum_username, company, education, teams, history, signups, registrations, created]
+          properties:
+            nickname: { type: array, items: { type: string } }
+            cpf: { type: array, items: { type: string } }
+            emails: { type: array, items: { type: string } }
+            phone: { type: array, items: { type: string } }
+            forum_username: { type: array, items: { type: string } }
+            company: { type: array, items: { type: string } }
+            education: { type: array, items: { type: string } }
+            teams: { type: array, items: { type: string } }
+            history: { type: array, items: { type: string } }
+            signups: { type: array, items: { type: string } }
+            registrations: { type: array, items: { type: string } }
+            created: { type: array, items: { type: string } }
     RegistrationItem:
       type: object
       unevaluatedProperties: false
@@ -1571,8 +1934,9 @@ components:
               items:
                 type: object
                 additionalProperties: false
-                required: [name, signs]
+                required: [id, name, signs]
                 properties:
+                  id: { type: integer, description: The pair }
                   name: { type: string }
                   signs: { type: array, items: { type: string } }
             hidden: { type: integer, description: Pairs with somebody this user may not see }

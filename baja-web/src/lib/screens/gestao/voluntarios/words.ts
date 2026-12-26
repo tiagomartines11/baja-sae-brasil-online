@@ -4,6 +4,7 @@
  */
 import type { components } from '#lib/api/app-api.d.ts';
 import type { FlagKind } from '#lib/screens/resultados/labels.ts';
+import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
 
 type Schemas = components['schemas'];
@@ -12,8 +13,14 @@ export type Registration = Schemas['Registration'];
 export type ManagedProgram = Schemas['ManagedProgram'];
 export type RegistrationState = Schemas['VolunteerRegistrationState'];
 type InternalState = Schemas['InternalState'];
+export type ManagedEvent = Schemas['ManagedEvent'];
+export type EventProgress = Schemas['EventProgress'];
+export type SignupItem = Schemas['SignupItem'];
+export type RankCount = Schemas['RankCount'];
+export type ComparedRecord = Schemas['ComparedRecord'];
 
 export const registrationAddress = (program: string, id: number) => `${MANAGE_VOLUNTEERS_PATH}/cadastro?prog=${encodeURIComponent(program)}&id=${id}`;
+export const pairAddress = (program: string, pair: number) => `${MANAGE_VOLUNTEERS_PATH}/repetidos/par?prog=${encodeURIComponent(program)}&par=${pair}`;
 export const API = '/manage/volunteers';
 
 export const STATE: Record<RegistrationState, { text: string; flag: FlagKind }> = {
@@ -48,8 +55,8 @@ export const PART_STATE: Record<InternalState, string> = {
 };
 export const STANDING: Record<Registration['standing']['state'], string> = { probatorio: 'Em período probatório', regular: 'Regular', observacao: 'Em observação', suspenso: 'Suspenso' };
 export const CERTAINTY = { declarado: 'a pessoa contou', alocado: 'estava na escala', confirmado: 'confirmado' };
-export const MEANS: Record<string, string> = { 'gov.br': 'gov.br', 'e-cpf': 'e-CPF', presencial: 'pessoalmente, com documento' };
-export const SIGN: Record<string, string> = { nome: 'mesmo nome', email: 'mesmo e-mail', cpf: 'mesmo CPF', usuario: 'mesmo usuário do fórum' };
+export const MEANS: Record<string, string> = { 'gov.br': 'Pelo gov.br', 'e-cpf': 'Por e-CPF', presencial: 'Pessoalmente, com documento' };
+export const SIGN: Record<string, string> = { nome: 'mesmo nome', email: 'mesmo e-mail', cpf: 'mesmo CPF', usuario_forum: 'mesmo usuário do fórum' };
 const LEVEL: Record<string, string> = { tecnico: 'Técnico', graduacao: 'Graduação', especializacao: 'Especialização', mestrado: 'Mestrado', doutorado: 'Doutorado' };
 
 const joined = (parts: (string | number | null)[]) => parts.filter((part) => part !== null && part !== '').join(', ');
@@ -85,3 +92,51 @@ export function ranksOf(items: RegistrationItem[]): string[] {
 	}
 	return [...counts].map(([rank, count]) => `${rank}: ${count} ${count === 1 ? 'pessoa' : 'pessoas'}`);
 }
+
+/** "mesmo nome, mesmo e-mail" */
+export const signsLine = (signs: string[]) => signs.map((sign) => SIGN[sign] ?? sign).join(', ');
+
+/** The e-mails, by the code of their text. */
+export const EMAIL: Record<string, string> = {
+	convite: 'Convite', link_conta: 'Link para entrar', conta_ligada: 'Conta ligada ao cadastro', cadastro_novidade: 'Novidade no cadastro',
+	inscricao_recebida: 'Inscrição recebida', lembrete: 'Lembrete'
+};
+
+/** Is this event taking sign-ups? In words, with the date that matters. */
+export function eventState(event: Pick<ManagedEvent, 'state' | 'opens_at' | 'closes_at'>, now: Date): string {
+	if (event.state !== 'aberta') return event.state === 'encerrada' ? 'Inscrições encerradas' : 'Ainda em preparação';
+	if (event.opens_at !== null && now < new Date(event.opens_at)) return `As inscrições abrem em ${momentLabel(event.opens_at)}`;
+	if (event.closes_at === null) return 'Inscrições abertas';
+	return now <= new Date(event.closes_at) ? `Inscrições abertas até ${momentLabel(event.closes_at)}` : `As inscrições fecharam em ${momentLabel(event.closes_at)}`;
+}
+
+/** "20/03, 12:00 às 24:00", or from one day to another: "20/03 12:00 até 22/03 24:00". */
+export function periodLine({ from, to, note }: SignupItem['rounds'][number]['available'][number]): string {
+	const [start, end] = [from, to].map((moment) => momentLabel(moment).split(' às '));
+	// What ends at midnight ends on the day before, at 24:00.
+	if (end[1] === '00:00') [end[0], end[1]] = [momentLabel(new Date(new Date(to).getTime() - 60_000).toISOString()).split(' às ')[0], '24:00'];
+	const when = start[0] === end[0] ? `${start[0]}, ${start[1]} às ${end[1]}` : `${start.join(' ')} até ${end.join(' ')}`;
+	return note === null || note === '' ? when : `${when} (${note})`;
+}
+
+/** The ranks of a round, in order, with "Sem cargo" for who has none yet. */
+export const rankName = (rank: RankCount) => rank.name ?? 'Sem cargo';
+
+/**
+ * The command that sends runs every few minutes, 20 messages a minute. After a
+ * thousand invitations the last one waits almost an hour, and that is normal.
+ * Three hours is not: it stopped.
+ */
+export const isQueueStuck = ({ late_since }: EventProgress['queue'], now: Date) => late_since !== null && now.getTime() - new Date(late_since).getTime() > 3 * 60 * 60_000;
+
+/**
+ * A line of two records being compared. The server gives some with its own
+ * words: "graduacao, Mecânica", "BAJA (em_analise)", "25/12/2026, importacao".
+ */
+export function comparedLine(field: keyof ComparedRecord['says'], line: string): string {
+	if (field === 'education') return line.replace(/^[a-z]+/, (level) => LEVEL[level] ?? level);
+	if (field === 'registrations') return line.replace(/\((\w+)\)$/, (all, state: RegistrationState) => (STATE[state] === undefined ? all : `(${STATE[state].text})`));
+	if (field === 'created') return line.replace(/\w+$/, (origin) => ORIGIN[origin] ?? origin);
+	return line;
+}
+const ORIGIN: Record<string, string> = { inscricao: 'pela própria pessoa', importacao: 'de uma planilha', manual: 'pelo RH' };

@@ -194,11 +194,15 @@ are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
 |---|---|
 | `/gestao/voluntarios?prog=BAJA` | the registrations, first those waiting; approving several |
 | `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, and everything on file |
+| `/gestao/voluntarios/inscricoes?prog=BAJA&evento=…` | who signed up for an event, how many per day and rank, the spreadsheet |
+| `/gestao/voluntarios/evento?prog=BAJA&evento=…` | dates, how many were invited and signed up, the e-mails |
+| `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
 
 - `ManagedPage.svelte` is the frame of each: it finds out which programs the
-  person manages. Buttons they may not use are not shown; the API refuses anyway.
+  person manages, and links the pages to each other. `WithEvent.svelte` adds the
+  choice of an event. Buttons they may not use are not shown; the API refuses anyway.
 - **What is searched is never in the address.** The list is kept in memory
-  (`registrationList.svelte.ts`), so coming back from a record finds it as it was.
+  (`pagedList.svelte.ts`), so coming back from a record finds it as it was.
 - **Restricted things are not on the page.** A CPF, a diet or the reason of a
   standing is asked for with a purpose, shown in a dialog, and forgotten when it
   closes.

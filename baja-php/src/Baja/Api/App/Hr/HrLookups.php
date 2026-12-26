@@ -7,9 +7,11 @@ use Baja\Api\App\Volunteer\VolunteerArea;
 use Baja\Model\ProgramaQuery;
 use Baja\Model\User;
 use Baja\Pessoa\Banco;
+use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\RegistroCadastro;
 use Baja\Voluntario\Servicos;
 
 /**
@@ -24,9 +26,11 @@ final class HrLookups
     }
 
     /**
-     * The programs whose registrations this user may see, in the site's
-     * order. A regional keeps none of its own (Programas::doCadastro), so it
-     * is not here.
+     * The programs this user manages the volunteers of, in the site's order.
+     *
+     * A regional keeps no registrations of its own (Programas::doCadastro).
+     * Its events are among those of the program above it, so it is here only
+     * for somebody who manages the regional and not the program above.
      *
      * @return list<array<string, mixed>>
      */
@@ -36,11 +40,12 @@ final class HrLookups
         foreach (ProgramaQuery::create()->orderByOrdem()->orderByProgramaId()->find() as $program) {
             $id = (string) $program->getProgramaId();
             $may = static fn(Permission $permission): bool => Authorization::can($user, $permission, ScopeNode::programa($id));
-            if (!$may(Permission::VOLUNTARIO_MANAGE) || !$this->keepsRegistrations($id)) {
+            $keeps = $this->keepsRegistrations($id);
+            if (!$may(Permission::VOLUNTARIO_MANAGE) || (!$keeps && !$this->hasEventsOfItsOwn($user, $id))) {
                 continue;
             }
             $programs[] = [
-                'id' => $id, 'name' => (string) $program->getNome(), 'ranks' => $this->ranks($id),
+                'id' => $id, 'name' => (string) $program->getNome(), 'ranks' => $this->ranks($id), 'keeps_registrations' => $keeps,
                 'may_approve' => $may(Permission::VOLUNTARIO_APPROVE), 'may_read_cpf' => $may(Permission::VOLUNTARIO_READ_CPF), 'may_read_sensitive' => $may(Permission::VOLUNTARIO_READ_SENSITIVE),
             ];
         }
@@ -51,6 +56,35 @@ final class HrLookups
     {
         return $this->s->programas->doCadastro($programId) === $programId
             && $this->s->banco->valor('SELECT 1 FROM voluntario_programa WHERE programa_id = ? UNION SELECT 1 FROM voluntario_cadastro WHERE programa_id = ? LIMIT 1', [$programId, $programId]) !== null;
+    }
+
+    private function hasEventsOfItsOwn(User $user, string $programId): bool
+    {
+        $above = $this->s->programas->doCadastro($programId);
+        return ($above === $programId || !Authorization::can($user, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa($above)))
+            && $this->s->banco->valor('SELECT 1 FROM voluntario_campanha WHERE programa_id = ? LIMIT 1', [$programId]) !== null;
+    }
+
+    /**
+     * The registration of each person that counts in this program, to link
+     * to it. Whoever has none, or only a draft, is left out, and so is
+     * everybody when the program keeps none.
+     *
+     * @param int[] $people
+     * @return array<int, int> person => registration
+     */
+    public function registrations(array $people, string $programId): array
+    {
+        if ($people === [] || $this->s->programas->doCadastro($programId) !== $programId) {
+            return [];
+        }
+        return array_map(intval(...), array_column($this->s->banco->linhas(
+            Pessoas::DONO . ', cada AS (
+                SELECT d.raiz, k.cadastro_id, k.estado, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY ' . RegistroCadastro::ORDEM . ') AS lugar
+                FROM voluntario_cadastro k JOIN dono d USING (pessoa_id) WHERE k.programa_id = ? AND d.raiz IN (' . Banco::marcas($people) . ")
+             ) SELECT raiz, cadastro_id FROM cada WHERE lugar = 1 AND estado <> 'rascunho'",
+            [$programId, ...array_values($people)]
+        ), 'cadastro_id', 'raiz'));
     }
 
     /** What somebody approved can be, the lowest rank first. @return list<array{id: int, code: string, name: string}> */
