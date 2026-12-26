@@ -155,6 +155,40 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         return $this->s->voluntariado->pedir($pessoaId, 'ZZEXEMPLO', $this->aviso($pessoaId), $cartoes, $motivacao);
     }
 
+    /** Signs up from the one page of the profile. $equipes null: "Continua igual". @return int the candidacy */
+    protected function inscreverPelaPagina(int $pessoaId, ?int $campanhaId = null, ?string $equipes = null, array $mudar = []): int
+    {
+        $campanhaId ??= $this->campanha;
+        $tela = $this->s->inscricoes->formulario($campanhaId, $pessoaId);
+        $this->s->inscricoes->inscrever($campanhaId, $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas($mudar), $equipes);
+        return (int) $this->s->inscricoes->ler($campanhaId, $pessoaId)['candidaturas'][0]['candidatura_id'];
+    }
+
+    /** Somebody who asked to be a volunteer and said "Nunca participei": nothing is missing to sign up. $mudar as in cartoes(). */
+    protected function pronta(string $nome, array $mudar = []): int
+    {
+        $pessoaId = $this->novata($nome);
+        $this->pedirParaSer($pessoaId, $mudar);
+        $this->s->historicoProprio->nuncaParticipei($pessoaId, 'ZZEXEMPLO', true);
+        return $pessoaId;
+    }
+
+    /** The education card of somebody who is still studying. */
+    protected static function naGraduacao(): array
+    {
+        return ['formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => false, 'ano' => 2101]]]];
+    }
+
+    /** Another open campaign, like the first one: same form, same activities. @return int its id */
+    protected function outraCampanha(string $codigo, string $publico, array $mudar = [], string $inicio = '2099-03-18', string $fim = '2099-03-21'): int
+    {
+        $this->carregar(['programa' => 'ZZEXEMPLO', 'campanhas' => [$mudar + [
+            'codigo' => $codigo, 'nome' => 'Evento ' . $codigo, 'abre_em' => '2099-01-08 09:00:00', 'fecha_em' => '2099-01-20 23:59:59', 'publico' => $publico, 'formulario' => 'inscricao', 'privacidade' => 'privacidade', 'estado' => 'aberta',
+            'rodadas' => [['codigo' => 'presencial', 'nome' => 'Competição', 'conclusao' => 'presenca', 'inicio' => $inicio, 'fim' => $fim, 'estado' => 'aberta', 'clonar_de' => 'exemplo-2099/presencial']],
+        ]]]);
+        return $this->s->campanhas->id($codigo);
+    }
+
     /** Runs $acao, which must be refused because of these answers. @return array<string, string> field => message */
     protected function errosDe(callable $acao): array
     {

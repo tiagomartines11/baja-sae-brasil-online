@@ -152,6 +152,10 @@ DROP TABLE IF EXISTS `voluntario_historico_apontamento`;
 
 DROP TABLE IF EXISTS `pessoa_nome_mudanca`;
 
+DELETE e FROM `voluntario_email` e JOIN `voluntario_email_modelo` m USING (`modelo_id`) WHERE m.`codigo` = 'confirmar_email';
+
+DELETE FROM `voluntario_email_modelo` WHERE `codigo` = 'confirmar_email';
+
 ALTER TABLE `voluntario_email`
     DROP FOREIGN KEY `voluntario_email_pendente_id`,
     DROP INDEX `voluntario_email_pendente_id_idx`,

@@ -49,6 +49,17 @@ final class Telefone
         return $erro === null ? Valor::certo("+55$numero", self::mostrar("+55$numero")) : Valor::errado($erro);
     }
 
+    /**
+     * Would validar() accept what is in this column? For a query over many
+     * people. The two must agree: a test runs every example through both.
+     */
+    public static function certoSql(string $coluna): string
+    {
+        $ddds = implode('|', self::DDDS);
+        $numero = "REGEXP_REPLACE($coluna, '[\\\\s\\\\x{00A0}\\\\x{200B}\\\\x{FEFF}().\\\\x{2010}-\\\\x{2015}-]+', '')";
+        return "REGEXP_LIKE($numero, '^((\\\\+?55)?0?($ddds)9[0-9]{8}|\\\\+(?!55)[1-9][0-9]{7,14})$')";
+    }
+
     /** A stored one, the way people write it here; one from another country, or that is not right, as it is. */
     public static function mostrar(#[\SensitiveParameter] string $guardado): string
     {
