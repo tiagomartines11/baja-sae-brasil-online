@@ -1,0 +1,217 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Tests\Prova\Db;
+
+use Baja\Tests\Prova\Db\Support\JudgeWorldTestCase;
+
+/**
+ * What happens when a judge saves a score on the pages used today
+ * (juiz/entry.php and juiz/rolling_entry.php): what is stored, the points,
+ * the line in the log, the phone notification, and where the browser goes.
+ *
+ * WHY THIS EXISTS
+ *
+ * The rules of a save used to live inside those pages. They moved into
+ * classes that the new app uses too (BAJAAPP-136). These tests were written
+ * BEFORE the move, and passed on the old code: they are the proof that
+ * whoever uses the old pages sees no difference.
+ *
+ * The made-up event and its provas are explained in Support/JudgeWorld.
+ */
+final class JudgeSavesTest extends JudgeWorldTestCase
+{
+    protected const EVENT = '04SE';
+
+    /** What Baja\Site\OneSignalClient writes to the server's log instead of sending, in a test. */
+    private const NOTIFIED = 'notification not sent';
+
+    // --- A normal prova --------------------------------------------------------
+
+    /**
+     * The first score of a car. Every kind of field is stored in its own
+     * form: a number as a number, a list joined with commas, an empty field
+     * as null. The log says who saved what. "Salvar" goes back to the list.
+     */
+    public function testAFirstSaveStoresEveryKindOfField(): void
+    {
+        $saved = $this->saveEntry('NOR', 7, ['PRES' => 'SIM', 'T' => '12.50', 'PEN' => '-3', 'HORA' => '10:30', 'ITENS' => ['A', 'C'], 'NOTA' => '10']);
+
+        $this->assertSame([302, 'dashboard.php?p=NOR'], [$saved['status'], $saved['location']]);
+        $expected = ['PRES' => 'SIM', 'T' => 12.5, 'PEN' => -3, 'HORA' => '10:30', 'ITENS' => 'A,C', 'NOTA' => '10'];
+        $this->assertEqualsCanonicalizing($expected, $this->world->stored('NOR', 7));
+        $this->assertEquals([['user' => $this->world->judge, 'car' => 7, 'data' => $expected]], $this->world->logLines('NOR'));
+        // The only car has the lowest time: 100 points, minus the penalty of 3.
+        $this->assertEquals([7 => 97], $this->world->points('NOR'));
+    }
+
+    /**
+     * Car 1 did 10 s and has 100 points. Then car 2 does 8 s. Car 2 now has
+     * the best time, so car 1 drops to 80 points although nobody touched it.
+     */
+    public function testASaveUpdatesThePointsOfTheOtherCars(): void
+    {
+        $this->saveEntry('NOR', 1, self::normalFields('10'));
+        $this->assertEquals([1 => 100], $this->world->points('NOR'));
+
+        $this->saveEntry('NOR', 2, self::normalFields('8'));
+
+        $this->assertEquals([1 => 80, 2 => 100], $this->world->points('NOR'));
+    }
+
+    /** Correcting one field: the log holds only what changed, with the new value. */
+    public function testTheLogHoldsOnlyWhatChanged(): void
+    {
+        $this->saveEntry('NOR', 1, self::normalFields('10.25'));
+        $this->saveEntry('NOR', 1, self::normalFields('10.25', ['PEN' => '-2.0', 'HORA' => '11:00']));
+
+        $second = $this->world->logLines('NOR')[1]['data'];
+        $this->assertArrayNotHasKey('T', $second);
+        $this->assertArrayNotHasKey('PRES', $second);
+        $this->assertSame('11:00', $second['HORA']);
+        $this->assertEquals(-2, $second['PEN']);
+        $this->assertEquals([1 => 98], $this->world->points('NOR'));
+    }
+
+    /**
+     * Salvar with nothing changed: no second line in the log and no
+     * notification.
+     */
+    public function testSavingTheSameValuesAgainDoesNothing(): void
+    {
+        $fields = self::normalFields('10.25', ['PEN' => '-1.5', 'ITENS' => ['B', 'C']]);
+        $this->saveEntry('NOR', 1, $fields);
+        $again = $this->saveEntry('NOR', 1, $fields);
+
+        $this->assertSame([302, 'dashboard.php?p=NOR'], [$again['status'], $again['location']]);
+        $this->assertCount(1, $this->world->logLines('NOR'));
+        $this->assertStringNotContainsString(self::NOTIFIED, $again['logged']);
+    }
+
+    /**
+     * The teams get a notification with the points, unless the judge changed
+     * a field marked "sensitive" (here, the time T): that one is announced
+     * later, by hand.
+     */
+    public function testANotificationIsSentOnlyWhenNoSensitiveFieldChanged(): void
+    {
+        $withTime = $this->saveEntry('NOR', 1, self::normalFields('10.25'));
+        $onlyPenalty = $this->saveEntry('NOR', 1, self::normalFields('10.25', ['PEN' => '-2']));
+
+        $this->assertStringNotContainsString(self::NOTIFIED, $withTime['logged']);
+        $this->assertStringContainsString(self::NOTIFIED, $onlyPenalty['logged']);
+    }
+
+    /**
+     * A PECULIARITY OF TODAY'S CODE, kept as it is and reported to the
+     * maintainers. The time is a whole number, 10. It is stored as the
+     * integer 10 and compared with the decimal 10.0 that the form gives, and
+     * PHP says those are not identical. So when only the penalty changes, the
+     * time is also written to the log and, because it is "sensitive", the
+     * teams are not notified. With 10.25 (the test above) neither happens.
+     */
+    public function testAWholeNumberCountsAsChangedWhenAnotherFieldChanges(): void
+    {
+        $this->saveEntry('NOR', 1, self::normalFields('10'));
+        $onlyPenalty = $this->saveEntry('NOR', 1, self::normalFields('10', ['PEN' => '-2']));
+
+        $this->assertEquals(['T' => 10, 'PEN' => -2], $this->world->logLines('NOR')[1]['data']);
+        $this->assertStringNotContainsString(self::NOTIFIED, $onlyPenalty['logged']);
+    }
+
+    /** "Salvar e Avançar" opens the next number. */
+    public function testSalvarEAvancarOpensTheNextCar(): void
+    {
+        $saved = $this->saveEntry('NOR', 1, self::normalFields('10'), 'Salvar e Avançar');
+
+        $this->assertSame('entry.php?p=NOR&t=2', $saved['location']);
+    }
+
+    /**
+     * A value the form does not allow (a positive penalty). Nothing is
+     * saved, and the form comes back with the reason and with everything
+     * the judge typed, so nothing has to be typed twice.
+     */
+    public function testARefusedValueSavesNothingAndKeepsWhatWasTyped(): void
+    {
+        $refused = $this->saveEntry('NOR', 1, self::normalFields('10.25', ['PEN' => '5']));
+
+        $this->assertSame(422, $refused['status']);
+        $this->assertStringContainsString('Nada foi salvo', $refused['body']);
+        $this->assertMatchesRegularExpression('/name="T"[^>]*value="10.25"|value="10.25"[^>]*name="T"/', $refused['body']);
+        $this->assertNull($this->world->stored('NOR', 1));
+        $this->assertSame([], $this->world->logLines('NOR'));
+    }
+
+    /** "Deletar Nota" removes the car's score and leaves a line in the log. */
+    public function testDeletingRemovesTheScore(): void
+    {
+        $this->saveEntry('NOR', 1, self::normalFields('10'));
+        $deleted = $this->deleteEntry('NOR', 1);
+
+        $this->assertSame([302, 'dashboard.php?p=NOR'], [$deleted['status'], $deleted['location']]);
+        $this->assertNull($this->world->stored('NOR', 1));
+        $this->assertSame(['DELETED' => '---'], $this->world->logLines('NOR')[1]['data']);
+    }
+
+    // --- A rolling prova -------------------------------------------------------
+
+    /**
+     * Each save adds an entry, with the time it was saved ("ts"). The log
+     * holds the entry as stored.
+     */
+    public function testEachRollingSaveAddsAnEntry(): void
+    {
+        $first = $this->saveRolling('ROL', 3, ['PTS' => '5', 'MOT' => 'Excesso'], 'Salvar e Avançar');
+        $second = $this->saveRolling('ROL', 3, ['PTS' => '10', 'MOT' => 'Bandeira']);
+
+        $this->assertSame('rolling_entry.php?p=ROL', $first['location']);
+        $this->assertSame('dashboard.php?p=ROL', $second['location']);
+        $entries = $this->world->stored('ROL', 3)['entries'];
+        $this->assertEquals([['Excesso', 5], ['Bandeira', 10]], array_map(fn(array $entry) => [$entry['MOT'], $entry['PTS']], $entries));
+        $this->assertEqualsWithDelta(time(), $entries[1]['ts'], 60);
+        $this->assertEquals($entries, array_column($this->world->logLines('ROL'), 'data'));
+    }
+
+    /** A car that is not present cannot be chosen, and nothing typed is lost. */
+    public function testARollingEntryForAnAbsentCarIsRefused(): void
+    {
+        $refused = $this->saveRolling('ROL', 9, ['PTS' => '5', 'MOT' => 'Excesso']);
+
+        $this->assertSame(422, $refused['status']);
+        $this->assertStringContainsString('value="5"', $refused['body']);
+        $this->assertNull($this->world->stored('ROL', 9));
+    }
+
+    // --- A lap counting prova --------------------------------------------------
+
+    /**
+     * The count wrote 12 laps for car 1 and 10 for car 2. The judge
+     * disqualifies car 1. Only the typed field changes: the laps stay, and
+     * the points follow (0 for car 1; car 2 has 10 of the most laps, 12).
+     */
+    public function testSavingATypedFieldOfALapsProvaKeepsTheLaps(): void
+    {
+        $this->world->putScore('LAP', 1, ['VOLTAS' => 12, 'LAST' => 700, 'BEST' => 55]);
+        $this->world->putScore('LAP', 2, ['VOLTAS' => 10, 'LAST' => 690, 'BEST' => 60]);
+
+        $saved = $this->saveEntry('LAP', 1, ['DESCLAS' => 'SIM']);
+
+        $this->assertSame('dashboard.php?p=LAP', $saved['location']);
+        $this->assertEqualsCanonicalizing(['VOLTAS' => 12, 'LAST' => 700, 'BEST' => 55, 'DESCLAS' => 'SIM'], $this->world->stored('LAP', 1));
+        $this->assertSame(['DESCLAS' => 'SIM'], $this->world->logLines('LAP')[0]['data']);
+        $this->assertEqualsWithDelta([1 => 0, 2 => 400 * 10 / 12], $this->world->points('LAP'), 0.001);
+    }
+
+    /** "Limpar campos manuais" empties what people typed. The laps and the row stay. */
+    public function testClearingALapsProvaKeepsTheLaps(): void
+    {
+        $this->world->putScore('LAP', 1, ['VOLTAS' => 12, 'LAST' => 700, 'BEST' => 55, 'DESCLAS' => 'SIM']);
+
+        $this->deleteEntry('LAP', 1);
+
+        $this->assertEqualsCanonicalizing(['VOLTAS' => 12, 'LAST' => 700, 'BEST' => 55, 'DESCLAS' => null], $this->world->stored('LAP', 1));
+        $this->assertSame(['DELETED' => 'campos manuais'], $this->world->logLines('LAP')[0]['data']);
+        $this->assertEquals([1 => 400], $this->world->points('LAP'));
+    }
+}
