@@ -16,6 +16,11 @@
 **/vendor
 **/node_modules
 **/.next
+**/.svelte-kit
+baja-web/build
+baja-web/csp
+baja-web/test-results
+baja-web/playwright-report
 **/dist
 **/cache
 **/files
@@ -28,3 +33,6 @@ Thumbs.db
 # Local env — never ship secrets into images
 **/.env
 **/.env.local
+
+# Local scratch notes
+.scratch

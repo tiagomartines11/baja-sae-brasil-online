@@ -1,0 +1,242 @@
+# baja-web: the Baja SAE BRASIL app
+
+The site at `app.<domain>`. It is a **static** site: the build is plain HTML,
+CSS and JavaScript files, and every piece of data comes from the PHP API on the
+same host (`/api/...`). There is no Node server in production.
+
+Built with [SvelteKit](https://svelte.dev/docs/kit) 3, Svelte 5 and TypeScript.
+You do not need to know any of them to start: read "Svelte in five minutes"
+below, then copy an existing screen.
+
+## Run it
+
+You need Node 24 (`node --version`). In this folder:
+
+```
+npm ci              # once, and again whenever package-lock.json changes
+npm run dev         # opens on http://localhost:5173, with the public results
+```
+
+`npm run dev` updates the page while you edit. It reads the real, public
+results API. To see a running event without waiting for one, use invented data:
+
+```
+npm run mock-api    # terminal 1
+npm run dev:mock    # terminal 2, then open /resultados?evt=00NE
+```
+
+To try the app with the forum, PHP and the database, as in production:
+
+```
+baja-infra/tests/app-stack/stack.sh up      # from the repository root
+```
+
+The script says how to open it in your browser, and does not touch a
+development stack you already have running.
+
+## Check it
+
+```
+npm run lint          # style and old Svelte syntax
+npm run check         # types
+npm run api-types:check   # the logged-in API's types match docs/app-api.yaml
+npm test              # the logic, without a browser (a second or two)
+npm run build         # writes the site to build/
+../baja-infra/tests/app-stack/stack.sh browser   # a real browser, needs `stack.sh up`
+```
+
+CI runs all of them. After changing the app, run `stack.sh up` again before the
+browser tests: they test the image, not your folder.
+
+## Where things are
+
+| Folder | What is in it |
+|---|---|
+| `src/routes/` | One folder per address: `routes/resultados/+page.svelte` is `/resultados`. `+layout.svelte` is the frame around every page; `+error.svelte` is the "page not found". |
+| `src/lib/screens/<screen>/` | What only that screen uses: its logic (`.ts`, each with its tests beside it in `.spec.ts`) and its pieces (`components/`). |
+| `src/lib/components/` | Pieces shared by the screens: messages, menus, the scrolling table frame. |
+| `src/lib/api/` | **The only place that calls the API**, and the shape of its answers. `app-api.d.ts` is generated from [`docs/app-api.yaml`](../docs/app-api.yaml) by `npm run api-types`, never edited by hand. |
+| `src/lib/session/` | Who is logged in: the `session` object, the login form and the message shown when a session ends. |
+| `src/lib/site/` | The bar's links and the addresses of the forum and the judge area. |
+| `src/lib/styles/` | `tokens.css`: the theme's colours and sizes, generated from the design system, never edited by hand. `base.css`: fonts and page-wide rules. |
+| `static/` | Files served as they are: fonts, logos, icons. |
+| `tests/browser/` | The browser tests. |
+| `tools/` | The mock API and build helpers. |
+
+## Svelte in five minutes
+
+A `.svelte` file is one piece of the page: a `<script>`, some HTML, a `<style>`
+that applies to that piece only.
+
+```svelte
+<script lang="ts">
+	// What whoever uses this piece must give it.
+	let { name }: { name: string } = $props();
+	// A value the screen follows: change it and the page updates.
+	let presses = $state(0);
+	// Worked out from others, and kept up to date.
+	const label = $derived(presses === 1 ? 'vez' : 'vezes');
+</script>
+
+<button onclick={() => presses++}>{name}: {presses} {label}</button>
+{#if presses > 10}<p>Chega.</p>{/if}
+```
+
+- `$effect(() => { ... })` runs code when the values it reads change. Use it to
+  start loading something; use `$derived` for anything that can be calculated.
+- A file that uses `$state` outside a component is named `something.svelte.ts`.
+- Examples on the internet often use the syntax before Svelte 5 (`export let`,
+  `on:click`, `<slot>`, stores). `npm run lint` refuses it; `eslint.config.js`
+  lists each old form and what to write instead.
+
+## Add a screen
+
+1. **Address:** create `src/routes/<address>/+page.svelte`, with a `<title>`
+   inside `<svelte:head>`. What the screen is showing goes after the `?`
+   (`?evt=26BR`), not in the path: the site is plain files, so only addresses
+   known at build time exist. Never put personal data in an address.
+2. **Data:** public results: add a function to `src/lib/api/`. Anything that
+   needs a login: `session.get()` and `session.send()`, see
+   [Login and session](#login-and-session). A screen loads with one call, two
+   at most, never one that waits for another.
+3. **Logic and pieces:** `src/lib/screens/<screen>/`. Keep decisions in `.ts`
+   files with tests; keep the `.svelte` files about drawing.
+4. **Link:** if it belongs in the bar, add it to `src/lib/site/navigation.ts`.
+5. **Browser test:** `tests/browser/<screen>.spec.ts`, importing `test` from
+   `./fixtures`.
+
+Examples to follow: `routes/+page.svelte` with `lib/screens/inicio/` (small,
+needs a login) and `routes/resultados/` with `lib/screens/resultados/` (large,
+public).
+
+## Rules every screen follows
+
+- **Nothing moves unless the person asked for it.** Reserve the final size
+  before the data arrives. A message goes over the page, or in a place with
+  nothing after it. The browser tests fail when anything moves by itself.
+- No data is hidden on small screens: a table scrolls sideways instead.
+- Text from the API is inserted as text, never as HTML.
+- What the app hides is a convenience. PHP decides who may see or do something.
+- Design each state: loading, empty, error, no permission, offline.
+- Every text on screen is in Brazilian Portuguese.
+- No scripts, fonts or images from other sites. The server's
+  Content-Security-Policy refuses them.
+- Files in `static/` are kept by browsers for up to 30 days: give a changed one
+  a new name.
+- Versions in `package.json` are exact. Dependabot proposes the updates.
+
+## Login and session
+
+The accounts are the forum's. The form on `/entrar` posts to the forum, which
+always sends the browser back to `/entrar/retorno`; that page goes on to where
+the person wanted to be, or shows what went wrong.
+
+Every screen uses the same object, from `src/lib/session/session.svelte.ts`:
+
+```ts
+import type { HomeAnswer } from '#lib/api/appClient.ts';
+import { session } from '#lib/session/session.svelte.ts';
+
+session.status;                  // 'loading', 'loggedIn', 'loggedOut', 'unavailable'
+session.user?.username;
+const home = await session.get<HomeAnswer>('/home');      // load
+await session.send('PUT', '/some/address', { score: 10 }); // save
+```
+
+- **A page belongs to whoever opened it.** If their session ends, or somebody
+  else logs in on the same browser, the page stays as it is, with what was
+  typed. A message opens over it, the login happens in a second window, and the
+  first one notices by itself. Until its owner is back, `send()` saves nothing
+  and throws. So: when `send()` throws, keep what was typed on the screen.
+- While **somebody else** is logged in, `get()` loads nothing either: it opens
+  the message and throws an error with the code `OTHER_PERSON`. The answer would
+  be the other person's data under the owner's name. `src/routes/+page.svelte`
+  shows how a screen loads again once the owner is back.
+- Both add the token of the login the page was opened with, and get a new one
+  when the same person logged in again. By it the server notices a change of
+  person that the page cannot see, such as a login on the forum.
+- **"Lembrar-me"** needs one trip to the forum and back. Only a page that has
+  nothing typed in it yet may leave for that: it says so in its `+page.ts`, with
+  `mayLeaveToResume: true` (see `src/routes/+page.ts`).
+
+A new screen does not repeat any of that: `loadScreen()` loads its data and
+`LoadedPage.svelte` shows the waiting, the "Entre" and the errors
+(`src/lib/session/`). `routes/meus-dados/+page.svelte` is a short example.
+
+## The volunteers' pages
+
+| Address | What it is |
+|---|---|
+| `/voluntarios` | for a visitor, what is open; for a volunteer, where they stand and the one next thing |
+| `/voluntarios/cadastro` | who they are, once for all years |
+| `/voluntarios/inscricao?evento=…` | the sign-up for one event |
+| `/voluntarios/entrar#…`, `/voluntarios/parar#…` | links from e-mails |
+| `/meus-dados` | what we have about the person |
+
+- **The forms are data.** HR writes them ([docs/voluntarios.md](../docs/voluntarios.md));
+  `FormWizard.svelte` shows any of them, one section at a time, and `Field.svelte`
+  any type of question. A new type needs a case in `Field.svelte` and in `answers.ts`.
+- **Which questions are shown** is decided here (`conditions.ts`) and again by the
+  server. Both are tested with one list, `baja-php/tests/fixtures/so-se.json`.
+- **Drafts are on the server**, never in the browser (`formDraft.svelte.ts`).
+- **The secret of a link** comes after `#`, which browsers do not send. The page
+  takes it out of the address bar at once and sends it in a body.
+- Never "campanha", "rodada" or "candidatura" on screen: "inscrição", and the
+  event's name.
+
+To try them, `stack.sh volunteers` fills the test stack with made-up people. They
+are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
+`vol-novo-computador`, password `123456`.
+
+## HR's pages about the volunteers
+
+| Address | What it is |
+|---|---|
+| `/gestao/voluntarios?prog=BAJA` | the registrations, first those waiting; approving several |
+| `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, and everything on file |
+| `/gestao/voluntarios/inscricoes?prog=BAJA&evento=…` | who signed up for an event, how many per day and rank, the spreadsheet |
+| `/gestao/voluntarios/evento?prog=BAJA&evento=…` | dates, how many were invited and signed up, the e-mails |
+| `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
+
+- `ManagedPage.svelte` is the frame of each: it finds out which programs the
+  person manages, and links the pages to each other. `WithEvent.svelte` adds the
+  choice of an event. Buttons they may not use are not shown; the API refuses anyway.
+- **What is searched is never in the address.** The list is kept in memory
+  (`pagedList.svelte.ts`), so coming back from a record finds it as it was.
+- **Restricted things are not on the page.** A CPF, a diet or the reason of a
+  standing is asked for with a purpose, shown in a dialog, and forgotten when it
+  closes.
+- Every word of the API becomes Portuguese in one file, `words.ts`.
+
+In the test stack, log in as `vol-rh-computador` (decides and reads everything)
+or `vol-gerente-computador` (sees, does not decide), password `123456`.
+
+## Início, the front page
+
+The pages each person's roles open, in one event (`?evt=26BR`; without it, the
+server chooses). The links lead to the judge area. The list comes from
+`Baja\Juiz\Inicio`, which the judge area's own start page uses too, so the two
+cannot differ.
+
+## The results page
+
+- Any event, chosen from a menu by year; with none in the address, the one the
+  API marks as the site's default. The address says what is open:
+  `?evt=26BR`, `&r=26BR_END` (a table), `&live=END` (a race),
+  `&equipe=28` (a team), `&destaque=28` (a team's row marked).
+- During an event the data refreshes every 5 s (2 s for a race). Numbers change
+  in place; rows only change order when the visitor presses "Reordenar" or
+  ticks "Reordenar sozinho".
+- `lib/screens/resultados/displayText.ts` reads the official page's HTML (struck
+  through scores, cones, colours) safely, without ever inserting it.
+
+Known gaps:
+
+- The team page asks for every table of the event, about twenty requests per
+  visit, because the API has no endpoint for one team. It does not refresh
+  during an event. Only `teamScreen.svelte.ts` would change.
+- Events not marked as finished in the API are treated as running and refreshed.
+- Links, other colours and sizes typed into a formula are dropped.
+- On a phone, a table's header does not stay on screen when scrolling down.
+- Tournaments are a list of matches per round, not a drawn bracket.
+- The sort choice is not kept in the address.

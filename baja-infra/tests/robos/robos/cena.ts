@@ -1,0 +1,33 @@
+/** What every robot of a run shares. */
+import type { Correio } from './correio.ts'
+import type { Diario } from './diario.ts'
+import type { Fatos } from './formulario.ts'
+import type { Lugar } from './navegador.ts'
+import type { Plano } from './pessoas.ts'
+
+export interface Cena {
+  lugar: Lugar
+  plano: Plano
+  /** Of every robot's account; made for this run. */
+  senha: string
+  /** From bastidores/Preparo.php. */
+  evento: string
+  programa: string
+  fatos: { cadastro: Fatos; inscricao: Fatos }
+  diario: Diario
+  correio: Correio
+}
+
+/** What HR writes for itself starts with this, so that it can be recognised if it ever reaches a volunteer. */
+export const NOTA_INTERNA = 'NOTA-INTERNA-DO-RH'
+
+/** Runs `fazer` for each one, never more than `juntos` at the same time. */
+export async function emFila<T>(lista: readonly T[], juntos: number, fazer: (item: T) => Promise<void>): Promise<void> {
+  const fila = [...lista]
+  const caixas = Array.from({ length: Math.min(juntos, fila.length) }, async () => {
+    for (let item = fila.shift(); item !== undefined; item = fila.shift()) await fazer(item)
+  })
+  await Promise.all(caixas)
+}
+
+export const esperar = (ms: number): Promise<void> => new Promise((pronto) => setTimeout(pronto, ms))

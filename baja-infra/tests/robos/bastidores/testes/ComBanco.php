@@ -1,0 +1,141 @@
+<?php
+declare(strict_types=1);
+
+namespace Robos\Testes;
+
+use Baja\Model\User;
+use Baja\Model\UserQuery;
+use Baja\Pessoa\Banco;
+use Baja\Rbac\RbacServices;
+use Baja\Rbac\SystemClock;
+use Baja\Tests\Support\WritableTestDatabase;
+use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Servicos;
+use PHPUnit\Framework\TestCase;
+use Robos\Preparo;
+use Robos\Robo;
+
+/**
+ * Base of the tests that need a database (rodar.sh makes an empty one).
+ *
+ * In every test there are two kinds of made-up people: "real" ones, who stand
+ * for the volunteers already there, and robots. Neither exists.
+ */
+abstract class ComBanco extends TestCase
+{
+    protected Banco $banco;
+    protected Servicos $s;
+    protected User $quemRoda;
+    private int $proximaConta = 800000;
+
+    protected function setUp(): void
+    {
+        $porQue = WritableTestDatabase::whyUnavailable();
+        $porQue === null || self::markTestSkipped($porQue);
+        $this->banco = new Banco(WritableTestDatabase::propel());
+        $this->esvaziar();
+        $this->s = new Servicos($this->banco, new SystemClock());
+        $this->quemRoda = UserQuery::create()->findOneByUsername('superadmin');
+        $this->preparo()->carregarExemplo('/var/www/html/scripts/voluntarios-exemplos');
+    }
+
+    protected function preparo(): Preparo
+    {
+        return new Preparo($this->s, RbacServices::create($this->banco->con, new SystemClock()));
+    }
+
+    /** Each test starts with nobody, as if the database were new. Only possible because it is ours. */
+    private function esvaziar(): void
+    {
+        $this->banco->executar('SET FOREIGN_KEY_CHECKS = 0');
+        foreach ($this->banco->coluna("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'baja_resultados' AND (TABLE_NAME LIKE 'voluntario\\_%' OR TABLE_NAME LIKE 'pessoa%' OR TABLE_NAME IN ('atividade_catalogo', 'cargo', 'comite', 'comite_funcao', 'tipo_credencial', 'tipo_vinculo', 'area_atuacao'))") as $tabela) {
+            // Emptying an empty table is what takes long, and DELETE is quicker than TRUNCATE for a few rows. History refuses DELETE.
+            if ($this->banco->valor("SELECT 1 FROM `$tabela` LIMIT 1") !== null) {
+                $this->banco->executar($tabela === 'voluntario_historico' ? "TRUNCATE TABLE `$tabela`" : "DELETE FROM `$tabela`");
+            }
+        }
+        $this->banco->executar('SET FOREIGN_KEY_CHECKS = 1');
+        $this->banco->executar("DELETE FROM user_role WHERE user_id IN (SELECT user_id FROM user WHERE username LIKE 'robo-%')");
+        $this->banco->executar("DELETE FROM user WHERE username LIKE 'robo-%'");
+        $this->banco->executar('DELETE FROM phpbb_baja.phpbb_users WHERE user_id >= 800000');
+    }
+
+    /** A forum account, copied from one of the seed. */
+    protected function conta(string $nome, string $email): int
+    {
+        $linha = $this->banco->linha("SELECT * FROM phpbb_baja.phpbb_users WHERE username = 'juiz1'");
+        $id = $this->proximaConta++;
+        $linha = ['user_id' => $id, 'username' => $nome, 'username_clean' => $nome, 'user_email' => $email] + $linha;
+        $gravaveis = $this->banco->coluna("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = 'phpbb_baja' AND TABLE_NAME = 'phpbb_users' AND EXTRA NOT LIKE '%GENERATED%'");
+        $linha = array_intersect_key($linha, array_flip($gravaveis));
+        $this->banco->executar('INSERT INTO phpbb_baja.phpbb_users (`' . implode('`, `', array_keys($linha)) . '`) VALUES (' . Banco::marcas($linha) . ')', array_values($linha));
+        return $id;
+    }
+
+    /** Somebody who opened the site, said who they are and sent the registration. */
+    protected function voluntario(string $conta, string $email, string $nome, string $equipe = 'Não'): int
+    {
+        $pessoa = $this->s->contas->criar($this->s->forum->buscar($this->conta($conta, $email)), $nome, Robo::PROGRAMA);
+        $tela = $this->s->cadastroVoluntario->formulario(Robo::PROGRAMA, $pessoa);
+        $this->s->cadastroVoluntario->enviar(Robo::PROGRAMA, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], [
+            'nome' => $nome, 'telefone' => '11 90000-0000', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2020, 'vinculo-equipe' => $equipe,
+        ]);
+        return $pessoa;
+    }
+
+    /** Signs up for every part of the event. */
+    protected function inscrever(int $pessoa, string $evento): void
+    {
+        $id = $this->s->campanhas->id($evento);
+        $dia = $this->banco->valor("SELECT inicio FROM voluntario_rodada WHERE campanha_id = ? AND codigo = 'presencial'", [$id]);
+        $tela = $this->s->inscricoes->formulario($id, $pessoa);
+        $this->s->inscricoes->enviar($id, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], [
+            'rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$dia 08:00", 'fim' => "$dia 12:00"]]], 'compromisso' => true,
+        ]);
+    }
+
+    /**
+     * A whole run in miniature: people who arrived in different ways, HR's
+     * decisions, a sign-up, a pair of possible duplicates, e-mails.
+     */
+    protected function robos(): void
+    {
+        $this->preparo()->fazer(self::plano(), $this->quemRoda);
+        $rh = UserQuery::create()->findOneByUsername('robo-901');
+        $nova = $this->voluntario('robo-001', 'robo-001@robos.invalid', 'Robô Um');
+        $this->s->relacoes->semImpedimento(Robo::PROGRAMA, [$this->s->relacoes->ler($nova, Robo::PROGRAMA)['relacao_id']], $rh);
+        $this->s->analiseCadastros->aprovar($this->s->cadastroVoluntario->ler(Robo::PROGRAMA, $nova)['cadastro_id'], (int) $this->banco->valor("SELECT cargo_id FROM cargo WHERE codigo = 'assessor'"), $rh, true);
+        $this->inscrever($nova, Robo::EVENTO);
+        $candidatura = (int) $this->banco->valor('SELECT candidatura_id FROM voluntario_candidatura ORDER BY candidatura_id DESC LIMIT 1');
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao', 'Motivo interno');
+        // The same name as somebody on file: HR is shown a pair of possible duplicates.
+        $this->voluntario('robo-004', 'robo-004@robos.invalid', 'Robô Quatro', 'Fui da Equipe Inventada.');
+        $this->conta('robo-901', 'robo-901@robos.invalid');
+    }
+
+    /** @return array<string, mixed> as robos/planejar.ts makes it, but tiny */
+    protected static function plano(): array
+    {
+        $pessoa = static fn(int $n, string $nome, string $chegada, ?string $antigo = null): array => [
+            'conta' => sprintf('robo-%03d', $n), 'email' => sprintf('robo-%03d@robos.invalid', $n), 'nome' => $nome, 'telefone' => '11 90000-0000', 'chegada' => $chegada, 'email_no_cadastro' => $antigo, 'cpf' => null,
+        ];
+        return ['pessoas' => [
+            $pessoa(1, 'Robô Um', 'nova'),
+            $pessoa(2, 'Robô Dois', 'mesmo_email'),
+            $pessoa(3, 'Robô Três', 'convidada', 'robo-003-antigo@robos.invalid'),
+            $pessoa(4, 'Robô Quatro', 'repetida', 'robo-004-antigo@robos.invalid'),
+        ], 'rh' => ['robo-901', 'robo-902']];
+    }
+
+    /**
+     * What every row of every table looks like, as one number per table. Two
+     * equal photographs mean that not one letter changed.
+     *
+     * @return array<string, string>
+     */
+    protected function fotografia(): array
+    {
+        $tabelas = $this->banco->coluna("SELECT CONCAT('baja_resultados.`', TABLE_NAME, '`') FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'baja_resultados' AND TABLE_TYPE = 'BASE TABLE'");
+        return array_column($this->banco->linhas('CHECKSUM TABLE ' . implode(', ', $tabelas) . ' EXTENDED'), 'Checksum', 'Table');
+    }
+}

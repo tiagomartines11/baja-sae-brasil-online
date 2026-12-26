@@ -1,0 +1,177 @@
+# Runbook: the volunteer robots on staging
+
+For whoever runs staging. It fills staging with 300 made-up volunteers, for
+you to try HR's pages, and then deletes them. Never in production: there the
+robots refuse to run.
+
+The outputs below come from real runs on the test stack, which has the same
+proxy mode as staging. On staging, `teste` reads `staging`, and the numbers
+under "dos outros" are staging's own.
+
+Everything is run on the staging VPS, from the repository's folder. **Don't
+pass `-f` to `docker compose` there.**
+
+## Before you start
+
+- The volunteers' tables, texts and forms are already on staging, with at least
+  one BAJA event that has a sign-up form. The robots copy the newest one.
+- Nobody else is testing the volunteer system at that moment. For the
+  duration, people who open the site see one more open event, "Teste com
+  robôs (não se inscreva)".
+- You have a username in the judge area that may give the role
+  `volunteer_hr` for the program BAJA. The HR robots get it in your name, for
+  12 hours at most, and lose it when the run ends.
+- Mailpit keeps 500 messages and 300 robots receive about 540, so older
+  messages in it will disappear.
+
+## 1. Let the robots receive e-mail
+
+In `baja-infra/.env`, add `@robos.invalid` to the list, and keep what is there:
+
+```
+VOLUNTARIO_EMAIL_PERMITIDOS=<what is already there>,@robos.invalid
+```
+
+Then, from `baja-infra/`:
+
+```bash
+docker compose up -d baja-app
+docker compose exec baja-app printenv ROBOS_PERMITIDOS
+```
+
+Expected: `staging`. If it prints nothing, the code with the robots is not on
+staging yet, or `COMPOSE_FILE` in `.env` lacks the staging file.
+
+## 2. May they run here?
+
+Changes nothing.
+
+```bash
+baja-infra/tests/robos/robos.sh staging conferir
+```
+
+Expected:
+
+```
+Pode: marca "staging", domínio bajasaebrasil.com.br, e-mails só para o Mailpit.
+```
+
+Anything else is a refusal, with the reasons in Portuguese. **Fix the cause.
+Never work around a refusal.**
+
+## 3. See that nothing is there
+
+```bash
+baja-infra/tests/robos/robos.sh staging limpar
+```
+
+Expected: `0 linha(s) de robôs em 0 tabela(s)` twice, for the system and for
+the forum, and at the end `Nada foi apagado.`
+
+## 4. A small run first
+
+```bash
+baja-infra/tests/robos/robos.sh staging popular --ate=inscritos --quantos=20 --autor=<your username>
+```
+
+It takes about half a minute here, and may take longer on staging. Expected: a
+report that begins with
+
+```
+# Robôs voluntários: staging
+
+✅ Todas as regras testadas valeram.
+```
+
+With ❌, stop. The report says which rule, which robot and at which step. Keep
+the file (its name is printed at the end), clean (step 6), and send the
+report on: it has no personal data.
+
+Then clean, as in step 6.
+
+## 5. The 300
+
+```bash
+baja-infra/tests/robos/robos.sh staging popular --ate=inscritos --quantos=300 --autor=<your username>
+```
+
+About 4 minutes here. Expected, besides the ✅:
+
+```
+- cadastros enviados: 300
+- inscrições enviadas: 276
+```
+
+and, under "Regras que ninguém chegou a testar", the two rules about places
+("vaga") and the one about HR's message. They need steps that `popular` does
+not do.
+
+Now try HR's pages with your own account. Search for `@robos.invalid` to see
+only robots. There are people waiting for approval, answers about teams to
+evaluate, and a few duplicates.
+
+If you decide something about a robot, that is fine, and it is deleted with the
+rest. **Do not join a robot with a real person:** the cleaning would then
+refuse to delete anything.
+
+## 6. Clean
+
+First only look:
+
+```bash
+baja-infra/tests/robos/robos.sh staging limpar
+```
+
+Expected: a table like this one, shortened here. "dos outros" is what is not
+the robots'.
+
+```
+No sistema                           dos robôs  dos outros
+  pessoa                                   315           0
+  voluntario_cadastro                      315           0
+  voluntario_campanha                        1           2
+  ...
+Nada foi apagado. Para apagar: robos.sh staging limpar --apagar
+```
+
+If it says `ATENÇÃO: há coisas de robôs misturadas com as de outras pessoas`,
+stop: somebody real signed up for the robots' event, or was joined with a
+robot. Nothing can be deleted until that is undone.
+
+Then delete:
+
+```bash
+baja-infra/tests/robos/robos.sh staging limpar --apagar
+```
+
+Expected: the same table with one more column, "ficaram", **equal to "dos
+outros" on every line**, and at the end:
+
+```
+No Mailpit: 500 mensagem(ns) para robôs, todas apagadas.
+Limpo. As linhas de role_audit sobre os robôs do RH ficam: essa tabela não aceita apagar.
+```
+
+The command compares the counts of every table by itself. If one does not
+match, it undoes everything, says which, and ends with an error. The usual
+cause is somebody using the site at that moment: run it again.
+
+Step 3 again must now find zero.
+
+## 7. Afterwards
+
+Take `@robos.invalid` out of `VOLUNTARIO_EMAIL_PERMITIDOS`, if no other run is
+planned, and `docker compose up -d baja-app`. `conferir` then refuses, as it
+should.
+
+## When something goes wrong
+
+| What happened | What to do |
+| --- | --- |
+| You pressed Ctrl-C | The robots stop and lose the HR role. Clean (step 6) |
+| The connection to the server dropped, or the command was killed | The robots may still be working. `limpar --apagar` stops them first, and then cleans |
+| `Já há robôs aqui, de uma execução anterior` | Clean (step 6) |
+| `CPF(s) inventado(s) já são de alguém daqui` | Add `--semente=2`, or any other number |
+| `Não há nenhum evento com formulário de inscrição para copiar` | HR's form was not loaded on staging yet |
+| `O usuário de --autor não existe na área de juízes` | Check the username you typed. Nothing was changed |
+| It stops saying that e-mails to other people are waiting | The queue has messages for real people, and the robots will not send them. Find out why they are waiting |

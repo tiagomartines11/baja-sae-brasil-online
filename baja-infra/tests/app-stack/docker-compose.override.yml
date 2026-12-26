@@ -1,0 +1,78 @@
+# Changes to baja-infra/docker-compose.yml that let a second copy of the
+# stack run beside a developer's own (or another agent's), for the app's
+# tests. Used by stack.sh; never by production or staging.
+#
+#   - no fixed container names, and images under the project's own name;
+#   - one published port, nginx's, on 127.0.0.1 (APP_STACK_PORT);
+#   - only what the app needs: no Fórmula forum, baja-js, TTS or mail;
+#   - inside the stack's network, nginx answers to the sites' names, so a
+#     browser in a container opens http://app.baja.local as a person would.
+services:
+  mysql:
+    container_name: !reset null
+    ports: !reset []
+  redis:
+    container_name: !reset null
+    ports: !reset []
+  phpbb-baja:
+    container_name: !reset null
+    image: ${COMPOSE_PROJECT_NAME}-phpbb-baja
+  # Catches every e-mail of the stack: the forum's confirmation and the
+  # volunteers' links. The tests read them from its API.
+  mailpit:
+    container_name: !reset null
+    profiles: !reset []
+    ports: !reset []
+  baja-app:
+    container_name: !reset null
+    image: ${COMPOSE_PROJECT_NAME}-app
+    environment:
+      # Lets seed-volunteers.php empty the volunteers' tables: only here.
+      BAJA_APP_STACK: "1"
+      # E-mails go to mailpit, and only to addresses that cannot exist.
+      VOLUNTARIO_EMAIL_PERMITIDOS: "@exemplo.invalid"
+      # "fake-key-for-the-test-stack-only", in base64.
+      STORAGE_ENCRYPTION_KEY: ZmFrZS1rZXktZm9yLXRoZS10ZXN0LXN0YWNrLW9ubHk=
+    volumes:
+      # The API's contract, which the PHP tests compare every answer with.
+      - ../docs:/var/www/docs:ro
+      - ./tests/app-stack:/var/www/app-stack:ro
+  baja-web:
+    container_name: !reset null
+    image: ${COMPOSE_PROJECT_NAME}-web
+  nginx:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:${APP_STACK_PORT}:80"
+    depends_on: !override
+      phpbb-baja:
+        condition: service_started
+      baja-app:
+        condition: service_started
+      baja-web:
+        condition: service_started
+    networks: !override
+      baja:
+        aliases:
+          - app.baja.local
+          - api.baja.local
+          - forum.baja.local
+          - juiz.baja.local
+
+  # The browser tests (baja-web/tests/browser). The image holds the browsers;
+  # its version must be the one of @playwright/test in baja-web/package.json,
+  # which stack.sh checks. Started only by `stack.sh browser`.
+  browser:
+    profiles: ["browser"]
+    image: mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+    init: true
+    ipc: host
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      HOME: /tmp
+      CI: ${CI:-}
+    working_dir: /repo/baja-web
+    volumes:
+      - ../baja-web:/repo/baja-web
+    networks:
+      - baja
