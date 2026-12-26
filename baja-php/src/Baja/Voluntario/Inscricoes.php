@@ -91,7 +91,7 @@ final class Inscricoes
     public function salvarRascunho(int $campanhaId, int $pessoaId, #[\SensitiveParameter] array $entrada, ?int $anterior): array
     {
         $formulario = $this->montar($this->aberta($campanhaId));
-        return $this->banco->transacao(fn() => $this->rascunhos->salvar(Dono::inscricao($this->inscricao($campanhaId, $pessoaId)), $formulario['versao_id'], Formularios::perguntas($formulario), $entrada, $anterior));
+        return $this->banco->transacao(fn() => $this->rascunhos->salvar(Dono::inscricao($this->inscricao($campanhaId, $pessoaId)), $formulario['versao_id'], Formularios::perguntas($formulario), $entrada, $anterior), concorrida: true);
     }
 
     /**
@@ -124,7 +124,7 @@ final class Inscricoes
             // Once per sign-up: correcting an answer does not send another e-mail.
             $this->fila->colocar("inscricao_recebida:$inscricaoId", Modelos::INSCRICAO_RECEBIDA, (string) $campanha['programa_id'], $pessoaId, ['campanha_id' => $campanhaId]);
             return ['inscricao_id' => $inscricaoId, 'avisos' => $fatos['avisos']];
-        });
+        }, concorrida: true);
     }
 
     /**

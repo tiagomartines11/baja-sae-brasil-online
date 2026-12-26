@@ -75,7 +75,7 @@ final class Contas
             }
             $this->ligar($registros[0], $conta, 'email', $programaId, $this->emailId($registros, $conta->email));
             return ['pessoa_id' => $registros[0], 'conectada_agora' => true];
-        });
+        }, concorrida: true);
     }
 
     /** "I am new": a person for this account, or the one it already has. */
@@ -98,7 +98,7 @@ final class Contas
                     $this->pessoas->apontarDuplicata($pessoaId, (int) $id, $sinais);
                 }
                 return $pessoaId;
-            });
+            }, concorrida: true);
         } catch (Recusado $e) {
             // Two clicks at once: the other one created the person.
             return $e->motivo === Recusado::BANCO ? $this->pessoas->porConta($conta->id) ?? throw $e : throw $e;
@@ -181,7 +181,7 @@ final class Contas
             $this->links->marcarUsado((int) $link['link_id'], $conta->id);
             $this->ligar($pessoaId, $conta, 'link', $programaId, (int) $link['email_id']);
             return $pessoaId;
-        });
+        }, concorrida: true);
         // Thrown only now, so that the possible duplicate stays written down.
         return $resultado instanceof Recusado ? throw $resultado : $resultado;
     }

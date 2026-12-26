@@ -225,7 +225,7 @@ final class Itens
                 $this->candidaturas->gravarPreferencias($candidaturaId, (int) $c['rodada_id'], $fatos['preferencia'][$c['rodada_id']]);
             }
             return $fatos['avisos'];
-        });
+        }, concorrida: true);
     }
 
     /** The person confirms their place. */
