@@ -346,7 +346,9 @@ final class EmailsTest extends InscricaoDbTestCase
     /** A name typed as "{link}" stays a name. Line breaks in it do not make new lines. */
     public function testAStrangeName(): void
     {
-        $this->inscrever($this->novata('Ana Teste'), ['nome' => '{link} Teste']);
+        $ana = $this->novata('Ana Teste');
+        $this->inscrever($ana);
+        $this->banco->executar("UPDATE pessoa SET nome = '{link} Teste' WHERE pessoa_id = ?", [$ana]);
         $this->enviarFila();
         $this->assertStringContainsString('Olá, {link} Teste!', $this->carteiro->enviados[0]['corpo']);
     }

@@ -63,16 +63,6 @@ final class RelacoesEquipe
         $this->banco->inserir('pessoa_relacao_equipe', ['pessoa_id' => $registros[0], 'programa_id' => $programaId, 'texto' => $texto, 'criado_em' => $this->agora()]);
     }
 
-    /** What the person said last, for their own page and to fill in the form; null when they were never asked. */
-    public function texto(int $pessoaId, string $programaId): ?string
-    {
-        $registros = $this->pessoas->registros($pessoaId);
-        return $this->banco->valor(
-            'SELECT texto FROM pessoa_relacao_equipe WHERE programa_id = ? AND substituida_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY relacao_id DESC LIMIT 1',
-            [$this->programas->doCadastro($programaId), ...$registros]
-        );
-    }
-
     /**
      * The answer that counts, one row for each person: raiz, relacao_id,
      * texto, criado_em, avaliacao_id and resultado (both null: it waits),

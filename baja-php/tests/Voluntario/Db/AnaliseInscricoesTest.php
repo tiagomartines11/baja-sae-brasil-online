@@ -186,7 +186,7 @@ final class AnaliseInscricoesTest extends InscricaoDbTestCase
         $this->banco->executar('UPDATE pessoa SET telefone = NULL WHERE pessoa_id = ?', [$caio]);
 
         $lidos = $this->s->analiseInscricoes->contatos($this->campanha, ['dia' => '2099-03-21'], $this->gerente, 'Planilha de inscritos');
-        $this->assertSame([$bia => ['email' => 'bia@exemplo.invalid', 'telefone' => '11 91111-1111'], $caio => ['email' => 'caio@exemplo.invalid', 'telefone' => null]], $lidos);
+        $this->assertSame([$bia => ['email' => 'bia@exemplo.invalid', 'telefone' => '+5511911111111'], $caio => ['email' => 'caio@exemplo.invalid', 'telefone' => null]], $lidos);
         $this->assertSame([
             [$bia, 'contato', 'Planilha de inscritos', $this->gerente->getUserId(), self::ABERTA], [$caio, 'contato', 'Planilha de inscritos', $this->gerente->getUserId(), self::ABERTA],
         ], array_map('array_values', $this->banco->linhas('SELECT pessoa_id, tipo, finalidade, autor_id, criado_em FROM pessoa_acesso_restrito ORDER BY pessoa_id')));

@@ -19,8 +19,6 @@ use Baja\Rbac\Scope\ScopeNode;
 use Baja\Validacao\Telefone;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
-use Baja\Voluntario\Formulario\Dono;
-use Baja\Voluntario\Formulario\Envios;
 
 /**
  * HR and the registrations of volunteers (BAJAAPP-119). The person's side is
@@ -52,7 +50,6 @@ final class AnaliseCadastros
         private Cadastros $cadastros,
         private Programas $programas,
         private RegistroCadastro $registro,
-        private Envios $envios,
         private Fila $fila,
         private RelacoesEquipe $relacoes,
         private Perfil $perfil,
@@ -204,7 +201,7 @@ final class AnaliseCadastros
      * @return array<string, mixed> what listar() gives, and: cpf_mascarado, dados (Pessoas::dados), emails, formacoes, vinculos, areas,
      *         historico (historico_id, da_pessoa: they wrote it; apontamento: what they say is wrong, waiting for HistoricoProprio::responder(), or null: apontamento_id, texto, quando),
      *         faltas (as in Voluntariado::situacao), corrigir ("card.field" => what is wrong on file), motivacao, nome_mudou (antes, depois, quando; or null),
-     *         identidade (meio, em, por; null when it was not checked), respostas (Envios::ler, null when they never sent the form), cargo_sugerido (cargo_id, codigo, nome or null),
+     *         identidade (meio, em, por; null when it was not checked), respostas (always null: there is no registration form any more), cargo_sugerido (cargo_id, codigo, nome or null),
      *         relacao (RelacoesEquipe::ler: also quando, avaliacao with who decided, when and why, and anterior), mudancas (de, para, origem, motivo, mensagem, quem, quando), duplicatas (Duplicatas::pendentes, only about them)
      */
     public function ler(int $cadastroId, User $leitor): array
@@ -213,7 +210,6 @@ final class AnaliseCadastros
         $registros = $this->pessoas->registros((int) $c['pessoa_id']);
         $item = $this->pagina($c['programa_id'], 'pessoa_id = ?', [$registros[0]], 'cadastro_id', 1)->itens[0] ?? throw new Recusado(Recusado::NAO_EXISTE, 'Cadastro não encontrado.');
         $em = Banco::marcas($registros);
-        $envio = $this->envios->ultimo(Dono::cadastro($item['cadastro_id']));
         try {
             $cpf = $this->cpf->mascarado($registros[0]);
         } catch (Recusado) {
@@ -246,7 +242,7 @@ final class AnaliseCadastros
                  WHERE p.pessoa_id IN ($em) AND p.identidade_conferida_em IS NOT NULL ORDER BY p.identidade_conferida_em DESC LIMIT 1",
                 $registros
             ),
-            'respostas' => $envio === null ? null : $this->envios->ler((int) $envio['envio_id']),
+            'respostas' => null, // The screens still read it.
             'relacao' => $this->relacoes->ler($registros[0], $c['programa_id']),
             'cargo_sugerido' => $sugerido === null ? null : $this->cargo($sugerido),
             'mudancas' => $this->banco->linhas(

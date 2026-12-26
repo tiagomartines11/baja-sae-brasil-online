@@ -37,11 +37,12 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         return $this->s->ficha->cargoEm($pessoa, 'ZZEXEMPLO', $this->clock->now()->format('Y-m-d'))['codigo'] ?? null;
     }
 
-    /** Somebody who sent their registration. @return array{0: int, 1: int} the person and the registration */
+    /** Somebody who asked to be a volunteer. $mudar as in cartoes(). @return array{0: int, 1: int} the person and the registration */
     private function cadastrada(string $nome, array $mudar = []): array
     {
         $pessoa = $this->novata($nome);
-        return [$pessoa, $this->cadastrar($pessoa, $mudar)['cadastro_id']];
+        $this->pedirParaSer($pessoa, $mudar);
+        return [$pessoa, (int) $this->cadastroDe($pessoa)['cadastro_id']];
     }
 
     /** @return string[] the names in the list, in order */
@@ -57,7 +58,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
      */
     public function testApproving(): void
     {
-        [$ana, $id] = $this->cadastrada('Ana Teste', ['tem-cpf' => true, 'cpf' => self::cpf('123123123')]);
+        [$ana, $id] = $this->cadastrada('Ana Teste', ['identificacao' => ['cpf' => self::cpf('123123123')]]);
         $ficha = $this->s->analiseCadastros->ler($id, $this->rh);
         $this->assertSame(['assessor', true, 'informado', null], [$ficha['cargo_sugerido']['codigo'], $ficha['formado'], $ficha['cpf'], $ficha['cargo']]);
         $this->assertStringNotContainsString(self::cpf('123123123'), json_encode($ficha));
@@ -80,7 +81,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         foreach ([null, $deOutro, $parado, 999999999] as $cargo) {
             $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->analiseCadastros->aprovar($id, $cargo, $this->rh, semCpf: true));
         }
-        $this->assertSame(['em_analise', null], [$this->s->cadastroVoluntario->ler('ZZEXEMPLO', $ana)['estado'], $this->cargoDe($ana)]);
+        $this->assertSame(['em_analise', null], [$this->cadastroDe($ana)['estado'], $this->cargoDe($ana)]);
         $this->assertSame([], $this->enviarFila());
 
         // Somebody who already has one keeps it.
@@ -96,6 +97,27 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->analiseCadastros->aprovar($id, $this->cargo('assessor'), $this->rh));
         $this->s->analiseCadastros->aprovar($id, $this->cargo('assessor'), $this->rh, semCpf: true);
         $this->assertSame('nao_tem', $this->s->analiseCadastros->ler($id, $this->rh)['cpf']);
+    }
+
+    /**
+     * Caio types the CPF that is on Bia's record: a typing mistake, a second
+     * record of his own, or somebody trying numbers to learn who is here. His
+     * page says nothing (PerfilTest). HR sees the conflict, and cannot
+     * approve him until he types his own.
+     */
+    public function testACpfThatIsOnAnotherRecord(): void
+    {
+        $this->s->cpf->guardar($this->pessoa('Bia Teste'), self::cpf('123123123'), 'manual');
+        [$caio, $id] = $this->cadastrada('Caio Teste', ['identificacao' => ['cpf' => self::cpf('123123123')]]);
+        $ficha = $this->s->analiseCadastros->ler($id, $this->rh);
+        $this->assertSame(['em_conflito', 1], [$ficha['cpf'], $ficha['duplicatas']['de_outros'] + count($ficha['duplicatas']['pares'])]);
+        foreach ([true, false] as $semCpf) {
+            $this->recusa(Recusado::EM_USO, fn() => $this->s->analiseCadastros->aprovar($id, $this->cargo('assessor'), $this->rh, semCpf: $semCpf));
+        }
+
+        $this->salvarCartao($caio, 'identificacao', ['cpf' => self::cpf('231231231')]);
+        $this->s->analiseCadastros->aprovar($id, $this->cargo('assessor'), $this->rh);
+        $this->assertSame('aprovado', $this->cadastroDe($caio)['estado']);
     }
 
     /**
@@ -126,7 +148,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $alheio = $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->analiseCadastros->ler($id, $deFora));
         $inexistente = $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->analiseCadastros->ler(999999999, $this->rh));
         $this->assertSame($inexistente->getMessage(), $alheio->getMessage());
-        $this->assertSame('em_analise', $this->s->cadastroVoluntario->ler('ZZEXEMPLO', $ana)['estado']);
+        $this->assertSame('em_analise', $this->cadastroDe($ana)['estado']);
     }
 
     /** Refusing needs both texts. Everything said and done is in the history of the registration, with who and when. */
@@ -144,7 +166,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $this->s->analiseCadastros->reabrir($id, 'Engano', $this->rh);
         $this->assertSame([], $this->enviarFila(), 'nothing for the person to read yet');
         $this->assertSame([
-            ['rascunho', 'em_analise', 'pessoa', null, null, null, '2099-01-10 10:00:00'],
+            [null, 'em_analise', 'inscricao', null, null, null, '2099-01-10 10:00:00'],
             ['em_analise', 'recusado', 'rh', 'Interno', 'Para a pessoa', 'zzrbac_rh', '2099-01-10 10:00:00'],
             ['recusado', 'em_analise', 'rh', 'Engano', null, 'zzrbac_rh', '2099-01-11 10:00:00'],
         ], array_map('array_values', $this->s->analiseCadastros->ler($id, $this->rh)['mudancas']));
@@ -152,17 +174,19 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
 
     /**
      * The list, filtered. Who sent first comes first, and whoever only an
-     * import put there comes last. A draft is not HR's business yet.
+     * import put there comes last. Somebody who only ticked
+     * "Nunca participei", and never asked, is not HR's business yet.
      */
     public function testTheListAndItsFilters(): void
     {
-        [$ana, $idAna] = $this->cadastrada('Ana Teste', ['tem-cpf' => true, 'cpf' => self::cpf('123123123')]);
+        [$ana, $idAna] = $this->cadastrada('Ana Teste', ['identificacao' => ['cpf' => self::cpf('123123123')]]);
         $this->clock->moveTo('2099-01-09 10:00:00');
-        $this->cadastrada('Zeca 100% Teste');
+        [$zeca] = $this->cadastrada('Zeca Teste');
+        $this->s->pessoas->definir($zeca, ['nome' => 'Zeca 100% Teste']); // As an import may bring it: "%" has a meaning of its own in a search.
         $antiga = $this->pessoa('Bia Teste');
         $this->s->pessoas->adicionarEmail($antiga, 'bia.antiga@exemplo.invalid');
         $this->s->registroCadastro->criar('ZZEXEMPLO', $antiga, EstadoCadastro::EM_ANALISE, 'importacao');
-        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $this->novata('Rascunho Teste'), [], null);
+        $this->s->historicoProprio->nuncaParticipei($this->novata('Rascunho Teste'), 'ZZEXEMPLO', true);
         $this->s->analiseCadastros->aprovar($idAna, $this->cargo('assessor'), $this->rh);
         $this->s->cpf->conferirIdentidade($ana, 'gov.br', $this->rh->getUserId());
 
@@ -236,9 +260,8 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
      */
     public function testSuggestedPromotions(): void
     {
-        $estudante = ['formado' => false, 'ano-formatura' => null];
-        [$ana, $idAna] = $this->cadastrada('Ana Teste', $estudante);
-        [, $idBia] = $this->cadastrada('Bia Teste', $estudante);
+        [$ana, $idAna] = $this->cadastrada('Ana Teste', self::naGraduacao());
+        [, $idBia] = $this->cadastrada('Bia Teste', self::naGraduacao());
         [$caio, $idCaio] = $this->cadastrada('Caio Teste');
         $this->assertSame('comissario', $this->s->analiseCadastros->ler($idAna, $this->rh)['cargo_sugerido']['codigo']);
         foreach ([[$idAna, 'comissario'], [$idBia, 'comissario'], [$idCaio, 'juiz']] as [$id, $cargo]) {
@@ -248,9 +271,9 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $this->assertSame(0, $lista()->total);
 
         $this->clock->moveTo('2099-01-15 10:00:00');
-        $this->cadastrar($ana, ['formado' => true, 'ano-formatura' => 2098]);
+        $this->salvarCartao($ana, 'formacao', ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => true, 'ano' => 2098]]]);
         $this->assertSame([['Ana Teste', 'assessor']], array_map(static fn(array $i) => [$i['nome'], $i['sugerido']['codigo']], $lista()->itens));
-        $this->assertSame(['comissario', 'aprovado'], [$this->cargoDe($ana), $this->s->cadastroVoluntario->ler('ZZEXEMPLO', $ana)['estado']]);
+        $this->assertSame(['comissario', 'aprovado'], [$this->cargoDe($ana), $this->cadastroDe($ana)['estado']]);
 
         $this->s->analiseCadastros->promover($ana, $lista()->itens[0]['sugerido']['cargo_id'], 'Formou-se', $this->rh);
         $this->assertSame(['assessor', 0], [$this->cargoDe($ana), $lista()->total]);
@@ -296,7 +319,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
     {
         [$ana, $id] = $this->cadastrada('Ana Teste');
         $bia = $this->novata('Bia Teste');
-        $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $bia, ['nome' => 'Bia Teste'], null);
+        $this->s->historicoProprio->nuncaParticipei($bia, 'ZZEXEMPLO', true);
         $a = $this->s->analiseCadastros;
         $this->assertSame([$ana => $id], $a->cadastrosDe([$ana, $bia, 999999999, $ana], 'ZZEXEMPLO', $this->rh));
         $this->assertSame([], $a->cadastrosDe([], 'ZZEXEMPLO', $this->rh));

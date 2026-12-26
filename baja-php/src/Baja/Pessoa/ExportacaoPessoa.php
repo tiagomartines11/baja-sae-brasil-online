@@ -77,7 +77,7 @@ final class ExportacaoPessoa
             FROM voluntario_historico_apontamento p JOIN voluntario_historico h USING (historico_id) WHERE h.pessoa_id IN ({em}) ORDER BY p.apontamento_id',
         'Atividades que você lidera' => 'SELECT COALESCE(a.nome, k.nome) AS "Atividade", r.nome AS "Etapa", l.criado_em AS "Desde"
             FROM voluntario_atividade_lider l JOIN voluntario_atividade a USING (atividade_id) JOIN atividade_catalogo k USING (atividade_catalogo_id) JOIN voluntario_rodada r USING (rodada_id) WHERE l.pessoa_id IN ({em}) ORDER BY l.criado_em',
-        'Cadastro de voluntário' => 'SELECT g.nome AS "Programa", c.estado AS "#Situação", c.origem AS "#Origem", c.enviado_em AS "Enviado em", IF(c.cpf_situacao = "em_conflito", "informado", c.cpf_situacao) AS "#CPF",
+        'Cadastro de voluntário' => 'SELECT g.nome AS "Programa", c.estado AS "#Situação", c.origem AS "#Origem", c.enviado_em AS "Enviado em",
             c.motivacao AS "Por que quer participar", c.nunca_participou_em AS "Disse que nunca participou em", c.criado_em AS "Criado em"
             FROM voluntario_cadastro c JOIN programa g USING (programa_id) WHERE c.pessoa_id IN ({em}) ORDER BY c.cadastro_id',
         'Cadastro de voluntário: cada mudança' => 'SELECT g.nome AS "Programa", m.criado_em AS "Quando", m.de AS "#De", m.para AS "#Para", m.origem AS "#Por", m.mensagem AS "Mensagem para você", m.motivo AS "!Motivo"
@@ -204,10 +204,9 @@ final class ExportacaoPessoa
     {
         $partes = [];
         $envios = $this->banco->linhas(
-            'SELECT e.*, f.nome, COALESCE(c.nome, g.nome) AS onde FROM voluntario_envio e JOIN voluntario_formulario_versao v USING (versao_id) JOIN voluntario_formulario f USING (formulario_id)
-             LEFT JOIN voluntario_inscricao i ON i.inscricao_id = e.inscricao_id LEFT JOIN voluntario_campanha c USING (campanha_id)
-             LEFT JOIN voluntario_cadastro k ON k.cadastro_id = e.cadastro_id LEFT JOIN programa g ON g.programa_id = k.programa_id
-             WHERE COALESCE(i.pessoa_id, k.pessoa_id) IN (' . Banco::marcas($registros) . ') ORDER BY e.envio_id',
+            'SELECT e.*, f.nome, c.nome AS onde FROM voluntario_envio e JOIN voluntario_formulario_versao v USING (versao_id) JOIN voluntario_formulario f USING (formulario_id)
+             JOIN voluntario_inscricao i ON i.inscricao_id = e.inscricao_id JOIN voluntario_campanha c USING (campanha_id)
+             WHERE i.pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY e.envio_id',
             $registros
         );
         foreach ($envios as $n => $e) {
@@ -215,13 +214,11 @@ final class ExportacaoPessoa
             $escondidas = array_map(static fn(array $v) => $v['valor'], $this->envios->escondidas((int) $e['envio_id']));
             $linhas = [self::emPalavras(['#Situação' => $e['estado'], 'Enviado em' => $e['enviado_em'], 'Começado em' => $e['criado_em'], 'Atualizado em' => $e['atualizado_em'], 'Respostas sensíveis apagadas em' => $e['sensiveis_apagadas_em']])];
             foreach ($respostas as $r) {
-                // The CPF of a form that was sent is not here, but in its own table: the first part of the copy. One not sent yet still has it.
-                $cpf = !$r['sensivel'] && isset($escondidas[$r['codigo']]);
-                if ($r['sensivel'] || $cpf) {
-                    $this->acesso->registrarLeitura($registros[0], $cpf ? 'cpf' : 'resposta_sigilosa', $finalidade, $leitor);
+                if ($r['sensivel']) {
+                    $this->acesso->registrarLeitura($registros[0], 'resposta_sigilosa', $finalidade, $leitor);
                 }
                 $valor = self::texto($escondidas[$r['codigo']] ?? $r['valor']);
-                $linhas[] = ['Pergunta' => $r['enunciado'], 'Resposta' => $valor === '' ? ($r['sensivel'] ? '(em branco)' : '(o CPF não fica guardado aqui)') : $valor];
+                $linhas[] = ['Pergunta' => $r['enunciado'], 'Resposta' => $valor === '' ? '(em branco)' : $valor];
             }
             $partes[sprintf('Formulário %d: %s, %s', $n + 1, $e['nome'], $e['onde'])] = $linhas;
         }
