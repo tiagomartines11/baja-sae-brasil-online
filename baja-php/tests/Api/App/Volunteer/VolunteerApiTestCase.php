@@ -80,12 +80,24 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         return $caller;
     }
 
-    /** The same, who asked to be a volunteer. */
-    protected function registered(string $fullName): Caller
+    /**
+     * The same, who asked to be a volunteer, and said that they were never at
+     * an event: nothing is missing to sign up.
+     *
+     * @param array<string, mixed> $change as in askToVolunteer()
+     */
+    protected function registered(string $fullName, array $change = []): Caller
     {
         $caller = $this->newcomer($fullName);
-        $this->assertSame(200, $this->askToVolunteer($caller)->status);
+        $this->assertSame(200, $this->askToVolunteer($caller, $change)->status);
+        $this->assertSame(200, $this->neverTookPart($caller)->status);
         return $caller;
+    }
+
+    /** "Nunca participei". */
+    protected function neverTookPart(Caller $caller): Answer
+    {
+        return $this->ask('PUT', $caller, 'profile/history/never', ['never' => true]);
     }
 
     /** The same, signed up for the event. */
@@ -134,11 +146,16 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         return $this->ask('PUT', $caller, "$path/draft" . ($query === '' ? '' : "?$query"), ['answers' => $answers === [] ? new \stdClass() : $answers, 'revision' => $revision]);
     }
 
-    /** Opens the form, as the page does, and sends it. @param array<string, mixed> $answers */
-    protected function sendForm(Caller $caller, string $form, array $answers): Answer
+    /**
+     * Opens the form, as the page does, and sends it.
+     *
+     * @param array<string, mixed> $answers
+     * @param string|null $teams null: "Continua igual"
+     */
+    protected function sendForm(Caller $caller, string $form, array $answers, ?string $teams = null): Answer
     {
         $screen = $this->get($caller, $form)->body;
-        return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers]);
+        return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers, 'teams' => $teams]);
     }
 
     /**

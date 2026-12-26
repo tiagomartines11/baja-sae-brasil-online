@@ -115,8 +115,7 @@ final class EventsTest extends HrApiTestCase
      */
     public function testTheSpreadsheetHasNothingRestricted(): void
     {
-        $ana = $this->newcomer('Ana Teste');
-        $this->askToVolunteer($ana, ['cpf' => self::cpf('123123123')]);
+        $ana = $this->registered('Ana Teste', ['cpf' => self::cpf('123123123')]);
         $signup = $this->sendForm($ana, 'signup?event=' . self::EVENT, self::respostas());
         $this->assertSame(200, $signup->status, (string) json_encode($signup->body));
         $answer = $this->export($this->hr());
@@ -141,8 +140,7 @@ final class EventsTest extends HrApiTestCase
      */
     public function testTheSpreadsheetWithContacts(): void
     {
-        $ana = $this->newcomer('Ana Teste');
-        $this->askToVolunteer($ana, ['cpf' => self::cpf('123123123')]);
+        $ana = $this->registered('Ana Teste', ['cpf' => self::cpf('123123123')]);
         $this->assertSame(200, $this->sendForm($ana, 'signup?event=' . self::EVENT, self::respostas())->status);
         // Ana also asked us to keep her diet for the next event.
         $this->con->exec("INSERT INTO voluntario_retencao (tipo, dias, atualizado_em) VALUES ('sigilosas_guardadas', 730, '2099-01-01 00:00:00')");

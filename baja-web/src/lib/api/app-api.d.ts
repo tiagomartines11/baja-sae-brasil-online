@@ -864,6 +864,8 @@ export interface components {
             open_events: {
                 code: string;
                 name: string;
+                /** @description Who it is for, in words. Null: for everybody */
+                audience: string | null;
                 opens_at: string | null;
                 closes_at: string | null;
                 /** @description What people can choose to take part in */
@@ -882,6 +884,11 @@ export interface components {
             /** @description Null for a visitor, and for an account not connected to a person yet */
             me: null | {
                 first_name: string;
+                /** @description Asked when which event is theirs depends on it, and we do not know it. Null most of the time */
+                education: null | {
+                    card: components["schemas"]["ProfileCard"];
+                    privacy: components["schemas"]["PrivacyShown"];
+                };
                 registration: components["schemas"]["VolunteerRegistrationStatus"];
                 signups: components["schemas"]["VolunteerSignup"][];
             };
@@ -925,19 +932,21 @@ export interface components {
             contact: string | null;
             /** @description Nothing is known of what they did at Baja: the page may ask why they want to take part */
             asks_motivation: boolean;
-            missing: {
-                card: components["schemas"]["ProfileCardCode"];
-                field: string;
-                /**
-                 * @description confirm: it takes one tap, "Continua igual"
-                 * @enum {unknown}
-                 */
-                reason: "missing" | "wrong" | "confirm";
-                message: string;
-                why: string;
-            }[];
+            missing: components["schemas"]["MissingField"][];
             privacy: components["schemas"]["PrivacyShown"];
             cards: components["schemas"]["ProfileCard"][];
+        };
+        /** @description Something of the profile that is needed, and is missing, wrong or to be confirmed */
+        MissingField: {
+            card: components["schemas"]["ProfileCardCode"];
+            field: string;
+            /**
+             * @description confirm: it takes one tap, "Continua igual"
+             * @enum {unknown}
+             */
+            reason: "missing" | "wrong" | "confirm";
+            message: string;
+            why: string;
         };
         VolunteerSignupForm: {
             event: {
@@ -948,6 +957,17 @@ export interface components {
             registration: components["schemas"]["VolunteerRegistrationStatus"];
             signup: components["schemas"]["VolunteerSignup"] | null;
             sent_answers: components["schemas"]["SentAnswers"];
+            /** @description It is open for other people: why, in words. Then there is no form */
+            not_for_them: string | null;
+            /** @description What the profile needs before they can sign up */
+            missing: components["schemas"]["MissingField"][];
+            /** @description Only those named in "missing" */
+            cards: components["schemas"]["ProfileCard"][];
+            profile_privacy: components["schemas"]["PrivacyShown"];
+            teams: {
+                /** @description What they answered about teams, in their own words. Null: never */
+                text: string | null;
+            };
             form: components["schemas"]["Form"] | null;
             privacy: components["schemas"]["Agreement"] | null;
             answers: components["schemas"]["Answers"];
@@ -1229,6 +1249,8 @@ export interface components {
             /** @description What aceite accepts, or what a sensitive question asks consent for */
             agreement: components["schemas"]["Agreement"] | null;
             is_cpf: boolean;
+            /** @description It asks which parts of the event. With only one, it is not shown */
+            is_parts: boolean;
         };
         /** @description A text to read or accept. It has an address, a body, or both. */
         Agreement: {
@@ -1964,6 +1986,8 @@ export interface operations {
                     /** @description Of the privacy notice that was shown */
                     privacy_id: number;
                     answers: components["schemas"]["Answers"];
+                    /** @description What changed in what they answered about teams. Null: it is still the same */
+                    teams: string | null;
                 };
             };
         };

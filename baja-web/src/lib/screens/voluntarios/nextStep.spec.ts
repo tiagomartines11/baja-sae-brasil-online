@@ -6,12 +6,13 @@
 import { describe, expect, it } from 'vitest';
 import { nextStep, nothingToDo, partText, registrationText, signupLinkText, type Me, type OpenEvent, type SignupPart } from './nextStep';
 
-const EVENT: OpenEvent = { code: 'nacional', name: 'Nacional', opens_at: null, closes_at: null, parts: [] };
+const EVENT: OpenEvent = { code: 'nacional', name: 'Nacional', audience: null, opens_at: null, closes_at: null, parts: [] };
 const SENT_AT = '2027-01-10T10:00:00-03:00';
 
 type State = NonNullable<Me['registration']>['state'];
 const me = (state: State | null, sentAt: string | null = SENT_AT, signups: Me['signups'] = []): Me => ({
 	first_name: 'Ana',
+	education: null,
 	registration: state === null ? null : { state, label: '', sent_at: sentAt, message: null },
 	signups
 });
@@ -24,9 +25,10 @@ describe('nextStep', () => {
 		expect(nextStep(me(null), [])?.label).toBe('Fazer meu cadastro');
 	});
 
-	it('asks somebody approved years ago to check their data once', () => {
-		expect(nextStep(me('aprovado', null), [EVENT])?.label).toBe('Conferir meu cadastro');
-		expect(nextStep(me('aprovado'), [EVENT])?.label).toBe('Fazer minha inscrição: Nacional');
+	it('sends somebody approved years ago straight to the sign-up, which asks what is missing', () => {
+		expect(nextStep(me('aprovado', null), [EVENT])?.label).toBe('Fazer minha inscrição: Nacional');
+		expect(nextStep(me('aprovado', null), [])?.label).toBe('Conferir meu cadastro');
+		expect(nextStep(me('aprovado'), [])).toBeNull();
 	});
 
 	it('does not make a new person wait for the approval before signing up', () => {

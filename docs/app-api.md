@@ -154,7 +154,7 @@ account may call them; none needs a permission.
 | `POST volunteer/arrive`, `start`, `ask-link`, `read-link`, `use-link` | which person this account is |
 | `GET volunteer/registration` | becoming a volunteer: where they stand, what is missing from the profile, the cards |
 | `POST volunteer/registration` | saves these cards and asks HR, all of it or nothing. Its errors have the card first: `contact.phone` |
-| `volunteer/signup?event=` | the sign-up: `GET`, `PUT …/draft`, `POST` |
+| `volunteer/signup?event=` | the sign-up: `GET`, `PUT …/draft`, `POST`. `missing` and `cards` are what the profile needs first; save them with `profile/card` |
 | `POST volunteer/signup/withdraw` | leaves one part of an event, or all |
 | `POST volunteer/stop` | "stop inviting me", without a login |
 
@@ -164,6 +164,12 @@ account may call them; none needs a permission.
   result, the state is `inscrito`, and nothing hints at another one.
 - 409 `unknown_person` means we do not know yet who the account is: the app goes
   to `/voluntarios`, which asks.
+- **An event may have two sign-ups**, one for undergraduates and one for everybody
+  else. `GET volunteer` gives each person only theirs. When we do not know their
+  education, `me.education` has the card to ask it with. By its address, a sign-up
+  for others answers with `not_for_them`, in words, and no `form`.
+- **`teams` in `POST volunteer/signup`** is `null` for "Continua igual". Leaving it
+  out is an error: nobody may assume that nothing changed.
 - **Drafts:** each save sends the `revision` it started from. When another device
   saved meanwhile, the answer is 409 `out_of_date` and nothing changes. An answer
   that never goes back to the page (a CPF, a diet) is listed in `kept`; send

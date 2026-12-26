@@ -1,15 +1,15 @@
 /**
  * What is missing from somebody's profile, asked together on the page that
- * needs it: becoming a volunteer now, signing up for an event later.
+ * needs it: becoming a volunteer, or signing up for an event.
  *
  *     const asked = new MissingData(cards, missing);
  *     asked.groups                  what to draw, one group for each card
  *     asked.checkAll()              true when it may be sent
  *     asked.body()                  the cards, for the API
  *     asked.takeErrors(fields)      "contact.phone", to its place
+ *     await asked.save(privacyId)   or: each card by itself, as in "Meu perfil"
  *
- * Nothing is saved until everything is sent. The fields are CardDraft's, the
- * same as in "Meu perfil".
+ * The fields are CardDraft's, the same as in "Meu perfil".
  */
 import type { components } from '#lib/api/app-api.d.ts';
 import { CardDraft } from './cardDraft.svelte.ts';
@@ -26,6 +26,9 @@ export class Group {
 	isSame = $state<boolean | null>(null);
 	/** Said when it was not answered. */
 	questionError = $state('');
+	isSaved = $state(false);
+	/** `question` as it was when it began to be saved. Once saved, the fields would open. */
+	#held = $state.raw<{ question: string | null } | null>(null);
 
 	constructor(card: Card) {
 		this.draft = new CardDraft(card);
@@ -35,11 +38,19 @@ export class Group {
 	}
 	/** "Is this still right?" Null when there is no such question. */
 	get question(): string | null {
-		return toConfirm(this.draft.card);
+		return this.#held === null ? toConfirm(this.draft.card) : this.#held.question;
 	}
 	/** Whether its fields are to be filled in, or only a question answered. */
 	get isOpen(): boolean {
 		return this.question === null || this.isSame === false;
+	}
+	async save(privacyId: number): Promise<void> {
+		this.#held = { question: this.question };
+		this.isSaved = (await this.draft.save(privacyId)) !== null;
+		if (this.isSaved) return;
+		this.#held = null;
+		// "Continua igual", and something in it is wrong: they have to see it.
+		if (Object.keys(this.draft.errors).length > 0) this.isSame = false;
 	}
 	answer(isSame: boolean): void {
 		this.isSame = isSame;
@@ -74,7 +85,7 @@ export class MissingData {
 	}
 
 	get isDirty(): boolean {
-		return this.groups.some((group) => group.isSame !== null || group.draft.changed.length > 0);
+		return this.groups.some((group) => (group.isSame !== null && !group.isSaved) || group.draft.changed.length > 0);
 	}
 
 	/** Checks all of it, so that everything wrong is said at once. */
@@ -87,6 +98,21 @@ export class MissingData {
 			} else if (group.draft.checkAll() !== null) isRight = false;
 		}
 		return isRight;
+	}
+
+	/** Saves each card. False: something is left, and it says what next to the field. */
+	async save(privacyId: number): Promise<boolean> {
+		if (!this.checkAll()) return false;
+		for (const group of this.groups) {
+			// Saved a moment ago, when another one was refused.
+			if (group.isSaved && group.draft.changed.length === 0) continue;
+			await group.save(privacyId);
+		}
+		return this.groups.every((group) => group.isSaved);
+	}
+	/** Why it was not saved, when that is not about one field. */
+	get failure(): string {
+		return this.groups.find(({ draft }) => draft.failure !== '')?.draft.failure ?? '';
 	}
 
 	body(): Partial<Record<CardCode, { version: string; data: Record<string, unknown> }>> {

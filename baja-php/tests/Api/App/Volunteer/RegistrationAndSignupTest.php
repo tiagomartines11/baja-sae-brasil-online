@@ -5,6 +5,7 @@ namespace Baja\Tests\Api\App\Volunteer;
 
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Publico;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -27,6 +28,14 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
 
         $sent = $this->askToVolunteer($bia);
         $this->assertSame(['em_analise', 'Em análise'], [$sent->body['state'], $sent->body['label']]);
+
+        // One thing is asked before the first sign-up, and once: was she ever at an event?
+        $screen = $this->get($bia, self::SIGNUP)->body;
+        $this->assertSame([['history', 'facts', 'missing']], array_map(static fn(array $m) => [$m['card'], $m['field'], $m['reason']], $screen['missing']));
+        $this->assertSame(['history'], array_column($screen['cards'], 'code'));
+        $this->assertRefused(409, 'not_possible_now', $this->sendForm($bia, self::SIGNUP, self::respostas()));
+        $this->neverTookPart($bia);
+        $this->assertSame([[], []], [$this->get($bia, self::SIGNUP)->body['missing'], $this->get($bia, self::SIGNUP)->body['cards']]);
 
         $signup = $this->sendForm($bia, self::SIGNUP, self::respostas())->body['signup'];
         $this->assertSame('sent', $signup['state']);
@@ -185,6 +194,85 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $this->assertSame(['falta_informacao', 'Confira o seu telefone.'], [$status['state'], $status['message']]);
         $this->assertStringNotContainsString('Nota só do RH', (string) json_encode($this->get($bia)->body));
         $this->assertSame('em_analise', $this->askToVolunteer($bia, ['phone' => '11 94444-4444'])->body['state']);
+    }
+
+    /** Her answer about teams comes with the sign-up: the same, or new words. Nothing said is not "the same". */
+    public function testTheAnswerAboutTeams(): void
+    {
+        $bia = $this->registered('Bia Teste', ['teams' => 'Fui da Equipe Inventada.']);
+        $this->assertSame('Fui da Equipe Inventada.', $this->get($bia, self::SIGNUP)->body['teams']['text']);
+
+        $empty = $this->sendForm($bia, self::SIGNUP, self::respostas(['compromisso' => null]), ' ');
+        $this->assertRefused(422, 'invalid_fields', $empty);
+        $this->assertSame(['teams', 'compromisso'], array_keys($empty->body['fields']), 'both at once');
+        $screen = $this->get($bia, self::SIGNUP)->body;
+        $this->assertRefused(422, 'invalid_fields', $this->post($bia, self::SIGNUP, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => self::respostas()]));
+
+        $this->assertSame(200, $this->sendForm($bia, self::SIGNUP, self::respostas(), 'Agora oriento a Equipe Inventada.')->status);
+        $this->assertSame('Agora oriento a Equipe Inventada.', $this->card($bia, 'teams')['data']['text']);
+    }
+
+    /**
+     * The same event has two sign-ups, one for undergraduates and one for
+     * everybody else. Each person sees theirs, on the first page and by the
+     * address, which somebody may have sent them.
+     */
+    public function testEachAudienceSeesItsOwn(): void
+    {
+        $this->s->campanhas->gravarPublico($this->campanha, Publico::DEMAIS);
+        $this->outraCampanha('exemplo-g', 'graduandos');
+        $codes = fn($caller): array => array_column($this->get($caller)->body['open_events'], 'code');
+        $graduate = $this->registered('Ana Teste');
+        $student = $this->registered('Bia Teste', ['finished' => false, 'year' => 2101]);
+
+        $this->assertSame([self::EVENT], $codes($graduate));
+        $this->assertSame(['exemplo-g'], $codes($student));
+        $this->assertCount(2, $codes(null), 'a visitor sees both...');
+        $this->assertCount(2, $codes($this->newcomer('Caio Teste')), '...and so does somebody who has not told us their education');
+        $this->assertSame('Quem está na graduação', $this->get($student)->body['open_events'][0]['audience']);
+
+        $screen = $this->get($student, self::SIGNUP)->body;
+        $this->assertNull($screen['form']);
+        $this->assertStringContainsString('não está na graduação', $screen['not_for_them']);
+        $this->assertSame(200, $this->sendForm($student, 'signup?event=exemplo-g', self::respostas())->status);
+        // Whoever goes around the page is refused by the service.
+        $form = $this->get($graduate, self::SIGNUP)->body;
+        $this->assertRefused(409, 'not_possible_now', $this->post($student, self::SIGNUP, ['version_id' => $form['form']['version_id'], 'privacy_id' => $form['privacy']['id'], 'answers' => self::respostas(), 'teams' => null]));
+    }
+
+    /**
+     * Ana came from an old spreadsheet, approved, and her education is
+     * unknown. The first page asks for it, instead of guessing, and then
+     * shows the sign-up that is hers.
+     */
+    public function testAnUnknownEducationIsAsked(): void
+    {
+        $this->s->campanhas->gravarPublico($this->campanha, Publico::DEMAIS);
+        $this->outraCampanha('exemplo-g', 'graduandos');
+        $ana = $this->registered('Ana Teste');
+        $this->banco->executar('DELETE FROM pessoa_formacao');
+        $this->banco->executar("UPDATE voluntario_cadastro SET estado = 'aprovado', enviado_em = NULL");
+
+        $first = $this->get($ana)->body;
+        $this->assertSame([[], 'education'], [$first['open_events'], $first['me']['education']['card']['code']]);
+        $this->assertSame(200, $this->saveCard($ana, 'education', ['items' => [['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => false, 'year' => 2101]]])->status);
+        $then = $this->get($ana)->body;
+        $this->assertSame([['exemplo-g'], null], [array_column($then['open_events'], 'code'), $then['me']['education']]);
+        // Approved long ago, she does not ask to be a volunteer again.
+        $this->assertSame(200, $this->sendForm($ana, 'signup?event=exemplo-g', self::respostas())->status);
+        $this->assertSame('aprovado', $this->get($ana)->body['me']['registration']['state']);
+    }
+
+    /** Two events on the same days: the second is refused, and the page gets words that say which one to leave. */
+    public function testTwoEventsOnTheSameDays(): void
+    {
+        $bia = $this->signedUp('Bia Teste');
+        $this->outraCampanha('exemplo-b', 'todos');
+        $refused = $this->sendForm($bia, 'signup?event=exemplo-b', self::respostas());
+        $this->assertRefused(409, 'not_possible_now', $refused);
+        $this->assertStringContainsString('"Nacional 2099"', $refused->body['error']);
+        $this->post($bia, 'signup/withdraw?event=' . self::EVENT, ['part' => null]);
+        $this->assertSame(200, $this->sendForm($bia, 'signup?event=exemplo-b', self::respostas())->status);
     }
 
     /** She changes her days and leaves it halfway. What she had sent still counts, and the page says there is something unsent. */

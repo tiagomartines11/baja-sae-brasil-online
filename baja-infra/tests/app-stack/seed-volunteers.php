@@ -38,6 +38,8 @@ date_default_timezone_set('America/Sao_Paulo');
 const PROGRAM = 'BAJA';
 const EVENT = 'teste-aberto';
 const CLOSED = 'teste-encerrado';
+/** The same event as EVENT, for undergraduates. EVENT is for everybody else. */
+const STUDENTS = 'teste-estudantes';
 /** Forum accounts from this number on are ours. */
 const FIRST_ACCOUNT = 900000;
 
@@ -91,7 +93,10 @@ $base['campanhas'][1]['rodadas'][] = ['codigo' => 'relatorios', 'nome' => 'Relat
 
 // Another event, whose sign-up is closed once somebody has signed up. Before
 // the open one in the file, because HR's pages open on the newest.
-array_splice($base['campanhas'], 1, 0, [['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $base['campanhas'][1]]);
+array_splice($base['campanhas'], 1, 0, [
+    ['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $base['campanhas'][1],
+    ['codigo' => STUDENTS, 'nome' => 'Nacional para Estudantes'] + $base['campanhas'][1],
+]);
 
 $signup = $example('inscricao.json');
 $signup['campanhas'][0] = $dates + $signup['campanhas'][0];
@@ -100,6 +105,8 @@ $signup['campanhas'][0]['rodadas'] = [
     ['codigo' => 'relatorios', 'nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => $day('+35 days'), 'fim' => $day('+45 days'), 'estado' => 'aberta'],
 ];
 $signup['campanhas'][] = ['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $signup['campanhas'][0];
+$signup['campanhas'][] = ['codigo' => STUDENTS, 'nome' => 'Nacional para Estudantes', 'publico' => 'graduandos'] + $signup['campanhas'][0];
+$signup['campanhas'][0]['publico'] = 'demais';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
 // Between them, the two forms have every type of question there is.
@@ -143,25 +150,28 @@ $account = static function (string $username) use ($db, &$nextAccount, $columns)
 };
 /** Somebody with an account who already said "É minha primeira vez". */
 $newcomer = static fn(string $username, string $name): int => $s->contas->criar($s->forum->buscar($account($username)), $name, PROGRAM);
-/** They asked to be a volunteer. @param array{teams?: string, cpf?: string} $change */
+/** They asked to be a volunteer. @param array{teams?: string, cpf?: string, studying?: bool} $change */
 $register = static function (int $person, array $change = []) use ($s): void {
     $screen = $s->voluntariado->situacao($person, PROGRAM);
     $versions = array_column($screen['cartoes'], 'versao', 'codigo');
     $cards = [];
     foreach ([
         'contato' => ['telefone' => '11 90000-0000'], 'identificacao' => isset($change['cpf']) ? ['cpf' => $change['cpf']] : ['sem_cpf' => true],
-        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => null, 'concluida' => true, 'ano' => 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
+        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => null, 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
     ] as $card => $data) {
         $cards[$card] = ['versao' => $versions[$card], 'dados' => $data];
     }
     $s->voluntariado->pedir($person, PROGRAM, (int) $screen['privacidade']['texto_id'], $cards);
 };
+/** "Nunca participei", unless something is there. Without either, nobody can sign up. */
+$never = static fn(int $person) => $s->historicoProprio->ler($person, PROGRAM)['eventos'] > 0 ? null : $s->historicoProprio->nuncaParticipei($person, PROGRAM, true);
 /** @return array<string, int> the candidacy of each round */
-$signUpFor = static function (int $campaign, int $person, array $change = []) use ($s, $firstDay): array {
+$signUpFor = static function (int $campaign, int $person, array $change = []) use ($s, $firstDay, $never): array {
+    $never($person);
     $screen = $s->inscricoes->formulario($campaign, $person);
-    $s->inscricoes->enviar($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
+    $s->inscricoes->inscrever($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
         'rodadas' => ['presencial', 'relatorios'], 'quando' => ['periodos' => [['inicio' => "$firstDay 12:00", 'fim' => (new DateTimeImmutable($firstDay))->modify('+1 day')->format('Y-m-d 00:00')]]], 'compromisso' => true,
-    ]);
+    ], null);
     return array_column($s->inscricoes->ler($campaign, $person)['candidaturas'], 'candidatura_id', 'codigo');
 };
 $signUp = static fn(int $person, array $change = []): int => (int) $signUpFor($campaign, $person, $change)['presencial'];
@@ -218,6 +228,12 @@ foreach (['celular', 'computador'] as $device) {
         $newcomer($u($who), $name);
     }
     $register($newcomer($u('inscreve'), 'Igor de Teste'));
+    // One for each of the two sign-ups of the event. HR let the third into both.
+    $register($newcomer($u('estudante'), 'Estela de Teste'), ['studying' => true]);
+    $register($newcomer($u('formada'), 'Frida de Teste'));
+    $register($both = $newcomer($u('doiseventos'), 'Dino de Teste'));
+    $signUp($both);
+    $s->campanhas->abrirExcecao($s->campanhas->id(STUDENTS), $both, 'Combinado com o RH.', $hr);
 
     // For "Meu perfil".
     foreach (['perfildois' => 'Duna de Teste', 'perfilteclas' => 'Teca de Teste'] as $who => $name) {
@@ -229,6 +245,11 @@ foreach (['celular', 'computador'] as $device) {
     $register($wrong = $newcomer($u('fonerrado'), 'Fofa de Teste'));
     $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$wrong]);
     $db->executar('UPDATE pessoa_formacao SET confirmada_em = NULL WHERE pessoa_id = ?', [$wrong]);
+
+    // The same, for somebody who goes straight to the sign-up.
+    $register($old = $newcomer($u('foneantigo'), 'Olga de Teste'));
+    $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$old]);
+    $db->executar('UPDATE pessoa_formacao SET confirmada_em = NULL WHERE pessoa_id = ?', [$old]);
 
     $register($missing = $newcomer($u('falta'), 'Flora de Teste'));
     $s->analiseCadastros->pedirInformacao($registration($missing), 'Em que ano você se formou? O ano parece errado.', $hr);

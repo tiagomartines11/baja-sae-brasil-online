@@ -13,6 +13,9 @@ import { expect, expectLoggedInAs, fillLogin } from './fixtures';
 export const EVENT = 'teste-aberto';
 export const EVENT_NAME = 'Nacional de Teste';
 export const CLOSED_EVENT = 'teste-encerrado';
+/** The same event, for undergraduates. The first one is for everybody else. */
+export const STUDENTS_EVENT_NAME = 'Nacional para Estudantes';
+export const STUDENTS_SIGNUP = '/voluntarios/inscricao?evento=teste-estudantes';
 export const TEAM_QUESTION = 'Qual é a sua ligação com equipes?';
 export const SIGNUP = `/voluntarios/inscricao?evento=${EVENT}`;
 
@@ -41,10 +44,24 @@ export async function openAs(page: Page, username: string, address = '/voluntari
 	await expect(page).toHaveURL(new RegExp(`${address.replace(/[?/]/g, '\\$&')}`));
 }
 
-/** "Continuar", and waits for the next section. */
-export async function goOn(page: Page, nextTitle: string) {
-	await page.getByRole('button', { name: 'Continuar' }).click();
-	await expect(page.getByRole('heading', { level: 2, name: nextTitle })).toBeVisible();
+/** What every sign-up needs: a part, one afternoon, the commitment. */
+export async function fillSignup(page: Page) {
+	await page.getByLabel('Competição').check();
+	const when = page.getByRole('group', { name: 'Quando você pode trabalhar?' });
+	await when.getByRole('checkbox').first().check();
+	await when.getByLabel('Tarde').check();
+	await page.getByLabel('Li e concordo').check();
+}
+
+/** "Nunca participei", and waits until it is saved. */
+export async function neverTookPart(page: Page) {
+	await page.getByRole('button', { name: 'Nunca participei' }).click();
+	await expect(page.getByText('Você disse que nunca participou')).toBeVisible();
+}
+
+export async function sendSignup(page: Page) {
+	await page.getByRole('button', { name: 'Enviar minha inscrição' }).click();
+	await expect(page.getByRole('heading', { name: /^Recebemos a sua inscrição/ })).toBeVisible();
 }
 
 /** Waits until what was typed is on the server. */

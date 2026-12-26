@@ -4,7 +4,9 @@
  * matters is that nothing wrong is sent, that every error finds its field,
  * and that nothing they typed is lost. Every name and number is invented.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '#lib/api/client.ts';
+import { session } from '#lib/session/session.svelte.ts';
 import type { Card } from './cards.ts';
 import { MissingData, type Missing } from './missingData.svelte.ts';
 
@@ -87,5 +89,44 @@ describe('something saved on another device meanwhile', () => {
 
 	it('has nothing to choose when nothing here changed', () => {
 		expect(new MissingData(CARDS, missing('contact.phone')).takeNewer(CARDS)).toBe(false);
+	});
+});
+
+describe('saving card by card, before a sign-up', () => {
+	const send = vi.spyOn(session, 'send');
+	const savedCards = () => send.mock.calls.map(([, address]) => address.split('=')[1]);
+	beforeEach(() => void send.mockReset());
+
+	it('does not save again what was saved a moment ago, when another card was refused', async () => {
+		const asked = new MissingData(CARDS, missing('contact.phone', 'teams.text'));
+		const [contact, teams] = asked.groups;
+		contact.draft.write('phone', '19 99999-9999');
+		teams.draft.write('text', 'Nenhuma');
+		send.mockResolvedValueOnce({ card: { ...CONTACT, version: 'c2', data: { ...CONTACT.data, phone: '+5519999999999' } } });
+		send.mockRejectedValueOnce(new ApiError('O servidor está indisponível.', 503, 'unavailable'));
+		expect(await asked.save(7)).toBe(false);
+		expect(asked.failure).toBe('O servidor está indisponível.');
+
+		send.mockResolvedValueOnce({ card: { ...TEAMS, version: 't2', data: { ...TEAMS.data, text: 'Nenhuma' } } });
+		expect(await asked.save(7)).toBe(true);
+		expect(savedCards()).toEqual(['contact', 'teams', 'teams']);
+		expect(asked.isDirty, 'nothing would be lost by leaving').toBe(false);
+	});
+
+	it('does not open the fields of a card once "Continua igual" is saved: the page would jump', async () => {
+		const asked = new MissingData(CARDS, missing('education.items'));
+		asked.groups[0].answer(true);
+		send.mockResolvedValueOnce({ card: { ...OLD_COURSE, version: 'e2', problems: {} } });
+		expect(await asked.save(7)).toBe(true);
+		expect(asked.groups[0].isOpen).toBe(false);
+	});
+
+	it('opens a card that "continua igual" when the server finds something wrong in it', async () => {
+		const asked = new MissingData(CARDS, missing('education.items'));
+		asked.groups[0].answer(true);
+		send.mockRejectedValueOnce(new ApiError('', 422, 'invalid_fields', { 'items.0.year': 'Confira o ano.' }));
+		expect(await asked.save(7)).toBe(false);
+		expect(asked.groups[0].isOpen).toBe(true);
+		expect(asked.groups[0].draft.errors).toEqual({ 'items.0.year': 'Confira o ano.' });
 	});
 });

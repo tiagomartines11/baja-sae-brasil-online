@@ -7,13 +7,16 @@ use Baja\Api\App\Access;
 use Baja\Api\App\ApiError;
 use Baja\Api\App\Endpoint;
 use Baja\Api\App\Request;
+use Baja\Api\App\Profile\CardView;
 use Baja\Pessoa\Recusado;
 use Baja\Voluntario\Formulario\Dono;
+use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
  * "Minha inscrição" in one event, ?event=<code>.
  *
- *     GET  signup            the form while it is open, and what was sent
+ *     GET  signup            the form while it is open, what the profile
+ *                            still needs before it, and what was sent
  *     PUT  signup/draft      as they go
  *     POST signup            "Enviar", the first time or to change it
  *     POST signup/withdraw   leaves one part of the event, or all of it
@@ -71,17 +74,35 @@ final class SignupEndpoints
         $personId = $area->person($request);
         $signup = $area->services->inscricoes->ler($campaignId, $personId);
         $sent = $signup === null ? null : $area->services->envios->ultimo(Dono::inscricao($signup['inscricao_id']));
-        $screen = $area->isOpen($campaign) ? $area->services->inscricoes->formulario($campaignId, $personId) : null;
+        [$screen, $refusal] = $area->isOpen($campaign) ? self::form($area, $campaignId, $personId) : [null, null];
+        $situation = $area->services->voluntariado->situacao($personId, (string) $campaign['programa_id']);
+        $missing = RegistrationEndpoints::missing($screen['faltas'] ?? []);
+        $cards = array_map(CardView::card(...), $situation['cartoes']);
         return [
             'event' => ['code' => $campaign['codigo'], 'name' => $campaign['nome'], 'closes_at' => VolunteerArea::moment($campaign['fecha_em'])],
-            'registration' => RegistrationEndpoints::status($area, $personId),
+            'registration' => RegistrationEndpoints::status($area, $personId, $situation),
             'signup' => self::status($area, $campaignId, $personId),
             'sent_answers' => $sent === null ? [] : FormView::answers($area->services->envios->ler((int) $sent['envio_id'])),
+            'not_for_them' => $refusal,
+            'missing' => $missing,
+            'cards' => array_values(array_filter($cards, static fn(array $card): bool => in_array($card['code'], array_column($missing, 'card'), true))),
+            'profile_privacy' => CardView::privacy($situation['privacidade']),
+            'teams' => ['text' => $screen['equipes']['texto'] ?? null],
             // Null once it is closed: what was sent can still be read.
             'form' => $screen === null ? null : FormView::form($screen['formulario']),
             'privacy' => $screen === null ? null : FormView::text($screen['privacidade']),
             'answers' => (object) ($screen['valores'] ?? []),
         ] + Drafts::earlier($screen);
+    }
+
+    /** @return array{0: ?array<string, mixed>, 1: ?string} the form, or why it is not for this person */
+    private static function form(VolunteerArea $area, int $campaignId, int $personId): array
+    {
+        try {
+            return [$area->services->inscricoes->formulario($campaignId, $personId), null];
+        } catch (Recusado $refused) {
+            return $refused->motivo === Recusado::ESTADO ? [null, $refused->getMessage()] : throw $refused;
+        }
     }
 
     private static function saveDraft(VolunteerArea $area, Request $request): array
@@ -95,7 +116,17 @@ final class SignupEndpoints
     {
         $campaignId = (int) $area->campaign($request->query['event'])['campanha_id'];
         $personId = $area->person($request);
-        $sent = $area->services->inscricoes->enviar($campaignId, $personId, Drafts::number($request, 'version_id'), Drafts::number($request, 'privacy_id'), Drafts::answers($request));
+        $teams = $request->body['teams'] ?? null;
+        if (!array_key_exists('teams', $request->body) || ($teams !== null && !is_string($teams))) {
+            throw ApiError::invalidFields(['teams' => 'Diga se a sua ligação com equipes continua igual.']);
+        }
+        try {
+            $sent = $area->services->inscricoes->inscrever($campaignId, $personId, Drafts::number($request, 'version_id'), Drafts::number($request, 'privacy_id'), Drafts::answers($request), $teams);
+        } catch (RespostasInvalidas $invalid) {
+            // The one that is not a question of the form gets the page's name.
+            $isTeams = isset($invalid->erros['equipes']);
+            throw new RespostasInvalidas(($isTeams ? ['teams' => $invalid->erros['equipes']] : []) + array_diff_key($invalid->erros, ['equipes' => 0]));
+        }
         return ['signup' => self::status($area, $campaignId, $personId), 'warnings' => $sent['avisos']];
     }
 

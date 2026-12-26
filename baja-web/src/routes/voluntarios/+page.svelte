@@ -3,6 +3,7 @@
 	For somebody we know, where they stand and the one thing to do now.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Notice from '#lib/components/Notice.svelte';
 	import EventInvitation from '#lib/screens/voluntarios/components/EventInvitation.svelte';
@@ -10,12 +11,24 @@
 	import WhoAreYou from '#lib/screens/voluntarios/components/WhoAreYou.svelte';
 	import { nextStep, nothingToDo, registrationText, signupLinkText, signupPath, REGISTRATION_PATH, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
 	import { PROFILE_PATH } from '#lib/screens/perfil/cards.ts';
+	import MissingFirst from '#lib/screens/perfil/components/MissingFirst.svelte';
+	import { MissingData } from '#lib/screens/perfil/missingData.svelte.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { loginAddress } from '#lib/session/loginTrip.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 
 	const screen = loadScreen<Overview>(() => '/volunteer', { isPublic: true });
+
+	/** Which sign-up is theirs depends on their education, and we do not know it. */
+	const education = $derived(screen.data?.me?.education ?? null);
+	const askedEducation = $derived(education === null ? null : new MissingData([education.card], [{ card: 'education', field: 'items', reason: 'missing', message: '', why: '' }]));
+
+	async function showTheirs() {
+		screen.data = await session.get<Overview>('/volunteer').catch(() => screen.data);
+		await tick();
+		document.querySelector<HTMLElement>('.next a')?.focus();
+	}
 
 	/** Their account was connected just now, by itself. */
 	let wasFound = $state(false);
@@ -37,7 +50,8 @@
 			{#if session.status !== 'loggedIn'}
 				{@render visitor(overview)}
 			{:else if overview.me !== null}
-				{@render known(overview, overview.me)}
+				<!-- Once their education is known, the page is another one. -->
+				{#key overview.me.education === null}{@render known(overview, overview.me)}{/key}
 			{:else}
 				<WhoAreYou onfound={found} onstarted={() => goto(REGISTRATION_PATH)} />
 			{/if}
@@ -78,7 +92,12 @@
 		</section>
 	{/if}
 
-	{#if step !== null}
+	{#if education !== null && askedEducation !== null}
+		<section class="next">
+			<p>Há inscrições diferentes para quem está na graduação e para as outras pessoas. Conte a sua formação, e mostramos a sua.</p>
+			<MissingFirst asked={askedEducation} privacy={education.privacy} onsaved={showTheirs} />
+		</section>
+	{:else if step !== null}
 		<section class="next">
 			<p>{step.reason}</p>
 			<a class="button primary" href={step.address}>{step.label}</a>
@@ -87,9 +106,11 @@
 		<p class="next">{nothingToDo(me, overview.open_events)}</p>
 	{/if}
 
-	{#each me.signups.filter((signup) => signup.state !== 'draft') as signup (signup.event.code)}
+	{@const signups = me.signups.filter((signup) => signup.state !== 'draft')}
+	{#if signups.length > 0}<h2 class="mine">Minhas inscrições</h2>{/if}
+	{#each signups as signup (signup.event.code)}
 		<section class="card">
-			<h2>{signup.event.name}</h2>
+			<h3>{signup.event.name}</h3>
 			{#if signup.state === 'withdrawn'}<p>Você desistiu desta inscrição.</p>{:else}<PartList parts={signup.parts} />{/if}
 			{#if signup.state === 'sent' && me.registration?.state !== 'aprovado' && me.registration?.state !== 'recusado'}
 				<p class="note">A inscrição só vale depois que o seu cadastro for aprovado.</p>
@@ -156,7 +177,13 @@
 		border-radius: var(--radius-control);
 		background: var(--surface);
 	}
-	.card h2 {
+	.mine {
+		margin: var(--space-6) 0 calc(-1 * var(--space-3));
+		font: 700 24px/28px var(--font-display);
+	}
+	.card h2,
+	.card h3 {
+		margin: 0;
 		font: 700 24px/28px var(--font-display);
 	}
 	.state {

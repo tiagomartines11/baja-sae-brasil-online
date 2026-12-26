@@ -43,6 +43,20 @@ final class RegistrationEndpoints
         return $s['estado'] === null ? null : ['state' => $s['estado'], 'label' => $s['rotulo'], 'sent_at' => VolunteerArea::moment($s['pedido_em']), 'message' => $s['mensagem']];
     }
 
+    /**
+     * What the profile still needs, for the page.
+     *
+     * @param list<array<string, string>> $missing "faltas" of a service
+     * @return list<array{card: string, field: string, reason: string, message: string, why: string}>
+     */
+    public static function missing(array $missing): array
+    {
+        return array_map(static fn(array $f): array => [
+            'card' => $code = CardView::code($f['cartao']), 'field' => CardView::fieldName($code, $f['campo']),
+            'reason' => self::REASONS[$f['motivo']], 'message' => $f['mensagem'], 'why' => $f['porque'],
+        ], $missing);
+    }
+
     private static function open(VolunteerArea $area, Request $request): array
     {
         $personId = $area->person($request);
@@ -51,10 +65,7 @@ final class RegistrationEndpoints
             'status' => self::status($area, $personId, $s),
             'contact' => $area->contact(),
             'asks_motivation' => $s['pede_motivacao'],
-            'missing' => array_map(static fn(array $f): array => [
-                'card' => $code = CardView::code($f['cartao']), 'field' => CardView::fieldName($code, $f['campo']),
-                'reason' => self::REASONS[$f['motivo']], 'message' => $f['mensagem'], 'why' => $f['porque'],
-            ], $s['faltas']),
+            'missing' => self::missing($s['faltas']),
             'privacy' => CardView::privacy($s['privacidade']),
             'cards' => array_map(CardView::card(...), $s['cartoes']),
         ];

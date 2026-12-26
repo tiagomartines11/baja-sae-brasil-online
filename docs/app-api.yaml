@@ -373,11 +373,12 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [version_id, privacy_id, answers]
+              required: [version_id, privacy_id, answers, teams]
               properties:
                 version_id: { type: integer, description: 'Of the form that was on the screen' }
                 privacy_id: { type: integer, description: 'Of the privacy notice that was shown' }
                 answers: { $ref: '#/components/schemas/Answers' }
+                teams: { type: [string, 'null'], description: 'What changed in what they answered about teams. Null: it is still the same' }
       responses:
         '200':
           description: Sent
@@ -1611,10 +1612,11 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [code, name, opens_at, closes_at, parts]
+            required: [code, name, audience, opens_at, closes_at, parts]
             properties:
               code: { type: string }
               name: { type: string }
+              audience: { type: [string, 'null'], description: 'Who it is for, in words. Null: for everybody' }
               opens_at: { type: [string, 'null'] }
               closes_at: { type: [string, 'null'] }
               parts:
@@ -1637,9 +1639,19 @@ components:
             - { type: 'null' }
             - type: object
               additionalProperties: false
-              required: [first_name, registration, signups]
+              required: [first_name, registration, education, signups]
               properties:
                 first_name: { type: string }
+                education:
+                  description: Asked when which event is theirs depends on it, and we do not know it. Null most of the time
+                  oneOf:
+                    - { type: 'null' }
+                    - type: object
+                      additionalProperties: false
+                      required: [card, privacy]
+                      properties:
+                        card: { $ref: '#/components/schemas/ProfileCard' }
+                        privacy: { $ref: '#/components/schemas/PrivacyShown' }
                 registration: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
                 signups: { type: array, items: { $ref: '#/components/schemas/VolunteerSignup' } }
     VolunteerRegistrationState:
@@ -1693,24 +1705,24 @@ components:
         status: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
         contact: { type: [string, 'null'] }
         asks_motivation: { type: boolean, description: 'Nothing is known of what they did at Baja: the page may ask why they want to take part' }
-        missing:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [card, field, reason, message, why]
-            properties:
-              card: { $ref: '#/components/schemas/ProfileCardCode' }
-              field: { type: string }
-              reason: { enum: [missing, wrong, confirm], description: 'confirm: it takes one tap, "Continua igual"' }
-              message: { type: string }
-              why: { type: string }
+        missing: { type: array, items: { $ref: '#/components/schemas/MissingField' } }
         privacy: { $ref: '#/components/schemas/PrivacyShown' }
         cards: { type: array, items: { $ref: '#/components/schemas/ProfileCard' } }
+    MissingField:
+      type: object
+      description: Something of the profile that is needed, and is missing, wrong or to be confirmed
+      additionalProperties: false
+      required: [card, field, reason, message, why]
+      properties:
+        card: { $ref: '#/components/schemas/ProfileCardCode' }
+        field: { type: string }
+        reason: { enum: [missing, wrong, confirm], description: 'confirm: it takes one tap, "Continua igual"' }
+        message: { type: string }
+        why: { type: string }
     VolunteerSignupForm:
       type: object
       additionalProperties: false
-      required: [event, registration, signup, sent_answers, form, privacy, answers, saved, kept]
+      required: [event, registration, signup, sent_answers, not_for_them, missing, cards, profile_privacy, teams, form, privacy, answers, saved, kept]
       properties:
         event:
           type: object
@@ -1723,6 +1735,16 @@ components:
         registration: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
         signup: { oneOf: [{ $ref: '#/components/schemas/VolunteerSignup' }, { type: 'null' }] }
         sent_answers: { $ref: '#/components/schemas/SentAnswers' }
+        not_for_them: { type: [string, 'null'], description: 'It is open for other people: why, in words. Then there is no form' }
+        missing: { type: array, items: { $ref: '#/components/schemas/MissingField' }, description: 'What the profile needs before they can sign up' }
+        cards: { type: array, items: { $ref: '#/components/schemas/ProfileCard' }, description: 'Only those named in "missing"' }
+        profile_privacy: { $ref: '#/components/schemas/PrivacyShown' }
+        teams:
+          type: object
+          additionalProperties: false
+          required: [text]
+          properties:
+            text: { type: [string, 'null'], description: 'What they answered about teams, in their own words. Null: never' }
         form: { oneOf: [{ $ref: '#/components/schemas/Form' }, { type: 'null' }] }
         privacy: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
         answers: { $ref: '#/components/schemas/Answers' }
@@ -2081,7 +2103,7 @@ components:
     Question:
       type: object
       additionalProperties: false
-      required: [code, type, text, help, required, show_if, min, max, whole_numbers, options, first_day, last_day, sensitive, agreement, is_cpf]
+      required: [code, type, text, help, required, show_if, min, max, whole_numbers, options, first_day, last_day, sensitive, agreement, is_cpf, is_parts]
       properties:
         code: { type: string }
         type: { $ref: '#/components/schemas/QuestionType' }
@@ -2108,6 +2130,7 @@ components:
           description: What aceite accepts, or what a sensitive question asks consent for
           oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }]
         is_cpf: { type: boolean }
+        is_parts: { type: boolean, description: 'It asks which parts of the event. With only one, it is not shown' }
     Agreement:
       type: object
       description: A text to read or accept. It has an address, a body, or both.

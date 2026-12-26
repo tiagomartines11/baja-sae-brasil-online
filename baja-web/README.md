@@ -187,8 +187,11 @@ volunteer: the server says which cards and which fields somebody has.
 | `/voluntarios/entrar#…`, `/voluntarios/parar#…` | links from e-mails |
 
 - **The sign-up form is data.** HR writes it ([docs/voluntarios.md](../docs/voluntarios.md));
-  `FormWizard.svelte` shows any of them, one section at a time, and `Field.svelte`
-  any type of question. A new type needs a case in `Field.svelte` and in `answers.ts`.
+  `SignupForm.svelte` shows any of them in one page, with what does not come from
+  the form: the history (asked once) and the answer about teams. `Field.svelte`
+  shows any type of question. A new type needs a case there and in `answers.ts`.
+- **What the profile needs comes first** (`MissingFirst.svelte`), and is saved in
+  the profile. Most people have nothing missing, and see only the form.
 - **Which questions are shown** is decided here (`conditions.ts`) and again by the
   server. Both are tested with one list, `baja-php/tests/fixtures/so-se.json`.
 - **Drafts are on the server**, never in the browser (`formDraft.svelte.ts`).
