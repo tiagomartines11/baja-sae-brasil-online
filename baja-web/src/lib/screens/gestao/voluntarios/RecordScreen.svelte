@@ -18,17 +18,24 @@
 	import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
 	import AccountDialog from './components/AccountDialog.svelte';
 	import DecisionDialog, { type Decision } from './components/DecisionDialog.svelte';
+	import Concerns from './components/Concerns.svelte';
 	import EvaluateDialog from './components/EvaluateDialog.svelte';
+	import ExceptionDialog from './components/ExceptionDialog.svelte';
 	import IdentityDialog from './components/IdentityDialog.svelte';
+	import MistakeDialog from './components/MistakeDialog.svelte';
+	import NameDialog from './components/NameDialog.svelte';
 	import RelationEvaluation from './components/RelationEvaluation.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
-	import { API, CPF, educationLine, historyLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration } from './words.ts';
+	import { API, CPF, educationLine, historyLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems } from './words.ts';
 
 	let { program, id }: { program: ManagedProgram; id: string } = $props();
 	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
 
 	type Reveal = { title: string; read: (purpose: string) => Promise<string[]> };
-	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | null>(null);
+	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | 'name' | 'mistake' | 'exception' | null>(null);
+	let mistake = $state.raw<Registration['history'][number] | null>(null);
+	/** The event somebody was just let into. */
+	let news = $state('');
 	let reveal = $state.raw<Reveal | null>(null);
 	let heading = $state<HTMLElement>();
 
@@ -66,7 +73,10 @@
 		if (screen.data !== null) void keepFocus();
 	});
 
-	const row = (question: string, lines: (string | null)[]) => ({ key: question, question, lines: lines.filter((line) => line !== null && line !== '') as string[] });
+	const row = (question: string, lines: (string | null)[], problem?: string) => ({ key: question, question, lines: lines.filter((line) => line !== null && line !== '') as string[], problem });
+	/** Each has its own row or section below. What is not one of them goes in a row of its own. */
+	const SHOWN = ['identity.name', 'contact.phone', 'contact.emails', 'identity.cpf', 'education.items', 'teams.text'];
+	const others = (problems: Map<string, string>) => [...problems].filter(([key]) => !SHOWN.some((field) => key === field || key.startsWith(`${field}.`))).map(([, problem]) => problem);
 	const accountLine = ({ state, username }: Registration['account']) =>
 		state === 'none' ? null : state === 'unknown' ? 'O fórum não respondeu. Recarregue a página.' : state === 'inactive' ? 'Ligada a uma conta que não está ativa' : username;
 </script>
@@ -77,6 +87,7 @@
 {:else}
 	<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para ver este cadastro.">
 		{#snippet children(data: Registration)}
+			{@const problems = profileProblems(data)}
 			{@const isDecided = data.state === 'aprovado' || data.state === 'recusado'}
 			<h1 bind:this={heading} tabindex="-1">{data.name}{#if data.nickname !== null}<span class="nickname">{data.nickname}</span>{/if}</h1>
 			<div class="columns">
@@ -92,7 +103,8 @@
 					<!-- Last, because it is what gets shorter: only the empty room before the buttons grows. -->
 					{#if !isDecided && data.to_check.length > 0}
 						<h2>Para conferir</h2>
-						<ul>{#each data.to_check as reason (reason)}<li>{TO_CHECK[reason].long}</li>{/each}</ul>
+						<!-- A shorter list is another list: no line slides up. -->
+						{#key data.to_check.length}<ul>{#each data.to_check as reason (reason)}<li>{TO_CHECK[reason].long}</li>{/each}</ul>{/key}
 					{/if}
 					{#if program.may_approve}
 						<div class="actions">
@@ -110,17 +122,27 @@
 				</section>
 
 				<div class="record">
+					<Concerns
+						record={data}
+						mayApprove={program.may_approve}
+						onname={() => (open = 'name')}
+						onmistake={(fact) => {
+							mistake = fact;
+							open = 'mistake';
+						}}
+					/>
 					<section>
 						<h2>Para decidir</h2>
 						<AnswerList
 							blank="Não informado"
 							rows={[
-								row('Formação', data.education.map(educationLine)),
+								row('Formação', data.education.map(educationLine), problemOf(problems, 'education.items')),
 								...(data.teams.length === 0 ? [] : [row('Equipes no histórico', data.teams.map(teamLine))]),
 								row('Cargo', [data.rank !== null ? data.rank.name : data.suggested_rank !== null ? `Ainda sem cargo. Sugerido: ${data.suggested_rank.name}` : 'Ainda sem cargo']),
 								row('Situação', [standingLine(data.standing)]),
 								row('Já trabalhou em', data.history.map(historyLine)),
-								row('Áreas de experiência', data.areas)
+								row('Áreas de experiência', data.areas),
+								...(data.motivation === null ? [] : [row('Por que quer participar', [data.motivation])])
 							]}
 						/>
 						{#if data.standing.has_reason && program.may_read_sensitive}
@@ -159,14 +181,16 @@
 						<AnswerList
 							blank="Não informado"
 							rows={[
-								row('E-mail', data.emails),
-								row('Telefone', [data.phone]),
-								row('CPF', [data.cpf === 'informado' ? data.cpf_masked : CPF[data.cpf]]),
+								row('Nome completo', [data.name], problemOf(problems, 'identity.name')),
+								row('E-mail', data.emails, problemOf(problems, 'contact.emails')),
+								row('Telefone', [data.phone], problemOf(problems, 'contact.phone')),
+								row('CPF', [data.cpf === 'informado' ? data.cpf_masked : CPF[data.cpf]], problemOf(problems, 'identity.cpf')),
 								// Two lines before and after, so that checking it moves nothing below.
 								row('Identidade', data.identity === null ? ['Ainda não conferida', 'Vale gov.br, e-CPF ou documento com foto'] : [`Conferida em ${momentLabel(data.identity.at)}${data.identity.by === null ? '' : `, por ${data.identity.by}`}`, MEANS[data.identity.means] ?? data.identity.means]),
 								row('Conta do fórum', [accountLine(data.account)]),
 								row('Empresa', [[data.company, data.company_city].filter(Boolean).join(', ')]),
-								row('Associado à SAE BRASIL', [data.sae_member === null ? null : data.sae_member ? 'Sim' : 'Não'])
+								row('Associado à SAE BRASIL', [data.sae_member === null ? null : data.sae_member ? 'Sim' : 'Não']),
+								...(others(problems).length === 0 ? [] : [row('Também está errado no perfil', others(problems))])
 							]}
 						/>
 						{#if program.may_approve || data.cpf_masked !== null}
@@ -191,6 +215,8 @@
 								{/if}
 							</div>
 						{/each}
+						<div class="buttons"><button type="button" class="button" onclick={() => (open = 'exception')}>Abrir uma exceção de público</button></div>
+						<p class="muted news" role="status">{news}</p>
 					</section>
 
 					{#if data.answers !== null}
@@ -222,6 +248,12 @@
 				<AccountDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'relation'}
 				<EvaluateDialog program={program.id} item={data} ondone={() => screen.reload()} onclose={closed} />
+			{:else if open === 'name'}
+				<NameDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+			{:else if open === 'mistake'}
+				{#if mistake !== null}<MistakeDialog {program} record={data} fact={mistake} ondone={() => screen.reload()} onclose={closed} />{/if}
+			{:else if open === 'exception'}
+				<ExceptionDialog {program} record={data} ondone={(event) => (news = `Agora esta pessoa pode se inscrever em: ${event}.`)} onclose={closed} />
 			{:else if open !== null}
 				<DecisionDialog decision={open} {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{/if}
@@ -340,6 +372,11 @@
 	}
 	.muted {
 		color: var(--ink-muted);
+	}
+	/* Two lines: saying it moves nothing below. */
+	.news {
+		min-height: 48px;
+		margin-top: var(--space-2);
 	}
 	ul {
 		margin: 0;

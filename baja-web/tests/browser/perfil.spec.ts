@@ -64,7 +64,7 @@ test('one card at a time: what is open in another is not touched', async ({ page
 	await expect(identity).toContainText('Não informado');
 
 	// An empty card says what it is good for.
-	await expect(work).toContainText('ajuda a encontrar a atividade certa');
+	await expect(work).toContainText('as áreas em que tem experiência');
 	await work.getByRole('button', { name: 'Adicionar' }).click();
 	await work.getByLabel('Cidade').fill('Cidade Exemplo');
 	await work.getByRole('button', { name: 'Salvar' }).click();

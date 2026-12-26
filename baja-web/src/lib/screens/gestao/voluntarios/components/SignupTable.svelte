@@ -22,6 +22,7 @@
 						{#if item.registration_id !== null}<a href={registrationAddress(list.program, item.registration_id)}>{item.name}</a>{:else}<strong>{item.name}</strong>{/if}
 						{#if item.nickname !== null}<span class="muted">{item.nickname}</span>{/if}
 						<span class="muted when">{item.state === 'cancelada' ? 'Cancelada' : item.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(item.sent_at)}`}</span>
+						{#if item.is_out_of_audience}<span class="when"><StatusFlag kind="warn" text="Fora do público" /></span>{/if}
 					</td>
 					<td class="rank">{item.rank ?? 'Sem cargo'}</td>
 					<td class="registration">

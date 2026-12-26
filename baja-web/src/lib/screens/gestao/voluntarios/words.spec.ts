@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comparedLine, eventState, historyLine, isQueueStuck, periodLine, ranksOf, standingLine, teamLine, type RegistrationItem } from './words.ts';
+import { comparedLine, eventState, historyLine, isQueueStuck, periodLine, problemOf, profileProblems, ranksOf, standingLine, teamLine, type RegistrationItem } from './words.ts';
 
 // The lines HR reads about a person. A wrong word here could decide against
 // somebody, so the unusual cases are the ones tested.
@@ -17,6 +17,19 @@ describe('what somebody did', () => {
 	it('says that the event is not known, instead of leaving a hole', () => {
 		expect(historyLine({ ...worked, event: null })).toBe('2026, evento não informado: Projeto (confirmado)');
 	});
+});
+
+it('what is wrong in the profile is beside its row, also when it is inside a list', () => {
+	const missing = (card: string, field: string, reason: string) => ({ card, field, reason, message: 'Para a pessoa.', why: '' });
+	const problems = profileProblems({
+		missing: [missing('contact', 'phone', 'wrong'), missing('identity', 'cpf', 'missing'), missing('teams', 'text', 'confirm')],
+		wrong: [{ field: 'contact.phone', message: 'Faltam números.' }, { field: 'education.items.1.year', message: 'Este ano não existe.' }]
+	} as Parameters<typeof profileProblems>[0]);
+	expect(problemOf(problems, 'contact.phone')).toBe('Faltam números.');
+	expect(problemOf(problems, 'identity.cpf')).toBe('Falta no perfil');
+	expect(problemOf(problems, 'teams.text')).toContain('não confirmou');
+	expect(problemOf(problems, 'education.items')).toBe('Este ano não existe.');
+	expect(problemOf(problems, 'identity.name')).toBeUndefined();
 });
 
 it('a tie to a team without an end is a tie today', () => {

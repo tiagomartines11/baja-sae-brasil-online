@@ -174,6 +174,8 @@ volunteer: the server says which cards and which fields somebody has.
   saved the same card, keeps what was typed and lets the person choose.
 - **The same fields elsewhere.** A page that needs something from the profile asks
   only for what is missing, with `missingData.svelte.ts` and `MissingFields.svelte`.
+- **Another e-mail** counts only after its link was opened, on `/perfil/email#…`.
+  The main one is the forum's, and is changed there.
 - **What is valid** is decided here (`src/lib/validation/`) and again by the server.
   Both are tested with one list, `docs/validation-cases.json`.
 
@@ -209,9 +211,9 @@ are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
 | Address | What it is |
 |---|---|
 | `/gestao/voluntarios?prog=BAJA` | the registrations, first those waiting; approving several |
-| `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, and everything on file |
+| `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, everything on file, what is missing or wrong in the profile, and what the person changed or says is wrong |
 | `/gestao/voluntarios/inscricoes?prog=BAJA&evento=…` | who signed up for an event, how many per day and rank, the spreadsheet |
-| `/gestao/voluntarios/evento?prog=BAJA&evento=…` | dates, how many were invited and signed up, the e-mails |
+| `/gestao/voluntarios/evento?prog=BAJA&evento=…` | dates, who the event is for and who was let in anyway, how many were invited and signed up, the e-mails |
 | `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
 
 - `ManagedPage.svelte` is the frame of each: it finds out which programs the

@@ -189,12 +189,15 @@ account may call them; none needs a permission.
 | `POST registrations`, `GET registration?id=` | `manage` | the list, and one with its person |
 | `POST registration/ask`, `approve`, `refuse`, `reopen`; `POST registrations/approve` | `approve` | the decision |
 | `POST registration/check-identity` | `manage` | a document was compared with the record |
+| `POST registration/check-name` | `approve` | the name changed after the identity check: does the check still hold? |
+| `POST registration/mistake-is-right` | `manage` | the person says a line of the history is wrong, and it is right |
 | `POST registration/find-account`, `connect-account`, `disconnect-account` | `approve` | the person's forum account: whoever has it reads their "Meu perfil" |
 | `POST registration/read-cpf` | `read_cpf` | the full CPF |
 | `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
 | `POST relations/clear`, `registration/evaluate-relation`; `GET relations/activities` | `approve` | what HR decides about a relation with a team |
 | `GET events`, `event?event=`, `event/totals?event=` | `manage` | the events with a sign-up; how one is going; people per day and rank |
 | `POST event/signups`, `event/signups/export` | `manage` | who signed up, and the same list as a spreadsheet |
+| `POST event/audience`; `GET event/exceptions?event=`, `POST event/exceptions/add`, `remove` | `manage` | who the event is for; who HR let in from another audience |
 | `GET duplicates`, `duplicate?pair=` | `manage` | records that may be one person, and two of them side by side |
 | `POST duplicate/decide` | `approve` | the same person, or two people |
 
@@ -206,6 +209,10 @@ account may call them; none needs a permission.
 - **A decision sends what was on the screen** (`seen`). When a colleague, or the
   volunteer, changed it meanwhile, the answer is 409 `out_of_date` and nothing
   happens.
+- **What is missing or wrong in a profile** comes with each registration
+  (`missing`, `wrong`), and `attention` in the list's filter finds them: `phone`,
+  `email`, `name` (changed after the identity check), `history` (a mistake
+  pointed out). HR sees it; only the person corrects their profile.
 - **Reading something restricted needs a `purpose`,** which is written down with
   who read it and when, and has a stricter limit.
 - **The spreadsheet has what the list shows,** and never a CPF or a diet. E-mail
