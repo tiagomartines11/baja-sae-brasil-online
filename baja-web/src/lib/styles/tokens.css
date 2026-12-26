@@ -54,10 +54,10 @@
 	--link: #1d5cb8;
 	--plate: #0f1b2d;
 	--on-plate: #ffffff;
-	--ok: #0a7a35;
-	--ok-soft: rgba(10, 122, 53, 0.10);
-	--warn: #a84f00;
-	--warn-soft: rgba(168, 79, 0, 0.10);
+	--ok: #097131;
+	--ok-soft: rgba(9, 113, 49, 0.10);
+	--warn: #a04b00;
+	--warn-soft: rgba(160, 75, 0, 0.10);
 	--danger: #c0271b;
 	--danger-soft: rgba(192, 39, 27, 0.09);
 	--info-soft: rgba(29, 92, 184, 0.09);

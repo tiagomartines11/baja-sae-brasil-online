@@ -80,14 +80,14 @@ const PAIRS: { least: number; of: string; on: string[] }[] = [
 ];
 
 /**
- * Known, and a little under the rule: the labels "Em andamento" (green) and
- * "Simulação de teste" (orange) in the light theme. These colours come from
- * the design system and are the same on every site, so changing them is a
- * decision about all of them. Delete a line here when its colour is corrected.
+ * Pairs that are under the rule and that somebody decided to accept, written
+ * as this test reports them: 'ok on ok-soft over bg: 4.21, needs 4.5'. Empty
+ * is what we want. If a new colour fails here, correct the colour; add a line
+ * only when the people who run the sites agreed to it.
  */
 const KNOWN: Record<'dark' | 'light', string[]> = {
 	dark: [],
-	light: ['ok on ok-soft over bg: 4.21, needs 4.5', 'warn on warn-soft over bg: 4.28, needs 4.5']
+	light: []
 };
 
 const cases = SITES.flatMap((site) => (['dark', 'light'] as const).map((theme) => ({ name: site.name, theme, site })));
