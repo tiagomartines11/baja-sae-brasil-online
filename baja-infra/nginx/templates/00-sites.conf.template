@@ -11,10 +11,11 @@
 # BAJA_SU). The server block that answers on that address must also list it
 # in its server_name. Nothing else changes, in nginx or in PHP.
 #
-# An address that is not here is Baja's: all of today's are, so the map has
-# only its default.
+# An address that is not here is Baja's.
 #
-# Each PHP location passes the answer on:
+# Two things use the answer. The baja-web container picks which site's files to
+# serve (snippets/site-common.conf.template). And each PHP location passes it
+# on:
 #
 #     fastcgi_param SITE_PROGRAMA $site_programa;
 #
@@ -31,4 +32,5 @@
 # (see 00-backends.conf.template).
 map $host $site_programa {
     default BAJA;
+    ${FORMULA_RESULTS_DOMAIN} FORMULA;
 }

@@ -189,9 +189,9 @@ render() {
     docker run --rm --network none \
         --add-host baja-app:127.0.0.1 --add-host baja-js:127.0.0.1 \
         --add-host phpbb-baja:127.0.0.1 --add-host phpbb-formula:127.0.0.1 \
-        -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local \
+        -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local \
         -e LISTEN_MODE="$mode" -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
-        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
+        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
         -e NGINX_ENTRYPOINT_QUIET_LOGS=1 \
         -v "${templates}:/etc/nginx/templates:ro" \
         -v "${TMP}/letsencrypt:/etc/letsencrypt:ro" \
@@ -268,9 +268,9 @@ test_proxied_redirects_stay_on_https() {
     out="$(docker run --rm --network none \
         --add-host baja-app:127.0.0.1 --add-host baja-js:127.0.0.1 \
         --add-host phpbb-baja:127.0.0.1 --add-host phpbb-formula:127.0.0.1 \
-        -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local \
+        -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local \
         -e LISTEN_MODE=listen-proxied -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
-        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
+        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
         -e NGINX_ENTRYPOINT_QUIET_LOGS=1 \
         -v "${INFRA}/nginx/templates:/etc/nginx/templates:ro" \
         "$NGINX_IMAGE" sh -c '/docker-entrypoint.sh nginx >/dev/null 2>&1; sleep 1;

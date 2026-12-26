@@ -1,4 +1,5 @@
-# The app (baja-web/): plain files built once and served by nginx.
+# The sites (baja-web/): plain files built once and served by nginx, one folder
+# for each site (html/baja/, html/formula/).
 # Build context is the monorepo root (compose sets context: ..), as for
 # baja-js, so the paths below are relative to it.
 
@@ -18,6 +19,6 @@ FROM nginx:1.30.7-alpine
 ENV NGINX_ENVSUBST_FILTER="^BAJA_DOMAIN$"
 RUN rm /etc/nginx/conf.d/default.conf
 COPY baja-infra/baja-web/nginx/templates/ /etc/nginx/templates/
-COPY --from=builder /app/csp/00-csp-script-hashes.conf /etc/nginx/conf.d/
+COPY --from=builder /app/csp/00-sites.conf /etc/nginx/conf.d/
 COPY --from=builder /app/build/ /usr/share/nginx/html/
 EXPOSE 80

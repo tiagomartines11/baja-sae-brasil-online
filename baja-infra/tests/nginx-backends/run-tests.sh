@@ -146,9 +146,9 @@ same() { [[ "$1" == "$2" ]] || fail "${3:-value}: got '$1', expected '$2'"; }
 # domains: the Baja forum is forum.baja.local, the Fórmula one
 # forum.formula.local.
 NGINX_ENV=(
-    -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local
+    -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local
     -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef
-    -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$'
+    -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$'
     -e NGINX_ENTRYPOINT_QUIET_LOGS=1
 )
 

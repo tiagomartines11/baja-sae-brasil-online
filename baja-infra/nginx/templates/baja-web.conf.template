@@ -1,10 +1,9 @@
 # The app: app.${BAJA_DOMAIN}.
 #
-#   /api/resultados/   the public results API: the same scripts, cache headers
-#                      and rate limits as on the api. host
 #   /api/app/          the app's own API, with the forum session (docs/app-api.md)
-#   /api/...           anything else there does not exist (JSON, never a page)
-#   /...               the built app (baja-web container, plain files)
+#   /ir/formula        sends the visitor to Fórmula's site
+#   everything else    snippets/site-common.conf.template: the results API and
+#                      the built files
 #
 # Page and API share the host on purpose: the browser then sees one site, and
 # no CORS is involved.
@@ -12,15 +11,15 @@ server {
     include /etc/nginx/conf.d/snippets/${LISTEN_MODE}.conf;
     server_name app.${BAJA_DOMAIN};
 
-    server_tokens off;
+    include /etc/nginx/conf.d/snippets/site-common.conf;
 
-    # When PHP cannot answer at all, nginx does, and it must be JSON too. Only
-    # for errors nginx itself makes: what PHP answers passes through untouched.
-    location @api_unavailable {
-        default_type "application/json; charset=utf-8";
-        add_header Cache-Control "private, no-store" always;
-        add_header X-Content-Type-Options "nosniff" always;
-        return 503 '{"success":false,"error":"O servidor está indisponível. Tente de novo em instantes.","code":"unavailable"}';
+    # Links to another program's site. The address differs in each environment
+    # and the built files are the same in all of them, so the page links here.
+    # "//" keeps the visitor's own scheme.
+    location = /ir/formula {
+        absolute_redirect off;
+        add_header Cache-Control "no-cache" always;
+        return 302 //${FORMULA_RESULTS_DOMAIN}/$is_args$args;
     }
 
     location @api_failed {
@@ -50,7 +49,7 @@ server {
         fastcgi_param SITE_PROGRAMA $site_programa;
         fastcgi_param BAJA_APP_API 1;
         fastcgi_param SKIP_AUTH 1;
-        # See the resultados location below.
+        # See /api/resultados/ in snippets/site-common.conf.template.
         fastcgi_param HTTP_X_FORWARDED_FOR "";
         fastcgi_param HTTP_X_REAL_IP "";
         fastcgi_param HTTP_CF_CONNECTING_IP "";
@@ -62,42 +61,5 @@ server {
         error_page 413 = @api_too_large;
         error_page 500 = @api_failed;
         error_page 502 503 504 = @api_unavailable;
-    }
-
-    location /api/ {
-        default_type "application/json; charset=utf-8";
-        add_header Cache-Control "private, no-store" always;
-        add_header X-Content-Type-Options "nosniff" always;
-        return 404 '{"success":false,"error":"Endereço desconhecido.","code":"not_found"}';
-    }
-
-    # See the /resultados/ location of baja-app-api.conf.template, which this
-    # mirrors: no forum session (SKIP_AUTH), so no cookie on the answer and
-    # Cloudflare may cache it. No BAJA_API_VHOST here: the address already
-    # starts with /api/, which is what the rate limiter looks for.
-    location ~ ^/api/resultados/[a-z]+\.php(/|$) {
-        fastcgi_split_path_info ^(.+\.php)(/.*)$;
-        fastcgi_pass $backend_baja_app;
-        # On the same machine: a PHP that does not pick up at once is down.
-        fastcgi_connect_timeout 3s;
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME /var/www/html$fastcgi_script_name;
-        fastcgi_param PATH_INFO $fastcgi_path_info;
-        fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
-        fastcgi_param SITE_PROGRAMA $site_programa;
-        fastcgi_param SKIP_AUTH 1;
-        # The rate limiter counts per REMOTE_ADDR; a client must not be able
-        # to send its own (see baja-app-api.conf.template).
-        fastcgi_param HTTP_X_FORWARDED_FOR "";
-        fastcgi_param HTTP_X_REAL_IP "";
-        fastcgi_param HTTP_CF_CONNECTING_IP "";
-        add_header X-Content-Type-Options "nosniff" always;
-        error_page 502 504 = @api_unavailable;
-    }
-
-    location / {
-        proxy_pass http://$backend_baja_web;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
     }
 }

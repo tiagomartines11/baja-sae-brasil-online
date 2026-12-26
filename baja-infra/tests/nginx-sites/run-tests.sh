@@ -12,8 +12,8 @@
 # Baja SAE BRASIL, Fórmula SAE and others. Which one a visitor sees depends
 # only on the ADDRESS they opened. nginx has a table of addresses, the map
 # $site_programa in nginx/templates/00-sites.conf.template, and passes the
-# answer to PHP as the parameter SITE_PROGRAMA. Every address in use when
-# this was written is Baja's.
+# answer to PHP as the parameter SITE_PROGRAMA. An address that isn't in the
+# table is Baja's.
 #
 # WHAT CAN GO WRONG
 #
@@ -24,6 +24,8 @@
 #     parameter, a cookie, a header). Then one address could give two
 #     different pages, and Cloudflare, which keeps one copy per address,
 #     would show the wrong one to everybody.
+#   - The old PHP results pages open any event on any address. If Fórmula's
+#     address served them, it would show Baja's results under Fórmula's name.
 #
 # WHAT THIS CHECKS, IN PLAIN WORDS
 #
@@ -33,9 +35,10 @@
 #      A copy with one location broken on purpose must be caught.
 #   2. With real requests, in throwaway containers, to a stand-in for the PHP
 #      site that only answers what nginx told it: today's addresses are
-#      Baja's; ONE line added to the table makes an address Fórmula's; the
-#      visitor can't change that; and event codes of other competitions
-#      (27FO, 24H2) work in the address like 26BR does.
+#      Baja's, but for Fórmula's own site, which has the results API and none
+#      of the old pages; ONE line added to the table makes another address
+#      Fórmula's; the visitor can't change that; and event codes of other
+#      competitions (27FO, 24H2) work in the address like 26BR does.
 #
 # It needs Docker and openssl. Everything it starts carries a label with this
 # run's id and is removed when the script ends, passed or failed. No port is
@@ -89,9 +92,9 @@ same() { [[ "$1" == "$2" ]] || fail "${3:-value}: got '$1', expected '$2'"; }
 # The settings the stack gives nginx (docker-compose.yml), with made-up
 # domains.
 NGINX_ENV=(
-    -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local
+    -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local
     -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef
-    -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$'
+    -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$'
     -e NGINX_ENTRYPOINT_QUIET_LOGS=1
 )
 
@@ -220,17 +223,18 @@ make_php_site() {
 }
 
 # Two nginx in front of it. "today" has the templates as they are. "formula"
-# has what somebody adding Fórmula's addresses would write: one line for each
-# in the table, and the address in the server_name of the block answering it.
+# has what somebody adding two more addresses for Fórmula would write: one line
+# for each in the table, and the address in the server_name of the block
+# answering it.
 start_stack() {
     local which i
     for which in today formula; do
         cp -R "$TEMPLATES" "${TMP}/${which}"
     done
-    sed -i 's/^    default BAJA;$/&\n    resultados.formula.local FORMULA;\n    api.formula.local FORMULA;/' \
+    sed -i 's/^    default BAJA;$/&\n    resultados.outro.local FORMULA;\n    api.outro.local FORMULA;/' \
         "${TMP}/formula/00-sites.conf.template"
     for i in resultados api; do
-        sed -i "s/^    server_name ${i}\.\${BAJA_DOMAIN};\$/    server_name ${i}.\${BAJA_DOMAIN} ${i}.formula.local;/" \
+        sed -i "s/^    server_name ${i}\.\${BAJA_DOMAIN};\$/    server_name ${i}.\${BAJA_DOMAIN} ${i}.outro.local;/" \
             "${TMP}/formula/baja-app-${i}.conf.template"
     done
     chmod -R a+rX "${TMP}/today" "${TMP}/formula"
@@ -270,13 +274,34 @@ test_todays_addresses_are_bajas() {
     same "$(ask today api.baja.local /resultados/eventos.php)" "api/resultados/eventos program=BAJA event=" "API"
 }
 
+test_formulas_site_asks_for_its_own_events() {
+    # The same API script, on the two addresses that have a site of the new
+    # kind. The answer depends on the address alone.
+    same "$(ask today resultados.formula.local /api/resultados/eventos.php)" "api/resultados/eventos program=FORMULA event=" "Fórmula's site"
+    same "$(ask today app.baja.local /api/resultados/eventos.php)"           "api/resultados/eventos program=BAJA event=" "Baja's site"
+}
+
+test_formulas_site_has_no_old_pages() {
+    # Every one of these runs a PHP page on resultados.baja.local. On
+    # Fórmula's address none may reach PHP: the stand-in would answer with a
+    # line that has "program=" in it.
+    local path answer
+    for path in / /index.php /prova.php '/prova.php?id=26BR_GER' /26BR/ /26BR/prova.php /27FO/prova.php \
+                /contagem_feed.php /resultados/eventos.php /juiz/index.php /api/app/session /api/index.php; do
+        answer="$(ask today resultados.formula.local "$path")"
+        [[ "$answer" != *program=* ]] || fail "${path} ran a PHP page: ${answer}"
+    done
+    # The loop proves something only if such an answer can be told apart.
+    [[ "$(ask today resultados.baja.local /26BR/prova.php)" == *program=* ]] || fail "the stand-in did not answer on Baja's address"
+}
+
 test_one_line_makes_an_address_formulas() {
     # Every way of reaching PHP on the new address: the front page, a page, a
     # page with its own location, and the API.
-    same "$(ask formula resultados.formula.local /)"                  "resultados/index program=FORMULA event=" "front page"
-    same "$(ask formula resultados.formula.local /27FO/prova.php)"    "resultados/prova program=FORMULA event=27FO" "a page"
-    same "$(ask formula resultados.formula.local /contagem_feed.php)" "resultados/contagem_feed program=FORMULA event=" "the feed"
-    same "$(ask formula api.formula.local /resultados/eventos.php)"   "api/resultados/eventos program=FORMULA event=" "API"
+    same "$(ask formula resultados.outro.local /)"                  "resultados/index program=FORMULA event=" "front page"
+    same "$(ask formula resultados.outro.local /27FO/prova.php)"    "resultados/prova program=FORMULA event=27FO" "a page"
+    same "$(ask formula resultados.outro.local /contagem_feed.php)" "resultados/contagem_feed program=FORMULA event=" "the feed"
+    same "$(ask formula api.outro.local /resultados/eventos.php)"   "api/resultados/eventos program=FORMULA event=" "API"
     # Baja's, served by the same blocks, stay Baja's.
     same "$(ask formula resultados.baja.local /)"                     "resultados/index program=BAJA event=" "Baja's front page"
     same "$(ask formula api.baja.local /resultados/eventos.php)"      "api/resultados/eventos program=BAJA event=" "Baja's API"
@@ -289,7 +314,7 @@ test_the_visitor_cannot_choose_the_program() {
     same "$(ask formula resultados.baja.local '/?SITE_PROGRAMA=FORMULA&site_programa=FORMULA&programa=FORMULA')" "$expected" "in the query string"
     same "$(ask formula resultados.baja.local / 'Cookie: SITE_PROGRAMA=FORMULA; site_programa=FORMULA')"        "$expected" "in a cookie"
     same "$(ask formula resultados.baja.local / 'SITE-PROGRAMA: FORMULA' 'Site-Programa: FORMULA')"              "$expected" "in a header"
-    same "$(ask formula resultados.baja.local / 'X-Forwarded-Host: resultados.formula.local')"                 "$expected" "in X-Forwarded-Host"
+    same "$(ask formula resultados.baja.local / 'X-Forwarded-Host: resultados.outro.local')"                 "$expected" "in X-Forwarded-Host"
 }
 
 test_event_codes_of_every_competition() {
@@ -322,6 +347,8 @@ run_test "an address that is not in the table is Baja's"                        
 make_php_site
 start_stack
 run_test "today's addresses are all Baja's"                                      test_todays_addresses_are_bajas
+run_test "Fórmula's site asks for Fórmula's events"                                test_formulas_site_asks_for_its_own_events
+run_test "Fórmula's site serves none of the old PHP pages"                       test_formulas_site_has_no_old_pages
 run_test "one line in the table makes an address Fórmula's"                      test_one_line_makes_an_address_formulas
 run_test "nothing the visitor sends changes the program"                         test_the_visitor_cannot_choose_the_program
 run_test "event codes of every competition work in the address"                  test_event_codes_of_every_competition
