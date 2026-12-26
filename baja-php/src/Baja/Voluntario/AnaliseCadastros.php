@@ -314,6 +314,19 @@ final class AnaliseCadastros
         $this->ficha->darCargo($this->pessoas->sobrevivente($pessoaId), $cargoId, $this->relogio->now()->format('Y-m-d'), $motivo, $autor->getUserId());
     }
 
+    /**
+     * The person changed their name after their identity was checked. The
+     * check stays until HR says, here, whether it still holds. Needs
+     * voluntario.approve.
+     *
+     * @param bool $manterConferida false: somebody has to check the identity again
+     * @throws Recusado SEM_PERMISSAO; ESTADO when there is no change waiting
+     */
+    public function conferirNome(int $pessoaId, bool $manterConferida, User $autor): void
+    {
+        throw new \LogicException('Not built yet (BAJAAPP-135).');
+    }
+
     /** A decision the person is told about. */
     private function decidir(int $cadastroId, EstadoCadastro $para, ?string $motivo, ?string $mensagem, User $autor): void
     {
