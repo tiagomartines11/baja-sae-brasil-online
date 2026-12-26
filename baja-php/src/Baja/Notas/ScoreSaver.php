@@ -6,6 +6,7 @@ namespace Baja\Notas;
 use Baja\Contagem\Review\ManualScoreFields;
 use Baja\Contagem\Service\LockBusy;
 use Baja\Juiz\EntryValidator;
+use Baja\Model\EquipeQuery;
 use Baja\Model\JSON\Field;
 use Baja\Model\Prova;
 use Propel\Runtime\Propel;
@@ -90,6 +91,35 @@ final class ScoreSaver
             ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, $changed);
             Recalculations::request($this->eventId, $this->provaId, self::anySensitive($fields, $changed) ? null : $car);
             return [SaveOutcome::saved(), $changed];
+        });
+    }
+
+    /**
+     * A rolling prova: adds an entry to the car's list. Adding never
+     * conflicts, however many judges add at the same time: the car's row is
+     * locked while its list is read and written.
+     *
+     * @param string $team the car as chosen in the form's list; '' when none was
+     */
+    public function addEntry(string $team, array $post): SaveOutcome
+    {
+        return $this->attempt(false, function () use ($team, $post): array {
+            $fields = $this->currentFields();
+            $errors = EntryValidator::forRolling($fields)->errors($post);
+            $equipe = $team === '' ? null : EquipeQuery::create()->filterByEventoId($this->eventId)->findOneByEquipeId($team);
+            if (!$equipe?->getPresente()) {
+                $errors = ['team' => $team === '' ? 'Escolha a equipe.' : 'A equipe #' . $team . ' não está na lista de equipes presentes. Recarregue a página.'] + $errors;
+            }
+            if ($errors !== []) {
+                return [SaveOutcome::invalid($errors), []];
+            }
+            $car = (int) $equipe->getEquipeId();
+            $entry = [...self::values($fields, $post, []), 'ts' => time()];
+            $read = ScoreRows::read($this->eventId, $this->provaId, $car, true);
+            ScoreRows::write($read, [...$read->values, 'entries' => [...(array) ($read->values['entries'] ?? []), $entry]]);
+            ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, $entry);
+            Recalculations::request($this->eventId, $this->provaId);
+            return [SaveOutcome::saved(), []];
         });
     }
 

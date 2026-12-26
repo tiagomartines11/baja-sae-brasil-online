@@ -45,7 +45,7 @@ trait JuizPages
      * @param list<array{page: string, username: string, event: string, get: array<string, string>, post: array<string, string>}> $requests
      * @return list<array{status: int, location: string, body: string, logged: string}> the answers, in the same order
      */
-    private function runPagesTogether(array $requests, int $atOnce = 10): array
+    protected function runPagesTogether(array $requests, int $atOnce = 10): array
     {
         $running = [];
         $answers = [];
