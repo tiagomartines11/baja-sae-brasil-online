@@ -20,8 +20,8 @@ function linkNamed(label: string): SiteLink {
 }
 
 describe('siteLinks (the sections in the bar)', () => {
-	it('lists the front page, the results and the forum, in that order', () => {
-		expect(SITE_LINKS.map((link) => link.label)).toEqual(['Início', 'Resultados', 'Fórum']);
+	it('lists the front page, the results, the volunteers and the forum, in that order', () => {
+		expect(SITE_LINKS.map((link) => link.label)).toEqual(['Início', 'Resultados', 'Voluntários', 'Fórum']);
 	});
 
 	it('sends the forum link to the forum site', () => {

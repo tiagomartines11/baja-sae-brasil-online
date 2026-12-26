@@ -15,7 +15,7 @@ describe('loginMessage', () => {
 		expect(loginMessage('too_many_attempts')?.needsForum).toBe(true);
 	});
 
-	it.each(['unknown', 'something-new', '', 'constructor', '<b>oi</b>'])('has an answer for any other code: "%s"', (code) => {
+	it.each(['something-new', '', 'constructor', '<b>oi</b>'])('has an answer for any other code: "%s"', (code) => {
 		// The code comes from the address, so it is never shown itself.
 		expect(loginMessage(code)).toEqual({ title: 'Não foi possível entrar', text: 'Tente de novo em instantes.' });
 	});

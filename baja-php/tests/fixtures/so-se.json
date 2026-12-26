@@ -1,0 +1,32 @@
+{
+  "about": "\"Show this only if...\": each case says what was answered and whether the question is shown. Tested in PHP (tests/Unit/Voluntario/SoSeCasosTest.php) and in the app (baja-web/src/lib/screens/voluntarios/conditions.spec.ts), so the page and the server cannot disagree. An answer is written as [type, answer].",
+  "cases": [
+    {"name": "no condition: always", "condition": null, "answers": {}, "shown": true},
+    {"name": "yes when yes is wanted", "condition": {"pergunta": "formado", "igual": true}, "answers": {"formado": ["sim_nao", true]}, "shown": true},
+    {"name": "no when yes is wanted", "condition": {"pergunta": "formado", "igual": true}, "answers": {"formado": ["sim_nao", false]}, "shown": false},
+    {"name": "no when no is wanted", "condition": {"pergunta": "formado", "igual": false}, "answers": {"formado": ["sim_nao", false]}, "shown": true},
+    {"name": "not answered is not the same as no", "condition": {"pergunta": "formado", "igual": false}, "answers": {}, "shown": false},
+    {"name": "the choice wanted", "condition": {"pergunta": "nivel", "igual": "mestrado"}, "answers": {"nivel": ["escolha", "mestrado"]}, "shown": true},
+    {"name": "another choice", "condition": {"pergunta": "nivel", "igual": "mestrado"}, "answers": {"nivel": ["escolha", "tecnico"]}, "shown": false},
+    {"name": "a number equal", "condition": {"pergunta": "vezes", "igual": 2}, "answers": {"vezes": ["numero", 2]}, "shown": true},
+    {"name": "one choice among those wanted", "condition": {"pergunta": "nivel", "um_de": ["mestrado", "doutorado"]}, "answers": {"nivel": ["escolha", "doutorado"]}, "shown": true},
+    {"name": "one choice, not among them", "condition": {"pergunta": "nivel", "um_de": ["mestrado", "doutorado"]}, "answers": {"nivel": ["escolha", "tecnico"]}, "shown": false},
+    {"name": "many choices, one is wanted", "condition": {"pergunta": "rodadas", "um_de": ["presencial"]}, "answers": {"rodadas": ["varias", ["relatorios", "presencial"]]}, "shown": true},
+    {"name": "many choices, none is wanted", "condition": {"pergunta": "rodadas", "um_de": ["presencial"]}, "answers": {"rodadas": ["varias", ["relatorios"]]}, "shown": false},
+    {"name": "an order of preference counts as many choices", "condition": {"pergunta": "preferencia", "um_de": ["pista"]}, "answers": {"preferencia": ["ordem", ["box", "pista"]]}, "shown": true},
+    {"name": "none chosen", "condition": {"pergunta": "rodadas", "um_de": ["presencial"]}, "answers": {}, "shown": false},
+    {"name": "answered", "condition": {"pergunta": "equipe", "respondida": true}, "answers": {"equipe": ["texto_curto", "Equipe Inventada"]}, "shown": true},
+    {"name": "\"no\" is an answer", "condition": {"pergunta": "formado", "respondida": true}, "answers": {"formado": ["sim_nao", false]}, "shown": true},
+    {"name": "zero is an answer", "condition": {"pergunta": "vezes", "respondida": true}, "answers": {"vezes": ["numero", 0]}, "shown": true},
+    {"name": "not answered, when that is wanted", "condition": {"pergunta": "equipe", "respondida": false}, "answers": {}, "shown": true},
+    {"name": "bigger", "condition": {"pergunta": "vezes", "maior_que": 2}, "answers": {"vezes": ["numero", 3]}, "shown": true},
+    {"name": "bigger: the same number is not", "condition": {"pergunta": "vezes", "maior_que": 2}, "answers": {"vezes": ["numero", 2]}, "shown": false},
+    {"name": "smaller", "condition": {"pergunta": "vezes", "menor_que": 2}, "answers": {"vezes": ["numero", 1.5]}, "shown": true},
+    {"name": "smaller: not answered is not zero", "condition": {"pergunta": "vezes", "menor_que": 2}, "answers": {}, "shown": false},
+    {"name": "all of them, and one fails", "condition": {"todas": [{"pergunta": "formado", "igual": true}, {"pergunta": "vezes", "maior_que": 2}]}, "answers": {"formado": ["sim_nao", true], "vezes": ["numero", 1]}, "shown": false},
+    {"name": "all of them", "condition": {"todas": [{"pergunta": "formado", "igual": true}, {"pergunta": "vezes", "maior_que": 2}]}, "answers": {"formado": ["sim_nao", true], "vezes": ["numero", 5]}, "shown": true},
+    {"name": "any of them", "condition": {"qualquer": [{"pergunta": "formado", "igual": true}, {"pergunta": "vezes", "maior_que": 2}]}, "answers": {"formado": ["sim_nao", false], "vezes": ["numero", 5]}, "shown": true},
+    {"name": "any of them, one inside the other", "condition": {"qualquer": [{"pergunta": "formado", "igual": true}, {"todas": [{"pergunta": "vezes", "maior_que": 2}, {"pergunta": "nivel", "igual": "tecnico"}]}]}, "answers": {"vezes": ["numero", 5], "nivel": ["escolha", "tecnico"]}, "shown": true},
+    {"name": "any of them, and none holds", "condition": {"qualquer": [{"pergunta": "formado", "igual": true}, {"pergunta": "vezes", "maior_que": 2}]}, "answers": {}, "shown": false}
+  ]
+}

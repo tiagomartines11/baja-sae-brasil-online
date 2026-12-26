@@ -45,6 +45,11 @@ export function pathInsideTheApp(text: string | null): string {
 	return path.startsWith('//') ? '/' : path;
 }
 
+/** Do they come from the volunteers' pages? Many of them have no forum account yet. */
+export function isForVolunteers(trip: LoginTrip | null): boolean {
+	return trip !== null && !trip.isSecondWindow && /^\/(voluntarios|meus-dados)([/?]|$)/.test(trip.wanted);
+}
+
 /** The address of the login page that comes back to `path` afterwards. */
 export function loginAddress(path: string): string {
 	const wanted = pathInsideTheApp(path);

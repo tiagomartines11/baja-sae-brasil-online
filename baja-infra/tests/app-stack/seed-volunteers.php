@@ -1,0 +1,193 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * The made-up volunteers of the browser tests (baja-web/tests/browser/
+ * voluntarios*.spec.ts). stack.sh runs it inside the baja-app container:
+ *
+ *     php seed-volunteers.php           starts again from nothing, and fills in
+ *     php seed-volunteers.php --clear   only empties: what `stack.sh php` needs
+ *
+ * IT DELETES EVERY VOLUNTEER IN THE DATABASE. So it refuses to run anywhere
+ * but in the test stack, which docker-compose.override.yml marks with
+ * BAJA_APP_STACK=1.
+ *
+ * It prints, as JSON, what the tests cannot know by themselves: the secrets of
+ * the links "sent by e-mail" and the days of the event.
+ *
+ * Each person exists twice, for the phone and for the computer, because the
+ * tests of both run at the same time. Nobody here is real.
+ */
+
+use Baja\Model\UserQuery;
+use Baja\Pessoa\Banco;
+use Baja\Tests\Support\WritableTestDatabase;
+use Baja\Voluntario\CadastroBase;
+use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Formulario\Formularios;
+use Baja\Voluntario\Servicos;
+
+if (PHP_SAPI !== 'cli' || getenv('BAJA_APP_STACK') !== '1') {
+    fwrite(STDERR, "Only for the test stack (stack.sh).\n");
+    exit(2);
+}
+require '/var/www/html/vendor/autoload.php';
+date_default_timezone_set('America/Sao_Paulo');
+($why = WritableTestDatabase::whyUnavailable()) === null || exit($why . "\n");
+
+const PROGRAM = 'BAJA';
+const EVENT = 'teste-aberto';
+/** Forum accounts from this number on are ours. */
+const FIRST_ACCOUNT = 900000;
+
+$db = new Banco(WritableTestDatabase::propel());
+
+// ---- Empty -----------------------------------------------------------------
+
+$db->executar('SET FOREIGN_KEY_CHECKS = 0');
+foreach ($db->coluna(
+    "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'baja_resultados'
+     AND (TABLE_NAME LIKE 'voluntario\\_%' OR TABLE_NAME LIKE 'pessoa%' OR TABLE_NAME IN ('atividade_catalogo', 'cargo', 'comite', 'comite_funcao', 'tipo_credencial', 'tipo_vinculo', 'area_atuacao'))"
+) as $table) {
+    $db->executar("TRUNCATE TABLE `$table`");
+}
+$db->executar('SET FOREIGN_KEY_CHECKS = 1');
+foreach (['phpbb_users', 'phpbb_user_group', 'phpbb_sessions'] as $table) {
+    $db->executar("DELETE FROM phpbb_baja.$table WHERE " . ($table === 'phpbb_sessions' ? 'session_user_id' : 'user_id') . ' >= ?', [FIRST_ACCOUNT]);
+}
+// The counts of "too many requests" last an hour, and every test comes from the
+// same address: a third run within the hour would be refused.
+$redis = new Redis();
+$redis->connect((string) getenv('REDIS_HOST'), (int) getenv('REDIS_PORT'));
+foreach ($redis->keys('rate_limit:*') as $key) {
+    $redis->del($key);
+}
+if (in_array('--clear', $argv, true)) {
+    exit(0);
+}
+
+// ---- The event, open since yesterday ---------------------------------------
+
+$s = new Servicos($db, new Baja\Rbac\SystemClock());
+$day = static fn(string $when): string => (new DateTimeImmutable($when))->format('Y-m-d');
+$firstDay = $day('+60 days');
+$lastDay = $day('+62 days');
+
+$example = static fn(string $file): array => json_decode(
+    strtr((string) file_get_contents("/var/www/html/scripts/voluntarios-exemplos/$file"), ['"EXEMPLO"' => '"' . PROGRAM . '"', 'exemplo-2027' => EVENT, 'Nacional 2027' => 'Nacional de Teste']),
+    true, 32, JSON_THROW_ON_ERROR
+);
+$dates = ['abre_em' => $day('-1 day') . ' 09:00:00', 'fecha_em' => $day('+30 days') . ' 23:59:59'];
+$event = ['inicio' => $firstDay, 'fim' => $lastDay];
+
+$base = $example('cadastro-base.json');
+$base['campanhas'][1] = $dates + $base['campanhas'][1];
+$base['campanhas'][1]['rodadas'][0] = $event + $base['campanhas'][1]['rodadas'][0];
+$base['campanhas'][1]['rodadas'][] = ['codigo' => 'relatorios', 'nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => $day('+35 days'), 'fim' => $day('+45 days'), 'atividades' => ['relatorio']];
+
+$signup = $example('inscricao.json');
+$signup['campanhas'][0] = $dates + $signup['campanhas'][0];
+$signup['campanhas'][0]['rodadas'] = [
+    ['itens' => []] + $event + $signup['campanhas'][0]['rodadas'][0],
+    ['codigo' => 'relatorios', 'nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => $day('+35 days'), 'fim' => $day('+45 days'), 'estado' => 'aberta'],
+];
+$forms = array_column($signup['formularios'], null, 'codigo');
+$diet = $forms['alimentacao']['secoes'][0]['perguntas'];
+// Between them, the two forms have every type of question there is.
+$forms['inscricao']['secoes'][] = ['titulo' => 'Para receber você bem', 'perguntas' => [
+    ['codigo' => 'camiseta', 'tipo' => 'escolha', 'enunciado' => 'Tamanho da camiseta', 'opcoes' => [['codigo' => 'P', 'rotulo' => 'P'], ['codigo' => 'M', 'rotulo' => 'M'], ['codigo' => 'G', 'rotulo' => 'G']]],
+    ['codigo' => 'noites', 'tipo' => 'dias', 'enunciado' => 'Em que noites precisa de hotel?', 'rodada' => 'presencial'],
+    ['codigo' => 'chegada', 'tipo' => 'data', 'enunciado' => 'Que dia você chega?'],
+    ['codigo' => 'pessoas', 'tipo' => 'numero', 'enunciado' => 'Quantas pessoas cabem no seu carro?', 'limites' => ['min' => 0, 'max' => 50]],
+    ...$diet,
+]];
+$forms['inscricao']['secoes'][] = ['titulo' => 'Compromisso', 'perguntas' => [array_pop($forms['inscricao']['secoes'][0]['perguntas'])]];
+$signup['formularios'] = array_values($forms);
+$signup['retencao'] = ['sigilosas_guardadas' => 730];
+
+$loader = new CadastroBase($s);
+$loader->carregar($base, null);
+$loader->carregar($signup, null);
+$campaign = $s->campanhas->id(EVENT);
+// Nobody can be selected for a round without an event of the system.
+$s->rodadas->vincularEvento($s->rodadas->idDaRodada(EVENT, 'presencial'), '26BR');
+$hr = UserQuery::create()->findOneByUsername('superadmin');
+
+// ---- The people ------------------------------------------------------------
+
+/** A forum account, copied from juiz1: the same password, 123456. */
+$nextAccount = FIRST_ACCOUNT;
+$columns = array_flip($db->coluna("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = 'phpbb_baja' AND TABLE_NAME = 'phpbb_users'"));
+$account = static function (string $username) use ($db, &$nextAccount, $columns): int {
+    $id = $nextAccount++;
+    $row = $db->linhas("SELECT * FROM phpbb_baja.phpbb_users WHERE username = 'juiz1'")[0];
+    $row = array_intersect_key(['user_id' => $id, 'username' => $username, 'username_clean' => $username, 'user_email' => "$username@exemplo.invalid"] + $row, $columns);
+    $names = implode(', ', array_map(static fn(string $c): string => "`$c`", array_keys($row)));
+    $db->executar("INSERT INTO phpbb_baja.phpbb_users ($names) VALUES (" . Banco::marcas($row) . ')', array_values($row));
+    $db->executar("INSERT INTO phpbb_baja.phpbb_user_group (group_id, user_id, user_pending) SELECT group_id, ?, 0 FROM phpbb_baja.phpbb_user_group WHERE user_id = ?", [$id, $db->valor("SELECT user_id FROM phpbb_baja.phpbb_users WHERE username = 'juiz1'")]);
+    return $id;
+};
+/** Somebody with an account who already said "É minha primeira vez". */
+$newcomer = static fn(string $username, string $name): int => $s->contas->criar($s->forum->buscar($account($username)), $name, PROGRAM);
+$register = static function (int $person) use ($s): void {
+    $screen = $s->cadastroVoluntario->formulario(PROGRAM, $person);
+    $s->cadastroVoluntario->enviar(PROGRAM, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], [
+        'nome' => $s->pessoas->nome($person), 'telefone' => '11 90000-0000', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2020, 'ja-foi-equipe' => false,
+    ]);
+};
+$signUp = static function (int $person) use ($s, $campaign, $firstDay): int {
+    $screen = $s->inscricoes->formulario($campaign, $person);
+    $s->inscricoes->enviar($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], [
+        'rodadas' => ['presencial', 'relatorios'], 'quando' => ['periodos' => [['inicio' => "$firstDay 12:00", 'fim' => (new DateTimeImmutable($firstDay))->modify('+1 day')->format('Y-m-d 00:00')]]], 'compromisso' => true,
+    ]);
+    return (int) array_column($s->inscricoes->ler($campaign, $person)['candidaturas'], 'candidatura_id', 'codigo')['presencial'];
+};
+$registration = static fn(int $person): int => $s->cadastroVoluntario->ler(PROGRAM, $person)['cadastro_id'];
+/** Somebody from an old spreadsheet: approved, and never opened the site. */
+$onFile = static function (string $name, string $email) use ($s, $db): int {
+    $person = $s->pessoas->criar(['nome' => $name, 'telefone' => '11 90000-0000'], 'manual');
+    $s->pessoas->adicionarEmail($person, $email);
+    $db->inserir('voluntario_cadastro', ['pessoa_id' => $person, 'programa_id' => PROGRAM, 'estado' => 'aprovado', 'origem' => 'importacao', 'criado_em' => date('Y-m-d H:i:s')]);
+    return $person;
+};
+$link = static fn(int $person, string $kind): string => $s->links->criar($person, (int) $s->pessoas->emailPrincipal($person)['email_id'], $kind, $campaign)['segredo'];
+
+$told = ['firstDay' => $firstDay, 'lastDay' => $lastDay];
+foreach (['celular', 'computador'] as $device) {
+    $u = static fn(string $who): string => "vol-$who-$device";
+    foreach (['novo', 'teclado', 'pedelink', 'errada', 'conectada'] as $who) {
+        $account($u($who));
+    }
+    // The same address in the forum and on file: connected by itself.
+    $account($u('antiga'));
+    $onFile('Antônia de Teste', $u('antiga') . '@exemplo.invalid');
+    // On file with another address: only the link of the invitation connects them.
+    $account($u('convidada'));
+    $told[$device]['invitation'] = $link($onFile('Clara de Teste', "clara-$device@exemplo.invalid"), 'convite');
+    $told[$device]['forwarded'] = $link($onFile('Davi de Teste', "davi-$device@exemplo.invalid"), 'convite');
+    $told[$device]['stop'] = $link($onFile('Paulo de Teste', "paulo-$device@exemplo.invalid"), 'convite');
+
+    foreach (['sessao' => 'Sônia de Teste', 'aparelhos' => 'Dora de Teste'] as $who => $name) {
+        $newcomer($u($who), $name);
+    }
+    $register($newcomer($u('inscreve'), 'Igor de Teste'));
+
+    $register($missing = $newcomer($u('falta'), 'Flora de Teste'));
+    $s->analiseCadastros->pedirInformacao($registration($missing), 'Em que ano você se formou? O ano parece errado.', $hr);
+    $register($refused = $newcomer($u('recusada'), 'Rui de Teste'));
+    $s->analiseCadastros->recusar($registration($refused), 'Motivo interno que ninguém pode ler', 'Não foi possível aprovar.', $hr);
+
+    // Selected inside. HR has not published the result: she must not find out.
+    $register($chosen = $newcomer($u('selecionada'), 'Sara de Teste'));
+    $candidacy = $signUp($chosen);
+    foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
+        $s->candidaturas->mudar($candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
+    }
+
+    $register($diner = $newcomer($u('dados'), 'Nina de Teste'));
+    $questions = Formularios::perguntas($s->formularios->montar($s->formularios->versaoAtual($s->formularios->id(PROGRAM, 'alimentacao'))));
+    $s->guardadas->trocar($diner, PROGRAM, $questions, ['restricao' => [['codigo' => 'vegana', 'rotulo' => 'Vegana']]], true);
+}
+// The queue has messages about all of the above. Only what the tests cause is sent.
+$db->executar('DELETE FROM voluntario_email');
+echo json_encode($told, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), "\n";

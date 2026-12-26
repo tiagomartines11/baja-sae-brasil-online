@@ -21,6 +21,12 @@ const MESSAGES: Record<string, LoginMessage> = {
 		text: 'O fórum bloqueou a conta por segurança. Entre uma vez pelo fórum para desbloquear.',
 		needsForum: true
 	},
+	// The forum does not say which of the two it was. For a newcomer it is
+	// nearly always the address they have not confirmed yet.
+	unknown: {
+		title: 'O fórum não deixou entrar',
+		text: 'Se a conta é nova, abra antes o link de confirmação que o fórum mandou por e-mail.'
+	},
 	csrf: { title: 'A página ficou aberta tempo demais', text: 'Digite usuário e senha de novo.' }
 };
 

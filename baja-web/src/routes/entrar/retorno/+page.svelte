@@ -9,9 +9,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import NewcomerSteps from '#lib/screens/voluntarios/components/NewcomerSteps.svelte';
 	import LoginForm from '#lib/session/LoginForm.svelte';
 	import { COOKIES_REFUSED, loginMessage } from '#lib/session/loginMessages.ts';
-	import { currentTrip, forgetTrip, type LoginTrip } from '#lib/session/loginTrip.ts';
+	import { currentTrip, forgetTrip, isForVolunteers, type LoginTrip } from '#lib/session/loginTrip.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 
 	let errorCode = $state<string | null>(null);
@@ -49,7 +50,7 @@
 <svelte:head><title>Entrar - Baja SAE BRASIL</title></svelte:head>
 
 {#if showsForm}
-	<LoginForm {message} intro="Use o mesmo usuário e senha do fórum." />
+	<LoginForm {message} intro="Use o mesmo usuário e senha do fórum.">{#if isForVolunteers(trip)}<NewcomerSteps />{/if}</LoginForm>
 {:else if isIn && isSecondWindow}
 	<section role="status">
 		<h1>Pronto, {session.user?.username}</h1>

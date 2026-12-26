@@ -17,12 +17,26 @@ services:
   phpbb-baja:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-phpbb-baja
+  # Catches every e-mail of the stack: the forum's confirmation and the
+  # volunteers' links. The tests read them from its API.
+  mailpit:
+    container_name: !reset null
+    profiles: !reset []
+    ports: !reset []
   baja-app:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-app
+    environment:
+      # Lets seed-volunteers.php empty the volunteers' tables: only here.
+      BAJA_APP_STACK: "1"
+      # E-mails go to mailpit, and only to addresses that cannot exist.
+      VOLUNTARIO_EMAIL_PERMITIDOS: "@exemplo.invalid"
+      # "fake-key-for-the-test-stack-only", in base64.
+      STORAGE_ENCRYPTION_KEY: ZmFrZS1rZXktZm9yLXRoZS10ZXN0LXN0YWNrLW9ubHk=
     volumes:
       # The API's contract, which the PHP tests compare every answer with.
       - ../docs:/var/www/docs:ro
+      - ./tests/app-stack:/var/www/app-stack:ro
   baja-web:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-web

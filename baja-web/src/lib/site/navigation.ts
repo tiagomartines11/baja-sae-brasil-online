@@ -14,6 +14,9 @@ export interface SiteLink {
 /** Where the results page lives. */
 export const RESULTS_PATH = '/resultados';
 
+/** What volunteers do, and each one's own page. */
+export const VOLUNTEERS_PATH = '/voluntarios';
+
 /** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 
@@ -26,6 +29,7 @@ export function siteLinks(forumSite: string): SiteLink[] {
 	return [
 		{ label: 'Início', address: FRONT_PAGE_PATH, isAnotherSite: false },
 		{ label: 'Resultados', address: RESULTS_PATH, isAnotherSite: false },
+		{ label: 'Voluntários', address: VOLUNTEERS_PATH, isAnotherSite: false },
 		{ label: 'Fórum', address: forumSite, isAnotherSite: true }
 	];
 }

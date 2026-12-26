@@ -68,7 +68,11 @@ judge area. `forumUserId` is the forum's id, not `user.user_id`.
   nothing to say), up to 1 MB.
 
 A visitor has no token, so nothing can be saved without logging in, not even on
-an `anyone()` endpoint.
+an `anyone()` endpoint. The one exception is an endpoint marked
+`savesWithoutLogin: true`, for a link in an e-mail that must work for who has no
+account ("stop inviting me"). There the secret in the body stands for the login,
+`Origin` must be present and ours, and a stricter limit is required. A test
+lists these endpoints by name, so a new one is a decision, not an accident.
 
 ### Loading, on a shared browser
 
@@ -85,6 +89,10 @@ wherever the person is; 1200 per internet address for visitors, all together. A
 venue shares one internet address, so people are never counted by it, except
 for the ceiling of 3000, which exists to stop made-up sessions before each one
 costs a database lookup. While Redis is down nothing is limited.
+
+An endpoint that is worth abusing, such as one that sends an e-mail, has a
+stricter limit of its own, per hour: `limit: new StricterLimit('name',
+perAccount: 5, perAddress: 20)`.
 
 ## The endpoints of the login
 
@@ -109,6 +117,32 @@ to `logout_url`, the forum's logout, also when this call failed.
 **`GET /api/app/home`** gives the links the person's roles open in one event, and
 the events to choose from. The list comes from `Baja\Juiz\Inicio`, which
 `juiz/index.php` shows too: a new page of the judge area is added there, once.
+
+## Volunteers
+
+`Volunteer/`, on the services of [voluntarios.md](voluntarios.md). Any forum
+account may call them; none needs a permission.
+
+| Address, after `/api/app` | What for |
+|---|---|
+| `GET volunteer` | the page `/voluntarios`: what is open, where the person stands |
+| `POST volunteer/arrive`, `start`, `ask-link`, `read-link`, `use-link` | which person this account is |
+| `volunteer/registration`, `volunteer/signup?event=` | the two forms: `GET`, `PUT …/draft`, `POST` |
+| `POST volunteer/signup/withdraw` | leaves one part of an event, or all |
+| `POST volunteer/stop` | "stop inviting me", without a login |
+| `my-data`, `my-data/invitations`, `my-data/kept-answers` | the page `/meus-dados` |
+
+- **The person is worked out from who is logged in.** No endpoint takes the
+  number of a person or of a sign-up, so nobody can ask for somebody else's.
+- **Only what the person may know is in an answer.** Before HR publishes a
+  result, the state is `inscrito`, and nothing hints at another one.
+- 409 `unknown_person` means we do not know yet who the account is: the app goes
+  to `/voluntarios`, which asks.
+- **Drafts:** each save sends the `revision` it started from. When another device
+  saved meanwhile, the answer is 409 `out_of_date` and nothing changes. An answer
+  that never goes back to the page (a CPF, a diet) is listed in `kept`; send
+  `{"manter": true}` to keep it, because leaving it out erases it.
+- The program comes from the site (`SitePrograma`), never from the address.
 
 ## How to add an endpoint
 

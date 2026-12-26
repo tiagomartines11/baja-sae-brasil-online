@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Api\App\Volunteer;
 
+use Baja\Voluntario\Formulario\ValoresConhecidos;
+
 /**
  * A form as the page gets it: Formularios::montar() without what is only
  * ours (the facts, the numbers of questions and rounds).
@@ -64,6 +66,8 @@ final class FormView
             'value' => match (true) {
                 $a['tipo'] === 'escolha' && is_array($a['valor']) => $a['valor']['rotulo'],
                 in_array($a['tipo'], ['varias', 'ordem'], true) && is_array($a['valor']) => array_column($a['valor'], 'rotulo'),
+                // Stored as periods; the page gets them as it sent them.
+                in_array($a['tipo'], ['dias', 'disponibilidade'], true) && is_array($a['valor']) => ValoresConhecidos::paraEntrada($a, $a['valor']),
                 default => $a['valor'],
             },
         ], $answers);

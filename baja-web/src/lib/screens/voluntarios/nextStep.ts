@@ -1,0 +1,85 @@
+/**
+ * What /voluntarios says to somebody we know: where they stand, and the one
+ * thing to do now.
+ */
+import type { components } from '#lib/api/app-api.d.ts';
+
+export type Overview = components['schemas']['VolunteerOverview'];
+export type OpenEvent = Overview['open_events'][number];
+export type Me = NonNullable<Overview['me']>;
+export type Registration = Me['registration'];
+export type Signup = components['schemas']['VolunteerSignup'];
+export type SignupPart = Signup['parts'][number];
+
+export const VOLUNTEER_PATH = '/voluntarios';
+export const REGISTRATION_PATH = '/voluntarios/cadastro';
+export const signupPath = (eventCode: string) => `/voluntarios/inscricao?evento=${encodeURIComponent(eventCode)}`;
+
+export interface NextStep {
+	/** On the button. */
+	label: string;
+	/** Why, in one sentence. */
+	reason: string;
+	address: string;
+}
+
+/** Has the person sent it, with nothing asked of them since? Then they may sign up. */
+export function isRegistrationDone(registration: Registration): boolean {
+	return registration !== null && registration.sent_at !== null && (registration.state === 'em_analise' || registration.state === 'aprovado');
+}
+
+/** Null when there is nothing for the person to do now. */
+export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[]): NextStep | null {
+	if (registration?.state === 'recusado') return null;
+	if (!isRegistrationDone(registration)) {
+		const step = (label: string, reason: string) => ({ label, reason, address: REGISTRATION_PATH });
+		if (registration === null) return step('Fazer meu cadastro', 'Primeiro, conte quem é você. O cadastro vale para todos os anos.');
+		if (registration.state === 'falta_informacao') return step('Completar meu cadastro', 'Corrija o que pedimos e envie de novo.');
+		if (registration.state === 'rascunho') return step('Continuar meu cadastro', 'Você já começou. O que preencheu está salvo.');
+		// On file from past years: they confirm it once.
+		return step('Conferir meu cadastro', 'Já temos os seus dados. Confira se está tudo certo e envie.');
+	}
+	const signupOf = (event: OpenEvent) => signups.find((signup) => signup.event.code === event.code);
+	for (const event of openEvents) {
+		const signup = signupOf(event);
+		const address = signupPath(event.code);
+		if (signup === undefined) return { label: `Fazer minha inscrição: ${event.name}`, reason: 'Diga do que quer participar e quando pode.', address };
+		if (signup.state === 'draft') return { label: `Continuar minha inscrição: ${event.name}`, reason: 'Você já começou. O que preencheu está salvo.', address };
+		if (signup.has_unsent_changes && signup.state === 'sent') {
+			return { label: `Ver minha inscrição: ${event.name}`, reason: 'Você mudou respostas e ainda não enviou as mudanças.', address };
+		}
+	}
+	return null;
+}
+
+/** What the state of a registration means to the person. */
+export function registrationText(registration: Registration): string | null {
+	switch (registration?.state) {
+		case 'em_analise':
+			return registration.sent_at === null ? null : 'Recebemos o seu cadastro. Avisamos por e-mail quando houver resposta.';
+		case 'aprovado':
+			return 'O seu cadastro está aprovado.';
+		case 'falta_informacao':
+			return 'Olhamos o seu cadastro e precisamos de uma informação.';
+		case 'recusado':
+			return 'O seu cadastro não foi aprovado.';
+		default:
+			return null;
+	}
+}
+
+/** One sentence under the state of a part of the event. The state's own name comes from the server. */
+export function partText(part: SignupPart): string | null {
+	switch (part.state) {
+		case 'inscrito':
+			return 'O resultado ainda não saiu.';
+		case 'selecionado':
+			return 'Você tem uma vaga.';
+		case 'lista_de_espera':
+			return 'Ainda há chance: abrem vagas até os últimos dias. Se uma for sua, escrevemos para você.';
+		case 'recusado':
+			return part.contact === null ? null : `Se tiver dúvidas, escreva para ${part.contact}.`;
+		default:
+			return null;
+	}
+}
