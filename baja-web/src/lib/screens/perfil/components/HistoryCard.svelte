@@ -1,0 +1,214 @@
+<!--
+	"Histórico no Baja": what we recorded and what the person added.
+
+	They change only what is theirs. About ours they can say that something is
+	wrong, and HR looks at it.
+-->
+<script lang="ts">
+	import { tick } from 'svelte';
+	import type { components } from '#lib/api/app-api.d.ts';
+	import { ApiError } from '#lib/api/client.ts';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import { session } from '#lib/session/session.svelte.ts';
+	import type { CardOf } from '../cards.ts';
+	import { CARD_TEXTS } from '../cards.ts';
+	import { HeldHeight } from '../heldHeight.svelte.ts';
+	import HistoryForm from './HistoryForm.svelte';
+
+	type HistoryCard = CardOf<'history'>;
+	type Fact = HistoryCard['data']['facts'][number];
+
+	let { card, onsaved, ondirty }: { card: HistoryCard; onsaved: (card: HistoryCard) => void; ondirty: (isDirty: boolean) => void } = $props();
+
+	const texts = CARD_TEXTS.history;
+	const box = new HeldHeight();
+	let options = $state.raw<components['schemas']['HistoryOptions'] | null>(null);
+	/** What the form is about: a fact, a new one, or nothing (closed). */
+	let editing = $state.raw<Fact | 'new' | null>(null);
+	let asking = $state.raw<{ about: 'remove' | 'mistake'; fact: Fact } | null>(null);
+	let mistake = $state('');
+	let isBusy = $state(false);
+	let failure = $state('');
+	let adder = $state<HTMLButtonElement>();
+	$effect(() => ondirty(editing !== null));
+
+	const facts = $derived(card.data.facts);
+	const nameOf = (fact: Fact) => (fact.year === null || fact.event.includes(String(fact.year)) ? fact.event : `${fact.event} ${fact.year}`);
+
+	async function edit(what: Fact | 'new') {
+		box.press();
+		failure = '';
+		isBusy = true;
+		try {
+			options ??= await session.get<components['schemas']['HistoryOptions']>('/profile/history/options');
+			editing = what;
+			await tick();
+			box.element?.querySelector<HTMLElement>('select')?.focus();
+		} catch (cause) {
+			failure = cause instanceof ApiError ? cause.message : 'Tente de novo em instantes.';
+		} finally {
+			isBusy = false;
+		}
+	}
+	async function finish(saved: HistoryCard | null) {
+		box.beforeChange();
+		editing = null;
+		if (saved !== null) onsaved(saved);
+		await tick();
+		adder?.focus({ preventScroll: true });
+	}
+
+	async function change(method: 'POST' | 'PUT' | 'DELETE', path: string, body: Record<string, unknown>) {
+		const answer = await session.send<{ card: HistoryCard }>(method, `/profile/history${path}`, body);
+		box.beforeChange();
+		onsaved(answer.card);
+	}
+	async function setNever(never: boolean) {
+		box.press();
+		isBusy = true;
+		failure = '';
+		try {
+			await change('PUT', '/never', { never });
+		} catch (cause) {
+			failure = cause instanceof ApiError ? cause.message : 'Tente de novo em instantes.';
+		} finally {
+			isBusy = false;
+		}
+	}
+	function ask(about: 'remove' | 'mistake', fact: Fact) {
+		mistake = '';
+		asking = { about, fact };
+	}
+	async function confirmAsked() {
+		if (asking === null) return;
+		box.press();
+		if (asking.about === 'remove') return change('DELETE', '', { id: asking.fact.id });
+		if (mistake.trim() === '') throw new ApiError('Escreva o que está errado.', 422, null);
+		await change('POST', '/mistake', { id: asking.fact.id, text: mistake.trim() });
+	}
+</script>
+
+<section class="card" aria-labelledby="card-history" data-card="history" bind:this={box.element} style:min-height={box.style}>
+	<header>
+		<h2 id="card-history">{texts.title}</h2>
+		{#if editing === null}
+			<button type="button" class="button" bind:this={adder} disabled={isBusy} onclick={() => edit('new')}>Adicionar<span class="visually-hidden"> ao histórico</span></button>
+		{/if}
+	</header>
+
+	{#if facts.length === 0 && editing === null}
+		<p class="invitation">{card.data.never_took_part ? 'Você disse que nunca participou de um evento Baja.' : texts.invitation}</p>
+		<button type="button" class="button never" disabled={isBusy} onclick={() => setNever(!card.data.never_took_part)}>
+			{card.data.never_took_part ? 'Já participei' : 'Nunca participei'}
+		</button>
+	{/if}
+
+	{#if facts.length > 0}
+		<ul>
+			{#each facts as fact (fact.id)}
+				<li>
+					<strong>{nameOf(fact)}</strong>
+					{#if fact.activity !== null}<span>{fact.activity}</span>{/if}
+					{#if fact.result !== null}<span>{fact.result}</span>{/if}
+					<span class="certainty">{fact.is_disputed ? 'Você avisou que há um erro. Vamos conferir.' : fact.certainty}</span>
+					{#if editing === null}
+						<div class="own">
+							{#if fact.is_own}
+								<button type="button" class="as-link" disabled={isBusy} onclick={() => edit(fact)}>Corrigir<span class="visually-hidden"> {nameOf(fact)}</span></button>
+								<button type="button" class="as-link" disabled={isBusy} onclick={() => ask('remove', fact)}>Remover<span class="visually-hidden"> {nameOf(fact)}</span></button>
+							{:else if !fact.is_disputed}
+								<button type="button" class="as-link" disabled={isBusy} onclick={() => ask('mistake', fact)}>Está errado<span class="visually-hidden">: {nameOf(fact)}</span></button>
+							{/if}
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	{#if editing !== null && options !== null}
+		<HistoryForm
+			fact={editing === 'new' ? null : editing}
+			{options}
+			onsaved={finish}
+			oncancel={() => {
+				box.press();
+				void finish(null);
+			}}
+		/>
+	{/if}
+	<p class="failure" role="alert">{failure}</p>
+</section>
+
+{#if asking !== null}
+	<ConfirmDialog
+		title={asking.about === 'remove' ? `Remover ${nameOf(asking.fact)}?` : `O que está errado em ${nameOf(asking.fact)}?`}
+		confirmLabel={asking.about === 'remove' ? 'Remover' : 'Enviar'}
+		confirm={confirmAsked}
+		onclose={() => (asking = null)}
+	>
+		{#if asking.about === 'remove'}
+			<p>Você pode adicionar de novo quando quiser.</p>
+		{:else}
+			<label for="mistake">Conte o que deveria estar escrito. Alguém da organização confere.</label>
+			<textarea id="mistake" class="input" rows="3" maxlength="500" bind:value={mistake}></textarea>
+		{/if}
+	</ConfirmDialog>
+{/if}
+
+<style>
+	.card {
+		padding: var(--space-3) var(--space-4) 0;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-panel);
+		background: var(--surface);
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: 48px;
+	}
+	h2 {
+		flex: 1;
+		min-width: 0;
+		font: 700 22px/28px var(--font-display);
+	}
+	.invitation {
+		color: var(--ink-muted);
+	}
+	.never {
+		min-width: 170px;
+		margin-top: var(--space-3);
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: grid;
+		padding: var(--space-3) 0;
+		border-bottom: 1px solid var(--line);
+		overflow-wrap: anywhere;
+	}
+	li:last-child {
+		border-bottom: 0;
+	}
+	li strong {
+		font: 600 16px/24px var(--font-data);
+	}
+	.certainty {
+		color: var(--ink-muted);
+		font-size: 15px;
+	}
+	.own {
+		display: flex;
+		gap: var(--space-6);
+	}
+	.failure {
+		min-height: 24px;
+		color: var(--danger);
+		font-size: 15px;
+	}
+</style>

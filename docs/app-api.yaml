@@ -466,6 +466,192 @@ paths:
                 properties:
                   signup: { $ref: '#/components/schemas/VolunteerSignup' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/profile:
+    get:
+      summary: '"Meu perfil": who the person is, one card for each subject'
+      operationId: getProfile
+      x-access: forum_account
+      responses:
+        '200':
+          description: Only the cards this person is asked about
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/card:
+    get:
+      summary: One card as it is now, for a page that has an old one
+      operationId: getProfileCard
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/ProfileCard'
+      responses:
+        '200':
+          description: The card
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileCard' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: Saves one card, and nothing of the others
+      operationId: saveProfileCard
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/ProfileCard'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, privacy_id, data]
+              properties:
+                version: { type: string, description: 'Of the card that was on the screen. Another one is saved now: 409 out_of_date' }
+                privacy_id: { type: integer, description: 'Of the privacy notice that was shown' }
+                data: { $ref: '#/components/schemas/ProfileCardData' }
+      responses:
+        '200':
+          description: The card as it is now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [card, suggestions]
+                properties:
+                  card: { $ref: '#/components/schemas/ProfileCard' }
+                  suggestions:
+                    type: object
+                    description: 'Field to what the person may have meant. Nothing was changed'
+                    additionalProperties: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/history/options:
+    get:
+      summary: The events and activities to choose from when adding to the history
+      operationId: getHistoryOptions
+      x-access: forum_account
+      responses:
+        '200':
+          description: Newest events first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HistoryOptions' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/history:
+    post:
+      summary: Adds something to their own history
+      operationId: addToHistory
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HistoryEntry' }
+      responses:
+        '200': { $ref: '#/components/responses/HistoryCard' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: Corrects something they added
+      operationId: correctHistory
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HistoryEntry' }
+      responses:
+        '200': { $ref: '#/components/responses/HistoryCard' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Removes something they added
+      operationId: removeFromHistory
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id]
+              properties:
+                id: { type: integer }
+      responses:
+        '200': { $ref: '#/components/responses/HistoryCard' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/history/mistake:
+    post:
+      summary: Says that something we recorded is wrong. HR reads it
+      operationId: disputeHistory
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, text]
+              properties:
+                id: { type: integer }
+                text: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/HistoryCard' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/history/never:
+    put:
+      summary: '"Nunca participei", or not any more'
+      operationId: setNeverTookPart
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [never]
+              properties:
+                never: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/HistoryCard' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/kept-answers:
+    delete:
+      summary: Deletes the dietary answer kept for the next event
+      operationId: deleteKeptProfileAnswers
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: Nothing is kept
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kept_answers]
+                properties:
+                  kept_answers: { type: array, maxItems: 0, items: { type: string } }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/my-data:
     get:
       summary: '"Meus dados", what we have about the person'
@@ -1387,6 +1573,11 @@ components:
       required: true
       description: programa.programa_id
       schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' }
+    ProfileCard:
+      name: card
+      in: query
+      required: true
+      schema: { $ref: '#/components/schemas/ProfileCardCode' }
     CsrfToken:
       name: X-CSRF-Token
       in: header
@@ -1394,6 +1585,16 @@ components:
       description: csrf_token of the last GET /api/app/session
       schema: { type: string }
   responses:
+    HistoryCard:
+      description: The whole history as it is now
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [card]
+            properties:
+              card: { $ref: '#/components/schemas/HistoryCard' }
     Error:
       description: Any failure
       content:
@@ -1601,6 +1802,283 @@ components:
         answers: { $ref: '#/components/schemas/Answers' }
         saved: { $ref: '#/components/schemas/LastSave' }
         kept: { $ref: '#/components/schemas/KeptAnswers' }
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [top, privacy, cards]
+      properties:
+        top:
+          type: object
+          additionalProperties: false
+          required: [name, call_me, initials, roles]
+          properties:
+            name: { type: string }
+            call_me: { type: string, description: 'The nickname, or the first name' }
+            initials: { type: string }
+            roles: { type: array, items: { type: string }, description: 'What they are here, in words. Empty for most people' }
+        privacy:
+          type: object
+          additionalProperties: false
+          required: [id, title, url, was_seen]
+          properties:
+            id: { type: integer }
+            title: { type: string }
+            url: { type: string }
+            was_seen: { type: boolean, description: 'False: show it before the first save' }
+        cards: { type: array, items: { $ref: '#/components/schemas/ProfileCard' } }
+    ProfileCardCode:
+      enum: [contact, identity, education, work, history, teams, preferences]
+    ProfileCard:
+      oneOf:
+        - $ref: '#/components/schemas/ContactCard'
+        - $ref: '#/components/schemas/IdentityCard'
+        - $ref: '#/components/schemas/EducationCard'
+        - $ref: '#/components/schemas/WorkCard'
+        - $ref: '#/components/schemas/HistoryCard'
+        - $ref: '#/components/schemas/TeamsCard'
+        - $ref: '#/components/schemas/PreferencesCard'
+    CardFields:
+      type: object
+      description: 'What this person is asked in this card. A field that is not here is not shown'
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [is_required, why]
+        properties:
+          is_required: { type: boolean }
+          why: { type: string, description: 'Why we ask, in one line' }
+    CardProblems:
+      type: object
+      description: 'Field to what is wrong with what is on file, or missing from it. A field of a list: "items.0.year"'
+      additionalProperties: { type: string }
+    CodeAndLabel:
+      type: object
+      additionalProperties: false
+      required: [code, label]
+      properties:
+        code: { type: string }
+        label: { type: string }
+    ContactCard:
+      type: object
+      additionalProperties: false
+      required: [code, version, is_empty, fields, problems, data]
+      properties:
+        code: { const: contact }
+        version: { type: string }
+        is_empty: { type: boolean }
+        fields: { $ref: '#/components/schemas/CardFields' }
+        problems: { $ref: '#/components/schemas/CardProblems' }
+        data:
+          type: object
+          additionalProperties: false
+          required: [phone, phone_shown, emails]
+          properties:
+            phone: { type: [string, 'null'], description: '+5519999999999. Something else when it is old and wrong' }
+            phone_shown: { type: [string, 'null'] }
+            emails:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [email, is_main, is_confirmed]
+                properties:
+                  email: { type: string }
+                  is_main: { type: boolean, description: The one we write to }
+                  is_confirmed: { type: boolean, description: 'False: it waits for its link, and counts for nothing' }
+    IdentityCard:
+      type: object
+      additionalProperties: false
+      required: [code, version, is_empty, fields, problems, data]
+      properties:
+        code: { const: identity }
+        version: { type: string }
+        is_empty: { type: boolean }
+        fields: { $ref: '#/components/schemas/CardFields' }
+        problems: { $ref: '#/components/schemas/CardProblems' }
+        data:
+          type: object
+          additionalProperties: false
+          required: [name, nickname, cpf, has_no_cpf, is_checked]
+          properties:
+            name: { type: string }
+            nickname: { type: [string, 'null'] }
+            cpf: { type: [string, 'null'], description: Masked }
+            has_no_cpf: { type: boolean, description: 'A foreigner without one' }
+            is_checked: { type: boolean, description: HR compared it with a document }
+    EducationCard:
+      type: object
+      additionalProperties: false
+      required: [code, version, is_empty, fields, problems, data]
+      properties:
+        code: { const: education }
+        version: { type: string }
+        is_empty: { type: boolean }
+        fields: { $ref: '#/components/schemas/CardFields' }
+        problems: { $ref: '#/components/schemas/CardProblems' }
+        data:
+          type: object
+          additionalProperties: false
+          required: [items, is_confirmed, levels]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/Education' } }
+            is_confirmed: { type: boolean, description: 'False: from an old spreadsheet, or a graduation year that passed. Saving the same list confirms it' }
+            levels: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' } }
+    WorkCard:
+      type: object
+      additionalProperties: false
+      required: [code, version, is_empty, fields, problems, data]
+      properties:
+        code: { const: work }
+        version: { type: string }
+        is_empty: { type: boolean }
+        fields: { $ref: '#/components/schemas/CardFields' }
+        problems: { $ref: '#/components/schemas/CardProblems' }
+        data:
+          type: object
+          additionalProperties: false
+          required: [company, city, areas, area_options]
+          properties:
+            company: { type: [string, 'null'] }
+            city: { type: [string, 'null'] }
+            areas: { type: array, items: { type: string }, description: Codes }
+            area_options: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' } }
+    HistoryCard:
+      type: object
+      additionalProperties: false
+      required: [code, version, is_empty, fields, problems, data]
+      properties:
+        code: { const: history }
+        version: { type: string }
+        is_empty: { type: boolean }
+        fields: { $ref: '#/components/schemas/CardFields' }
+        problems: { $ref: '#/components/schemas/CardProblems' }
+        data:
+          type: object
+          additionalProperties: false
+          required: [facts, never_took_part]
+          properties:
+            facts: { type: array, items: { $ref: '#/components/schemas/OwnHistoryFact' } }
+            never_took_part: { type: boolean, description: 'They said so. Only while there are no facts' }
+    HistoryOptions:
+      type: object
+      additionalProperties: false
+      required: [events, activities]
+      properties:
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, year]
+            properties:
+              code: { type: string }
+              name: { type: string }
+              year: { type: integer }
+        activities:
+          type: array
+          description: 'A tree, written down in order'
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, level]
+            properties:
+              code: { type: string }
+              name: { type: string }
+              level: { type: integer, minimum: 0, description: 'How deep in the tree; 0 is the top' }
+    HistoryEntry:
+      type: object
+      description: 'An event of the list, or the name and the year of one that is not there'
+      additionalProperties: false
+      required: [event, event_text, year, activity]
+      properties:
+        id: { type: integer, description: 'Which one, to correct it' }
+        event: { type: [string, 'null'], description: The code }
+        event_text: { type: [string, 'null'] }
+        year: { type: [integer, 'null'] }
+        activity: { type: [string, 'null'], description: The code }
+    OwnHistoryFact:
+      type: object
+      additionalProperties: false
+      required: [id, event, event_code, year, activity, activity_code, certainty, result, is_own, is_disputed]
+      properties:
+        id: { type: integer }
+        event_code: { type: [string, 'null'], description: 'Null: an event that is not in our list' }
+        activity_code: { type: [string, 'null'] }
+        event: { type: string }
+        year: { type: [integer, 'null'] }
+        activity: { type: [string, 'null'] }
+        certainty: { type: string, description: 'How sure we are, in words' }
+        result: { type: [string, 'null'] }
+        is_own: { type: boolean, description: 'They wrote it: they may correct it or remove it' }
+        is_disputed: { type: boolean, description: 'They said it is wrong, and HR has not answered yet' }
+    TeamsCard:
+      type: object
+      additionalProperties: false
+      required: [code, version, is_empty, fields, problems, data]
+      properties:
+        code: { const: teams }
+        version: { type: string }
+        is_empty: { type: boolean }
+        fields: { $ref: '#/components/schemas/CardFields' }
+        problems: { $ref: '#/components/schemas/CardProblems' }
+        data:
+          type: object
+          additionalProperties: false
+          required: [text, answered_at]
+          properties:
+            text: { type: [string, 'null'], description: 'In their own words. Not what HR decided about it' }
+            answered_at: { type: [string, 'null'] }
+    PreferencesCard:
+      type: object
+      additionalProperties: false
+      required: [code, version, is_empty, fields, problems, data]
+      properties:
+        code: { const: preferences }
+        version: { type: string }
+        is_empty: { type: boolean }
+        fields: { $ref: '#/components/schemas/CardFields' }
+        problems: { $ref: '#/components/schemas/CardProblems' }
+        data:
+          type: object
+          additionalProperties: false
+          required: [shirt, shirt_options, receives_invitations, kept_answers]
+          properties:
+            shirt: { type: [string, 'null'] }
+            shirt_options: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' } }
+            receives_invitations: { type: boolean }
+            kept_answers:
+              type: array
+              description: 'The diet, kept for the next event because they asked'
+              items:
+                type: object
+                additionalProperties: false
+                required: [question, answer, kept_until]
+                properties:
+                  question: { type: string }
+                  answer: { type: string }
+                  kept_until: { type: string }
+    ProfileCardData:
+      type: object
+      description: >-
+        What changed in the card; a field that is not here stays as it is.
+        contact: phone. identity: name, nickname, and cpf or has_no_cpf
+        (true). education: items, always the whole list. work: company, city,
+        areas. teams: text. preferences: shirt, receives_invitations.
+        history is saved a fact at a time, in its own addresses.
+      additionalProperties: false
+      properties:
+        phone: { type: [string, 'null'] }
+        name: { type: [string, 'null'] }
+        nickname: { type: [string, 'null'] }
+        cpf: { type: string }
+        has_no_cpf: { type: boolean }
+        items: { type: array, items: { $ref: '#/components/schemas/Education' } }
+        company: { type: [string, 'null'] }
+        city: { type: [string, 'null'] }
+        areas: { type: array, items: { type: string } }
+        text: { type: [string, 'null'] }
+        shirt: { type: [string, 'null'] }
+        receives_invitations: { type: boolean }
     MyData:
       type: object
       additionalProperties: false

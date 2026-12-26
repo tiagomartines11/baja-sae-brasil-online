@@ -3,13 +3,13 @@
 	For somebody we know, where they stand and the one thing to do now.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { ApiError } from '#lib/api/client.ts';
+	import { goto } from '$app/navigation';
 	import Notice from '#lib/components/Notice.svelte';
-	import Arrival from '#lib/screens/voluntarios/components/Arrival.svelte';
 	import EventInvitation from '#lib/screens/voluntarios/components/EventInvitation.svelte';
 	import PartList from '#lib/screens/voluntarios/components/PartList.svelte';
-	import { nextStep, nothingToDo, registrationText, signupLinkText, signupPath, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
+	import WhoAreYou from '#lib/screens/voluntarios/components/WhoAreYou.svelte';
+	import { nextStep, nothingToDo, registrationText, signupLinkText, signupPath, REGISTRATION_PATH, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
+	import { PROFILE_PATH } from '#lib/screens/perfil/cards.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { loginAddress } from '#lib/session/loginTrip.ts';
@@ -17,26 +17,11 @@
 
 	const screen = loadScreen<Overview>(() => '/volunteer', { isPublic: true });
 
-	/** What "arrive" said about an account not connected to anybody. */
-	let arrival = $state<'notAsked' | 'asking' | 'unknown' | 'found' | 'failed'>('notAsked');
-	let arrivalError = $state('');
-
-	// Logged in and not connected: perhaps the forum confirmed an address we
-	// have on file, and the person needs to do nothing.
-	const mustArrive = $derived(session.status === 'loggedIn' && screen.data !== null && screen.data.me === null && arrival === 'notAsked');
-	$effect(() => {
-		if (mustArrive) untrack(arrive);
-	});
-	async function arrive() {
-		arrival = 'asking';
-		try {
-			const { first_name } = await session.send<{ first_name: string | null }>('POST', '/volunteer/arrive', {});
-			arrival = first_name === null ? 'unknown' : 'found';
-			if (first_name !== null) screen.reload();
-		} catch (cause) {
-			arrivalError = cause instanceof ApiError ? cause.message : 'Tente de novo em instantes.';
-			arrival = 'failed';
-		}
+	/** Their account was connected just now, by itself. */
+	let wasFound = $state(false);
+	function found() {
+		wasFound = true;
+		screen.reload();
 	}
 </script>
 
@@ -53,13 +38,8 @@
 				{@render visitor(overview)}
 			{:else if overview.me !== null}
 				{@render known(overview, overview.me)}
-			{:else if arrival === 'unknown'}
-				<Arrival />
-			{:else if arrival === 'failed'}
-				<Notice kind="danger" title="Não foi possível continuar">{arrivalError}</Notice>
-				<p class="actions"><button type="button" class="button" onclick={() => (arrival = 'notAsked')}>Tentar de novo</button></p>
 			{:else}
-				<p role="status">Procurando o seu cadastro…</p>
+				<WhoAreYou onfound={found} onstarted={() => goto(REGISTRATION_PATH)} />
 			{/if}
 		{/snippet}
 	</LoadedPage>
@@ -86,7 +66,7 @@
 {#snippet known(overview: Overview, me: NonNullable<Overview['me']>)}
 	{@const step = nextStep(me, overview.open_events)}
 	{@const about = registrationText(me.registration)}
-	<p class="lead">Olá, {me.first_name}.{#if arrival === 'found'}&nbsp;Encontramos o seu cadastro.{/if}</p>
+	<p class="lead">Olá, {me.first_name}.{#if wasFound}&nbsp;Encontramos o seu cadastro.{/if}</p>
 
 	{#if me.registration !== null && about !== null}
 		<section class="card">
@@ -125,7 +105,7 @@
 	{/if}
 	<p class="foot">
 		{#if me.registration?.state === 'aprovado' || me.registration?.state === 'em_analise'}<a class="link" href="/voluntarios/cadastro">Mudar meu cadastro</a>{/if}
-		<a class="link" href="/meus-dados">Meus dados</a>
+		<a class="link" href={PROFILE_PATH}>Meu perfil</a>
 	</p>
 	{@render contact(overview)}
 {/snippet}

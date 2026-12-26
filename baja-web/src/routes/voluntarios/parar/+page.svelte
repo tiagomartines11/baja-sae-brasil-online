@@ -45,10 +45,10 @@
 	{#if step === 'done'}
 		<h1>Pronto</h1>
 		<p role="status">Você não recebe mais convites para ser voluntário. Se tiver uma vaga em um evento, as mensagens sobre ela continuam chegando.</p>
-		<p>Mudou de ideia? Volte a receber em <a href="/meus-dados">Meus dados</a>.</p>
+		<p>Mudou de ideia? Volte a receber em <a href="/perfil">Meu perfil</a>.</p>
 	{:else if step !== 'reading' && secret === null}
 		<h1>Este link está incompleto</h1>
-		<p>Abra de novo o link do e-mail. Se tiver uma conta, você também pode parar em <a href="/meus-dados">Meus dados</a>.</p>
+		<p>Abra de novo o link do e-mail. Se tiver uma conta, você também pode parar em <a href="/perfil">Meu perfil</a>.</p>
 	{:else if step !== 'reading'}
 		<h1>Parar de receber convites?</h1>
 		<p>Não vamos mais convidar você por e-mail para ser voluntário. O seu cadastro continua como está.</p>

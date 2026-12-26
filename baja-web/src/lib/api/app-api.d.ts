@@ -261,6 +261,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Meu perfil": who the person is, one card for each subject */
+        get: operations["getProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One card as it is now, for a page that has an old one */
+        get: operations["getProfileCard"];
+        /** Saves one card, and nothing of the others */
+        put: operations["saveProfileCard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/history/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events and activities to choose from when adding to the history */
+        get: operations["getHistoryOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Corrects something they added */
+        put: operations["correctHistory"];
+        /** Adds something to their own history */
+        post: operations["addToHistory"];
+        /** Removes something they added */
+        delete: operations["removeFromHistory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/history/mistake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Says that something we recorded is wrong. HR reads it */
+        post: operations["disputeHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/history/never": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** "Nunca participei", or not any more */
+        put: operations["setNeverTookPart"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/kept-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes the dietary answer kept for the next event */
+        delete: operations["deleteKeptProfileAnswers"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/my-data": {
         parameters: {
             query?: never;
@@ -892,6 +1014,211 @@ export interface components {
             saved: components["schemas"]["LastSave"];
             kept: components["schemas"]["KeptAnswers"];
         };
+        Profile: {
+            top: {
+                name: string;
+                /** @description The nickname, or the first name */
+                call_me: string;
+                initials: string;
+                /** @description What they are here, in words. Empty for most people */
+                roles: string[];
+            };
+            privacy: {
+                id: number;
+                title: string;
+                url: string;
+                /** @description False: show it before the first save */
+                was_seen: boolean;
+            };
+            cards: components["schemas"]["ProfileCard"][];
+        };
+        /** @enum {unknown} */
+        ProfileCardCode: "contact" | "identity" | "education" | "work" | "history" | "teams" | "preferences";
+        ProfileCard: components["schemas"]["ContactCard"] | components["schemas"]["IdentityCard"] | components["schemas"]["EducationCard"] | components["schemas"]["WorkCard"] | components["schemas"]["HistoryCard"] | components["schemas"]["TeamsCard"] | components["schemas"]["PreferencesCard"];
+        /** @description What this person is asked in this card. A field that is not here is not shown */
+        CardFields: {
+            [key: string]: {
+                is_required: boolean;
+                /** @description Why we ask, in one line */
+                why: string;
+            };
+        };
+        /** @description Field to what is wrong with what is on file, or missing from it. A field of a list: "items.0.year" */
+        CardProblems: {
+            [key: string]: string;
+        };
+        CodeAndLabel: {
+            code: string;
+            label: string;
+        };
+        ContactCard: {
+            /** @constant */
+            code: "contact";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                /** @description +5519999999999. Something else when it is old and wrong */
+                phone: string | null;
+                phone_shown: string | null;
+                emails: {
+                    email: string;
+                    /** @description The one we write to */
+                    is_main: boolean;
+                    /** @description False: it waits for its link, and counts for nothing */
+                    is_confirmed: boolean;
+                }[];
+            };
+        };
+        IdentityCard: {
+            /** @constant */
+            code: "identity";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                name: string;
+                nickname: string | null;
+                /** @description Masked */
+                cpf: string | null;
+                /** @description A foreigner without one */
+                has_no_cpf: boolean;
+                /** @description HR compared it with a document */
+                is_checked: boolean;
+            };
+        };
+        EducationCard: {
+            /** @constant */
+            code: "education";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                items: components["schemas"]["Education"][];
+                /** @description False: from an old spreadsheet, or a graduation year that passed. Saving the same list confirms it */
+                is_confirmed: boolean;
+                levels: components["schemas"]["CodeAndLabel"][];
+            };
+        };
+        WorkCard: {
+            /** @constant */
+            code: "work";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                company: string | null;
+                city: string | null;
+                /** @description Codes */
+                areas: string[];
+                area_options: components["schemas"]["CodeAndLabel"][];
+            };
+        };
+        HistoryCard: {
+            /** @constant */
+            code: "history";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                facts: components["schemas"]["OwnHistoryFact"][];
+                /** @description They said so. Only while there are no facts */
+                never_took_part: boolean;
+            };
+        };
+        HistoryOptions: {
+            events: {
+                code: string;
+                name: string;
+                year: number;
+            }[];
+            /** @description A tree, written down in order */
+            activities: {
+                code: string;
+                name: string;
+                /** @description How deep in the tree; 0 is the top */
+                level: number;
+            }[];
+        };
+        /** @description An event of the list, or the name and the year of one that is not there */
+        HistoryEntry: {
+            /** @description Which one, to correct it */
+            id?: number;
+            /** @description The code */
+            event: string | null;
+            event_text: string | null;
+            year: number | null;
+            /** @description The code */
+            activity: string | null;
+        };
+        OwnHistoryFact: {
+            id: number;
+            /** @description Null: an event that is not in our list */
+            event_code: string | null;
+            activity_code: string | null;
+            event: string;
+            year: number | null;
+            activity: string | null;
+            /** @description How sure we are, in words */
+            certainty: string;
+            result: string | null;
+            /** @description They wrote it: they may correct it or remove it */
+            is_own: boolean;
+            /** @description They said it is wrong, and HR has not answered yet */
+            is_disputed: boolean;
+        };
+        TeamsCard: {
+            /** @constant */
+            code: "teams";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                /** @description In their own words. Not what HR decided about it */
+                text: string | null;
+                answered_at: string | null;
+            };
+        };
+        PreferencesCard: {
+            /** @constant */
+            code: "preferences";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                shirt: string | null;
+                shirt_options: components["schemas"]["CodeAndLabel"][];
+                receives_invitations: boolean;
+                /** @description The diet, kept for the next event because they asked */
+                kept_answers: {
+                    question: string;
+                    answer: string;
+                    kept_until: string;
+                }[];
+            };
+        };
+        /** @description What changed in the card; a field that is not here stays as it is. contact: phone. identity: name, nickname, and cpf or has_no_cpf (true). education: items, always the whole list. work: company, city, areas. teams: text. preferences: shirt, receives_invitations. history is saved a fact at a time, in its own addresses. */
+        ProfileCardData: {
+            phone?: string | null;
+            name?: string | null;
+            nickname?: string | null;
+            cpf?: string;
+            has_no_cpf?: boolean;
+            items?: components["schemas"]["Education"][];
+            company?: string | null;
+            city?: string | null;
+            areas?: string[];
+            text?: string | null;
+            shirt?: string | null;
+            receives_invitations?: boolean;
+        };
         MyData: {
             name: string;
             nickname: string | null;
@@ -1271,6 +1598,17 @@ export interface components {
         ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
+        /** @description The whole history as it is now */
+        HistoryCard: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    card: components["schemas"]["HistoryCard"];
+                };
+            };
+        };
         /** @description Any failure */
         Error: {
             headers: {
@@ -1284,6 +1622,7 @@ export interface components {
     parameters: {
         /** @description programa.programa_id */
         Programa: string;
+        ProfileCard: components["schemas"]["ProfileCardCode"];
         /** @description csrf_token of the last GET /api/app/session */
         CsrfToken: string;
     };
@@ -1820,6 +2159,250 @@ export interface operations {
                 content: {
                     "application/json": {
                         signup: components["schemas"]["VolunteerSignup"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only the cards this person is asked about */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProfileCard: {
+        parameters: {
+            query: {
+                card: components["parameters"]["ProfileCard"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileCard"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveProfileCard: {
+        parameters: {
+            query: {
+                card: components["parameters"]["ProfileCard"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of the card that was on the screen. Another one is saved now: 409 out_of_date */
+                    version: string;
+                    /** @description Of the privacy notice that was shown */
+                    privacy_id: number;
+                    data: components["schemas"]["ProfileCardData"];
+                };
+            };
+        };
+        responses: {
+            /** @description The card as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        card: components["schemas"]["ProfileCard"];
+                        /** @description Field to what the person may have meant. Nothing was changed */
+                        suggestions: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getHistoryOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest events first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryOptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    correctHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryEntry"];
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    addToHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryEntry"];
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeFromHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: number;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    disputeHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: number;
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setNeverTookPart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    never: boolean;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteKeptProfileAnswers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Nothing is kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        kept_answers: string[];
                     };
                 };
             };
