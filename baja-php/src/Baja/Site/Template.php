@@ -3,6 +3,7 @@ namespace Baja\Site;
 
 use Baja\Model\EventoQuery;
 use Baja\Model\ResultadoQuery;
+use Baja\Programa\SitePrograma;
 use Baja\Results\Column;
 use Baja\Results\ResultRow;
 
@@ -184,7 +185,7 @@ class Template
                 <li><a id="relogio" href="clock.php">Relógio Oficial</a></li>
                 <li><a id="Arquivo" href="#">Arquivo</a><ul>
                 <?php
-                $eventos = EventoQuery::create()->filterByAtivo(1)->orderByTipo()->orderByAno()->find();
+                $eventos = SitePrograma::doPedido()->eventos()->filterByAtivo(1)->orderByTipo()->orderByAno()->find();
                 $tipo = -1;
                 foreach ($eventos as $evento) {
                     if ($tipo != $evento->getTipo()) {

@@ -44,8 +44,9 @@ reaching the event, with how many active grants each has there, and saves
 only once confirmed. The save writes an `evento.move` row (see
 [Places created, moved and deleted](#places-created-moved-and-deleted)).
 
-"Evento padrão site?" (`evento.em_andamento`) is the event every address
-without an event prefix shows, for every program. Only someone with
+"Evento padrão site?" (`evento.em_andamento`) is the event a program's
+site shows when the address names none. Each program at the top of the tree
+has its own ([`program-sites.md`](program-sites.md)). Only someone with
 `programa.manage` on the platform (a platform admin) may change it:
 `evento.manage` can't be held on the platform node. Anyone else's tick is
 ignored, and the form says why.

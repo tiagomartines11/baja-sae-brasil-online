@@ -16,8 +16,8 @@ use PHPUnit\Framework\Attributes\Group;
  *
  *   1. "Evento padrão site?" (em_andamento) now needs authority on the
  *      platform itself (programa.manage there, a platform admin's): it
- *      decides what every address without an event shows, for every
- *      program;
+ *      decides what every address of a program's site without an event
+ *      shows. Since BAJAAPP-96 there is one per program;
  *   2. moving an event to another program needs evento.manage on the
  *      program it LEAVES as well as on the one it goes to, asks for a
  *      confirmation that says who gains and who loses access, and is
@@ -36,6 +36,8 @@ final class EventoPageTest extends RbacPageTestCase
 {
     /** An event this test creates through the page; removed after each test. */
     private const NEW_EVENT = '96NE';
+    /** Events of other programs, for the tests of the default event per program and of cloning. */
+    private const FORMULA_EVENTS = ['96FO', '95FO'];
 
     /** The site's default events before the test, put back after it whatever happens. */
     private array $defaultBefore = [];
@@ -43,7 +45,7 @@ final class EventoPageTest extends RbacPageTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->con->exec("DELETE FROM evento WHERE evento_id = '" . self::NEW_EVENT . "'");
+        $this->removeOwnEvents();
         $this->defaultBefore = $this->defaultEvents();
         $this->giveDirectly($this->user('evt'), 'event_manager', ScopeNode::evento('96BR'));
         $this->giveDirectly($this->user('mover'), 'event_manager', ScopeNode::evento('96BR'));
@@ -53,9 +55,23 @@ final class EventoPageTest extends RbacPageTestCase
         $this->giveDirectly($this->user('admin'), 'platform_admin', ScopeNode::platform());
     }
 
+    private function removeOwnEvents(): void
+    {
+        $this->con->exec("DELETE FROM evento WHERE evento_id IN ('" . implode("','", [self::NEW_EVENT, ...self::FORMULA_EVENTS]) . "')");
+    }
+
+    /** A made-up Fórmula event, in the database and nothing else. */
+    private function formulaEvent(string $id, int $ano, string $presidente = '', bool $default = false): void
+    {
+        $this->con->prepare(
+            "INSERT INTO evento (evento_id, titulo, nome, tipo, ano, menu, ativo, programa_id, presidente, em_andamento)
+             VALUES (?, 'Fixture BAJAAPP-96', 'Evento de teste (Fórmula)', 0, ?, '[]', 0, 'FORMULA', ?, ?)"
+        )->execute([$id, $ano, $presidente, (int) $default]);
+    }
+
     protected function tearDown(): void
     {
-        $this->con->exec("DELETE FROM evento WHERE evento_id = '" . self::NEW_EVENT . "'");
+        $this->removeOwnEvents();
         // The default event is real data (the dev seed's 26BR): put it back.
         $this->con->exec('UPDATE evento SET em_andamento = 0');
         $restore = $this->con->prepare('UPDATE evento SET em_andamento = 1 WHERE evento_id = ?');
@@ -146,6 +162,53 @@ final class EventoPageTest extends RbacPageTestCase
         $this->assertSame(['96SE'], $this->defaultEvents());
     }
 
+    /**
+     * SITUATION: Fórmula has its default event, 96FO. The platform admin
+     * then makes 96BR Baja's.
+     * USED TO: take the mark off every other event, so Fórmula's site would
+     * have lost its default the day Baja changed its own.
+     * EXPECTED: Baja's old default loses the mark, 96FO keeps it.
+     */
+    public function testEachProgramKeepsItsOwnDefaultEvent(): void
+    {
+        $this->formulaEvent('96FO', 2099, default: true);
+
+        $saved = $this->submitAs('admin', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['em_andamento' => '1']));
+
+        $this->assertSame(302, $saved['status']);
+        $this->assertSame(['96BR', '96FO'], $this->defaultEvents());
+    }
+
+    /**
+     * SITUATION: 96BR is Baja's default event, and it is moved to Fórmula
+     * (it had been created in the wrong program), where 96FO is the default.
+     * EXPECTED: the confirmation says that 96BR stops being the default;
+     * once confirmed, 96FO is still Fórmula's only one. Without this Fórmula
+     * would have two, and its site would open whichever came first.
+     *
+     * Moved to a region of Baja instead, it stays the default: the regions
+     * and Baja share one site.
+     */
+    public function testADefaultEventThatMovesToAnotherProgramLeavesTheMarkBehind(): void
+    {
+        $this->formulaEvent('96FO', 2099, default: true);
+        $this->con->exec("UPDATE evento SET em_andamento = 1 WHERE evento_id = '96BR'");
+        $this->con->exec("UPDATE evento SET em_andamento = 0 WHERE evento_id NOT IN ('96BR', '96FO')");
+
+        $region = $this->submitAs('admin', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['programa_id' => 'BAJA_SU', 'confirmar_programa' => 'BAJA_SU']));
+        $this->assertSame(302, $region['status']);
+        $this->assertSame(['96BR', '96FO'], $this->defaultEvents());
+
+        $asked = $this->submitAs('admin', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['programa_id' => 'FORMULA']));
+        $this->assertStringContainsString('O evento 96BR deixa de ser o evento padrão do site', $asked['body']);
+        $this->assertSame(['96BR', '96FO'], $this->defaultEvents(), 'nothing saved before confirming');
+
+        $moved = $this->submitAs('admin', '96BR', 'evento.php', ['id' => '96BR'], $this->formOf96BR(['programa_id' => 'FORMULA', 'confirmar_programa' => 'FORMULA']));
+        $this->assertSame(302, $moved['status']);
+        $this->assertSame('FORMULA', $this->programOf('96BR'));
+        $this->assertSame(['96FO'], $this->defaultEvents());
+    }
+
     // --- 2. Moving an event to another program --------------------------------------------
 
     /**
@@ -219,6 +282,61 @@ final class EventoPageTest extends RbacPageTestCase
         $this->assertSame(302, $created['status']);
         $this->assertSame('BAJA', $this->programOf(self::NEW_EVENT));
         $this->assertEquals([['evento.create', ['programa_id' => 'BAJA']]], $this->auditOf('evento', self::NEW_EVENT));
+    }
+
+    /**
+     * SITUATION: a platform admin types a wrong code for a new event: three
+     * letters, small letters, no year.
+     * USED TO: create it. No address can open such an event (nginx reads the
+     * code from the address, and only a whole one), and the archive of its
+     * results would fail every night.
+     * EXPECTED: not saved, and the page says what a code looks like.
+     */
+    public function testANewEventNeedsAnEventCode(): void
+    {
+        $count = fn(): int => (int) $this->value('SELECT COUNT(*) FROM evento');
+        $before = $count();
+
+        foreach (['27F', '27fo', 'FO27', '../x'] as $code) {
+            $answer = $this->submitAs('admin', '96BR', 'evento.php', ['novo' => 'true'], ['act' => 'Salvar', 'evento_id' => $code] + $this->formOf96BR());
+            $this->assertSame(200, $answer['status'], $code);
+            $this->assertStringContainsString('id="codigo-invalido"', $answer['body'], $code);
+        }
+        $this->assertSame($before, $count());
+    }
+
+    /**
+     * SITUATION: 95FO, last year's Fórmula, is cloned into 96FO. SAE's
+     * president changes, so a clone takes the name from the newest national
+     * event instead of copying last year's.
+     * USED TO: take it from the newest national event of ANY program, so
+     * Fórmula's would come with whatever Baja's says.
+     * EXPECTED: from Fórmula's. The clone is a Fórmula event, not marked as
+     * default and not listed.
+     */
+    public function testACloneTakesThePresidentFromItsOwnProgram(): void
+    {
+        // Older than Baja's newest national, so that looking at every program
+        // would find Baja's president first.
+        $this->formulaEvent('95FO', 2010, presidente: 'Presidente de teste');
+
+        $cloned = $this->submitAs('admin', '96BR', 'clonar_evento.php', [], ['ref_evento_id' => '95FO', 'novo_evento_id' => '96FO']);
+
+        $this->assertSame('evento.php?id=96FO', $cloned['location'], $cloned['body']);
+        $this->assertSame('FORMULA', $this->programOf('96FO'));
+        $this->assertSame('Presidente de teste', $this->value("SELECT presidente FROM evento WHERE evento_id = '96FO'"));
+        $this->assertSame('0', (string) $this->value("SELECT ativo + em_andamento FROM evento WHERE evento_id = '96FO'"));
+    }
+
+    /** SITUATION: the same, with a wrong code. EXPECTED: refused, saying why, and nothing created. */
+    public function testACloneNeedsAnEventCode(): void
+    {
+        $this->formulaEvent('95FO', 2098);
+
+        $answer = $this->submitAs('admin', '96BR', 'clonar_evento.php', [], ['ref_evento_id' => '95FO', 'novo_evento_id' => '96fo']);
+
+        $this->assertStringContainsString('Falha ao clonar evento: O novo ID de evento precisa ter os dois dígitos do ano', $answer['body']);
+        $this->assertNull($this->programOf('96FO'));
     }
 
     /**

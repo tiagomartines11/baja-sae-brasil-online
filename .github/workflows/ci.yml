@@ -450,8 +450,8 @@ jobs:
         run: |
           # docker-compose.staging.yml needs 2.24.4+ (!reset, !override).
           docker compose version
-          git fetch --no-tags --depth=1 origin ff7850a53773700ec14f671f99d163f944d358d2
-          BASELINE_REF=ff7850a53773700ec14f671f99d163f944d358d2 baja-infra/tests/listen-modes/run-tests.sh
+          git fetch --no-tags --depth=1 origin ad705f5b1f56bd59e305adfa305cf5675f319a7d
+          BASELINE_REF=ad705f5b1f56bd59e305adfa305cf5675f319a7d baja-infra/tests/listen-modes/run-tests.sh
 
       # nginx must look its backends up per request, not once at start
       # (BAJAAPP-98, the 11/11 forum swap). In throwaway containers: every
@@ -464,6 +464,13 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin a79769c31c74ca2a2433793873e2452721a82874
           OLD_REF=a79769c31c74ca2a2433793873e2452721a82874 baja-infra/tests/nginx-backends/run-tests.sh
+
+      # The address decides which program's site is shown (BAJAAPP-96,
+      # docs/program-sites.md). In throwaway containers: every location that
+      # runs the PHP site passes SITE_PROGRAMA, one line in the map makes an
+      # address another program's, and nothing the visitor sends changes it.
+      - name: nginx tells PHP which program's site it is
+        run: baja-infra/tests/nginx-sites/run-tests.sh
 
       # The phpBB entrypoints' wait for MySQL (BAJAAPP-98): by time, quiet,
       # and giving up only after the whole budget. Mostly with a fake MySQL
