@@ -67,7 +67,10 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         $this->banco->inserir('pessoa_conta_mudanca', ['pessoa_id' => $id, 'acao' => 'conectada', 'meio' => 'rh', 'forum_user_id' => 900000, 'motivo' => 'teste', 'criado_em' => '2099-03-01 10:00:00']);
         $s->modelos->salvar('ZZEXEMPLO', 'conta_ligada', 'Assunto', 'Corpo', null);
         $s->fila->colocar("zz:$id", 'conta_ligada', 'ZZEXEMPLO', $id);
-        $s->textos->salvar('BAJA', 'zz-texto', '1', ['titulo' => 'T', 'corpo' => 'T'], null);
+        $texto = $s->textos->salvar('BAJA', 'zz-texto', '1', ['titulo' => 'T', 'corpo' => 'T'], null);
+        $cadastro = $this->banco->inserir('voluntario_cadastro', ['pessoa_id' => $id, 'programa_id' => 'BAJA', 'estado' => 'aprovado', 'origem' => 'importacao', 'criado_em' => '2099-03-01 10:00:00']);
+        $this->banco->inserir('voluntario_cadastro_mudanca', ['cadastro_id' => $cadastro, 'para' => 'aprovado', 'origem' => 'importacao', 'motivo' => 'teste', 'criado_em' => '2099-03-01 10:00:00']);
+        $this->banco->inserir('voluntario_sigilosa_guardada', ['pessoa_id' => $id, 'programa_id' => 'BAJA', 'pergunta_codigo' => 'b', 'texto_id' => $texto, 'valor_cifrado' => 'x', 'criado_em' => '2099-03-01 10:00:00']);
         $opcoes = [['codigo' => 'x', 'rotulo' => 'X']];
         $versao = $s->formularios->salvar('BAJA', 'zz-form', 'F', [['titulo' => 'S', 'perguntas' => [
             ['codigo' => 'a', 'tipo' => 'escolha', 'enunciado' => 'A?', 'opcoes' => $opcoes], ['codigo' => 'b', 'tipo' => 'texto_curto', 'enunciado' => 'B?', 'sensivel' => true, 'texto' => 'zz-texto'],
@@ -111,7 +114,7 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
             $this->banco->coluna("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'pessoa_id'"),
             array_keys($deBia)
         ), 'A table about people that comTudo() does not fill, so this test says nothing about it.');
-        $soltas = ['voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_envio', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete'];
+        $soltas = ['voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_envio', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete', 'voluntario_cadastro_mudanca'];
         $antes = array_map(fn($t) => $this->quantas($t), $soltas);
         $this->s->pessoas->apontarDuplicata($ana, $bia, ['nome']);
 
