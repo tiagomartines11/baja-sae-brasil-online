@@ -15,7 +15,7 @@ use RuntimeException;
  * were lost, and running it twice does no harm.
  *
  * What stays, on purpose: the lines in role_audit that say HR robots were
- * given their role. That table refuses every deletion (approved by João).
+ * given their role. That table refuses every deletion.
  */
 final class Limpeza
 {

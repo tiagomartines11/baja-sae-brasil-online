@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * The backstage of the robots, inside the baja-app container. João never
+ * The backstage of the robots, inside the baja-app container. Whoever runs them never
  * runs this by hand: ../robos.sh does.
  *
  *     php robos.php conferir                     may the robots run here?

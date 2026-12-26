@@ -41,7 +41,7 @@ final class LimpezaTest extends ComBanco
         $tabelas = $this->limpeza()->apagar();
 
         $depois = $this->fotografia();
-        // The history of who received which role refuses deletion. Its two new lines stay (João agreed).
+        // The history of who received which role refuses deletion. Its two new lines stay.
         unset($antes['baja_resultados.role_audit'], $depois['baja_resultados.role_audit']);
         self::assertSame($antes, $depois);
         self::assertSame(5, $tabelas['pessoa']['robos'], 'the numbers shown are the real ones');
@@ -63,7 +63,7 @@ final class LimpezaTest extends ComBanco
     public function testCleansAfterARunThatStoppedHalfWay(): void
     {
         $antes = $this->fotografia();
-        $this->preparo()->fazer(self::plano(), $this->joao);
+        $this->preparo()->fazer(self::plano(), $this->quemRoda);
         $this->s->contas->criar($this->s->forum->buscar($this->conta('robo-001', 'robo-001@robos.invalid')), 'Robô Um', Robo::PROGRAMA);
         $this->limpeza()->apagar();
         self::assertSame($antes['baja_resultados.pessoa'], $this->fotografia()['baja_resultados.pessoa']);

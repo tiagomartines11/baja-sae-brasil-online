@@ -32,7 +32,7 @@ before="$(photograph)"
 check "makes the two accounts" "$(accounts criar <<< "$two")" '{"contas":2}'
 check "they are ordinary, active members" "$(sql "SELECT COUNT(*) FROM phpbb_users u JOIN phpbb_groups g USING (group_id) WHERE username LIKE 'robo-%' AND user_type = 0 AND group_name = 'REGISTERED'")" 2
 check "refuses to make them twice" "$(refused accounts criar <<< "$two")" recusou
-check "refuses a name that is not a robot's" "$(refused accounts criar <<< "${two//robo-00/joao-00}")" recusou
+check "refuses a name that is not a robot's" "$(refused accounts criar <<< "${two//robo-00/pessoa-00}")" recusou
 accounts apagar > /dev/null
 check "after deleting them the forum is as it was" "$(photograph)" "$before"
 check "deleting again does no harm" "$(accounts apagar | cut -c1-12)" '{"contas":0,'

@@ -20,7 +20,7 @@ final class PreparoTest extends ComBanco
 {
     public function testTheEventIsOpenAndTheRobotsKnowWhatEachQuestionIsFor(): void
     {
-        $cena = $this->preparo()->fazer(self::plano(), $this->joao);
+        $cena = $this->preparo()->fazer(self::plano(), $this->quemRoda);
         self::assertContains(Robo::EVENTO, array_column($this->s->campanhas->abertas(Robo::PROGRAMA), 'codigo'));
         self::assertSame('pessoa.telefone', $cena['fatos']['cadastro']['telefone']);
         self::assertSame('disponibilidade', $cena['fatos']['inscricao']['quando']);
@@ -29,16 +29,16 @@ final class PreparoTest extends ComBanco
 
     public function testRobotsOfHrAreHrOnlyDuringTheTest(): void
     {
-        $this->preparo()->fazer(self::plano(), $this->joao);
+        $this->preparo()->fazer(self::plano(), $this->quemRoda);
         self::assertTrue($this->podeAprovar('robo-901'));
-        self::assertSame(2, $this->preparo()->tirarPapeis($this->joao));
+        self::assertSame(2, $this->preparo()->tirarPapeis($this->quemRoda));
         self::assertFalse($this->podeAprovar('robo-901'));
         self::assertNotNull($this->banco->valor("SELECT valid_until FROM user_role JOIN user USING (user_id) WHERE username = 'robo-901'"), 'and it would have ended by itself');
     }
 
     public function testRefusesToStartOverAnOldRun(): void
     {
-        $this->preparo()->fazer(self::plano(), $this->joao);
+        $this->preparo()->fazer(self::plano(), $this->quemRoda);
         $this->recusa('Limpe antes', self::plano());
     }
 
@@ -52,7 +52,7 @@ final class PreparoTest extends ComBanco
 
     public function testRefusesAPlanWithSomebodyWhoIsNotARobot(): void
     {
-        foreach ([['conta', 'joao'], ['email', 'pessoa@exemplo.invalid'], ['email_no_cadastro', 'pessoa@exemplo.invalid']] as [$campo, $valor]) {
+        foreach ([['conta', 'pessoa-real'], ['email', 'pessoa@exemplo.invalid'], ['email_no_cadastro', 'pessoa@exemplo.invalid']] as [$campo, $valor]) {
             $plano = self::plano();
             $plano['pessoas'][3][$campo] = $valor;
             $this->recusa('não é de robô', $plano);
@@ -85,7 +85,7 @@ final class PreparoTest extends ComBanco
     {
         $antes = $this->fotografia();
         try {
-            $this->preparo()->fazer($plano, $this->joao);
+            $this->preparo()->fazer($plano, $this->quemRoda);
         } catch (RuntimeException | Recusado $e) {
             self::assertStringContainsString($motivo, $e->getMessage());
             self::assertSame($antes, $this->fotografia(), 'a refusal leaves nothing behind');

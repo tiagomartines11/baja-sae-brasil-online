@@ -25,7 +25,7 @@ abstract class ComBanco extends TestCase
 {
     protected Banco $banco;
     protected Servicos $s;
-    protected User $joao;
+    protected User $quemRoda;
     private int $proximaConta = 800000;
 
     protected function setUp(): void
@@ -35,7 +35,7 @@ abstract class ComBanco extends TestCase
         $this->banco = new Banco(WritableTestDatabase::propel());
         $this->esvaziar();
         $this->s = new Servicos($this->banco, new SystemClock());
-        $this->joao = UserQuery::create()->findOneByUsername('superadmin');
+        $this->quemRoda = UserQuery::create()->findOneByUsername('superadmin');
         $this->preparo()->carregarExemplo('/var/www/html/scripts/voluntarios-exemplos');
     }
 
@@ -100,7 +100,7 @@ abstract class ComBanco extends TestCase
      */
     protected function robos(): void
     {
-        $this->preparo()->fazer(self::plano(), $this->joao);
+        $this->preparo()->fazer(self::plano(), $this->quemRoda);
         $rh = UserQuery::create()->findOneByUsername('robo-901');
         $nova = $this->voluntario('robo-001', 'robo-001@robos.invalid', 'Robô Um');
         $this->s->relacoes->semImpedimento(Robo::PROGRAMA, [$this->s->relacoes->ler($nova, Robo::PROGRAMA)['relacao_id']], $rh);
