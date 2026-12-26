@@ -113,6 +113,7 @@ final class RetencaoTest extends InscricaoDbTestCase
      *     Caio    the same, but sits on a committee             stays
      *     Duda    signed up again, on her other record          stays, both records
      *     Eva     HR corrected her telephone later              stays
+     *     Gabi    only saved her education again, later         stays
      */
     public function testInactivePeople(): void
     {
@@ -122,6 +123,9 @@ final class RetencaoTest extends InscricaoDbTestCase
         $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$duda, $duda2]);
         $this->banco->inserir('voluntario_inscricao', ['campanha_id' => $this->campanha, 'pessoa_id' => $duda2, 'estado' => 'cancelada', 'origem' => 'pessoa', 'enviada_em' => '2101-06-01 10:00:00', 'criado_em' => '2101-06-01 10:00:00']);
         $this->banco->executar("UPDATE pessoa SET telefone = '1', atualizado_em = '2101-06-01 10:00:00' WHERE pessoa_id = ?", [$eva]);
+        $gabi = $this->pronta('Gabi Teste');
+        $this->clock->moveTo('2101-06-01 10:00:00');
+        $this->salvarCartao($gabi, 'formacao', self::cartoes()['formacao']);
         $this->s->retencao->definir('pessoa', 1000, null);
         $codigo = $this->banco->valor("SELECT codigo FROM pessoa WHERE nome = 'Ana Teste'");
 
@@ -130,7 +134,7 @@ final class RetencaoTest extends InscricaoDbTestCase
         $this->assertSame(0, $this->quantas('exclusao_pessoa'), 'only trying');
         $this->assertSame(['pessoa' => 1], $this->aplicar('2101-12-17 10:00:00'));
 
-        $this->assertSame(['Bia Teste', 'Caio Teste', 'Duda Teste', 'Duda Testes', 'Eva Teste'], $this->banco->coluna('SELECT nome FROM pessoa ORDER BY nome'));
+        $this->assertSame(['Bia Teste', 'Caio Teste', 'Duda Teste', 'Duda Testes', 'Eva Teste', 'Gabi Teste'], $this->banco->coluna('SELECT nome FROM pessoa ORDER BY nome'));
         $this->assertSame(0, $this->quantas('voluntario_candidatura'));
         $this->assertSame([['pedido' => 'retencao-2101-12-17', 'pessoa_codigo' => $codigo]], $this->s->exclusao->pendentes(), 'the operator still has to put it in the erasure log');
         $this->assertSame([], $this->aplicar('2101-12-18 10:00:00'));
