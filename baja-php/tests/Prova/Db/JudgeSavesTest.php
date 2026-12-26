@@ -221,6 +221,33 @@ final class JudgeSavesTest extends JudgeWorldTestCase
         $this->assertSame($list, $this->world->stored('ROL', 3));
     }
 
+    /**
+     * The pages load a script that sends the form without leaving the page
+     * (default/js/salvar-nota.js, tested in tests/js). It says so with a
+     * header, and gets the address to go to as JSON. A refusal is the same
+     * page as without it.
+     */
+    public function testTheScriptThatSavesGetsTheAddressAsJson(): void
+    {
+        $this->assertStringContainsString('/js/salvar-nota.js?v=', $this->openEntry('NOR', 3)['body']);
+        $byScript = ['server' => ['HTTP_X_SALVAR_NOTA' => '1']];
+
+        $answer = $this->runPage($this->entryRequest('NOR', 3, self::normalFields('10.25')) + $byScript);
+        $this->assertSame([200, ''], [$answer['status'], $answer['location']]);
+        $this->assertSame(['location' => 'dashboard.php?p=NOR'], json_decode($answer['body'], true));
+        $this->assertEquals(10.25, $this->world->stored('NOR', 3)['T']);
+        $this->assertFalse($this->world->isOutdated('NOR'), 'and the points were worked out');
+
+        $refused = $this->runPage($this->entryRequest('NOR', 3, self::normalFields('abc')) + $byScript);
+        $this->assertSame(422, $refused['status']);
+        $this->assertStringContainsString('data-salvar-nota="carro"', $refused['body']);
+        $this->assertStringContainsString('role="alert"', $refused['body']);
+
+        $rolling = ['page' => 'save_rolling_entry.php', 'username' => $this->world->judge, 'event' => self::EVENT, 'get' => ['p' => 'ROL'],
+            'post' => ['_csrf' => $this->token(), 'submit' => 'Salvar e Avançar', 'team' => '3', 'PTS' => '5', 'MOT' => 'Excesso']];
+        $this->assertSame(['location' => 'rolling_entry.php?p=ROL'], json_decode($this->runPage($rolling + $byScript)['body'], true));
+    }
+
     // --- A lap counting prova --------------------------------------------------
 
     /**

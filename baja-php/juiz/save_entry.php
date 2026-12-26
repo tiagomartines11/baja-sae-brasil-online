@@ -60,13 +60,13 @@ if ($recusa->wasRefused()) {
 // anchor: the judge comes back to the same page, at the same block.
 $block = EntryBlocks::savedBlock($_POST);
 if ($wantsDelete)
-    header("Location: dashboard.php?p=$_page");
+    SaveAnswer::goTo("dashboard.php?p=$_page");
 else if ($block !== null)
-    header('Location: entry.php?p=' . rawurlencode((string)$_page) . '&t=' . rawurlencode((string)$_team) . '#' . $block);
+    SaveAnswer::goTo('entry.php?p=' . rawurlencode((string)$_page) . '&t=' . rawurlencode((string)$_team) . '#' . $block);
 else if (($_POST['submit'] ?? '') == 'Salvar e Avançar')
-    header("Location: entry.php?p=$_page&t=".($_team+1));
+    SaveAnswer::goTo("entry.php?p=$_page&t=".($_team+1));
 else
-    header("Location: dashboard.php?p=$_page");
+    SaveAnswer::goTo("dashboard.php?p=$_page");
 
 // The judge has the answer from here on: the points are worked out with
 // nobody waiting, once for everybody who saved meanwhile.

@@ -87,7 +87,7 @@ trait JuizPages
     }
 
     /** @return array{status: int, location: string, body: string, logged: string} */
-    private function runPage(array $request): array
+    protected function runPage(array $request): array
     {
         $process = proc_open(
             self::pageCommand($request),

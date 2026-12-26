@@ -37,9 +37,9 @@ if ($recusa->wasRefused()) {
 }
 
 if ($_POST['submit'] == 'Salvar e Avançar')
-    header("Location: rolling_entry.php?p=$_page");
+    SaveAnswer::goTo("rolling_entry.php?p=$_page");
 else
-    header("Location: dashboard.php?p=$_page");
+    SaveAnswer::goTo("dashboard.php?p=$_page");
 
 // The judge has the answer from here on (see save_entry.php).
 Recalculations::afterAnswer((string) $currentEventId, (string) $prova->getProvaId());

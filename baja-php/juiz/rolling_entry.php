@@ -32,7 +32,7 @@ echo '
         <span style="font-size: 28px; line-height: 34px;">'.Html::e($prova->getNome()).'</span> <br />
         </th>
         </tr>
-        <form action="save_rolling_entry.php?p='.Html::e(rawurlencode((string)$_page)).'" method="POST">
+        <form action="save_rolling_entry.php?p='.Html::e(rawurlencode((string)$_page)).'" method="POST" data-salvar-nota="lista">
         '.Csrf::field().'
     </thead>';
 
@@ -111,4 +111,6 @@ foreach ($fields as $k=>$field) {
     </script>
 
     <?php
+// Keeps what was typed when no good answer comes back.
+echo SaveAnswer::script();
 Template::printFooter();

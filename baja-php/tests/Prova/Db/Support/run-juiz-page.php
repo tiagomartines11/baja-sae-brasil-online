@@ -23,7 +23,8 @@
  * own). That is how the test reads where a page redirects to.
  *
  * Argument: a JSON object {page, username, event, get, post}, and
- * optionally dir: "juiz" (the default) or "fila", for a queue page.
+ * optionally dir: "juiz" (the default) or "fila", for a queue page, and
+ * server: more $_SERVER values, such as a request header.
  * Output: one JSON object {status, location, body, logged} on the standard
  * output, written when the page ends, however it ends (normally, exit or
  * die). "logged" is what the page wrote with error_log(), its own log
@@ -80,6 +81,7 @@ namespace {
     $_SERVER['REQUEST_URI'] = '/' . $request['event'] . '/' . $page . ($query === '' ? '' : '?' . $query);
     $_SERVER['REQUEST_METHOD'] = $_POST === [] ? 'GET' : 'POST';
     $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';
+    $_SERVER = (array)($request['server'] ?? []) + $_SERVER;
 
     // Baja\Logger writes its JSON records to the real standard output,
     // past the output buffer below, which would break the answer this

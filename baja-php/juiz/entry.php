@@ -66,7 +66,7 @@ echo '
         <span style="font-size: 18px">'.Html::e($equipe->getEscola()).'</span> <br />
         </th>
         </tr>
-        <form action="save_entry.php?'.Html::e($entryQuery).'" method="POST">
+        <form action="save_entry.php?'.Html::e($entryQuery).'" method="POST" data-salvar-nota="carro">
         '.Csrf::field().($versaoAberta === null ? '' : '<input type="hidden" name="'.ScoreSaver::VERSION_FIELD.'" value="'.$versaoAberta.'">').'
     </thead>
 ';
@@ -196,6 +196,7 @@ $scriptGroups = EntryValidator::entryPasses($fields);
     ?>
 <script type="module" src="/js/repeticoes.js?v=<?= (int)@filemtime($blocksScript) ?>"></script>
 <?php } ?>
-
 <?php
+// Keeps what was typed when no good answer comes back.
+echo SaveAnswer::script();
 Template::printFooter();
