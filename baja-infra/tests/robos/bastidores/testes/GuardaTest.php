@@ -16,11 +16,17 @@ use Robos\Guarda;
  */
 final class GuardaTest extends TestCase
 {
+    /** What staging really has. ENV=prod is not a mistake: see Guarda. */
     private const STAGING = [
-        'marca' => 'staging', 'env' => 'staging', 'dominio' => 'bajasaebrasil.com.br', 'modo' => 'listen-proxied', 'emails_permitidos' => 'alguem@exemplo.invalid, @robos.invalid',
+        'marca' => 'staging', 'env' => 'prod', 'dominio' => 'bajasaebrasil.com.br', 'modo' => 'listen-proxied', 'emails_permitidos' => 'alguem@exemplo.invalid, @robos.invalid',
         'smtp' => 'mailpit', 'mailpit_responde' => true, 'mailpit_repassa' => false, 'forum_cookie' => '.bajasaebrasil.com.br', 'forum_email' => 'mailpit',
     ];
-    private const TESTE = ['marca' => 'teste', 'dominio' => 'baja.local', 'modo' => 'listen-http', 'forum_cookie' => '.baja.local'] + self::STAGING;
+    private const TESTE = ['marca' => 'teste', 'env' => 'dev', 'dominio' => 'baja.local', 'modo' => 'listen-http', 'forum_cookie' => '.baja.local'] + self::STAGING;
+    /** Production has no marker, writes to everybody and has no Mailpit. */
+    private const PRODUCAO = [
+        'marca' => null, 'env' => 'prod', 'dominio' => 'bajasaebrasil.net', 'modo' => 'listen-tls', 'emails_permitidos' => null,
+        'smtp' => 'smtp.exemplo.invalid', 'mailpit_responde' => false, 'mailpit_repassa' => null, 'forum_cookie' => '.bajasaebrasil.net', 'forum_email' => 'smtp.exemplo.invalid',
+    ];
 
     public function testRunsOnStagingAndOnTheTestStack(): void
     {
@@ -31,10 +37,23 @@ final class GuardaTest extends TestCase
 
     public function testRefusesProductionEvenIfSomebodyCopiedTheMarkerThere(): void
     {
-        $producao = ['env' => 'prod', 'dominio' => 'bajasaebrasil.net', 'modo' => 'listen-tls', 'forum_cookie' => '.bajasaebrasil.net', 'smtp' => 'smtp.exemplo.invalid'];
-        self::assertNotSame([], Guarda::motivosParaRecusar(['marca' => null] + $producao + self::STAGING));
+        self::assertNotSame([], Guarda::motivosParaRecusar(self::PRODUCAO));
         foreach (['staging', 'teste'] as $marca) {
-            self::assertGreaterThanOrEqual(4, count(Guarda::motivosParaRecusar(['marca' => $marca] + $producao + self::STAGING)), 'several reasons, so that one mistake is not enough');
+            self::assertGreaterThanOrEqual(4, count(Guarda::motivosParaRecusar(['marca' => $marca] + self::PRODUCAO)), 'several reasons, so that one mistake is not enough');
+        }
+    }
+
+    /**
+     * The worst case: production with staging's marker AND staging's e-mail
+     * settings. The domain, the forum and nginx are left, and each of them
+     * alone is enough to refuse.
+     */
+    public function testEachThingThatTellsProductionApartIsEnoughToRefuse(): void
+    {
+        $so_o_email_de_staging = array_diff_key(self::PRODUCAO, array_flip(['marca', 'emails_permitidos', 'smtp', 'mailpit_responde', 'mailpit_repassa', 'forum_email'])) + self::STAGING;
+        self::assertCount(3, Guarda::motivosParaRecusar($so_o_email_de_staging));
+        foreach (['dominio', 'forum_cookie', 'modo', 'smtp', 'forum_email', 'emails_permitidos'] as $fato) {
+            self::assertCount(1, Guarda::motivosParaRecusar([$fato => self::PRODUCAO[$fato]] + self::STAGING), $fato);
         }
     }
 
@@ -47,7 +66,8 @@ final class GuardaTest extends TestCase
             'the marker of the test stack on staging' => ['marca', 'teste'],
             'the domain of production' => ['dominio', 'bajasaebrasil.net'],
             'a domain that only looks like staging' => ['dominio', 'x.bajasaebrasil.com.br'],
-            'a server that says it is production' => ['env', 'prod'],
+            'a server that does not say what it is' => ['env', ''],
+            'staging showing PHP errors to people' => ['env', 'dev'],
             'nginx in the mode of production' => ['modo', 'listen-tls'],
             'the forum of another domain' => ['forum_cookie', '.bajasaebrasil.net'],
             'a real mail server' => ['smtp', 'smtp.exemplo.invalid'],
@@ -65,6 +85,13 @@ final class GuardaTest extends TestCase
     public function testRefusesWhenOneThingIsWrong(string $fato, mixed $valor): void
     {
         self::assertNotSame([], Guarda::motivosParaRecusar([$fato => $valor] + self::STAGING));
+    }
+
+    /** On the test stack ENV=prod is still a refusal: there it is not normal. */
+    public function testRefusesTheMarkerOfTheTestStackWithEnvProd(): void
+    {
+        self::assertCount(1, Guarda::motivosParaRecusar(['env' => 'prod'] + self::TESTE));
+        self::assertCount(1, Guarda::motivosParaRecusar(['env' => null] + self::TESTE));
     }
 
     /** When in doubt, refuse: a question without an answer is not a "yes". */

@@ -62,7 +62,8 @@ right; what it cannot find out counts as wrong.
 - The mark `ROBOS_PERMITIDOS`, which only staging and the test stack have, and
   which must be the place you typed.
 - The site's domain, the forum's domain, `ENV` and the way nginx listens
-  (`LISTEN_MODE`) are the ones of that place.
+  (`LISTEN_MODE`) are the ones of that place. `ENV` is `prod` on staging too,
+  so it is the other ones that tell staging from production.
 - E-mails, the site's and the forum's, go to Mailpit; Mailpit answers, and
   does not pass them on to another server.
 - `VOLUNTARIO_EMAIL_PERMITIDOS` is filled in and contains `@robos.invalid`.

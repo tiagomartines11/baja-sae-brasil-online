@@ -36,11 +36,31 @@ Then, from `baja-infra/`:
 
 ```bash
 docker compose up -d baja-app
-docker compose exec baja-app printenv ROBOS_PERMITIDOS
+docker compose exec baja-app printenv ROBOS_PERMITIDOS ENV LISTEN_MODE SMTP_HOST
 ```
 
-Expected: `staging`. If it prints nothing, the code with the robots is not on
-staging yet, or `COMPOSE_FILE` in `.env` lacks the staging file.
+Expected, in this order:
+
+```
+staging
+prod
+listen-proxied
+mailpit
+```
+
+- Without `staging`, the code with the robots is not on staging yet, or
+  `COMPOSE_FILE` in `.env` lacks the staging file.
+- `ENV=prod` is right on staging: with any other value the pages show PHP's
+  errors to visitors. **Don't change it for the robots.** They tell staging from
+  production by the domain, the forum, the nginx mode and Mailpit.
+
+With `ENV=prod`, a plain `docker compose up -d` does not start Mailpit. See if
+it is there, and start it by name if it is not:
+
+```bash
+docker compose ps mailpit
+docker compose up -d mailpit
+```
 
 ## 2. May they run here?
 
@@ -57,7 +77,15 @@ Pode: marca "staging", domínio bajasaebrasil.com.br, e-mails só para o Mailpit
 ```
 
 Anything else is a refusal, with the reasons in Portuguese. **Fix the cause.
-Never work around a refusal.**
+Never work around a refusal.** The ones to expect on a first try:
+
+| Reason | What to do |
+| --- | --- |
+| `Quem responde no endereço do Mailpit não é o Mailpit, ou ele está desligado.` | Start Mailpit (step 1) |
+| `Os e-mails do sistema não vão para o Mailpit (SMTP_HOST).` | `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in `.env`, then `docker compose up -d baja-app` |
+| `Os e-mails do fórum não vão para o Mailpit.` | The forum's administration, "Email settings": SMTP server `mailpit`, port 1025 |
+| `VOLUNTARIO_EMAIL_PERMITIDOS não tem @robos.invalid…` | Step 1 again, `up -d` included |
+| `ENV está vazio ou não é prod…` | `ENV=prod` in `.env`, then `docker compose up -d baja-app` |
 
 ## 3. See that nothing is there
 

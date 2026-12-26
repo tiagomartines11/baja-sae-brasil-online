@@ -15,10 +15,17 @@ namespace Robos;
  */
 final class Guarda
 {
-    /** marker => the only domain and the only nginx modes it goes with. Production is bajasaebrasil.net, with listen-tls. */
+    /**
+     * marker => the only domain, ENV and nginx modes it goes with.
+     *
+     * Staging says ENV=prod, like production, and must: with any other value
+     * bootstrap.php shows PHP's errors on the pages. So ENV does not tell the
+     * two apart. What does: production is bajasaebrasil.net, with listen-tls,
+     * a forum of its own domain and a real mail server.
+     */
     private const LUGARES = [
-        'staging' => ['dominio' => 'bajasaebrasil.com.br', 'modos' => ['listen-proxied']],
-        'teste' => ['dominio' => 'baja.local', 'modos' => ['listen-http', 'listen-proxied']],
+        'staging' => ['dominio' => 'bajasaebrasil.com.br', 'env' => 'prod', 'modos' => ['listen-proxied']],
+        'teste' => ['dominio' => 'baja.local', 'env' => 'dev', 'modos' => ['listen-http', 'listen-proxied']],
     ];
 
     /**
@@ -36,7 +43,7 @@ final class Guarda
         $permitidos = array_filter(array_map('trim', explode(',', strtolower((string) ($fatos['emails_permitidos'] ?? '')))));
         $recusas = [
             "O domínio não é $dominio, o único que combina com a marca." => ($fatos['dominio'] ?? null) !== $dominio,
-            'O servidor diz que é o de produção (ENV=prod), ou não diz o que é.' => in_array($fatos['env'] ?? null, [null, 'prod'], true),
+            "ENV está vazio ou não é {$lugar['env']}, o único que combina com a marca." => ($fatos['env'] ?? null) !== $lugar['env'],
             'O modo do nginx (LISTEN_MODE) não é o deste ambiente.' => !in_array($fatos['modo'] ?? null, $lugar['modos'], true),
             "O fórum não está configurado para $dominio (cookie_domain)." => ltrim((string) ($fatos['forum_cookie'] ?? ''), '.') !== $dominio,
             'Os e-mails do sistema não vão para o Mailpit (SMTP_HOST).' => ($fatos['smtp'] ?? null) !== 'mailpit',
