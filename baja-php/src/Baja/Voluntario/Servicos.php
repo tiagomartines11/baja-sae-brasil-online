@@ -117,9 +117,6 @@ final class Servicos
         $this->duplicatas = new Duplicatas($banco, $relogio, $this->pessoas, $this->cpf, $this->acesso, $this->contas, $this->candidaturas);
         $this->cadastroVoluntario = new CadastroVoluntario($banco, $relogio, $this->pessoas, $this->cpf, $this->programas, $this->registroCadastro, $this->formularios, $this->envios, $fatos, $conhecidos, $this->textos, $rascunhos, $cpfInformado);
         $this->meusDados = new MeusDados($banco, $this->pessoas, $this->cpf, $this->registroCadastro, $conhecidos, $this->guardadas, $this->relacoes);
-        $this->analiseCadastros = new AnaliseCadastros(
-            $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->envios, $this->fila, $this->relacoes
-        );
         $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->pessoas, $this->acesso, $this->cadastros, $this->programas, $this->fila);
         $this->publicacao = new Publicacao($banco, $relogio);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
@@ -136,6 +133,9 @@ final class Servicos
         ], [$voluntarios]);
         $this->voluntariado = new Voluntariado($banco, $relogio, $this->pessoas, $this->perfil, $voluntarios, $this->registroCadastro, $this->historicoProprio, $cpfInformado);
         $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos, $this->fila, $this->cadastroVoluntario, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro);
+        $this->analiseCadastros = new AnaliseCadastros(
+            $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->envios, $this->fila, $this->relacoes, $this->perfil, $voluntarios
+        );
     }
 
     public static function daAplicacao(): self

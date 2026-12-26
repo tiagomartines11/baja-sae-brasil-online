@@ -1045,10 +1045,10 @@ inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrad
 |---|---|
 | `campanhas->definirPublico($campanhaId, Publico, $user)` | who a campaign is for |
 | `campanhas->abrirExcecao($campanhaId, $pessoaId, $motivo, $user)`, `tirarExcecao($campanhaId, $pessoaId, $user)`, `excecoes($campanhaId, $user)` | one person who is not in it; the list of them |
-| `analiseCadastros->ler(...)` | + `faltas`, `corrigir`, `motivacao`, `nome_mudou` (before, after, when), and `historico` with its ids and what the person pointed out |
+| `analiseCadastros->ler(...)` | + `faltas` (as in `situacao()`), `corrigir` (`card.field` => what is wrong on file, also in fields that are not required), `motivacao`, `nome_mudou` (`antes`, `depois`, `quando`; or null), and in `historico`: `historico_id`, `da_pessoa`, `apontamento` (`apontamento_id`, `texto`, `quando`; or null) |
 | `analiseCadastros->conferirNome($pessoaId, $manterConferida, $user)` | a name changed after the identity was checked: the check stays or falls |
-| `analiseCadastros->listar(...)` | + filters `contato`: `telefone_errado` or `email_errado`; `nome`: `mudou` |
-| `analiseInscricoes->listar(...)` | + `fora_do_publico` in each item, and as a filter |
+| `analiseCadastros->listar(...)` | + `nome_mudou` and `apontamentos` (a number) in each item; + filters `contato`: `telefone_errado` (none, or one that cannot be right) or `email_errado` (none, or our last message to it was refused); `nome`: `mudou`; `historico`: `apontado` |
+| `analiseInscricoes->listar(...)` | + `fora_do_publico` in each item, and as a filter (`sim`). `resumo()` has how many, and `campanhas()` has `publico` and `publico_rotulo` |
 | `historicoProprio->responder(...)` | answers "this is wrong" |
 
 They need `voluntario.manage`; `conferirNome` needs `voluntario.approve`. The
