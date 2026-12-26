@@ -22,7 +22,11 @@
 #      what is there instead of merging into it. That is what makes a
 #      restore onto a fresh server safe: the first MySQL boot has loaded the
 #      dev seed, and an old-style import would have mixed the two. Shown by
-#      adding a row after the dump, restoring, and finding the row gone.
+#      adding a row after the dump, restoring, and finding the row gone;
+#   6. the answers volunteers give about their diet are NOT in the dump, and
+#      the table that held them comes back empty (BAJAAPP-119). Shown with a
+#      made-up answer, written before the dump. The forum's session tables,
+#      also left out, come back empty too.
 #
 # Needs a MySQL whose databases were made by mysql/init/01 to 04 and whose
 # users were made by 02 (CI does this), and the mysql and mysqldump
@@ -110,6 +114,13 @@ trap 'cleanup; rm -rf -- "$TMP"' EXIT
 RUN_DIR="${TMP}/run"
 mkdir -p "$RUN_DIR"
 MYSQL_DEFAULTS_FILE="${TMP}/backup.cnf"
+# For step 6: one made-up sensitive answer, and one kept for the next event.
+# They hang from a form and a person, so the keys are switched off, for these
+# statements only.
+marca='RESPOSTA-SIGILOSA-DE-TESTE'
+as_root baja_resultados -e "SET FOREIGN_KEY_CHECKS = 0;
+    INSERT INTO voluntario_resposta_sigilosa (envio_id, pergunta_id, valor_cifrado, criado_em) VALUES (999999, 999999, '${marca}', '2099-01-01');
+    INSERT INTO voluntario_sigilosa_guardada (pessoa_id, programa_id, pergunta_codigo, texto_id, valor_cifrado, criado_em) VALUES (999999, 'BAJA', 'teste', 999999, '${marca}', '2099-01-01')"
 for db in "${BACKUP_DATABASES[@]}"; do
     dump_one "$db" > /dev/null
     [[ -s "${RUN_DIR}/${db}.sql" ]] || fail "no dump of ${db}"
@@ -134,6 +145,23 @@ fi
 [[ "$(as_root -e "SELECT COUNT(*) FROM baja_resultados.evento")" == "$(jq -r '.table_counts.evento' "${RUN_DIR}/dbmeta.baja_resultados.json")" ]] \
     || fail "after the restore, evento does not have the dump's row count"
 ok "restoring a dump replaces the database: a row added after the dump is gone"
+
+# 6. Left out of the dump, and back as an empty table.
+if grep -q "$marca" "${RUN_DIR}/baja_resultados.sql"; then
+    fail "a sensitive answer is in the dump"
+fi
+for t in voluntario_resposta_sigilosa voluntario_sigilosa_guardada; do
+    [[ "$(as_root -e "SELECT COUNT(*) FROM baja_resultados.${t}")" == "0" ]] || fail "after the restore, ${t} is missing or not empty"
+    jq -e --arg t "$t" '(.excluded_tables | index($t) != null) and (.table_counts | has($t) | not)' \
+        "${RUN_DIR}/dbmeta.baja_resultados.json" > /dev/null || fail "the manifest does not say that ${t} was left out"
+done
+for t in $(backup_excluded_tables phpbb_baja); do
+    grep -q "CREATE TABLE \`${t}\`" "${RUN_DIR}/phpbb_baja.sql" || fail "the structure of ${t} is not in the dump of phpbb_baja"
+    if grep -q "INSERT INTO \`${t}\`" "${RUN_DIR}/phpbb_baja.sql"; then
+        fail "rows of ${t} are in the dump of phpbb_baja"
+    fi
+done
+ok "sensitive answers and sessions are not in the dumps; their tables come back empty"
 
 echo
 echo "all checks passed"

@@ -1,0 +1,261 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario;
+
+use Baja\Model\User;
+use Baja\Perfil\Entrada;
+use Baja\Pessoa\Banco;
+use Baja\Pessoa\Pessoas;
+use Baja\Pessoa\Recusado;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
+use Baja\Validacao\Ano;
+use Baja\Voluntario\Formulario\RespostasInvalidas;
+
+/**
+ * What the person did at Baja, on their own page (BAJAAPP-135).
+ *
+ * What they add is "declarado": they said so, and nobody checked. They may
+ * correct or remove only what they added. About what we recorded they can
+ * say "this is wrong", which HR reads and which changes nothing by itself.
+ *
+ * It is the history of the program, of those above it and of those under it.
+ */
+final class HistoricoProprio
+{
+    private const ROTULOS = [Historico::DECLARADO => 'Você informou', Historico::ALOCADO => 'Nos nossos registros', Historico::CONFIRMADO => 'Registrado no evento'];
+    private const MAXIMO = 200;
+    private const TEXTO_DO_EVENTO = 100;
+    private const APONTAMENTO = 500;
+
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Historico $historico, private RegistroCadastro $registro)
+    {
+    }
+
+    /**
+     * @return array{
+     *     fatos: list<array{historico_id: int, evento: string, evento_codigo: ?string, ano: int, dia: ?string, atividade: string, atividade_catalogo_id: int, certeza: string, certeza_rotulo: string, resultado: ?string, minha: bool, apontada: bool, conferida: bool}>,
+     *     eventos: int, novato: bool, nunca_participou: bool
+     * } the newest first; evento_codigo: null for one that is not in the system; minha: they wrote it, and may change or remove it; apontada: they said it is wrong and HR has not answered; conferida: HR answered that it is right;
+     *   eventos: in how many they took part: the larger of the number they declared before and the events here;
+     *   novato: nothing here, no number declared before, and "Nunca participei" ticked; nunca_participou: that box
+     */
+    public function ler(int $pessoaId, string $programaId): array
+    {
+        $registros = $this->pessoas->registros($pessoaId);
+        $programas = $this->programas($programaId);
+        [$em, $de] = [Banco::marcas($registros), Banco::marcas($programas)];
+        $linhas = $this->banco->linhas(
+            "SELECT h.*, COALESCE(e.nome, h.evento_texto, h.evento_id) AS evento, a.nome AS atividade,
+                (SELECT p.respondido_em IS NULL FROM voluntario_historico_apontamento p WHERE p.historico_id = h.historico_id ORDER BY p.apontamento_id DESC LIMIT 1) AS aberto
+             FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id) LEFT JOIN evento e ON e.evento_id = h.evento_id LEFT JOIN voluntario_historico c ON c.substitui_id = h.historico_id
+             WHERE c.historico_id IS NULL AND h.tipo = 'fato' AND h.pessoa_id IN ($em) AND a.programa_id IN ($de) ORDER BY h.ano DESC, h.dia DESC, h.historico_id DESC",
+            [...$registros, ...$programas]
+        );
+        $trabalhou = array_filter($linhas, static fn(array $h) => !Historico::faltou($h));
+        $declarados = (int) $this->banco->valor("SELECT MAX(quantidade) FROM pessoa_participacoes WHERE pessoa_id IN ($em) AND programa_id IN ($de)", [...$registros, ...$programas]);
+        $nunca = $linhas === [] && ($this->registro->vale($programaId, $pessoaId)['nunca_participou_em'] ?? null) !== null;
+        return [
+            'fatos' => array_map(static fn(array $h) => [
+                'historico_id' => (int) $h['historico_id'], 'evento' => $h['evento'], 'evento_codigo' => $h['evento_id'], 'ano' => (int) $h['ano'], 'dia' => $h['dia'],
+                'atividade' => $h['atividade'], 'atividade_catalogo_id' => (int) $h['atividade_catalogo_id'], 'certeza' => $h['certeza'], 'certeza_rotulo' => self::ROTULOS[$h['certeza']], 'resultado' => $h['resultado'],
+                'minha' => (bool) $h['da_pessoa'], 'apontada' => (bool) $h['aberto'], 'conferida' => $h['aberto'] !== null && !$h['aberto'],
+            ], $linhas),
+            'eventos' => max($declarados, count(array_unique(array_map(Historico::evento(...), $trabalhou)))),
+            'novato' => $nunca && $declarados === 0, 'nunca_participou' => $nunca,
+        ];
+    }
+
+    /**
+     * What to choose from.
+     *
+     * @return array{eventos: list<array{codigo: string, nome: string, ano: int}>, atividades: list<array{atividade_catalogo_id: int, nome: string, nivel: int}>}
+     *         eventos: past ones, the newest first; atividades: a tree in order, nivel 0 for one with nothing above it
+     */
+    public function opcoes(string $programaId): array
+    {
+        $programas = $this->programas($programaId);
+        $hoje = $this->relogio->now();
+        return [
+            'eventos' => array_map(static fn(array $e) => ['codigo' => $e['codigo'], 'nome' => $e['nome'], 'ano' => (int) $e['ano']], $this->banco->linhas(
+                'SELECT evento_id AS codigo, COALESCE(nome, titulo, evento_id) AS nome, ano FROM evento
+                 WHERE programa_id IN (' . Banco::marcas($programas) . ') AND ano IS NOT NULL AND ano <= ? AND IF(data_inicio IS NULL, ano < ? OR finalizado = 1, data_inicio <= ?) ORDER BY ano DESC, data_inicio DESC, evento_id',
+                [...$programas, (int) $hoje->format('Y'), (int) $hoje->format('Y'), $hoje->format('Y-m-d')]
+            )),
+            'atividades' => $this->cadastros->catalogoEmOrdem($programaId),
+        ];
+    }
+
+    /**
+     * @param array{evento?: ?string, evento_texto?: ?string, ano?: int|string|null, atividade: int} $fato
+     *        evento: a code of opcoes(); or evento_texto and ano, for one that is not there
+     * @return int historico_id
+     * @throws RespostasInvalidas evento, evento_texto, ano or atividade. The same event, year and activity only once
+     */
+    public function adicionar(int $pessoaId, string $programaId, #[\SensitiveParameter] array $fato): int
+    {
+        return $this->banco->transacao(function () use ($pessoaId, $programaId, $fato): int {
+            [$pessoaId] = $this->pessoas->travar($pessoaId);
+            $novo = $this->conferir($pessoaId, $programaId, $fato, null);
+            $this->marcarNunca($pessoaId, $programaId, false);
+            return $this->historico->registrar($pessoaId, $novo, null, daPessoa: true);
+        }, concorrida: true);
+    }
+
+    /**
+     * Only what they added. $fato is whole, as in adicionar().
+     *
+     * @return int the new historico_id
+     * @throws Recusado NAO_EXISTE also when it is ours, or somebody else's
+     * @throws RespostasInvalidas
+     */
+    public function corrigir(int $pessoaId, string $programaId, int $historicoId, #[\SensitiveParameter] array $fato): int
+    {
+        return $this->banco->transacao(function () use ($pessoaId, $programaId, $historicoId, $fato): int {
+            [$pessoaId] = $this->pessoas->travar($pessoaId);
+            $this->fato($pessoaId, $historicoId, minha: true);
+            return $this->historico->corrigir($historicoId, $this->conferir($pessoaId, $programaId, $fato, $historicoId), 'A pessoa corrigiu.', null, daPessoa: true);
+        }, concorrida: true);
+    }
+
+    /** Only what they added. @throws Recusado NAO_EXISTE */
+    public function remover(int $pessoaId, int $historicoId): void
+    {
+        $this->banco->transacao(function () use ($pessoaId, $historicoId): void {
+            [$pessoaId] = $this->pessoas->travar($pessoaId);
+            $this->fato($pessoaId, $historicoId, minha: true);
+            $this->historico->anular($historicoId, 'A pessoa removeu.', null, daPessoa: true);
+        }, concorrida: true);
+    }
+
+    /**
+     * "Nunca participei": asked once, of somebody with nothing on record.
+     * Adding something takes the mark away.
+     *
+     * @throws Recusado ESTADO when there is something on record
+     */
+    public function nuncaParticipei(int $pessoaId, string $programaId, bool $nunca): void
+    {
+        $this->banco->transacao(function () use ($pessoaId, $programaId, $nunca): void {
+            [$pessoaId] = $this->pessoas->travar($pessoaId);
+            if ($nunca && $this->ler($pessoaId, $programaId)['fatos'] !== []) {
+                throw new Recusado(Recusado::ESTADO, 'Você já tem eventos no seu histórico.');
+            }
+            $this->marcarNunca($pessoaId, $programaId, $nunca);
+        }, concorrida: true);
+    }
+
+    /**
+     * "This is wrong", about something we recorded. Sent again, the new text
+     * takes the place of the one HR has not answered.
+     *
+     * @throws Recusado NAO_EXISTE
+     * @throws RespostasInvalidas texto: empty, or longer than 500 characters
+     */
+    public function apontarErro(int $pessoaId, int $historicoId, #[\SensitiveParameter] string $texto): void
+    {
+        $texto = Entrada::texto($texto, 'texto');
+        if ($texto === '' || mb_strlen($texto) > self::APONTAMENTO) {
+            throw Entrada::erro('texto', $texto === '' ? 'Escreva o que está errado.' : 'Use até ' . self::APONTAMENTO . ' letras.');
+        }
+        $this->banco->transacao(function () use ($pessoaId, $historicoId, $texto): void {
+            [$pessoaId] = $this->pessoas->travar($pessoaId);
+            $this->fato($pessoaId, $historicoId, minha: false);
+            $this->banco->executar('DELETE FROM voluntario_historico_apontamento WHERE historico_id = ? AND respondido_em IS NULL', [$historicoId]);
+            $this->banco->inserir('voluntario_historico_apontamento', ['historico_id' => $historicoId, 'texto' => $texto, 'criado_em' => $this->agora()]);
+        }, concorrida: true);
+    }
+
+    /**
+     * HR read it. $corrigido: they corrected the fact, with Historico; or it
+     * is right as it is, and the person sees that somebody looked. Needs
+     * voluntario.manage in the program of the activity.
+     *
+     * @throws Recusado SEM_PERMISSAO; ESTADO when it was answered already
+     */
+    public function responder(int $apontamentoId, bool $corrigido, User $autor): void
+    {
+        $programa = $this->banco->valor('SELECT a.programa_id FROM voluntario_historico_apontamento p JOIN voluntario_historico h USING (historico_id) JOIN atividade_catalogo a USING (atividade_catalogo_id) WHERE p.apontamento_id = ?', [$apontamentoId]);
+        if ($programa === null || !Authorization::can($autor, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa((string) $programa))) {
+            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a este histórico, ou ele não existe.');
+        }
+        if ($this->banco->executar('UPDATE voluntario_historico_apontamento SET respondido_em = ?, corrigido = ?, autor_id = ? WHERE apontamento_id = ? AND respondido_em IS NULL', [$this->agora(), (int) $corrigido, $autor->getUserId(), $apontamentoId]) !== 1) {
+            throw new Recusado(Recusado::ESTADO, 'Alguém já respondeu. Recarregue a página.');
+        }
+    }
+
+    /** @return array<string, mixed> for Historico */
+    private function conferir(int $pessoaId, string $programaId, #[\SensitiveParameter] array $fato, ?int $menos): array
+    {
+        $opcoes = $this->opcoes($programaId);
+        $eventos = array_column($opcoes['eventos'], null, 'codigo');
+        $codigo = Entrada::texto($fato['evento'] ?? null, 'evento');
+        $leituras = ['atividade' => static fn() => is_int($fato['atividade'] ?? null) && in_array($fato['atividade'], array_column($opcoes['atividades'], 'atividade_catalogo_id'), true)
+            ? $fato['atividade'] : throw Entrada::erro('atividade', 'Escolha a atividade.')];
+        if ($codigo !== '') {
+            $leituras['evento'] = static fn() => isset($eventos[$codigo]) ? $codigo : throw Entrada::erro('evento', 'Escolha um evento da lista.');
+        } else {
+            $leituras['evento_texto'] = static fn() => Entrada::linha($fato['evento_texto'] ?? null, 'evento_texto', self::TEXTO_DO_EVENTO) ?? throw Entrada::erro('evento_texto', 'Escolha o evento, ou escreva o nome dele.');
+            $leituras['ano'] = function () use ($fato): int {
+                $ano = Ano::deEvento(Entrada::texto($fato['ano'] ?? null, 'ano'), (int) $this->relogio->now()->format('Y'));
+                return $ano->erro === null ? (int) $ano->guardado : throw Entrada::erro('ano', $ano->erro);
+            };
+        }
+        $v = Entrada::todas($leituras);
+        if ($codigo === '') {
+            // They wrote the name of one that is in the list.
+            foreach ($eventos as $e) {
+                if ($e['ano'] === $v['ano'] && Historico::nomeSimples($e['nome']) === Historico::nomeSimples($v['evento_texto'])) {
+                    $codigo = $e['codigo'];
+                }
+            }
+        }
+        $novo = ['atividade_catalogo_id' => $v['atividade'], 'certeza' => Historico::DECLARADO, 'ano' => $codigo === '' ? $v['ano'] : $eventos[$codigo]['ano'], 'dia' => null, 'rodada_id' => null, 'resultado' => null]
+            + ($codigo === '' ? ['evento_id' => null, 'evento_texto' => $v['evento_texto']] : ['evento_id' => $codigo, 'evento_texto' => null]);
+        $atuais = $this->historico->vigentes($pessoaId, Historico::CERTEZAS);
+        foreach ($atuais as $h) {
+            if ((int) $h['historico_id'] !== $menos && (int) $h['atividade_catalogo_id'] === $novo['atividade_catalogo_id'] && Historico::evento($h) === Historico::evento($novo)) {
+                throw Entrada::erro('atividade', 'Esta atividade, neste evento, já está no seu histórico.');
+            }
+        }
+        if ($menos === null && count($atuais) >= self::MAXIMO) {
+            throw Entrada::erro('evento', 'O seu histórico está cheio. Escreva para o RH.');
+        }
+        return $novo;
+    }
+
+    /** The same words when it does not exist, when it was already corrected and when it is not theirs to do this with. */
+    private function fato(int $pessoaId, int $historicoId, bool $minha): void
+    {
+        foreach ($this->historico->vigentes($pessoaId, Historico::CERTEZAS) as $h) {
+            if ((int) $h['historico_id'] === $historicoId && (bool) $h['da_pessoa'] === $minha) {
+                return;
+            }
+        }
+        throw new Recusado(Recusado::NAO_EXISTE, 'Não encontramos este evento no seu histórico. Recarregue a página.');
+    }
+
+    private function marcarNunca(int $pessoaId, string $programaId, bool $nunca): void
+    {
+        $c = $this->registro->vale($programaId, $pessoaId);
+        if ($c === null && !$nunca) {
+            return;
+        }
+        $id = $c['cadastro_id'] ?? $this->registro->criar($programaId, $pessoaId, EstadoCadastro::RASCUNHO, 'inscricao');
+        $this->banco->executar('UPDATE voluntario_cadastro SET nunca_participou_em = ? WHERE cadastro_id = ?', [$nunca ? $this->agora() : null, $id]);
+    }
+
+    /** @return string[] */
+    private function programas(string $programaId): array
+    {
+        return array_values(array_unique([...$this->cadastros->programaEAcima($programaId), ...$this->cadastros->programasAbaixo($programaId)]));
+    }
+
+    private function agora(): string
+    {
+        return $this->relogio->now()->format('Y-m-d H:i:s');
+    }
+}
