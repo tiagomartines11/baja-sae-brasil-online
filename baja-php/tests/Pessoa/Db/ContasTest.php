@@ -39,6 +39,34 @@ final class ContasTest extends InscricaoDbTestCase
     }
 
     /**
+     * Bia forwards her invitation to Caio. Signed in, he sees that it was
+     * sent to "Bia", first name only, and nothing is connected by looking.
+     * When it is used, cancelled, too old or invented, the answer is the same
+     * for him: nothing. Bia, who used it, is told that it is already hers.
+     */
+    public function testReadingALinkDoesNotUseIt(): void
+    {
+        $bia = $this->s->pessoas->criar(['nome' => 'Bia Sobrenome Teste', 'telefone' => '11 95555-5555'], 'importacao');
+        $this->s->pessoas->adicionarEmail($bia, 'bia@exemplo.invalid');
+        $segredo = $this->link('bia@exemplo.invalid');
+        [$caio, $daBia] = [self::conta(21, 'caio'), self::conta(20, 'bia', email: 'outro@exemplo.invalid')];
+        $this->assertSame(['finalidade' => 'conta', 'ja_conectada' => false, 'campanha' => null, 'primeiro_nome' => 'Bia'], $this->s->contas->lerLink($segredo, $caio));
+        $this->assertNull($this->s->pessoas->contaForum($bia));
+        $this->assertNull($this->s->contas->lerLink(str_repeat('x', 43), $caio));
+
+        $this->assertSame($bia, $this->s->contas->usarLink($segredo, $daBia, 'ZZEXEMPLO'));
+        $this->assertNull($this->s->contas->lerLink($segredo, $caio));
+        $this->assertTrue($this->s->contas->lerLink($segredo, $daBia)['ja_conectada']);
+
+        $this->s->contas->desconectar($bia, 'Teste', null);
+        $this->esvaziarFila();
+        $this->clock->moveTo('2099-01-10 11:00:00');
+        $novo = $this->link('bia@exemplo.invalid');
+        $this->clock->moveTo('2099-01-12 11:00:00');
+        $this->assertNull($this->s->contas->lerLink($novo, $caio), 'two days later it has expired');
+    }
+
+    /**
      * Bia is in the spreadsheets as bia@. The forum confirmed that account 7
      * owns bia@. She signs in: connected, told by e-mail, and logged. The
      * second time nothing new happens. No judge-area login is created.

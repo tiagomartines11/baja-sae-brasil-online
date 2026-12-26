@@ -8,6 +8,7 @@ use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Clock;
 use Baja\Voluntario\Formulario\Cifra;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
+use DateTimeImmutable;
 
 /**
  * "Guardar para o próximo evento" (BAJAAPP-119): the person's last answer to
@@ -86,8 +87,7 @@ final class SigilosasGuardadas
 
     /**
      * For the person's own page, in the format Respostas takes as "valor".
-     * An answer with an option that no longer exists is left out whole: half
-     * of a diet, confirmed without looking, would be worse than a blank.
+     * An answer with an option that no longer exists is left out whole.
      *
      * @param list<array<string, mixed>> $perguntas
      * @return array<string, mixed> by question code
@@ -98,26 +98,38 @@ final class SigilosasGuardadas
         if ($desde === null) {
             return [];
         }
-        $registros = $this->pessoas->registros($pessoaId);
-        $guardadas = [];
-        foreach ($this->banco->linhas(
-            'SELECT * FROM voluntario_sigilosa_guardada WHERE programa_id = ? AND criado_em >= ? AND pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY criado_em, pessoa_id',
-            [$programaId, $desde, ...$registros]
-        ) as $l) {
-            $guardadas[$l['pergunta_codigo']] = $l; // Two joined records may each have one: the newest stays.
-        }
+        $guardadas = array_column(array_filter($this->linhas($pessoaId, $desde), static fn(array $l) => $l['programa_id'] === $programaId), null, 'pergunta_codigo');
         $valores = [];
         foreach ($perguntas as $p) {
             $l = $p['sensivel'] ? $guardadas[$p['codigo']] ?? null : null;
             if ($l !== null) {
-                $guardada = Cifra::abrir(['guardada', (int) $l['pessoa_id'], $l['programa_id'], $l['pergunta_codigo']], $l['valor_cifrado']);
-                $valor = ValoresConhecidos::paraEntrada($p, $guardada);
-                if ($valor !== null && (!is_array($guardada) || !is_array($valor) || count($guardada) === count($valor))) {
-                    $valores[$p['codigo']] = $valor;
-                }
+                $valor = ValoresConhecidos::inteira($p, self::abrir($l));
+                $valores += $valor === null ? [] : [$p['codigo'] => $valor];
             }
         }
         return $valores;
+    }
+
+    /**
+     * What is kept, in words, for the person to see it on their own page, and
+     * apagar() if they want.
+     *
+     * @return list<array{programa_id: string, pergunta: string, resposta: string, guardada_em: string, apaga_em: string}>
+     */
+    public function mostrar(int $pessoaId): array
+    {
+        $dias = $this->dias();
+        return $dias === null ? [] : array_map(fn(array $l) => [
+            'programa_id' => $l['programa_id'],
+            'pergunta' => (string) $this->banco->valor(
+                'SELECT p.enunciado FROM voluntario_pergunta p JOIN voluntario_formulario_versao v USING (versao_id) JOIN voluntario_formulario f USING (formulario_id)
+                 WHERE p.codigo = ? AND p.sensivel = 1 AND f.programa_id = ? ORDER BY p.pergunta_id DESC LIMIT 1',
+                [$l['pergunta_codigo'], $l['programa_id']]
+            ),
+            'resposta' => self::emPalavras(self::abrir($l)),
+            'guardada_em' => $l['criado_em'],
+            'apaga_em' => (new DateTimeImmutable($l['criado_em']))->modify("+$dias days")->format('Y-m-d H:i:s'),
+        ], $this->linhas($pessoaId, (string) $this->desde()));
     }
 
     /** The consent was taken back: under any version of that text. */
@@ -133,7 +145,38 @@ final class SigilosasGuardadas
     /** What was kept before this moment is too old, also if the daily command has not deleted it yet. Null: no period. */
     private function desde(): ?string
     {
+        $dias = $this->dias();
+        return $dias === null ? null : $this->relogio->now()->modify("-$dias days")->format('Y-m-d H:i:s');
+    }
+
+    private function dias(): ?int
+    {
         $dias = $this->banco->valor('SELECT dias FROM voluntario_retencao WHERE tipo = ?', [self::RETENCAO]);
-        return $dias === null ? null : $this->relogio->now()->modify('-' . (int) $dias . ' days')->format('Y-m-d H:i:s');
+        return $dias === null ? null : (int) $dias;
+    }
+
+    /** One row for each question of each program. Two joined records may each have one: the newest counts. */
+    private function linhas(int $pessoaId, string $desde): array
+    {
+        $registros = $this->pessoas->registros($pessoaId);
+        $linhas = [];
+        foreach ($this->banco->linhas('SELECT * FROM voluntario_sigilosa_guardada WHERE criado_em >= ? AND pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY criado_em, pessoa_id', [$desde, ...$registros]) as $l) {
+            $linhas["{$l['programa_id']}/{$l['pergunta_codigo']}"] = $l;
+        }
+        return array_values($linhas);
+    }
+
+    private static function abrir(array $l): mixed
+    {
+        return Cifra::abrir(['guardada', (int) $l['pessoa_id'], $l['programa_id'], $l['pergunta_codigo']], $l['valor_cifrado']);
+    }
+
+    private static function emPalavras(#[\SensitiveParameter] mixed $valor): string
+    {
+        return match (true) {
+            is_bool($valor) => $valor ? 'Sim' : 'Não',
+            is_array($valor) => implode(', ', array_column(isset($valor['codigo']) ? [$valor] : $valor, 'rotulo')),
+            default => (string) $valor,
+        };
     }
 }

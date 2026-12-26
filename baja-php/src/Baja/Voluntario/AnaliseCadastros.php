@@ -92,10 +92,8 @@ final class AnaliseCadastros
                     $valores = [...$valores, ...($valor === 'sem' ? [] : [$valor])];
                     break;
                 case 'texto':
-                    $onde[] = 'EXISTS (SELECT 1 FROM dono x JOIN pessoa q ON q.pessoa_id = x.pessoa_id LEFT JOIN pessoa_email e ON e.pessoa_id = q.pessoa_id
-                               WHERE x.raiz = lista.pessoa_id AND (q.nome LIKE ? OR q.apelido LIKE ? OR e.email LIKE ?))';
-                    $parte = '%' . addcslashes(trim($valor), '%_\\') . '%';
-                    $valores = [...$valores, $parte, $parte, mb_strtolower($parte)]; // Addresses are stored in lower case, and compared exactly.
+                    [$onde[], $partes] = Pessoas::comTexto($valor);
+                    $valores = [...$valores, ...$partes];
                     break;
                 default:
                     throw self::filtroInvalido();
@@ -263,8 +261,7 @@ final class AnaliseCadastros
                 SELECT c.*, d.raiz, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY " . RegistroCadastro::ORDEM . ") AS lugar
                 FROM voluntario_cadastro c JOIN dono d USING (pessoa_id) WHERE c.programa_id = ? AND c.estado <> 'rascunho'
             ), cargos AS (
-                SELECT d.raiz, k.cargo_id, k.codigo, k.nome, k.inicial_para, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.inicio DESC, p.pessoa_cargo_id DESC) AS lugar
-                FROM pessoa_cargo p JOIN dono d USING (pessoa_id) JOIN cargo k USING (cargo_id) WHERE k.programa_id IN ($marcas) AND p.inicio <= ? AND (p.expira_em IS NULL OR p.expira_em >= ?)
+                " . FichaPessoa::cargosSql($marcas) . "
             ), cpfs AS (
                 SELECT d.raiz, MAX(doc.cpf_indice) AS indice FROM pessoa_documento doc JOIN dono d USING (pessoa_id) GROUP BY d.raiz
             ), conferidas AS (

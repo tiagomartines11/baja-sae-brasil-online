@@ -12,6 +12,7 @@ use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\Envios;
 use Baja\Voluntario\Formulario\Fatos;
 use Baja\Voluntario\Formulario\Formularios;
+use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\Respostas;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
@@ -46,6 +47,7 @@ final class CadastroVoluntario
         private Fatos $fatos,
         private ValoresConhecidos $conhecidos,
         private Textos $textos,
+        private Rascunhos $rascunhos,
     ) {
     }
 
@@ -54,7 +56,12 @@ final class CadastroVoluntario
      * code, in the format enviar() takes; the CPF is only in "cpf", masked.
      * When "cpf" is not null, that question may be left blank.
      *
-     * @return array{programa_id: string, formulario: array, privacidade: array<string, mixed>, valores: array<string, mixed>, cpf: ?string}
+     * "salvo" is the last form saved or sent: give its envio_id to
+     * salvarRascunho(). "guardadas" are the questions with a saved answer
+     * that is not in "valores", because it never goes back to a page. See
+     * Rascunhos.
+     *
+     * @return array{programa_id: string, formulario: array, privacidade: array<string, mixed>, valores: array<string, mixed>, cpf: ?string, salvo: array{envio_id: int, estado: string, em: string}|null, guardadas: string[]}
      * @throws Recusado ESTADO when the program has no registration form yet
      */
     public function formulario(string $programaId, int $pessoaId): array
@@ -69,22 +76,23 @@ final class CadastroVoluntario
             'privacidade' => $this->textos->ler((int) $config['privacidade_texto_id']),
             'valores' => $this->conhecidos->para(Formularios::perguntas($formulario), $pessoaId, $config['programa_id'], $envio),
             'cpf' => $this->conhecidos->cpf($pessoaId, $c['cpf_situacao'] ?? null),
-        ];
+        ] + $this->rascunhos->tela($envio, Formularios::perguntas($formulario));
     }
 
     /**
-     * As they type; nothing is required yet.
+     * As they type; nothing is required yet. A wrong answer is left out and
+     * named in "erros", and the others are saved.
      *
      * @param array<string, mixed> $entrada see Respostas
-     * @throws RespostasInvalidas
+     * @param int|null $anterior the envio_id the page started from: of "salvo" in formulario(), or of the last save. Null when there was none
+     * @return array{envio_id: int, em: string, erros: array<string, string>} em: when it was saved
+     * @throws Recusado DESATUALIZADO when something newer was saved on another device; ESTADO when the registration was refused
      */
-    public function salvarRascunho(string $programaId, int $pessoaId, #[\SensitiveParameter] array $entrada): void
+    public function salvarRascunho(string $programaId, int $pessoaId, #[\SensitiveParameter] array $entrada, ?int $anterior): array
     {
         $this->exigirNaoRecusado($this->registro->vale($programaId, $pessoaId));
         $formulario = $this->formularios->montar($this->formularios->versaoAtual((int) $this->programas->cadastro($programaId)['formulario_id']));
-        $perguntas = Formularios::perguntas($formulario);
-        $respostas = Respostas::conferir($perguntas, $entrada, rascunho: true);
-        $this->banco->transacao(fn() => $this->envios->gravar(Dono::cadastro((int) $this->meu($programaId, $pessoaId)['cadastro_id']), $formulario['versao_id'], $perguntas, $respostas, rascunho: true));
+        return $this->banco->transacao(fn() => $this->rascunhos->salvar(Dono::cadastro((int) $this->meu($programaId, $pessoaId)['cadastro_id']), $formulario['versao_id'], Formularios::perguntas($formulario), $entrada, $anterior));
     }
 
     /**
@@ -105,8 +113,10 @@ final class CadastroVoluntario
         }
         $perguntas = Formularios::perguntas($formulario);
         $doCpf = array_column($perguntas, 'codigo', 'fato')['pessoa.cpf'];
-        $jaDeu = $this->cpf->tem($pessoaId) || ($this->registro->vale($programaId, $pessoaId)['cpf_situacao'] ?? null) === 'em_conflito';
-        $respostas = Respostas::conferir($perguntas, $entrada, rascunho: false, jaSabidas: $jaDeu ? [$doCpf] : []);
+        $atual = $this->registro->vale($programaId, $pessoaId);
+        $jaDeu = $this->cpf->tem($pessoaId) || ($atual['cpf_situacao'] ?? null) === 'em_conflito';
+        $entrada = $this->rascunhos->completar($atual === null ? null : $this->envios->ultimo(Dono::cadastro((int) $atual['cadastro_id']), serveRascunho: true), $perguntas, $entrada);
+        $respostas = Respostas::conferir($perguntas, $entrada, jaSabidas: $jaDeu ? [$doCpf] : []);
 
         return $this->banco->transacao(function () use ($programaId, $config, $pessoaId, $versaoId, $privacidadeId, $perguntas, $respostas): array {
             $c = $this->meu($programaId, $pessoaId);

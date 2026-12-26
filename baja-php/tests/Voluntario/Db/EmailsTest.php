@@ -232,6 +232,8 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->assertStringNotContainsString('{', $corpo);
         $segredo = $this->carteiro->segredo();
         $this->assertSame($segredo, $this->carteiro->segredo('/voluntarios/parar'));
+        $lido = $this->s->contas->lerLink($segredo, self::conta(32, 'outra'));
+        $this->assertSame(['convite', 'exemplo-2099'], [$lido['finalidade'], $lido['campanha']['codigo']]);
         $this->assertSame($id['Ana'], $this->s->contas->usarLink($segredo, self::conta(31, 'ana'), 'ZZEXEMPLO'));
 
         $this->clock->moveTo('2099-06-01 10:00:00');

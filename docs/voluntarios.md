@@ -409,6 +409,7 @@ program:
 | `sigilosas_guardadas` | the diet a person asked to keep for the next event | their last answer |
 | `logistica` | answers to the items: shirt, hotel | the end of the round |
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
+| | a registration that was begun and never sent | the last save |
 | `mensagens` | the record of e-mails sent, and old links | when they were made |
 
 Always kept: that the person signed up and how it ended, their history, and
@@ -721,20 +722,43 @@ and sends it **in the body** of a POST. Do not put it in an address.
    offer both ways, always with the same words: "I am new" (`contas->criar`) and
    "I volunteered before" (`contas->pedirLink`). When `conectada_agora` is true,
    tell them that the account was connected to an existing record.
+   **An invitation somebody forwarded.** Before `usarLink`, show
+   `contas->lerLink(secret, $conta)`: "Este convite foi enviado para Ana", with
+   "Não sou eu". It changes nothing, and gives the first name, the campaign and
+   `finalidade` (`convite` or `conta`). When `ja_conectada` is true there is
+   nothing to ask. Null means that the link does not work: say the same thing
+   whatever the reason, and offer the two ways above. It takes the account
+   because **only somebody signed in may see that name**.
 3. **The registration comes first**, once for all years.
    `cadastroVoluntario->ler($programa, $pessoaId)`: when it is null, or
    `enviado_em` is empty, show `cadastroVoluntario->formulario(...)`. It has the
    questions, the privacy notice, and what we already know (`valores`), for the
    person to confirm. When `cpf` is not null, show it and let that question stay
    blank. Then `salvarRascunho(...)` and `enviar(...)`. In `falta_informacao`,
-   show `mensagem` above the form.
-4. `campanhas->abertas($programa)`, then the event's own form:
+   show `mensagem` above the form. **Somebody from the old spreadsheets may be
+   `aprovado` with `enviado_em` empty**: they stay approved, and signing up
+   starts by confirming the registration once, now with the CPF.
+4. `campanhas->abertas($programa)` has the open campaigns with their rounds,
+   dates and event names. It works without a login. Then the event's own form:
    `inscricoes->formulario($campanhaId, $pessoaId)`, `salvarRascunho(...)`,
    `enviar(...)`. It works while the registration waits for HR, and is refused
    (`ESTADO`) before it is sent or after it is refused.
 5. For both forms: send `versao_id` and the notice's `texto_id` back with the
    answers. `RespostasInvalidas::$erros` has a message for each question.
    `Respostas` describes the format of each answer.
+
+   **Drafts.** Both `formulario()` give `salvo` (the last save: `envio_id`,
+   `estado`, `em`) and `guardadas` (the questions with a saved answer that never
+   comes back to a page: a CPF, or a sensitive one). To save:
+
+   - give `salvarRascunho` the `envio_id` the page started from, or null. Keep
+     the one it returns for the next save. If something newer was saved on
+     another device, it is refused with `DESATUALIZADO`, and nothing changes:
+     tell the person, and load the page again.
+   - it returns `em`, when it was saved, and `erros`, by question. Those were left
+     out, and the others were saved.
+   - for a question in `guardadas` that the person did not touch, send
+     `{"manter": true}`, in a draft and also in `enviar()`. Leaving it out erases it.
 6. `inscricoes->ler($campanhaId, $pessoaId)` has the state of each round **as
    the person may know it** (`EstadoPublico`), ready to show in `rotulo`. For
    somebody refused, `contato` is the address to write to. Never read
@@ -752,6 +776,13 @@ and sends it **in the body** of a POST. Do not put it in an address.
    `itens->responder(...)`. Sent unticked, it deletes what was kept. Say that
    next to it when `guardadas->tem($pessoaId)` is true. A button to delete it at
    any time calls `guardadas->apagar($pessoaId)`.
+
+**The person's own page:** `meusDados->ler($pessoaId, $programa)` has contact,
+e-mails, education, teams, areas, the masked CPF, whether the identity was
+checked, whether they get invitations, and the diet they asked to keep, with the
+day it will be deleted. To change something: the registration form for the data,
+`guardadas->apagar($pessoaId)` for the diet, `convites->pararDe($pessoaId)` and
+`voltarAConvidar($pessoaId)` for invitations.
 
 What to say to somebody whose CPF is already on another record: nothing.
 `enviar()` does not report it, and they read "em análise" like everybody else.
@@ -775,7 +806,14 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 | two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar` |
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
+| the campaigns of a program | `analiseInscricoes->campanhas($programa, $user)` |
+| the campaign in numbers: invited, signed up, e-mails, the queue | `analiseInscricoes->resumo($campanhaId, $user)`. `fila.atrasado_desde` more than some minutes old means that the sending command stopped |
+| who signed up: list and filters | `analiseInscricoes->listar($campanhaId, $filtros, $user, $pagina)` |
+| how many people for each day and rank | `analiseInscricoes->totais($campanhaId, $user)` |
 | publish the result of a round | `publicacao->publicar($rodadaId, $user)`; `quando($rodadaId)` says when and who |
+
+In these, the states of a round are the internal ones: never send them to the
+person's page.
 
 `motivo` is what HR writes for itself, and `mensagem` is what the person reads.
 Label the two fields so that nobody mixes them up.

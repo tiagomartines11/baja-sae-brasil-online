@@ -213,7 +213,7 @@ final class Itens
         $perguntas = Formularios::perguntas($formulario);
         $pessoaId = $this->pessoas->sobrevivente((int) $c['pessoa_id']);
         $jaSabidas = $this->cpf->tem($pessoaId) ? array_column(array_filter($perguntas, static fn(array $p) => $p['fato'] === 'pessoa.cpf'), 'codigo') : [];
-        $respostas = Respostas::conferir($perguntas, $entrada, rascunho: false, jaSabidas: $jaSabidas);
+        $respostas = Respostas::conferir($perguntas, $entrada, jaSabidas: $jaSabidas);
         return $this->banco->transacao(function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId, $guardar): array {
             $this->envios->gravar(Dono::item((int) $c['inscricao_id'], $itemId, $candidaturaId), $versaoId, $perguntas, $respostas, rascunho: false);
             $this->guardadas->trocar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas, $guardar);

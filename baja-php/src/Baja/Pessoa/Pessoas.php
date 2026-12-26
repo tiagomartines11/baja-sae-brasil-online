@@ -31,6 +31,22 @@ final class Pessoas
                 UNION ALL SELECT p.pessoa_id, d.raiz FROM pessoa p JOIN dono d ON p.unida_a_id = d.pessoa_id
             )';
 
+    /**
+     * The filter "part of a name, nickname or e-mail" of a list that starts
+     * with DONO and calls itself "lista", on any record of each person.
+     *
+     * @return array{0: string, 1: string[]} the condition and its values
+     */
+    public static function comTexto(#[\SensitiveParameter] string $texto): array
+    {
+        $parte = '%' . addcslashes(trim($texto), '%_\\') . '%';
+        return [
+            'EXISTS (SELECT 1 FROM dono x JOIN pessoa q ON q.pessoa_id = x.pessoa_id LEFT JOIN pessoa_email e ON e.pessoa_id = q.pessoa_id
+                     WHERE x.raiz = lista.pessoa_id AND (q.nome LIKE ? OR q.apelido LIKE ? OR e.email LIKE ?))',
+            [$parte, $parte, mb_strtolower($parte)], // Addresses are stored in lower case, and compared exactly.
+        ];
+    }
+
     public const ORIGENS = ['inscricao', 'importacao', 'manual'];
 
     public function __construct(private Banco $banco, private Clock $relogio)

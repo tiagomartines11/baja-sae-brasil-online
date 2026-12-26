@@ -35,6 +35,8 @@ final class Recusado extends RuntimeException
     public const FORUM = 'forum';
     /** Not possible from the state it is in now. */
     public const ESTADO = 'estado';
+    /** Something newer was saved meanwhile, on another device or in another tab. */
+    public const DESATUALIZADO = 'desatualizado';
     /** The campaign is not receiving sign-ups. */
     public const FECHADA = 'fechada';
     /** The database refused a write. The message has the table and the SQLSTATE, never the values. */

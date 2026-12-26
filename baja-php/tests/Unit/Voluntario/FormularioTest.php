@@ -47,11 +47,33 @@ final class FormularioTest extends TestCase
     private static function erros(array $perguntas, array $entrada, bool $rascunho = false): array
     {
         try {
-            Respostas::conferir($perguntas, $entrada, $rascunho);
+            if ($rascunho) {
+                return Respostas::doRascunho($perguntas, $entrada)[1];
+            }
+            Respostas::conferir($perguntas, $entrada);
             return [];
         } catch (RespostasInvalidas $e) {
             return $e->erros;
         }
+    }
+
+    /**
+     * A draft with one wrong answer: the phone is too long, and "do you have a
+     * CPF?" got a word instead of yes or no. Both are named. The name is
+     * saved, and so is the CPF: it depends on the wrong answer, so nobody
+     * knows yet whether it applies, and she typed it.
+     */
+    public function testADraftKeepsWhatIsRight(): void
+    {
+        $perguntas = self::perguntas(
+            ['codigo' => 'nome', 'tipo' => 'texto_curto', 'enunciado' => 'Nome'],
+            ['codigo' => 'telefone', 'tipo' => 'texto_curto', 'enunciado' => 'Telefone', 'limites' => ['max' => 5]],
+            ['codigo' => 'tem', 'tipo' => 'sim_nao', 'enunciado' => 'Tem CPF?'],
+            ['codigo' => 'qual', 'tipo' => 'texto_curto', 'enunciado' => 'Qual?', 'so_se' => ['pergunta' => 'tem', 'igual' => true]],
+            ['codigo' => 'motivo', 'tipo' => 'texto_curto', 'enunciado' => 'Por quê?', 'so_se' => ['pergunta' => 'nome', 'respondida' => false]],
+        );
+        [$salvas, $erros] = Respostas::doRascunho($perguntas, ['nome' => 'Ana', 'telefone' => '123456', 'tem' => 'talvez', 'qual' => 'um', 'motivo' => 'x']);
+        $this->assertSame([['nome' => 'Ana', 'qual' => 'um'], ['telefone', 'tem']], [$salvas, array_keys($erros)]);
     }
 
     // --- What HR may write ---
@@ -132,8 +154,7 @@ final class FormularioTest extends TestCase
     {
         $r = Respostas::conferir(
             self::perguntas(self::p('nome', 'texto_curto'), self::p('cor', 'escolha', self::opcoes('x')), self::p('dias', 'dias', ['rodada' => 'r']), self::p('vazio', 'texto_longo')),
-            ['nome' => "  Ana \t Teste ", 'cor' => 'x', 'dias' => ['2099-03-18'], 'vazio' => '  '],
-            rascunho: false
+            ['nome' => "  Ana \t Teste ", 'cor' => 'x', 'dias' => ['2099-03-18'], 'vazio' => '  ']
         );
         $this->assertEquals(['nome' => 'Ana Teste', 'cor' => ['codigo' => 'x', 'rotulo' => 'X'], 'dias' => Disponibilidade::dosDias(['2099-03-18'])], $r);
     }
@@ -155,7 +176,7 @@ final class FormularioTest extends TestCase
         );
         $this->assertSame(['equipe'], array_keys(self::erros($perguntas, ['foi' => true])));
         $this->assertSame(['anos'], array_keys(self::erros($perguntas, ['foi' => true, 'equipe' => 'Inventada'])));
-        $this->assertSame(['foi' => false], Respostas::conferir($perguntas, ['foi' => false, 'equipe' => 'Inventada', 'anos' => 3], rascunho: false));
+        $this->assertSame(['foi' => false], Respostas::conferir($perguntas, ['foi' => false, 'equipe' => 'Inventada', 'anos' => 3]));
     }
 
     /** Every kind of condition, on the same three answers: number 3, option x of several, and "blank" left blank. */
@@ -203,7 +224,7 @@ final class FormularioTest extends TestCase
     public function testAlreadyKnown(): void
     {
         $perguntas = self::perguntas(self::p('cpf', 'texto_curto', ['obrigatoria' => true, 'fato' => 'pessoa.cpf', 'limites' => ['max' => 20]]));
-        $this->assertSame([], Respostas::conferir($perguntas, [], rascunho: false, jaSabidas: ['cpf']));
+        $this->assertSame([], Respostas::conferir($perguntas, [], jaSabidas: ['cpf']));
         $this->assertSame(['cpf'], array_keys(self::erros($perguntas, [])));
     }
 }

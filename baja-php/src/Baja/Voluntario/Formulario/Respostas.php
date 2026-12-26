@@ -23,6 +23,8 @@ use Baja\Voluntario\Disponibilidade;
  *     numero                 3 or 2.5          dias              ["2027-03-18", ...]
  *     disponibilidade        {"periodos": [{"inicio", "fim", "nota"}], "exceto": [{"inicio", "fim"}]}
  *     a sensitive question   {"valor": <as above>, "consentimento": true}
+ *     a CPF, a sensitive     {"manter": true}: the one saved before, which the
+ *     question               page never gets back. Rascunhos puts it in first
  *
  * WHAT COMES OUT is the same, tidied: a choice also has the text the person
  * saw, and days and periods are a Disponibilidade.
@@ -32,19 +34,37 @@ final class Respostas
     /**
      * @param list<array<string, mixed>> $perguntas Formularios::perguntas()
      * @param array<string, mixed>       $entrada
-     * @param bool     $rascunho  a draft may have required questions still blank
      * @param string[] $jaSabidas codes whose answer we already have (a CPF): they may stay blank
      * @return array<string, mixed> only the questions shown and answered
      * @throws RespostasInvalidas
      */
-    public static function conferir(array $perguntas, #[\SensitiveParameter] array $entrada, bool $rascunho, array $jaSabidas = []): array
+    public static function conferir(array $perguntas, #[\SensitiveParameter] array $entrada, array $jaSabidas = []): array
+    {
+        [$respostas, $erros] = self::avaliar($perguntas, $entrada, false, $jaSabidas);
+        return $erros === [] ? $respostas : throw new RespostasInvalidas($erros);
+    }
+
+    /**
+     * For a draft: nothing is required yet, and one wrong answer does not
+     * lose the others.
+     *
+     * @return array{0: array<string, mixed>, 1: array<string, string>} what can be saved, and what is wrong with the rest
+     */
+    public static function doRascunho(array $perguntas, #[\SensitiveParameter] array $entrada): array
+    {
+        return self::avaliar($perguntas, $entrada, true, []);
+    }
+
+    /** @return array{0: array<string, mixed>, 1: array<string, string>} answers and errors, by question code */
+    private static function avaliar(array $perguntas, #[\SensitiveParameter] array $entrada, bool $rascunho, array $jaSabidas): array
     {
         $respostas = [];
         $erros = array_fill_keys(array_map('strval', array_keys(array_diff_key($entrada, array_column($perguntas, null, 'codigo')))), 'Esta pergunta não existe neste formulário.');
         foreach ($perguntas as $p) {
             $codigo = $p['codigo'];
             foreach ($p['condicoes'] as $condicao) {
-                if (!Condicao::vale($condicao, $respostas)) {
+                // What depends on a wrong answer is still kept in a draft: nobody knows yet whether it applies.
+                if (!Condicao::vale($condicao, $respostas) && !($rascunho && array_intersect(Condicao::perguntas($condicao), array_keys($erros)) !== [])) {
                     continue 2;
                 }
             }
@@ -76,7 +96,7 @@ final class Respostas
             }
             $respostas[$codigo] = $valor;
         }
-        return $erros === [] ? $respostas : throw new RespostasInvalidas($erros);
+        return [$respostas, $erros];
     }
 
     /** @throws Recusado with the message for the person */

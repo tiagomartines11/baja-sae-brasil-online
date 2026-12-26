@@ -20,7 +20,10 @@ use Baja\Voluntario\Textos;
  * WHERE AN ANSWER GOES
  *   - a normal one: voluntario_resposta, readable, pointing at the question
  *     of the version it was given to;
- *   - a CPF: only to CofreCpf. Here there is an empty row, which says "answered";
+ *   - a CPF: only to CofreCpf. Here there is an empty row, which says "answered".
+ *     While it is a draft, the number waits encrypted next to the sensitive
+ *     answers, for the person to go on in another device. No page and no user
+ *     can read it, and sending the form deletes it;
  *   - a sensitive one: encrypted, in its own table, never in the first.
  *
  * WHY EVERY SENSITIVE QUESTION HAS A ROW, even left blank or not shown. That
@@ -75,6 +78,9 @@ final class Envios
                     }
                 } elseif ($valor !== null) {
                     $this->guardarResposta($envioId, $p, $valor);
+                    if ($rascunho && $p['fato'] === 'pessoa.cpf') {
+                        $this->guardarSigilosa($envioId, $p['pergunta_id'], $valor, $agora);
+                    }
                     if ($p['tipo'] === 'aceite' && !$rascunho) {
                         $this->textos->registrar($pessoaId, $p['texto']['texto_id'], 'aceite', $dono->inscricaoId);
                     }
@@ -180,6 +186,23 @@ final class Envios
     }
 
     /**
+     * What this form has that a page never gets back: the CPF of a draft, and
+     * the sensitive answers. Only for Rascunhos, to keep them when the same
+     * person saves again.
+     *
+     * @return array<string, array{valor: mixed, texto_id: ?int}> by question code; blanks are left out
+     */
+    public function escondidas(int $envioId): array
+    {
+        $escondidas = [];
+        foreach ($this->banco->linhas('SELECT s.envio_id, s.pergunta_id, s.valor_cifrado, p.codigo, p.texto_id FROM voluntario_resposta_sigilosa s JOIN voluntario_pergunta p USING (pergunta_id) WHERE s.envio_id = ?', [$envioId]) as $l) {
+            $valor = $this->decifrar($l);
+            $escondidas += $valor === null ? [] : [$l['codigo'] => ['valor' => $valor, 'texto_id' => $l['texto_id'] === null ? null : (int) $l['texto_id']]];
+        }
+        return $escondidas;
+    }
+
+    /**
      * How many people gave each answer, with no names. For ordering shirts
      * and food. An answer of a sensitive question given by fewer than RARA
      * people is counted as "outros", or it would point at somebody.
@@ -258,7 +281,7 @@ final class Envios
     private function abrir(int $envioId): array
     {
         $valores = [];
-        foreach ($this->banco->linhas('SELECT s.envio_id, s.pergunta_id, s.valor_cifrado, p.codigo FROM voluntario_resposta_sigilosa s JOIN voluntario_pergunta p USING (pergunta_id) WHERE s.envio_id = ? ORDER BY p.ordem', [$envioId]) as $l) {
+        foreach ($this->banco->linhas('SELECT s.envio_id, s.pergunta_id, s.valor_cifrado, p.codigo FROM voluntario_resposta_sigilosa s JOIN voluntario_pergunta p USING (pergunta_id) WHERE s.envio_id = ? AND p.sensivel = 1 ORDER BY p.ordem', [$envioId]) as $l) {
             $valores[$l['codigo']] = $this->decifrar($l);
         }
         return $valores;

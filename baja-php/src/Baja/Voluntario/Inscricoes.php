@@ -13,6 +13,7 @@ use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\Envios;
 use Baja\Voluntario\Formulario\Fatos;
 use Baja\Voluntario\Formulario\Formularios;
+use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\Respostas;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
@@ -49,6 +50,7 @@ final class Inscricoes
         private CadastroVoluntario $cadastro,
         private ValoresConhecidos $conhecidos,
         private Modelos $modelos,
+        private Rascunhos $rascunhos,
     ) {
     }
 
@@ -56,7 +58,12 @@ final class Inscricoes
      * "valores" is what we already know, by question code, in the format
      * enviar() takes. See ValoresConhecidos.
      *
-     * @return array{formulario: array, privacidade: array<string, mixed>, valores: array<string, mixed>}
+     * "salvo" is the last form saved or sent: give its envio_id to
+     * salvarRascunho(). "guardadas" are the questions with a saved answer
+     * that is not in "valores", because it never goes back to a page. See
+     * Rascunhos.
+     *
+     * @return array{formulario: array, privacidade: array<string, mixed>, valores: array<string, mixed>, salvo: array{envio_id: int, estado: string, em: string}|null, guardadas: string[]}
      * @throws Recusado FECHADA
      */
     public function formulario(int $campanhaId, int $pessoaId): array
@@ -68,22 +75,22 @@ final class Inscricoes
             'formulario' => $formulario,
             'privacidade' => $this->textos->ler((int) $c['privacidade_texto_id']),
             'valores' => $this->conhecidos->para(Formularios::perguntas($formulario), $pessoaId, (string) $c['programa_id'], $envio, $campanhaId),
-        ];
+        ] + $this->rascunhos->tela($envio, Formularios::perguntas($formulario));
     }
 
     /**
+     * As they type; nothing is required yet. A wrong answer is left out and
+     * named in "erros", and the others are saved.
+     *
      * @param array<string, mixed> $entrada see Respostas
-     * @throws Recusado FECHADA
-     * @throws RespostasInvalidas
+     * @param int|null $anterior the envio_id the page started from: of "salvo" in formulario(), or of the last save. Null when there was none
+     * @return array{envio_id: int, em: string, erros: array<string, string>} em: when it was saved
+     * @throws Recusado FECHADA; DESATUALIZADO when something newer was saved on another device
      */
-    public function salvarRascunho(int $campanhaId, int $pessoaId, #[\SensitiveParameter] array $entrada): void
+    public function salvarRascunho(int $campanhaId, int $pessoaId, #[\SensitiveParameter] array $entrada, ?int $anterior): array
     {
         $formulario = $this->montar($this->aberta($campanhaId));
-        $perguntas = Formularios::perguntas($formulario);
-        $respostas = Respostas::conferir($perguntas, $entrada, rascunho: true);
-        $this->banco->transacao(function () use ($campanhaId, $pessoaId, $formulario, $perguntas, $respostas): void {
-            $this->envios->gravar(Dono::inscricao($this->inscricao($campanhaId, $pessoaId)), $formulario['versao_id'], $perguntas, $respostas, rascunho: true);
-        });
+        return $this->banco->transacao(fn() => $this->rascunhos->salvar(Dono::inscricao($this->inscricao($campanhaId, $pessoaId)), $formulario['versao_id'], Formularios::perguntas($formulario), $entrada, $anterior));
     }
 
     /**
@@ -102,7 +109,7 @@ final class Inscricoes
             throw new Recusado(Recusado::ESTADO, 'O formulário ou o aviso de privacidade mudou enquanto você respondia. Recarregue a página e confira suas respostas.');
         }
         $perguntas = Formularios::perguntas($formulario);
-        $respostas = Respostas::conferir($perguntas, $entrada, rascunho: false);
+        $respostas = Respostas::conferir($perguntas, $this->rascunhos->completar($this->interna($campanhaId, $pessoaId)['envio'] ?? null, $perguntas, $entrada));
 
         return $this->banco->transacao(function () use ($campanha, $campanhaId, $pessoaId, $versaoId, $privacidadeId, $perguntas, $respostas): array {
             $pessoaId = $this->pessoas->sobrevivente($pessoaId);

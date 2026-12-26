@@ -107,6 +107,18 @@ final class FichaPessoa
             WHEN f.concluida IS NOT NULL THEN f.concluida WHEN f.ano_conclusao IS NOT NULL THEN f.ano_conclusao < $esteAno END)";
     }
 
+    /**
+     * For a query that starts with Pessoas::DONO: each person's ranks today,
+     * the one that counts with lugar = 1. Its values: the programs, and today twice.
+     *
+     * @param string $marcas one ? for each program
+     */
+    public static function cargosSql(string $marcas): string
+    {
+        return "SELECT d.raiz, k.cargo_id, k.codigo, k.nome, k.ordem, k.inicial_para, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.inicio DESC, p.pessoa_cargo_id DESC) AS lugar
+                FROM pessoa_cargo p JOIN dono d USING (pessoa_id) JOIN cargo k USING (cargo_id) WHERE k.programa_id IN ($marcas) AND p.inicio <= ? AND (p.expira_em IS NULL OR p.expira_em >= ?)";
+    }
+
     public function mudarSituacao(int $pessoaId, string $programaId, string $situacao, string $inicio, string $motivo, ?int $autorId, ?string $expiraEm = null): void
     {
         self::exigirPeriodo($inicio, $expiraEm);

@@ -39,6 +39,16 @@ final class Cifra
         return $valor;
     }
 
+    /** Can answers be encrypted on this server? */
+    public static function disponivel(): bool
+    {
+        try {
+            return self::chave() !== '';
+        } catch (Recusado) {
+            return false;
+        }
+    }
+
     private static function chave(): string
     {
         try {
