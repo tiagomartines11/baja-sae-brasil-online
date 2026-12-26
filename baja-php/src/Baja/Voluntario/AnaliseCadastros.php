@@ -356,6 +356,8 @@ final class AnaliseCadastros
                 FROM voluntario_cadastro c JOIN dono d USING (pessoa_id) WHERE c.programa_id = ? AND c.estado <> 'rascunho'
             ), cargos AS (
                 " . FichaPessoa::cargosSql($marcas) . "
+            ), ditos AS (
+                SELECT d.raiz, p.cpf_situacao, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.cpf_situacao IS NULL, p.pessoa_id = d.raiz DESC, p.pessoa_id) AS lugar FROM pessoa p JOIN dono d USING (pessoa_id)
             ), cpfs AS (
                 SELECT d.raiz, MAX(doc.cpf_indice) AS indice FROM pessoa_documento doc JOIN dono d USING (pessoa_id) GROUP BY d.raiz
             ), conferidas AS (
@@ -371,13 +373,13 @@ final class AnaliseCadastros
                 " . RelacoesEquipe::sql() . "
             ), lista AS (
                 SELECT v.cadastro_id, v.raiz AS pessoa_id, p.nome, p.apelido, v.estado, v.origem, v.enviado_em,
-                    CASE WHEN v.cpf_situacao = 'em_conflito' AND (cpfs.raiz IS NULL OR pares.de_cpf = 1) THEN 'em_conflito'
+                    CASE WHEN s.cpf_situacao = 'em_conflito' AND (cpfs.raiz IS NULL OR pares.de_cpf = 1) THEN 'em_conflito'
                          WHEN cpfs.raiz IS NOT NULL THEN 'informado'
-                         WHEN v.cpf_situacao IS NULL OR v.cpf_situacao = 'informado' THEN 'nao_informado' ELSE v.cpf_situacao END AS cpf,
+                         WHEN s.cpf_situacao IS NULL OR s.cpf_situacao = 'informado' THEN 'nao_informado' ELSE s.cpf_situacao END AS cpf,
                     conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.inicial_para AS cargo_inicial_para,
                     formados.formado, COALESCE(pares.quantos, 0) AS duplicatas,
                     e.relacao_id, e.texto AS relacao_texto, e.resultado AS relacao_resultado
-                FROM vale v JOIN pessoa p ON p.pessoa_id = v.raiz LEFT JOIN cargos k ON k.raiz = v.raiz AND k.lugar = 1 LEFT JOIN cpfs ON cpfs.raiz = v.raiz
+                FROM vale v JOIN pessoa p ON p.pessoa_id = v.raiz LEFT JOIN cargos k ON k.raiz = v.raiz AND k.lugar = 1 LEFT JOIN cpfs ON cpfs.raiz = v.raiz LEFT JOIN ditos s ON s.raiz = v.raiz AND s.lugar = 1
                     LEFT JOIN conferidas ON conferidas.raiz = v.raiz LEFT JOIN pares ON pares.raiz = v.raiz LEFT JOIN formados ON formados.raiz = v.raiz
                     LEFT JOIN relacoes e ON e.raiz = v.raiz AND e.lugar = 1
                 WHERE v.lugar = 1

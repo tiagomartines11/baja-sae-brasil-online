@@ -17,8 +17,14 @@ interface Cartao
     /** It looks right, but the person has to say so ("Continua igual"). */
     public const CONFIRMAR = 'confirmar';
 
+    /** To be shown, and never to stop anybody: it is our fault and not theirs. */
+    public const AVISO = 'aviso';
+
     /** contato, identificacao... */
     public function codigo(): string;
+
+    /** Its fields, and the keys of ler() that belong to each. @return array<string, string[]> */
+    public function campos(): array;
 
     /**
      * What to show. The keys are the names of the fields.
@@ -37,18 +43,19 @@ interface Cartao
      * What is on file and is missing, wrong or waiting for "Continua igual".
      *
      * @param array<string, mixed> $dados from ler()
-     * @return array<string, array{motivo: string, mensagem: string}> field => one of the constants above, and what to show
+     * @return array<string, array{motivo: string, mensagem: string}> field => one of the constants above, and what to show. In a list: "formacoes.0.ano"
      */
-    public function problemas(array $dados): array;
+    public function problemas(int $pessoaId, string $programaId, array $dados): array;
 
     /**
      * Saves what the person sent. A field that is not in $dados stays as it
-     * is. Runs inside a transaction, with the person locked.
+     * is, and so does a wrong old value sent back untouched. Whether something
+     * required is missing afterwards is for Perfil to see. Runs inside a
+     * transaction, with the person locked.
      *
      * @param array<string, mixed> $dados
-     * @param string[] $obrigatorios the fields somebody needs: these cannot be left empty
      * @return array<string, string> field => a version that looks more right, to offer
      * @throws \Baja\Voluntario\Formulario\RespostasInvalidas
      */
-    public function salvar(int $pessoaId, string $programaId, #[\SensitiveParameter] array $dados, array $obrigatorios): array;
+    public function salvar(int $pessoaId, string $programaId, #[\SensitiveParameter] array $dados): array;
 }
