@@ -36,6 +36,7 @@ final class Guarda
         $permitidos = array_filter(array_map('trim', explode(',', strtolower((string) ($fatos['emails_permitidos'] ?? '')))));
         $recusas = [
             "O domínio não é $dominio, o único que combina com a marca." => ($fatos['dominio'] ?? null) !== $dominio,
+            'O servidor diz que é o de produção (ENV=prod), ou não diz o que é.' => in_array($fatos['env'] ?? null, [null, 'prod'], true),
             'O modo do nginx (LISTEN_MODE) não é o deste ambiente.' => !in_array($fatos['modo'] ?? null, $lugar['modos'], true),
             "O fórum não está configurado para $dominio (cookie_domain)." => ltrim((string) ($fatos['forum_cookie'] ?? ''), '.') !== $dominio,
             'Os e-mails do sistema não vão para o Mailpit (SMTP_HOST).' => ($fatos['smtp'] ?? null) !== 'mailpit',

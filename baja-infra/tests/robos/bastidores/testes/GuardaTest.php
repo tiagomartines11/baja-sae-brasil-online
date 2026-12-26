@@ -17,7 +17,7 @@ use Robos\Guarda;
 final class GuardaTest extends TestCase
 {
     private const STAGING = [
-        'marca' => 'staging', 'dominio' => 'bajasaebrasil.com.br', 'modo' => 'listen-proxied', 'emails_permitidos' => 'alguem@exemplo.invalid, @robos.invalid',
+        'marca' => 'staging', 'env' => 'staging', 'dominio' => 'bajasaebrasil.com.br', 'modo' => 'listen-proxied', 'emails_permitidos' => 'alguem@exemplo.invalid, @robos.invalid',
         'smtp' => 'mailpit', 'mailpit_responde' => true, 'mailpit_repassa' => false, 'forum_cookie' => '.bajasaebrasil.com.br', 'forum_email' => 'mailpit',
     ];
     private const TESTE = ['marca' => 'teste', 'dominio' => 'baja.local', 'modo' => 'listen-http', 'forum_cookie' => '.baja.local'] + self::STAGING;
@@ -31,7 +31,7 @@ final class GuardaTest extends TestCase
 
     public function testRefusesProductionEvenIfSomebodyCopiedTheMarkerThere(): void
     {
-        $producao = ['dominio' => 'bajasaebrasil.net', 'modo' => 'listen-tls', 'forum_cookie' => '.bajasaebrasil.net', 'smtp' => 'smtp.exemplo.invalid'];
+        $producao = ['env' => 'prod', 'dominio' => 'bajasaebrasil.net', 'modo' => 'listen-tls', 'forum_cookie' => '.bajasaebrasil.net', 'smtp' => 'smtp.exemplo.invalid'];
         self::assertNotSame([], Guarda::motivosParaRecusar(['marca' => null] + $producao + self::STAGING));
         foreach (['staging', 'teste'] as $marca) {
             self::assertGreaterThanOrEqual(4, count(Guarda::motivosParaRecusar(['marca' => $marca] + $producao + self::STAGING)), 'several reasons, so that one mistake is not enough');
@@ -47,6 +47,7 @@ final class GuardaTest extends TestCase
             'the marker of the test stack on staging' => ['marca', 'teste'],
             'the domain of production' => ['dominio', 'bajasaebrasil.net'],
             'a domain that only looks like staging' => ['dominio', 'x.bajasaebrasil.com.br'],
+            'a server that says it is production' => ['env', 'prod'],
             'nginx in the mode of production' => ['modo', 'listen-tls'],
             'the forum of another domain' => ['forum_cookie', '.bajasaebrasil.net'],
             'a real mail server' => ['smtp', 'smtp.exemplo.invalid'],

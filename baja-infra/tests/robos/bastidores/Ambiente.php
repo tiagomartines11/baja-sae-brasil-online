@@ -22,6 +22,7 @@ final class Ambiente
         return [
             'marca' => self::env('ROBOS_PERMITIDOS'),
             'dominio' => self::env('BAJA_DOMAIN'),
+            'env' => self::env('ENV'),
             'modo' => self::env('LISTEN_MODE'),
             'emails_permitidos' => self::env('VOLUNTARIO_EMAIL_PERMITIDOS'),
             'smtp' => $smtp,
