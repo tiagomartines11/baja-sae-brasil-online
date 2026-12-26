@@ -5,6 +5,8 @@ namespace Baja\Voluntario\Selecao;
 
 use Baja\Voluntario\Disponibilidade;
 use Baja\Voluntario\EstadoCadastro;
+use Baja\Voluntario\RelacoesEquipe;
+use Baja\Voluntario\ResultadoRelacao;
 
 /**
  * Decides who is selected (BAJAAPP-119). It reads nothing from the database:
@@ -15,8 +17,10 @@ use Baja\Voluntario\EstadoCadastro;
  *
  *  1. Who cannot take part. A rule with a public text that keeps somebody
  *     out: "not eligible". Anything we do not know, a rule without a public
- *     text, a registration not approved, a CPF on two records: "needs a
- *     decision". Nobody is ever left out in silence.
+ *     text, a registration not approved, a CPF on two records, an answer
+ *     about teams that HR did not evaluate: "needs a decision". Nobody is
+ *     ever left out in silence. Somebody HR called "not eligible" because of
+ *     a team is out, whatever else was decided about them here.
  *  2. The order of the others: their priority, then each tie-breaker, then a
  *     draw.
  *  3. The people HR said must have a place.
@@ -92,7 +96,7 @@ final class Motor
         foreach ($this->pessoas as $id => $p) {
             $decisao = $this->alteracoes[$id]['decisao'] ?? null;
             $this->resultado[$id] = ['resultado' => '', 'ordem' => null, 'faixa' => null, 'reservado' => false, 'motivo' => '', 'explicacao' => null, 'lugares' => []];
-            $fora = $decisao === 'espera' ? null : $this->fora($id, $p, $decisao);
+            $fora = $this->fora($id, $p, $decisao);
             $faltas = $this->preparar($id, $p);
             if ($fora === null && $faltas !== [] && $decisao === null) {
                 $fora = ['decidir', implode(' ', $faltas), null];
@@ -142,18 +146,28 @@ final class Motor
      */
     private function fora(int $id, array $p, ?string $decisao): ?array
     {
+        // Decisions come along from one run to the next, so one made before HR read the answer must not beat it.
+        if (self::vinculoExclui($p)) {
+            return ['nao_elegivel', (string) self::impede($p), RelacoesEquipe::TEXTO_PUBLICO];
+        }
+        if ($decisao === 'espera') {
+            return null;
+        }
         if ($p['cadastro'] !== EstadoCadastro::APROVADO->value) {
-            return ['decidir', 'O cadastro de voluntário ainda não foi aprovado.', null];
+            return ['decidir', (string) self::impede($p), null];
         }
         $regras = $this->configuracao['regras']['elegibilidade'];
         if ($decisao === 'nao_elegivel') {
             $regra = $regras[$this->alteracoes[$id]['regra'] - 1];
             return ['nao_elegivel', 'Decisão de uma pessoa do RH, pela regra "' . DefinicaoRegras::nome($regra) . '": ' . $this->alteracoes[$id]['motivo'], $regra['texto_publico']];
         }
+        $duvidas = array_values(array_filter([self::impede($p)])); // By now, only an answer about teams that nobody evaluated.
         if ($decisao !== null) {
-            return null; // Somebody of HR said that they take part.
+            return $duvidas === [] ? null : ['decidir', $duvidas[0], null]; // Somebody of HR said that they take part.
         }
-        $duvidas = $p['cpf_em_conflito'] ? ['O CPF que a pessoa informou está em outro cadastro.'] : [];
+        if ($p['cpf_em_conflito']) {
+            $duvidas[] = 'O CPF que a pessoa informou está em outro cadastro.';
+        }
         foreach ($regras as $regra) {
             $atende = $this->atende($regra, $p['fatos']);
             if ($atende === false && $regra['texto_publico'] !== null) {
@@ -164,6 +178,32 @@ final class Motor
             }
         }
         return $duvidas === [] ? null : ['decidir', implode(' ', $duvidas), null];
+    }
+
+    /**
+     * Why nobody can give this person a place yet, whatever they decide here:
+     * it is solved in the person's registration.
+     */
+    public static function impede(array $p): ?string
+    {
+        return match (true) {
+            self::vinculoExclui($p) => 'O RH avaliou o vínculo com uma equipe: não elegível enquanto ele durar. O motivo está no cadastro da pessoa.',
+            $p['cadastro'] !== EstadoCadastro::APROVADO->value => 'O cadastro de voluntário ainda não foi aprovado.',
+            ($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA => 'Falta avaliar o que a pessoa respondeu sobre vínculo com equipes.',
+            default => null,
+        };
+    }
+
+    /** Did HR say that a relation with a team keeps this person out? */
+    public static function vinculoExclui(array $p): bool
+    {
+        return ($p['relacao']['resultado'] ?? null) === ResultadoRelacao::NAO_ELEGIVEL->value;
+    }
+
+    /** Is any activity of the line one that HR keeps this person out of, because of a team? */
+    public static function vedada(array $linha, array $p): bool
+    {
+        return array_intersect(array_column($linha['atividades'], 'atividade_id'), $p['relacao']['atividades'] ?? []) !== [];
     }
 
     /** @return bool|string yes, no, or why we cannot tell */
@@ -250,10 +290,10 @@ final class Motor
         }, $dias);
     }
 
-    /** Does the person have what the line asks for, and can they come during all of its hours? */
+    /** Does the person have what the line asks for, does no team keep them out of it, and can they come during all of its hours? */
     public static function podeFazer(array $linha, array $p): bool
     {
-        return self::aceita($linha, $p['fatos'])
+        return self::aceita($linha, $p['fatos']) && !self::vinculoExclui($p) && !self::vedada($linha, $p)
             && ($linha['dia'] === null || Disponibilidade::de(array_map(static fn(array $q) => ['inicio' => $q[0], 'fim' => $q[1]], $p['periodos']))->cobre($linha['inicio'], $linha['fim']));
     }
 
@@ -452,6 +492,7 @@ final class Motor
         return match (true) {
             $p['periodos'] === [] && $this->configuracao['rodada']['conclusao'] === 'presenca' => 'A pessoa não informou nenhum dia em que pode trabalhar.',
             array_filter($this->linhas, static fn(array $l) => self::aceita($l, $p['fatos'])) === [] => 'Nenhuma linha da demanda aceita o cargo e as credenciais desta pessoa.',
+            array_filter($this->linhas, static fn(array $l) => self::podeFazer($l, ['relacao' => null] + $p)) !== [] => 'A pessoa só caberia em atividades de que o RH a deixou fora, pelo vínculo com uma equipe.',
             default => 'Nenhuma linha da demanda que aceita esta pessoa cabe nos dias e horários em que ela pode trabalhar.',
         };
     }

@@ -70,7 +70,7 @@ final class Candidatos
      * Who on the waitlist fits this place: they can work then, and have the rank and the credential. In the order of the selection.
      *
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, ordem (null: signed up after the selection), cargo (name), experiencia (events in these activities),
-     *         preferencia (their place for it, or null), outros_lugares (other open lines they fit: demanda_id, dia, atividades), avisos (in words: registration not approved, CPF on another record)
+     *         preferencia (their place for it, or null), outros_lugares (other open lines they fit: demanda_id, dia, atividades), avisos (in words: registration not approved, CPF on another record, answer about teams not evaluated, teams they stay away from)
      */
     public function quemCabe(int $demandaId, User $leitor, int $pagina = 1): Pagina
     {
@@ -97,6 +97,8 @@ final class Candidatos
                 'avisos' => array_keys(array_filter([
                     'O cadastro de voluntário ainda não foi aprovado: aprove antes de chamar.' => $p['cadastro'] !== EstadoCadastro::APROVADO->value,
                     'O CPF que a pessoa informou está em outro cadastro.' => $p['cpf_em_conflito'],
+                    'Falta avaliar o que a pessoa respondeu sobre vínculo com equipes: avalie antes de chamar.' => ($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA,
+                    'O RH decidiu que a pessoa fica fora destas equipes: ' . implode(', ', $p['relacao']['equipes'] ?? []) . '.' => ($p['relacao']['equipes'] ?? []) !== [],
                 ])),
             ];
         }
@@ -107,7 +109,7 @@ final class Candidatos
      * Calls somebody from the waitlist, after the result was published. They read "Selecionado" and get the e-mail at once, and the round is not published again.
      *
      * @param int[] $demandaIds the lines they are counted on, one a day at most; empty: a place with no line yet
-     * @throws Recusado ESTADO: not published yet, not on the waitlist, registration not approved, or the round is full. EM_USO: that place was taken meanwhile. VALOR_INVALIDO: they do not fit it
+     * @throws Recusado ESTADO: not published yet, not on the waitlist, registration not approved, answer about teams not evaluated or not eligible because of it, or the round is full. EM_USO: that place was taken meanwhile. VALOR_INVALIDO: they do not fit it
      */
     public function chamar(int $candidaturaId, array $demandaIds, string $motivo, User $autor): void
     {
@@ -117,8 +119,9 @@ final class Candidatos
                 throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada ainda não foi publicado. Antes disso, mude a proposta da seleção.');
             }
             $p = $this->esperam($r)[$candidaturaId] ?? throw new Recusado(Recusado::ESTADO, 'Esta pessoa não está na lista de espera.');
-            if ($p['cadastro'] !== EstadoCadastro::APROVADO->value) {
-                throw new Recusado(Recusado::ESTADO, 'O cadastro desta pessoa ainda não foi aprovado.');
+            $impede = Motor::impede($p);
+            if ($impede !== null) {
+                throw new Recusado(Recusado::ESTADO, $impede);
             }
             $comLugar = array_column(EstadoCandidatura::COM_LUGAR, 'value');
             $quantas = (int) $this->banco->valor('SELECT COUNT(*) FROM voluntario_candidatura WHERE rodada_id = ? AND estado IN (' . Banco::marcas($comLugar) . ')', [$r['rodada_id'], ...$comLugar]);
@@ -130,7 +133,7 @@ final class Candidatos
             foreach (array_unique($demandaIds) as $id) {
                 $l = $abertas[$id] ?? throw new Recusado(Recusado::EM_USO, 'Este lugar já foi preenchido, foi fechado ou já passou. Veja de novo os lugares abertos.');
                 if (!Motor::podeFazer($l, $p) || isset($dias[(string) $l['dia']])) {
-                    throw new Recusado(Recusado::VALOR_INVALIDO, 'Esta pessoa não cabe nestes lugares: confira os dias e horários, o cargo e a credencial, e um lugar só por dia.');
+                    throw new Recusado(Recusado::VALOR_INVALIDO, 'Esta pessoa não cabe nestes lugares: confira os dias e horários, o cargo e a credencial, as atividades de que ela fica fora pelo vínculo com uma equipe, e um lugar só por dia.');
                 }
                 $dias[(string) $l['dia']] = $id;
             }

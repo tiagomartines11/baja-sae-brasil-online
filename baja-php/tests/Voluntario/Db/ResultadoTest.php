@@ -220,6 +220,35 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->recusa(Recusado::ESTADO, fn() => $this->s->candidatos->quemCabe($quinta, $this->rh), 'that day is over');
     }
 
+    /**
+     * The same rules about teams hold for the waitlist. Caio's new answer
+     * waits: he shows up with a warning and cannot be called. Then HR keeps
+     * him out of Projeto: only Final is left for him. Then not eligible: he
+     * fits nowhere, and not even a place without a line can be given to him.
+     */
+    public function testCallingSomebodyWithARelationWithATeam(): void
+    {
+        $c = $this->mundo();
+        [$projeto, $final] = [$this->linha('projeto', self::QUI), $this->linha('final', self::QUI)];
+        $chamar = fn(array $onde) => fn() => $this->s->candidatos->chamar($c['caio'], $onde, 'Faltou gente', $this->rh);
+        $avisos = fn(int $onde) => array_column($this->s->candidatos->quemCabe($onde, $this->rh)->itens, 'avisos', 'candidatura_id')[$c['caio']] ?? null;
+        $this->responderEquipes($c['caio'], 'Ajudo uma equipe');
+        $this->assertSame(['Falta avaliar o que a pessoa respondeu sobre vínculo com equipes: avalie antes de chamar.'], $avisos($projeto));
+        $this->recusa(Recusado::ESTADO, $chamar([$projeto]));
+
+        $this->s->relacoes->restringir($this->relacao($c['caio']), 'Motivo interno', $this->rh, ['Equipe Inventada'], [$this->catalogo('projeto')]);
+        $this->assertSame([null, ['O RH decidiu que a pessoa fica fora destas equipes: Equipe Inventada.']], [$avisos($projeto), $avisos($final)]);
+        $this->recusa(Recusado::VALOR_INVALIDO, $chamar([$projeto]));
+
+        $this->s->relacoes->naoElegivel($this->relacao($c['caio']), 'Motivo interno', $this->rh);
+        $this->assertNull($avisos($final));
+        $this->recusa(Recusado::ESTADO, $chamar([]));
+
+        $this->s->relacoes->restringir($this->relacao($c['caio']), 'Motivo interno', $this->rh, [], [$this->catalogo('projeto')]);
+        $chamar([$final])();
+        $this->assertSame([$final], $this->lugares($c['caio']));
+    }
+
     /** Before publishing nobody is called: HR changes the proposal instead. */
     public function testNotBeforePublishing(): void
     {

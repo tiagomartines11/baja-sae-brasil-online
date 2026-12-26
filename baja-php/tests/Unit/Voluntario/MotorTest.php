@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Unit\Voluntario;
 
+use Baja\Voluntario\RelacoesEquipe;
 use Baja\Voluntario\Selecao\DefinicaoRegras;
 use Baja\Voluntario\Selecao\Fatos;
 use Baja\Voluntario\Selecao\Motor;
@@ -38,7 +39,7 @@ final class MotorTest extends TestCase
     private static function pessoa(string $codigo, array $fatos = [], ?array $dias = ['18', '19'], array $mais = []): array
     {
         return $mais + [
-            'codigo' => $codigo, 'cadastro' => 'aprovado', 'cpf_em_conflito' => false, 'pedido' => 0, 'preferencia' => [], 'experiencia' => [],
+            'codigo' => $codigo, 'cadastro' => 'aprovado', 'cpf_em_conflito' => false, 'relacao' => null, 'pedido' => 0, 'preferencia' => [], 'experiencia' => [],
             'periodos' => array_map(static fn(string $d) => ["2099-03-$d 00:00:00", '2099-03-' . ((int) $d + 1) . ' 00:00:00'], $dias ?? []),
             'fatos' => $fatos + [
                 'formado' => 1, 'anos_formado' => 9, 'ano_formatura' => 2090, 'situacao' => 'regular', 'cargo' => 'assessor', 'cargo_ordem' => 2, 'comite_nacional' => 0, 'comite_regional' => 0,
@@ -283,6 +284,71 @@ final class MotorTest extends TestCase
         $this->assertSame(['decidir' => [1, 2]], self::grupos($r));
         $this->assertStringContainsString('ainda não foi aprovado', $r[1]['motivo']);
         $this->assertStringContainsString('CPF que a pessoa informou está em outro cadastro', $r[2]['motivo']);
+    }
+
+    // ---- relations with teams ----
+
+    /** What HR decided about somebody's answer on teams. $fora: the activities they stay out of. */
+    private static function relacao(string $resultado, array $fora = [], array $equipes = []): array
+    {
+        return ['relacao' => ['resultado' => $resultado, 'equipes' => $equipes, 'atividades' => $fora]];
+    }
+
+    /** One person for each result, and places for all. Eva was never asked, so there is nothing to wait for. */
+    public function testTheAnswerAboutTeams(): void
+    {
+        $r = Motor::decidir(self::mundo(demanda: [self::linha(1, '18', 9, self::PROJETO)]), [
+            1 => self::pessoa('ana', mais: self::relacao('aguarda')), 2 => self::pessoa('bia', mais: self::relacao('nao_elegivel')), 3 => self::pessoa('caio', mais: self::relacao('sem_impedimento')),
+            4 => self::pessoa('duda', mais: self::relacao('restrito', [self::FINAL], ['Equipe Inventada'])), 5 => self::pessoa('eva'),
+        ], 'x');
+        $this->assertSame(['decidir', 'nao_elegivel', 'selecionado', 'selecionado', 'selecionado'], array_column($r, 'resultado'));
+        $this->assertStringContainsString('Falta avaliar', $r[1]['motivo']);
+        $this->assertSame([null, RelacoesEquipe::TEXTO_PUBLICO], [$r[1]['explicacao'], $r[2]['explicacao']]);
+    }
+
+    /**
+     * HR decided about somebody in the selection, and about their answer on
+     * teams in the registration. "Not eligible" always wins. While the answer
+     * waits, nobody can give a place, but the waitlist and a rule still work.
+     */
+    public function testTheEvaluationWinsOverADecisionOfTheSelection(): void
+    {
+        $regras = ['elegibilidade' => [['tipo' => 'formado_ha', 'anos' => 1, 'texto_publico' => 'Um texto.']]];
+        foreach (['selecionar' => 'decidir', 'concorrer' => 'decidir', 'espera' => 'lista_de_espera', 'nao_elegivel' => 'nao_elegivel'] as $decisao => $aguardando) {
+            $r = Motor::decidir(self::mundo($regras), [1 => self::pessoa('ana', mais: self::relacao('nao_elegivel')), 2 => self::pessoa('bia', mais: self::relacao('aguarda'))], 'x', [
+                1 => self::decisao($decisao, $decisao === 'nao_elegivel' ? 1 : null), 2 => self::decisao($decisao, $decisao === 'nao_elegivel' ? 1 : null),
+            ]);
+            $this->assertSame(['nao_elegivel', $aguardando], array_column($r, 'resultado'), $decisao);
+            $this->assertSame(RelacoesEquipe::TEXTO_PUBLICO, $r[1]['explicacao'], $decisao);
+        }
+    }
+
+    /** Two doubts are said together, so that HR solves both before running again. */
+    public function testTwoDoubtsAtOnce(): void
+    {
+        $r = Motor::decidir(self::mundo(), [1 => self::pessoa('ana', mais: self::relacao('aguarda') + ['cpf_em_conflito' => true])], 'x');
+        $this->assertSame('Falta avaliar o que a pessoa respondeu sobre vínculo com equipes. O CPF que a pessoa informou está em outro cadastro.', $r[1]['motivo']);
+    }
+
+    /**
+     * Ana stays out of Projeto. She has always done it and asked for it, and
+     * still goes to Final. A line with both activities is closed to her too.
+     * And when only Projeto is left, she waits, with the true reason, also
+     * when HR says that she must have a place: selected, but with no line.
+     */
+    public function testRestrictedActivities(): void
+    {
+        $ana = [1 => self::pessoa('ana', mais: self::relacao('restrito', [self::PROJETO]) + ['preferencia' => [self::PROJETO => 1], 'experiencia' => [self::PROJETO => 5]])];
+        $r = Motor::decidir(self::mundo(), $ana, 'x');
+        $this->assertSame([2, 3], $r[1]['lugares']);
+
+        $juntas = ['atividades' => [['atividade_id' => self::FINAL, 'nome' => 'Final'], ['atividade_id' => self::PROJETO, 'nome' => 'Projeto']]];
+        $so = self::mundo(demanda: [self::linha(1, '18', 1, self::PROJETO), self::linha(2, '19', 1, self::FINAL, $juntas)]);
+        $r = Motor::decidir($so, $ana, 'x');
+        $this->assertSame('lista_de_espera', $r[1]['resultado']);
+        $this->assertStringStartsWith('A pessoa só caberia em atividades de que o RH a deixou fora', $r[1]['motivo']);
+        $r = Motor::decidir($so, $ana, 'x', [1 => self::decisao('selecionar')]);
+        $this->assertSame(['selecionado', []], [$r[1]['resultado'], $r[1]['lugares']]);
     }
 
     // ---- missing facts ----
@@ -543,7 +609,7 @@ final class MotorTest extends TestCase
      * got in:
      *   - the same again gives exactly the same;
      *   - no line has more people than it needs, and nobody has two on one day;
-     *   - everybody on a line can do it, on that day;
+     *   - everybody on a line can do it, on that day, and no team keeps them out of it;
      *   - at least 16 newcomers (10% of 160);
      *   - nobody with a better priority waits while they could still fill an open place;
      *   - everybody has a reason in words.
@@ -573,6 +639,7 @@ final class MotorTest extends TestCase
             foreach ($p['lugares'] as $l) {
                 $ocupadas[$l]++;
                 $this->assertTrue(Motor::aceita($linhas[$l], $pessoas[$id]['fatos']));
+                $this->assertFalse(Motor::vedada($linhas[$l], $pessoas[$id]), 'also when they were moved');
                 $this->assertContains("{$linhas[$l]['dia']} 00:00:00", array_column($pessoas[$id]['periodos'], 0));
             }
         }
@@ -582,7 +649,7 @@ final class MotorTest extends TestCase
         if (count($grupos['selecionado']) < 160) {
             foreach ($grupos['lista_de_espera'] as $id) { // There was room for more people, so nobody waiting fits any place that is still open.
                 foreach ($linhas as $l => $linha) {
-                    $podia = Motor::aceita($linha, $pessoas[$id]['fatos']) && in_array("{$linha['dia']} 00:00:00", array_column($pessoas[$id]['periodos'], 0), true);
+                    $podia = Motor::aceita($linha, $pessoas[$id]['fatos']) && !Motor::vedada($linha, $pessoas[$id]) && in_array("{$linha['dia']} 00:00:00", array_column($pessoas[$id]['periodos'], 0), true);
                     $this->assertFalse($podia && $ocupadas[$l] < $linha['quantidade'], "person $id, line $l");
                 }
             }
@@ -618,6 +685,7 @@ final class MotorTest extends TestCase
             ], $dias, [
                 'cadastro' => $sorte(4) ? 'em_analise' : 'aprovado', 'cpf_em_conflito' => (bool) $sorte(1), 'pedido' => $i <= 8 ? $i : 0,
                 'preferencia' => [$dado->getInt(101, 124) => 1, $dado->getInt(101, 124) => 2], 'experiencia' => $novato ? [] : [$dado->getInt(101, 124) => $dado->getInt(1, 5)],
+                ...($i % 10 === 0 ? self::relacao('restrito', range(101, 112)) : []),
             ]);
         }
         $mundo = self::mundo([

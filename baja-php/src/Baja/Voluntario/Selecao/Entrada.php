@@ -8,6 +8,7 @@ use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Voluntario\ArvoreAtividades;
 use Baja\Voluntario\Cadastros;
 use Baja\Voluntario\Disponibilidade;
 use Baja\Voluntario\EstadoCandidatura;
@@ -15,6 +16,8 @@ use Baja\Voluntario\Historico;
 use Baja\Voluntario\LinhasDemanda;
 use Baja\Voluntario\Programas;
 use Baja\Voluntario\RegistroCadastro;
+use Baja\Voluntario\RelacoesEquipe;
+use Baja\Voluntario\ResultadoRelacao;
 use DateTimeImmutable;
 
 /**
@@ -81,8 +84,8 @@ final class Entrada
     /**
      * What Motor needs to know about each candidate.
      *
-     * @return array<int, array{codigo: string, cadastro: ?string, cpf_em_conflito: bool, fatos: array<string, mixed>, periodos: list<array{0: string, 1: string}>, preferencia: array<int, int>, experiencia: array<int, int>, pedido: int}>
-     *         by candidatura_id. pedido: 1 is the first request of a head judge that was written down, 0: none
+     * @return array<int, array{codigo: string, cadastro: ?string, cpf_em_conflito: bool, relacao: array{resultado: string, equipes: string[], atividades: int[]}|null, fatos: array<string, mixed>, periodos: list<array{0: string, 1: string}>, preferencia: array<int, int>, experiencia: array<int, int>, pedido: int}>
+     *         by candidatura_id. relacao: what HR decided about their answer on teams, see relacoes(). pedido: 1 is the first request of a head judge that was written down, 0: none
      */
     public function pessoas(array $rodada, array $configuracao): array
     {
@@ -126,6 +129,7 @@ final class Entrada
         $doPrograma = $this->credenciaisDo($programas);
         $arvore = $this->cadastros->arvoreDoCatalogo();
         $atividades = $this->mapa('SELECT a.atividade_id AS k, a.atividade_catalogo_id AS v FROM voluntario_atividade a WHERE a.rodada_id = ? ORDER BY a.atividade_id', [$rodada['rodada_id']]);
+        $relacoes = $this->relacoes($programa, $atividades, $arvore);
 
         $pessoas = [];
         foreach ($candidatos as $raiz => $candidaturaId) {
@@ -158,7 +162,7 @@ final class Entrada
                 $fatos[Fatos::daCredencial((string) $codigo)] = (int) in_array((string) $codigo, $credenciais[$raiz] ?? [], true);
             }
             $pessoas[$candidaturaId] = [
-                'codigo' => (string) $codigos[$raiz], 'cadastro' => $cadastros[$raiz]['estado'] ?? null, 'cpf_em_conflito' => (bool) ($cadastros[$raiz]['em_conflito'] ?? false), 'fatos' => $fatos,
+                'codigo' => (string) $codigos[$raiz], 'cadastro' => $cadastros[$raiz]['estado'] ?? null, 'cpf_em_conflito' => (bool) ($cadastros[$raiz]['em_conflito'] ?? false), 'relacao' => $relacoes[$raiz] ?? null, 'fatos' => $fatos,
                 'periodos' => $quando, 'preferencia' => $preferencias[$candidaturaId] ?? [], 'experiencia' => $experiencia, 'pedido' => $pedidos[$raiz] ?? 0,
             ];
         }
@@ -204,6 +208,40 @@ final class Entrada
              FROM vale WHERE lugar = 1",
             [$this->programas->doCadastro($programa)]
         );
+    }
+
+    /**
+     * What HR decided about each person's answer on teams. Whoever was never
+     * asked is not here. Neither the answer nor HR's reason is copied, and
+     * ties of the past (pessoa_vinculo) are not looked at.
+     *
+     * @param array<int, int|string> $atividades atividade_id of the round => atividade_catalogo_id
+     * @return array<int, array{resultado: string, equipes: string[], atividades: int[]}> by person. resultado: RelacoesEquipe::AGUARDA or a ResultadoRelacao;
+     *         equipes, atividades: what a restriction keeps them out of, the activities being those of the round (atividade_id), with everything under each
+     */
+    private function relacoes(string $programa, array $atividades, ArvoreAtividades $arvore): array
+    {
+        $relacoes = $restricoes = [];
+        foreach ($this->banco->linhas(
+            Pessoas::DONO . ', relacoes AS (' . RelacoesEquipe::sql() . ') SELECT r.raiz, r.resultado, x.equipe, x.atividade_catalogo_id FROM relacoes r LEFT JOIN pessoa_relacao_restricao x USING (avaliacao_id) ORDER BY r.raiz, r.lugar, x.restricao_id',
+            [$this->programas->doCadastro($programa)]
+        ) as $l) {
+            $raiz = (int) $l['raiz'];
+            $relacoes[$raiz] ??= $l['resultado'] ?? RelacoesEquipe::AGUARDA; // The first one is the one that counts.
+            $restricoes[$raiz]['equipes'][] = $l['equipe'];
+            $restricoes[$raiz]['atividades'][] = $l['atividade_catalogo_id'];
+        }
+        foreach ($relacoes as $raiz => $resultado) {
+            $restrito = $resultado === ResultadoRelacao::RESTRITO->value ? $restricoes[$raiz] : ['equipes' => [], 'atividades' => []];
+            $fora = [];
+            foreach (array_filter($restrito['atividades']) as $catalogo) {
+                $fora = [...$fora, (int) $catalogo, ...$arvore->abaixoDe((int) $catalogo)];
+            }
+            $equipes = array_values(array_unique(array_filter($restrito['equipes'], static fn(?string $e) => $e !== null)));
+            sort($equipes);
+            $relacoes[$raiz] = ['resultado' => $resultado, 'equipes' => $equipes, 'atividades' => array_keys(array_filter($atividades, static fn(mixed $c) => in_array((int) $c, $fora, true)))];
+        }
+        return $relacoes;
     }
 
     /** @return string[] the program, those above it and those under it */

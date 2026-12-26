@@ -26,7 +26,8 @@ use Baja\Rbac\Scope\ScopeNode;
  *
  * THE PEOPLE are made by aprovada(): signed up, registration approved, rank
  * "assessor", and able to work on every day from 00:00 to 24:00, unless the
- * test says otherwise.
+ * test says otherwise. HR read their answer about teams ("Não") and found no
+ * impediment: without that, a selection gives nobody a place.
  *
  * preparar() gives the round what a selection asks for: hours of a normal day
  * (08:00 to 18:00), a limit of people, and rules.
@@ -96,7 +97,7 @@ abstract class SelecaoDbTestCase extends InscricaoDbTestCase
         return $this->inscrever($this->novata($nome), $mudar + ['nome' => $nome, 'preferencia' => null, 'quando' => self::quando($dias ?? [self::QUA, self::QUI, self::SEX, self::SAB])]);
     }
 
-    /** The same, with the registration approved and this rank. @return int the candidacy */
+    /** The same, with the registration approved, this rank, and no impediment about teams. @return int the candidacy */
     protected function aprovada(string $nome, ?array $dias = null, string $cargo = 'assessor', array $mudar = []): int
     {
         $candidatura = $this->inscrita($nome, $dias, $mudar);
@@ -104,9 +105,27 @@ abstract class SelecaoDbTestCase extends InscricaoDbTestCase
         return $candidatura;
     }
 
+    /** The answer about teams of this candidate, waiting or not. */
+    protected function relacao(int $candidatura): int
+    {
+        return $this->s->relacoes->ler($this->pessoaDe($candidatura), 'ZZEXEMPLO')['relacao_id'];
+    }
+
+    /** The person sends the registration again with another answer about teams. It waits for HR. */
+    protected function responderEquipes(int $candidatura, string $texto): void
+    {
+        $this->cadastrar($this->pessoaDe($candidatura), ['vinculo-equipe' => $texto]);
+    }
+
+    protected function catalogo(string $codigo): int
+    {
+        return $this->s->cadastros->idDoCodigo('atividade_catalogo', 'ZZEXEMPLO', $codigo);
+    }
+
     protected function aprovarCadastro(int $candidatura, string $cargo = 'assessor'): void
     {
         $this->s->analiseCadastros->aprovar((int) $this->banco->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE pessoa_id = ?', [$this->pessoaDe($candidatura)]), $this->cargo($cargo), $this->rh, semCpf: true);
+        $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$this->relacao($candidatura)], $this->rh);
     }
 
     protected function pessoaDe(int $candidatura): int

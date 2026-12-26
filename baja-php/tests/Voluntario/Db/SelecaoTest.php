@@ -6,6 +6,7 @@ namespace Baja\Tests\Voluntario\Db;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\RelacoesEquipe;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -101,6 +102,175 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->assertSame('lista_de_espera', $this->resultados($nova)[$ana], 'what was decided comes along');
         $this->s->selecoes->desfazer($nova, $ana, $this->rh);
         $this->assertSame('selecionado', $this->resultados($nova)[$ana]);
+    }
+
+    // ------------------------------------------------- relations with teams
+
+    /**
+     * Ana changes her answer about teams. Nobody read the new one, so she
+     * needs a decision, and the decision is HR reading it: no button of the
+     * selection gives her a place before that.
+     *
+     *     waiting          needs a decision
+     *     not eligible     not eligible, and she reads a neutral sentence
+     *     no impediment    takes part again
+     *
+     * Each evaluation changes what the run before had read, so that run
+     * cannot be approved any more.
+     */
+    public function testTheAnswerAboutTeams(): void
+    {
+        [$ana, $bia] = [$this->aprovada('Ana Teste'), $this->aprovada('Bia Teste')];
+        $this->preparar();
+        $this->linha('projeto', self::QUA, 5);
+        $antes = $this->rodar();
+        $this->responderEquipes($ana, 'Meu irmão corre na Equipe Inventada');
+        $this->assertSame(['O que sabemos de 1 pessoa(s) mudou.'], $this->desatualizada($antes));
+
+        $selecao = $this->rodar();
+        $this->assertSame(['decidir', 'selecionado'], $this->de($selecao, [$ana, $bia]));
+        $this->assertSame('Falta avaliar o que a pessoa respondeu sobre vínculo com equipes.', $this->motivo($selecao, $ana));
+        foreach (['selecionar', 'concorrer'] as $decisao) {
+            $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->mudar($selecao, [$ana], $decisao, 'Conheço', $this->rh));
+        }
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->aprovar($selecao, $this->rh));
+
+        $this->s->relacoes->naoElegivel($this->relacao($ana), 'O irmão é o capitão', $this->rh);
+        $this->assertSame(['O que sabemos de 1 pessoa(s) mudou.'], $this->desatualizada($selecao));
+        $selecao = $this->rodar();
+        $this->assertSame(['nao_elegivel', 'selecionado'], $this->de($selecao, [$ana, $bia]));
+        $lida = $this->s->selecoes->candidato($selecao, $ana, $this->rh);
+        $this->assertSame(RelacoesEquipe::TEXTO_PUBLICO, $lida['explicacao']);
+        $this->assertSame(['resultado' => 'nao_elegivel', 'equipes' => [], 'atividades' => []], $lida['relacao']);
+        $this->assertSame(0, $this->quantas('voluntario_selecao_candidato', "CONCAT(dados, motivo, COALESCE(explicacao, '')) REGEXP 'irmão|capitão|Inventada'"), 'a run copies neither the answer nor the reason');
+        foreach (['selecionar', 'concorrer', 'espera'] as $decisao) {
+            $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->mudar($selecao, [$ana], $decisao, 'Conheço', $this->rh));
+        }
+
+        $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$this->relacao($ana)], $this->rh, 'Ele saiu da equipe');
+        $this->assertSame(['selecionado', 'selecionado'], $this->de($selecao = $this->rodar(), [$ana, $bia]));
+        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh));
+    }
+
+    /**
+     * HR said "Ana has a place", and that comes along from run to run. Then
+     * HR reads what she answered about teams: not eligible. The older
+     * decision does not bring her back, and it does not use up the only
+     * place of the round either: Bia can be given it.
+     */
+    public function testAnOlderDecisionDoesNotBeatTheEvaluation(): void
+    {
+        [$ana, $bia] = [$this->aprovada('Ana Teste'), $this->aprovada('Bia Teste')];
+        $this->preparar(1);
+        $this->linha('projeto', self::QUA, 5);
+        $this->s->selecoes->mudar($this->rodar(), [$ana], 'selecionar', 'Combinado', $this->rh);
+        $this->responderEquipes($ana, 'Oriento uma equipe');
+        $this->assertSame(['decidir', 'selecionado'], $this->de($this->rodar(), [$ana, $bia]));
+        $this->s->relacoes->naoElegivel($this->relacao($ana), 'Orienta uma equipe', $this->rh);
+        $selecao = $this->rodar();
+        $this->s->selecoes->mudar($selecao, [$bia], 'selecionar', 'Combinado', $this->rh);
+        $this->assertSame(['nao_elegivel', 'selecionado'], $this->de($selecao, [$ana, $bia]));
+    }
+
+    /**
+     * HR keeps Ana out of Segurança, and away from one team. Segurança
+     * includes Tenda 1, which is under it. She gets Final, although Tenda 1
+     * came first. A line of the demand does not say which team it is about,
+     * so the selection cannot check the team: HR sees its name in the list.
+     */
+    public function testRestrictedActivitiesAndTeams(): void
+    {
+        $ana = $this->aprovada('Ana Teste', [self::QUA]);
+        $this->preparar();
+        $tenda = $this->linha('seguranca-1', self::QUA);
+        $lugares = fn(int $selecao) => array_column($this->s->selecoes->candidatos($selecao, [], $this->gerente)->itens[0]['lugares'], 'demanda_id');
+        $this->assertSame([$tenda], $lugares($selecao = $this->rodar()));
+
+        $this->s->relacoes->restringir($this->relacao($ana), 'A irmã está na equipe', $this->rh, ['Equipe Inventada'], [$this->catalogo('seguranca')]);
+
+        $this->assertSame(['O que sabemos de 1 pessoa(s) mudou.'], $this->desatualizada($selecao));
+        $selecao = $this->rodar();
+        $this->assertSame(['lista_de_espera', 'restrito', [$this->local('seguranca'), $this->local('seguranca-1')]], [
+            $this->resultados($selecao)[$ana], ...array_values(array_diff_key($this->s->selecoes->candidato($selecao, $ana, $this->rh)['relacao'], ['equipes' => 0])),
+        ]);
+        $this->assertStringStartsWith('A pessoa só caberia em atividades de que o RH a deixou fora', $this->motivo($selecao, $ana));
+        $final = $this->linha('final', self::QUA);
+        $selecao = $this->rodar();
+        $this->assertSame([$final], $lugares($selecao));
+        $this->assertSame(['Equipe Inventada'], $this->s->selecoes->candidatos($selecao, [], $this->gerente)->itens[0]['equipes_vedadas']);
+    }
+
+    /** One person with two records that were joined: one keeps them out of Projeto, the other out of Final. Both count. */
+    public function testRestrictionsOfJoinedRecords(): void
+    {
+        [$uma, $outra] = [$this->aprovada('Ana Teste'), $this->aprovada('Ana Testes')];
+        $this->s->relacoes->restringir($this->relacao($uma), 'Motivo', $this->rh, ['Equipe B'], [$this->catalogo('projeto')]);
+        $this->s->relacoes->restringir($this->relacao($outra), 'Motivo', $this->rh, ['Equipe A'], [$this->catalogo('final')]);
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$this->pessoaDe($uma), $this->pessoaDe($outra)]);
+        $this->preparar();
+        $this->linha('projeto', self::QUA);
+        $this->linha('final', self::QUI);
+        $tenda = $this->linha('seguranca', self::SEX);
+        [$ana] = $this->s->selecoes->candidatos($this->rodar(), [], $this->rh)->itens;
+        $this->assertSame([[$tenda], ['Equipe A', 'Equipe B']], [array_column($ana['lugares'], 'demanda_id'), $ana['equipes_vedadas']]);
+    }
+
+    /**
+     * What changes nothing. Ana was in a team years ago, and still is in
+     * another by the records: those are only facts about the past, and HR
+     * found no impediment in what she answered. Bia came from an old
+     * spreadsheet and was never asked, so there is no answer to wait for.
+     */
+    public function testATeamOfThePastAndNoAnswer(): void
+    {
+        [$ana, $bia] = [$this->aprovada('Ana Teste'), $this->aprovada('Bia Teste')];
+        $this->preparar();
+        $this->linha('projeto', self::QUA, 5);
+        $selecao = $this->rodar();
+        foreach (['2090-01-01', null] as $fim) {
+            $this->banco->inserir('pessoa_vinculo', ['pessoa_id' => $this->pessoaDe($ana), 'tipo_vinculo_id' => $this->banco->valor('SELECT MIN(tipo_vinculo_id) FROM tipo_vinculo'), 'equipe' => 'Equipe Inventada', 'inicio' => '2085-01-01', 'fim' => $fim, 'origem' => 'importacao', 'criado_em' => self::ABERTA]);
+        }
+        $this->assertSame([], $this->desatualizada($selecao));
+        $this->banco->executar('DELETE FROM pessoa_relacao_equipe WHERE pessoa_id = ?', [$this->pessoaDe($bia)]);
+        $selecao = $this->rodar();
+        $this->assertSame(['selecionado', 'selecionado'], $this->de($selecao, [$ana, $bia]));
+        $this->assertNull($this->s->selecoes->candidato($selecao, $bia, $this->rh)['relacao']);
+    }
+
+    /**
+     * AFTER THE APPROVAL, BEFORE PUBLISHING. Ana, who has a place, answers
+     * again. Publishing would tell her "selected" with an answer nobody read,
+     * so it waits for HR. "No impediment": it can go out, with the same
+     * approval. Kept out of the activity she is on: another run is needed.
+     * Bia has no place, so her new answer stops nothing.
+     */
+    public function testAnswersBetweenTheApprovalAndPublishing(): void
+    {
+        [$ana, $bia] = [$this->aprovada('Ana Teste', [self::QUA]), $this->aprovada('Bia Teste', [self::QUI])];
+        $this->preparar();
+        $this->linha('projeto', self::QUA);
+        $this->assertTrue($this->s->selecoes->aprovar($this->rodar(), $this->rh));
+        $impede = fn() => $this->s->publicacao->previa($this->rodada, $this->gerente)['impede'];
+
+        $this->responderEquipes($bia, 'Oriento uma equipe');
+        $this->assertNull($impede());
+        $this->responderEquipes($ana, 'Ajudo uma equipe');
+        $this->assertSame('Falta avaliar o que 1 pessoa(s) com lugar responderam sobre vínculo com equipes.', $impede());
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->publicacao->publicar($this->rodada, $this->rh));
+        $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$this->relacao($ana)], $this->rh);
+        $this->assertNull($impede());
+        $this->s->relacoes->restringir($this->relacao($ana), 'Motivo', $this->rh, ['Equipe Inventada'], [$this->catalogo('final')]);
+        $this->assertNull($impede(), 'she is on Projeto');
+        foreach ([fn() => $this->s->relacoes->restringir($this->relacao($ana), 'Motivo', $this->rh, [], [$this->catalogo('projeto')]), fn() => $this->s->relacoes->naoElegivel($this->relacao($ana), 'Motivo', $this->rh)] as $avaliar) {
+            $avaliar();
+            $this->assertSame('A aprovação da seleção não vale mais. 1 pessoa(s) não podem ocupar o lugar que têm, pelo vínculo com uma equipe. Rode a seleção de novo e aprove.', $impede());
+        }
+        $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$this->relacao($bia)], $this->rh);
+        $this->linha('projeto', self::QUI);
+        $this->selecionarEPublicar();
+        $this->assertSame(['nao_elegivel', 'selecionado'], [$this->estado($ana), $this->estado($bia)]);
+        $lida = $this->s->inscricoes->ler($this->campanha, $this->pessoaDe($ana))['candidaturas'][0];
+        $this->assertSame(['nao_elegivel', RelacoesEquipe::TEXTO_PUBLICO], [$lida['estado'], $lida['explicacao']]);
     }
 
     // ------------------------------------------------- what is read of people

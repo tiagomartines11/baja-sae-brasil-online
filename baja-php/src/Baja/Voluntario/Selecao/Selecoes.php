@@ -15,6 +15,7 @@ use Baja\Voluntario\Datas;
 use Baja\Voluntario\EstadoCadastro;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Pagina;
+use Baja\Voluntario\RelacoesEquipe;
 use Baja\Voluntario\Rodadas;
 
 /**
@@ -157,7 +158,7 @@ final class Selecoes
      *        resultado: selecionado, lista_de_espera, nao_elegivel or decidir; texto: part of a name, nickname or e-mail; faixa: number of the priority, or "sem";
      *        dia: AAAA-MM-DD, counted on a line of that day; atividade: atividade_id, counted there or below; alterado, reservado: "sim"
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, cargo (name),
-     *         lugares (demanda_id, dia, atividades), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
+     *         equipes_vedadas (names: HR keeps them away from these teams, and no line says which team it is about), lugares (demanda_id, dia, atividades), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
      */
     public function candidatos(int $selecaoId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
@@ -217,19 +218,20 @@ final class Selecoes
         $demanda = array_column($s['configuracao']['demanda'], null, 'demanda_id');
         $cargos = array_column($this->banco->linhas('SELECT codigo, nome FROM cargo'), 'nome', 'codigo');
         return new Pagina(array_map(static function (array $l) use ($s, $demanda, $cargos): array {
-            $cargo = json_decode($l['dados'], true)['fatos']['cargo'];
+            $dados = json_decode($l['dados'], true);
+            $cargo = $dados['fatos']['cargo'];
             return [
                 'candidatura_id' => (int) $l['candidatura_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'resultado' => $l['resultado'],
                 'ordem' => $l['ordem'] === null ? null : (int) $l['ordem'],
                 'faixa' => $l['faixa'] === null ? null : ['numero' => (int) $l['faixa'], 'nome' => $s['configuracao']['regras']['prioridades'][$l['faixa'] - 1]['nome']],
-                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo,
+                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo, 'equipes_vedadas' => $dados['relacao']['equipes'] ?? [],
                 'lugares' => array_map(static fn(int $d) => ['demanda_id' => $d, 'dia' => $demanda[$d]['dia'], 'atividades' => array_column($demanda[$d]['atividades'], 'nome')], json_decode((string) $l['lugares'], true) ?? []),
                 'alteracao' => $l['alteracao_id'] === null ? null : ['alteracao_id' => (int) $l['alteracao_id'], 'decisao' => $l['decisao'], 'motivo' => $l['porque'], 'quem' => $l['quem'], 'quando' => $l['quando']],
             ];
         }, $linhas), $total, $pagina);
     }
 
-    /** @return array<string, mixed> resultado, ordem, motivo, explicacao (what the person will read), and "fatos": what the rules read about the person (codigo, nome, valor; null: not known) */
+    /** @return array<string, mixed> resultado, ordem, motivo, explicacao (what the person will read), cadastro, relacao (what HR decided about their answer on teams when it ran: resultado, equipes, atividades (atividade_id); null: never asked), and "fatos": what the rules read about the person (codigo, nome, valor; null: not known) */
     public function candidato(int $selecaoId, int $candidaturaId, User $leitor): array
     {
         $s = $this->selecao($selecaoId);
@@ -239,6 +241,7 @@ final class Selecoes
         $dados = json_decode($c['dados'], true);
         return [
             'candidatura_id' => $candidaturaId, 'resultado' => $c['resultado'], 'ordem' => $c['ordem'] === null ? null : (int) $c['ordem'], 'motivo' => $c['motivo'], 'explicacao' => $c['explicacao'], 'cadastro' => $dados['cadastro'],
+            'relacao' => $dados['relacao'],
             'fatos' => array_map(static fn(string $codigo, mixed $valor) => ['codigo' => $codigo, 'nome' => $nomes[$codigo] ?? $codigo, 'valor' => $valor], array_keys($dados['fatos']), $dados['fatos']),
         ];
     }
@@ -251,7 +254,8 @@ final class Selecoes
      *               espera: at the end of the waitlist. nao_elegivel: kept out by a rule, only one that has a public text
      * @param int|null $regra for nao_elegivel: which rule of "elegibilidade", 1 being the first
      * @return list<array{candidatura_id: int, nome: string, de: string, para: string}> everybody whose result changed, also the ones nobody decided about
-     * @throws Recusado ESTADO: the run is not a proposal any more, or the registration was not approved, and then only "espera" is possible
+     * @throws Recusado ESTADO: the run is not a proposal any more; or the registration was not approved, or the answer about teams not evaluated, and then nobody can give
+     *         them a place; or HR called them not eligible because of a team, which only another evaluation changes
      */
     public function mudar(int $selecaoId, array $candidaturaIds, string $decisao, string $motivo, User $autor, ?int $regra = null): array
     {
@@ -272,8 +276,12 @@ final class Selecoes
                 if (!isset($pessoas[$id])) {
                     throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não está nesta seleção.');
                 }
-                if ($pessoas[$id]['cadastro'] !== EstadoCadastro::APROVADO->value && $decisao !== 'espera') {
-                    throw new Recusado(Recusado::ESTADO, 'O cadastro desta pessoa ainda não foi aprovado: por enquanto ela só pode ficar na lista de espera.');
+                $impede = Motor::impede($pessoas[$id]);
+                if ($impede !== null && Motor::vinculoExclui($pessoas[$id])) {
+                    throw new Recusado(Recusado::ESTADO, "$impede Para mudar isso, avalie a resposta de novo e rode a seleção outra vez.");
+                }
+                if ($impede !== null && ($pessoas[$id]['cadastro'] === EstadoCadastro::APROVADO->value ? in_array($decisao, ['selecionar', 'concorrer'], true) : $decisao !== 'espera')) {
+                    throw new Recusado(Recusado::ESTADO, "$impede Por enquanto a pessoa só pode ficar na lista de espera.");
                 }
             }
             $this->esquecer($selecaoId, $candidaturaIds);
@@ -354,8 +362,37 @@ final class Selecoes
         if ($id === null) {
             return ['selecao_id' => null, 'impede' => ['A seleção desta rodada ainda não foi aprovada.']];
         }
-        $mudou = $this->mudou($this->selecao((int) $id), $rodada);
-        return ['selecao_id' => (int) $id, 'impede' => $mudou === [] ? [] : ['A aprovação da seleção não vale mais.', ...$mudou, 'Rode a seleção de novo e aprove.']];
+        $s = $this->selecao((int) $id);
+        $comLugar = $this->relacoesDeQuemTemLugar($rodada, $s['configuracao']);
+        $mudou = [...$this->mudou($s, $rodada), ...($comLugar['fora'] === 0 ? [] : ["{$comLugar['fora']} pessoa(s) não podem ocupar o lugar que têm, pelo vínculo com uma equipe."])];
+        return ['selecao_id' => (int) $id, 'impede' => [
+            ...($comLugar['aguardam'] === 0 ? [] : ["Falta avaliar o que {$comLugar['aguardam']} pessoa(s) com lugar responderam sobre vínculo com equipes."]),
+            ...($mudou === [] ? [] : ['A aprovação da seleção não vale mais.', ...$mudou, 'Rode a seleção de novo e aprove.']),
+        ]];
+    }
+
+    /**
+     * People may answer again, and HR may evaluate again, after the approval.
+     * Nobody may read "Selecionado" with an answer nobody read, or in a place
+     * they cannot take.
+     *
+     * @return array{aguardam: int, fora: int} of the people with a place now
+     */
+    private function relacoesDeQuemTemLugar(array $rodada, array $configuracao): array
+    {
+        $estados = array_column(EstadoCandidatura::COM_LUGAR, 'value');
+        $comLugar = array_flip($this->banco->coluna('SELECT candidatura_id FROM voluntario_candidatura WHERE rodada_id = ? AND estado IN (' . Banco::marcas($estados) . ')', [$rodada['rodada_id'], ...$estados]));
+        $lugares = [];
+        foreach ($this->banco->linhas('SELECT a.candidatura_id, a.demanda_id FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) WHERE d.rodada_id = ? AND a.encerrada_em IS NULL', [$rodada['rodada_id']]) as $l) {
+            $lugares[$l['candidatura_id']][$l['demanda_id']] = true;
+        }
+        $demanda = array_column($configuracao['demanda'], null, 'demanda_id');
+        $conta = ['aguardam' => 0, 'fora' => 0];
+        foreach (array_intersect_key($this->entrada->pessoas($rodada, $configuracao), $comLugar) as $id => $p) {
+            $conta['aguardam'] += (int) (($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA);
+            $conta['fora'] += (int) (Motor::vinculoExclui($p) || array_filter(array_intersect_key($demanda, $lugares[$id] ?? []), static fn(array $l) => Motor::vedada($l, $p)) !== []);
+        }
+        return $conta;
     }
 
     /** @return string[] */
@@ -374,7 +411,7 @@ final class Selecoes
     private function calcular(array $s, array $pessoas): array
     {
         $alteracoes = $this->alteracoes((int) $s['selecao_id']);
-        $forcadas = count(array_keys(array_column($alteracoes, 'decisao'), 'selecionar', true));
+        $forcadas = count(array_filter($alteracoes, static fn(array $a, int $id) => $a['decisao'] === 'selecionar' && Motor::impede($pessoas[$id]) === null, ARRAY_FILTER_USE_BOTH));
         if ($forcadas > $s['configuracao']['rodada']['limite']) {
             throw new Recusado(Recusado::ESTADO, "Há $forcadas pessoas com lugar por decisão do RH, e a rodada recebe {$s['configuracao']['rodada']['limite']}. Desfaça alguma decisão ou aumente o limite.");
         }

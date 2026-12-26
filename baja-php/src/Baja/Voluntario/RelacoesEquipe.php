@@ -34,6 +34,8 @@ final class RelacoesEquipe
     /** What the filter of a list takes, besides the results: still to be read by HR, and never answered. */
     public const AGUARDA = 'aguarda';
     public const NENHUMA = 'nenhuma';
+    /** What a person HR called "não elegível" reads when a result is published. What HR wrote about them is never shown. */
+    public const TEXTO_PUBLICO = 'A organização avaliou o que você respondeu sobre vínculo com equipes e, por isso, você não pode participar desta vez.';
 
     public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Programas $programas)
     {
