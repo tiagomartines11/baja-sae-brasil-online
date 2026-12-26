@@ -11,14 +11,18 @@ use Baja\Rbac\Clock;
 /** What volunteering asks of the profile, and why (BAJAAPP-135). */
 final class ParteVoluntarios implements ParteDaPlataforma
 {
+    /** Nothing in the system uses these yet, so the text does not promise a use. */
+    private const SO_PARA_VER = 'É opcional. Quem cuida dos voluntários vê no seu cadastro.';
+
+    /** A reason here is a promise to the person: only a use that SAE confirmed. */
     private const CAMPOS = [
-        'contato.telefone' => [true, 'Para falarmos com você durante o evento.'],
+        'contato.telefone' => [true, 'Para o RH falar com você, também pelo WhatsApp.'],
         'identificacao.nome' => [true, 'Sai assim no seu certificado.'],
-        'identificacao.cpf' => [true, 'Identifica você de um ano para o outro, e é usado no seguro.'],
+        'identificacao.cpf' => [true, 'Identifica você de um ano para o outro, e é usado nos certificados.'],
         'formacao.formacoes' => [true, 'Alguns eventos têm inscrições separadas para quem está na graduação.'],
-        'trabalho.empresa' => [false, 'Ajuda a escolher a atividade certa para você.'],
-        'trabalho.cidade' => [false, 'Ajuda a organizar as viagens.'],
-        'trabalho.areas' => [false, 'Ajuda a escolher a atividade certa para você.'],
+        'trabalho.empresa' => [false, self::SO_PARA_VER],
+        'trabalho.cidade' => [false, self::SO_PARA_VER],
+        'trabalho.areas' => [false, self::SO_PARA_VER],
         'historico.fatos' => [false, 'A sua experiência conta na hora de escolher as atividades.'],
         'equipes.texto' => [true, 'Para ninguém avaliar uma equipe com que tem vínculo.'],
         'preferencias.camiseta' => [false, 'Para a camiseta do evento. Você confirma antes.'],

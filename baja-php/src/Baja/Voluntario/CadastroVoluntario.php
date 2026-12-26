@@ -186,7 +186,7 @@ final class CadastroVoluntario
     private function exigirNaoRecusado(?array $cadastro): void
     {
         if (($cadastro['estado'] ?? null) === EstadoCadastro::RECUSADO->value) {
-            throw new Recusado(Recusado::ESTADO, 'O seu cadastro de voluntário não foi aprovado. Se tiver dúvidas, escreva para o RH.');
+            throw new Recusado(Recusado::ESTADO, 'O seu cadastro de voluntário não foi aprovado.');
         }
     }
 

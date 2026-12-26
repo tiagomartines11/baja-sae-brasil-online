@@ -18,7 +18,7 @@
         {"codigo": "apelido", "tipo": "texto_curto", "enunciado": "Como prefere ser chamado?", "limites": {"max": 60}, "fato": "pessoa.apelido"},
         {"codigo": "telefone", "tipo": "texto_curto", "enunciado": "Celular, com DDD", "obrigatoria": true, "limites": {"max": 30}, "fato": "pessoa.telefone"},
         {"codigo": "tem-cpf", "tipo": "sim_nao", "enunciado": "Você tem CPF?", "ajuda": "Se você é estrangeiro e não tem, responda não.", "obrigatoria": true, "fato": "pessoa.tem_cpf"},
-        {"codigo": "cpf", "tipo": "texto_curto", "enunciado": "CPF", "ajuda": "Identifica você de um ano para o outro, e é usado no seguro.", "obrigatoria": true, "so_se": {"pergunta": "tem-cpf", "igual": true}, "limites": {"max": 20}, "fato": "pessoa.cpf"},
+        {"codigo": "cpf", "tipo": "texto_curto", "enunciado": "CPF", "ajuda": "Identifica você de um ano para o outro, e é usado nos certificados.", "obrigatoria": true, "so_se": {"pergunta": "tem-cpf", "igual": true}, "limites": {"max": 20}, "fato": "pessoa.cpf"},
         {"codigo": "areas", "tipo": "varias", "enunciado": "Áreas em que você tem experiência", "limites": {"max": 2}, "fato": "pessoa.areas", "opcoes": [
           {"codigo": "mecanica", "rotulo": "Projeto mecânico"}, {"codigo": "eletronica", "rotulo": "Eletrônica"}
         ]}
@@ -57,7 +57,7 @@
           {"codigo": "P", "rotulo": "P"}, {"codigo": "M", "rotulo": "M"}, {"codigo": "G", "rotulo": "G"}, {"codigo": "GG", "rotulo": "GG"}
         ]},
         {"codigo": "noites", "tipo": "dias", "enunciado": "Em que noites precisa de hotel?", "rodada": "presencial"},
-        {"codigo": "cpf", "tipo": "texto_curto", "enunciado": "CPF, se ainda não informou", "ajuda": "É usado no seguro.", "limites": {"max": 20}, "fato": "pessoa.cpf"}
+        {"codigo": "cpf", "tipo": "texto_curto", "enunciado": "CPF, se ainda não informou", "ajuda": "Identifica você de um ano para o outro, e é usado nos certificados.", "limites": {"max": 20}, "fato": "pessoa.cpf"}
       ]}
     ]}
   ],

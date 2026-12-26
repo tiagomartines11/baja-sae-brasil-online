@@ -10,6 +10,7 @@ use Baja\Pessoa\CpfInformado;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
@@ -33,6 +34,7 @@ final class Voluntariado
         private RegistroCadastro $registro,
         private HistoricoProprio $historico,
         private CpfInformado $cpf,
+        private Modelos $modelos,
     ) {
     }
 
@@ -79,7 +81,7 @@ final class Voluntariado
         return $this->banco->transacao(function () use ($pessoaId, $programaId, $privacidadeId, $cartoes, $motivacao): array {
             [$pessoaId] = $this->pessoas->travar($pessoaId);
             $c = $this->registro->vale($programaId, $pessoaId);
-            self::exigirNaoRecusado($c);
+            self::exigirNaoRecusado($c, $this->modelos);
             $this->perfil->registrarCiencia($pessoaId, $programaId, $privacidadeId);
             $erros = [];
             foreach ($cartoes as $codigo => $cartao) {
@@ -117,10 +119,10 @@ final class Voluntariado
     }
 
     /** @throws Recusado ESTADO */
-    public static function exigirNaoRecusado(?array $cadastro): void
+    public static function exigirNaoRecusado(?array $cadastro, Modelos $modelos): void
     {
         if (($cadastro['estado'] ?? null) === EstadoCadastro::RECUSADO->value) {
-            throw new Recusado(Recusado::ESTADO, 'O seu pedido para ser voluntário não foi aprovado. Se tiver dúvidas, escreva para o RH.');
+            throw new Recusado(Recusado::ESTADO, 'O seu pedido para ser voluntário não foi aprovado.' . $modelos->escrevaPara((string) $cadastro['programa_id']));
         }
     }
 }

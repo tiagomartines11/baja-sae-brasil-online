@@ -13,6 +13,7 @@ use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Validacao\Ano;
+use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
@@ -31,7 +32,7 @@ final class HistoricoProprio
     private const TEXTO_DO_EVENTO = 100;
     private const APONTAMENTO = 500;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Historico $historico, private RegistroCadastro $registro)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Historico $historico, private RegistroCadastro $registro, private Modelos $modelos)
     {
     }
 
@@ -222,7 +223,7 @@ final class HistoricoProprio
             }
         }
         if ($menos === null && count($atuais) >= self::MAXIMO) {
-            throw Entrada::erro('evento', 'O seu histórico está cheio. Escreva para o RH.');
+            throw Entrada::erro('evento', 'O seu histórico está cheio.' . $this->modelos->escrevaPara($programaId, 'Para incluir mais'));
         }
         return $novo;
     }
