@@ -33,7 +33,9 @@ test('an account nobody knows says who it is, right there', async ({ page }, inf
 
 test('the name in the bar and the old address lead there', async ({ page }, info) => {
 	const username = accountOf('dados', info);
-	await openAs(page, username, '/meus-dados');
+	// Not openAs(): it waits for the address asked for, and this one is left at once.
+	await page.goto('/entrar?para=%2Fmeus-dados');
+	await fillLogin(page, username);
 	await expect(page).toHaveURL(/\/perfil$/);
 	await page.goto('/');
 	await page.locator('.account').getByRole('link', { name: new RegExp(username) }).click();

@@ -122,7 +122,7 @@ final class EventsTest extends HrApiTestCase
         $file = $answer->body;
         $this->assertSame('inscricoes-exemplo-2099-2099-01-10.csv', $file['file_name']);
         $lines = self::cells($answer);
-        $this->assertSame(['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências'], $lines[0]);
+        $this->assertSame(['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências', 'Fora do público'], $lines[0]);
         $this->assertSame(['Ana Teste', 'Em análise', 'Inscrito', '20/03 12:00 às 24:00'], [$lines[1][0], $lines[1][3], $lines[1][7], $lines[1][8]]);
         $cpf = self::cpf('123123123');
         foreach ([$cpf, substr($cpf, -3), '91111', '@exemplo.invalid'] as $secret) {
@@ -197,6 +197,45 @@ final class EventsTest extends HrApiTestCase
         $ana = $this->signedUp('Ana Teste');
         $this->banco->executar("UPDATE pessoa SET nome = '=1+1' WHERE pessoa_id = ?", [$this->personOf($this->registrationOf($ana))]);
         $this->assertStringContainsString("\r\n'=1+1;", $this->export($this->hr())->body['content']);
+    }
+
+    /**
+     * The event is for everybody. HR says that it is for undergraduates, and
+     * Ana, who has a degree, had already signed up: she stays, and HR sees
+     * that she is not in the audience. Bia, another graduate, is not offered it.
+     */
+    public function testChangingWhoTheEventIsFor(): void
+    {
+        $this->signedUp('Ana Teste');
+        $bia = $this->registered('Bia Teste');
+        $hr = $this->with('volunteer_manager');
+        $event = fn(): array => $this->get($hr, "manage/volunteers/event?prog=ZZEXEMPLO&event={$this->campanha}")->body;
+        $this->assertSame(['todos', 0], [$event()['audience'], $event()['out_of_audience']]);
+        $this->assertRefused(422, 'invalid_fields', $this->manage($hr, 'event/audience', ['event' => $this->campanha, 'audience' => 'professores']));
+        $this->assertSame('graduandos', $this->manage($hr, 'event/audience', ['event' => $this->campanha, 'audience' => 'graduandos'])->body['audience']);
+
+        $this->assertSame(['graduandos', 1, 1], [$event()['audience'], $event()['signed_up'], $event()['out_of_audience']]);
+        [$line] = $this->signups($hr, ['out_of_audience' => 'sim']);
+        $this->assertSame(['Ana Teste', true], [$line['name'], $line['is_out_of_audience']]);
+        $this->assertSame('Sim', self::cells($this->export($hr))[1][11]);
+        $this->assertSame([], $this->get($bia)->body['open_events']);
+    }
+
+    /** HR lets Bia in, with a reason only HR reads. Then takes it back, and she is not offered the event any more. */
+    public function testLettingOnePersonIn(): void
+    {
+        $bia = $this->registered('Bia Teste');
+        $id = $this->registrationOf($bia);
+        $hr = $this->with('volunteer_manager');
+        $this->manage($hr, 'event/audience', ['event' => $this->campanha, 'audience' => 'graduandos']);
+        $this->assertRefused(422, 'invalid_fields', $this->manage($hr, 'event/exceptions/add', ['event' => $this->campanha, 'id' => $id, 'reason' => ' ']));
+        $added = $this->manage($hr, 'event/exceptions/add', ['event' => $this->campanha, 'id' => $id, 'reason' => 'Combinado com o comitê'])->body['exceptions'];
+        $this->assertSame([['Bia Teste', $id, 'Combinado com o comitê']], array_map(static fn(array $e): array => [$e['name'], $e['registration_id'], $e['reason']], $added));
+        $this->assertCount(1, $this->get($bia)->body['open_events']);
+        $this->assertStringNotContainsString('comitê', (string) json_encode($this->get($bia)->body));
+
+        $this->assertSame([], $this->manage($hr, 'event/exceptions/remove', ['event' => $this->campanha, 'id' => $id])->body['exceptions']);
+        $this->assertSame([], $this->get($bia)->body['open_events']);
     }
 
     /** With 51 people the list has two pages, and the spreadsheet has everybody. */

@@ -62,9 +62,17 @@ final class RegistrationEndpoints
     /** The page's names for the filters of AnaliseCadastros::listar(). */
     private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'rank' => 'cargo', 'identity' => 'identidade', 'cpf' => 'cpf', 'relation' => 'relacao'];
 
+    /** "Precisa de atenção", one choice on the page: which filter of the service it is, and with what. */
+    private const ATTENTION = ['phone' => ['contato', 'telefone_errado'], 'email' => ['contato', 'email_errado'], 'name' => ['nome', 'mudou'], 'history' => ['historico', 'apontado']];
+
     private static function list(HrArea $area, Request $request): array
     {
-        $filters = HrArea::filters($request, self::FILTERS);
+        $filters = HrArea::filters($request, self::FILTERS + ['attention' => 'attention']);
+        if (isset($filters['attention'])) {
+            [$filter, $value] = (is_string($filters['attention']) ? self::ATTENTION[$filters['attention']] ?? null : null) ?? throw ApiError::invalidFields(['filters' => 'Filtro desconhecido.']);
+            unset($filters['attention']);
+            $filters[$filter] = $value;
+        }
         $program = HrArea::program($request);
         $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)));
         $suggested = self::suggestedRanks($area, $program);

@@ -656,6 +656,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/registration/check-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The name changed after the identity was checked: says whether the check still holds */
+        post: operations["checkName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/mistake-is-right": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** They said that something in their history is wrong, and HR found it right */
+        post: operations["answerHistoryMistake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/registration/find-account": {
         parameters: {
             query?: never;
@@ -735,6 +769,74 @@ export interface paths {
         get: operations["getManagedEvent"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who an event is for. Whoever already signed up stays */
+        post: operations["setEventAudience"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people HR let in, although the event is not for them */
+        get: operations["listEventExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/exceptions/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lets one person sign up for an event that is not for them */
+        post: operations["addEventException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/exceptions/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes that back. A sign-up they already sent stays */
+        post: operations["removeEventException"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1329,6 +1431,21 @@ export interface components {
             state: string;
             opens_at: string | null;
             closes_at: string | null;
+            audience: components["schemas"]["Audience"];
+        };
+        /**
+         * @description graduandos: a degree in progress, and none finished. demais: everybody else
+         * @enum {unknown}
+         */
+        Audience: "todos" | "graduandos" | "demais";
+        EventExceptions: {
+            exceptions: {
+                name: string;
+                /** @description Null when there is none, or it is of the program above */
+                registration_id: number | null;
+                reason: string;
+                at: string;
+            }[];
         };
         EventProgress: {
             /** @description People whose invitation went, or is waiting to go */
@@ -1339,6 +1456,8 @@ export interface components {
             started: number;
             /** @description Only an old spreadsheet put them here */
             only_imported: number;
+            /** @description Signed up, and by their education today the event is not for them. They stay until HR decides */
+            out_of_audience: number;
             /** @description About this event */
             emails: {
                 kind: string;
@@ -1373,6 +1492,7 @@ export interface components {
             registration_id: number | null;
             registration: null | components["schemas"]["VolunteerRegistrationState"];
             rank: string | null;
+            is_out_of_audience: boolean;
             rounds: {
                 code: string;
                 name: string;
@@ -1435,9 +1555,27 @@ export interface components {
                 result: components["schemas"]["RelationResult"] | null;
             };
             /** @description What to look at before approving. Empty, and it can be approved together with others */
-            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank" | "relation")[];
+            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank" | "name_changed" | "relation")[];
+            /** @description How many times they said "this is wrong" about their history, and wait for an answer */
+            mistakes: number;
         };
         Registration: {
+            /** @description What the profile needs before they can sign up */
+            missing: components["schemas"]["MissingField"][];
+            /** @description Whatever looks wrong in the profile, also in fields that nobody has to fill in */
+            wrong: {
+                /** @description With its card: "contact.phone" */
+                field: string;
+                message: string;
+            }[];
+            /** @description Why they want to take part. Asked of who has no history */
+            motivation: string | null;
+            /** @description The name changed after somebody checked the identity, and HR did not say yet whether the check still holds */
+            name_change: null | {
+                before: string;
+                after: string;
+                at: string;
+            };
             cpf_masked: string | null;
             phone: string | null;
             company: string | null;
@@ -1454,6 +1592,14 @@ export interface components {
             }[];
             areas: string[];
             history: {
+                /** @description They wrote it themselves */
+                is_own: boolean;
+                /** @description What they say is wrong in it, waiting for an answer */
+                mistake: null | {
+                    id: number;
+                    text: string;
+                    at: string;
+                };
                 year: number;
                 day: string | null;
                 event: string | null;
@@ -2504,6 +2650,11 @@ export interface operations {
                         identity?: "conferida" | "nao_conferida";
                         cpf?: components["schemas"]["CpfSituation"];
                         /**
+                         * @description phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong
+                         * @enum {unknown}
+                         */
+                        attention?: "phone" | "email" | "name" | "history";
+                        /**
                          * @description What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked
                          * @enum {unknown}
                          */
@@ -3049,6 +3200,85 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    checkName: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description The new one, as it was on the screen */
+                    name: string;
+                    /** @description False: the identity has to be checked again */
+                    keeps_check: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        identity_checked: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    answerHistoryMistake: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description history[].mistake.id */
+                    mistake: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The person sees that somebody looked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        answered: true;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     findForumAccount: {
         parameters: {
             query: {
@@ -3218,6 +3448,139 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    setEventAudience: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    audience: components["schemas"]["Audience"];
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        audience: components["schemas"]["Audience"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listEventExceptions: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last one first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventExceptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addEventException: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    /** @description The registration */
+                    id: number;
+                    /** @description Only HR reads it */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Everybody let in, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventExceptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeEventException: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    /** @description The registration */
+                    id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Everybody still let in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventExceptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getEventTotals: {
         parameters: {
             query: {
@@ -3292,6 +3655,11 @@ export interface operations {
                          * @description Who can work at some time of this day
                          */
                         day?: string;
+                        /**
+                         * @description By their education today, the event is not for them
+                         * @constant
+                         */
+                        out_of_audience?: "sim";
                     };
                     page: number;
                 };
@@ -3355,6 +3723,11 @@ export interface operations {
                          * @description Who can work at some time of this day
                          */
                         day?: string;
+                        /**
+                         * @description By their education today, the event is not for them
+                         * @constant
+                         */
+                        out_of_audience?: "sim";
                     };
                 };
             };

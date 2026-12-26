@@ -177,7 +177,7 @@ $signUpFor = static function (int $campaign, int $person, array $change = []) us
 $signUp = static fn(int $person, array $change = []): int => (int) $signUpFor($campaign, $person, $change)['presencial'];
 /** HR read what they answered about teams, and it is no impediment. */
 $clear = static fn(int $person) => $s->relacoes->semImpedimento(PROGRAM, [$s->relacoes->ler($person, PROGRAM)['relacao_id']], $hr);
-$registration = static fn(int $person): int => $s->cadastroVoluntario->ler(PROGRAM, $person)['cadastro_id'];
+$registration = static fn(int $person): int => (int) $db->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE programa_id = ? AND pessoa_id = ?', [PROGRAM, $person]);
 /** Somebody from an old spreadsheet: approved, and never opened the site. */
 $onFile = static function (string $name, string $email) use ($s, $db): int {
     $person = $s->pessoas->criar(['nome' => $name, 'telefone' => '11 90000-0000'], 'manual');

@@ -64,7 +64,7 @@ abstract class HrApiTestCase extends VolunteerApiTestCase
 
     protected function registrationOf(Caller $volunteer): int
     {
-        return (int) $this->s->cadastroVoluntario->ler(self::PROGRAM, (int) $this->s->pessoas->porConta($volunteer->forumUserId))['cadastro_id'];
+        return (int) $this->banco->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE programa_id = ? AND pessoa_id = ?', [self::PROGRAM, $this->s->pessoas->porConta($volunteer->forumUserId)]);
     }
 
     protected function personOf(int $registration): int

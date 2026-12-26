@@ -764,6 +764,7 @@ paths:
                     rank: { type: string, description: 'The code of a rank, or "sem"' }
                     identity: { enum: [conferida, nao_conferida] }
                     cpf: { $ref: '#/components/schemas/CpfSituation' }
+                    attention: { enum: [phone, email, name, history], description: 'phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong' }
                     relation: { enum: [aguarda, sem_impedimento, restrito, nao_elegivel, nenhuma], description: 'What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked' }
                 page: { type: integer, minimum: 1 }
       responses:
@@ -1225,6 +1226,69 @@ paths:
                 properties:
                   identity_checked: { const: true }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/check-name:
+    post:
+      summary: 'The name changed after the identity was checked: says whether the check still holds'
+      operationId: checkName
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, name, keeps_check]
+              properties:
+                id: { type: integer, description: The registration }
+                name: { type: string, description: 'The new one, as it was on the screen' }
+                keeps_check: { type: boolean, description: 'False: the identity has to be checked again' }
+      responses:
+        '200':
+          description: 'Decided'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [identity_checked]
+                properties:
+                  identity_checked: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/mistake-is-right:
+    post:
+      summary: 'They said that something in their history is wrong, and HR found it right'
+      operationId: answerHistoryMistake
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, mistake]
+              properties:
+                id: { type: integer, description: The registration }
+                mistake: { type: integer, description: 'history[].mistake.id' }
+      responses:
+        '200':
+          description: 'The person sees that somebody looked'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [answered]
+                properties:
+                  answered: { const: true }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/registration/find-account:
     post:
       summary: 'The forum account with this username, before connecting it'
@@ -1357,6 +1421,108 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventProgress'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/audience:
+    post:
+      summary: 'Who an event is for. Whoever already signed up stays'
+      operationId: setEventAudience
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, audience]
+              properties:
+                event: { type: integer }
+                audience: { $ref: '#/components/schemas/Audience' }
+      responses:
+        '200':
+          description: 'Changed'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [audience]
+                properties:
+                  audience: { $ref: '#/components/schemas/Audience' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/exceptions:
+    get:
+      summary: 'The people HR let in, although the event is not for them'
+      operationId: listEventExceptions
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'The last one first'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventExceptions'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/exceptions/add:
+    post:
+      summary: 'Lets one person sign up for an event that is not for them'
+      operationId: addEventException
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, id, reason]
+              properties:
+                event: { type: integer }
+                id: { type: integer, description: The registration }
+                reason: { type: string, maxLength: 500, description: Only HR reads it }
+      responses:
+        '200':
+          description: 'Everybody let in, now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventExceptions'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/event/exceptions/remove:
+    post:
+      summary: 'Takes that back. A sign-up they already sent stays'
+      operationId: removeEventException
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, id]
+              properties:
+                event: { type: integer }
+                id: { type: integer, description: The registration }
+      responses:
+        '200':
+          description: 'Everybody still let in'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventExceptions'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/event/totals:
     get:
       summary: 'How many people there are for each round, day and rank'
@@ -1426,6 +1592,7 @@ paths:
                     round: { type: string, description: The code of a round }
                     round_state: { $ref: '#/components/schemas/InternalState' }
                     day: { type: string, format: date, description: 'Who can work at some time of this day' }
+                    out_of_audience: { const: sim, description: 'By their education today, the event is not for them' }
                 page: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -1472,6 +1639,7 @@ paths:
                     round: { type: string, description: The code of a round }
                     round_state: { $ref: '#/components/schemas/InternalState' }
                     day: { type: string, format: date, description: 'Who can work at some time of this day' }
+                    out_of_audience: { const: sim, description: 'By their education today, the event is not for them' }
       responses:
         '200':
           description: 'One line for each person and round'
@@ -2266,7 +2434,7 @@ components:
       allOf: [{ $ref: '#/components/schemas/ManagedEventLine' }]
     ManagedEventLine:
       type: object
-      required: [id, name, program, state, opens_at, closes_at]
+      required: [id, name, program, state, opens_at, closes_at, audience]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -2274,17 +2442,38 @@ components:
         state: { type: string, description: 'Sign-up is open when this is "aberta" and now is between the two dates' }
         opens_at: { type: [string, 'null'] }
         closes_at: { type: [string, 'null'] }
+        audience: { $ref: '#/components/schemas/Audience' }
+    Audience:
+      description: 'graduandos: a degree in progress, and none finished. demais: everybody else'
+      enum: [todos, graduandos, demais]
+    EventExceptions:
+      type: object
+      additionalProperties: false
+      required: [exceptions]
+      properties:
+        exceptions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, registration_id, reason, at]
+            properties:
+              name: { type: string }
+              registration_id: { type: [integer, 'null'], description: 'Null when there is none, or it is of the program above' }
+              reason: { type: string }
+              at: { type: string }
     EventProgress:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/ManagedEventLine' }]
-      required: [invited, signed_up, withdrew, started, only_imported, emails, queue]
+      required: [invited, signed_up, withdrew, started, only_imported, out_of_audience, emails, queue]
       properties:
         invited: { type: integer, description: 'People whose invitation went, or is waiting to go' }
         signed_up: { type: integer }
         withdrew: { type: integer }
         started: { type: integer, description: Began and did not send }
         only_imported: { type: integer, description: 'Only an old spreadsheet put them here' }
+        out_of_audience: { type: integer, description: 'Signed up, and by their education today the event is not for them. They stay until HR decides' }
         emails:
           type: array
           description: About this event
@@ -2317,7 +2506,7 @@ components:
     SignupItem:
       type: object
       additionalProperties: false
-      required: [id, name, nickname, state, sent_at, registration_id, registration, rank, rounds]
+      required: [id, name, nickname, state, sent_at, registration_id, registration, rank, is_out_of_audience, rounds]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -2327,6 +2516,7 @@ components:
         registration_id: { type: [integer, 'null'], description: 'Null when there is none, or it is of the program above' }
         registration: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/VolunteerRegistrationState' }] }
         rank: { type: [string, 'null'] }
+        is_out_of_audience: { type: boolean }
         rounds:
           type: array
           items:
@@ -2382,7 +2572,7 @@ components:
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
     RegistrationLine:
       type: object
-      required: [id, name, nickname, state, sent_at, cpf, identity_checked, graduated, rank, suggested_rank, relation, to_check]
+      required: [id, name, nickname, state, sent_at, cpf, identity_checked, graduated, rank, suggested_rank, relation, to_check, mistakes]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -2419,13 +2609,37 @@ components:
         to_check:
           type: array
           description: What to look at before approving. Empty, and it can be approved together with others
-          items: { enum: [never_sent, cpf_in_conflict, no_cpf, duplicates, no_rank, relation] }
+          items: { enum: [never_sent, cpf_in_conflict, no_cpf, duplicates, no_rank, name_changed, relation] }
+        mistakes: { type: integer, description: 'How many times they said "this is wrong" about their history, and wait for an answer' }
     Registration:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
-      required: [cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, answers, signups, relation_record, changes, duplicates]
+      required: [missing, wrong, motivation, name_change, cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, answers, signups, relation_record, changes, duplicates]
       properties:
+        missing: { type: array, items: { $ref: '#/components/schemas/MissingField' }, description: What the profile needs before they can sign up }
+        wrong:
+          type: array
+          description: Whatever looks wrong in the profile, also in fields that nobody has to fill in
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, message]
+            properties:
+              field: { type: string, description: 'With its card: "contact.phone"' }
+              message: { type: string }
+        motivation: { type: [string, 'null'], description: 'Why they want to take part. Asked of who has no history' }
+        name_change:
+          description: The name changed after somebody checked the identity, and HR did not say yet whether the check still holds
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [before, after, at]
+              properties:
+                before: { type: string }
+                after: { type: string }
+                at: { type: string }
         cpf_masked: { type: [string, 'null'] }
         phone: { type: [string, 'null'] }
         company: { type: [string, 'null'] }
@@ -2451,8 +2665,20 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [year, day, event, activity, certainty, result]
+            required: [is_own, mistake, year, day, event, activity, certainty, result]
             properties:
+              is_own: { type: boolean, description: They wrote it themselves }
+              mistake:
+                description: What they say is wrong in it, waiting for an answer
+                oneOf:
+                  - { type: 'null' }
+                  - type: object
+                    additionalProperties: false
+                    required: [id, text, at]
+                    properties:
+                      id: { type: integer }
+                      text: { type: string }
+                      at: { type: string }
               year: { type: integer }
               day: { type: [string, 'null'] }
               event: { type: [string, 'null'] }
