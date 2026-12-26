@@ -63,7 +63,7 @@ class InputTableMap extends TableMap
     /**
      * The total number of columns
      */
-    public const NUM_COLUMNS = 6;
+    public const NUM_COLUMNS = 7;
 
     /**
      * The number of lazy-loaded columns
@@ -73,7 +73,7 @@ class InputTableMap extends TableMap
     /**
      * The number of columns to hydrate (NUM_COLUMNS - NUM_LAZY_LOAD_COLUMNS)
      */
-    public const NUM_HYDRATE_COLUMNS = 6;
+    public const NUM_HYDRATE_COLUMNS = 7;
 
     /**
      * the column name for the evento_id field
@@ -106,6 +106,11 @@ class InputTableMap extends TableMap
     public const COL_PONTOS = 'input.pontos';
 
     /**
+     * the column name for the versao field
+     */
+    public const COL_VERSAO = 'input.versao';
+
+    /**
      * The default string format for model objects of the related table
      */
     public const DEFAULT_STRING_FORMAT = 'YAML';
@@ -119,11 +124,11 @@ class InputTableMap extends TableMap
      * @var array<string, mixed>
      */
     protected static $fieldNames = [
-        self::TYPE_PHPNAME       => ['EventoId', 'ProvaId', 'EquipeId', 'Dados', 'Vars', 'Pontos', ],
-        self::TYPE_CAMELNAME     => ['eventoId', 'provaId', 'equipeId', 'dados', 'vars', 'pontos', ],
-        self::TYPE_COLNAME       => [InputTableMap::COL_EVENTO_ID, InputTableMap::COL_PROVA_ID, InputTableMap::COL_EQUIPE_ID, InputTableMap::COL_DADOS, InputTableMap::COL_VARS, InputTableMap::COL_PONTOS, ],
-        self::TYPE_FIELDNAME     => ['evento_id', 'prova_id', 'equipe_id', 'dados', 'vars', 'pontos', ],
-        self::TYPE_NUM           => [0, 1, 2, 3, 4, 5, ]
+        self::TYPE_PHPNAME       => ['EventoId', 'ProvaId', 'EquipeId', 'Dados', 'Vars', 'Pontos', 'Versao', ],
+        self::TYPE_CAMELNAME     => ['eventoId', 'provaId', 'equipeId', 'dados', 'vars', 'pontos', 'versao', ],
+        self::TYPE_COLNAME       => [InputTableMap::COL_EVENTO_ID, InputTableMap::COL_PROVA_ID, InputTableMap::COL_EQUIPE_ID, InputTableMap::COL_DADOS, InputTableMap::COL_VARS, InputTableMap::COL_PONTOS, InputTableMap::COL_VERSAO, ],
+        self::TYPE_FIELDNAME     => ['evento_id', 'prova_id', 'equipe_id', 'dados', 'vars', 'pontos', 'versao', ],
+        self::TYPE_NUM           => [0, 1, 2, 3, 4, 5, 6, ]
     ];
 
     /**
@@ -135,11 +140,11 @@ class InputTableMap extends TableMap
      * @var array<string, mixed>
      */
     protected static $fieldKeys = [
-        self::TYPE_PHPNAME       => ['EventoId' => 0, 'ProvaId' => 1, 'EquipeId' => 2, 'Dados' => 3, 'Vars' => 4, 'Pontos' => 5, ],
-        self::TYPE_CAMELNAME     => ['eventoId' => 0, 'provaId' => 1, 'equipeId' => 2, 'dados' => 3, 'vars' => 4, 'pontos' => 5, ],
-        self::TYPE_COLNAME       => [InputTableMap::COL_EVENTO_ID => 0, InputTableMap::COL_PROVA_ID => 1, InputTableMap::COL_EQUIPE_ID => 2, InputTableMap::COL_DADOS => 3, InputTableMap::COL_VARS => 4, InputTableMap::COL_PONTOS => 5, ],
-        self::TYPE_FIELDNAME     => ['evento_id' => 0, 'prova_id' => 1, 'equipe_id' => 2, 'dados' => 3, 'vars' => 4, 'pontos' => 5, ],
-        self::TYPE_NUM           => [0, 1, 2, 3, 4, 5, ]
+        self::TYPE_PHPNAME       => ['EventoId' => 0, 'ProvaId' => 1, 'EquipeId' => 2, 'Dados' => 3, 'Vars' => 4, 'Pontos' => 5, 'Versao' => 6, ],
+        self::TYPE_CAMELNAME     => ['eventoId' => 0, 'provaId' => 1, 'equipeId' => 2, 'dados' => 3, 'vars' => 4, 'pontos' => 5, 'versao' => 6, ],
+        self::TYPE_COLNAME       => [InputTableMap::COL_EVENTO_ID => 0, InputTableMap::COL_PROVA_ID => 1, InputTableMap::COL_EQUIPE_ID => 2, InputTableMap::COL_DADOS => 3, InputTableMap::COL_VARS => 4, InputTableMap::COL_PONTOS => 5, InputTableMap::COL_VERSAO => 6, ],
+        self::TYPE_FIELDNAME     => ['evento_id' => 0, 'prova_id' => 1, 'equipe_id' => 2, 'dados' => 3, 'vars' => 4, 'pontos' => 5, 'versao' => 6, ],
+        self::TYPE_NUM           => [0, 1, 2, 3, 4, 5, 6, ]
     ];
 
     /**
@@ -190,6 +195,12 @@ class InputTableMap extends TableMap
         'input.pontos' => 'PONTOS',
         'InputTableMap::COL_PONTOS' => 'PONTOS',
         'COL_PONTOS' => 'PONTOS',
+        'Versao' => 'VERSAO',
+        'Input.Versao' => 'VERSAO',
+        'versao' => 'VERSAO',
+        'input.versao' => 'VERSAO',
+        'InputTableMap::COL_VERSAO' => 'VERSAO',
+        'COL_VERSAO' => 'VERSAO',
     ];
 
     /**
@@ -216,6 +227,7 @@ class InputTableMap extends TableMap
         $this->addColumn('dados', 'Dados', 'LONGVARCHAR', false, null, null);
         $this->addColumn('vars', 'Vars', 'LONGVARCHAR', false, null, null);
         $this->addColumn('pontos', 'Pontos', 'LONGVARCHAR', false, null, null);
+        $this->addColumn('versao', 'Versao', 'INTEGER', true, null, 0);
     }
 
     /**
@@ -470,6 +482,7 @@ class InputTableMap extends TableMap
             $criteria->addSelectColumn(InputTableMap::COL_DADOS);
             $criteria->addSelectColumn(InputTableMap::COL_VARS);
             $criteria->addSelectColumn(InputTableMap::COL_PONTOS);
+            $criteria->addSelectColumn(InputTableMap::COL_VERSAO);
         } else {
             $criteria->addSelectColumn($alias . '.evento_id');
             $criteria->addSelectColumn($alias . '.prova_id');
@@ -477,6 +490,7 @@ class InputTableMap extends TableMap
             $criteria->addSelectColumn($alias . '.dados');
             $criteria->addSelectColumn($alias . '.vars');
             $criteria->addSelectColumn($alias . '.pontos');
+            $criteria->addSelectColumn($alias . '.versao');
         }
     }
 
@@ -501,6 +515,7 @@ class InputTableMap extends TableMap
             $criteria->removeSelectColumn(InputTableMap::COL_DADOS);
             $criteria->removeSelectColumn(InputTableMap::COL_VARS);
             $criteria->removeSelectColumn(InputTableMap::COL_PONTOS);
+            $criteria->removeSelectColumn(InputTableMap::COL_VERSAO);
         } else {
             $criteria->removeSelectColumn($alias . '.evento_id');
             $criteria->removeSelectColumn($alias . '.prova_id');
@@ -508,6 +523,7 @@ class InputTableMap extends TableMap
             $criteria->removeSelectColumn($alias . '.dados');
             $criteria->removeSelectColumn($alias . '.vars');
             $criteria->removeSelectColumn($alias . '.pontos');
+            $criteria->removeSelectColumn($alias . '.versao');
         }
     }
 

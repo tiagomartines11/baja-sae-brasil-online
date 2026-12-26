@@ -108,6 +108,14 @@ abstract class Input implements ActiveRecordInterface
     protected $pontos;
 
     /**
+     * The value for the versao field.
+     *
+     * Note: this column has a database default value of: 0
+     * @var        int
+     */
+    protected $versao;
+
+    /**
      * @var        ChildProva
      */
     protected $aProva;
@@ -126,10 +134,23 @@ abstract class Input implements ActiveRecordInterface
     protected $alreadyInSave = false;
 
     /**
+     * Applies default values to this object.
+     * This method should be called from the object's constructor (or
+     * equivalent initialization method).
+     * @see __construct()
+     */
+    public function applyDefaultValues(): void
+    {
+        $this->versao = 0;
+    }
+
+    /**
      * Initializes internal state of Baja\Model\Base\Input object.
+     * @see applyDefaults()
      */
     public function __construct()
     {
+        $this->applyDefaultValues();
     }
 
     /**
@@ -412,6 +433,16 @@ abstract class Input implements ActiveRecordInterface
     }
 
     /**
+     * Get the [versao] column value.
+     *
+     * @return int
+     */
+    public function getVersao()
+    {
+        return $this->versao;
+    }
+
+    /**
      * Set the value of [evento_id] column.
      *
      * @param string $v New value
@@ -548,6 +579,26 @@ abstract class Input implements ActiveRecordInterface
     }
 
     /**
+     * Set the value of [versao] column.
+     *
+     * @param int $v New value
+     * @return $this The current object (for fluent API support)
+     */
+    public function setVersao($v)
+    {
+        if ($v !== null) {
+            $v = (int) $v;
+        }
+
+        if ($this->versao !== $v) {
+            $this->versao = $v;
+            $this->modifiedColumns[InputTableMap::COL_VERSAO] = true;
+        }
+
+        return $this;
+    }
+
+    /**
      * Indicates whether the columns in this object are only set to default values.
      *
      * This method can be used in conjunction with isModified() to indicate whether an object is both
@@ -557,6 +608,10 @@ abstract class Input implements ActiveRecordInterface
      */
     public function hasOnlyDefaultValues(): bool
     {
+            if ($this->versao !== 0) {
+                return false;
+            }
+
         // otherwise, everything was equal, so return TRUE
         return true;
     }
@@ -601,6 +656,9 @@ abstract class Input implements ActiveRecordInterface
             $col = $row[TableMap::TYPE_NUM == $indexType ? 5 + $startcol : InputTableMap::translateFieldName('Pontos', TableMap::TYPE_PHPNAME, $indexType)];
             $this->pontos = (null !== $col) ? (string) $col : null;
 
+            $col = $row[TableMap::TYPE_NUM == $indexType ? 6 + $startcol : InputTableMap::translateFieldName('Versao', TableMap::TYPE_PHPNAME, $indexType)];
+            $this->versao = (null !== $col) ? (int) $col : null;
+
             $this->resetModified();
             $this->setNew(false);
 
@@ -608,7 +666,7 @@ abstract class Input implements ActiveRecordInterface
                 $this->ensureConsistency();
             }
 
-            return $startcol + 6; // 6 = InputTableMap::NUM_HYDRATE_COLUMNS.
+            return $startcol + 7; // 7 = InputTableMap::NUM_HYDRATE_COLUMNS.
 
         } catch (Exception $e) {
             throw new PropelException(sprintf('Error populating %s object', '\\Baja\\Model\\Input'), 0, $e);
@@ -857,6 +915,9 @@ abstract class Input implements ActiveRecordInterface
         if ($this->isColumnModified(InputTableMap::COL_PONTOS)) {
             $modifiedColumns[':p' . $index++]  = 'pontos';
         }
+        if ($this->isColumnModified(InputTableMap::COL_VERSAO)) {
+            $modifiedColumns[':p' . $index++]  = 'versao';
+        }
 
         $sql = sprintf(
             'INSERT INTO input (%s) VALUES (%s)',
@@ -890,6 +951,10 @@ abstract class Input implements ActiveRecordInterface
                         break;
                     case 'pontos':
                         $stmt->bindValue($identifier, $this->pontos, PDO::PARAM_STR);
+
+                        break;
+                    case 'versao':
+                        $stmt->bindValue($identifier, $this->versao, PDO::PARAM_INT);
 
                         break;
                 }
@@ -965,6 +1030,9 @@ abstract class Input implements ActiveRecordInterface
             case 5:
                 return $this->getPontos();
 
+            case 6:
+                return $this->getVersao();
+
             default:
                 return null;
         } // switch()
@@ -999,6 +1067,7 @@ abstract class Input implements ActiveRecordInterface
             $keys[3] => $this->getDados(),
             $keys[4] => $this->getVars(),
             $keys[5] => $this->getPontos(),
+            $keys[6] => $this->getVersao(),
         ];
         $virtualColumns = $this->virtualColumns;
         foreach ($virtualColumns as $key => $virtualColumn) {
@@ -1090,6 +1159,9 @@ abstract class Input implements ActiveRecordInterface
             case 5:
                 $this->setPontos($value);
                 break;
+            case 6:
+                $this->setVersao($value);
+                break;
         } // switch()
 
         return $this;
@@ -1133,6 +1205,9 @@ abstract class Input implements ActiveRecordInterface
         }
         if (array_key_exists($keys[5], $arr)) {
             $this->setPontos($arr[$keys[5]]);
+        }
+        if (array_key_exists($keys[6], $arr)) {
+            $this->setVersao($arr[$keys[6]]);
         }
 
         return $this;
@@ -1194,6 +1269,9 @@ abstract class Input implements ActiveRecordInterface
         }
         if ($this->isColumnModified(InputTableMap::COL_PONTOS)) {
             $criteria->add(InputTableMap::COL_PONTOS, $this->pontos);
+        }
+        if ($this->isColumnModified(InputTableMap::COL_VERSAO)) {
+            $criteria->add(InputTableMap::COL_VERSAO, $this->versao);
         }
 
         return $criteria;
@@ -1315,6 +1393,7 @@ abstract class Input implements ActiveRecordInterface
         $copyObj->setDados($this->getDados());
         $copyObj->setVars($this->getVars());
         $copyObj->setPontos($this->getPontos());
+        $copyObj->setVersao($this->getVersao());
         if ($makeNew) {
             $copyObj->setNew(true);
         }
@@ -1477,8 +1556,10 @@ abstract class Input implements ActiveRecordInterface
         $this->dados = null;
         $this->vars = null;
         $this->pontos = null;
+        $this->versao = null;
         $this->alreadyInSave = false;
         $this->clearAllReferences();
+        $this->applyDefaultValues();
         $this->resetModified();
         $this->setNew(true);
         $this->setDeleted(false);
