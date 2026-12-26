@@ -114,37 +114,71 @@ final class MotorTest extends TestCase
     }
 
     /**
-     * Ana can do Projeto or Final. Bia, who comes later in the order, has a
-     * rank that only Projeto takes. If Ana was put on Projeto, she moves to
-     * Final. Without moving, Bia would lose her place because of the order in
-     * which the lines were typed. We try both orders.
+     * Ana comes first and could do either line. Bia comes second, and a rank
+     * lets her do only one of them. Ana is put on the line that asks for
+     * more, so both fit, in whatever order the lines were typed.
      */
-    public function testSomebodyMovesSoThatAnotherFits(): void
+    public function testTheLineThatAsksForMoreGoesFirst(): void
     {
         foreach ([[1, 2], [2, 1]] as [$projeto, $final]) {
             $demanda = [self::linha($projeto, '18', 1, self::PROJETO), self::linha($final, '18', 1, self::FINAL, ['cargo' => ['codigo' => 'assessor', 'nome' => 'Assessor', 'ordem' => 2, 'exato' => false]])];
-            $regras = ['prioridades' => [['nome' => 'Comitê', 'formula' => '$comite_nacional']]];
-            $gosta = ['preferencia' => [self::PROJETO => 1], 'experiencia' => [self::PROJETO => 5]];
-            $r = Motor::decidir(self::mundo($regras, demanda: $demanda), [
-                1 => self::pessoa('ana', ['comite_nacional' => 1], mais: $gosta),
+            $r = Motor::decidir(self::mundo(self::COMITE, demanda: $demanda), [
+                1 => self::pessoa('ana', ['comite_nacional' => 1], mais: ['preferencia' => [self::PROJETO => 1], 'experiencia' => [self::PROJETO => 5]]),
                 2 => self::pessoa('bia', ['cargo' => 'comissario', 'cargo_ordem' => 1]),
             ], 'x');
             $this->assertSame([[$final], [$projeto]], [$r[1]['lugares'], $r[2]['lugares']]);
-            $this->assertStringContainsString('18/03: Final', $r[1]['motivo'], 'the reason follows her');
         }
     }
 
-    /** The same with a chain: Ana moves, so that Bia can move, so that Caio fits. Everybody ends with a place. */
+    private const COMITE = ['prioridades' => [['nome' => 'Comitê', 'formula' => '$comite_nacional'], ['nome' => 'Quem já veio', 'formula' => '$eventos >= 1']]];
+
+    /** What makes a person free only from one hour to another on the 18th. */
+    private static function das(string $inicio, string $fim, int $gosta): array
+    {
+        return ['periodos' => [["2099-03-18 $inicio:00", "2099-03-18 $fim:00"]], 'preferencia' => [$gosta => 1], 'experiencia' => [$gosta => 5]];
+    }
+
+    /**
+     * MOVING SOMEBODY SO THAT ANOTHER FITS
+     *
+     *     line 1  Projeto  08:00-18:00
+     *     line 2  Final    08:00-12:00
+     *
+     * Ana comes first, is free all day, and has done Final before, so she is
+     * put there. Bia comes second and is only free in the morning: Final is
+     * all she can do. Ana moves to Projeto, and both have a place. The reason
+     * Ana's page shows HR is about where she ended up.
+     */
+    public function testSomebodyMovesSoThatAnotherFits(): void
+    {
+        $demanda = [self::linha(1, '18', 1, self::PROJETO), self::linha(2, '18', 1, self::FINAL, ['fim' => '2099-03-18 12:00:00'])];
+        $ana = self::pessoa('ana', ['comite_nacional' => 1], mais: self::das('06:00', '20:00', self::FINAL));
+        $bia = self::pessoa('bia', mais: self::das('08:00', '12:00', self::FINAL));
+        $this->assertSame([2], Motor::decidir(self::mundo(self::COMITE, demanda: $demanda), [1 => $ana], 'x')[1]['lugares'], 'alone, she does Final');
+        $r = Motor::decidir(self::mundo(self::COMITE, demanda: $demanda), [1 => $ana, 2 => $bia], 'x');
+        $this->assertSame([[1], [2]], [$r[1]['lugares'], $r[2]['lugares']]);
+        $this->assertStringContainsString('18/03: Projeto', $r[1]['motivo']);
+    }
+
+    /**
+     * The same with a chain.
+     *
+     *     line 1  06:00-18:00     only Ana is free from 06:00
+     *     line 2  08:00-18:00     Ana has done it, and gets it first
+     *     line 3  08:00-12:00     Bia has done it, and gets it second
+     *
+     * Then comes Caio, free only until 12:00. Bia moves to line 2, which
+     * makes Ana move to line 1. Everybody ends with a place.
+     */
     public function testAChainOfMoves(): void
     {
-        $cargo = static fn(string $codigo, int $ordem) => ['cargo' => ['codigo' => $codigo, 'nome' => $codigo, 'ordem' => $ordem, 'exato' => false]];
-        $demanda = [self::linha(1, '18', 1, self::PROJETO, $cargo('juiz', 3)), self::linha(2, '18', 1, self::FINAL, $cargo('assessor', 2)), self::linha(3, '18', 1, self::PROJETO)];
-        foreach (range(1, 8) as $semente) {
-            $r = Motor::decidir(self::mundo(demanda: $demanda), [
-                1 => self::pessoa('ana', ['cargo' => 'juiz', 'cargo_ordem' => 3]), 2 => self::pessoa('bia'), 3 => self::pessoa('caio', ['cargo' => 'comissario', 'cargo_ordem' => 1]),
-            ], "semente $semente");
-            $this->assertSame([[1], [2], [3]], array_column($r, 'lugares'));
-        }
+        $demanda = [self::linha(1, '18', 1, 103, ['inicio' => '2099-03-18 06:00:00']), self::linha(2, '18', 1, self::PROJETO), self::linha(3, '18', 1, self::FINAL, ['fim' => '2099-03-18 12:00:00'])];
+        $r = Motor::decidir(self::mundo(self::COMITE, demanda: $demanda), [
+            1 => self::pessoa('ana', ['comite_nacional' => 1], mais: self::das('06:00', '18:00', self::PROJETO)),
+            2 => self::pessoa('bia', mais: self::das('08:00', '18:00', self::FINAL)),
+            3 => self::pessoa('caio', ['eventos' => 0], mais: self::das('08:00', '12:00', self::FINAL)),
+        ], 'x');
+        $this->assertSame([[1], [2], [3]], array_column($r, 'lugares'));
     }
 
     // ---- what a line asks for ----
@@ -427,6 +461,14 @@ final class MotorTest extends TestCase
     {
         $this->assertCount(4, self::grupos(self::comNovatos(self::pessoas(1, 5)))['selecionado']);
         $this->assertSame([2, 1, 0], [Motor::reserva(self::mundo(['reserva_novatos' => 10], 11)), Motor::reserva(self::mundo(['reserva_novatos' => 10], 1)), Motor::reserva(self::mundo([], 11))]);
+    }
+
+    /** HR already gave a place to a newcomer. That is the kept place: a second newcomer does not get in through the reserve too. */
+    public function testANewcomerChosenByHrIsPartOfTheReserve(): void
+    {
+        $regras = ['reserva_novatos' => 25, 'prioridades' => [['nome' => 'Quem já veio', 'formula' => '$eventos >= 1']]];
+        $r = Motor::decidir(self::mundo($regras, 4, [self::linha(1, '18', 4, self::PROJETO)]), self::pessoas(6, 2), 'x', [7 => self::decisao('selecionar')]);
+        $this->assertSame(['selecionado', true, 'lista_de_espera'], [$r[7]['resultado'], $r[7]['reservado'], $r[8]['resultado']]);
     }
 
     // ---- what people of HR decided ----

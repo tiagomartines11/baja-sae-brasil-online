@@ -9,6 +9,7 @@ use Baja\Pessoa\ContaForum;
 use Baja\Pessoa\ContasForum;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Authorization;
+use Baja\Rbac\Expiry\GrantExpiry;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\Servicos;
@@ -134,13 +135,14 @@ final class LideresTest extends SelecaoDbTestCase
         $this->assertSame(1, $this->quantas('voluntario_atividade_lider'));
     }
 
-    /** The access ends by itself after the round. */
+    /** The access ends by itself with the last day of the round, or as many days later as the server is set to give after an event. */
     public function testItEndsWithTheRound(): void
     {
         $this->s->lideres->nomear($this->local('projeto'), $this->comConta('Leo Teste', 'zzrbac_leo'), $this->rh);
         $login = $this->login('zzrbac_leo');
         $this->clock->moveTo('2099-03-21 20:00:00');
         $this->assertTrue($this->pode($login, 'projeto'));
+        $this->assertSame(GrantExpiry::endAfterEvent(new \DateTimeImmutable(self::SAB), GrantExpiry::configuredDays())->format('Y-m-d H:i:s'), $this->banco->valor("SELECT valid_until FROM user_role WHERE scope_type = 'atividade'"));
         $this->clock->moveTo('2100-03-21 20:00:00');
         $this->assertFalse($this->pode($login, 'projeto'));
         $this->assertFalse($this->s->lideres->daRodada($this->rodada, $this->rh)[$this->local('projeto')][0]['tem_acesso']);
