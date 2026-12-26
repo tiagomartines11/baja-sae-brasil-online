@@ -188,6 +188,7 @@
 		font: 600 15px/20px var(--font-data);
 	}
 	.invitation {
+		margin-bottom: var(--space-2);
 		color: var(--ink-muted);
 	}
 	.missing {

@@ -79,6 +79,15 @@ describe('what people answered about teams', () => {
 });
 
 describe('searching', () => {
+	it('looks for who needs attention in every state: most were approved long ago', async () => {
+		send.mockResolvedValue(page());
+		const list = new RegistrationList('BAJA');
+		await list.filterAttention('phone');
+		expect(send.mock.calls[0][2]).toEqual({ filters: { attention: 'phone' }, page: 1 });
+		await list.filterAttention('');
+		expect(send.mock.calls[1][2]).toEqual({ filters: { state: 'em_analise' }, page: 1 });
+	});
+
 	it('sends the name in the body, never in the address', async () => {
 		send.mockResolvedValue(page());
 		await new RegistrationList('BAJA').filter({ text: 'Ana' });

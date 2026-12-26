@@ -3,10 +3,10 @@ import { session } from '#lib/session/session.svelte.ts';
 import { PagedList } from './pagedList.svelte.ts';
 import { API, type SignupItem } from './words.ts';
 
-type Filters = { text: string; round: string; day: string; rank: string; registration: string; round_state: string; state: string };
+type Filters = { text: string; round: string; day: string; rank: string; registration: string; round_state: string; state: string; out_of_audience: string };
 
 /** Those who withdrew are found with the filter, and are not in the way. */
-const AT_FIRST: Filters = { text: '', round: '', day: '', rank: '', registration: '', round_state: '', state: 'enviada' };
+const AT_FIRST: Filters = { text: '', round: '', day: '', rank: '', registration: '', round_state: '', state: 'enviada', out_of_audience: '' };
 
 export class SignupList extends PagedList<SignupItem, Filters> {
 	readonly program: string;

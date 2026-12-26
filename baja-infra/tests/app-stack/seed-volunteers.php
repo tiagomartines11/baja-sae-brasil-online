@@ -106,6 +106,12 @@ $signup['campanhas'][0]['rodadas'] = [
 ];
 $signup['campanhas'][] = ['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $signup['campanhas'][0];
 $signup['campanhas'][] = ['codigo' => STUDENTS, 'nome' => 'Nacional para Estudantes', 'publico' => 'graduandos'] + $signup['campanhas'][0];
+// Nobody sees these but HR: one for each device, whose audience the tests change.
+foreach (['celular', 'computador'] as $device) {
+    $prepared = ['codigo' => "teste-publico-$device", 'nome' => "Evento em Preparação de $device"];
+    array_splice($base['campanhas'], 1, 0, [$prepared + $base['campanhas'][1]]);
+    $signup['campanhas'][] = $prepared + ['estado' => 'rascunho', 'publico' => 'graduandos'] + $signup['campanhas'][0];
+}
 $signup['campanhas'][0]['publico'] = 'demais';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
@@ -308,6 +314,15 @@ foreach (['celular', 'computador'] as $device) {
     $told[$device]['record'] = $registration($known);
     $s->historico->registrar($known, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->ficha->mudarSituacao($known, PROGRAM, 'observacao', $day('-30 days'), 'Motivo que poucos podem ler', null);
+    // HR checked her identity, and then she changed her name. She also says that something we recorded is wrong, and her phone never was right.
+    $renamed = $waiting('mudou', 'Nara Nomeada');
+    $s->cpf->conferirIdentidade($renamed, 'gov.br', $hr->getUserId());
+    $card = $s->perfil->cartao($renamed, PROGRAM, 'identificacao');
+    $s->perfil->salvar($renamed, PROGRAM, 'identificacao', $card['versao'], (int) $s->perfil->ler($renamed, PROGRAM)['privacidade']['texto_id'], ['nome' => "Nara Renomeada de $device"]);
+    $fact = $s->historico->registrar($renamed, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
+    $s->historicoProprio->apontarErro($renamed, $fact, 'Fui em outra atividade.');
+    $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$renamed]);
+    $waiting('excecao', 'Edu Excetuado');
     // Two pairs who may be one person. And somebody who can only work on the last day.
     foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
         $register($newcomer($u($who), "$name de $device"));
