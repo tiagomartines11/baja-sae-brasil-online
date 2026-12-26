@@ -12,7 +12,7 @@ class Template
         ?>
         <!DOCTYPE html>
         <html>
-        <head><?php self::printGA(); ?>
+        <head>
             <link rel="manifest" href="/manifest.json">
             <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
             <script>
@@ -109,19 +109,6 @@ class Template
         ?>
         </body>
         </html>
-        <?php
-    }
-
-    static function printGA() {
-        ?>
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-KBKCF1HW4R"></script>
-        <script>
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-
-          gtag('config', 'G-KBKCF1HW4R');
-        </script>
         <?php
     }
 
