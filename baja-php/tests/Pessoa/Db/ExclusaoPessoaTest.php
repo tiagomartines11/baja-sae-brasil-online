@@ -10,6 +10,7 @@ use Baja\Tests\Voluntario\Db\VoluntarioDbTestCase;
 use Baja\Voluntario\Cli\Comando;
 use Baja\Voluntario\Cli\ExcluirPessoaComando;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\Formularios;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -78,7 +79,8 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         $s->formularios->publicar($versao);
         $item = $s->itens->salvar($rodada, 'zz-item', ['nome' => 'I', 'tipo' => 'perguntas', 'formulario' => 'zz-form']);
         $inscricao = (int) $this->banco->valor('SELECT inscricao_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidatura]);
-        $s->envios->gravar($inscricao, $item, $candidatura, $versao, Formularios::perguntas($s->formularios->montar($versao, $campanha)), ['a' => $opcoes[0], 'b' => 'segredo'], rascunho: false);
+        $s->envios->gravar(Dono::cadastro($cadastro), $versao, [], [], rascunho: false);
+        $s->envios->gravar(Dono::item($inscricao, $item, $candidatura), $versao, Formularios::perguntas($s->formularios->montar($versao, $campanha)), ['a' => $opcoes[0], 'b' => 'segredo'], rascunho: false);
         $this->banco->inserir('voluntario_item_pessoa', ['item_id' => $item, 'candidatura_id' => $candidatura, 'estado' => 'feito', 'atualizado_em' => '2099-03-01 10:00:00']);
         $this->banco->inserir('voluntario_lembrete', ['item_id' => $item, 'candidatura_id' => $candidatura, 'prazo' => '2099-03-05', 'dias' => 1, 'criado_em' => '2099-03-01 10:00:00']);
     }
@@ -114,8 +116,9 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
             $this->banco->coluna("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'pessoa_id'"),
             array_keys($deBia)
         ), 'A table about people that comTudo() does not fill, so this test says nothing about it.');
-        $soltas = ['voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_envio', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete', 'voluntario_cadastro_mudanca'];
+        $soltas = ['voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete', 'voluntario_cadastro_mudanca'];
         $antes = array_map(fn($t) => $this->quantas($t), $soltas);
+        $formularios = $this->quantas('voluntario_envio');
         $this->s->pessoas->apontarDuplicata($ana, $bia, ['nome']);
 
         // Asked with the code of the REPEATED record: the whole person goes.
@@ -128,6 +131,7 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         foreach ($soltas as $i => $tabela) {
             $this->assertSame($antes[$i] - 2, $this->quantas($tabela), $tabela);
         }
+        $this->assertSame($formularios - 4, $this->quantas('voluntario_envio'), 'each had filled in two: the registration and an item');
         $pendentes = fn() => array_values(array_intersect(array_column($this->s->exclusao->pendentes(), 'pessoa_codigo'), $codigos));
         $this->assertSame($codigos, $pendentes());
         $this->s->exclusao->marcarRegistrada($codigos[0]);

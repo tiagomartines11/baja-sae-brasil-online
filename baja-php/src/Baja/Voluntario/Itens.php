@@ -8,6 +8,7 @@ use Baja\Pessoa\CofreCpf;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\Envios;
 use Baja\Voluntario\Formulario\Fatos;
 use Baja\Voluntario\Formulario\Formularios;
@@ -152,7 +153,7 @@ final class Itens
         $jaSabidas = $this->cpf->tem($pessoaId) ? array_column(array_filter($perguntas, static fn(array $p) => $p['fato'] === 'pessoa.cpf'), 'codigo') : [];
         $respostas = Respostas::conferir($perguntas, $entrada, rascunho: false, jaSabidas: $jaSabidas);
         return $this->banco->transacao(function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId): array {
-            $this->envios->gravar((int) $c['inscricao_id'], $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, rascunho: false);
+            $this->envios->gravar(Dono::item((int) $c['inscricao_id'], $itemId, $candidaturaId), $versaoId, $perguntas, $respostas, rascunho: false);
             $fatos = $this->fatos->gravar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas);
             if (array_key_exists($c['rodada_id'], $fatos['disponibilidade'])) {
                 $this->candidaturas->gravarDisponibilidade($candidaturaId, $fatos['disponibilidade'][$c['rodada_id']]);
@@ -246,7 +247,7 @@ final class Itens
         $envios = [];
         $semResposta = 0;
         foreach ($this->comLugar((int) $item['rodada_id']) as $c) {
-            $envio = $this->envios->ultimo((int) $c['inscricao_id'], $itemId, (int) $c['candidatura_id']);
+            $envio = $this->envios->ultimo(Dono::item((int) $c['inscricao_id'], $itemId, (int) $c['candidatura_id']));
             if ($envio === null || $this->envios->perdeuSigilosas($envio)) {
                 $semResposta++;
             } else {
@@ -282,7 +283,7 @@ final class Itens
 
     private function respondido(int $inscricaoId, int $itemId, int $candidaturaId): bool
     {
-        $envio = $this->envios->ultimo($inscricaoId, $itemId, $candidaturaId);
+        $envio = $this->envios->ultimo(Dono::item($inscricaoId, $itemId, $candidaturaId));
         return $envio !== null && !$this->envios->perdeuSigilosas($envio);
     }
 

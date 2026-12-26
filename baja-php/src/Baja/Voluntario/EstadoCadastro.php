@@ -21,6 +21,18 @@ enum EstadoCadastro: string
     case APROVADO = 'aprovado';
     case RECUSADO = 'recusado';
 
+    /** For the person and for HR. */
+    public function rotulo(): string
+    {
+        return match ($this) {
+            self::RASCUNHO => 'Rascunho',
+            self::EM_ANALISE => 'Em análise',
+            self::FALTA_INFORMACAO => 'Falta informação',
+            self::APROVADO => 'Aprovado',
+            self::RECUSADO => 'Não aprovado',
+        };
+    }
+
     /** @return self[] */
     public function seguintes(): array
     {

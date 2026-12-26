@@ -130,6 +130,12 @@ final class Cadastros
         return [$programaId, ...(new ProgramaResolver($this->banco->con))->ancestorsOf($programaId)];
     }
 
+    /** @return string[] every program under this one, at any depth */
+    public function programasAbaixo(string $programaId): array
+    {
+        return (new ProgramaResolver($this->banco->con))->descendantsOf($programaId);
+    }
+
     private static function conferirLista(string $lista): void
     {
         if (!in_array($lista, [...self::DO_PROGRAMA, ...self::GERAIS], true)) {

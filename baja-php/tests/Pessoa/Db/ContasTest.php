@@ -79,6 +79,27 @@ final class ContasTest extends InscricaoDbTestCase
         $this->assertSame(1, $this->quantas('pessoa', 'forum_user_id IS NOT NULL'));
     }
 
+    /**
+     * The forum did not always make people confirm their address. The example
+     * says "since 17 March 2017": an account made the day before, or whose
+     * day is not known, connects by the link only, and its address is not
+     * marked as confirmed. With no date set, no account connects by itself.
+     */
+    public function testAnAccountFromBeforeTheForumAsked(): void
+    {
+        $bia = $this->antiga('Bia Teste', 'bia@exemplo.invalid');
+        $this->assertNull($this->s->contas->entrar(self::conta(7, 'bia', criadaEm: '2017-03-16'), 'ZZEXEMPLO'));
+        $this->assertNull($this->s->contas->entrar(new \Baja\Pessoa\ContaForum(7, 'bia', 'bia@exemplo.invalid', true), 'ZZEXEMPLO'));
+        $this->s->contas->usarLink($this->link('bia@exemplo.invalid'), self::conta(7, 'bia', email: 'nova@exemplo.invalid', criadaEm: '2017-03-16'), 'ZZEXEMPLO');
+        $this->assertNull($this->banco->valor("SELECT confirmado_em FROM pessoa_email WHERE pessoa_id = ? AND email = 'nova@exemplo.invalid'", [$bia]));
+
+        $caio = $this->antiga('Caio Teste', 'caio@exemplo.invalid');
+        $this->banco->executar("UPDATE voluntario_programa SET contas_confirmadas_desde = NULL WHERE programa_id = 'ZZEXEMPLO'");
+        $this->assertNull($this->s->contas->entrar(self::conta(8, 'caio'), 'ZZEXEMPLO'));
+        $this->banco->executar("UPDATE voluntario_programa SET contas_confirmadas_desde = '2017-03-17' WHERE programa_id = 'ZZEXEMPLO'");
+        $this->assertSame($caio, $this->s->contas->entrar(self::conta(8, 'caio', criadaEm: '2017-03-17'), 'ZZEXEMPLO')['pessoa_id']);
+    }
+
     /** jose@ is on file, and somebody registers josé@ in the forum: another mailbox, another person. */
     public function testAnAccentIsNotTheSameAddress(): void
     {

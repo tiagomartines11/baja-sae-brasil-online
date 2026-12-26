@@ -97,11 +97,12 @@ final class Formularios
 
     /**
      * A version as it is shown in this campaign: options taken from the round
-     * are there, by name, and so are the days each question may use.
+     * are there, by name, and so are the days each question may use. A form of
+     * no campaign (a registration) cannot name a round.
      *
      * @return array{versao_id: int, secoes: list<array<string, mixed>>}
      */
-    public function montar(int $versaoId, int $campanhaId): array
+    public function montar(int $versaoId, ?int $campanhaId = null): array
     {
         $secoes = [];
         foreach ($this->banco->linhas('SELECT secao_id, titulo, ajuda, so_se FROM voluntario_secao WHERE versao_id = ? ORDER BY ordem', [$versaoId]) as $s) {
@@ -168,13 +169,16 @@ final class Formularios
         return $descer(0, '');
     }
 
-    private function rodadasAbertas(int $campanhaId): array
+    private function rodadasAbertas(?int $campanhaId): array
     {
         return $this->banco->linhas("SELECT codigo, nome AS rotulo FROM voluntario_rodada WHERE campanha_id = ? AND estado = 'aberta' ORDER BY ordem, rodada_id", [$campanhaId]);
     }
 
-    private function rodadaDaCampanha(int $campanhaId, string $codigo): array
+    private function rodadaDaCampanha(?int $campanhaId, string $codigo): array
     {
+        if ($campanhaId === null) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, "Este formulário pergunta sobre a rodada \"$codigo\", então só serve para a inscrição em um evento.");
+        }
         return $this->banco->linha('SELECT rodada_id, inicio, fim FROM voluntario_rodada WHERE campanha_id = ? AND codigo = ?', [$campanhaId, $codigo])
             ?? throw new Recusado(Recusado::NAO_EXISTE, "O formulário usa a rodada \"$codigo\", que a campanha não tem.");
     }

@@ -48,26 +48,24 @@ final class Envios
      * one replaces the draft, and the ones sent before stay as history,
      * without their sensitive answers.
      *
-     * @param int|null $itemId null for the sign-up form
      * @param list<array<string, mixed>> $perguntas
      * @param array<string, mixed> $respostas from Respostas::conferir()
      */
-    public function gravar(int $inscricaoId, ?int $itemId, ?int $candidaturaId, int $versaoId, array $perguntas, #[\SensitiveParameter] array $respostas, bool $rascunho): int
+    public function gravar(Dono $dono, int $versaoId, array $perguntas, #[\SensitiveParameter] array $respostas, bool $rascunho): int
     {
-        return $this->banco->transacao(function () use ($inscricaoId, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $rascunho): int {
-            $dono = [$inscricaoId, $itemId, $candidaturaId];
+        return $this->banco->transacao(function () use ($dono, $versaoId, $perguntas, $respostas, $rascunho): int {
+            $deQuem = array_values($dono->colunas());
             // Locked: two clicks at once must not leave two drafts.
-            $pessoaId = (int) $this->banco->valor('SELECT pessoa_id FROM voluntario_inscricao WHERE inscricao_id = ? FOR UPDATE', [$inscricaoId]);
-            $this->banco->executar("DELETE FROM voluntario_envio WHERE inscricao_id = ? AND item_id <=> ? AND candidatura_id <=> ? AND estado = 'rascunho'", $dono);
+            $pessoaId = (int) ($dono->cadastroId === null
+                ? $this->banco->valor('SELECT pessoa_id FROM voluntario_inscricao WHERE inscricao_id = ? FOR UPDATE', [$dono->inscricaoId])
+                : $this->banco->valor('SELECT pessoa_id FROM voluntario_cadastro WHERE cadastro_id = ? FOR UPDATE', [$dono->cadastroId]));
+            $this->banco->executar("DELETE e FROM voluntario_envio e WHERE {$dono->condicao('e')} AND e.estado = 'rascunho'", $deQuem);
             if (!$rascunho) {
-                $this->banco->executar(
-                    'DELETE s FROM voluntario_resposta_sigilosa s JOIN voluntario_envio e USING (envio_id) WHERE e.inscricao_id = ? AND e.item_id <=> ? AND e.candidatura_id <=> ?',
-                    $dono
-                );
+                $this->banco->executar("DELETE s FROM voluntario_resposta_sigilosa s JOIN voluntario_envio e USING (envio_id) WHERE {$dono->condicao('e')}", $deQuem);
             }
             $agora = $this->relogio->now()->format('Y-m-d H:i:s');
             $envioId = $this->banco->inserir('voluntario_envio', [
-                'versao_id' => $versaoId, 'inscricao_id' => $inscricaoId, 'item_id' => $itemId, 'candidatura_id' => $candidaturaId,
+                'versao_id' => $versaoId, ...$dono->colunas(),
                 'estado' => $rascunho ? 'rascunho' : 'enviado', 'enviado_em' => $rascunho ? null : $agora, 'criado_em' => $agora, 'atualizado_em' => $agora,
             ]);
             foreach ($perguntas as $p) {
@@ -77,12 +75,12 @@ final class Envios
                         $this->guardarSigilosa($envioId, $p['pergunta_id'], $valor, $agora);
                     }
                     if ($valor !== null && !$rascunho) {
-                        $this->textos->registrar($pessoaId, $p['texto']['texto_id'], 'consentimento', $inscricaoId);
+                        $this->textos->registrar($pessoaId, $p['texto']['texto_id'], 'consentimento', $dono->inscricaoId);
                     }
                 } elseif ($valor !== null) {
                     $this->guardarResposta($envioId, $p, $valor);
                     if ($p['tipo'] === 'aceite' && !$rascunho) {
-                        $this->textos->registrar($pessoaId, $p['texto']['texto_id'], 'aceite', $inscricaoId);
+                        $this->textos->registrar($pessoaId, $p['texto']['texto_id'], 'aceite', $dono->inscricaoId);
                     }
                 }
             }
@@ -91,11 +89,11 @@ final class Envios
     }
 
     /** The newest sent form, or the newest of any kind when a draft will do. */
-    public function ultimo(int $inscricaoId, ?int $itemId, ?int $candidaturaId, bool $serveRascunho = false): ?array
+    public function ultimo(Dono $dono, bool $serveRascunho = false): ?array
     {
         return $this->banco->linha(
-            'SELECT * FROM voluntario_envio WHERE inscricao_id = ? AND item_id <=> ? AND candidatura_id <=> ?' . ($serveRascunho ? '' : " AND estado = 'enviado'") . ' ORDER BY envio_id DESC LIMIT 1',
-            [$inscricaoId, $itemId, $candidaturaId]
+            'SELECT * FROM voluntario_envio e WHERE ' . Dono::condicao('e') . ($serveRascunho ? '' : " AND estado = 'enviado'") . ' ORDER BY envio_id DESC LIMIT 1',
+            array_values($dono->colunas())
         );
     }
 

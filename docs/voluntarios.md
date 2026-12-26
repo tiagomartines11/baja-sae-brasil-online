@@ -173,11 +173,62 @@ another one: copy
 [`inscricao.json`](../baja-php/scripts/voluntarios-exemplos/inscricao.json).
 A campaign receives sign-ups when its `estado` is `aberta` **and** the time is
 between `abre_em` and `fecha_em`. So it can be set to `aberta` days before.
-If something is still missing (an e-mail text, an open round), loading the
-file is refused, with the list of what is missing.
+If something is still missing (an e-mail text, an open round, the program's
+registration form), loading the file is refused, with the list of what is missing.
+
+`cadastro` says how the program registers its volunteers, for all its
+campaigns and for the programs under it:
+
+| Key | What it says |
+|---|---|
+| `formulario` | the registration form. It needs a required `pessoa.nome` and a required `pessoa.cpf`, and no sensitive question or question about a round |
+| `privacidade` | the privacy notice shown with it |
+| `contas_confirmadas_desde` | forum accounts made before this day use the link: see [below](#sign-up) |
 
 A file that opens a campaign is checked as a whole: if one part is refused,
 nothing in it is written.
+
+## Registration and approval
+
+Two separate steps, with a form each:
+
+1. **Registering** (`cadastro`) as a volunteer of a program: who they are.
+   Once for all years. HR approves it, and the approval lasts.
+2. **Signing up** (`inscrição`) to one campaign: rounds, days, preferences.
+
+Approved does not mean selected. Somebody new does both in one visit: signing
+up needs a registration that was **sent**, not one that was approved.
+
+| State | What it means |
+|---|---|
+| `rascunho` | being filled in. HR does not see it |
+| `em_analise` | waiting for HR |
+| `falta_informacao` | HR asked for something. The person reads the message, sends the form again, and it is back in `em_analise` |
+| `aprovado` | the person can still correct their data, and stays approved |
+| `recusado` | the person can neither send it again nor sign up. HR can open it again |
+
+Every change is in `voluntario_cadastro_mudanca`, with who, when and why. When
+HR approves, refuses or asks for something, the person gets an e-mail that only
+says there is news.
+
+**Approving gives the rank.** The system suggests one from the education on
+file (`inicial_para` in the ranks), and HR confirms it. When a student says
+later that they graduated, they go on the list of suggested promotions. Nobody
+is promoted by the system.
+
+**The CPF** is required. Somebody who has none (a foreigner) says so, and HR
+has to confirm it when approving. A CPF that is on **another record** stops the
+approval, and only HR sees it. Either it is
+[the same person twice](#two-records-of-one-person), or one of the numbers is
+wrong: ask the person for it, with `falta_informacao`.
+
+**People from the old spreadsheets** get a registration from the import:
+approved if they have worked or have a rank, `em_analise` if they only applied.
+They still fill in the form once before signing up, to confirm what is on file.
+
+**What we already know** is filled in for them to confirm: their record, and
+the form they sent last. Never a sensitive answer, never "I agree", and of the
+CPF only the last digits.
 
 ## Sign-up
 
@@ -190,7 +241,7 @@ written down in `pessoa_conta_mudanca`:
 
 | How | When |
 |---|---|
-| by itself | the forum made the account confirm its address, and exactly one person without an account has the same address, letter by letter |
+| by itself | the forum made the account confirm its address, the account is not from before `contas_confirmadas_desde`, and exactly one person without an account has the same address, letter by letter |
 | a one-time link | they ask for it. It goes to the address on file, never to a new one |
 | "I am new" | a new person. If the name or the address looks like somebody's, HR gets the pair in `pessoa_duplicata` |
 | HR, by hand | with a reason |
@@ -202,9 +253,9 @@ says the same thing whatever the reason, so nobody learns who is on file.
 the forum has *ACP → General → User registration settings → Account activation:
 By user (email verification)*, and sends e-mail. With any other setting nobody
 is connected by itself, and everybody uses the link. phpBB does not write down
-who confirmed: accounts made **before** that setting was switched on count as
-confirmed too, although they never were. If it was off for some time, do not
-rely on this before checking with whoever runs the forum.
+who confirmed, so an account made **before** that setting was switched on may
+never have. That is what `contas_confirmadas_desde` is for: accounts made before
+that day use the link. For Baja it is 2017-03-17. Without it, everybody does.
 
 **The states** of a person in a round are in `EstadoCandidatura`, the only
 place that says which may follow which. Every change is written down with who,
@@ -246,7 +297,7 @@ Types: `texto_curto`, `texto_longo`, `escolha` (one), `varias`, `ordem`
 **Facts.** The system does not understand a free question. If an answer has to
 count for something (a rule, the profile, the certificate), give the question a
 `fato`: `pessoa.nome`, `pessoa.apelido`, `pessoa.telefone`, `pessoa.empresa`,
-`pessoa.empresa_cidade`, `pessoa.cpf`, `pessoa.sae_associado`, `pessoa.areas`,
+`pessoa.empresa_cidade`, `pessoa.tem_cpf`, `pessoa.cpf`, `pessoa.sae_associado`, `pessoa.areas`,
 `pessoa.participacoes`, `formacao.nivel|curso|escola|ano|concluida`,
 `vinculo.tipo|escola|equipe|inicio|fim`, `disponibilidade`, `preferencia`,
 `rodadas`. For a second degree or a second team, `formacao2.nivel`,
@@ -487,6 +538,7 @@ to that round. If empty has a meaning in your spreadsheet, say so in `valores`:
      código desconhecido       0
    Seria gravado:
      CPFs                      2
+     cadastros aprovados       2
      ...
    ```
 
@@ -518,7 +570,8 @@ goes to `pessoa_duplicata`, [to be decided by you](#two-records-of-one-person).
 
 What is already in the system is never replaced. If the phone, the rank, a
 result or the days are different, the ones in the system stay, and the row gets
-an `aviso`. So when two spreadsheets cover the same round, import the one with
+an `aviso`. Everybody imported also gets a
+[registration](#registration-and-approval). So when two spreadsheets cover the same round, import the one with
 the final states first. Importing sends no e-mail.
 
 ## Two records of one person
@@ -526,6 +579,9 @@ the final states first. Importing sends no e-mail.
 Somebody who was imported may come back with another address and say "I am
 new". The system notices the same name, e-mail, CPF or forum username, and
 lists the pair. **It never joins them by itself.**
+
+Seeing the list needs `voluntario.manage`, and deciding needs
+`voluntario.approve`: joining somebody to an approved record approves them.
 
 1. Make the list. The file has personal data, so it goes to the folder of
    [Files and the container](#files-and-the-container):
@@ -608,8 +664,8 @@ ready. A service that takes a `User` checks what that user may do. The others
 do not, except where they hand over a CPF or a sensitive answer: **a page must
 first ask** `Authorization::can(...)`, and `acesso->exigir(...)` for one person.
 
-> **Being built (stage 2b).** The services marked *(2b)* below have their
-> signature, and throw a `LogicException` until their body is pushed. The
+> **Being built (stage 2b).** The services marked *(2b)* below, or a part of
+> them, have their signature, and throw a `LogicException` until their body is pushed. The
 > signatures are meant to stay as they are.
 
 ### For the volunteers' pages (BAJAAPP-120)
@@ -631,11 +687,13 @@ and sends it **in the body** of a POST. Do not put it in an address.
    offer both ways, always with the same words: "I am new" (`contas->criar`) and
    "I volunteered before" (`contas->pedirLink`). When `conectada_agora` is true,
    tell them that the account was connected to an existing record.
-3. **The registration comes first** *(2b)*, once for all years.
+3. **The registration comes first**, once for all years.
    `cadastroVoluntario->ler($programa, $pessoaId)`: when it is null, or
    `enviado_em` is empty, show `cadastroVoluntario->formulario(...)`. It has the
    questions, the privacy notice, and what we already know (`valores`), for the
-   person to confirm. Then `salvarRascunho(...)` and `enviar(...)`.
+   person to confirm. When `cpf` is not null, show it and let that question stay
+   blank. Then `salvarRascunho(...)` and `enviar(...)`. In `falta_informacao`,
+   show `mensagem` above the form.
 4. `campanhas->abertas($programa)`, then the event's own form:
    `inscricoes->formulario($campanhaId, $pessoaId)`, `salvarRascunho(...)`,
    `enviar(...)`. It works while the registration waits for HR, and is refused
@@ -669,11 +727,12 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 
 | Page | Service |
 |---|---|
-| registrations: list and filters | `analiseCadastros->listar($programa, $filtros, $user, $pagina)` *(2b)* |
-| one registration | `analiseCadastros->ler($cadastroId, $user)` *(2b)* |
-| ask for something, approve, refuse, open again | `analiseCadastros->pedirInformacao`, `aprovar`, `recusar`, `reabrir` *(2b)* |
-| suggested promotions | `analiseCadastros->promocoesSugeridas`, `promover` *(2b)* |
+| registrations: list and filters | `analiseCadastros->listar($programa, $filtros, $user, $pagina)` |
+| one registration | `analiseCadastros->ler($cadastroId, $user)` |
+| ask for something, approve, refuse, open again | `analiseCadastros->pedirInformacao`, `aprovar`, `recusar`, `reabrir` |
+| suggested promotions | `analiseCadastros->promocoesSugeridas`, `promover` |
 | two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar` |
+| "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
 | publish the result of a round | `publicacao->publicar($rodadaId, $user)` *(2b)* |
 

@@ -165,6 +165,7 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
         $this->banco->executar("DELETE FROM voluntario_rodada WHERE campanha_id IN ($campanhas)");
         $this->banco->executar("DELETE FROM voluntario_campanha WHERE $deTeste");
         $this->banco->executar("DELETE v FROM voluntario_formulario_versao v JOIN voluntario_formulario f USING (formulario_id) WHERE f.programa_id = 'ZZEXEMPLO' OR f.codigo LIKE 'zz%'");
+        $this->banco->executar("DELETE FROM voluntario_programa WHERE programa_id = 'ZZEXEMPLO' OR atualizado_em >= '2099-01-01'");
         foreach (['voluntario_formulario', 'voluntario_texto', 'voluntario_email_modelo'] as $lista) {
             $this->banco->executar("DELETE FROM $lista WHERE $doPrograma");
         }
@@ -187,6 +188,7 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
         }
         $this->banco->executar("DELETE FROM voluntario_importacao WHERE $deTeste");
         $this->banco->executar("DELETE FROM exclusao_pessoa WHERE $deTeste");
+        $this->banco->executar("DELETE FROM programa WHERE programa_id = 'ZZSUB'");
         $this->banco->executar("DELETE FROM programa WHERE programa_id = 'ZZEXEMPLO'");
     }
 }

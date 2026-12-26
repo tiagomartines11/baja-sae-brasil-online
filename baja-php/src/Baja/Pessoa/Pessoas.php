@@ -25,6 +25,12 @@ final class Pessoas
         'usuario_forum' => 100, 'sae_associado' => null,
     ];
 
+    /** Start of a query: "dono" says who each record belongs to (raiz: the surviving record). For lists, where registros() would be one query per person. */
+    public const DONO = 'WITH RECURSIVE dono AS (
+                SELECT pessoa_id, pessoa_id AS raiz FROM pessoa WHERE unida_a_id IS NULL
+                UNION ALL SELECT p.pessoa_id, d.raiz FROM pessoa p JOIN dono d ON p.unida_a_id = d.pessoa_id
+            )';
+
     public const ORIGENS = ['inscricao', 'importacao', 'manual'];
 
     public function __construct(private Banco $banco, private Clock $relogio)
@@ -259,14 +265,31 @@ final class Pessoas
 
     /**
      * Two records that may be the same person. Asked once: a pair already
-     * listed, decided or not, is left alone. What was decided about one
-     * record of a person holds for all of them.
+     * decided is left alone, and one still waiting only gains the new signs.
+     * What was decided about one record of a person holds for all of them.
+     *
+     * One exception: "two people", decided before anybody knew that both use
+     * the same CPF, is asked again.
+     *
+     * @return bool true for a new pair
      */
     public function apontarDuplicata(int $umaId, int $outraId, array $sinais): bool
     {
         [$a, $b] = [min($umaId, $outraId), max($umaId, $outraId)];
         [$umas, $outras] = [$this->registros($a), $this->registros($b)];
-        if ($umas[0] === $outras[0] || $this->paresEntre($umas, $outras) !== []) {
+        if ($umas[0] === $outras[0]) {
+            return false;
+        }
+        $pares = $this->paresEntre($umas, $outras);
+        if ($pares !== []) {
+            $linhas = $this->banco->linhas('SELECT duplicata_id, sinais, decisao FROM pessoa_duplicata WHERE duplicata_id IN (' . Banco::marcas($pares) . ') ORDER BY decisao IS NOT NULL, duplicata_id', $pares);
+            $novos = array_diff($sinais, ...array_map(static fn(array $l) => explode(',', $l['sinais']), $linhas));
+            if ($novos !== [] && ($linhas[0]['decisao'] === null || in_array('cpf', $novos, true))) {
+                $this->banco->executar(
+                    'UPDATE pessoa_duplicata SET sinais = ?, decisao = NULL, decidido_por = NULL, decidido_em = NULL WHERE duplicata_id = ?',
+                    [implode(',', [$linhas[0]['sinais'], ...$novos]), $linhas[0]['duplicata_id']]
+                );
+            }
             return false;
         }
         $this->banco->inserir('pessoa_duplicata', [

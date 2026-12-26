@@ -18,6 +18,8 @@ use Throwable;
  * inactive until the link sent to that address is opened. So with that
  * setting an ACTIVE account proves the address. With any other setting it
  * proves nothing. Neither does a founder's: phpBB never asks them again.
+ * The setting may have been different when an old account was made, so the
+ * day it was made comes too, and each program says since when it counts.
  *
  * The forum's CPF field is not read here, nor anywhere: nobody checks it.
  */
@@ -38,7 +40,7 @@ final class PhpbbContas implements ContasForum
             return null;
         }
         try {
-            $comando = $this->pdo()->prepare('SELECT user_id, username, user_email, user_type FROM phpbb_users WHERE user_id = ?');
+            $comando = $this->pdo()->prepare('SELECT user_id, username, user_email, user_type, user_regdate FROM phpbb_users WHERE user_id = ?');
             $comando->execute([$forumUserId]);
             $conta = $comando->fetch(PDO::FETCH_ASSOC);
             if ($conta === false || !in_array((int) $conta['user_type'], [self::NORMAL, self::FUNDADOR], true)) {
@@ -54,7 +56,8 @@ final class PhpbbContas implements ContasForum
             (int) $conta['user_id'],
             html_entity_decode((string) $conta['username'], ENT_QUOTES, 'UTF-8'), // phpBB stores names already escaped for HTML.
             (string) $conta['user_email'],
-            (int) $conta['user_type'] === self::NORMAL && ($ajustes['require_activation'] ?? '') === '1' && ($ajustes['email_enable'] ?? '') === '1'
+            (int) $conta['user_type'] === self::NORMAL && ($ajustes['require_activation'] ?? '') === '1' && ($ajustes['email_enable'] ?? '') === '1',
+            (int) $conta['user_regdate'] > 0 ? date('Y-m-d', (int) $conta['user_regdate']) : null
         );
     }
 

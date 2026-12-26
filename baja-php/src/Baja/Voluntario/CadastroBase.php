@@ -24,7 +24,7 @@ final class CadastroBase
     /** @return array<string, int> what the file has => how many */
     public function carregar(array $dados, ?int $autorId): array
     {
-        Json::bloco($dados, 'cadastro', ['programa'], ['cargos', 'credenciais', 'tipos_vinculo', 'funcoes_comite', 'comites', 'areas', 'atividades', 'textos', 'formularios', 'emails', 'remetente', 'retencao', 'campanhas']);
+        Json::bloco($dados, 'cadastro', ['programa'], ['cargos', 'credenciais', 'tipos_vinculo', 'funcoes_comite', 'comites', 'areas', 'atividades', 'textos', 'formularios', 'emails', 'remetente', 'retencao', 'cadastro', 'campanhas']);
         $programa = (string) $dados['programa'];
         if ($this->s->banco->valor('SELECT 1 FROM programa WHERE programa_id = ?', [$programa]) === null) {
             throw new Recusado(Recusado::NAO_EXISTE, "Não existe o programa $programa.");
@@ -71,6 +71,10 @@ final class CadastroBase
             foreach ($dados['retencao'] ?? [] as $tipo => $dias) {
                 $this->s->retencao->definir((string) $tipo, is_int($dias) ? $dias : 0, $autorId);
                 $contagem['retencao']++;
+            }
+            if (isset($dados['cadastro'])) {
+                Json::bloco($dados['cadastro'], 'cadastro', ['formulario', 'privacidade'], ['contas_confirmadas_desde']);
+                $this->s->programas->configurar($programa, $dados['cadastro']['formulario'], $dados['cadastro']['privacidade'], $dados['cadastro']['contas_confirmadas_desde'] ?? null, $autorId);
             }
             foreach ($dados['campanhas'] ?? [] as $c) {
                 Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['abre_em', 'fecha_em', 'formulario', 'privacidade', 'estado']);

@@ -6,6 +6,7 @@ namespace Baja\Pessoa;
 use Baja\Rbac\Clock;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
+use Baja\Voluntario\Programas;
 
 /**
  * Which forum account is which person (BAJAAPP-119).
@@ -15,7 +16,8 @@ use Baja\Voluntario\Email\Modelos;
  * four ways ("meio"):
  *
  *     inscricao  they are new: criar()
- *     email      the forum confirmed their address, and exactly one person
+ *     email      the forum confirmed their address (and the account is not
+ *                older than the day the program trusts), and exactly one person
  *                without an account has the same one: entrar(), by itself
  *     link       they opened a link we sent to an address on file: usarLink()
  *     rh         HR did it by hand, with a reason: conectar()
@@ -33,7 +35,7 @@ final class Contas
     /** One link per person in this many minutes, however many times it is asked for. */
     private const ENTRE_LINKS = 15;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Fila $fila)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Fila $fila, private Programas $programas)
     {
     }
 
@@ -47,10 +49,10 @@ final class Contas
     {
         $pessoaId = $this->pessoas->porConta($conta->id);
         if ($pessoaId !== null) {
-            $this->atualizarEmail($pessoaId, $conta);
+            $this->atualizarEmail($pessoaId, $conta, $programaId);
             return ['pessoa_id' => $pessoaId, 'conectada_agora' => false];
         }
-        $candidatas = $conta->emailConfirmado ? $this->pessoas->porEmail($conta->email) : [];
+        $candidatas = $this->confirmou($conta, $programaId) ? $this->pessoas->porEmail($conta->email) : [];
         if (count($candidatas) !== 1) {
             return null;
         }
@@ -203,22 +205,28 @@ final class Contas
         if ($avisarEm !== null) {
             $this->fila->colocar("conta_ligada:$mudanca", Modelos::CONTA_LIGADA, $programaId, $pessoaId, ['email_id' => $avisarEm]);
         }
-        $this->atualizarEmail($pessoaId, $conta);
+        $this->atualizarEmail($pessoaId, $conta, $programaId);
     }
 
     /** We write to the address the person keeps up to date in the forum. The others stay on file. */
-    private function atualizarEmail(int $pessoaId, ContaForum $conta): void
+    private function atualizarEmail(int $pessoaId, ContaForum $conta, string $programaId): void
     {
+        $confirmado = $this->confirmou($conta, $programaId);
         $email = Pessoas::email($conta->email);
-        if ($email === null || ($this->pessoas->emailPrincipal($pessoaId)['email'] ?? null) === $email && !$conta->emailConfirmado) {
+        if ($email === null || ($this->pessoas->emailPrincipal($pessoaId)['email'] ?? null) === $email && !$confirmado) {
             return;
         }
         $this->pessoas->adicionarEmail($pessoaId, $email);
         $this->pessoas->tornarPrincipal($pessoaId, $email);
-        if ($conta->emailConfirmado) {
+        if ($confirmado) {
             $registros = $this->pessoas->registros($pessoaId);
             $this->banco->executar('UPDATE pessoa_email SET confirmado_em = ? WHERE email = ? AND confirmado_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $email, ...$registros]);
         }
+    }
+
+    private function confirmou(ContaForum $conta, string $programaId): bool
+    {
+        return $conta->emailConfirmado && $this->programas->contaConfirma($programaId, $conta->criadaEm);
     }
 
     /** Did HR take this account away from this person, and nobody connected it again since? */

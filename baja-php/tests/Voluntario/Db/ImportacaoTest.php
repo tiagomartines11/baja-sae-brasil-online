@@ -611,4 +611,30 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $this->assertEquals([1, 0, null], array_map(fn($e) => $this->banco->valor('SELECT sae_associado FROM pessoa WHERE pessoa_id = ?', [$this->quem("$e@exemplo.invalid")]), ['um', 'dois', 'tres']));
         $this->assertMatchesRegularExpression('/aviso\s+1\s+linhas 5/', $this->saida);
     }
+
+    /**
+     * The registrations an import leaves. Ana has worked, so she is approved
+     * at once; José has a rank, so he is too, although he was not selected;
+     * Bia and Caio only applied, so HR looks at them. Importing again
+     * changes nothing. A later spreadsheet shows that Bia and Caio worked: Caio
+     * is approved, but not Bia, whom HR has already refused.
+     */
+    public function testTheRegistrationsAnImportLeaves(): void
+    {
+        $this->gravar($this->planilha());
+        $estados = fn() => array_column($this->banco->linhas("SELECT p.nome, c.estado FROM voluntario_cadastro c JOIN pessoa p USING (pessoa_id) WHERE c.programa_id = 'ZZEXEMPLO' ORDER BY p.nome"), 'estado', 'nome');
+        $this->assertSame(['Ana Clara Exemplo' => 'aprovado', 'José Antônio Teste' => 'aprovado'], $estados());
+        $this->assertSame(2, $this->quantas('voluntario_cadastro_mudanca'));
+        $this->gravar($this->planilha());
+        $this->assertSame(2, $this->quantas('voluntario_cadastro_mudanca'));
+
+        $bia = ['nome' => 'Bia Teste', 'email' => 'bia@exemplo.invalid'];
+        $caio = ['nome' => 'Caio Teste', 'email' => 'caio@exemplo.invalid'];
+        $this->gravar($this->planilha([$bia, $caio]));
+        $this->assertSame(['em_analise', 'em_analise'], array_values(array_slice($estados(), 1, 2)));
+        $id = (int) $this->banco->valor("SELECT cadastro_id FROM voluntario_cadastro JOIN pessoa USING (pessoa_id) WHERE nome = 'Bia Teste'");
+        $this->s->registroCadastro->mudar($id, \Baja\Voluntario\EstadoCadastro::RECUSADO, 'rh', 'teste');
+        $this->gravar($this->planilha([$bia + ['a26_5' => 'SEG'], $caio + ['a26_5' => 'SEG']]));
+        $this->assertSame(['Ana Clara Exemplo' => 'aprovado', 'Bia Teste' => 'recusado', 'Caio Teste' => 'aprovado', 'José Antônio Teste' => 'aprovado'], $estados());
+    }
 }

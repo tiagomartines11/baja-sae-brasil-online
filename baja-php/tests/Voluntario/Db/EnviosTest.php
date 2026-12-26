@@ -5,6 +5,7 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\Formulario\Dono;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -30,6 +31,13 @@ final class EnviosTest extends InscricaoDbTestCase
         return (int) $this->banco->valor('SELECT MAX(envio_id) FROM voluntario_envio WHERE candidatura_id = ?', [$candidatura]);
     }
 
+    /** The answers of the person's registration, as sent. */
+    private function doCadastroDe(int $pessoa): array
+    {
+        $cadastro = $this->s->cadastroVoluntario->ler('ZZEXEMPLO', $pessoa)['cadastro_id'];
+        return $this->s->envios->ler((int) $this->s->envios->ultimo(Dono::cadastro($cadastro))['envio_id']);
+    }
+
     private function feito(int $candidatura): bool
     {
         return array_column($this->s->itens->da($candidatura), 'feito', 'codigo')['alimentacao'];
@@ -42,28 +50,27 @@ final class EnviosTest extends InscricaoDbTestCase
      */
     public function testAnOldAnswerKeepsItsVersion(): void
     {
-        $this->inscrever($ana = $this->novata('Ana Teste'));
+        $this->cadastrar($ana = $this->novata('Ana Teste'));
         $dados = self::exemplo('inscricao.json');
         $dados['formularios'][0]['secoes'][1]['perguntas'][0]['enunciado'] = 'Qual é o seu nível?';
         $dados['formularios'][0]['secoes'][1]['perguntas'][0]['opcoes'][1]['rotulo'] = 'Faculdade';
         $this->carregar($dados);
-        $this->inscrever($bia = $this->novata('Bia Teste'));
+        $this->cadastrar($bia = $this->novata('Bia Teste'));
 
         $nivel = function (int $pessoa): array {
-            $envio = (int) $this->s->inscricoes->ler($this->campanha, $pessoa)['envio']['envio_id'];
-            $r = array_column($this->s->envios->ler($envio), null, 'codigo')['nivel'];
+            $r = array_column($this->doCadastroDe($pessoa), null, 'codigo')['nivel'];
             return [$r['enunciado'], $r['valor']['rotulo']];
         };
         $this->assertSame(['Sua formação mais alta', 'Graduação'], $nivel($ana));
         $this->assertSame(['Qual é o seu nível?', 'Faculdade'], $nivel($bia));
-        $this->assertSame([1, 2], $this->banco->coluna("SELECT v.numero FROM voluntario_formulario_versao v JOIN voluntario_formulario f USING (formulario_id) WHERE f.codigo = 'inscricao' AND f.programa_id = 'ZZEXEMPLO' ORDER BY 1"));
+        $this->assertSame([1, 2], $this->banco->coluna("SELECT v.numero FROM voluntario_formulario_versao v JOIN voluntario_formulario f USING (formulario_id) WHERE f.codigo = 'cadastro' AND f.programa_id = 'ZZEXEMPLO' ORDER BY 1"));
     }
 
     /** Every kind of answer comes back as it went in. */
     public function testReadingBack(): void
     {
         $this->inscrever($ana = $this->novata('Ana Teste'), ['areas' => ['mecanica', 'eletronica'], 'observacoes' => "Linha 1\nLinha 2"]);
-        $lidas = array_column($this->s->envios->ler((int) $this->s->inscricoes->ler($this->campanha, $ana)['envio']['envio_id']), 'valor', 'codigo');
+        $lidas = array_column([...$this->doCadastroDe($ana), ...$this->s->envios->ler((int) $this->s->inscricoes->ler($this->campanha, $ana)['envio']['envio_id'])], 'valor', 'codigo');
         $this->assertSame("Linha 1\nLinha 2", $lidas['observacoes']);
         $this->assertSame(['mecanica', 'eletronica'], array_column($lidas['areas'], 'codigo'));
         $this->assertSame(['projeto', 'final'], array_column($lidas['preferencia'], 'codigo'));

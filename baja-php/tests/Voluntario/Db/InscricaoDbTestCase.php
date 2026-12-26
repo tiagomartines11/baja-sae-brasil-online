@@ -88,9 +88,9 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
     }
 
     /** A forum account, which the forum made confirm its address unless said otherwise. */
-    protected static function conta(int $id, string $usuario, bool $confirmada = true, ?string $email = null): ContaForum
+    protected static function conta(int $id, string $usuario, bool $confirmada = true, ?string $email = null, string $criadaEm = '2099-01-02'): ContaForum
     {
-        return new ContaForum($id, $usuario, $email ?? "$usuario@exemplo.invalid", $confirmada);
+        return new ContaForum($id, $usuario, $email ?? "$usuario@exemplo.invalid", $confirmada, $criadaEm);
     }
 
     /** A person who signed in for the first time. Their forum account is number 900000 + something. */
@@ -101,20 +101,50 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         return $this->s->contas->criar(self::conta($numero, strtok(mb_strtolower($nome), ' ')), $nome, 'ZZEXEMPLO');
     }
 
+    /**
+     * The registration form, answered as Ana would. $mudar replaces answers;
+     * null leaves one blank. She says that she has no CPF, so that only the
+     * tests about CPFs have one.
+     */
+    protected static function doCadastro(array $mudar = []): array
+    {
+        return array_filter($mudar + [
+            'nome' => 'Ana Teste', 'telefone' => '11 91111-1111', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2090, 'ja-foi-equipe' => false,
+        ], static fn(mixed $v) => $v !== null);
+    }
+
+    /** Sends the person's registration. @return array what enviar() answers */
+    protected function cadastrar(int $pessoaId, array $mudar = []): array
+    {
+        $tela = $this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $pessoaId);
+        $entrada = self::doCadastro($mudar + ['nome' => $this->s->pessoas->nome($pessoaId)]);
+        return $this->s->cadastroVoluntario->enviar('ZZEXEMPLO', $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $entrada);
+    }
+
     /** The sign-up form, answered as Ana would. $mudar replaces answers; null leaves one blank. */
     protected static function respostas(array $mudar = []): array
     {
         return array_filter($mudar + [
-            'nome' => 'Ana Teste', 'telefone' => '11 91111-1111', 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2090, 'ja-foi-equipe' => false,
             'rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => '2099-03-20 12:00', 'fim' => '2099-03-21 00:00']]],
             'preferencia' => ['projeto', 'final'], 'compromisso' => true,
         ], static fn(mixed $v) => $v !== null);
     }
 
-    /** Signs the person up. @return int the candidacy to the competition */
+    /**
+     * Signs the person up. The registration goes first, if it was not sent
+     * yet or if $mudar has answers to it: they may be mixed.
+     *
+     * @return int the candidacy to the competition
+     */
     protected function inscrever(int $pessoaId, array $mudar = []): int
     {
-        $tela = $this->s->inscricoes->formulario($this->campanha);
+        $deCadastro = array_column(array_merge(...array_column($this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $pessoaId)['formulario']['secoes'], 'perguntas')), null, 'codigo');
+        $deCadastro = array_intersect_key($mudar, $deCadastro);
+        if ($deCadastro !== [] || ($this->s->cadastroVoluntario->ler('ZZEXEMPLO', $pessoaId)['enviado_em'] ?? null) === null) {
+            $this->cadastrar($pessoaId, $deCadastro);
+        }
+        $mudar = array_diff_key($mudar, $deCadastro);
+        $tela = $this->s->inscricoes->formulario($this->campanha, $pessoaId);
         $this->s->inscricoes->enviar($this->campanha, $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas($mudar));
         return $this->candidatura($pessoaId);
     }

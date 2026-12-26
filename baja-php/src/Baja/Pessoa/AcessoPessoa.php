@@ -15,7 +15,7 @@ use Baja\Rbac\Scope\ScopeNode;
  * People are shared by every program, but permissions are given on a program
  * or an event. The rule that joins the two: a permission reaches a person
  * through a TIE. Somebody who manages the volunteers of AERO sees a person
- * who signed up to AERO, has history, a rank, a seat, a credential or a
+ * who registered with or signed up to AERO, has history, a rank, a seat, a credential or a
  * standing there, and does not see that a person known only to BAJA exists.
  *
  * A rank, a seat or a credential ties a person to the program that owns the
@@ -72,6 +72,7 @@ final class AcessoPessoa
         $registros = (new Pessoas($this->banco, $this->relogio))->registros($pessoaId);
         $em = Banco::marcas($registros);
         $programas = [
+            "SELECT programa_id FROM voluntario_cadastro WHERE estado <> 'rascunho' AND pessoa_id IN ($em)",
             "SELECT c.programa_id FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) WHERE i.pessoa_id IN ($em)",
             "SELECT a.programa_id FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id) WHERE h.pessoa_id IN ($em)",
             "SELECT c.programa_id FROM pessoa_cargo p JOIN cargo c USING (cargo_id) WHERE p.pessoa_id IN ($em)",

@@ -35,7 +35,7 @@ final class InscricoesTest extends InscricaoDbTestCase
      */
     public function testTheFormAsShown(): void
     {
-        $tela = $this->s->inscricoes->formulario($this->campanha);
+        $tela = $this->s->inscricoes->formulario($this->campanha, $this->novata('Ana Teste'));
         $perguntas = array_merge(...array_column($tela['formulario']['secoes'], 'perguntas'));
         $porCodigo = array_column($perguntas, null, 'codigo');
         $this->assertSame([['codigo' => 'presencial', 'rotulo' => 'Competição']], $porCodigo['rodadas']['opcoes']);
@@ -46,8 +46,9 @@ final class InscricoesTest extends InscricaoDbTestCase
 
     /**
      * Ana signs up. Everything is where the next stages will look for it: a
-     * candidacy, her days, her order, her degree, the notice and the
-     * agreement with their versions, and one e-mail. No login is created.
+     * candidacy, her days, her order, her degree, the notice (once with the
+     * registration, once with the sign-up) and the agreement with their
+     * versions, and one e-mail. No login is created.
      */
     public function testSigningUp(): void
     {
@@ -60,7 +61,7 @@ final class InscricoesTest extends InscricaoDbTestCase
         $this->assertSame(['projeto', 'final'], $this->banco->coluna('SELECT k.codigo FROM voluntario_preferencia p JOIN voluntario_atividade a USING (atividade_id) JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE p.candidatura_id = ? ORDER BY p.ordem', [$candidatura]));
         $this->assertSame([['graduacao', 2090, 1]], array_map('array_values', $this->banco->linhas('SELECT nivel, ano_conclusao, concluida FROM pessoa_formacao WHERE pessoa_id = ?', [$ana])));
         $this->assertSame(['Eletrônica'], $this->banco->coluna('SELECT nome FROM pessoa_area JOIN area_atuacao USING (area_id) WHERE pessoa_id = ?', [$ana]));
-        $this->assertSame([['privacidade', '2098-12-01', 'ciencia'], ['compromisso', '1', 'aceite']], array_map('array_values', $this->banco->linhas('SELECT t.codigo, t.versao, a.tipo FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) WHERE a.pessoa_id = ? ORDER BY a.tipo DESC', [$ana])));
+        $this->assertSame([['privacidade', '2098-12-01', 'ciencia'], ['privacidade', '2098-12-01', 'ciencia'], ['compromisso', '1', 'aceite']], array_map('array_values', $this->banco->linhas('SELECT t.codigo, t.versao, a.tipo FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) WHERE a.pessoa_id = ? ORDER BY a.tipo DESC', [$ana])));
         $this->assertSame($logins, $this->quantas('user'));
 
         $this->assertSame(['enviado' => 1], $this->enviarFila());
@@ -87,33 +88,33 @@ final class InscricoesTest extends InscricaoDbTestCase
         $this->assertSame(0, $this->quantas('pessoa_vinculo', "pessoa_id = $ana"), 'she says now that she was in no team');
         $this->assertSame(1, $this->quantas('voluntario_preferencia', "candidatura_id = $candidatura"));
         $this->assertTrue($this->s->candidaturas->disponibilidade($candidatura)->cobre('2099-03-18 08:00', '2099-03-21 18:00'));
-        $this->assertSame(2, $this->quantas('voluntario_envio', "estado = 'enviado'"));
+        $this->assertSame([2, 2], [$this->quantas('voluntario_envio', 'cadastro_id IS NOT NULL'), $this->quantas('voluntario_envio', 'inscricao_id IS NOT NULL')]);
         $this->assertSame([], $this->enviarFila());
     }
 
-    /** Some typing, saved as a draft: not a sign-up yet, no e-mail, nothing in the profile. Sending it replaces the draft. */
+    /** Some typing, saved as a draft: not a sign-up yet, no candidacy, no e-mail. Sending it replaces the draft. */
     public function testADraft(): void
     {
         $ana = $this->novata('Ana Teste');
-        $this->s->inscricoes->salvarRascunho($this->campanha, $ana, ['nome' => 'Ana T']);
-        $this->s->inscricoes->salvarRascunho($this->campanha, $ana, ['nome' => 'Ana Te', 'nivel' => 'mestrado']);
+        $this->s->inscricoes->salvarRascunho($this->campanha, $ana, ['observacoes' => 'Chego']);
+        $this->s->inscricoes->salvarRascunho($this->campanha, $ana, ['observacoes' => 'Chego tarde', 'rodadas' => ['presencial'], 'preferencia' => ['final']]);
         $i = $this->s->inscricoes->ler($this->campanha, $ana);
         $this->assertSame(['rascunho', []], [$i['estado'], $i['candidaturas']]);
-        $this->assertSame(['nome' => 'Ana Te', 'nivel' => ['codigo' => 'mestrado', 'rotulo' => 'Mestrado']], array_column($this->s->envios->ler((int) $i['envio']['envio_id']), 'valor', 'codigo'));
-        $this->assertSame('Ana Teste', $this->s->pessoas->nome($ana));
+        $this->assertSame(['rodadas' => [['codigo' => 'presencial', 'rotulo' => 'Competição']], 'preferencia' => [['codigo' => 'final', 'rotulo' => 'Final']], 'observacoes' => 'Chego tarde'], array_column($this->s->envios->ler((int) $i['envio']['envio_id']), 'valor', 'codigo'));
         $this->assertSame([], $this->enviarFila());
 
         $this->inscrever($ana);
-        $this->assertSame(['enviado'], $this->banco->coluna('SELECT estado FROM voluntario_envio'));
+        $this->assertSame(['enviado'], $this->banco->coluna('SELECT estado FROM voluntario_envio WHERE inscricao_id IS NOT NULL'));
     }
 
     /** One wrong answer, and nothing at all is saved. The error says which question. */
     public function testAWrongAnswerSavesNothing(): void
     {
         $ana = $this->novata('Ana Teste');
-        $this->assertSame(['ano-formatura'], array_keys($this->erros(fn() => $this->inscrever($ana, ['ano-formatura' => 1066]))));
+        $this->cadastrar($ana);
+        $this->assertSame(['preferencia'], array_keys($this->erros(fn() => $this->inscrever($ana, ['preferencia' => ['nao-existe']]))));
         $this->assertSame(['rodadas'], array_keys($this->erros(fn() => $this->inscrever($ana, ['rodadas' => null, 'quando' => null, 'preferencia' => null]))));
-        $this->assertSame([0, 0, 0], [$this->quantas('voluntario_inscricao'), $this->quantas('voluntario_envio'), $this->quantas('voluntario_email')]);
+        $this->assertSame([0, 0, 0], [$this->quantas('voluntario_inscricao'), $this->quantas('voluntario_envio', 'inscricao_id IS NOT NULL'), $this->quantas('voluntario_email')]);
     }
 
     /** Open from 8 January 09:00 to 20 January 23:59:59. HR can also close it before. */
@@ -133,7 +134,8 @@ final class InscricoesTest extends InscricaoDbTestCase
     public function testTheFormChangedMeanwhile(): void
     {
         $ana = $this->novata('Ana Teste');
-        $tela = $this->s->inscricoes->formulario($this->campanha);
+        $this->cadastrar($ana);
+        $tela = $this->s->inscricoes->formulario($this->campanha, $ana);
         $enviar = fn(int $versao, int $privacidade) => $this->s->inscricoes->enviar($this->campanha, $ana, $versao, $privacidade, self::respostas());
         $this->recusa(Recusado::ESTADO, fn() => $enviar($tela['formulario']['versao_id'] - 1, (int) $tela['privacidade']['texto_id']));
         $this->recusa(Recusado::ESTADO, fn() => $enviar($tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'] + 1));
@@ -234,13 +236,13 @@ final class InscricoesTest extends InscricaoDbTestCase
         foreach (['privacidade', 'Nenhuma rodada está aberta', 'lembrete'] as $falta) {
             $this->assertStringContainsString($falta, $mensagem);
         }
-        $this->recusa(Recusado::FECHADA, fn() => $this->s->inscricoes->formulario($this->campanha));
+        $this->recusa(Recusado::FECHADA, fn() => $this->s->inscricoes->formulario($this->campanha, $this->novata('Ana Teste')));
     }
 
     /** Loading the same example again changes nothing, so HR can fix a line and load the whole file. */
     public function testLoadingTheFileTwice(): void
     {
-        $fotografar = fn() => array_map(fn(string $t) => $this->banco->linhas("SELECT * FROM $t"), ['voluntario_formulario_versao', 'voluntario_pergunta', 'voluntario_item', 'voluntario_texto', 'voluntario_email_modelo', 'voluntario_campanha', 'voluntario_rodada']);
+        $fotografar = fn() => array_map(fn(string $t) => $this->banco->linhas("SELECT * FROM $t"), ['voluntario_formulario_versao', 'voluntario_pergunta', 'voluntario_item', 'voluntario_texto', 'voluntario_email_modelo', 'voluntario_campanha', 'voluntario_rodada', 'voluntario_programa']);
         $antes = $fotografar();
         $this->clock->moveTo('2099-01-11 10:00:00');
         $this->carregar(self::exemplo('inscricao.json'));

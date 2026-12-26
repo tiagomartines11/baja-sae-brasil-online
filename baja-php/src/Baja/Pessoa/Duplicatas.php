@@ -18,6 +18,9 @@ use Baja\Voluntario\EstadoCandidatura;
  *     decidir()    the same person, or two people
  *     separar()    undoes a join
  *
+ * SEEING needs voluntario.manage, and deciding needs voluntario.approve:
+ * joining somebody to an approved record approves them.
+ *
  * JOINING MOVES NOTHING. The record that goes is marked as part of the one
  * that stays (pessoa.unida_a_id), and everybody who reads a person reads all
  * their records (Pessoas::registros). So a mistake can be undone.
@@ -53,9 +56,10 @@ final class Duplicatas
      * One pair for every two people. Only those this user may see, both of
      * them: of the others, how many there are.
      *
+     * @param int|null $soDe only the pairs of this person
      * @return array{pares: list<array{par: int, sinais: string[], pessoas: array{0: int, 1: int}}>, de_outros: int}
      */
-    public function pendentes(?User $leitor): array
+    public function pendentes(?User $leitor, ?int $soDe = null): array
     {
         $pares = [];
         $veTudo = $leitor !== null && Authorization::canEverywhere($leitor, Permission::VOLUNTARIO_MANAGE);
@@ -69,12 +73,12 @@ final class Duplicatas
         foreach ($this->banco->linhas('SELECT duplicata_id, pessoa_a_id, pessoa_b_id, sinais FROM pessoa_duplicata WHERE decisao IS NULL ORDER BY duplicata_id') as $l) {
             $pessoas = [$sobrevivente((int) $l['pessoa_a_id']), $sobrevivente((int) $l['pessoa_b_id'])];
             sort($pessoas);
-            if ($pessoas[0] !== $pessoas[1]) {
+            if ($pessoas[0] !== $pessoas[1] && ($soDe === null || in_array($sobrevivente($soDe), $pessoas, true))) {
                 $pares["$pessoas[0]-$pessoas[1]"] ??= ['par' => (int) $l['duplicata_id'], 'sinais' => [], 'pessoas' => $pessoas];
                 array_push($pares["$pessoas[0]-$pessoas[1]"]['sinais'], ...explode(',', $l['sinais']));
             }
         }
-        $visiveis = array_filter($pares, fn(array $p) => $veTudo || $this->podeDecidir($leitor, $p['pessoas']));
+        $visiveis = array_filter($pares, fn(array $p) => $veTudo || $this->pode($leitor, Permission::VOLUNTARIO_MANAGE, $p['pessoas']));
         return [
             'pares' => array_values(array_map(static fn(array $p) => ['sinais' => array_values(array_unique($p['sinais']))] + $p, $visiveis)),
             'de_outros' => count($pares) - count($visiveis),
@@ -112,7 +116,8 @@ final class Duplicatas
             'equipes' => $lista("SELECT DISTINCT CONCAT_WS(', ', equipe, escola) FROM pessoa_vinculo WHERE pessoa_id IN ($em)"),
             'historico' => $lista("SELECT DISTINCT CONCAT_WS(' ', ano, COALESCE(evento_id, evento_texto)) AS evento FROM voluntario_historico WHERE pessoa_id IN ($em) ORDER BY evento"),
             'inscricoes' => $lista("SELECT CONCAT(c.codigo, ' (', i.estado, ')') FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) WHERE i.pessoa_id IN ($em) ORDER BY c.campanha_id, i.inscricao_id"),
-            'cadastro' => $lista("SELECT CONCAT(DATE_FORMAT(criado_em, '%d/%m/%Y'), ', ', origem) FROM pessoa WHERE pessoa_id IN ($em) ORDER BY criado_em"),
+            'cadastro de voluntario' => $lista("SELECT CONCAT(programa_id, ' (', estado, ')') FROM voluntario_cadastro WHERE pessoa_id IN ($em) ORDER BY programa_id, cadastro_id"),
+            'criado' => $lista("SELECT CONCAT(DATE_FORMAT(criado_em, '%d/%m/%Y'), ', ', origem) FROM pessoa WHERE pessoa_id IN ($em) ORDER BY criado_em"),
         ]);
     }
 
@@ -274,15 +279,15 @@ final class Duplicatas
         }
     }
 
-    private function podeDecidir(?User $usuario, array $pessoaIds): bool
+    private function pode(?User $usuario, Permission $permissao, array $pessoaIds): bool
     {
-        return array_filter($pessoaIds, fn(int $id) => !$this->acesso->pode($usuario, Permission::VOLUNTARIO_MANAGE, $id)) === [];
+        return array_filter($pessoaIds, fn(int $id) => !$this->acesso->pode($usuario, $permissao, $id)) === [];
     }
 
     /** @param int[]|null $pessoaIds null: no such record, which is answered in the same words */
     private function exigir(User $autor, ?array $pessoaIds): void
     {
-        if ($pessoaIds === null || !$this->podeDecidir($autor, $pessoaIds)) {
+        if ($pessoaIds === null || !$this->pode($autor, Permission::VOLUNTARIO_APPROVE, $pessoaIds)) {
             throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a estes cadastros, ou eles não existem.');
         }
     }

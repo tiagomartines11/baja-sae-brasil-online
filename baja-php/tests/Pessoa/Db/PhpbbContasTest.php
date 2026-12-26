@@ -32,10 +32,10 @@ final class PhpbbContasTest extends TestCase
             $this->markTestSkipped($motivo);
         }
         $this->pdo = WritableTestDatabase::separatePdo();
-        $this->pdo->exec("CREATE TEMPORARY TABLE phpbb_users (user_id INT PRIMARY KEY, username VARCHAR(255), user_email VARCHAR(100), user_type TINYINT)");
+        $this->pdo->exec("CREATE TEMPORARY TABLE phpbb_users (user_id INT PRIMARY KEY, username VARCHAR(255), user_email VARCHAR(100), user_type TINYINT, user_regdate INT)");
         $this->pdo->exec("CREATE TEMPORARY TABLE phpbb_config (config_name VARCHAR(190) PRIMARY KEY, config_value VARCHAR(190))");
         // Types: 0 normal, 1 not activated, 2 a robot, 3 the founder. Account 1 is "anonymous".
-        $this->pdo->exec("INSERT INTO phpbb_users VALUES (1, 'Anonymous', '', 2), (50, 'Ana &amp; Bia', 'ana@exemplo.invalid', 0), (51, 'inativa', 'x@exemplo.invalid', 1), (52, 'robo', 'x@exemplo.invalid', 2), (53, 'fundador', 'f@exemplo.invalid', 3)");
+        $this->pdo->exec("INSERT INTO phpbb_users VALUES (1, 'Anonymous', '', 2, 0), (50, 'Ana &amp; Bia', 'ana@exemplo.invalid', 0, " . strtotime('2017-03-16 23:59:59') . "), (51, 'inativa', 'x@exemplo.invalid', 1, 0), (52, 'robo', 'x@exemplo.invalid', 2, 0), (53, 'fundador', 'f@exemplo.invalid', 3, 0)");
         $this->ajustar('1', '1');
     }
 
@@ -48,11 +48,12 @@ final class PhpbbContasTest extends TestCase
     {
         $contas = new PhpbbContas($this->pdo);
         $ana = $contas->buscar(50);
-        $this->assertSame([50, 'Ana & Bia', 'ana@exemplo.invalid', true], [$ana->id, $ana->usuario, $ana->email, $ana->emailConfirmado]);
+        $this->assertSame([50, 'Ana & Bia', 'ana@exemplo.invalid', true, '2017-03-16'], [$ana->id, $ana->usuario, $ana->email, $ana->emailConfirmado, $ana->criadaEm]);
         foreach ([0, 1, 51, 52, 99] as $id) {
             $this->assertNull($contas->buscar($id), "account $id");
         }
         $this->assertFalse($contas->buscar(53)->emailConfirmado, 'the forum never asks the founder to confirm');
+        $this->assertNull($contas->buscar(53)->criadaEm, 'the forum does not say when');
     }
 
     /** Activation settings of phpBB: 0 none, 1 by the user (by e-mail), 2 by an administrator, 3 closed. Only 1, with e-mail switched on, proves anything. */

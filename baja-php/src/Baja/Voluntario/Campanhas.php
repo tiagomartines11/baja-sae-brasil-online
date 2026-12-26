@@ -22,7 +22,7 @@ use DateTimeImmutable;
  */
 final class Campanhas
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Formularios $formularios, private Modelos $modelos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Formularios $formularios, private Modelos $modelos, private Programas $programas)
     {
     }
 
@@ -124,6 +124,8 @@ final class Campanhas
                 }
             });
         }
+        // Nobody can sign up without a registration.
+        $tentar(fn() => $this->programas->conferirFormulario((int) $this->programas->cadastro((string) $c['programa_id'])['formulario_id']));
         foreach (Modelos::codigos() as $codigo) {
             $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo));
         }

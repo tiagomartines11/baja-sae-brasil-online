@@ -27,8 +27,11 @@ final class Fatos
 {
     /** These are about one round, so two questions may fill them in, one for each round. */
     public const DE_RODADA = ['disponibilidade', 'preferencia'];
+    /** These only make sense in the form of a campaign. */
+    public const DO_EVENTO = ['disponibilidade', 'preferencia', 'rodadas'];
     /** @var array<string, string[]> fact => types of question that can fill it in */
     private const TIPOS = [
+        'pessoa.tem_cpf' => ['sim_nao'], // Not stored: a foreigner says here that they have none (CadastroVoluntario).
         'pessoa.nome' => ['texto_curto'], 'pessoa.apelido' => ['texto_curto'], 'pessoa.telefone' => ['texto_curto'], 'pessoa.empresa' => ['texto_curto'], 'pessoa.empresa_cidade' => ['texto_curto'],
         'pessoa.cpf' => ['texto_curto'], 'pessoa.sae_associado' => ['sim_nao'], 'pessoa.areas' => ['varias'], 'pessoa.participacoes' => ['numero'],
         'formacao.nivel' => ['escolha'], 'formacao.curso' => ['texto_curto'], 'formacao.escola' => ['texto_curto'], 'formacao.ano' => ['numero'], 'formacao.concluida' => ['sim_nao'],
@@ -95,11 +98,11 @@ final class Fatos
      *
      * @param list<array<string, mixed>> $perguntas
      * @param array<string, mixed> $respostas from Respostas::conferir()
-     * @return array{avisos: string[], rodadas: string[]|null, disponibilidade: array<int, ?Disponibilidade>, preferencia: array<int, string[]>}
+     * @return array{avisos: string[], cpf: ?string, rodadas: string[]|null, disponibilidade: array<int, ?Disponibilidade>, preferencia: array<int, string[]>}
      */
     public function gravar(int $pessoaId, string $programaId, array $perguntas, #[\SensitiveParameter] array $respostas): array
     {
-        $deRodada = ['avisos' => [], 'rodadas' => null, 'disponibilidade' => [], 'preferencia' => []];
+        $deRodada = ['avisos' => [], 'cpf' => null, 'rodadas' => null, 'disponibilidade' => [], 'preferencia' => []];
         // What they say now replaces what they said before, on any of their records.
         $registros = $this->pessoas->registros($pessoaId);
         $campos = $grupos = [];
@@ -122,8 +125,12 @@ final class Fatos
                 case $valor === null:
                     break; // Left blank: what we had stays.
                 case $p['fato'] === 'pessoa.cpf':
-                    $aviso = $this->guardarCpf($pessoaId, $valor);
-                    $deRodada['avisos'] = [...$deRodada['avisos'], ...($aviso === null ? [] : [$aviso])];
+                    $deRodada['cpf'] = $this->guardarCpf($pessoaId, $valor);
+                    if ($deRodada['cpf'] === 'nao_guardado') {
+                        $deRodada['avisos'][] = 'Não conseguimos guardar seu CPF agora. Vamos pedir de novo mais tarde.';
+                    }
+                    break;
+                case $p['fato'] === 'pessoa.tem_cpf':
                     break;
                 case $p['fato'] === 'pessoa.areas':
                     $this->banco->executar('DELETE FROM pessoa_area WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
@@ -147,20 +154,20 @@ final class Fatos
         return $deRodada;
     }
 
-    /** @return string|null a warning for the person, which never says that the CPF is somebody else's */
-    private function guardarCpf(int $pessoaId, #[\SensitiveParameter] string $cpf): ?string
+    /** @return string informado, em_conflito (on another record: for HR, the person must not be told) or nao_guardado (no key) */
+    private function guardarCpf(int $pessoaId, #[\SensitiveParameter] string $cpf): string
     {
         try {
             $this->cpf->guardar($pessoaId, $cpf, 'inscricao');
-            return null;
+            return 'informado';
         } catch (Recusado $e) {
             if ($e->motivo === Recusado::EM_USO) {
                 $this->pessoas->apontarDuplicata($pessoaId, (int) $this->cpf->buscar($cpf), ['cpf']);
-                return null;
+                return 'em_conflito';
             }
             if ($e->motivo === Recusado::SEM_CHAVE) {
                 error_log('Voluntarios: a CPF was not stored, because STORAGE_ENCRYPTION_KEY is missing or wrong');
-                return 'Não conseguimos guardar seu CPF agora. Vamos pedir de novo mais tarde.';
+                return 'nao_guardado';
             }
             throw $e;
         }

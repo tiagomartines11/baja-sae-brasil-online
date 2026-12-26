@@ -206,4 +206,17 @@ final class CofreCpfTest extends VoluntarioDbTestCase
         $this->assertNotNull($this->s->cpf->mascarado($certa));
         $this->assertSame(CofreCpf::IGUAL, $this->s->cpf->guardar($certa, self::cpf('321321321'), 'manual'));
     }
+
+    /** "Is this the CPF of this person?" Three answers, and never whose it is. A duplicate record of Ana's counts as Ana. */
+    public function testIsItTheSamePerson(): void
+    {
+        [$ana, $repetida, $bia, $caio] = [$this->pessoa('Ana Teste'), $this->pessoa('Ana T.'), $this->pessoa('Bia Teste'), $this->pessoa('Caio Teste')];
+        $this->s->cpf->guardar($repetida, self::cpf('123123123'), 'manual');
+        $this->s->cpf->guardar($bia, self::cpf('321321321'), 'manual');
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$ana, $repetida]);
+        $perguntar = fn(int $pessoa, string $cpf) => $this->s->mesmaPessoa->conferir($pessoa, self::cpf($cpf));
+        $this->assertSame(['mesma', 'outra', 'outra'], [$perguntar($ana, '123123123'), $perguntar($ana, '321321321'), $perguntar($ana, '456456456')]);
+        $this->assertSame(['outra', 'nao_sei'], [$perguntar($caio, '123123123'), $perguntar($caio, '456456456')]);
+        $this->recusa(Recusado::CPF_INVALIDO, fn() => $this->s->mesmaPessoa->conferir($ana, '123'));
+    }
 }

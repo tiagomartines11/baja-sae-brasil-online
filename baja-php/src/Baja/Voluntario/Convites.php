@@ -101,12 +101,7 @@ final class Convites
     /** @return int[] */
     private function conhecidas(string $programaId, int $campanhaId): array
     {
-        $programas = $this->cadastros->programaEAcima($programaId);
-        foreach ($this->banco->coluna('SELECT programa_id FROM programa') as $outro) {
-            if (in_array($programaId, $this->cadastros->programaEAcima((string) $outro), true) && !in_array($outro, $programas, true)) {
-                $programas[] = $outro;
-            }
-        }
+        $programas = [...$this->cadastros->programaEAcima($programaId), ...$this->cadastros->programasAbaixo($programaId)];
         $em = Banco::marcas($programas);
         $ids = $this->banco->coluna(
             "SELECT h.pessoa_id FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id) WHERE a.programa_id IN ($em)

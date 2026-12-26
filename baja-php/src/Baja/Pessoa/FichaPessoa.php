@@ -96,6 +96,17 @@ final class FichaPessoa
         return null;
     }
 
+    /**
+     * For a query over pessoa_formacao f, grouped by person: 1 graduated, 0
+     * not yet, NULL when what is on file does not say. Without "concluded",
+     * the year decides, and this year's does not count yet.
+     */
+    public static function formadoSql(int $esteAno): string
+    {
+        return "MAX(CASE WHEN f.nivel IN ('especializacao', 'mestrado', 'doutorado') THEN 1 WHEN f.nivel = 'tecnico' THEN 0
+            WHEN f.concluida IS NOT NULL THEN f.concluida WHEN f.ano_conclusao IS NOT NULL THEN f.ano_conclusao < $esteAno END)";
+    }
+
     public function mudarSituacao(int $pessoaId, string $programaId, string $situacao, string $inicio, string $motivo, ?int $autorId, ?string $expiraEm = null): void
     {
         self::exigirPeriodo($inicio, $expiraEm);

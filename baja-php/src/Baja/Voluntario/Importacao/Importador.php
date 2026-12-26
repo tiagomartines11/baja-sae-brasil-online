@@ -30,6 +30,10 @@ use Throwable;
  * value that is there is never replaced: if the spreadsheet says something
  * else, the row gets a warning (aviso).
  *
+ * EVERYBODY GETS A REGISTRATION as a volunteer of the program: approved for
+ * whoever has worked or has a rank, waiting for HR for the others
+ * (RegistroCadastro::completarImportados).
+ *
  * A DRY RUN IS THE SAME CODE, inside a transaction that is undone at the end.
  * So what it counts is what the real run does.
  *
@@ -105,6 +109,8 @@ final class Importador
                     $this->umaLinha($numero, $celulas, $importacaoId, $autorId);
                 }
                 $r = $this->relatorio;
+                $cadastros = $this->s->registroCadastro->completarImportados($this->programa, array_values($this->pessoaDaLinha), $autorId);
+                $r->somar(['cadastros aprovados' => $cadastros['aprovados'], 'cadastros em análise' => $cadastros['em_analise']]);
                 $r->gravou = $gravar && !$r->bloqueado() && $r->gravados() > 0;
                 if ($r->gravou) {
                     $banco->executar('UPDATE voluntario_importacao SET importadas = ?, pendentes = ? WHERE importacao_id = ?', [

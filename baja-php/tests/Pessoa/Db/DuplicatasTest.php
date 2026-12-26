@@ -397,11 +397,14 @@ final class DuplicatasTest extends InscricaoDbTestCase
     /**
      * Whoever manages AERO sees people with a tie to AERO. Of a pair with
      * somebody known only to another program, they learn that it exists, and
-     * neither see it nor decide it. Of a pair of their own people, they do both.
+     * neither see it nor decide it. Of a pair of their own people, whoever
+     * manages sees it, and only HR decides: joining somebody to an approved
+     * record approves them.
      */
     public function testEachManagerDecidesOnlyAboutTheirOwnPeople(): void
     {
-        $aero = $this->usuarioCom('aero', 'program_manager', ScopeNode::programa('AERO'));
+        $gerente = $this->usuarioCom('gerente', 'program_manager', ScopeNode::programa('AERO'));
+        $aero = $this->usuarioCom('aero', 'volunteer_hr', ScopeNode::programa('AERO'));
         [$um, $dois, $deFora] = [$this->pessoa('Ana Teste'), $this->pessoa('Ana Teste'), $this->antiga('Ana Teste')];
         $this->trabalhou($um, 'asa', 'AERO');
         $this->trabalhou($dois, 'asa', 'AERO');
@@ -416,9 +419,11 @@ final class DuplicatasTest extends InscricaoDbTestCase
         foreach ([Duplicatas::MESMA, Duplicatas::DIFERENTE] as $decisao) {
             $this->assertFalse($this->decidir($um, $deFora, $decisao, quem: $aero)['feito']);
         }
+        $this->assertSame($lista, $this->s->duplicatas->pendentes($gerente));
+        $this->assertFalse($this->decidir($um, $dois, Duplicatas::MESMA, quem: $gerente)['feito']);
         $this->assertTrue($this->decidir($um, $dois, Duplicatas::MESMA, quem: $aero)['feito']);
         $this->unir($um, $deFora);
-        $ninguem = $this->usuarioCom('baja', 'program_manager', ScopeNode::programa('BAJA'));
+        $ninguem = $this->usuarioCom('baja', 'volunteer_hr', ScopeNode::programa('BAJA'));
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->duplicatas->separar($this->codigo($dois), $ninguem));
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->duplicatas->separar('nao-existe', $this->rh));
     }

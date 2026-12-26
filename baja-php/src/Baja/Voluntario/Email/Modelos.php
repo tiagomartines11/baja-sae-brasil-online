@@ -21,6 +21,8 @@ final class Modelos
     public const CONVITE = 'convite';
     public const LINK_CONTA = 'link_conta';
     public const CONTA_LIGADA = 'conta_ligada';
+    /** HR decided, or asked for something. It says only that there is news: the text is on the person's page. */
+    public const CADASTRO = 'cadastro_novidade';
     public const INSCRICAO_RECEBIDA = 'inscricao_recebida';
     public const LEMBRETE = 'lembrete';
 
@@ -32,6 +34,7 @@ final class Modelos
         ],
         self::LINK_CONTA => ['link' => ['https://app.exemplo.invalid/voluntarios/entrar#exemplo', true], 'validade' => ['03/01/2099 10:00', true]],
         self::CONTA_LIGADA => ['nome' => ['Maria Exemplo']],
+        self::CADASTRO => ['nome' => ['Maria Exemplo'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
         self::INSCRICAO_RECEBIDA => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodadas' => ["- Relatórios\n- Competição"], 'link' => ['https://app.exemplo.invalid/voluntarios']],
         self::LEMBRETE => [
             'nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'itens' => ["- Restrições alimentares: até 01/03/2099 18:00\n- Tamanho da camiseta: até 05/03/2099 23:59", true],

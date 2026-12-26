@@ -305,4 +305,29 @@ final class PessoasTest extends VoluntarioDbTestCase
             $this->assertSame($ve, $this->s->acesso->pode($this->usuarioCom($nome, 'volunteer_manager', $onde), Permission::VOLUNTARIO_MANAGE, $ana), $nome);
         }
     }
+
+    /**
+     * A pair is listed for the same name. Later both type the same CPF, a
+     * much stronger sign: it is added to the pair. HR had already said "two
+     * people" of another pair, before anybody knew about the CPF: that one is
+     * asked again. A sign HR already knew does not bring a pair back.
+     */
+    public function testAPairGainsNewSigns(): void
+    {
+        [$ana, $bia, $caio] = [$this->pessoa('Ana Teste'), $this->pessoa('Ana Teste'), $this->pessoa('Ana Teste')];
+        $par = fn(int $outra) => array_values($this->banco->linha('SELECT sinais, decisao FROM pessoa_duplicata WHERE pessoa_a_id = ? AND pessoa_b_id = ?', [$ana, $outra]));
+        $this->assertTrue($this->s->pessoas->apontarDuplicata($ana, $bia, ['nome']));
+        $this->assertFalse($this->s->pessoas->apontarDuplicata($bia, $ana, ['nome', 'cpf']));
+        $this->assertSame(['nome,cpf', null], $par($bia));
+
+        $this->s->pessoas->apontarDuplicata($ana, $caio, ['nome']);
+        $this->banco->executar("UPDATE pessoa_duplicata SET decisao = 'diferente' WHERE pessoa_b_id = ?", [$caio]);
+        $this->s->pessoas->apontarDuplicata($ana, $caio, ['email']);
+        $this->assertSame(['nome', 'diferente'], $par($caio));
+        $this->s->pessoas->apontarDuplicata($ana, $caio, ['cpf']);
+        $this->assertSame(['nome,cpf', null], $par($caio));
+        $this->banco->executar("UPDATE pessoa_duplicata SET decisao = 'diferente' WHERE pessoa_b_id = ?", [$caio]);
+        $this->s->pessoas->apontarDuplicata($ana, $caio, ['cpf']);
+        $this->assertSame(['nome,cpf', 'diferente'], $par($caio));
+    }
 }

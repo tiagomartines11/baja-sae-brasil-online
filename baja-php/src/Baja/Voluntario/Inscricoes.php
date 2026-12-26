@@ -9,16 +9,21 @@ use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
+use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\Envios;
 use Baja\Voluntario\Formulario\Fatos;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Respostas;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
+use Baja\Voluntario\Formulario\ValoresConhecidos;
 
 /**
  * Signing up to a campaign (BAJAAPP-119).
  *
- *     formulario()       what to show, with the privacy notice
+ * The registration comes first (CadastroVoluntario): enviar() asks for one
+ * that was sent. It does not have to be approved yet.
+ *
+ *     formulario()       what to show, with the privacy notice and what we already know
  *     salvarRascunho()   as they type; nothing is required yet
  *     enviar()           signs up, or changes a sign-up while the campaign is open
  *     desistir()         leaves one round
@@ -41,17 +46,28 @@ final class Inscricoes
         private Fatos $fatos,
         private Textos $textos,
         private Fila $fila,
+        private CadastroVoluntario $cadastro,
+        private ValoresConhecidos $conhecidos,
     ) {
     }
 
     /**
-     * @return array{formulario: array, privacidade: array<string, mixed>}
+     * "valores" is what we already know, by question code, in the format
+     * enviar() takes. See ValoresConhecidos.
+     *
+     * @return array{formulario: array, privacidade: array<string, mixed>, valores: array<string, mixed>}
      * @throws Recusado FECHADA
      */
-    public function formulario(int $campanhaId): array
+    public function formulario(int $campanhaId, int $pessoaId): array
     {
         $c = $this->aberta($campanhaId);
-        return ['formulario' => $this->formularios->montar($this->formularios->versaoAtual((int) $c['formulario_id']), $campanhaId), 'privacidade' => $this->textos->ler((int) $c['privacidade_texto_id'])];
+        $formulario = $this->montar($c);
+        $envio = $this->ler($campanhaId, $pessoaId)['envio'] ?? null;
+        return [
+            'formulario' => $formulario,
+            'privacidade' => $this->textos->ler((int) $c['privacidade_texto_id']),
+            'valores' => $this->conhecidos->para(Formularios::perguntas($formulario), $pessoaId, (string) $c['programa_id'], $envio, $campanhaId),
+        ];
     }
 
     /**
@@ -61,11 +77,11 @@ final class Inscricoes
      */
     public function salvarRascunho(int $campanhaId, int $pessoaId, #[\SensitiveParameter] array $entrada): void
     {
-        $formulario = $this->formulario($campanhaId)['formulario'];
+        $formulario = $this->montar($this->aberta($campanhaId));
         $perguntas = Formularios::perguntas($formulario);
         $respostas = Respostas::conferir($perguntas, $entrada, rascunho: true);
         $this->banco->transacao(function () use ($campanhaId, $pessoaId, $formulario, $perguntas, $respostas): void {
-            $this->envios->gravar($this->inscricao($campanhaId, $pessoaId), null, null, $formulario['versao_id'], $perguntas, $respostas, rascunho: true);
+            $this->envios->gravar(Dono::inscricao($this->inscricao($campanhaId, $pessoaId)), $formulario['versao_id'], $perguntas, $respostas, rascunho: true);
         });
     }
 
@@ -73,23 +89,24 @@ final class Inscricoes
      * @param int $versaoId      the version of the form the person had on screen
      * @param int $privacidadeId the version of the privacy notice they were shown
      * @return array{inscricao_id: int, avisos: string[]} warnings to show, in words
-     * @throws Recusado FECHADA; ESTADO when the form or the notice changed meanwhile
+     * @throws Recusado FECHADA; ESTADO when the form or the notice changed meanwhile, or they never sent their registration, or it was refused
      * @throws RespostasInvalidas
      */
     public function enviar(int $campanhaId, int $pessoaId, int $versaoId, int $privacidadeId, #[\SensitiveParameter] array $entrada): array
     {
-        ['formulario' => $formulario, 'privacidade' => $privacidade] = $this->formulario($campanhaId);
-        if ($formulario['versao_id'] !== $versaoId || (int) $privacidade['texto_id'] !== $privacidadeId) {
+        $campanha = $this->aberta($campanhaId);
+        $formulario = $this->montar($campanha);
+        $this->cadastro->exigirEnviado((string) $campanha['programa_id'], $pessoaId);
+        if ($formulario['versao_id'] !== $versaoId || (int) $campanha['privacidade_texto_id'] !== $privacidadeId) {
             throw new Recusado(Recusado::ESTADO, 'O formulário ou o aviso de privacidade mudou enquanto você respondia. Recarregue a página e confira suas respostas.');
         }
         $perguntas = Formularios::perguntas($formulario);
         $respostas = Respostas::conferir($perguntas, $entrada, rascunho: false);
-        $campanha = $this->campanhas->ler($campanhaId);
 
         return $this->banco->transacao(function () use ($campanha, $campanhaId, $pessoaId, $versaoId, $privacidadeId, $perguntas, $respostas): array {
             $pessoaId = $this->pessoas->sobrevivente($pessoaId);
             $inscricaoId = $this->inscricao($campanhaId, $pessoaId);
-            $this->envios->gravar($inscricaoId, null, null, $versaoId, $perguntas, $respostas, rascunho: false);
+            $this->envios->gravar(Dono::inscricao($inscricaoId), $versaoId, $perguntas, $respostas, rascunho: false);
             $this->textos->registrar($pessoaId, $privacidadeId, 'ciencia', $inscricaoId);
             $fatos = $this->fatos->gravar($pessoaId, (string) $campanha['programa_id'], $perguntas, $respostas);
             $this->candidatar($campanhaId, $pessoaId, $inscricaoId, $fatos, (string) (array_column($perguntas, 'codigo', 'fato')['rodadas'] ?? 'rodadas'));
@@ -131,7 +148,7 @@ final class Inscricoes
         ) as $c) {
             $candidaturas[$c['rodada_id']] ??= $c;
         }
-        return $i + ['candidaturas' => array_values($candidaturas), 'envio' => $this->envios->ultimo((int) $i['inscricao_id'], null, null, serveRascunho: true)];
+        return $i + ['candidaturas' => array_values($candidaturas), 'envio' => $this->envios->ultimo(Dono::inscricao((int) $i['inscricao_id']), serveRascunho: true)];
     }
 
     /** At any time, also after being selected: HR has to know. */
@@ -209,6 +226,11 @@ final class Inscricoes
         return $atual !== null ? (int) $atual['inscricao_id'] : $this->banco->inserir('voluntario_inscricao', [
             'campanha_id' => $campanhaId, 'pessoa_id' => $registros[0], 'estado' => 'rascunho', 'origem' => 'inscricao', 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
         ]);
+    }
+
+    private function montar(array $campanha): array
+    {
+        return $this->formularios->montar($this->formularios->versaoAtual((int) $campanha['formulario_id']), (int) $campanha['campanha_id']);
     }
 
     private function aberta(int $campanhaId): array

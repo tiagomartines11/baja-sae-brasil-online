@@ -70,14 +70,14 @@ final class RetencaoTest extends InscricaoDbTestCase
         $this->s->retencao->definir('logistica', 60, null);
         $this->s->retencao->definir('inscricao', 200, null);
         $this->assertSame(['logistica' => 2], $this->aplicar('2099-06-01 10:00:00'));
-        $this->assertSame(1, $this->quantas('voluntario_envio'));
+        $this->assertSame([1, 1], [$this->quantas('voluntario_envio', 'inscricao_id IS NOT NULL'), $this->quantas('voluntario_envio', 'cadastro_id IS NOT NULL')]);
         // The sign-up form, one period of availability and two preferences.
         $this->assertSame(['inscricao' => 4], $this->aplicar('2099-11-01 10:00:00'));
-        $this->assertSame(0, $this->quantas('voluntario_envio'));
+        $this->assertSame([0, 1], [$this->quantas('voluntario_envio', 'inscricao_id IS NOT NULL'), $this->quantas('voluntario_envio', 'cadastro_id IS NOT NULL')], 'her registration is not about the event: it stays');
 
         $this->assertSame('confirmado', $this->estado($this->ana));
         $this->assertSame(4, $this->quantas('voluntario_candidatura_mudanca', "candidatura_id = {$this->ana}"));
-        $this->assertSame(3, $this->quantas('voluntario_aceite'));
+        $this->assertSame(4, $this->quantas('voluntario_aceite'));
         $this->assertSame('Ana Teste', $this->s->pessoas->nome((int) $this->banco->valor('SELECT pessoa_id FROM pessoa_documento')));
     }
 

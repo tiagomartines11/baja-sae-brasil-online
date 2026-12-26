@@ -40,7 +40,7 @@ final class DuplicatasComando extends Comando
                            Um par sem decisão continua na lista
               --separar    desfaz uma união: o código do cadastro que tinha sido unido a outro
               --gravar     sem isto é uma simulação, e nada é gravado
-              --autor      seu usuário, com voluntario.manage nos programas das duas pessoas
+              --autor      seu usuário, com voluntario.approve nos programas das duas pessoas (para a lista, basta voluntario.manage)
 
             TXT;
     }
