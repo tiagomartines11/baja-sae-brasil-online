@@ -46,10 +46,8 @@ final class Inscricoes
         private Candidaturas $candidaturas,
         private Formularios $formularios,
         private Envios $envios,
-        private Fatos $fatos,
         private Textos $textos,
         private Fila $fila,
-        private CadastroVoluntario $cadastro,
         private ValoresConhecidos $conhecidos,
         private Modelos $modelos,
         private Rascunhos $rascunhos,
@@ -91,7 +89,7 @@ final class Inscricoes
             'privacidade' => $this->textos->ler((int) $c['privacidade_texto_id']),
             'faltas' => $this->faltas($pessoaId, (string) $c['programa_id']),
             'equipes' => $this->equipes->ler($pessoaId, (string) $c['programa_id']),
-            'valores' => $this->conhecidos->para(Formularios::perguntas($formulario), $pessoaId, (string) $c['programa_id'], $envio, $campanhaId),
+            'valores' => $this->conhecidos->para(Formularios::perguntas($formulario), $pessoaId, $campanhaId, $envio),
         ] + $this->rascunhos->tela($envio, Formularios::perguntas($formulario));
     }
 
@@ -111,27 +109,12 @@ final class Inscricoes
     }
 
     /**
-     * @param int $versaoId      the version of the form the person had on screen
-     * @param int $privacidadeId the version of the privacy notice they were shown
-     * @return array{inscricao_id: int, avisos: string[]} warnings to show, in words
-     * @throws Recusado FECHADA; ESTADO when the form or the notice changed meanwhile, or they never sent their registration, or it was refused
-     * @throws RespostasInvalidas
-     */
-    public function enviar(int $campanhaId, int $pessoaId, int $versaoId, int $privacidadeId, #[\SensitiveParameter] array $entrada): array
-    {
-        $campanha = $this->aberta($campanhaId);
-        $this->cadastro->exigirEnviado((string) $campanha['programa_id'], $pessoaId);
-        return $this->gravar($campanha, $pessoaId, $versaoId, $privacidadeId, $entrada, [], static fn() => null);
-    }
-
-    /**
-     * Signs up, or changes a sign-up, from the one page of BAJAAPP-135. It
-     * takes the place of enviar(), which goes away with CadastroVoluntario.
+     * Signs up, or changes a sign-up.
      *
      * @param int $versaoId        the version of the form the person had on screen
      * @param int $privacidadeId   the version of the privacy notice they were shown
      * @param string|null $equipes null: "Continua igual". A text: "Mudou", and HR reads it again
-     * @return array{inscricao_id: int, avisos: string[]}
+     * @return array{inscricao_id: int, avisos: string[]} avisos: warnings to show, in words; none for now
      * @throws Recusado FECHADA; ESTADO when something is in "faltas" of formulario(), when the campaign is not for them, when they are in another event on the same days, when the form or the notice changed, or when they never asked to be a volunteer, or were refused
      * @throws RespostasInvalidas the key is the code of the question, or "equipes"
      */
@@ -192,12 +175,11 @@ final class Inscricoes
             $this->exigirPublico($campanha, $pessoaId, $this->interna($campanhaId, $pessoaId), mesmoSemSaber: false);
             $this->envios->gravar(Dono::inscricao($inscricaoId), $versaoId, $perguntas, $respostas, rascunho: false);
             $this->textos->registrar($pessoaId, $privacidadeId, 'ciencia', $inscricaoId);
-            $fatos = $this->fatos->gravar($pessoaId, (string) $campanha['programa_id'], $perguntas, $respostas);
-            $this->candidatar($campanhaId, $pessoaId, $inscricaoId, $fatos, (string) (array_column($perguntas, 'codigo', 'fato')['rodadas'] ?? 'rodadas'));
+            $this->candidatar($campanhaId, $pessoaId, $inscricaoId, Fatos::em($perguntas, $respostas), (string) (array_column($perguntas, 'codigo', 'fato')['rodadas'] ?? 'rodadas'));
             $this->banco->executar("UPDATE voluntario_inscricao SET estado = 'enviada', enviada_em = ? WHERE inscricao_id = ?", [$agora, $inscricaoId]);
             // Once per sign-up: correcting an answer does not send another e-mail.
             $this->fila->colocar("inscricao_recebida:$inscricaoId", Modelos::INSCRICAO_RECEBIDA, (string) $campanha['programa_id'], $pessoaId, ['campanha_id' => $campanhaId]);
-            return ['inscricao_id' => $inscricaoId, 'avisos' => $fatos['avisos']];
+            return ['inscricao_id' => $inscricaoId, 'avisos' => []];
         }, concorrida: true);
     }
 

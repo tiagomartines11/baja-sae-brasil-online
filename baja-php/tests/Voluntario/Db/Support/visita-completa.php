@@ -15,30 +15,37 @@ require dirname(__DIR__, 4) . '/vendor/autoload.php';
 
 WritableTestDatabase::whyUnavailable();
 $s = new Servicos(new Banco(WritableTestDatabase::propel()), new FixedClock('2099-01-10 10:00:00'));
-[$doCadastro, $daInscricao] = json_decode((string) file_get_contents('php://stdin'), true, 32, JSON_THROW_ON_ERROR);
+[$cartoes, $daInscricao] = json_decode((string) file_get_contents('php://stdin'), true, 32, JSON_THROW_ON_ERROR);
 $campanha = (int) $argv[2];
 while (microtime(true) < (float) $argv[1]) {
     usleep(200);
 }
 foreach (array_slice($argv, 3) as $conta) {
     $passo = 'account';
+    $nome = 'Gente ' . ucfirst(strtr($conta, '0123456789', 'abcdefghij')); // A name has no digits: 950001 is "Jfaaab".
     try {
-        $pessoa = $s->contas->criar(new ContaForum((int) $conta, "gente$conta", "gente$conta@exemplo.invalid", true, '2099-01-02'), "Gente $conta", 'ZZEXEMPLO');
-        $respostas = ['nome' => "Gente $conta"] + $doCadastro;
-        $passo = 'draft';
-        try {
-            $s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $pessoa, $respostas, null);
-        } catch (Recusado $e) {
-            if ($e->motivo !== Recusado::DESATUALIZADO) { // Saved in another tab meanwhile: the person reads it, and goes on.
-                throw $e;
+        $pessoa = $s->contas->criar(new ContaForum((int) $conta, "gente$conta", "gente$conta@exemplo.invalid", true, '2099-01-02'), $nome, 'ZZEXEMPLO');
+        // Saved in another tab meanwhile: the person reads it, and goes on.
+        $aceitaMaisNovo = static function (callable $acao): void {
+            try {
+                $acao();
+            } catch (Recusado $e) {
+                if ($e->motivo !== Recusado::DESATUALIZADO) {
+                    throw $e;
+                }
             }
-        }
-        $passo = 'registration';
-        $tela = $s->cadastroVoluntario->formulario('ZZEXEMPLO', $pessoa);
-        $s->cadastroVoluntario->enviar('ZZEXEMPLO', $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $respostas);
-        $passo = 'sign-up';
+        };
+        $passo = 'request';
+        $aviso = $s->perfil->privacidade($pessoa, 'ZZEXEMPLO')['texto_id'];
+        $versoes = array_column($s->voluntariado->situacao($pessoa, 'ZZEXEMPLO')['cartoes'], 'versao', 'codigo');
+        $comVersao = array_map(static fn(string $codigo, array $dados) => ['versao' => $versoes[$codigo], 'dados' => $dados], array_keys($cartoes), $cartoes);
+        $aceitaMaisNovo(static fn() => $s->voluntariado->pedir($pessoa, 'ZZEXEMPLO', $aviso, array_combine(array_keys($cartoes), $comVersao), null));
+        $s->historicoProprio->nuncaParticipei($pessoa, 'ZZEXEMPLO', true);
+        $passo = 'draft';
         $tela = $s->inscricoes->formulario($campanha, $pessoa);
-        $s->inscricoes->enviar($campanha, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $daInscricao);
+        $aceitaMaisNovo(static fn() => $s->inscricoes->salvarRascunho($campanha, $pessoa, $daInscricao, $tela['salvo']['envio_id'] ?? null));
+        $passo = 'sign-up';
+        $s->inscricoes->inscrever($campanha, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $daInscricao, null);
         echo "ok\n";
     } catch (Throwable $e) {
         echo "$passo: ", $e->getMessage(), "\n";

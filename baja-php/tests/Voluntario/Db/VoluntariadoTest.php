@@ -127,6 +127,33 @@ final class VoluntariadoTest extends InscricaoDbTestCase
         $this->assertSame([[], 'aprovado'], [$this->situacao()['faltas'], $this->situacao()['estado']]);
     }
 
+    /** A regional program (ZZSUB) under ZZEXEMPLO has no privacy notice of its own. Ana's registration serves both, whichever one the page names. */
+    public function testOneRegistrationForAProgramAndThoseUnderIt(): void
+    {
+        $this->con->exec("INSERT INTO programa (programa_id, nome, parent_id) VALUES ('ZZSUB', 'Programa regional de teste', 'ZZEXEMPLO')");
+        $this->novaRequisicao();
+        $this->pedirParaSer($this->ana);
+        $this->assertSame('em_analise', $this->s->voluntariado->situacao($this->ana, 'ZZSUB')['estado']);
+        $this->assertSame($this->cadastroDe($this->ana), $this->s->registroCadastro->vale('ZZSUB', $this->ana));
+    }
+
+    /**
+     * Ana has two records, each with a registration, and HR joins them. The
+     * approved one counts, whichever is asked about. Joining changes neither,
+     * so separating them gives each its own back.
+     */
+    public function testJoinedRecords(): void
+    {
+        $velha = $this->pessoa('Ana Teste');
+        $this->s->registroCadastro->criar('ZZEXEMPLO', $velha, \Baja\Voluntario\EstadoCadastro::APROVADO, 'importacao');
+        $this->pedirParaSer($this->ana);
+        $estados = fn(): array => [$this->cadastroDe($velha)['estado'], $this->cadastroDe($this->ana)['estado']];
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$this->ana, $velha]);
+        $this->assertSame(['aprovado', 'aprovado'], $estados());
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = NULL WHERE pessoa_id = ?', [$velha]);
+        $this->assertSame(['aprovado', 'em_analise'], $estados());
+    }
+
     /** Approved, with a phone and an education she confirmed, and one past event. */
     private function pessoaImportada(): void
     {

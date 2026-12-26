@@ -134,7 +134,7 @@ final class DuplicatasTest extends InscricaoDbTestCase
         $ana = $this->retrato($velha);
         $this->assertSame($ana, $this->retrato($nova));
         $this->assertSame([1, $antesNova['conta'], $antesNova['campanhas']], [$ana['fatos'], $ana['conta'], $ana['campanhas']]);
-        $this->assertSame('11 91111-1111', $ana['dados']['telefone']);
+        $this->assertSame('+5511911111111', $ana['dados']['telefone']);
         $this->assertSame([], $this->s->duplicatas->pendentes($this->rh)['pares']);
         $this->assertSame(['mesma', $this->rh->getUserId()], array_values($this->banco->linha('SELECT decisao, decidido_por FROM pessoa_duplicata WHERE duplicata_id = ?', [$lista['par']])));
 
@@ -244,7 +244,7 @@ final class DuplicatasTest extends InscricaoDbTestCase
         [$primeira, $segunda] = [$this->novata('Ana Teste'), $this->novata('Ana Teste')];
         $deSegunda = $this->inscrever($primeira);
         $this->clock->moveTo('2099-01-12 10:00:00');
-        $deTerca = $this->inscrever($segunda, ['telefone' => '11 92222-2222']);
+        $deTerca = $this->inscrever($segunda);
 
         $r = $this->decidir($primeira, $segunda, Duplicatas::MESMA);
         $this->assertStringContainsString('1 candidatura(s) repetida(s)', $r['texto']);
