@@ -15,8 +15,8 @@ class Template
             <meta http-equiv="Content-Language" content="pt-br">
             <meta http-equiv="x-ua-compatible" content="ie=edge">
             <meta name="google" content="notranslate">
-            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/css/materialize.min.css">
-            <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+            <link rel="stylesheet" href="css/materialize.min.css">
+            <link rel="stylesheet" href="css/material-icons.css">
             <link rel="icon" href="img/baja.png" type="image/png">
             <!--[if IE]>
             <script src="http://html5shiv.googlecode.com/svn/trunk/html5.js"></script>
@@ -24,7 +24,7 @@ class Template
             <title><?php if ($title) { echo($title); } else { echo('Filas Eletrônicas Baja SAE&nbsp;BRASIL'); } ?></title>
         </head>
         <body>
-            <script src="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/js/materialize.min.js"></script>            
+            <script src="js/materialize.min.js"></script>            
         <?php
     }
 
