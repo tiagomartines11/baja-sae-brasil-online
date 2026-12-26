@@ -589,6 +589,8 @@ means the rule does not match. Do the same for `corrida.php` within 2 s.
 
 The app serves the same endpoints at `app.<domain>/api/resultados/`, and has a
 rule of its own with these settings: see [`dev-workflow.md`](dev-workflow.md#cloudflare).
+So does each other program's results site ([`program-sites.md`](program-sites.md)),
+with that program's events only.
 
 The existing rule for `resultados.<domain>/contagem_feed.php` (see
 [`contagem.md`](contagem.md), deploy notes) is still needed for overlays

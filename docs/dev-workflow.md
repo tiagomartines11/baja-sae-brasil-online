@@ -190,13 +190,13 @@ Before requesting review:
       then re-run smoke-test.sh.
 - [ ] If you touched `baja-web/` or the app's host
       (`baja-infra/baja-web/`, `baja-infra/nginx/templates/baja-web.conf.template`):
-      in `baja-web/`, `npm run lint`, `npm run check` and `npm test` pass, and
-      so do, from the repository root:
+      in `baja-web/`, `npm run lint`, `npm run check`, `npm test`, `npm run build`
+      and `npm run test:build` pass, and so do, from the repository root:
 
       ```
       baja-infra/tests/app-host/run-tests.sh          # cache and security headers, every LISTEN_MODE
       baja-infra/tests/app-stack/stack.sh up          # the full stack, apart from your own
-      baja-infra/tests/app-stack/stack.sh browser     # a real browser, phone and desktop
+      baja-infra/tests/app-stack/stack.sh browser     # a real browser, phone and desktop, every site
       baja-infra/tests/app-stack/stack.sh down
       ```
 
@@ -290,6 +290,11 @@ The site at `app.<domain>`: plain files in a small nginx container of their
 own, `baja-web`. The main nginx sends it everything except `/api/`, which goes
 to PHP. Why: [`adr/0001-static-front-end.md`](adr/0001-static-front-end.md).
 
+The same container also holds the results site of each other competition,
+Fórmula SAE's at `FORMULA_RESULTS_DOMAIN`. A new version of one is a new
+version of all. How they differ, and how to add one:
+[`program-sites.md`](program-sites.md).
+
 ### Running it on your machine
 
 | To | Run | Open |
@@ -347,7 +352,10 @@ Two cache rules (**Caching → Cache Rules**) belong to this host:
    with `/api/resultados/`. The same settings as the `api.<domain>` rule in
    [`results-api.md`](results-api.md#cloudflare-cache-rule-after-deploy).
 
-Do not turn on anything that rewrites pages for this host (Rocket Loader, for
+Another program's results site has its API on its own address too, so it needs
+rule 2 for that address, in that domain's zone. It has no `/api/app/`.
+
+Do not turn on anything that rewrites pages for these hosts (Rocket Loader, for
 example): the pages' Content-Security-Policy refuses scripts that are not ours,
 and the app would not start.
 
@@ -648,7 +656,7 @@ local DB changes you want to keep, dump first
 A: You need entries in your hosts file. On WSL2, edit Windows
 `C:\Windows\System32\drivers\etc\hosts` (WSL inherits from there):
 ```
-127.0.0.1 baja.local app.baja.local resultados.baja.local juiz.baja.local fila.baja.local certificado.baja.local forum.baja.local
+127.0.0.1 baja.local app.baja.local resultados.baja.local juiz.baja.local fila.baja.local certificado.baja.local forum.baja.local resultados.formula.local
 ```
 
 **Q: Where do PHP changes go vs JS changes?**

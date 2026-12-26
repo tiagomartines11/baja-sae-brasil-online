@@ -52,7 +52,7 @@ docker compose up -d
 The stack uses subdomains of `baja.local`. Add this line to `/etc/hosts` (or your platform's equivalent):
 
 ```
-127.0.0.1  baja.local app.baja.local forum.baja.local juiz.baja.local fila.baja.local resultados.baja.local certificado.baja.local forum.formula.local
+127.0.0.1  baja.local app.baja.local forum.baja.local juiz.baja.local fila.baja.local resultados.baja.local certificado.baja.local forum.formula.local resultados.formula.local
 ```
 
 ### Verify
@@ -66,6 +66,7 @@ After ~60 seconds (first run includes image builds), visit:
 - `http://fila.baja.local/` — competition queue management
 - `http://resultados.baja.local/` — public results
 - `http://certificado.baja.local/` — certificate generator
+- `http://resultados.formula.local/` — Fórmula SAE's results (empty until an event of its program is listed)
 
 Test login: User `superadmin` has admin permission to the baja-php app, other seeded users (`juiz1`, `juiz2`, `capitao1`, `capitao2`, `equipe1`, `equipe2`, `orientador1`, and `orientador2`) can be used to test different permissions. All use  password `123456`. Don't ship that to prod.
 
