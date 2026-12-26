@@ -44,22 +44,38 @@ abstract class JudgeWorldTestCase extends TestCase
     }
 
     /** The page a judge fills in for one car. */
-    protected function openEntry(string $prova, int $car): array
+    protected function openEntry(string $prova, int $car, ?string $judge = null): array
     {
-        return $this->openPage(static::EVENT, 'entry.php', $this->world->judge, ['p' => $prova, 't' => (string)$car]);
+        return $this->openPage(static::EVENT, 'entry.php', $judge ?? $this->world->judge, ['p' => $prova, 't' => (string)$car]);
     }
 
-    /** Presses a button of that page ("Salvar" unless said otherwise), with these fields filled in. */
-    protected function saveEntry(string $prova, int $car, array $fields, string $button = 'Salvar'): array
+    /**
+     * Presses a button of that page ("Salvar" unless said otherwise), with
+     * these fields filled in. Without '_versao' among them it is a form that
+     * was already open when versions were introduced.
+     */
+    protected function saveEntry(string $prova, int $car, array $fields, string $button = 'Salvar', ?string $judge = null): array
     {
-        return $this->submitForm(static::EVENT, 'save_entry.php', $this->world->judge, ['p' => $prova, 't' => (string)$car],
-            ['_csrf' => $this->token(), 'submit' => $button] + $fields);
+        return $this->runPage($this->entryRequest($prova, $car, $fields, $button, $judge));
+    }
+
+    /** The same request, not sent yet: for runPagesTogether(). */
+    protected function entryRequest(string $prova, int $car, array $fields, string $button = 'Salvar', ?string $judge = null): array
+    {
+        return ['page' => 'save_entry.php', 'username' => $judge ?? $this->world->judge, 'event' => static::EVENT,
+            'get' => ['p' => $prova, 't' => (string)$car], 'post' => ['_csrf' => $this->token(), 'submit' => $button] + $fields];
+    }
+
+    /** The version a page's form carries, to send back with it; null when it carries none. */
+    protected static function versionIn(string $html): ?string
+    {
+        return preg_match('/name="_versao" value="(\d+)"/', $html, $found) ? $found[1] : null;
     }
 
     /** "Deletar Nota" (on a lap counting prova, "Limpar campos manuais"). */
-    protected function deleteEntry(string $prova, int $car, array $fields = []): array
+    protected function deleteEntry(string $prova, int $car, array $fields = [], ?string $judge = null): array
     {
-        return $this->submitForm(static::EVENT, 'save_entry.php', $this->world->judge, ['p' => $prova, 't' => (string)$car],
+        return $this->submitForm(static::EVENT, 'save_entry.php', $judge ?? $this->world->judge, ['p' => $prova, 't' => (string)$car],
             ['_csrf' => $this->token(), 'delete' => 'Deletar Nota'] + $fields);
     }
 

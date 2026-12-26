@@ -16,8 +16,8 @@ use Propel\Runtime\Propel;
  *
  * WHAT IS IN IT
  *
- * Cars 1 to 45 (all invented; car 9 is absent), a judge who may score every
- * prova below, and these provas:
+ * Cars 1 to 45 (all invented; car 9 is absent), two judges who may score
+ * every prova below, and these provas:
  *
  *   NOR  a normal prova: the judge fills in one form per car. It has one
  *        field of each kind. Its points are 100 for the lowest time T and
@@ -38,8 +38,12 @@ final class JudgeWorld
     public const CARS = 45;
     public const ABSENT = 9;
 
+    /** A second judge, for two people on the same car. */
+    public readonly string $otherJudge;
+
     public function __construct(public readonly PDO $database, public readonly string $event, public readonly string $judge)
     {
+        $this->otherJudge = $judge . '_b';
     }
 
     public function create(): void
@@ -86,7 +90,7 @@ final class JudgeWorld
             'min_max' => ['V' => '$VOLTAS'],
             'pontos' => ['LAPPTS' => "\$DESCLAS=='SIM' ? 0 : (400 * \$VOLTAS / \$Vmax)"],
         ]);
-        $this->execute("INSERT INTO user (username, permissions) VALUES (?, '')", [$this->judge]);
+        $this->execute("INSERT INTO user (username, permissions) VALUES (?, ''), (?, '')", [$this->judge, $this->otherJudge]);
         foreach (['NOR', 'ROL', 'LAP'] as $prova) {
             $this->letJudgeScore($prova);
         }
@@ -99,8 +103,8 @@ final class JudgeWorld
             $this->database->rollBack();
         }
         // Only tests ever delete grants; this one removes the judge's own.
-        $this->execute('DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username = ?', [$this->judge]);
-        $this->execute('DELETE FROM user WHERE username = ?', [$this->judge]);
+        $this->execute('DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username IN (?, ?)', [$this->judge, $this->otherJudge]);
+        $this->execute('DELETE FROM user WHERE username IN (?, ?)', [$this->judge, $this->otherJudge]);
         $this->execute('DELETE FROM log WHERE pagina LIKE ?', [$this->event . '\_%']);
         $this->execute('DELETE FROM evento WHERE evento_id = ?', [$this->event]);
     }
@@ -119,8 +123,8 @@ final class JudgeWorld
         $this->execute(
             "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_by, granted_at, valid_until)
              SELECT u.user_id, r.role_id, 'prova', ?, NULL, NOW(), NULL
-             FROM user u JOIN role r ON r.code = ? WHERE u.username = ?",
-            [$this->event . '/' . $prova, $role, $this->judge]
+             FROM user u JOIN role r ON r.code = ? WHERE u.username IN (?, ?)",
+            [$this->event . '/' . $prova, $role, $this->judge, $this->otherJudge]
         );
     }
 
@@ -138,6 +142,19 @@ final class JudgeWorld
     {
         $dados = $this->one('SELECT dados FROM input WHERE evento_id = ? AND prova_id = ? AND equipe_id = ?', [$this->event, $prova, $car]);
         return $dados === false ? null : json_decode((string)$dados, true);
+    }
+
+    /** How many times a person saved the car, as stored; null when it has no row. */
+    public function version(string $prova, int $car): ?int
+    {
+        $version = $this->one('SELECT versao FROM input WHERE evento_id = ? AND prova_id = ? AND equipe_id = ?', [$this->event, $prova, $car]);
+        return $version === false ? null : (int)$version;
+    }
+
+    /** Whether the prova is marked "points outdated" (table recalculo). */
+    public function isOutdated(string $prova): bool
+    {
+        return (bool)$this->one('SELECT pedido > feito FROM recalculo WHERE evento_id = ? AND prova_id = ?', [$this->event, $prova]);
     }
 
     /** @return array<int, mixed> car => its stored points (the prova's first and only column) */

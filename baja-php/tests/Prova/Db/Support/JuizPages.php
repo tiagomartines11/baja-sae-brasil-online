@@ -37,6 +37,48 @@ trait JuizPages
         return $this->runPage(['page' => $page, 'username' => $username, 'event' => $event, 'get' => $query, 'post' => $fields]);
     }
 
+    /**
+     * Sends many forms AT THE SAME TIME, as judges do at an event: up to
+     * $atOnce requests run side by side, each in a PHP process and with a
+     * database connection of its own. (The site's php-fpm runs 8.)
+     *
+     * @param list<array{page: string, username: string, event: string, get: array<string, string>, post: array<string, string>}> $requests
+     * @return list<array{status: int, location: string, body: string, logged: string}> the answers, in the same order
+     */
+    private function runPagesTogether(array $requests, int $atOnce = 10): array
+    {
+        $running = [];
+        $answers = [];
+        $next = 0;
+        while ($next < count($requests) || $running !== []) {
+            while ($next < count($requests) && count($running) < $atOnce) {
+                $out = (string)tempnam(sys_get_temp_dir(), 'pageout');
+                $errors = (string)tempnam(sys_get_temp_dir(), 'pageerr');
+                $process = proc_open(self::pageCommand($requests[$next]), [1 => ['file', $out, 'w'], 2 => ['file', $errors, 'w']], $pipes);
+                $running[$next++] = [$process, $out, $errors];
+            }
+            usleep(2000);
+            foreach ($running as $i => [$process, $out, $errors]) {
+                if (proc_get_status($process)['running']) {
+                    continue;
+                }
+                proc_close($process);
+                $answers[$i] = $this->answerOf($requests[$i]['page'], (string)file_get_contents($out), (string)file_get_contents($errors));
+                unlink($out);
+                unlink($errors);
+                unset($running[$i]);
+            }
+        }
+        ksort($answers);
+        return array_values($answers);
+    }
+
+    /** @return list<string> */
+    private static function pageCommand(array $request): array
+    {
+        return [PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', __DIR__ . '/run-juiz-page.php', (string)json_encode($request)];
+    }
+
     /** The form token a page printed (Baja\Auth\Csrf), to send back with the form. */
     private function formTokenIn(string $html): string
     {
@@ -48,7 +90,7 @@ trait JuizPages
     private function runPage(array $request): array
     {
         $process = proc_open(
-            [PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', __DIR__ . '/run-juiz-page.php', (string)json_encode($request)],
+            self::pageCommand($request),
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -58,10 +100,15 @@ trait JuizPages
         fclose($pipes[1]);
         fclose($pipes[2]);
         proc_close($process);
+        return $this->answerOf($request['page'], $out, $errors);
+    }
 
-        $this->assertSame('', $errors, $request['page'] . ' raised PHP errors or warnings');
+    /** @return array{status: int, location: string, body: string, logged: string} */
+    private function answerOf(string $page, string $out, string $errors): array
+    {
+        $this->assertSame('', trim($errors), $page . ' raised PHP errors or warnings');
         $answer = json_decode($out, true);
-        $this->assertIsArray($answer, $request['page'] . ' did not finish normally; it printed: ' . substr($out, 0, 500));
+        $this->assertIsArray($answer, $page . ' did not finish normally; it printed: ' . substr($out, 0, 500));
         return $answer;
     }
 }
