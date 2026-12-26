@@ -299,6 +299,22 @@ final class PerfilTest extends InscricaoDbTestCase
         $this->assertSame(['guardadas'], array_keys($this->errosDe(fn() => $this->salvarCartao($this->ana, 'preferencias', ['guardadas' => []]))));
     }
 
+    /**
+     * People who do nothing for years are erased, once SAE decides after how
+     * long. Ana comes back only to say that her education is still right.
+     * That is stored in another table, so her record must also say that
+     * something happened today, or she would be erased as inactive.
+     */
+    public function testSavingAnyCardCountsAsBeingHere(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        foreach (['formacao' => self::naGraduacao()['formacao'], 'equipes' => ['texto' => 'Sim'], 'contato' => []] as $cartao => $dados) {
+            $this->banco->executar("UPDATE pessoa SET atualizado_em = '2090-01-01' WHERE pessoa_id = ?", [$ana]);
+            $this->salvarCartao($ana, $cartao, $dados);
+            $this->assertSame(self::ABERTA, $this->banco->valor('SELECT atualizado_em FROM pessoa WHERE pessoa_id = ?', [$ana]), $cartao);
+        }
+    }
+
     /** The notice changed while the page was open: she would be agreeing with words she did not see, so she reads the new one first. */
     public function testAnotherVersionOfTheNoticeIsRefused(): void
     {
