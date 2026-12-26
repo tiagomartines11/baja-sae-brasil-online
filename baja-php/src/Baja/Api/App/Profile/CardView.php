@@ -167,7 +167,7 @@ final class CardView
     }
 
     /** "contato.telefone" to "contact.phone". The motivation is the one question that is in no card. */
-    private static function withCard(string $field): string
+    public static function withCard(string $field): string
     {
         if ($field === 'motivacao') {
             return 'motivation';

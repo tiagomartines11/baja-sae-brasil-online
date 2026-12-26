@@ -177,7 +177,7 @@ $signUpFor = static function (int $campaign, int $person, array $change = []) us
 $signUp = static fn(int $person, array $change = []): int => (int) $signUpFor($campaign, $person, $change)['presencial'];
 /** HR read what they answered about teams, and it is no impediment. */
 $clear = static fn(int $person) => $s->relacoes->semImpedimento(PROGRAM, [$s->relacoes->ler($person, PROGRAM)['relacao_id']], $hr);
-$registration = static fn(int $person): int => $s->cadastroVoluntario->ler(PROGRAM, $person)['cadastro_id'];
+$registration = static fn(int $person): int => (int) $db->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE programa_id = ? AND pessoa_id = ?', [PROGRAM, $person]);
 /** Somebody from an old spreadsheet: approved, and never opened the site. */
 $onFile = static function (string $name, string $email) use ($s, $db): int {
     $person = $s->pessoas->criar(['nome' => $name, 'telefone' => '11 90000-0000'], 'manual');
@@ -245,6 +245,14 @@ foreach (['celular', 'computador'] as $device) {
     $register($wrong = $newcomer($u('fonerrado'), 'Fofa de Teste'));
     $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$wrong]);
     $db->executar('UPDATE pessoa_formacao SET confirmada_em = NULL WHERE pessoa_id = ?', [$wrong]);
+
+    // Two who added another address, and have not opened its link yet.
+    foreach (['emaillink' => 'Elza de Teste', 'emailoutra' => 'Enzo de Teste'] as $who => $name) {
+        $s->emailsPessoa->pedir($asker = $newcomer($u($who), $name), PROGRAM, "$who-$device@exemplo.invalid");
+        $waitingId = (int) $db->valor('SELECT pendente_id FROM pessoa_email_pendente WHERE pessoa_id = ?', [$asker]);
+        $told[$device][$who] = Baja\Pessoa\EmailsPessoa::criarLink($db, new DateTimeImmutable(), $waitingId)['segredo'];
+    }
+    $newcomer($u('emailnovo'), 'Ester de Teste');
 
     // The same, for somebody who goes straight to the sign-up.
     $register($old = $newcomer($u('foneantigo'), 'Olga de Teste'));

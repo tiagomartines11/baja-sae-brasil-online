@@ -23,6 +23,9 @@ interface Links {
 	invitation: string;
 	forwarded: string;
 	stop: string;
+	/** Links to confirm another e-mail address. */
+	emaillink: string;
+	emailoutra: string;
 	/** The made-up CPF of each person HR's tests look for. */
 	cpf: Record<string, string>;
 	/** The registration of Fabi, whose record has a bit of everything. */

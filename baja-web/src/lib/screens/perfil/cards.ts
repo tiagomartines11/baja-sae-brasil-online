@@ -41,7 +41,8 @@ export function cardRows(card: Card): Row[] {
 	switch (card.code) {
 		case 'contact':
 			add('phone', 'Telefone', card.data.phone_shown ?? (card.data.phone === null ? null : showPhone(card.data.phone)));
-			add('emails', 'E-mail', ...card.data.emails.map((email) => describeEmail(email, card.data.emails.length)));
+			// The others have their own buttons: MoreEmails.svelte.
+			add('emails', 'E-mail', ...card.data.emails.filter(({ is_main }) => is_main).map(({ email }) => email));
 			break;
 		case 'identity':
 			add('name', 'Nome completo', card.data.name);
@@ -82,11 +83,6 @@ function problemOf(card: Card, field: string): string | undefined {
 }
 
 const labelOf = (options: { code: string; label: string }[], code: string): string => options.find((option) => option.code === code)?.label ?? code;
-
-function describeEmail({ email, is_main, is_waiting }: CardOf<'contact'>['data']['emails'][number], howMany: number): string {
-	if (is_waiting) return `${email} (falta abrir o link que enviamos)`;
-	return is_main && howMany > 1 ? `${email} (escrevemos para este)` : email;
-}
 
 export function describeCourse({ level, course, school, year, finished }: Education, levels: { code: string; label: string }[]): string {
 	const end = year === null ? (finished === false ? 'em andamento' : null) : finished === false ? `termina em ${year}` : String(year);
