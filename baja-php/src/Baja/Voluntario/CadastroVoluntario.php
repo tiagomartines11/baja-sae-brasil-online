@@ -92,7 +92,7 @@ final class CadastroVoluntario
     {
         $this->exigirNaoRecusado($this->registro->vale($programaId, $pessoaId));
         $formulario = $this->formularios->montar($this->formularios->versaoAtual((int) $this->programas->cadastro($programaId)['formulario_id']));
-        return $this->banco->transacao(fn() => $this->rascunhos->salvar(Dono::cadastro((int) $this->meu($programaId, $pessoaId)['cadastro_id']), $formulario['versao_id'], Formularios::perguntas($formulario), $entrada, $anterior));
+        return $this->banco->transacao(fn() => $this->rascunhos->salvar(Dono::cadastro((int) $this->meu($programaId, $pessoaId)['cadastro_id']), $formulario['versao_id'], Formularios::perguntas($formulario), $entrada, $anterior), concorrida: true);
     }
 
     /**
@@ -138,7 +138,7 @@ final class CadastroVoluntario
                 $this->registro->mudar((int) $c['cadastro_id'], $estado = EstadoCadastro::EM_ANALISE, 'pessoa');
             }
             return ['cadastro_id' => (int) $c['cadastro_id'], 'estado' => $estado->value, 'avisos' => $fatos['avisos']];
-        });
+        }, concorrida: true);
     }
 
     /**

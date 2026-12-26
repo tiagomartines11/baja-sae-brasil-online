@@ -881,6 +881,14 @@ there are no internal words: a round is "parte do evento", a campaign is "evento
 and a candidacy is "inscrição". `PalavrasTest` checks the classes behind their
 pages.
 
+**What runs inside `Banco::transacao()` may run again.** When two transactions
+wait for each other (a deadlock), MySQL cancels one, and it starts again by
+itself, up to 3 times, from the outermost one. So nothing in it may act outside
+the database: no e-mail (put it in the queue), no file, no adding to a variable
+outside. What many people do at the same instant also says `concorrida: true`,
+which keeps them from stopping each other. `BancoTest` and
+`EnviosSimultaneosTest` show both.
+
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*` and `17986000*`, and
 `baja-infra/mysql/init/15-*.sql` to `17-*.sql`.

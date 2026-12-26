@@ -46,21 +46,23 @@ final class Lembretes
                     continue;
                 }
                 // Marking a reminder as used and queueing its e-mail go together, or not at all.
-                $this->banco->transacao(function () use ($r, $c, $pendentes, $agora, &$feito): void {
+                [$mensagens, $itens] = $this->banco->transacao(function () use ($r, $c, $pendentes, $agora): array {
                     $novos = 0;
                     foreach ($pendentes as $item) {
                         $novos += $this->gastar($item, (int) $c['candidatura_id'], $agora) ? 1 : 0;
                     }
                     if ($novos === 0) {
-                        return;
+                        return [0, 0];
                     }
-                    $feito['itens'] += $novos;
                     if ($this->fila->temPendente(Modelos::LEMBRETE, (int) $c['pessoa_id'], (int) $r['campanha_id'])) {
-                        return; // From another round, just now. Its text is written on sending, with everything.
+                        return [0, $novos]; // From another round, just now. Its text is written on sending, with everything.
                     }
                     $chave = "lembrete:{$r['campanha_id']}:{$c['pessoa_id']}:" . $agora->format('YmdHis');
-                    $feito['pessoas'] += (int) $this->fila->colocar($chave, Modelos::LEMBRETE, (string) $r['programa_id'], (int) $c['pessoa_id'], ['campanha_id' => (int) $r['campanha_id'], 'candidatura_id' => (int) $c['candidatura_id']]);
+                    $colocou = $this->fila->colocar($chave, Modelos::LEMBRETE, (string) $r['programa_id'], (int) $c['pessoa_id'], ['campanha_id' => (int) $r['campanha_id'], 'candidatura_id' => (int) $c['candidatura_id']]);
+                    return [(int) $colocou, $novos];
                 });
+                $feito['pessoas'] += $mensagens;
+                $feito['itens'] += $itens;
             }
         }
         return $feito;
