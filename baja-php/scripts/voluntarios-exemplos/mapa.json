@@ -1,0 +1,38 @@
+{
+  "tipo": "exemplo-2026",
+  "programa": "EXEMPLO",
+  "cabecalhos": 2,
+  "pessoa": {
+    "nome": "Nome completo",
+    "apelido": "Apelido",
+    "cpf": "CPF",
+    "emails": ["E-mail"],
+    "usuario_forum": "Usuário do fórum",
+    "sae_associado": "Sócio SAE"
+  },
+  "ignorar_se": {"coluna": "Tipo", "valores": ["Imprensa", "Patrocinador", "Organização"]},
+  "cargo": {"coluna": "Cargo 2026", "inicio": "2026-01-01", "valores": {"Comissário": "comissario", "Assessor Técnico": "assessor", "Juiz": "juiz", "-": null}},
+  "formacao": [{"nivel": "graduacao", "curso": "Curso", "escola": "Escola", "ano": "Ano de formatura"}],
+  "areas": {"coluna": "Áreas", "separador": ",", "valores": {"Projeto mecânico": "Projeto mecânico", "Eletrônica": "Eletrônica"}},
+  "vinculos": [{"tipo": "ex-membro", "escola": "Escola", "equipe": "Equipe"}],
+  "participacoes": {"coluna": "Particips", "em": "2026-01-15"},
+  "codigos": {
+    "SEG": "seguranca", "SEG(1)": "seguranca-1", "SEG(2)": "seguranca-2",
+    "PROJ": "projeto", "PROJ(Sus)": "projeto-suspensao", "FIN": "final",
+    "CHAVE": null, "ND": null, "-": null, "TBD": null
+  },
+  "historico": [
+    {"certeza": "alocado", "ano": 2026, "evento_texto": "Nacional 2026", "dias": {"Alocação 2026 > 5ª": "2026-03-05", "Alocação 2026 > Sáb": "2026-03-07"}},
+    {"certeza": "alocado", "ano": 2025, "evento_texto": "Nacional 2025", "dias": {"Alocação 2024 > 5ª": "2025-03-13", "Alocação 2024 > Sáb": "2025-03-15"}}
+  ],
+  "resultados": [
+    {"coluna": "Relatório 1", "rodada": "exemplo-2026/relatorio-1", "atividade": "relatorio", "certeza": "alocado", "ano": 2026, "evento_texto": "Nacional 2026",
+     "valores": {"Entregue": "entregue", "Atrasado": "entregue_atrasado", "Não entregue": "nao_entregue"}}
+  ],
+  "candidatura": {
+    "rodada": "exemplo-2026/presencial",
+    "coluna": "Seleção", "valores": {"Sim": "selecionado", "Não": "nao_selecionado"},
+    "disponibilidade": {"Disponibilidade > 5ª": "2026-03-05", "Disponibilidade > Sáb": "2026-03-07"},
+    "preferencias": {"Preferência > SEG": "seguranca", "Preferência > PROJ": "projeto"}
+  }
+}

@@ -42,7 +42,7 @@
 
 set -euo pipefail
 
-BASELINE_REF="${BASELINE_REF:-ff7850a53773700ec14f671f99d163f944d358d2}"
+BASELINE_REF="${BASELINE_REF:-8b72a732eedc2e0f4f9324ceb0b36842e65d9e23}"
 NGINX_IMAGE="nginx:1.27-alpine"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
