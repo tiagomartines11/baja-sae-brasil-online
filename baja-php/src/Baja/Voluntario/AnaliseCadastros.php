@@ -1,0 +1,345 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario;
+
+use Baja\Model\User;
+use Baja\Pessoa\AcessoPessoa;
+use Baja\Pessoa\Banco;
+use Baja\Pessoa\CofreCpf;
+use Baja\Pessoa\Duplicatas;
+use Baja\Pessoa\FichaPessoa;
+use Baja\Pessoa\Pessoas;
+use Baja\Pessoa\Recusado;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\Email\Fila;
+use Baja\Voluntario\Email\Modelos;
+use Baja\Voluntario\Formulario\Dono;
+use Baja\Voluntario\Formulario\Envios;
+
+/**
+ * HR and the registrations of volunteers (BAJAAPP-119). The person's side is
+ * CadastroVoluntario.
+ *
+ * Every function checks who is asking: seeing needs voluntario.manage on the
+ * program that keeps the registration, deciding needs voluntario.approve.
+ * Without it: Recusado SEM_PERMISSAO.
+ *
+ * TWO TEXTS. "motivo" is what HR writes for itself. "mensagem" is what the
+ * person reads. Neither is ever used as the other.
+ *
+ * Joined records are one person, and appear once: RegistroCadastro::ORDEM
+ * says with which registration.
+ */
+final class AnaliseCadastros
+{
+    /** What the filter "cpf" takes, and what each item has in "cpf". */
+    public const CPF = ['informado', 'nao_tem', 'em_conflito', 'nao_guardado', 'nao_informado'];
+
+    public function __construct(
+        private Banco $banco,
+        private Clock $relogio,
+        private Pessoas $pessoas,
+        private AcessoPessoa $acesso,
+        private CofreCpf $cpf,
+        private FichaPessoa $ficha,
+        private Duplicatas $duplicatas,
+        private Cadastros $cadastros,
+        private Programas $programas,
+        private RegistroCadastro $registro,
+        private Envios $envios,
+        private Fila $fila,
+    ) {
+    }
+
+    /**
+     * The ones waiting longest first; those only imported at the end.
+     *
+     * @param array{estado?: string, texto?: string, cargo?: string, identidade?: string, cpf?: string} $filtros
+     *        estado: see EstadoCadastro; texto: part of a name, nickname or e-mail; cargo: code, or "sem";
+     *        identidade: "conferida" or "nao_conferida"; cpf: see CPF. "nao_informado" is somebody who was not asked yet
+     * @return Pagina each item: cadastro_id, pessoa_id, nome, apelido, estado, origem, enviado_em, cpf, identidade_conferida (bool),
+     *         cargo (codigo and nome, or null), formado (bool or null), duplicatas (pairs waiting for a decision)
+     */
+    public function listar(string $programaId, array $filtros, User $leitor, int $pagina = 1): Pagina
+    {
+        $programaId = $this->programas->doCadastro($programaId);
+        $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
+        $onde = ['1 = 1'];
+        $valores = [];
+        foreach ($filtros as $filtro => $valor) {
+            if (!is_string($valor)) {
+                throw self::filtroInvalido();
+            }
+            if (trim($valor) === '') {
+                continue;
+            }
+            switch ($filtro) {
+                case 'estado':
+                    [$onde[], $valores[]] = ['estado = ?', (EstadoCadastro::tryFrom($valor) ?? throw self::filtroInvalido())->value];
+                    break;
+                case 'cpf':
+                    [$onde[], $valores[]] = ['cpf = ?', in_array($valor, self::CPF, true) ? $valor : throw self::filtroInvalido()];
+                    break;
+                case 'identidade':
+                    [$onde[], $valores[]] = ['identidade_conferida = ?', match ($valor) { 'conferida' => 1, 'nao_conferida' => 0, default => throw self::filtroInvalido() }];
+                    break;
+                case 'cargo':
+                    $onde[] = $valor === 'sem' ? 'cargo_id IS NULL' : 'cargo_codigo = ?';
+                    $valores = [...$valores, ...($valor === 'sem' ? [] : [$valor])];
+                    break;
+                case 'texto':
+                    $onde[] = 'EXISTS (SELECT 1 FROM dono x JOIN pessoa q ON q.pessoa_id = x.pessoa_id LEFT JOIN pessoa_email e ON e.pessoa_id = q.pessoa_id
+                               WHERE x.raiz = lista.pessoa_id AND (q.nome LIKE ? OR q.apelido LIKE ? OR e.email LIKE ?))';
+                    $parte = '%' . addcslashes(trim($valor), '%_\\') . '%';
+                    $valores = [...$valores, $parte, $parte, mb_strtolower($parte)]; // Addresses are stored in lower case, and compared exactly.
+                    break;
+                default:
+                    throw self::filtroInvalido();
+            }
+        }
+        return $this->pagina($programaId, implode(' AND ', $onde), $valores, 'enviado_em IS NULL, enviado_em, nome, cadastro_id', $pagina);
+    }
+
+    /**
+     * One registration, for the page where HR decides.
+     *
+     * @return array<string, mixed> what listar() gives, and: cpf_mascarado, dados (Pessoas::dados), emails, formacoes, vinculos, areas, historico,
+     *         identidade (meio, em, por; null when it was not checked), respostas (Envios::ler, null when they never sent the form), cargo_sugerido (cargo_id, codigo, nome or null),
+     *         mudancas (de, para, origem, motivo, mensagem, quem, quando), duplicatas (Duplicatas::pendentes, only about them)
+     */
+    public function ler(int $cadastroId, User $leitor): array
+    {
+        $c = $this->cadastro($cadastroId, $leitor, Permission::VOLUNTARIO_MANAGE);
+        $registros = $this->pessoas->registros((int) $c['pessoa_id']);
+        $item = $this->pagina($c['programa_id'], 'pessoa_id = ?', [$registros[0]], 'cadastro_id', 1)->itens[0] ?? throw new Recusado(Recusado::NAO_EXISTE, 'Cadastro não encontrado.');
+        $em = Banco::marcas($registros);
+        $envio = $this->envios->ultimo(Dono::cadastro($item['cadastro_id']));
+        try {
+            $cpf = $this->cpf->mascarado($registros[0]);
+        } catch (Recusado) {
+            $cpf = null;
+        }
+        $sugerido = $item['formado'] === null ? null : $this->ficha->cargoSugerido($c['programa_id'], $item['formado']);
+        return [
+            'cpf_mascarado' => $cpf,
+            'dados' => $this->pessoas->dados($registros[0]),
+            'emails' => $this->banco->coluna("SELECT DISTINCT email FROM pessoa_email WHERE pessoa_id IN ($em) ORDER BY email", $registros),
+            'formacoes' => $this->banco->linhas("SELECT nivel, curso, escola, ano_conclusao, concluida FROM pessoa_formacao WHERE pessoa_id IN ($em) ORDER BY formacao_id", $registros),
+            'vinculos' => $this->banco->linhas("SELECT t.nome AS tipo, v.escola, v.equipe, v.inicio, v.fim, v.origem FROM pessoa_vinculo v JOIN tipo_vinculo t USING (tipo_vinculo_id) WHERE v.pessoa_id IN ($em) ORDER BY v.vinculo_id", $registros),
+            'areas' => $this->banco->coluna("SELECT DISTINCT nome FROM pessoa_area JOIN area_atuacao USING (area_id) WHERE pessoa_id IN ($em) ORDER BY nome", $registros),
+            'historico' => $this->banco->linhas(
+                "SELECT h.ano, h.dia, COALESCE(e.nome, h.evento_texto) AS evento, a.nome AS atividade, h.certeza, h.resultado FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id)
+                 LEFT JOIN evento e ON e.evento_id = h.evento_id LEFT JOIN voluntario_historico c ON c.substitui_id = h.historico_id
+                 WHERE c.historico_id IS NULL AND h.tipo = 'fato' AND h.pessoa_id IN ($em) ORDER BY h.ano DESC, h.dia, h.historico_id",
+                $registros
+            ),
+            'identidade' => !$item['identidade_conferida'] ? null : $this->banco->linha(
+                "SELECT p.identidade_meio AS meio, p.identidade_conferida_em AS em, u.username AS por FROM pessoa p LEFT JOIN user u ON u.user_id = p.identidade_conferida_por
+                 WHERE p.pessoa_id IN ($em) AND p.identidade_conferida_em IS NOT NULL ORDER BY p.identidade_conferida_em DESC LIMIT 1",
+                $registros
+            ),
+            'respostas' => $envio === null ? null : $this->envios->ler((int) $envio['envio_id']),
+            'cargo_sugerido' => $sugerido === null ? null : $this->cargo($sugerido),
+            'mudancas' => $this->banco->linhas(
+                'SELECT m.de, m.para, m.origem, m.motivo, m.mensagem, u.username AS quem, m.criado_em AS quando FROM voluntario_cadastro_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.cadastro_id = ? ORDER BY m.mudanca_id',
+                [$item['cadastro_id']]
+            ),
+            'duplicatas' => $this->duplicatas->pendentes($leitor, $registros[0]),
+        ] + $item;
+    }
+
+    /** Asks the person for something. They get an e-mail saying that there is news, and read the message on their page. */
+    public function pedirInformacao(int $cadastroId, string $mensagem, User $autor, ?string $motivo = null): void
+    {
+        $this->decidir($cadastroId, EstadoCadastro::FALTA_INFORMACAO, $motivo, self::texto($mensagem, 1000, 'a mensagem para a pessoa'), $autor);
+    }
+
+    /**
+     * Approves, and gives the rank.
+     *
+     * @param int|null $cargoId needed unless the person already has a rank in the program
+     * @param bool     $semCpf  HR accepts that there is no CPF (a foreigner)
+     * @throws Recusado EM_USO: the CPF they typed is on another record. VALOR_INVALIDO: no rank, or no CPF without $semCpf
+     */
+    public function aprovar(int $cadastroId, ?int $cargoId, User $autor, bool $semCpf = false, ?string $motivo = null): void
+    {
+        $this->banco->transacao(function () use ($cadastroId, $cargoId, $autor, $semCpf, $motivo): void {
+            $c = $this->cadastro($cadastroId, $autor, Permission::VOLUNTARIO_APPROVE);
+            [$pessoaId] = $this->pessoas->travar((int) $c['pessoa_id']);
+            $cpf = $this->pagina($c['programa_id'], 'pessoa_id = ?', [$pessoaId], 'cadastro_id', 1)->itens[0]['cpf'] ?? null;
+            if ($cpf === 'em_conflito') {
+                throw new Recusado(Recusado::EM_USO, 'O CPF informado está em outro cadastro. Resolva antes: ou são a mesma pessoa, ou um dos números está errado.');
+            }
+            if ($cpf !== 'informado' && !$semCpf) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'Este cadastro não tem CPF. Peça à pessoa, ou confirme que ela não tem.');
+            }
+            $hoje = $this->relogio->now()->format('Y-m-d');
+            $atual = $this->ficha->cargoEm($pessoaId, $c['programa_id'], $hoje);
+            if ($cargoId === null && $atual === null) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha o cargo.');
+            }
+            $this->decidir($cadastroId, EstadoCadastro::APROVADO, $motivo, null, $autor);
+            if ($cargoId !== null && $cargoId !== (int) ($atual['cargo_id'] ?? 0)) {
+                $this->conferirCargo($cargoId, $c['programa_id']);
+                $this->ficha->darCargo($pessoaId, $cargoId, $hoje, 'Cadastro de voluntário aprovado.', $autor->getUserId());
+            }
+        });
+    }
+
+    /** @param string $mensagem what the person reads */
+    public function recusar(int $cadastroId, string $motivo, string $mensagem, User $autor): void
+    {
+        $this->decidir($cadastroId, EstadoCadastro::RECUSADO, self::texto($motivo, 500, 'o motivo'), self::texto($mensagem, 1000, 'a mensagem para a pessoa'), $autor);
+    }
+
+    /** Back to em_analise: a refusal or an approval was a mistake, or things changed. The person gets no e-mail. */
+    public function reabrir(int $cadastroId, string $motivo, User $autor): void
+    {
+        $c = $this->cadastro($cadastroId, $autor, Permission::VOLUNTARIO_APPROVE);
+        if (!in_array($c['estado'], [EstadoCadastro::APROVADO->value, EstadoCadastro::RECUSADO->value], true)) {
+            throw new Recusado(Recusado::ESTADO, 'Só dá para reabrir um cadastro aprovado ou recusado.');
+        }
+        $this->registro->mudar($cadastroId, EstadoCadastro::EM_ANALISE, 'rh', self::texto($motivo, 500, 'o motivo'), null, $autor->getUserId());
+    }
+
+    /**
+     * Approved people with the first rank of a student who say they have
+     * graduated. Nothing is promoted by itself.
+     *
+     * @return Pagina each item is like listar()'s, and has "sugerido" (cargo_id, codigo, nome)
+     */
+    public function promocoesSugeridas(string $programaId, User $leitor, int $pagina = 1): Pagina
+    {
+        $programaId = $this->programas->doCadastro($programaId);
+        $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
+        $sugerido = $this->ficha->cargoSugerido($programaId, true);
+        if ($sugerido === null) {
+            return new Pagina([], 0, 1);
+        }
+        $cargo = $this->cargo($sugerido);
+        $p = $this->pagina($programaId, "estado = 'aprovado' AND formado = 1 AND cargo_inicial_para = 'estudante' AND cargo_id <> ?", [$sugerido], 'nome, cadastro_id', $pagina);
+        return new Pagina(array_map(static fn(array $i) => $i + ['sugerido' => $cargo], $p->itens), $p->total, $p->pagina);
+    }
+
+    /** Another rank, from today. */
+    public function promover(int $pessoaId, int $cargoId, string $motivo, User $autor): void
+    {
+        $programaId = (string) $this->banco->valor('SELECT programa_id FROM cargo WHERE cargo_id = ?', [$cargoId]);
+        $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
+        $this->exigir($autor, Permission::VOLUNTARIO_APPROVE, $programaId);
+        $this->conferirCargo($cargoId, $programaId);
+        $this->ficha->darCargo($this->pessoas->sobrevivente($pessoaId), $cargoId, $this->relogio->now()->format('Y-m-d'), $motivo, $autor->getUserId());
+    }
+
+    /** A decision the person is told about. */
+    private function decidir(int $cadastroId, EstadoCadastro $para, ?string $motivo, ?string $mensagem, User $autor): void
+    {
+        $c = $this->cadastro($cadastroId, $autor, Permission::VOLUNTARIO_APPROVE);
+        $motivo = trim((string) $motivo) === '' ? null : self::texto((string) $motivo, 500, 'o motivo');
+        $this->banco->transacao(function () use ($c, $para, $motivo, $mensagem, $autor): void {
+            $mudanca = $this->registro->mudar((int) $c['cadastro_id'], $para, 'rh', $motivo, $mensagem, $autor->getUserId());
+            $this->fila->colocar("cadastro:$mudanca", Modelos::CADASTRO, $c['programa_id'], $this->pessoas->sobrevivente((int) $c['pessoa_id']));
+        });
+    }
+
+    /**
+     * The registrations of a program, one for each person, with everything
+     * worked out by MySQL: one query however many people there are.
+     *
+     * @param string $onde over the columns of "lista" below; written here, never by a visitor
+     */
+    private function pagina(string $programaId, string $onde, array $valores, string $ordem, int $pagina): Pagina
+    {
+        $pagina = max(1, $pagina);
+        $hoje = $this->relogio->now()->format('Y-m-d');
+        $programas = $this->cadastros->programaEAcima($programaId);
+        $marcas = Banco::marcas($programas);
+        $formado = FichaPessoa::formadoSql((int) substr($hoje, 0, 4));
+        $com = Pessoas::DONO . ", vale AS (
+                SELECT c.*, d.raiz, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY " . RegistroCadastro::ORDEM . ") AS lugar
+                FROM voluntario_cadastro c JOIN dono d USING (pessoa_id) WHERE c.programa_id = ? AND c.estado <> 'rascunho'
+            ), cargos AS (
+                SELECT d.raiz, k.cargo_id, k.codigo, k.nome, k.inicial_para, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.inicio DESC, p.pessoa_cargo_id DESC) AS lugar
+                FROM pessoa_cargo p JOIN dono d USING (pessoa_id) JOIN cargo k USING (cargo_id) WHERE k.programa_id IN ($marcas) AND p.inicio <= ? AND (p.expira_em IS NULL OR p.expira_em >= ?)
+            ), cpfs AS (
+                SELECT d.raiz, MAX(doc.cpf_indice) AS indice FROM pessoa_documento doc JOIN dono d USING (pessoa_id) GROUP BY d.raiz
+            ), conferidas AS (
+                SELECT DISTINCT d.raiz FROM pessoa p JOIN dono d USING (pessoa_id) JOIN cpfs ON cpfs.raiz = d.raiz AND cpfs.indice = p.identidade_indice WHERE p.identidade_conferida_em IS NOT NULL
+            ), pares AS (
+                SELECT raiz, COUNT(DISTINCT outra) AS quantos, MAX(FIND_IN_SET('cpf', sinais) > 0) AS de_cpf FROM (
+                    SELECT a.raiz, b.raiz AS outra, u.sinais FROM pessoa_duplicata u JOIN dono a ON a.pessoa_id = u.pessoa_a_id JOIN dono b ON b.pessoa_id = u.pessoa_b_id WHERE u.decisao IS NULL AND a.raiz <> b.raiz
+                    UNION ALL SELECT b.raiz, a.raiz, u.sinais FROM pessoa_duplicata u JOIN dono a ON a.pessoa_id = u.pessoa_a_id JOIN dono b ON b.pessoa_id = u.pessoa_b_id WHERE u.decisao IS NULL AND a.raiz <> b.raiz
+                ) t GROUP BY raiz
+            ), formados AS (
+                SELECT d.raiz, $formado AS formado FROM pessoa_formacao f JOIN dono d USING (pessoa_id) GROUP BY d.raiz
+            ), lista AS (
+                SELECT v.cadastro_id, v.raiz AS pessoa_id, p.nome, p.apelido, v.estado, v.origem, v.enviado_em,
+                    CASE WHEN v.cpf_situacao = 'em_conflito' AND (cpfs.raiz IS NULL OR pares.de_cpf = 1) THEN 'em_conflito'
+                         WHEN cpfs.raiz IS NOT NULL THEN 'informado'
+                         WHEN v.cpf_situacao IS NULL OR v.cpf_situacao = 'informado' THEN 'nao_informado' ELSE v.cpf_situacao END AS cpf,
+                    conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.inicial_para AS cargo_inicial_para,
+                    formados.formado, COALESCE(pares.quantos, 0) AS duplicatas
+                FROM vale v JOIN pessoa p ON p.pessoa_id = v.raiz LEFT JOIN cargos k ON k.raiz = v.raiz AND k.lugar = 1 LEFT JOIN cpfs ON cpfs.raiz = v.raiz
+                    LEFT JOIN conferidas ON conferidas.raiz = v.raiz LEFT JOIN pares ON pares.raiz = v.raiz LEFT JOIN formados ON formados.raiz = v.raiz
+                WHERE v.lugar = 1
+            )";
+        $valores = [$programaId, ...$programas, $hoje, $hoje, ...$valores];
+        $total = (int) $this->banco->valor("$com SELECT COUNT(*) FROM lista WHERE $onde", $valores);
+        $linhas = $this->banco->linhas("$com SELECT * FROM lista WHERE $onde ORDER BY $ordem LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
+        return new Pagina(array_map(static fn(array $l) => [
+            'cadastro_id' => (int) $l['cadastro_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'estado' => $l['estado'], 'origem' => $l['origem'],
+            'enviado_em' => $l['enviado_em'], 'cpf' => $l['cpf'], 'identidade_conferida' => (bool) $l['identidade_conferida'],
+            'cargo' => $l['cargo_id'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
+            'formado' => $l['formado'] === null ? null : (bool) $l['formado'], 'duplicatas' => (int) $l['duplicatas'],
+        ], $linhas), $total, $pagina);
+    }
+
+    /** The row, once this user may do this with it. The same words when it does not exist. */
+    private function cadastro(int $cadastroId, User $usuario, Permission $permissao): array
+    {
+        $c = $this->banco->linha("SELECT * FROM voluntario_cadastro WHERE cadastro_id = ? AND estado <> 'rascunho'", [$cadastroId]);
+        $this->exigir($usuario, $permissao, $c['programa_id'] ?? null);
+        if ($permissao === Permission::VOLUNTARIO_APPROVE && (int) $this->registro->vale($c['programa_id'], (int) $c['pessoa_id'])['cadastro_id'] !== $cadastroId) {
+            throw new Recusado(Recusado::ESTADO, 'Este cadastro foi unido a outro da mesma pessoa, e vale o outro. Recarregue a lista.');
+        }
+        return $c;
+    }
+
+    private function exigir(User $usuario, Permission $permissao, ?string $programaId): void
+    {
+        if ((string) $programaId === '' || !Authorization::can($usuario, $permissao, ScopeNode::programa($programaId))) {
+            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a estes cadastros, ou eles não existem.');
+        }
+    }
+
+    private function conferirCargo(int $cargoId, string $programaId): void
+    {
+        $cargo = $this->banco->linha('SELECT programa_id, ativo FROM cargo WHERE cargo_id = ?', [$cargoId]);
+        if ($cargo === null || !$cargo['ativo'] || !in_array($cargo['programa_id'], $this->cadastros->programaEAcima($programaId), true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Este cargo não é deste programa.');
+        }
+    }
+
+    private function cargo(int $cargoId): array
+    {
+        return $this->banco->linha('SELECT cargo_id, codigo, nome FROM cargo WHERE cargo_id = ?', [$cargoId]);
+    }
+
+    private static function texto(string $texto, int $maximo, string $oQue): string
+    {
+        $texto = trim($texto);
+        if ($texto === '' || mb_strlen($texto) > $maximo) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, "Escreva $oQue, com até $maximo caracteres.");
+        }
+        return $texto;
+    }
+
+    private static function filtroInvalido(): Recusado
+    {
+        return new Recusado(Recusado::VALOR_INVALIDO, 'Filtro desconhecido.');
+    }
+}

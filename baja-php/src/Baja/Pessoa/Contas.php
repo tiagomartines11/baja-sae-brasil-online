@@ -1,0 +1,267 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Pessoa;
+
+use Baja\Rbac\Clock;
+use Baja\Voluntario\Email\Fila;
+use Baja\Voluntario\Email\Modelos;
+use Baja\Voluntario\Programas;
+
+/**
+ * Which forum account is which person (BAJAAPP-119).
+ *
+ * One account belongs to at most one person, and one person has at most one
+ * account. Somebody signed in to the forum becomes a person here in one of
+ * four ways ("meio"):
+ *
+ *     inscricao  they are new: criar()
+ *     email      the forum confirmed their address (and the account is not
+ *                older than the day the program trusts), and exactly one person
+ *                without an account has the same one: entrar(), by itself
+ *     link       they opened a link we sent to an address on file: usarLink()
+ *     rh         HR did it by hand, with a reason: conectar()
+ *
+ * NEVER by a name or a CPF somebody typed. Whoever types somebody else's CPF
+ * must not reach their record, nor learn that it exists. So nothing here
+ * tells the visitor whether we know an address: entrar() answers null for
+ * "unknown", "known but not proved" and "known twice" alike, and the page
+ * then offers both ways, "I am new" and "send me a link".
+ *
+ * No row is ever created in the judge area's "user" table.
+ */
+final class Contas
+{
+    /** One link per person in this many minutes, however many times it is asked for. */
+    private const ENTRE_LINKS = 15;
+
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Fila $fila, private Programas $programas)
+    {
+    }
+
+    /**
+     * Somebody signed in arrives. Connects them if that can be done safely.
+     *
+     * @param string $programaId whose e-mail templates to use
+     * @return array{pessoa_id: int, conectada_agora: bool}|null null: we cannot tell who they are
+     */
+    public function entrar(ContaForum $conta, string $programaId): ?array
+    {
+        $pessoaId = $this->pessoas->porConta($conta->id);
+        if ($pessoaId !== null) {
+            $this->atualizarEmail($pessoaId, $conta, $programaId);
+            return ['pessoa_id' => $pessoaId, 'conectada_agora' => false];
+        }
+        $candidatas = $this->confirmou($conta, $programaId) ? $this->pessoas->porEmail($conta->email) : [];
+        if (count($candidatas) !== 1) {
+            return null;
+        }
+        return $this->banco->transacao(function () use ($conta, $candidatas, $programaId): ?array {
+            $registros = $this->pessoas->travar($candidatas[0]);
+            // Read again now that nobody else can change it.
+            if ($this->pessoas->contaForum($registros[0]) !== null || $this->pessoas->porEmail($conta->email) !== [$registros[0]] || $this->rhSeparou($registros, $conta->id)) {
+                return null;
+            }
+            $this->ligar($registros[0], $conta, 'email', $programaId, $this->emailId($registros, $conta->email));
+            return ['pessoa_id' => $registros[0], 'conectada_agora' => true];
+        });
+    }
+
+    /** "I am new": a person for this account, or the one it already has. */
+    public function criar(ContaForum $conta, #[\SensitiveParameter] string $nome, string $programaId): int
+    {
+        try {
+            return $this->banco->transacao(function () use ($conta, $nome, $programaId): int {
+                $jaTem = $this->pessoas->porConta($conta->id);
+                if ($jaTem !== null) {
+                    return $jaTem;
+                }
+                // Who they may be a duplicate of: for HR to decide. The visitor is not told.
+                $parecidas = array_fill_keys($this->pessoas->comNome($nome), ['nome']);
+                foreach ($this->pessoas->porEmail($conta->email) as $id) {
+                    $parecidas[$id][] = 'email';
+                }
+                $pessoaId = $this->pessoas->criar(['nome' => $nome], 'inscricao');
+                $this->ligar($pessoaId, $conta, 'inscricao', $programaId, null);
+                foreach ($parecidas as $id => $sinais) {
+                    $this->pessoas->apontarDuplicata($pessoaId, (int) $id, $sinais);
+                }
+                return $pessoaId;
+            });
+        } catch (Recusado $e) {
+            // Two clicks at once: the other one created the person.
+            return $e->motivo === Recusado::BANCO ? $this->pessoas->porConta($conta->id) ?? throw $e : throw $e;
+        }
+    }
+
+    /**
+     * "I volunteered before: send me a link." To the address typed, if it is
+     * the only one of a person who has no account yet. Says nothing back: the
+     * page always shows the same words.
+     */
+    public function pedirLink(#[\SensitiveParameter] string $email, string $programaId, ?int $campanhaId = null): void
+    {
+        $semConta = array_values(array_filter($this->pessoas->porEmail($email), fn(int $id) => $this->pessoas->contaForum($id) === null));
+        if (count($semConta) !== 1) {
+            return;
+        }
+        $periodo = intdiv($this->relogio->now()->getTimestamp(), self::ENTRE_LINKS * 60);
+        $this->fila->colocar("link_conta:$semConta[0]:$periodo", Modelos::LINK_CONTA, $programaId, $semConta[0], [
+            'email_id' => $this->emailId($this->pessoas->registros($semConta[0]), $email), 'campanha_id' => $campanhaId,
+        ]);
+    }
+
+    /**
+     * The person opened the link we sent, signed in with this account.
+     *
+     * @return int the person
+     * @throws Recusado LINK_INVALIDO or CONTA_EM_USO
+     */
+    public function usarLink(#[\SensitiveParameter] string $segredo, ContaForum $conta, string $programaId): int
+    {
+        $resultado = $this->banco->transacao(function () use ($segredo, $conta, $programaId): int|Recusado {
+            $link = $this->links->ler($segredo, travar: true);
+            $invalido = new Recusado(Recusado::LINK_INVALIDO, 'Este link não vale mais. Peça outro na página de inscrição.');
+            if ($link === null) {
+                return $invalido;
+            }
+            $registros = $this->pessoas->travar((int) $link['pessoa_id']);
+            $pessoaId = $registros[0];
+            $daPessoa = $this->pessoas->contaForum($pessoaId);
+            if ($daPessoa === $conta->id) {
+                return $pessoaId; // Opened twice, or already connected in another way.
+            }
+            if (!$this->links->vale($link)) {
+                return $invalido;
+            }
+            $daConta = $this->pessoas->porConta($conta->id);
+            if ($daConta !== null || $daPessoa !== null) {
+                if ($daConta !== null) {
+                    $this->pessoas->apontarDuplicata($daConta, $pessoaId, ['email']);
+                }
+                return new Recusado(Recusado::CONTA_EM_USO, 'Não foi possível ligar esta conta do fórum por este link. O RH vai conferir.');
+            }
+            $this->banco->executar('UPDATE pessoa_email SET confirmado_em = COALESCE(confirmado_em, ?) WHERE email_id = ?', [$this->agora(), $link['email_id']]);
+            $this->links->marcarUsado((int) $link['link_id'], $conta->id);
+            $this->ligar($pessoaId, $conta, 'link', $programaId, (int) $link['email_id']);
+            return $pessoaId;
+        });
+        // Thrown only now, so that the possible duplicate stays written down.
+        return $resultado instanceof Recusado ? throw $resultado : $resultado;
+    }
+
+    /** HR connects by hand. The page has checked voluntario.manage and the person (AcessoPessoa). */
+    public function conectar(int $pessoaId, ContaForum $conta, string $motivo, ?int $autorId, string $programaId): void
+    {
+        $motivo = self::exigirMotivo($motivo);
+        $this->banco->transacao(function () use ($pessoaId, $conta, $motivo, $autorId, $programaId): void {
+            $registros = $this->pessoas->travar($pessoaId);
+            if ($this->pessoas->contaForum($registros[0]) !== null || $this->pessoas->porConta($conta->id) !== null) {
+                throw new Recusado(Recusado::CONTA_EM_USO, 'Esta pessoa já tem uma conta, ou esta conta já é de alguém. Desligue antes.');
+            }
+            $this->ligar($registros[0], $conta, 'rh', $programaId, $this->pessoas->emailPrincipal($registros[0])['email_id'] ?? null, $motivo, $autorId);
+        });
+    }
+
+    /** HR takes the account away. It will not connect again by e-mail: only by a link or by HR. */
+    public function desconectar(int $pessoaId, string $motivo, ?int $autorId): void
+    {
+        $motivo = self::exigirMotivo($motivo);
+        $this->banco->transacao(function () use ($pessoaId, $motivo, $autorId): void {
+            $registros = $this->pessoas->travar($pessoaId);
+            $conta = $this->pessoas->contaForum($registros[0]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não tem conta do fórum ligada.');
+            $this->banco->executar('UPDATE pessoa SET user_id = NULL WHERE forum_user_id = ?', [$conta]);
+            $this->soltar($registros, $conta, $motivo, $autorId);
+        });
+    }
+
+    /**
+     * Two records of one person have an account each, and only one can stay
+     * (Duplicatas). The judge-area login stays: it is still this person's.
+     */
+    public function dispensar(int $pessoaId, ?int $autorId): void
+    {
+        $this->soltar($this->pessoas->registros($pessoaId), (int) $this->pessoas->contaForum($pessoaId), 'Cadastros repetidos: ficou a outra conta.', $autorId);
+    }
+
+    private function soltar(array $registros, int $conta, string $motivo, ?int $autorId): void
+    {
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = NULL, atualizado_em = ? WHERE forum_user_id = ?', [$this->agora(), $conta]);
+        $this->links->cancelarTodos($registros);
+        $this->anotar($registros[0], 'desconectada', 'rh', $conta, $motivo, $autorId);
+    }
+
+    /** @param int|null $avisarEm where to tell the person. Null for somebody new, who has just done it themselves */
+    private function ligar(int $pessoaId, ContaForum $conta, string $meio, string $programaId, ?int $avisarEm, ?string $motivo = null, ?int $autorId = null): void
+    {
+        // The judge-area login of the same username, only if there is one and it is nobody else's.
+        // Compared again in PHP: for MySQL, "jose" and "josé" are the same username.
+        $logins = $this->banco->linhas('SELECT user_id, username FROM user WHERE username = ? AND user_id NOT IN (SELECT user_id FROM pessoa WHERE user_id IS NOT NULL)', [$conta->usuario]);
+        $logins = array_filter($logins, static fn(array $l) => mb_strtolower((string) $l['username']) === mb_strtolower($conta->usuario));
+        $login = array_values($logins)[0]['user_id'] ?? null;
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = ?, user_id = COALESCE(user_id, ?), atualizado_em = ? WHERE pessoa_id = ?', [$conta->id, $login, $this->agora(), $pessoaId]);
+        $mudanca = $this->anotar($pessoaId, 'conectada', $meio, $conta->id, $motivo, $autorId);
+        $this->links->cancelarTodos($this->pessoas->registros($pessoaId));
+        if ($avisarEm !== null) {
+            $this->fila->colocar("conta_ligada:$mudanca", Modelos::CONTA_LIGADA, $programaId, $pessoaId, ['email_id' => $avisarEm]);
+        }
+        $this->atualizarEmail($pessoaId, $conta, $programaId);
+    }
+
+    /** We write to the address the person keeps up to date in the forum. The others stay on file. */
+    private function atualizarEmail(int $pessoaId, ContaForum $conta, string $programaId): void
+    {
+        $confirmado = $this->confirmou($conta, $programaId);
+        $email = Pessoas::email($conta->email);
+        if ($email === null || ($this->pessoas->emailPrincipal($pessoaId)['email'] ?? null) === $email && !$confirmado) {
+            return;
+        }
+        $this->pessoas->adicionarEmail($pessoaId, $email);
+        $this->pessoas->tornarPrincipal($pessoaId, $email);
+        if ($confirmado) {
+            $registros = $this->pessoas->registros($pessoaId);
+            $this->banco->executar('UPDATE pessoa_email SET confirmado_em = ? WHERE email = ? AND confirmado_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $email, ...$registros]);
+        }
+    }
+
+    private function confirmou(ContaForum $conta, string $programaId): bool
+    {
+        return $conta->emailConfirmado && $this->programas->contaConfirma($programaId, $conta->criadaEm);
+    }
+
+    /** Did HR take this account away from this person, and nobody connected it again since? */
+    private function rhSeparou(array $registros, int $forumUserId): bool
+    {
+        return $this->banco->valor(
+            'SELECT acao FROM pessoa_conta_mudanca WHERE forum_user_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY mudanca_id DESC LIMIT 1',
+            [$forumUserId, ...$registros]
+        ) === 'desconectada';
+    }
+
+    private function anotar(int $pessoaId, string $acao, string $meio, int $forumUserId, ?string $motivo, ?int $autorId): int
+    {
+        return $this->banco->inserir('pessoa_conta_mudanca', [
+            'pessoa_id' => $pessoaId, 'acao' => $acao, 'meio' => $meio, 'forum_user_id' => $forumUserId, 'motivo' => $motivo, 'autor_id' => $autorId, 'criado_em' => $this->agora(),
+        ]);
+    }
+
+    private function emailId(array $registros, #[\SensitiveParameter] string $email): ?int
+    {
+        $id = $this->banco->valor('SELECT email_id FROM pessoa_email WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ') LIMIT 1', [Pessoas::email($email), ...$registros]);
+        return $id === null ? null : (int) $id;
+    }
+
+    private static function exigirMotivo(string $motivo): string
+    {
+        $motivo = trim($motivo);
+        if ($motivo === '' || mb_strlen($motivo) > 500) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Informe o motivo, com até 500 caracteres.');
+        }
+        return $motivo;
+    }
+
+    private function agora(): string
+    {
+        return $this->relogio->now()->format('Y-m-d H:i:s');
+    }
+}

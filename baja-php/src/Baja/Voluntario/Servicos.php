@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario;
+
+use Baja\Auth\PhpbbContas;
+use Baja\Pessoa\AcessoPessoa;
+use Baja\Pessoa\Banco;
+use Baja\Pessoa\CofreCpf;
+use Baja\Pessoa\Contas;
+use Baja\Pessoa\ContasForum;
+use Baja\Pessoa\Duplicatas;
+use Baja\Pessoa\ExclusaoPessoa;
+use Baja\Pessoa\FichaPessoa;
+use Baja\Pessoa\Links;
+use Baja\Pessoa\MesmaPessoa;
+use Baja\Pessoa\Pessoas;
+use Baja\Rbac\Clock;
+use Baja\Rbac\SystemClock;
+use Baja\Voluntario\Email\Fila;
+use Baja\Voluntario\Email\Mensagens;
+use Baja\Voluntario\Email\Modelos;
+use Baja\Voluntario\Formulario\Envios;
+use Baja\Voluntario\Formulario\Fatos;
+use Baja\Voluntario\Formulario\Formularios;
+use Baja\Voluntario\Formulario\ValoresConhecidos;
+
+/**
+ * The volunteer classes, already wired to each other (BAJAAPP-119). A page,
+ * a script or a test starts here:
+ *
+ *     $servicos = Servicos::daAplicacao();
+ *     $servicos->pessoas->porEmail(...)
+ */
+final class Servicos
+{
+    public readonly AcessoPessoa $acesso;
+    public readonly Pessoas $pessoas;
+    public readonly CofreCpf $cpf;
+    public readonly MesmaPessoa $mesmaPessoa;
+    public readonly Cadastros $cadastros;
+    public readonly FichaPessoa $ficha;
+    public readonly Historico $historico;
+    public readonly Rodadas $rodadas;
+    public readonly Candidaturas $candidaturas;
+    public readonly ExclusaoPessoa $exclusao;
+    public readonly Links $links;
+    public readonly Textos $textos;
+    public readonly Formularios $formularios;
+    public readonly Envios $envios;
+    public readonly Itens $itens;
+    public readonly Modelos $modelos;
+    public readonly Fila $fila;
+    public readonly Campanhas $campanhas;
+    public readonly Programas $programas;
+    public readonly RegistroCadastro $registroCadastro;
+    public readonly Contas $contas;
+    public readonly Duplicatas $duplicatas;
+    public readonly CadastroVoluntario $cadastroVoluntario;
+    public readonly AnaliseCadastros $analiseCadastros;
+    public readonly Inscricoes $inscricoes;
+    public readonly Publicacao $publicacao;
+    public readonly SigilosasGuardadas $guardadas;
+    public readonly Lembretes $lembretes;
+    public readonly Convites $convites;
+    public readonly Retencao $retencao;
+
+    public function __construct(public readonly Banco $banco, public readonly Clock $relogio, public readonly ContasForum $forum = new PhpbbContas())
+    {
+        $this->acesso = new AcessoPessoa($banco, $relogio);
+        $this->pessoas = new Pessoas($banco, $relogio);
+        $this->cpf = new CofreCpf($banco, $relogio, $this->acesso, $this->pessoas);
+        $this->mesmaPessoa = new MesmaPessoa($this->cpf, $this->pessoas);
+        $this->cadastros = new Cadastros($banco);
+        $this->ficha = new FichaPessoa($banco, $relogio, $this->cadastros, $this->acesso, $this->pessoas);
+        $this->historico = new Historico($banco, $relogio);
+        $this->rodadas = new Rodadas($banco, $relogio, $this->cadastros);
+        $this->candidaturas = new Candidaturas($banco, $relogio);
+        $this->exclusao = new ExclusaoPessoa($banco, $relogio);
+
+        $this->links = new Links($banco, $relogio);
+        $this->textos = new Textos($banco, $relogio, $this->cadastros);
+        $this->formularios = new Formularios($banco, $relogio, $this->cadastros, $this->textos);
+        $this->guardadas = new SigilosasGuardadas($banco, $relogio, $this->pessoas);
+        $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas);
+        $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->cpf, $this->envios);
+        $fatos = new Fatos($banco, $relogio, $this->pessoas, $this->cpf, $this->ficha, $this->cadastros);
+        $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->cpf, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos, $conhecidos, $this->guardadas);
+        $this->modelos = new Modelos($banco, $relogio, $this->cadastros);
+        $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens));
+        $this->programas = new Programas($banco, $relogio, $this->cadastros, $this->formularios, $this->textos);
+        $this->registroCadastro = new RegistroCadastro($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas);
+        $this->campanhas = new Campanhas($banco, $relogio, $this->cadastros, $this->textos, $this->formularios, $this->modelos, $this->programas);
+        $this->contas = new Contas($banco, $relogio, $this->pessoas, $this->links, $this->fila, $this->programas);
+        $this->duplicatas = new Duplicatas($banco, $relogio, $this->pessoas, $this->cpf, $this->acesso, $this->contas, $this->candidaturas);
+        $this->cadastroVoluntario = new CadastroVoluntario($banco, $relogio, $this->pessoas, $this->cpf, $this->programas, $this->registroCadastro, $this->formularios, $this->envios, $fatos, $conhecidos, $this->textos);
+        $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos, $this->fila, $this->cadastroVoluntario, $conhecidos, $this->modelos);
+        $this->analiseCadastros = new AnaliseCadastros(
+            $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->envios, $this->fila
+        );
+        $this->publicacao = new Publicacao($banco, $relogio);
+        $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
+        $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila);
+        $this->retencao = new Retencao($banco, $relogio);
+    }
+
+    public static function daAplicacao(): self
+    {
+        return new self(Banco::daAplicacao(), new SystemClock());
+    }
+}
