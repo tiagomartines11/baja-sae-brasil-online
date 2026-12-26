@@ -1044,6 +1044,16 @@ and sends it **in the body** of a POST. Do not put it in an address.
    next to it when `guardadas->tem($pessoaId)` is true. A button to delete it at
    any time calls `guardadas->apagar($pessoaId)`.
 
+9. **What they will do at the event:** `minhaAlocacao->ler($candidaturaId, $pessoaId)`
+   has the days, hours and activities that HR last sent, and what changed since
+   the version before; null while nothing was sent. An item of the kind
+   `alocacao` in `itens->da()` means: show this, with two buttons. "Confirmar"
+   is `minhaAlocacao->confirmar`, and also confirms the place at the event.
+   "Não posso em alguns dias" is `naoPosso`, with the days: they keep their
+   place, and HR decides. Leaving the event is another button, apart from
+   these two: `inscricoes->desistir`. Send back the `numero` they had on
+   screen. On `DESATUALIZADO`, tell them that it changed and load it again.
+
 **The person's own page:** `meusDados->ler($pessoaId, $programa)` has contact,
 e-mails, education, teams, what they answered about teams
 (`relacao_equipes`), areas, the masked CPF, whether the identity was
@@ -1109,6 +1119,23 @@ the contract. In the order HR uses them:
 
 What a definition of rules looks like is in [Rules](#rules).
 
+**Allocation.** After the result is published, in the order HR uses them:
+
+| Page | Service |
+|---|---|
+| the timetable: who is on each line, what is missing, what is not right | `alocacoes->quadro` |
+| the people: their days, and who has a free one | `alocacoes->pessoas` |
+| who could go on a line | `alocacoes->quemPode` |
+| put, move, take off | `alocacoes->colocar`, `mover`, `tirar`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` and a reason |
+| suggestions for the empty places | `alocacoes->sugerir`, then `aceitar` with the ones HR ticked |
+| before sending: who would read what, and what changed | `enviosAlocacao->resumo`, `previa` |
+| send, and write down an answer that came by telephone | `enviosAlocacao->enviar`, `registrar`, `versoes` |
+| roles of the judge area that an activity needs | `papeisAlocacao->daRodada`, `definir` |
+| give them and take them away | `papeisAlocacao->pendentes`, `dar`, `tirar` |
+| after the event, write it in people's history | `historicoAlocacao->previa`, `gravar` |
+| change the hours or the activities of a line that has people | `demandas->previa` says who no longer fits, then `demandas->salvar` with `mesmoAssim: true` and a reason |
+| change the hours of a normal day | `ajustes->previaHoras` says how many people would have to confirm again, then `ajustes->mudarHoras` with `mesmoAssim: true` |
+
 In these, the states of a round are the internal ones: never send them to the
 person's page.
 
@@ -1132,8 +1159,8 @@ which keeps them from stopping each other. `BancoTest` and
 `EnviosSimultaneosTest` show both.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*`, `17985000*`, `17986000*` and `17987000*`, and
-`baja-infra/mysql/init/15-*.sql` to `18-*.sql`.
+migrations `17984000*`, `17985000*`, `17986000*`, `17987000*` and `17988000*`,
+and `baja-infra/mysql/init/15-*.sql` to `19-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

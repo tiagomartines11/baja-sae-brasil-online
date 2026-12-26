@@ -15,9 +15,11 @@ use SimpleXMLElement;
  * The tables are written down three times: in schema.xml (what the project
  * says they are), in the migration (what production runs) and in
  * baja-infra/mysql/init/15-voluntarios.sql, 16-voluntarios-inscricao.sql,
- * 17-voluntarios-cadastro.sql and 18-voluntarios-selecao.sql (what a new dev database and CI run). Nothing
- * keeps the three equal by itself. This test compares the database it runs on with schema.xml. On a migrated database it checks the
- * migration; in CI it checks the init file.
+ * 17-voluntarios-cadastro.sql, 18-voluntarios-selecao.sql and
+ * 19-voluntarios-alocacao.sql (what a new dev database and CI run). Nothing
+ * keeps the three equal by itself. This test compares the database it runs on
+ * with schema.xml. On a migrated database it checks the migration; in CI it
+ * checks the init file.
  */
 #[Group('voluntarios')]
 final class EsquemaTest extends VoluntarioDbTestCase
@@ -38,7 +40,7 @@ final class EsquemaTest extends VoluntarioDbTestCase
     public function testTheColumnsAreTheOnesInSchemaXml(): void
     {
         $tabelas = self::tabelas();
-        $this->assertCount(70, $tabelas);
+        $this->assertCount(73, $tabelas);
         foreach ($tabelas as $nome => $tabela) {
             $esperado = [];
             foreach ($tabela->column as $coluna) {

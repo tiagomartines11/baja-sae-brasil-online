@@ -57,14 +57,26 @@ final class AjustesRodada
     }
 
     /**
+     * What mudarHoras() would do, before saving.
+     *
+     * @return array{linhas: int, pessoas_fora: int, confirmar_de_novo: int, ja_confirmadas: int} linhas, pessoas_fora: as in mudarHoras(). confirmar_de_novo: people who were sent hours that
+     *         would now be different, and would have to be sent them again and confirm. ja_confirmadas: how many of these had already confirmed
+     */
+    public function previaHoras(int $rodadaId, string $inicio, string $fim, User $leitor): array
+    {
+        throw new \LogicException('Not written yet.');
+    }
+
+    /**
      * Sets the hours of a normal day, or clears them (both null).
      *
      * @param string|null $inicio "HH:MM"
      * @param string|null $fim    "HH:MM", after the start, on the same day
      * @return array{linhas: int, pessoas_fora: int} how many demand lines this changed, and how many people already counted on them cannot work all of the new hours
-     * @throws Recusado EM_USO: cleared while a line depends on them. SEM_PERMISSAO: published, and without voluntario.approve
+     * @param bool $mesmoAssim HR was told how many people would have to confirm again
+     * @throws Recusado CONFIRMAR: some would. EM_USO: cleared while a line depends on them. SEM_PERMISSAO: published, and without voluntario.approve
      */
-    public function mudarHoras(int $rodadaId, ?string $inicio, ?string $fim, User $autor): array
+    public function mudarHoras(int $rodadaId, ?string $inicio, ?string $fim, User $autor, bool $mesmoAssim = false): array
     {
         $limpar = $inicio === null && $fim === null;
         if (!$limpar && (!self::hora($inicio) || !self::hora($fim) || $fim <= $inicio)) {

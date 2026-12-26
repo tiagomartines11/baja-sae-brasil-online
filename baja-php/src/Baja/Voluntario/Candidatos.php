@@ -186,7 +186,8 @@ final class Candidatos
     /**
      * Who is counted on an activity and on those below it. For HR, and for who leads it (voluntario.demand there). Empty until the result is published.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, telefone, estado, cargo (name), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities
+     * @return Pagina each item: candidatura_id, nome, apelido, telefone, estado, cargo (name), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities, and
+     *         longe_de (names of the teams HR keeps them away from: they must not evaluate them. Not why)
      */
     public function daAtividade(int $atividadeId, User $leitor, int $pagina = 1): Pagina
     {

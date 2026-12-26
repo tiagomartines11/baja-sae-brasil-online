@@ -76,6 +76,11 @@ final class Servicos
     public readonly PedidosChefe $pedidosChefe;
     public readonly Selecoes $selecoes;
     public readonly Candidatos $candidatos;
+    public readonly Alocacoes $alocacoes;
+    public readonly EnviosAlocacao $enviosAlocacao;
+    public readonly MinhaAlocacao $minhaAlocacao;
+    public readonly PapeisAlocacao $papeisAlocacao;
+    public readonly HistoricoAlocacao $historicoAlocacao;
     public readonly SigilosasGuardadas $guardadas;
     public readonly Lembretes $lembretes;
     public readonly Convites $convites;
@@ -128,6 +133,11 @@ final class Servicos
         $this->selecoes = new Selecoes($banco, $relogio, $entrada, $this->regras, $this->rodadas, $this->candidaturas);
         $this->publicacao = new Publicacao($banco, $relogio, $this->selecoes, $this->candidaturas, $this->fila);
         $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras);
+        $this->alocacoes = new Alocacoes($banco, $relogio);
+        $this->enviosAlocacao = new EnviosAlocacao($banco, $relogio);
+        $this->minhaAlocacao = new MinhaAlocacao($banco, $relogio);
+        $this->papeisAlocacao = new PapeisAlocacao($banco, $relogio);
+        $this->historicoAlocacao = new HistoricoAlocacao($banco, $relogio);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila);
         $this->retencao = new Retencao($banco, $relogio, $this->exclusao);

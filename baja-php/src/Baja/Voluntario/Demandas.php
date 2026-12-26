@@ -65,11 +65,13 @@ final class Demandas
      * @param array{atividades: int[], quantidade: int, dia?: ?string, inicio?: ?string, fim?: ?string, cargo_id?: ?int, cargo_exato?: bool, tipo_credencial_id?: ?int, nota?: ?string} $dados
      *        the whole line, also when changing it. atividades: atividade_id of this round, in order. dia: AAAA-MM-DD, required in a round people go to.
      *        inicio and fim: "HH:MM", or neither, for the round's normal day. An end before the start is on the next day
+     * @param string $motivo     why, when the change no longer suits somebody on the line
+     * @param bool   $mesmoAssim HR saw previa(), or the refusal CONFIRMAR, and changes it all the same
      * @return int demanda_id
      * @throws Recusado VALOR_INVALIDO, with what to correct. ESTADO: no hours, and the round has no normal day yet.
      *         EM_USO: people are already counted on it, and more than the quantity would change, or it would be less than they are
      */
-    public function salvar(int $rodadaId, ?int $demandaId, array $dados, User $autor): int
+    public function salvar(int $rodadaId, ?int $demandaId, array $dados, User $autor, string $motivo = '', bool $mesmoAssim = false): int
     {
         return $this->banco->transacao(function () use ($rodadaId, $demandaId, $dados, $autor): int {
             $r = AcessoRodada::ler($this->banco, $rodadaId, travar: true) ?? throw AcessoRodada::recusar();
@@ -93,6 +95,19 @@ final class Demandas
             $this->registrar($r, $demandaId, $antes, $autor);
             return $demandaId;
         });
+    }
+
+    /**
+     * What salvar() would do to the people on the line, before saving. After the result is published, HR (voluntario.manage) may change the hours and the
+     * activities of a line that has people. The day never changes.
+     *
+     * @param array<string, mixed> $dados as in salvar()
+     * @return array{nao_cabem: list<array{candidatura_id: int, nome: string, avisos: string[]}>, impedem: list<array{candidatura_id: int, nome: string}>, confirmar_de_novo: int}
+     *         nao_cabem: to be confirmed with a reason. impedem: kept away from one of the new activities, so salvar() refuses until they are moved. confirmar_de_novo: people who were sent something that would now be different
+     */
+    public function previa(int $demandaId, array $dados, User $leitor): array
+    {
+        throw new \LogicException('Not written yet.');
     }
 
     /** No longer needed. It stays on file, and may be opened again. @throws Recusado EM_USO while people are counted on it */
