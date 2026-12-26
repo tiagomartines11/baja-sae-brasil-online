@@ -128,11 +128,13 @@ the CPFs are lost**: people have to give them again.
    SET GLOBAL log_bin_trust_function_creators = 1;
    ```
 
-3. Run the migrations as usual. `17985000` is the one for sign-up, and
-   `17986000` to `17986002` the ones for registration and approval.
+3. Run the migrations as usual. `1798500000` is the one for sign-up,
+   `1798600000` to `1798600200` the ones for registration and approval, and
+   `1798650000` the one for the profile. That last one has no trigger: a server
+   that has all the others does not need steps 2 and 4.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
-If step 2 was forgotten, `17984000` is there and `17984001` and `17984002` are
+If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
 not. Every command then says the author has no permission, because the
 permissions come with the last one. Do step 2 and migrate again.
 
@@ -183,15 +185,22 @@ another one: copy
 A campaign receives sign-ups when its `estado` is `aberta` **and** the time is
 between `abre_em` and `fecha_em`. So it can be set to `aberta` days before.
 If something is still missing (an e-mail text, an open round, the program's
-registration form), loading the file is refused, with the list of what is missing.
+privacy notice), loading the file is refused, with the list of what is missing.
+
+Two keys of a campaign are optional:
+
+| Key | What it says |
+|---|---|
+| `publico` | who it is for: `todos` (everybody, and the default), `graduandos` or `demais`. See [Who a campaign is for](#who-a-campaign-is-for) |
+| `emails` | texts for this campaign only: `convite`, `inscricao_recebida` or `lembrete`. One that is not here is the program's |
 
 `cadastro` says how the program registers its volunteers, for all its
 campaigns and for the programs under it:
 
 | Key | What it says |
 |---|---|
-| `formulario` | the registration form. It needs a required `pessoa.nome` and a required `pessoa.cpf`, and no sensitive question or question about a round |
-| `privacidade` | the privacy notice shown with it |
+| `privacidade` | the text with the address and version of SAE's policy, shown before somebody saves for the first time |
+| `formulario` | optional, and going away: the old registration form. [The profile](#the-profile-for-every-person-bajaapp-135) takes its place |
 | `contas_confirmadas_desde` | forum accounts made before this day use the link: see [below](#sign-up) |
 
 A file that opens a campaign is checked as a whole: if one part is refused,
@@ -199,11 +208,28 @@ nothing in it is written.
 
 ## Registration and approval
 
-Two separate steps, with a form each:
+Two separate steps:
 
-1. **Registering** (`cadastro`) as a volunteer of a program: who they are.
-   Once for all years. HR approves it, and the approval lasts.
-2. **Signing up** (`inscrição`) to one campaign: rounds, days, preferences.
+1. **Registering** (`cadastro`) as a volunteer of a program: the person fills in
+   their profile and asks. Once for all years. HR approves it, and the approval
+   lasts.
+2. **Signing up** (`inscrição`) to one campaign: rounds, days, preferences, in a
+   form.
+
+The profile belongs to the person, not to volunteering, and is saved card by
+card. They may correct it on any day, and nothing in it needs a new approval,
+except the answer about [teams](#relations-with-teams).
+
+**What HR is warned about**, as filters of the list of registrations:
+
+| Warning | What to do |
+|---|---|
+| the name changed after the identity was checked | compare the name before and after. The check stays until HR decides if it still holds |
+| a phone or an e-mail that does not work: none, one that cannot be right, or an address that refused our last message | ask the person for another one |
+| "this is wrong", about something in our history | correct it, or answer that it is right |
+
+**Never worked with us.** Before the first sign-up, a person adds an event they
+worked at, or ticks "Nunca participei". It is asked once.
 
 Approved does not mean selected. Somebody new does both in one visit: signing
 up needs a registration that was **sent**, not one that was approved.
@@ -212,7 +238,7 @@ up needs a registration that was **sent**, not one that was approved.
 |---|---|
 | `rascunho` | being filled in. HR does not see it |
 | `em_analise` | waiting for HR |
-| `falta_informacao` | HR asked for something. The person reads the message, sends the form again, and it is back in `em_analise` |
+| `falta_informacao` | HR asked for something. The person reads the message, corrects it and asks again, and it is back in `em_analise` |
 | `aprovado` | the person can still correct their data, and stays approved |
 | `recusado` | the person can neither send it again nor sign up. HR can open it again |
 
@@ -233,15 +259,16 @@ wrong: ask the person for it, with `falta_informacao`.
 
 **People from the old spreadsheets** get a registration from the import:
 approved if they have worked or have a rank, `em_analise` if they only applied.
-They still fill in the form once before signing up, to confirm what is on file.
+They ask once before signing up, and complete what is missing. Education that
+came from a spreadsheet, or a graduation year that has passed, needs one tap on
+"Continua igual".
 
-**What we already know** is filled in for them to confirm: their record, and
-the form they sent last. Never a sensitive answer, never "I agree", and of the
-CPF only the last digits.
+**What we already know** is already in their profile. Of the CPF, only the last
+digits are shown.
 
 ### Relations with teams
 
-The registration form asks everybody one question, required, answered in their
+The profile asks every volunteer one question, required, answered in their
 own words: "Você tem algum vínculo com alguma equipe de baja". **The system
 never interprets the answer, not even a "Não".** Every one waits until somebody
 with `voluntario.approve` reads it and decides:
@@ -257,13 +284,14 @@ A waiting answer does not stop the approval of the registration.
 
 - **A changed answer waits again**, whatever changed in it. HR still sees what
   was decided about the earlier one.
-- **The same answer keeps its result**, also when the form is sent again.
+- **The same answer keeps its result**, also when it is saved again. Each
+  sign-up asks if it is still the same.
 - Marking many at once skips two kinds, and says which: an answer that changed
   while HR was reading, and one that already has another result. To lift a
   restriction, give a reason.
 - Two records that were joined may have an answer each. One that waits comes
-  first, then the stricter result. It settles when the person sends the form
-  again.
+  first, then the stricter result. It settles when the person saves their
+  answer again.
 
 Whether somebody **was** in a team in the past is only a record (the facts
 `vinculo.*`, and imports). Nobody evaluates it, and it changes nothing.
@@ -294,6 +322,31 @@ is connected by itself, and everybody uses the link. phpBB does not write down
 who confirmed, so an account made **before** that setting was switched on may
 never have. That is what `contas_confirmadas_desde` is for: accounts made before
 that day use the link. For Baja it is 2017-03-17. Without it, everybody does.
+
+### Who a campaign is for
+
+An event may have two campaigns, one for undergraduates and one for everybody
+else. `publico` says which, from the education in the person's profile:
+
+| `publico` | Who |
+|---|---|
+| `todos` | everybody |
+| `graduandos` | a degree in progress, and none finished |
+| `demais` | everybody else, also who never went to a university |
+
+- **Somebody it is not for** does not see it, is not invited and cannot sign up.
+  HR can open an exception for one person, with a reason.
+- **When we don't know their education,** the page asks for it, and then shows
+  the right one. They are not invited unless HR says so: see
+  [Inviting](#inviting).
+- **If their education changes after they signed up,** nothing happens by
+  itself. HR sees who is no longer in the audience, and decides.
+- **Two campaigns have separate demand, leaders and allocation.** HR splits the
+  people it needs between them.
+
+**Two events on the same days.** Nobody can sign up to two in-person rounds with
+a day in common, not even with an exception. The message says which one to leave
+first. Only days in person count.
 
 **The states** of a person in a round are in `EstadoCandidatura`, the only
 place that says which may follow which. Every change is written down with who,
@@ -400,10 +453,20 @@ their own.
 
 ## E-mails
 
-There are five, and their texts are in the JSON file: `convite`, `link_conta`,
-`conta_ligada`, `inscricao_recebida`, `lembrete`,
-`confirmar_email`. A text with a field that does
-not exist is refused when it is loaded. To see one as it arrives:
+There are seven, and their texts are in the JSON file:
+
+| Text | When it goes |
+|---|---|
+| `convite` | HR invites |
+| `link_conta` | somebody asks for the link that finds their old record |
+| `conta_ligada` | an account was connected to a record |
+| `cadastro_novidade` | HR answered a registration |
+| `inscricao_recebida` | they signed up |
+| `lembrete` | an item is due soon |
+| `confirmar_email` | they want to add another address to their profile. It may reach a stranger, so it cannot have a name. Without this text that one thing is not possible, and everything else works |
+
+A text with a field that does not exist is refused when it is loaded. To see one
+as it arrives (add `--campanha=<code>` for the texts of one campaign):
 
 ```
 docker compose exec baja-app php scripts/voluntarios-emails.php --previa=convite --programa=EXEMPLO
@@ -485,7 +548,7 @@ the e-mails open them, and until then they lead nowhere.
      ...
      textos              4
      formularios         4
-     emails              6
+     emails              7
      retencao            0
      campanhas           1
      rodadas             1
@@ -528,6 +591,8 @@ SIMULAÇÃO: ninguém foi convidado.
       2  pediram para parar
       9  sem e-mail
       1  suspensas
+     40  de outro público
+     23  sem formação cadastrada
 ```
 
 It invites whoever has worked in the program, or in one above or below it, or
@@ -535,6 +600,12 @@ signed up to an earlier campaign. If the numbers look right, add `--gravar`.
 The first line becomes `NA FILA.`, and the e-mails go out with the next runs of
 the sending command: 312 take about 16 minutes. Running it again invites
 nobody twice.
+
+`de outro público` are the people this campaign is not for.
+`sem formação cadastrada` are those whose education we don't know: when the
+campaign is for `graduandos` or `demais`, they are not invited. To include them, add
+`--com-formacao-desconhecida`. The page then asks for their education and shows
+the right sign-up.
 
 ### Each command, and what to do
 
