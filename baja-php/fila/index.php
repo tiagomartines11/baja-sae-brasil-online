@@ -1,6 +1,8 @@
 <?php
 namespace Baja\Fila;
 
+use Baja\Programa\SitePrograma;
+
 Template::printHeader("Início");
 
 if (!defined("FECHADA"))     define("FECHADA",0);
@@ -24,7 +26,9 @@ if (!defined("PROG_FECHAR")) define("PROG_FECHAR",3);
         </thead>
         <tbody>
             <?php
-                foreach(Fila::getFilas() as $f) {
+                // Only one program's: the one of the event in the address (/27FO/),
+                // or the site's.
+                foreach(Fila::getFilas(SitePrograma::doEndereco()->programas()) as $f) {
             ?>
                 <tr>
                     <td><?= $f['evento_nome'] ?></td>

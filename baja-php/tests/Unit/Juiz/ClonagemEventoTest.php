@@ -45,7 +45,7 @@ final class ClonagemEventoTest extends TestCase
     public function testIdSemAnoInformaOMotivo(): void
     {
         $this->expectException(\Exception::class);
-        $this->expectExceptionMessage('O novo ID de evento não começa com um código de ano válido (ex: 25BR).');
+        $this->expectExceptionMessage('O novo ID de evento precisa ter os dois dígitos do ano e mais duas letras maiúsculas ou dígitos (ex: 25BR).');
 
         ClonagemEvento::anoDoEvento('BR26');
     }
@@ -56,5 +56,23 @@ final class ClonagemEventoTest extends TestCase
         $this->expectException(\Exception::class);
 
         ClonagemEvento::anoDoEvento('6BR');
+    }
+
+    /**
+     * The year alone is not enough either (BAJAAPP-96): an event is opened by
+     * its code in the address (/27FO/), and only a whole code is read from
+     * it. "27fo" or "27F" used to be cloned into an event no page could open.
+     */
+    public function testUmCodigoIncompletoEhRecusado(): void
+    {
+        $this->assertSame(2027, ClonagemEvento::anoDoEvento('27FO'));
+        foreach (['27', '27F', '27fo', '27FOO', '27 F'] as $codigo) {
+            try {
+                ClonagemEvento::anoDoEvento($codigo);
+                $this->fail($codigo . ' was accepted');
+            } catch (\Exception $e) {
+                $this->assertStringContainsString('dois dígitos do ano', $e->getMessage(), $codigo);
+            }
+        }
     }
 }

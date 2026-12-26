@@ -8,6 +8,7 @@ use Baja\Model\ProvaQuery;
 use Baja\Model\Prova;
 use Baja\Model\ResultadoQuery;
 use Baja\Model\Resultado;
+use Baja\Programa\SitePrograma;
 use Propel\Runtime\Propel;
 use Baja\Session;
 use Baja\Site\Html;
@@ -65,7 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ) {
 
             // Para presidente e mandato, copia do último evento tipo=0 (nacional)
-            $refEventoPresidente = EventoQuery::create()
+            // do mesmo programa (Baja, Fórmula...): cada um tem o seu
+            $refEventoPresidente = SitePrograma::doEvento((string) $refEventoId)->eventos()
                 ->filterByTipo('Nacional')
                 ->orderByAno('desc')
                 ->findOne($con);

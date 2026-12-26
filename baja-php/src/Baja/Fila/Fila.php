@@ -107,14 +107,19 @@ class Fila
         return $results;
     }
 
-    static function getFilas(){
+    /**
+     * The queues open now, or about to be, of these programs' events.
+     *
+     * @param list<string> $programas SitePrograma::programas()
+     */
+    static function getFilas(array $programas){
         $filas = FilaQuery::create()->filterByStatus(array(PROG_ABRIR, PROG_FECHAR))->find();
         
         foreach($filas as $fp) {
             self::checkOpen($fp->getEventoId(), $fp->getFilaId());
         }
 
-        $filas = FilaQuery::create()->filterByStatus(array(ABERTA, PROG_ABRIR, PROG_FECHAR))->useEventoQuery()->orderByEmAndamento('desc')->orderByAno('desc')->orderByTitulo('asc')->endUse()->find();
+        $filas = FilaQuery::create()->filterByStatus(array(ABERTA, PROG_ABRIR, PROG_FECHAR))->useEventoQuery()->filterByProgramaId($programas)->orderByEmAndamento('desc')->orderByAno('desc')->orderByTitulo('asc')->endUse()->find();
 
         $results = array();
 

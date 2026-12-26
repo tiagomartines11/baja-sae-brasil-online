@@ -44,8 +44,13 @@ trait JuizPages
         return $found[1];
     }
 
-    /** @return array{status: int, location: string, body: string, logged: string} */
-    private function runPage(array $request): array
+    /**
+     * @param array<string, mixed> $request what run-juiz-page.php takes, and
+     *        optionally warningsAllowed: true for a page known to raise PHP
+     *        warnings, which are then in "errors" for the test to look at.
+     * @return array{status: int, location: string, body: string, logged: string, errors: string}
+     */
+    protected function runPage(array $request): array
     {
         $process = proc_open(
             [PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', __DIR__ . '/run-juiz-page.php', (string)json_encode($request)],
@@ -59,9 +64,11 @@ trait JuizPages
         fclose($pipes[2]);
         proc_close($process);
 
-        $this->assertSame('', $errors, $request['page'] . ' raised PHP errors or warnings');
+        if (empty($request['warningsAllowed'])) {
+            $this->assertSame('', $errors, $request['page'] . ' raised PHP errors or warnings');
+        }
         $answer = json_decode($out, true);
         $this->assertIsArray($answer, $request['page'] . ' did not finish normally; it printed: ' . substr($out, 0, 500));
-        return $answer;
+        return $answer + ['errors' => $errors];
     }
 }
