@@ -125,8 +125,9 @@ final class Demandas
 
     private function mudarEstado(int $demandaId, string $estado, User $autor): void
     {
-        $this->banco->transacao(function () use ($demandaId, $estado, $autor): void {
-            [$r, $antes] = $this->linha($demandaId, travar: true);
+        $rodadaId = $this->rodadaDa($demandaId);
+        $this->banco->transacao(function () use ($rodadaId, $demandaId, $estado, $autor): void {
+            [$r, $antes] = $this->linha($demandaId, AcessoRodada::ler($this->banco, $rodadaId, travar: true));
             $this->exigirTodas($r, $autor, array_column($antes['atividades'], 'atividade_id'));
             if ($antes['estado'] === $estado) {
                 return;
@@ -140,10 +141,15 @@ final class Demandas
     }
 
     /** @return array{0: array, 1: array} the round and the line */
-    private function linha(int $demandaId, bool $travar = false): array
+    private function linha(int $demandaId, ?array $rodada = null): array
     {
-        $r = AcessoRodada::ler($this->banco, (int) $this->banco->valor('SELECT rodada_id FROM voluntario_demanda WHERE demanda_id = ?', [$demandaId]), $travar);
-        return [$r ?? throw AcessoRodada::recusar(), $this->linhas->daRodada($r, soEsta: $demandaId)[$demandaId]];
+        $r = $rodada ?? AcessoRodada::ler($this->banco, $this->rodadaDa($demandaId)) ?? throw AcessoRodada::recusar();
+        return [$r, $this->linhas->daRodada($r, soEsta: $demandaId)[$demandaId]];
+    }
+
+    private function rodadaDa(int $demandaId): int
+    {
+        return (int) $this->banco->valor('SELECT rodada_id FROM voluntario_demanda WHERE demanda_id = ?', [$demandaId]);
     }
 
     /** @return array{0: array<string, mixed>, 1: int[]} the columns, and the activities in order */

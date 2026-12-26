@@ -59,8 +59,9 @@ final class Lideres
      */
     public function nomear(int $atividadeId, int $pessoaId, User $autor): bool
     {
-        return $this->banco->transacao(function () use ($atividadeId, $pessoaId, $autor): bool {
-            $this->exigir($atividadeId, $autor);
+        $rodadaId = $this->rodadaDa($atividadeId);
+        return $this->banco->transacao(function () use ($rodadaId, $atividadeId, $pessoaId, $autor): bool {
+            AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
             $registros = $this->pessoas->travar($pessoaId);
             if ($this->banco->valor('SELECT 1 FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]) === null) {
@@ -80,8 +81,9 @@ final class Lideres
     /** Takes the lead and the access away. Their login stays. */
     public function tirar(int $atividadeId, int $pessoaId, User $autor): void
     {
-        $this->banco->transacao(function () use ($atividadeId, $pessoaId, $autor): void {
-            $this->exigir($atividadeId, $autor);
+        $rodadaId = $this->rodadaDa($atividadeId);
+        $this->banco->transacao(function () use ($rodadaId, $atividadeId, $pessoaId, $autor): void {
+            AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $registros = $this->pessoas->travar($pessoaId);
             $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]);
             $userId = $this->login($registros);
@@ -91,9 +93,9 @@ final class Lideres
         });
     }
 
-    private function exigir(int $atividadeId, User $autor): void
+    private function rodadaDa(int $atividadeId): int
     {
-        AcessoRodada::exigir($this->banco, (int) $this->banco->valor('SELECT rodada_id FROM voluntario_atividade WHERE atividade_id = ?', [$atividadeId]), $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+        return (int) $this->banco->valor('SELECT rodada_id FROM voluntario_atividade WHERE atividade_id = ?', [$atividadeId]);
     }
 
     /** The person's judge-area login, on whichever of their records. */

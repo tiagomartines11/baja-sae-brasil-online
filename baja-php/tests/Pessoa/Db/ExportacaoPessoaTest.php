@@ -116,6 +116,8 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
     public function testWhatHrWroteForItselfIsNotHandedOverByAccident(): void
     {
         $ana = $this->comTudo('Ana Teste', '123123123');
+        // Only a selection that nobody was told about: that alone is enough for the copy to say that a result is on its way.
+        $this->assertSame('R', $this->s->exportacao->montar($ana, $this->admin, 'LGPD-1')['Resultados que ainda não saíram'][0]['Etapa']);
         $this->semResultado($ana);
         $this->banco->executar("UPDATE voluntario_cadastro_mudanca m JOIN voluntario_cadastro c USING (cadastro_id) SET m.motivo = 'Nota interna', m.mensagem = 'Falta o seu telefone' WHERE c.pessoa_id = ?", [$ana]);
         $texto = fn(): string => ExportacaoPessoa::pagina($this->copia = $this->s->exportacao->montar($ana, $this->admin, 'LGPD-1'), '01/03/2099 10:00');

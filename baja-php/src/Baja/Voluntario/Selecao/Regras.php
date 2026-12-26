@@ -85,8 +85,8 @@ final class Regras
     /** From now on this version applies, and people may read its public texts. */
     public function publicar(int $versaoId, User $autor): void
     {
-        $this->banco->transacao(function () use ($versaoId, $autor): void {
-            $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_regra_versao WHERE versao_id = ?', [$versaoId]);
+        $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_regra_versao WHERE versao_id = ?', [$versaoId]);
+        $this->banco->transacao(function () use ($rodadaId, $versaoId, $autor): void {
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $nova = $this->maisNova($rodadaId);
             if ($nova['versao_id'] !== $versaoId || $nova['publicada_em'] !== null) {

@@ -118,8 +118,9 @@ final class Candidatos
      */
     public function chamar(int $candidaturaId, array $demandaIds, string $motivo, User $autor, bool $mesmoAssim = false): void
     {
-        $this->banco->transacao(function () use ($candidaturaId, $demandaIds, $motivo, $autor, $mesmoAssim): void {
-            $r = $this->rodadaDa($candidaturaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+        $c = $this->candidatura($candidaturaId);
+        $this->banco->transacao(function () use ($c, $candidaturaId, $demandaIds, $motivo, $autor, $mesmoAssim): void {
+            $r = AcessoRodada::exigir($this->banco, $c['rodada_id'], $autor, Permission::VOLUNTARIO_APPROVE, travar: true) + $c;
             if ($r['resultado_publicado_em'] === null) {
                 throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada ainda não foi publicado. Antes disso, mude a proposta da seleção.');
             }
@@ -163,8 +164,9 @@ final class Candidatos
         if (!in_array($para, self::DECISOES, true)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Um lugar só é dado pela seleção, ou chamando da lista de espera.');
         }
-        $this->banco->transacao(function () use ($candidaturaId, $para, $motivo, $autor): void {
-            $this->rodadaDa($candidaturaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
+        $rodadaId = $this->candidatura($candidaturaId)['rodada_id'];
+        $this->banco->transacao(function () use ($rodadaId, $candidaturaId, $para, $motivo, $autor): void {
+            AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             if ($para === EstadoCandidatura::LISTA_DE_ESPERA) {
                 $this->levar($candidaturaId, $para, $motivo, $autor);
             } else {
@@ -284,10 +286,16 @@ final class Candidatos
     }
 
     /** @return array<string, mixed> the round of this candidate, and pessoa_id */
-    private function rodadaDa(int $candidaturaId, User $usuario, Permission $permissao, bool $travar = false): array
+    private function rodadaDa(int $candidaturaId, User $usuario, Permission $permissao): array
     {
-        $c = $this->banco->linha('SELECT c.rodada_id, i.pessoa_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
-        return AcessoRodada::exigir($this->banco, (int) ($c['rodada_id'] ?? 0), $usuario, $permissao, $travar) + ['pessoa_id' => $c['pessoa_id'] ?? null];
+        $c = $this->candidatura($candidaturaId);
+        return AcessoRodada::exigir($this->banco, $c['rodada_id'], $usuario, $permissao) + $c;
+    }
+
+    /** @return array{rodada_id: int, pessoa_id: ?int} which never change; no round when there is no such candidate */
+    private function candidatura(int $candidaturaId): array
+    {
+        return array_map(intval(...), $this->banco->linha('SELECT c.rodada_id, i.pessoa_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) WHERE c.candidatura_id = ?', [$candidaturaId]) ?? []) + ['rodada_id' => 0, 'pessoa_id' => null];
     }
 
     private function agora(): string
