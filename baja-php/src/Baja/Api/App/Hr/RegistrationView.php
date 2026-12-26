@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace Baja\Api\App\Hr;
 
+use Baja\Api\App\Request;
 use Baja\Api\App\Volunteer\FormView;
 use Baja\Api\App\Volunteer\VolunteerArea;
+use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Recusado;
 
 /** A registration as HR's pages get it: one line of the list, and the whole record. */
@@ -22,6 +24,8 @@ final class RegistrationView
             'id' => $item['cadastro_id'], 'name' => $item['nome'], 'nickname' => $item['apelido'], 'state' => $item['estado'], 'sent_at' => VolunteerArea::moment($item['enviado_em']),
             'cpf' => $item['cpf'], 'identity_checked' => $item['identidade_conferida'], 'graduated' => $item['formado'],
             'rank' => $item['cargo'] === null ? null : ['code' => $item['cargo']['codigo'], 'name' => $item['cargo']['nome']], 'suggested_rank' => $suggested,
+            // Their own words about teams, and what HR decided about them: null while it waits.
+            'relation' => $item['relacao'] === null ? null : ['id' => $item['relacao']['relacao_id'], 'text' => $item['relacao']['texto'], 'result' => self::result($item['relacao'])],
             'to_check' => self::toCheck(['cargo_sugerido' => $suggested] + $item),
         ];
     }
@@ -43,7 +47,24 @@ final class RegistrationView
             'no_cpf' => !in_array($item['cpf'], ['informado', 'em_conflito'], true),
             'duplicates' => $duplicates > 0,
             'no_rank' => $item['cargo'] === null && $item['cargo_sugerido'] === null,
+            // Nobody of HR read it yet. Even a "Não" waits: nothing here reads the text.
+            'relation' => $item['relacao'] !== null && $item['relacao']['aguarda'],
         ]));
+    }
+
+    /** @param array<string, mixed> $relation listar()'s, or RelacoesEquipe::ler()'s */
+    private static function result(array $relation): ?string
+    {
+        return $relation['resultado'] ?? $relation['avaliacao']['resultado'] ?? null;
+    }
+
+    /** @param array<string, mixed>|null $evaluation of RelacoesEquipe::ler() */
+    private static function evaluation(?array $evaluation): ?array
+    {
+        return $evaluation === null ? null : [
+            'result' => $evaluation['resultado'], 'reason' => $evaluation['motivo'], 'teams' => $evaluation['equipes'], 'activities' => array_column($evaluation['atividades'], 'nome'),
+            'by' => $evaluation['quem'], 'at' => VolunteerArea::moment($evaluation['quando']),
+        ];
     }
 
     /**
@@ -54,13 +75,13 @@ final class RegistrationView
      *
      * @param array<string, mixed> $record AnaliseCadastros::ler()
      */
-    public static function record(HrArea $area, array $record, string $program): array
+    public static function record(HrArea $area, array $record, Request $request): array
     {
+        [$program, $user] = [HrArea::program($request), HrArea::user($request)];
         $services = $area->services;
         $person = $record['pessoa_id'];
-        $lookups = new HrLookups($services);
         $suggested = $record['cargo_sugerido'];
-        $standing = $lookups->standing($person, $program);
+        $standing = $services->analiseCadastros->situacao($person, $program, $user);
         $data = $record['dados'];
         return self::item($record, $suggested === null ? null : ['id' => (int) $suggested['cargo_id'], 'code' => $suggested['codigo'], 'name' => $suggested['nome']]) + [
             'cpf_masked' => $record['cpf_mascarado'],
@@ -78,11 +99,20 @@ final class RegistrationView
             'identity' => $record['identidade'] === null ? null : ['means' => $record['identidade']['meio'], 'at' => VolunteerArea::moment($record['identidade']['em']), 'by' => $record['identidade']['por']],
             'account' => self::account($area, $person),
             'standing' => [
-                'state' => $services->ficha->situacaoEm($person, $program, $services->relogio->now()->format('Y-m-d')),
+                'state' => $standing['situacao'] ?? FichaPessoa::SITUACAO_PADRAO,
                 'since' => $standing['inicio'] ?? null, 'until' => $standing['expira_em'] ?? null, 'has_reason' => $standing !== null,
             ],
             'answers' => $record['respostas'] === null ? null : FormView::answers($record['respostas']),
-            'signups' => $lookups->signups($person, $program),
+            // The states are the INTERNAL ones: only for HR.
+            'signups' => array_map(static fn(array $i): array => [
+                'id' => $i['inscricao_id'], 'event_name' => $i['nome'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']), 'has_sensitive_answers' => $i['tem_sigilosas'],
+                'parts' => array_map(static fn(array $r): array => ['name' => $r['nome'], 'state' => $r['estado']], $i['rodadas']),
+            ], $services->analiseInscricoes->daPessoa($person, $program, $user)),
+            'relation_record' => $record['relacao'] === null ? null : [
+                'answered_at' => VolunteerArea::moment($record['relacao']['quando']), 'evaluation' => self::evaluation($record['relacao']['avaliacao']),
+                // The answer before this one, when HR had decided about it.
+                'previous' => $record['relacao']['anterior'] === null ? null : ['text' => $record['relacao']['anterior']['texto'], 'evaluation' => self::evaluation($record['relacao']['anterior']['avaliacao'])],
+            ],
             'changes' => array_map(static fn(array $m): array => [
                 'from' => $m['de'], 'to' => $m['para'], 'origin' => $m['origem'], 'note' => $m['motivo'], 'message' => $m['mensagem'], 'by' => $m['quem'], 'at' => VolunteerArea::moment($m['quando']),
             ], $record['mudancas']),

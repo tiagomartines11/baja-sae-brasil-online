@@ -27,7 +27,7 @@ final class DecidingTest extends HrApiTestCase
         $id = $this->registrationOf($ana);
         $hr = $this->hr();
         [$line] = $this->listed($hr, ['state' => 'em_analise']);
-        $this->assertSame(['Ana Teste', 'informado', true, null, 'assessor', []], [$line['name'], $line['cpf'], $line['graduated'], $line['rank'], $line['suggested_rank']['code'], $line['to_check']]);
+        $this->assertSame(['Ana Teste', 'informado', true, null, 'assessor', ['relation']], [$line['name'], $line['cpf'], $line['graduated'], $line['rank'], $line['suggested_rank']['code'], $line['to_check']]);
 
         $answer = $this->approve($hr, $id, $this->seen($hr, $id), ['rank_id' => $line['suggested_rank']['id'], 'note' => 'Só para o RH']);
         $this->assertSame([200, 'aprovado'], [$answer->status, $answer->body['state']]);
@@ -116,7 +116,7 @@ final class DecidingTest extends HrApiTestCase
     {
         $id = $this->registrationOf($this->registered('Ana Teste'));
         $hr = $this->hr();
-        $this->assertSame(['no_cpf'], $this->record($hr, $id)->body['to_check']);
+        $this->assertSame(['no_cpf', 'relation'], $this->record($hr, $id)->body['to_check']);
         $refused = $this->approve($hr, $id, $this->seen($hr, $id));
         $this->assertRefused(422, 'not_possible_now', $refused);
         $this->assertStringContainsString('CPF', $refused->body['error']);
@@ -134,9 +134,9 @@ final class DecidingTest extends HrApiTestCase
     }
 
     /**
-     * Four people wait. Ana and Bia have nothing to look at. Caio has no CPF,
-     * and Davi has the name of somebody already here. HR marks all four, as
-     * an old screen could: only Ana and Bia are approved, each with the rank
+     * Five people wait. Ana and Bia have nothing to look at. Caio has no CPF,
+     * Davi has the name of somebody already here, and nobody read what Eva
+     * wrote about teams. HR marks all five, as an old screen could: only Ana and Bia are approved, each with the rank
      * suggested for them, and the answer says why the others were not.
      */
     public function testApprovingSeveralAtOnce(): void
@@ -146,13 +146,15 @@ final class DecidingTest extends HrApiTestCase
         $caio = $this->registrationOf($this->registered('Caio Teste'));
         $this->pessoa('Davi Teste');
         $davi = $this->waiting('Davi Teste', '333444555');
+        $eva = $this->waiting('Eva Teste', '444555666');
+        $this->clearRelation($ana, $bia, $caio, $davi);
         $hr = $this->hr();
         $lines = $this->listed($hr);
-        $this->assertSame([$ana => [], $bia => [], $caio => ['no_cpf'], $davi => ['duplicates']], array_column($lines, 'to_check', 'id'));
+        $this->assertSame([$ana => [], $bia => [], $caio => ['no_cpf'], $davi => ['duplicates'], $eva => ['relation']], array_column($lines, 'to_check', 'id'));
 
         $answer = $this->manage($hr, 'registrations/approve', ['items' => array_map(static fn(array $l): array => ['id' => $l['id'], 'sent_at' => $l['sent_at']], $lines)]);
         $this->assertSame(200, $answer->status, (string) json_encode($answer->body));
-        $this->assertSame([$ana => true, $bia => true, $caio => false, $davi => false], array_column($answer->body['results'], 'approved', 'id'));
+        $this->assertSame([$ana => true, $bia => true, $caio => false, $davi => false, $eva => false], array_column($answer->body['results'], 'approved', 'id'));
         $this->assertStringContainsString('conferir', $answer->body['results'][2]['problem']);
         $this->assertSame([$ana => 'assessor', $bia => 'comissario'], array_column(array_map(static fn(array $l): array => ['id' => $l['id'], 'rank' => $l['rank']['code']], $this->listed($hr, ['state' => 'aprovado'])), 'rank', 'id'));
 

@@ -133,17 +133,13 @@ final class EventsTest extends HrApiTestCase
     /**
      * HR has to write to everybody, and ticks "Incluir e-mail e telefone". The
      * file has two columns more, and still no CPF and no diet. Who downloaded
-     * it, and of which event, is written down once.
+     * it, when and of which event is written down for each person in it.
      *
      * Bia has two records, joined by HR: her main address is on the old one,
      * and her telephone on the other. Both are found.
      */
     public function testTheSpreadsheetWithContacts(): void
     {
-        $downloads = [];
-        $this->recordContacts = static function (int $event, User $who) use (&$downloads): void {
-            $downloads[] = [$event, $who->getUsername()];
-        };
         $ana = $this->newcomer('Ana Teste');
         $this->sendForm($ana, 'registration', self::doCadastro(['tem-cpf' => true, 'cpf' => self::cpf('123123123')]));
         $this->assertSame(200, $this->sendForm($ana, 'signup?event=' . self::EVENT, self::respostas())->status);
@@ -159,7 +155,7 @@ final class EventsTest extends HrApiTestCase
         $hr = $this->hr();
 
         $this->export($hr);
-        $this->assertSame([], $downloads, 'a file without contacts is not written down');
+        $this->assertSame(0, $this->quantas('pessoa_acesso_restrito'), 'a file without contacts is not written down');
 
         $file = $this->export($hr, more: ['with_contacts' => true]);
         $this->assertSame(200, $file->status, (string) json_encode($file->body));
@@ -176,22 +172,21 @@ final class EventsTest extends HrApiTestCase
         foreach ([$cpf, substr($cpf, -3), 'Vegana', 'vegana'] as $secret) {
             $this->assertStringNotContainsString($secret, $file->body['content']);
         }
-        $this->assertSame([[$this->campanha, $hr->username]], $downloads);
+        $this->assertEquals([
+            [$this->personOf($this->registrationOf($ana)), 'contato', 'Planilha de inscrições: ' . self::EVENT, $hr->user?->getUserId(), self::ABERTA],
+            [$bia, 'contato', 'Planilha de inscrições: ' . self::EVENT, $hr->user?->getUserId(), self::ABERTA],
+        ], array_map('array_values', $this->banco->linhas('SELECT pessoa_id, tipo, finalidade, autor_id, criado_em FROM pessoa_acesso_restrito ORDER BY pessoa_id')));
     }
 
-    /** If it cannot be written down who downloaded them, nobody gets the contacts. */
-    public function testNoContactsWithoutWritingItDown(): void
+    /** Only the people the filter shows are in the file, so only theirs are written down as read. */
+    public function testContactsOfWhomTheListShows(): void
     {
         $this->signedUp('Ana Teste');
-        // As it is today: nothing writes it down yet, and the page has no tick box.
-        $this->assertRefused(409, 'not_possible_now', $this->export($this->hr(), more: ['with_contacts' => true]));
+        $bia = $this->personOf($this->registrationOf($this->signedUp('Bia Teste')));
         $this->assertSame(422, $this->export($this->hr(), more: ['with_contacts' => 'sim'])->status);
-        // The service is there, and refuses.
-        $this->recordContacts = static fn() => throw new Recusado(Recusado::SEM_PERMISSAO, 'Não.');
-        $answer = $this->export($this->hr(), more: ['with_contacts' => true]);
-        $this->assertRefused(403, 'forbidden', $answer);
-        $this->assertStringNotContainsString('@exemplo.invalid', (string) json_encode($answer->body));
-        $this->assertSame(200, $this->export($this->hr())->status, 'without contacts it works as always');
+        $file = $this->export($this->hr(), ['text' => 'bia'], ['with_contacts' => true]);
+        $this->assertCount(2, self::cells($file));
+        $this->assertSame([$bia], array_map('intval', $this->banco->coluna('SELECT pessoa_id FROM pessoa_acesso_restrito')));
     }
 
     /**

@@ -52,6 +52,16 @@ export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[])
 	return null;
 }
 
+/** When there is nothing to do now. */
+export const nothingToDo = ({ signups }: Me, openEvents: OpenEvent[]) =>
+	openEvents.length === 0 && signups.length === 0 ? 'Nenhuma inscrição aberta agora. Quando abrir, ela aparece aqui.' : 'Tudo certo. Você não precisa fazer nada agora.';
+
+/** The link to a sign-up. Closed, the answers cannot change, and leaving is still possible. */
+export function signupLinkText({ state, is_open }: Signup): string {
+	if (is_open) return 'Ver ou mudar minha inscrição';
+	return state === 'withdrawn' ? 'Ver minha inscrição' : 'Ver minha inscrição ou desistir';
+}
+
 /** What the state of a registration means to the person. */
 export function registrationText(registration: Registration): string | null {
 	switch (registration?.state) {

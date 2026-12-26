@@ -52,6 +52,8 @@ final class SignupEndpoints
         $campaign = $area->services->campanhas->ler($campaignId);
         return [
             'event' => ['code' => $campaign['codigo'], 'name' => $campaign['nome']],
+            // Closed, the answers cannot change. Withdrawing still can.
+            'is_open' => $area->isOpen($campaign),
             'state' => ['rascunho' => 'draft', 'enviada' => 'sent', 'cancelada' => 'withdrawn'][$signup['estado']],
             'sent_at' => VolunteerArea::moment($signup['enviada_em']),
             // They began to change it and did not press "Enviar" again.

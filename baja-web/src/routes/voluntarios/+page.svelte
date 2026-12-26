@@ -9,7 +9,7 @@
 	import Arrival from '#lib/screens/voluntarios/components/Arrival.svelte';
 	import EventInvitation from '#lib/screens/voluntarios/components/EventInvitation.svelte';
 	import PartList from '#lib/screens/voluntarios/components/PartList.svelte';
-	import { nextStep, registrationText, signupPath, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
+	import { nextStep, nothingToDo, registrationText, signupLinkText, signupPath, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { loginAddress } from '#lib/session/loginTrip.ts';
@@ -104,9 +104,7 @@
 			<a class="button primary" href={step.address}>{step.label}</a>
 		</section>
 	{:else if me.registration?.state !== 'recusado'}
-		<p class="next">
-			{overview.open_events.length === 0 ? 'Nenhuma inscrição aberta agora. Quando abrir, ela aparece aqui.' : 'Tudo certo. Você não precisa fazer nada agora.'}
-		</p>
+		<p class="next">{nothingToDo(me, overview.open_events)}</p>
 	{/if}
 
 	{#each me.signups.filter((signup) => signup.state !== 'draft') as signup (signup.event.code)}
@@ -116,7 +114,7 @@
 			{#if signup.state === 'sent' && me.registration?.state !== 'aprovado' && me.registration?.state !== 'recusado'}
 				<p class="note">A inscrição só vale depois que o seu cadastro for aprovado.</p>
 			{/if}
-			<a class="link" href={signupPath(signup.event.code)}>Ver ou mudar minha inscrição</a>
+			<a class="link" href={signupPath(signup.event.code)}>{signupLinkText(signup)}</a>
 		</section>
 	{/each}
 	{#if me.registration?.state !== 'recusado'}

@@ -20,7 +20,7 @@ use PHPUnit\Framework\Attributes\Group;
 final class WhoMayTest extends HrApiTestCase
 {
     /** These answer with a list or a number, in which a person of another program is not. */
-    private const LISTS = ['/registrations', '/events', '/duplicates'];
+    private const LISTS = ['/registrations', '/relations/activities', '/events', '/duplicates'];
 
     /**
      * A complete request for each endpoint, so that nothing but the permission
@@ -35,6 +35,9 @@ final class WhoMayTest extends HrApiTestCase
             '/registrations' => ['filters' => new \stdClass(), 'page' => 1],
             '/registrations/approve' => ['items' => [['id' => $id, 'sent_at' => $seen['sent_at']]]],
             '/registration' => "&id=$id",
+            '/relations/activities' => '',
+            '/relations/clear' => ['items' => [['id' => $id, 'relation' => 1]]],
+            '/registration/evaluate-relation' => ['id' => $id, 'relation' => 1, 'seen' => null, 'result' => 'nao_elegivel', 'reason' => 'Texto'],
             '/registration/ask' => ['id' => $id, 'seen' => $seen, 'message' => 'Texto'],
             '/registration/approve' => ['id' => $id, 'seen' => $seen, 'rank_id' => $this->rank('assessor'), 'without_cpf' => false],
             '/registration/refuse' => ['id' => $id, 'seen' => $seen, 'message' => 'Texto', 'note' => 'Texto'],
@@ -106,6 +109,7 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertSame('em_analise', $this->state($ana));
         $this->assertSame(0, $this->quantas('pessoa_acesso_restrito'), 'nothing was read');
         $this->assertNull($this->banco->valor('SELECT decisao FROM pessoa_duplicata'), 'nothing was decided');
+        $this->assertSame(0, $this->quantas('pessoa_relacao_avaliacao'));
     }
 
     /** Somebody with the role in both programs still cannot open Ana as if she were AERO's: her address would say something false. */
@@ -123,8 +127,8 @@ final class WhoMayTest extends HrApiTestCase
      * record and may ask nothing of her, approve nothing, refuse nothing.
      *
      * Her forum account is HR's too. Whoever is connected to Ana's record
-     * reads Ana's "Meus dados", with the diet she kept: a manager who could
-     * connect an account of their own would read it without the permission.
+     * reads Ana's "Meus dados": a manager must not be able to connect an
+     * account of their own.
      * Even looking for an account is refused: only connecting needs it.
      */
     public function testAManagerSeesButDoesNotDecide(): void
@@ -133,7 +137,7 @@ final class WhoMayTest extends HrApiTestCase
         $manager = $this->with('volunteer_manager');
         $this->assertSame(['Ana Teste'], array_column($this->listed($manager), 'name'));
         $this->assertSame(200, $this->record($manager, $ana)->status);
-        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account'] as $path) {
+        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
         $this->assertSame('ana', $this->record($manager, $ana)->body['account']['username'], 'nothing was disconnected');
@@ -161,7 +165,7 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertSame([], $this->get($this->account('curiosa'), 'manage/volunteers/programs')->body['programs']);
         $this->assertSame([], $this->get($this->with('head_judge', name: 'juiza'), 'manage/volunteers/programs')->body['programs']);
         [$program] = $this->get($this->with('volunteer_manager'), 'manage/volunteers/programs')->body['programs'];
-        $this->assertSame([self::PROGRAM, false, false, false, false], [$program['id'], $program['may_approve'], $program['may_read_cpf'], $program['may_read_sensitive'], $program['may_export_contacts']]);
+        $this->assertSame([self::PROGRAM, false, false, false], [$program['id'], $program['may_approve'], $program['may_read_cpf'], $program['may_read_sensitive']]);
         $this->assertSame(['comissario', 'assessor', 'juiz'], array_column($program['ranks'], 'code'));
         $this->with('volunteer_cpf_reader', name: 'rh');
         [$program] = $this->get($this->hr(), 'manage/volunteers/programs')->body['programs'];

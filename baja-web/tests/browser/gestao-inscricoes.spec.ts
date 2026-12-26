@@ -47,38 +47,23 @@ test('the spreadsheet has what the filters show, and nothing restricted', async 
 	expect(text).toContain(fabi);
 	for (const secret of [linksOf(info).cpf.ficha, 'Vegana', '@exemplo.invalid', '90000-0000']) expect(text).not.toContain(secret);
 	await expect(page.getByText('Planilha pronta.')).toBeVisible();
-	// Not offered while nothing records who downloads contacts.
-	await expect(page.getByLabel('Incluir e-mail e telefone')).toHaveCount(0);
 });
 
-/*
- * The service that records it comes from BAJAAPP-119. Until then the two
- * answers of the server that depend on it are made up here, and what is tested
- * is the page: off until somebody ticks it, and it asks for what was ticked.
- */
 test('the spreadsheet with e-mail and telephone, only when asked for', async ({ page }, info) => {
-	await page.route('**/manage/volunteers/programs', async (route) => {
-		const answer = await route.fetch();
-		const { programs } = (await answer.json()) as { programs: object[] };
-		await route.fulfill({ response: answer, json: { programs: programs.map((program) => ({ ...program, may_export_contacts: true })) } });
-	});
-	const asked: unknown[] = [];
-	await page.route('**/event/signups/export?**', async (route) => {
-		asked.push((route.request().postDataJSON() as { with_contacts: boolean }).with_contacts);
-		await new Promise((done) => setTimeout(done, 600));
-		await route.fulfill({ json: { file_name: 'teste.csv', content: 'Nome' } });
-	});
 	await openAs(page, accountOf('rh', info), SIGNUPS);
+	await page.getByLabel('Nome, apelido ou e-mail').fill(`Fabi Fichada de ${info.project.name}`);
+	await page.getByRole('button', { name: 'Buscar' }).click();
+	await expect(page.getByText('1 pessoa', { exact: true })).toBeVisible();
 	const box = page.getByLabel('Incluir e-mail e telefone');
-	const button = page.getByRole('button', { name: 'Baixar a planilha' });
 	await expect(box).not.toBeChecked();
 	await expect(page.getByText('Fica registrado quem baixou.')).toBeVisible();
-	await Promise.all([page.waitForEvent('download'), button.click()]);
-	await expect(page.getByText('Ela tem nomes de pessoas')).toBeVisible();
 	await box.check();
-	await Promise.all([page.waitForEvent('download'), button.click()]);
+	const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar a planilha' }).click()]);
+	const text = await readFile(await download.path(), 'utf8');
+	expect(text).toContain('E-mail;Telefone');
+	expect(text).toContain(`${accountOf('ficha', info)}@exemplo.invalid;"11 90000-0000"`);
+	for (const secret of [linksOf(info).cpf.ficha, 'Vegana']) expect(text).not.toContain(secret);
 	await expect(page.getByText('O download foi registrado.')).toBeVisible();
-	expect(asked).toEqual([false, true]);
 });
 
 test('how the event is going', async ({ page }, info) => {

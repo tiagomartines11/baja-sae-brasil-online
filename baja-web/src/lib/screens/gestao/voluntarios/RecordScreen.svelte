@@ -18,7 +18,9 @@
 	import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
 	import AccountDialog from './components/AccountDialog.svelte';
 	import DecisionDialog, { type Decision } from './components/DecisionDialog.svelte';
+	import EvaluateDialog from './components/EvaluateDialog.svelte';
 	import IdentityDialog from './components/IdentityDialog.svelte';
+	import RelationEvaluation from './components/RelationEvaluation.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
 	import { API, CPF, educationLine, historyLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration } from './words.ts';
 
@@ -26,7 +28,7 @@
 	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
 
 	type Reveal = { title: string; read: (purpose: string) => Promise<string[]> };
-	let open = $state.raw<Decision | 'identity' | 'account' | null>(null);
+	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | null>(null);
 	let reveal = $state.raw<Reveal | null>(null);
 	let heading = $state<HTMLElement>();
 
@@ -80,16 +82,17 @@
 			<div class="columns">
 				<section class="decision" aria-label="Decisão" bind:this={box} style:min-height="{boxHeight}px">
 					<p class="state"><StatusFlag kind={STATE[data.state].flag} text={STATE[data.state].text} /><span>{data.sent_at === null ? 'Nunca enviado' : `Enviado em ${momentLabel(data.sent_at)}`}</span></p>
-					{#if !isDecided && data.to_check.length > 0}
-						<h2>Para conferir</h2>
-						<ul>{#each data.to_check as reason (reason)}<li>{TO_CHECK[reason].long}</li>{/each}</ul>
-					{/if}
 					{#if data.duplicates.pairs.length > 0 || data.duplicates.hidden > 0}
 						<h2>Pode ser a mesma pessoa que</h2>
 						<ul>
 							{#each data.duplicates.pairs as pair, index (index)}<li><a href={pairAddress(program.id, pair.id)}>{pair.name}</a> ({signsLine(pair.signs)})</li>{/each}
 							{#if data.duplicates.hidden > 0}<li>{data.duplicates.hidden === 1 ? 'Uma pessoa' : `${data.duplicates.hidden} pessoas`} de outro programa, que você não pode ver</li>{/if}
 						</ul>
+					{/if}
+					<!-- Last, because it is what gets shorter: only the empty room before the buttons grows. -->
+					{#if !isDecided && data.to_check.length > 0}
+						<h2>Para conferir</h2>
+						<ul>{#each data.to_check as reason (reason)}<li>{TO_CHECK[reason].long}</li>{/each}</ul>
 					{/if}
 					{#if program.may_approve}
 						<div class="actions">
@@ -113,7 +116,7 @@
 							blank="Não informado"
 							rows={[
 								row('Formação', data.education.map(educationLine)),
-								row('Equipes', data.teams.map(teamLine)),
+								...(data.teams.length === 0 ? [] : [row('Equipes no histórico', data.teams.map(teamLine))]),
 								row('Cargo', [data.rank !== null ? data.rank.name : data.suggested_rank !== null ? `Ainda sem cargo. Sugerido: ${data.suggested_rank.name}` : 'Ainda sem cargo']),
 								row('Situação', [standingLine(data.standing)]),
 								row('Já trabalhou em', data.history.map(historyLine)),
@@ -122,6 +125,32 @@
 						/>
 						{#if data.standing.has_reason && program.may_read_sensitive}
 							<div class="buttons"><button type="button" class="button" onclick={() => (reveal = readReason())}>Ver o motivo da situação</button></div>
+						{/if}
+					</section>
+
+					<section aria-label="Vínculo com equipes">
+						<h2>Vínculo com equipes</h2>
+						{#if data.relation === null || data.relation_record === null}
+							<p class="muted">A pessoa ainda não respondeu a esta pergunta.</p>
+						{:else}
+							<blockquote>{data.relation.text}</blockquote>
+							<p class="muted">Respondido em {momentLabel(data.relation_record.answered_at)}</p>
+							<!-- Before the evaluation, which has more lines in one case than in another. -->
+							{#if program.may_approve}
+								<div class="buttons"><button type="button" class="button" onclick={() => (open = 'relation')}>{data.relation.result === null ? 'Avaliar' : 'Mudar a avaliação'}</button></div>
+							{/if}
+							<div class="evaluation">
+								{#if data.relation_record.evaluation === null}
+									<StatusFlag kind="info" text="Por avaliar" />
+								{:else}
+									<RelationEvaluation evaluation={data.relation_record.evaluation} />
+								{/if}
+							</div>
+							{#if data.relation_record.previous !== null}
+								<h3>Antes a pessoa tinha respondido</h3>
+								<blockquote>{data.relation_record.previous.text}</blockquote>
+								<RelationEvaluation evaluation={data.relation_record.previous.evaluation} />
+							{/if}
 						{/if}
 					</section>
 
@@ -191,6 +220,8 @@
 				<IdentityDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'account'}
 				<AccountDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+			{:else if open === 'relation'}
+				<EvaluateDialog program={program.id} item={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open !== null}
 				<DecisionDialog decision={open} {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{/if}
@@ -249,7 +280,26 @@
 			grid-row: 1;
 		}
 	}
+	h3 {
+		margin: var(--space-4) 0 var(--space-1);
+		font: 600 16px/24px var(--font-data);
+	}
+	blockquote {
+		margin: var(--space-2) 0;
+		padding: var(--space-2) var(--space-4);
+		border-left: 3px solid var(--line-strong);
+		background: var(--surface-sunken);
+		overflow-wrap: anywhere;
+		white-space: pre-line;
+	}
+	/* The room of a whole evaluation: saving one moves nothing below. */
+	.evaluation {
+		min-height: 144px;
+		margin-top: var(--space-3);
+	}
 	.decision {
+		display: flex;
+		flex-direction: column;
 		padding: var(--space-4);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-panel);
@@ -273,7 +323,9 @@
 		/* The room of three buttons, also when there is one: opening the
 		   registration again does not push what is below. */
 		min-height: calc(3 * 44px + 2 * var(--space-2));
-		margin-top: var(--space-4);
+		margin-top: auto;
+		padding-top: var(--space-4);
+		box-sizing: content-box;
 	}
 	.buttons {
 		display: flex;

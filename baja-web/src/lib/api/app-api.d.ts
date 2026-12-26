@@ -363,6 +363,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/relations/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The activities a restriction may name, as a tree already in order */
+        get: operations["listRelationActivities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/relations/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** No impediment, for several answers about teams at once */
+        post: operations["clearRelations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/evaluate-relation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What HR decides about one answer on teams */
+        post: operations["evaluateRelation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/registration": {
         parameters: {
             query?: never;
@@ -796,6 +847,8 @@ export interface components {
                 code: string;
                 name: string;
             };
+            /** @description Whether the answers can still change. Withdrawing is possible also after that */
+            is_open: boolean;
             /** @enum {unknown} */
             state: "draft" | "sent" | "withdrawn";
             sent_at: string | null;
@@ -857,6 +910,8 @@ export interface components {
                 team: string | null;
                 school: string | null;
             }[];
+            /** @description What they answered about their relations with teams. Not what HR decided */
+            team_relation: string | null;
             areas: string[];
             receives_invitations: boolean;
             kept_answers: {
@@ -963,8 +1018,6 @@ export interface components {
             may_approve: boolean;
             may_read_cpf: boolean;
             may_read_sensitive: boolean;
-            /** @description Whether the spreadsheet can have e-mail and telephone. False while no service records who downloads them */
-            may_export_contacts: boolean;
         };
         ManagedEvent: components["schemas"]["ManagedEventLine"];
         ManagedEventLine: {
@@ -1072,8 +1125,17 @@ export interface components {
                 name: string;
             };
             suggested_rank: null | components["schemas"]["Rank"];
+            /** @description What they answered about their relations with teams. Null when they were never asked */
+            relation: null | {
+                /** @description Of this answer: another answer has another number */
+                id: number;
+                /** @description Their own words, whole */
+                text: string;
+                /** @description Null while HR did not decide */
+                result: components["schemas"]["RelationResult"] | null;
+            };
             /** @description What to look at before approving. Empty, and it can be approved together with others */
-            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank")[];
+            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank" | "relation")[];
         };
         Registration: {
             cpf_masked: string | null;
@@ -1135,6 +1197,16 @@ export interface components {
                     state: components["schemas"]["InternalState"];
                 }[];
             }[];
+            /** @description More about "relation" */
+            relation_record: null | {
+                answered_at: string;
+                evaluation: null | components["schemas"]["RelationEvaluation"];
+                /** @description The last other answer HR had decided about */
+                previous: null | {
+                    text: string;
+                    evaluation: components["schemas"]["RelationEvaluation"];
+                };
+            };
             changes: {
                 from: null | components["schemas"]["VolunteerRegistrationState"];
                 to: components["schemas"]["VolunteerRegistrationState"];
@@ -1157,6 +1229,21 @@ export interface components {
                 hidden: number;
             };
         } & components["schemas"]["RegistrationLine"];
+        /**
+         * @description What HR decided about a relation with a team. Never for the person's page
+         * @enum {unknown}
+         */
+        RelationResult: "sem_impedimento" | "restrito" | "nao_elegivel";
+        RelationEvaluation: {
+            result: components["schemas"]["RelationResult"];
+            reason: string | null;
+            /** @description With restrito: which teams they stay away from */
+            teams: string[];
+            /** @description With restrito: which activities, each with everything under it */
+            activities: string[];
+            by: string | null;
+            at: string;
+        };
         /**
          * @description Where somebody stands in a part of an event. Never for the person's page
          * @enum {unknown}
@@ -1870,6 +1957,11 @@ export interface operations {
                         /** @enum {unknown} */
                         identity?: "conferida" | "nao_conferida";
                         cpf?: components["schemas"]["CpfSituation"];
+                        /**
+                         * @description What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked
+                         * @enum {unknown}
+                         */
+                        relation?: "aguarda" | "sem_impedimento" | "restrito" | "nao_elegivel" | "nenhuma";
                     };
                     page: number;
                 };
@@ -1932,6 +2024,130 @@ export interface operations {
                             /** @description Why not */
                             problem: string | null;
                         }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRelationActivities: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each one includes everything under it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        activities: {
+                            id: number;
+                            name: string;
+                            /** @description 0 for one with nothing above it */
+                            level: number;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    clearRelations: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** @description The registration */
+                        id: number;
+                        /** @description The number of the answer that was read */
+                        relation: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description A skipped one does not stop the others */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: {
+                            /** @description The registration */
+                            id: number;
+                            marked: boolean;
+                            /** @description Why it was skipped: they answered something else meanwhile, or it already has another result */
+                            problem: string | null;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    evaluateRelation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description The number of the answer that was read */
+                    relation: number;
+                    /** @description The result that was on the screen. If it is another one now, nothing is done and the answer is out_of_date */
+                    seen: null | components["schemas"]["RelationResult"];
+                    result: components["schemas"]["RelationResult"];
+                    /** @description Only HR reads it. Needed, except for sem_impedimento when there was no other result */
+                    reason?: string;
+                    /** @description With restrito */
+                    teams?: string[];
+                    /** @description With restrito, from relations/activities */
+                    activities?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description The person is not told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        result: components["schemas"]["RelationResult"];
                     };
                 };
             };

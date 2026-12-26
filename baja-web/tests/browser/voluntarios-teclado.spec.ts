@@ -5,7 +5,7 @@
  */
 import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, SIGNUP } from './volunteers';
+import { accountOf, openAs, SIGNUP, TEAM_QUESTION } from './volunteers';
 
 /** Presses Tab until the field or button with this name has the keyboard. */
 async function tabTo(page: Page, role: Parameters<Page['getByRole']>[0], name: string | RegExp, within?: string) {
@@ -66,8 +66,8 @@ test('both forms, with the keyboard only', async ({ page }, info) => {
 	await tabTo(page, 'textbox', 'Em que ano?');
 	await page.keyboard.type('2018');
 	await next(page, 'Equipes');
-	await tabTo(page, 'radio', 'Sim', 'Você já fez parte de uma equipe?');
-	await page.keyboard.press('ArrowRight');
+	await tabTo(page, 'textbox', TEAM_QUESTION);
+	await page.keyboard.type('Não');
 	await next(page, 'Suas respostas');
 	await tabTo(page, 'button', 'Enviar meu cadastro');
 	await page.keyboard.press('Enter');

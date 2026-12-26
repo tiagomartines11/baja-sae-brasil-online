@@ -113,13 +113,11 @@
 		<ListToolbar {list} nobody="Ninguém, com esses filtros.">
 			{#snippet button()}
 				<div class="export">
-					{#if program.may_export_contacts}
-						<label>
-							<input type="checkbox" aria-describedby="contacts-note" bind:checked={withContacts} />
-							Incluir e-mail e telefone
-						</label>
-						<span id="contacts-note">Fica registrado quem baixou.</span>
-					{/if}
+					<label>
+						<input type="checkbox" aria-describedby="contacts-note" bind:checked={withContacts} />
+						Incluir e-mail e telefone
+					</label>
+					<span id="contacts-note">Fica registrado quem baixou.</span>
 					<button type="button" class="button" disabled={isExporting || list.isLoading || (list.current?.total ?? 0) === 0} onclick={download}>Baixar a planilha</button>
 				</div>
 			{/snippet}

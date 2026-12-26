@@ -33,7 +33,8 @@
 			row('CPF', [data.cpf]),
 			row('Identidade', [data.identity_checked ? 'Conferida' : 'Ainda não conferida']),
 			row('Formação', data.education.map((e) => line([LEVELS[e.level] ?? e.level, e.course, e.school, e.year, e.finished === false ? 'em andamento' : null]))),
-			row('Equipes', data.teams.map((t) => line([t.kind, t.team, t.school]))),
+			row('Vínculo com equipes', [data.team_relation]),
+			...(data.teams.length === 0 ? [] : [row('Equipes no histórico', data.teams.map((t) => line([t.kind, t.team, t.school])))]),
 			row('Áreas de experiência', data.areas)
 		];
 	}

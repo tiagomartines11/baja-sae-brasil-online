@@ -227,6 +227,44 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $this->assertSame(200, $this->post($bia, 'signup/withdraw?event=' . self::EVENT, ['part' => 'presencial'])->status);
     }
 
+    /**
+     * Sign-up closed. Her sign-up is still on the first page, before and
+     * after the result, and she can leave in both. The day after the event it
+     * is gone. Somebody who never signed up sees nothing of that event.
+     */
+    public function testAfterItClosesItIsStillOnTheFirstPage(): void
+    {
+        [$bia, $caio, $late] = [$this->signedUp('Bia Teste'), $this->signedUp('Caio Teste'), $this->registered('Davi Teste')];
+        $mine = fn($caller): array => $this->get($caller)->body['me']['signups'];
+        $this->assertSame([self::EVENT, true], [$mine($bia)[0]['event']['code'], $mine($bia)[0]['is_open']]);
+        $this->clock->moveTo('2099-01-21 10:00:00');
+
+        $this->assertSame([], $this->get($bia)->body['open_events']);
+        $this->assertSame([], $mine($late));
+        [$before] = $mine($bia);
+        $this->assertSame([self::EVENT, false, 'Inscrito'], [$before['event']['code'], $before['is_open'], $before['parts'][0]['label']]);
+        $this->decideInside($bia, EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO);
+        $this->assertEquals([$before], $mine($bia), 'decided inside, and not published');
+        $this->assertSame(200, $this->post($caio, 'signup/withdraw?event=' . self::EVENT, ['part' => null])->status);
+        $this->assertSame('withdrawn', $mine($caio)[0]['state']);
+
+        $this->publicar();
+        $this->assertSame('Selecionado', $mine($bia)[0]['parts'][0]['label']);
+        $this->assertSame(200, $this->post($bia, 'signup/withdraw?event=' . self::EVENT, ['part' => 'presencial'])->status);
+        $this->assertSame('desistiu', $mine($bia)[0]['parts'][0]['state']);
+
+        $this->clock->moveTo('2099-04-30 10:00:00');
+        $this->assertSame([], $mine($bia));
+    }
+
+    /** She also signed up for an event of another program. That one is on the other program's site. */
+    public function testAnEventOfAnotherSiteIsNotHere(): void
+    {
+        $bia = $this->signedUp('Bia Teste');
+        $this->banco->executar("UPDATE voluntario_campanha SET programa_id = 'AERO' WHERE campanha_id = ?", [$this->campanha]);
+        $this->assertSame([], $this->get($bia)->body['me']['signups']);
+    }
+
     /** A part that is not hers and one that does not exist: the same answer. Nothing changes for the other person. */
     public function testNobodyCanTouchSomebodyElses(): void
     {

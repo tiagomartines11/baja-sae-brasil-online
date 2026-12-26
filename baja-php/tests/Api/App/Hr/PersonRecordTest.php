@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Api\App\Hr;
 
+use Baja\Api\App\Caller;
 use Baja\Voluntario\EstadoCandidatura;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -13,12 +14,15 @@ final class PersonRecordTest extends HrApiTestCase
     /** Everything that helps to decide is there. The full CPF is not: only that there is one, masked. */
     public function testWhatTheRecordHas(): void
     {
-        $id = $this->waiting('Ana Teste', '123123123', ['ja-foi-equipe' => true, 'vinculo' => 'ex-membro', 'equipe' => 'Equipe Inventada']);
+        $id = $this->waiting('Ana Teste', '123123123', ['vinculo-equipe' => 'Fui da Equipe Inventada até 2080.']);
         $person = $this->personOf($id);
         $activity = $this->s->cadastros->salvar('atividade_catalogo', self::PROGRAM, 'zz-projeto', ['nome' => 'Projeto de teste']);
         $this->s->historico->registrar($person, ['atividade_catalogo_id' => $activity, 'certeza' => 'confirmado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
+        // A tie from the old spreadsheets, which is only history.
+        $this->s->ficha->registrarVinculo($person, $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro']), self::PROGRAM, ['equipe' => 'Equipe Inventada'], 'importacao');
         $record = $this->record($this->hr(), $id)->body;
         $this->assertSame('Equipe Inventada', $record['teams'][0]['team']);
+        $this->assertSame(['Fui da Equipe Inventada até 2080.', null], [$record['relation']['text'], $record['relation']['result']]);
         $this->assertSame([2098, 'Nacional 2098', 'Projeto de teste'], [$record['history'][0]['year'], $record['history'][0]['event'], $record['history'][0]['activity']]);
         $this->assertSame(['connected', 'ana'], array_values($record['account']));
         $this->assertSame(['state' => 'regular', 'since' => null, 'until' => null, 'has_reason' => false], $record['standing']);
@@ -26,7 +30,7 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertStringEndsWith(substr(self::cpf('123123123'), -3), $record['cpf_masked']);
         $this->assertStringNotContainsString(self::cpf('123123123'), (string) json_encode($record));
         // What she answered, with the questions as they were asked.
-        $this->assertContains('Qual equipe?', array_column($record['answers'], 'text'));
+        $this->assertContains('Você tem algum vínculo com alguma equipe de baja', array_column($record['answers'], 'text'));
     }
 
     /** She typed a CPF that is on somebody else's record. HR sees it, with whom, and she does not. */
@@ -38,7 +42,7 @@ final class PersonRecordTest extends HrApiTestCase
         $id = $this->waiting('Ana Teste');
         $hr = $this->hr();
         $record = $this->record($hr, $id)->body;
-        $this->assertSame(['em_conflito', ['cpf_in_conflict', 'duplicates']], [$record['cpf'], $record['to_check']]);
+        $this->assertSame(['em_conflito', ['cpf_in_conflict', 'duplicates', 'relation']], [$record['cpf'], $record['to_check']]);
         [$pair] = $record['duplicates']['pairs'];
         $this->assertSame(['Alguém Antiga', ['cpf']], [$pair['name'], $pair['signs']]);
         $refused = $this->manage($hr, 'registration/approve', ['id' => $id, 'seen' => $this->seen($hr, $id), 'rank_id' => $this->rank('assessor'), 'without_cpf' => true]);
@@ -68,6 +72,13 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertSame([['cpf', 'Emitir o certificado', $reader->user?->getUserId()]], array_map('array_values', $this->banco->linhas('SELECT tipo, finalidade, autor_id FROM pessoa_acesso_restrito')));
     }
 
+    /** Reading them is done on the person's page, so it needs both roles. */
+    private function sensitiveReader(): Caller
+    {
+        $this->with('volunteer_manager', name: 'leitora');
+        return $this->with('volunteer_sensitive_reader', name: 'leitora');
+    }
+
     /** Why somebody was put under observation is sensitive too. The record says only that there is a reason. */
     public function testReadingWhyTheStandingChanged(): void
     {
@@ -76,7 +87,7 @@ final class PersonRecordTest extends HrApiTestCase
         $record = $this->record($this->hr(), $id)->body;
         $this->assertSame(['observacao', '2099-01-05', true], [$record['standing']['state'], $record['standing']['since'], $record['standing']['has_reason']]);
         $this->assertStringNotContainsString('delicado', (string) json_encode($record));
-        $reader = $this->with('volunteer_sensitive_reader');
+        $reader = $this->sensitiveReader();
         $this->assertSame('Motivo delicado', $this->manage($reader, 'registration/read-standing-reason', ['id' => $id, 'purpose' => 'Reunião do comitê'])->body['reason']);
         $this->assertSame(1, $this->quantas('pessoa_acesso_restrito', "tipo = 'motivo_situacao'"));
         // Somebody nobody ever wrote about.
@@ -92,7 +103,7 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertSame(['enviada', false, 'selecionado'], [$signup['state'], $signup['has_sensitive_answers'], $signup['parts'][0]['state']]);
         $this->assertStringNotContainsString('selecionado', (string) json_encode($this->get($ana)->body));
         // A sign-up that is not hers, or has nothing sensitive to read.
-        $reader = $this->with('volunteer_sensitive_reader');
+        $reader = $this->sensitiveReader();
         $this->assertRefused(403, 'forbidden', $this->manage($reader, 'registration/read-answers', ['id' => $this->registrationOf($ana), 'signup' => 999999999, 'purpose' => 'Cozinha']));
     }
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session/session.svelte.ts';
-import { canApproveWithOthers, outcomeOf, RegistrationList } from './registrationList.svelte.ts';
+import { canApproveWithOthers, clearedOf, outcomeOf, RegistrationList } from './registrationList.svelte.ts';
 import type { RegistrationItem } from './words.ts';
 
 // The list of people waiting for HR. The server is replaced here by answers
@@ -39,6 +39,42 @@ describe('approving several', () => {
 		const [ana, bia] = [person(1, 'Ana'), person(2, 'Bia')];
 		expect(outcomeOf([ana, bia], [{ id: 1, approved: true, problem: null }, { id: 2, approved: false, problem: 'x' }])).toBe('1 cadastro aprovado. Não aprovado: Bia. Abra para ver por quê.');
 		expect(outcomeOf([ana], [{ id: 1, approved: false, problem: 'x' }])).toMatch(/^Nenhum cadastro aprovado\./);
+	});
+});
+
+describe('what people answered about teams', () => {
+	const answered = (id: number, name: string, result: string | null = null) => ({ ...person(id, name, ['relation'], 'aprovado'), relation: { id: id * 10, text: 'Não', result } }) as unknown as RegistrationItem;
+
+	it('looks in every state, with nothing marked beforehand, and marks only those waiting', async () => {
+		send.mockResolvedValue(page(answered(1, 'Ana'), answered(2, 'Bia', 'restrito')));
+		const list = new RegistrationList('BAJA');
+		await list.filterRelation('aguarda');
+		expect(send.mock.calls[0][2]).toEqual({ filters: { relation: 'aguarda' }, page: 1 });
+		expect(list.marked).toEqual([]);
+		list.markAll(true);
+		expect(list.markedItems.map((item) => item.name)).toEqual(['Ana']);
+		await list.filterRelation('');
+		expect(send.mock.calls[1][2]).toEqual({ filters: { state: 'em_analise' }, page: 1 });
+		expect(list.canBeMarked).toEqual([]);
+	});
+
+	it('sends which answer was read', async () => {
+		send.mockResolvedValueOnce(page(answered(1, 'Ana')));
+		const list = new RegistrationList('BAJA');
+		await list.filterRelation('aguarda');
+		list.mark(1, true);
+		send.mockResolvedValueOnce({ results: [{ id: 1, marked: true, problem: null }] }).mockResolvedValueOnce(page());
+		await list.clearMarked();
+		expect(send.mock.calls[1]).toEqual(['POST', '/manage/volunteers/relations/clear?prog=BAJA', { items: [{ id: 1, relation: 10 }] }]);
+		expect(list.outcome).toBe('1 resposta sem impedimento.');
+	});
+
+	it('says who was left out, and why', () => {
+		const items = [answered(1, 'Ana'), answered(2, 'Bia'), answered(3, 'Caio')];
+		expect(clearedOf(items, [{ id: 1, marked: true, problem: null }, { id: 2, marked: false, problem: 'mudou a resposta' }, { id: 3, marked: false, problem: 'já foi avaliada: Com restrição' }])).toBe(
+			'1 resposta sem impedimento. Ficaram de fora: Bia (mudou a resposta), Caio (já foi avaliada: Com restrição).'
+		);
+		expect(clearedOf(items, [{ id: 2, marked: false, problem: 'mudou a resposta' }])).toBe('Nada foi marcado. Ficou de fora: Bia (mudou a resposta).');
 	});
 });
 

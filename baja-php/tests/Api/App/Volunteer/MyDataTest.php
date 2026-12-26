@@ -14,9 +14,12 @@ final class MyDataTest extends VolunteerApiTestCase
     {
         $bia = $this->newcomer('Bia Teste');
         $cpf = self::cpf('123456780');
-        $this->sendForm($bia, 'registration', self::doCadastro(['nome' => 'Bia Teste', 'tem-cpf' => true, 'cpf' => $cpf, 'ja-foi-equipe' => true, 'vinculo' => 'ex-membro', 'equipe' => 'Equipe Inventada']));
+        $this->sendForm($bia, 'registration', self::doCadastro(['nome' => 'Bia Teste', 'tem-cpf' => true, 'cpf' => $cpf, 'vinculo-equipe' => 'Fui da Equipe Inventada.']));
 
+        $person = (int) $this->s->pessoas->porConta($bia->forumUserId);
+        $this->s->ficha->registrarVinculo($person, $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro']), 'ZZEXEMPLO', ['equipe' => 'Equipe Inventada'], 'importacao');
         $data = $this->get($bia, 'my-data')->body;
+        $this->assertSame('Fui da Equipe Inventada.', $data['team_relation']);
         $this->assertSame(['Bia Teste', '11 91111-1111'], [$data['name'], $data['phone']]);
         $this->assertSame([['email' => 'bia@exemplo.invalid', 'is_main' => true]], $data['emails']);
         $this->assertSame(['level' => 'graduacao', 'course' => null, 'school' => null, 'year' => 2090, 'finished' => true], $data['education'][0]);

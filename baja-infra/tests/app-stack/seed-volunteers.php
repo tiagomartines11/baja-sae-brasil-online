@@ -37,6 +37,7 @@ date_default_timezone_set('America/Sao_Paulo');
 
 const PROGRAM = 'BAJA';
 const EVENT = 'teste-aberto';
+const CLOSED = 'teste-encerrado';
 /** Forum accounts from this number on are ours. */
 const FIRST_ACCOUNT = 900000;
 
@@ -88,12 +89,17 @@ $base['campanhas'][1] = $dates + $base['campanhas'][1];
 $base['campanhas'][1]['rodadas'][0] = $event + $base['campanhas'][1]['rodadas'][0];
 $base['campanhas'][1]['rodadas'][] = ['codigo' => 'relatorios', 'nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => $day('+35 days'), 'fim' => $day('+45 days'), 'atividades' => ['relatorio']];
 
+// Another event, whose sign-up is closed once somebody has signed up. Before
+// the open one in the file, because HR's pages open on the newest.
+array_splice($base['campanhas'], 1, 0, [['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $base['campanhas'][1]]);
+
 $signup = $example('inscricao.json');
 $signup['campanhas'][0] = $dates + $signup['campanhas'][0];
 $signup['campanhas'][0]['rodadas'] = [
     ['itens' => []] + $event + $signup['campanhas'][0]['rodadas'][0],
     ['codigo' => 'relatorios', 'nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => $day('+35 days'), 'fim' => $day('+45 days'), 'estado' => 'aberta'],
 ];
+$signup['campanhas'][] = ['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $signup['campanhas'][0];
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
 // Between them, the two forms have every type of question there is.
@@ -114,6 +120,11 @@ $loader->carregar($signup, null);
 $campaign = $s->campanhas->id(EVENT);
 // Nobody can be selected for a round without an event of the system.
 $s->rodadas->vincularEvento($s->rodadas->idDaRodada(EVENT, 'presencial'), '26BR');
+$closedEvent = $s->campanhas->id(CLOSED);
+$closedRounds = [];
+foreach (['presencial', 'relatorios'] as $code) {
+    $s->rodadas->vincularEvento($closedRounds[$code] = $s->rodadas->idDaRodada(CLOSED, $code), '26BR');
+}
 $hr = UserQuery::create()->findOneByUsername('superadmin');
 
 // ---- The people ------------------------------------------------------------
@@ -135,16 +146,20 @@ $newcomer = static fn(string $username, string $name): int => $s->contas->criar(
 $register = static function (int $person, array $change = []) use ($s): void {
     $screen = $s->cadastroVoluntario->formulario(PROGRAM, $person);
     $s->cadastroVoluntario->enviar(PROGRAM, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
-        'nome' => $s->pessoas->nome($person), 'telefone' => '11 90000-0000', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2020, 'ja-foi-equipe' => false,
+        'nome' => $s->pessoas->nome($person), 'telefone' => '11 90000-0000', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2020, 'vinculo-equipe' => 'Não',
     ]);
 };
-$signUp = static function (int $person, array $change = []) use ($s, $campaign, $firstDay): int {
+/** @return array<string, int> the candidacy of each round */
+$signUpFor = static function (int $campaign, int $person, array $change = []) use ($s, $firstDay): array {
     $screen = $s->inscricoes->formulario($campaign, $person);
     $s->inscricoes->enviar($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
         'rodadas' => ['presencial', 'relatorios'], 'quando' => ['periodos' => [['inicio' => "$firstDay 12:00", 'fim' => (new DateTimeImmutable($firstDay))->modify('+1 day')->format('Y-m-d 00:00')]]], 'compromisso' => true,
     ]);
-    return (int) array_column($s->inscricoes->ler($campaign, $person)['candidaturas'], 'candidatura_id', 'codigo')['presencial'];
+    return array_column($s->inscricoes->ler($campaign, $person)['candidaturas'], 'candidatura_id', 'codigo');
 };
+$signUp = static fn(int $person, array $change = []): int => (int) $signUpFor($campaign, $person, $change)['presencial'];
+/** HR read what they answered about teams, and it is no impediment. */
+$clear = static fn(int $person) => $s->relacoes->semImpedimento(PROGRAM, [$s->relacoes->ler($person, PROGRAM)['relacao_id']], $hr);
 $registration = static fn(int $person): int => $s->cadastroVoluntario->ler(PROGRAM, $person)['cadastro_id'];
 /** Somebody from an old spreadsheet: approved, and never opened the site. */
 $onFile = static function (string $name, string $email) use ($s, $db): int {
@@ -209,6 +224,14 @@ foreach (['celular', 'computador'] as $device) {
         $s->candidaturas->mudar($candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
     }
 
+    // Selected inside for both parts of the event whose sign-up closed. One of them is published, at the end.
+    $register($late = $newcomer($u('encerrada'), 'Célia de Teste'));
+    foreach ($signUpFor($closedEvent, $late) as $candidacy) {
+        foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
+            $s->candidaturas->mudar((int) $candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
+        }
+    }
+
     $register($diner = $newcomer($u('dados'), 'Nina de Teste'));
     $questions = Formularios::perguntas($s->formularios->montar($s->formularios->versaoAtual($s->formularios->id(PROGRAM, 'alimentacao'))));
     $s->guardadas->trocar($diner, PROGRAM, $questions, ['restricao' => [['codigo' => 'vegana', 'rotulo' => 'Vegana']]], true);
@@ -226,10 +249,15 @@ foreach (['celular', 'computador'] as $device) {
         return $person;
     };
     foreach (['decidir' => 'Dalva Decidida', 'teclas' => 'Telma Teclada', 'disputa' => 'Duda Disputada', 'pergunta' => 'Pedro Perguntado', 'lote1' => 'Lia Lotada', 'lote2' => 'Leo Lotado'] as $who => $name) {
-        $waiting($who, $name);
+        $person = $waiting($who, $name);
+        str_starts_with($who, 'lote') && $clear($person);
+    }
+    // Answers about teams that HR has to read.
+    foreach (['vinculo1' => ['Vera Vinculada', "Meu irmão é da Equipe Inventada.\nEle entrou em 2024."], 'vinculo2' => ['Vilma Vinculada', 'Oriento a Equipe Inventada.'], 'vinculo3' => ['Vânia Vinculada', 'Não']] as $who => [$name, $text]) {
+        $waiting($who, $name, ['vinculo-equipe' => $text]);
     }
     $register($newcomer($u('lote3'), "Luz Lotada de $device"));
-    $known = $waiting('ficha', 'Fabi Fichada', ['ja-foi-equipe' => true, 'vinculo' => 'ex-membro', 'equipe' => 'Equipe Inventada']);
+    $known = $waiting('ficha', 'Fabi Fichada', ['vinculo-equipe' => 'Fui da Equipe Inventada até 2019.']);
     $told[$device]['record'] = $registration($known);
     $s->historico->registrar($known, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->ficha->mudarSituacao($known, PROGRAM, 'observacao', $day('-30 days'), 'Motivo que poucos podem ler', null);
@@ -241,6 +269,9 @@ foreach (['celular', 'computador'] as $device) {
     $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
     $signUp($known, ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);
 }
+// One part of the closed event has its result out, and the other not yet. Then it closes.
+$s->publicacao->publicar($closedRounds['relatorios'], $hr);
+$db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $closedEvent]);
 // The queue has messages about all of the above. Only what the tests cause is sent.
 $db->executar('DELETE FROM voluntario_email');
 echo json_encode($told, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), "\n";

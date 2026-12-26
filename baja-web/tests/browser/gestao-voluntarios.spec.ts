@@ -123,6 +123,74 @@ test('approving several: only those with nothing to look at can be marked', asyn
 	await expect(page.getByRole('link', { name: 'Lia Lotada' })).toBeVisible();
 });
 
+test('what people answered about teams: read on the list, several cleared at once', async ({ page, browser }, info) => {
+	const [vera, vilma, vania] = ['Vera', 'Vilma', 'Vânia'].map((name) => `${name} Vinculada de ${info.project.name}`);
+	await openAs(page, accountOf('rh', info), LIST);
+	// Whoever still waits cannot be approved with the others, and the list says why.
+	await search(page, `Vinculada de ${info.project.name}`);
+	await expect(page.getByRole('row', { name: vania })).toContainText('Vínculo por avaliar');
+	await expect(page.getByLabel(`Marcar ${vania}`)).toHaveCount(0);
+
+	await page.getByLabel('Vínculo com equipe').selectOption('Por avaliar');
+	const line = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+	await expect(line(vera)).toContainText('Meu irmão é da Equipe Inventada.');
+	await expect(line(vera)).toContainText('Ele entrou em 2024.');
+	await expect(line(vania)).toContainText('Não');
+	await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0);
+
+	// Meanwhile a colleague restricts Vilma.
+	const colleague = await (await browser.newContext()).newPage();
+	await openAs(colleague, accountOf('rh2', info), LIST);
+	await search(colleague, vilma);
+	await colleague.getByLabel('Vínculo com equipe').selectOption('Por avaliar');
+	await colleague.getByRole('button', { name: `Avaliar ${vilma}` }).click();
+	const restriction = colleague.getByRole('dialog');
+	await expect(restriction).toContainText('Oriento a Equipe Inventada.');
+	await expect(restriction.getByRole('radio', { checked: true })).toHaveCount(0);
+	await restriction.getByLabel('Com restrição').check();
+	await restriction.getByLabel('Equipes, uma por linha').fill('Equipe Inventada\nEquipe Imaginária');
+	await restriction.getByLabel('Projeto', { exact: true }).check();
+	await restriction.getByLabel(/^Motivo/).fill('É orientadora');
+	await restriction.getByRole('button', { name: 'Guardar a avaliação' }).click();
+	await expect(colleague.getByText(`${vilma}: Com restrição.`)).toBeVisible();
+	await colleague.context().close();
+
+	await page.getByLabel(`Marcar ${vilma}`).check();
+	await page.getByLabel(`Marcar ${vania}`).check();
+	await page.getByRole('button', { name: 'Sem impedimento: 2' }).click();
+	await expect(page.getByText(`1 resposta sem impedimento. Ficou de fora: ${vilma} (já foi avaliada: Com restrição).`)).toBeVisible();
+	await expect(line(vania)).toHaveCount(0);
+	await expect(line(vera)).toBeVisible();
+	await page.getByLabel('Vínculo com equipe').selectOption('Com restrição');
+	await page.getByRole('link', { name: vilma }).click();
+	const relation = page.getByRole('region', { name: 'Vínculo com equipes' });
+	for (const text of ['Oriento a Equipe Inventada.', 'Com restrição', 'Equipe Inventada; Equipe Imaginária', 'Não pode atuar em: Projeto', 'Motivo: É orientadora', `por ${accountOf('rh2', info)}`]) await expect(relation).toContainText(text);
+});
+
+test('evaluating one answer on the record, and changing one\'s mind', async ({ page }, info) => {
+	await openAs(page, accountOf('rh', info), record(info));
+	const relation = page.getByRole('region', { name: 'Vínculo com equipes' });
+	await expect(relation).toContainText('Fui da Equipe Inventada até 2019.');
+	await expect(relation).toContainText('Por avaliar');
+	const dialog = page.getByRole('dialog');
+	await relation.getByRole('button', { name: 'Avaliar' }).click();
+	const save = dialog.getByRole('button', { name: 'Guardar a avaliação' });
+	await save.click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escolha um dos três resultados.');
+	await dialog.getByLabel('Não elegível enquanto durar').check();
+	await save.click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escreva o motivo.');
+	await dialog.getByLabel(/^Motivo/).fill('Achei que ainda era da equipe');
+	await save.click();
+	await expect(relation).toContainText('Motivo: Achei que ainda era da equipe');
+	await relation.getByRole('button', { name: 'Mudar a avaliação' }).click();
+	await dialog.getByLabel('Sem impedimento').check();
+	await dialog.getByLabel(/^Motivo/).fill('Saiu em 2019');
+	await save.click();
+	await expect(relation).toContainText('Motivo: Saiu em 2019');
+	await expect(relation).toContainText('Sem impedimento');
+});
+
 test('a record: what is there, and what has to be asked for', async ({ page }, info) => {
 	const cpf = linksOf(info).cpf.ficha;
 	await openAs(page, accountOf('rh', info), record(info));

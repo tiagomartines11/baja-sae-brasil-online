@@ -82,8 +82,8 @@ final class DuplicatesTest extends HrApiTestCase
         $this->assertSame(200, $this->decide($hr, $pair['id'], 'different')->status);
         $this->assertSame([], $this->pairs($hr));
         $this->assertCount(2, $this->listed($hr));
-        // They said that they have no CPF. That they look alike is settled.
-        $this->assertSame([['no_cpf'], ['no_cpf']], array_column($this->listed($hr), 'to_check'));
+        // They said that they have no CPF, and nobody read their answer about teams. That they look alike is settled.
+        $this->assertSame([['no_cpf', 'relation'], ['no_cpf', 'relation']], array_column($this->listed($hr), 'to_check'));
     }
 
     /**

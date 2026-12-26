@@ -12,6 +12,8 @@ import { expect, expectLoggedInAs, fillLogin } from './fixtures';
 
 export const EVENT = 'teste-aberto';
 export const EVENT_NAME = 'Nacional de Teste';
+export const CLOSED_EVENT = 'teste-encerrado';
+export const TEAM_QUESTION = 'Você tem algum vínculo com alguma equipe de baja';
 export const SIGNUP = `/voluntarios/inscricao?evento=${EVENT}`;
 
 interface Links {
@@ -61,7 +63,7 @@ export async function fillRegistration(page: Page) {
 	// This one appeared because of the "Sim" just above.
 	await page.getByLabel('Em que ano?').fill('2019');
 	await goOn(page, 'Equipes');
-	await page.getByRole('group', { name: 'Você já fez parte de uma equipe?' }).getByLabel('Não').check();
+	await page.getByLabel(TEAM_QUESTION).fill('Não');
 	await goOn(page, 'Suas respostas');
 	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();

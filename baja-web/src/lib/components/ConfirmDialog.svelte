@@ -59,6 +59,8 @@
 <style>
 	dialog {
 		width: min(440px, calc(100vw - 2 * var(--space-4)));
+		/* A long one scrolls: its buttons are never below the screen. */
+		max-height: calc(100dvh - 12vh - var(--space-4));
 		margin-top: 12vh;
 		padding: var(--space-6);
 		border: 1px solid var(--line-strong);

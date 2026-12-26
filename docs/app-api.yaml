@@ -574,6 +574,7 @@ paths:
                     rank: { type: string, description: 'The code of a rank, or "sem"' }
                     identity: { enum: [conferida, nao_conferida] }
                     cpf: { $ref: '#/components/schemas/CpfSituation' }
+                    relation: { enum: [aguarda, sem_impedimento, restrito, nao_elegivel, nenhuma], description: 'What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked' }
                 page: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -638,6 +639,119 @@ paths:
                         id: { type: integer }
                         approved: { type: boolean }
                         problem: { type: [string, 'null'], description: Why not }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/relations/activities:
+    get:
+      summary: 'The activities a restriction may name, as a tree already in order'
+      operationId: listRelationActivities
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+      responses:
+        '200':
+          description: 'Each one includes everything under it'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [activities]
+                properties:
+                  activities:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, level]
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        level: { type: integer, description: 0 for one with nothing above it }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/relations/clear:
+    post:
+      summary: 'No impediment, for several answers about teams at once'
+      operationId: clearRelations
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, relation]
+                    properties:
+                      id: { type: integer, description: The registration }
+                      relation: { type: integer, description: The number of the answer that was read }
+      responses:
+        '200':
+          description: 'A skipped one does not stop the others'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, marked, problem]
+                      properties:
+                        id: { type: integer, description: The registration }
+                        marked: { type: boolean }
+                        problem: { type: [string, 'null'], description: 'Why it was skipped: they answered something else meanwhile, or it already has another result' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/evaluate-relation:
+    post:
+      summary: 'What HR decides about one answer on teams'
+      operationId: evaluateRelation
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, relation, seen, result]
+              properties:
+                id: { type: integer, description: The registration }
+                relation: { type: integer, description: The number of the answer that was read }
+                seen: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/RelationResult' }], description: 'The result that was on the screen. If it is another one now, nothing is done and the answer is out_of_date' }
+                result: { $ref: '#/components/schemas/RelationResult' }
+                reason: { type: string, maxLength: 1000, description: 'Only HR reads it. Needed, except for sem_impedimento when there was no other result' }
+                teams: { type: array, maxItems: 50, items: { type: string, maxLength: 200 }, description: With restrito }
+                activities: { type: array, maxItems: 50, items: { type: integer }, description: 'With restrito, from relations/activities' }
+      responses:
+        '200':
+          description: 'The person is not told'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [result]
+                properties:
+                  result: { $ref: '#/components/schemas/RelationResult' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/registration:
     get:
@@ -1426,7 +1540,7 @@ components:
     VolunteerSignup:
       type: object
       additionalProperties: false
-      required: [event, state, sent_at, has_unsent_changes, parts]
+      required: [event, is_open, state, sent_at, has_unsent_changes, parts]
       properties:
         event:
           type: object
@@ -1435,6 +1549,7 @@ components:
           properties:
             code: { type: string }
             name: { type: string }
+        is_open: { type: boolean, description: 'Whether the answers can still change. Withdrawing is possible also after that' }
         state: { enum: [draft, sent, withdrawn] }
         sent_at: { type: [string, 'null'] }
         has_unsent_changes: { type: boolean }
@@ -1489,7 +1604,7 @@ components:
     MyData:
       type: object
       additionalProperties: false
-      required: [name, nickname, phone, emails, cpf, identity_checked, education, teams, areas, receives_invitations, kept_answers]
+      required: [name, nickname, phone, emails, cpf, identity_checked, education, teams, team_relation, areas, receives_invitations, kept_answers]
       properties:
         name: { type: string }
         nickname: { type: [string, 'null'] }
@@ -1516,6 +1631,7 @@ components:
               kind: { type: string }
               team: { type: [string, 'null'] }
               school: { type: [string, 'null'] }
+        team_relation: { type: [string, 'null'], description: 'What they answered about their relations with teams. Not what HR decided' }
         areas: { type: array, items: { type: string } }
         receives_invitations: { type: boolean }
         kept_answers:
@@ -1662,7 +1778,7 @@ components:
     ManagedProgram:
       type: object
       additionalProperties: false
-      required: [id, name, ranks, keeps_registrations, may_approve, may_read_cpf, may_read_sensitive, may_export_contacts]
+      required: [id, name, ranks, keeps_registrations, may_approve, may_read_cpf, may_read_sensitive]
       properties:
         id: { type: string }
         name: { type: string }
@@ -1671,7 +1787,6 @@ components:
         may_approve: { type: boolean, description: Only to show the right buttons; every endpoint checks for itself }
         may_read_cpf: { type: boolean }
         may_read_sensitive: { type: boolean }
-        may_export_contacts: { type: boolean, description: 'Whether the spreadsheet can have e-mail and telephone. False while no service records who downloads them' }
     ManagedEvent:
       type: object
       unevaluatedProperties: false
@@ -1794,7 +1909,7 @@ components:
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
     RegistrationLine:
       type: object
-      required: [id, name, nickname, state, sent_at, cpf, identity_checked, graduated, rank, suggested_rank, to_check]
+      required: [id, name, nickname, state, sent_at, cpf, identity_checked, graduated, rank, suggested_rank, relation, to_check]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -1817,15 +1932,26 @@ components:
           oneOf:
             - { type: 'null' }
             - { $ref: '#/components/schemas/Rank' }
+        relation:
+          description: What they answered about their relations with teams. Null when they were never asked
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [id, text, result]
+              properties:
+                id: { type: integer, description: 'Of this answer: another answer has another number' }
+                text: { type: string, description: 'Their own words, whole' }
+                result: { oneOf: [{ $ref: '#/components/schemas/RelationResult' }, { type: 'null' }], description: Null while HR did not decide }
         to_check:
           type: array
           description: What to look at before approving. Empty, and it can be approved together with others
-          items: { enum: [never_sent, cpf_in_conflict, no_cpf, duplicates, no_rank] }
+          items: { enum: [never_sent, cpf_in_conflict, no_cpf, duplicates, no_rank, relation] }
     Registration:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
-      required: [cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, answers, signups, changes, duplicates]
+      required: [cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, answers, signups, relation_record, changes, duplicates]
       properties:
         cpf_masked: { type: [string, 'null'] }
         phone: { type: [string, 'null'] }
@@ -1912,6 +2038,26 @@ components:
                   properties:
                     name: { type: string }
                     state: { $ref: '#/components/schemas/InternalState' }
+        relation_record:
+          description: More about "relation"
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [answered_at, evaluation, previous]
+              properties:
+                answered_at: { type: string }
+                evaluation: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/RelationEvaluation' }] }
+                previous:
+                  description: The last other answer HR had decided about
+                  oneOf:
+                    - { type: 'null' }
+                    - type: object
+                      additionalProperties: false
+                      required: [text, evaluation]
+                      properties:
+                        text: { type: string }
+                        evaluation: { $ref: '#/components/schemas/RelationEvaluation' }
         changes:
           type: array
           items:
@@ -1942,6 +2088,20 @@ components:
                   name: { type: string }
                   signs: { type: array, items: { type: string } }
             hidden: { type: integer, description: Pairs with somebody this user may not see }
+    RelationResult:
+      description: What HR decided about a relation with a team. Never for the person's page
+      enum: [sem_impedimento, restrito, nao_elegivel]
+    RelationEvaluation:
+      type: object
+      additionalProperties: false
+      required: [result, reason, teams, activities, by, at]
+      properties:
+        result: { $ref: '#/components/schemas/RelationResult' }
+        reason: { type: [string, 'null'] }
+        teams: { type: array, items: { type: string }, description: 'With restrito: which teams they stay away from' }
+        activities: { type: array, items: { type: string }, description: 'With restrito: which activities, each with everything under it' }
+        by: { type: [string, 'null'] }
+        at: { type: string }
     InternalState:
       description: Where somebody stands in a part of an event. Never for the person's page
       enum: [inscrito, elegivel, nao_elegivel, selecionado, lista_de_espera, nao_selecionado, recusado, confirmado, desistiu, presente, ausente, entregue, entregue_atrasado, nao_entregue]

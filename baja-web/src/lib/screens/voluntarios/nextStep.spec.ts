@@ -4,7 +4,7 @@
  * never send them to the wrong place.
  */
 import { describe, expect, it } from 'vitest';
-import { nextStep, partText, registrationText, type Me, type OpenEvent, type SignupPart } from './nextStep';
+import { nextStep, nothingToDo, partText, registrationText, signupLinkText, type Me, type OpenEvent, type SignupPart } from './nextStep';
 
 const EVENT: OpenEvent = { code: 'nacional', name: 'Nacional', opens_at: null, closes_at: null, parts: [] };
 const SENT_AT = '2027-01-10T10:00:00-03:00';
@@ -15,8 +15,8 @@ const me = (state: State | null, sentAt: string | null = SENT_AT, signups: Me['s
 	registration: state === null ? null : { state, label: '', sent_at: sentAt, message: null },
 	signups
 });
-const signup = (state: 'draft' | 'sent' | 'withdrawn', hasChanges = false): Me['signups'] => [
-	{ event: { code: 'nacional', name: 'Nacional' }, state, sent_at: null, has_unsent_changes: hasChanges, parts: [] }
+const signup = (state: 'draft' | 'sent' | 'withdrawn', hasChanges = false, isOpen = true): Me['signups'] => [
+	{ event: { code: 'nacional', name: 'Nacional' }, is_open: isOpen, state, sent_at: null, has_unsent_changes: hasChanges, parts: [] }
 ];
 
 describe('nextStep', () => {
@@ -47,6 +47,19 @@ describe('nextStep', () => {
 	it('reminds of a sign-up not finished, and of changes not sent', () => {
 		expect(nextStep(me('aprovado', SENT_AT, signup('draft')), [EVENT])?.label).toBe('Continuar minha inscrição: Nacional');
 		expect(nextStep(me('aprovado', SENT_AT, signup('sent', true)), [EVENT])?.reason).toContain('não enviou');
+	});
+});
+
+describe('after sign-up closed', () => {
+	it('does not tell who is signed up that there is nothing', () => {
+		expect(nothingToDo(me('aprovado'), [])).toMatch(/^Nenhuma inscrição aberta/);
+		expect(nothingToDo(me('aprovado', SENT_AT, signup('sent', false, false)), [])).toMatch(/^Tudo certo/);
+	});
+
+	it('offers to leave, and not to change', () => {
+		expect(signupLinkText(signup('sent', false, true)[0])).toContain('mudar');
+		expect(signupLinkText(signup('sent', false, false)[0])).toBe('Ver minha inscrição ou desistir');
+		expect(signupLinkText(signup('withdrawn', false, false)[0])).toBe('Ver minha inscrição');
 	});
 });
 

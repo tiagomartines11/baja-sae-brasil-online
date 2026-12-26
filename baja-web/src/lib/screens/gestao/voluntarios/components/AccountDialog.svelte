@@ -59,11 +59,14 @@
 	</label>
 {/snippet}
 
+{#snippet diet()}<p>As respostas sobre alimentação que estavam guardadas para o próximo evento são apagadas.</p>{/snippet}
+
 {#if connected}
 	<ConfirmDialog title="Desligar a conta do fórum?" confirmLabel="Desligar" confirm={disconnect} {onclose}>
 		<p>
 			{record.account.username === null ? 'A conta' : `A conta ${record.account.username}`} deixa de abrir este cadastro. Ela não volta a se ligar sozinha: só por um link enviado à pessoa, ou por aqui.
 		</p>
+		{@render diet()}
 		{@render why()}
 	</ConfirmDialog>
 {:else}
@@ -94,6 +97,7 @@
 		</form>
 		{@render why()}
 		<p>Quem usa esta conta passa a ver e corrigir os dados de {record.name}.</p>
+		{@render diet()}
 	</ConfirmDialog>
 {/if}
 

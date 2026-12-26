@@ -44,6 +44,8 @@ final class MyDataEndpoints
                 'finished' => $f['concluida'] === null ? null : (bool) $f['concluida'],
             ], $d['formacoes']),
             'teams' => array_map(static fn(array $v): array => ['kind' => $v['tipo'], 'team' => $v['equipe'], 'school' => $v['escola']], $d['vinculos']),
+            // In their own words. What HR decided about it is never here.
+            'team_relation' => $d['relacao_equipes'],
             'areas' => $d['areas'],
             'receives_invitations' => $d['recebe_convites'],
             'kept_answers' => array_map(static fn(array $k): array => [

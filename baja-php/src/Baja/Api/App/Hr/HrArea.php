@@ -34,13 +34,8 @@ final class HrArea
 {
     private static ?self $forTests = null;
 
-    /**
-     * @param \Closure(string): ?int           $accountNamed   the number of the forum account with this username
-     * @param (\Closure(int, User): void)|null $recordContacts writes down that this user downloaded the contacts of this event (campanha_id).
-     *                                                         Null: nothing can write it yet, so nobody downloads them. BAJAAPP-119 is making
-     *                                                         the service; it goes in handler(), below.
-     */
-    public function __construct(public readonly Servicos $services, public readonly \Closure $accountNamed, public readonly ?\Closure $recordContacts = null)
+    /** @param \Closure(string): ?int $accountNamed the number of the forum account with this username */
+    public function __construct(public readonly Servicos $services, public readonly \Closure $accountNamed)
     {
     }
 
@@ -99,6 +94,20 @@ final class HrArea
         }
         $this->services->acesso->exigir(self::user($request), $permission, (int) $row['pessoa_id']);
         return ['id' => (int) $row['cadastro_id'], 'person' => $this->services->pessoas->sobrevivente((int) $row['pessoa_id']), 'state' => $row['estado'], 'sent_at' => VolunteerArea::moment($row['enviado_em'])];
+    }
+
+    /**
+     * The registration of each person of a list, to link to it. Empty for a
+     * regional, whose registrations are of the program above it: a link with
+     * the regional in the address would open nothing.
+     *
+     * @param int[] $people
+     * @return array<int, int> person => registration
+     */
+    public function registrationsOf(array $people, Request $request): array
+    {
+        $program = self::program($request);
+        return $this->services->programas->doCadastro($program) === $program ? $this->services->analiseCadastros->cadastrosDe($people, $program, self::user($request)) : [];
     }
 
     /**

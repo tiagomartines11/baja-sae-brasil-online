@@ -159,6 +159,7 @@ account may call them; none needs a permission.
 | `POST registration/find-account`, `connect-account`, `disconnect-account` | `approve` | the person's forum account: whoever has it reads their "Meus dados" |
 | `POST registration/read-cpf` | `read_cpf` | the full CPF |
 | `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
+| `POST relations/clear`, `registration/evaluate-relation`; `GET relations/activities` | `approve` | what HR decides about a relation with a team |
 | `GET events`, `event?event=`, `event/totals?event=` | `manage` | the events with a sign-up; how one is going; people per day and rank |
 | `POST event/signups`, `event/signups/export` | `manage` | who signed up, and the same list as a spreadsheet |
 | `GET duplicates`, `duplicate?pair=` | `manage` | records that may be one person, and two of them side by side |
@@ -175,10 +176,14 @@ account may call them; none needs a permission.
 - **Reading something restricted needs a `purpose`,** which is written down with
   who read it and when, and has a stricter limit.
 - **The spreadsheet has what the list shows,** and never a CPF or a diet. E-mail
-  and telephone come only when asked for (`with_contacts`), and only once it is
-  recorded who downloads them: BAJAAPP-119 is making that service, and until
-  `HrArea::$recordContacts` calls it the answer is 409 and the page has no tick
-  box. A text that a spreadsheet program would run as a formula gets a `'` before it.
+  and telephone come only when asked for (`with_contacts`). Before the file is
+  sent, `pessoa_acesso_restrito` gets a row for each person in it: who
+  downloaded, when and of which event. A text that a spreadsheet program would run as a formula gets a `'` before it.
+- **Relations with teams:** people answer in their own words, and every answer
+  waits for HR, a "Não" too: nothing reads the text by itself. A decision names
+  the answer that was read (`relation`), so a newer one is never decided about
+  unread. "Approve several" skips whoever waits (`to_check`), and the volunteer's
+  endpoints never mention the evaluation.
 - **A pair of records has no program:** the user must be allowed to see both
   people, and to decide about both. Of other pairs only the number is given.
 - `WhoMayTest` tries every one of these as somebody without the permission, with

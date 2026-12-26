@@ -31,12 +31,14 @@ use Baja\Voluntario\Formulario\Dono;
  *     POST disconnect-account
  *
  * THE ACCOUNT IS FOR WHO APPROVES (voluntario.approve), also to look for one:
- * whoever has the account reads that person's "Meus dados", with the diet they
- * kept. Checking the identity gives nobody anything, so voluntario.manage does.
+ * whoever has the account reads that person's "Meus dados". The service also
+ * deletes the diet they had kept, in case it is the wrong account. Checking the
+ * identity gives nobody anything, so voluntario.manage does.
  *
  * READING IS A POST TOO. The first three write down who read what and why
  * (pessoa_acesso_restrito), and the purpose is typed by a person, so it does
- * not belong in an address.
+ * not belong in an address. The last two of them are on the person's page, so
+ * they need voluntario.manage as well.
  */
 final class PersonEndpoints
 {
@@ -83,7 +85,7 @@ final class PersonEndpoints
         $purpose = self::purpose($request);
         $registration = $area->registration($request, Permission::VOLUNTARIO_READ_SENSITIVE);
         $signup = $request->body['signup'] ?? null;
-        $theirs = array_column((new HrLookups($area->services))->signups($registration['person'], HrArea::program($request)), 'id');
+        $theirs = array_column($area->services->analiseInscricoes->daPessoa($registration['person'], HrArea::program($request), HrArea::user($request)), 'inscricao_id');
         $form = in_array($signup, $theirs, true) ? $area->services->envios->ultimo(Dono::inscricao($signup)) : null;
         if ($form === null) {
             throw ApiError::forbidden();
@@ -113,7 +115,7 @@ final class PersonEndpoints
     {
         $purpose = self::purpose($request);
         $registration = $area->registration($request, Permission::VOLUNTARIO_READ_SENSITIVE);
-        $standing = (new HrLookups($area->services))->standing($registration['person'], HrArea::program($request)) ?? throw ApiError::forbidden();
+        $standing = $area->services->analiseCadastros->situacao($registration['person'], HrArea::program($request), HrArea::user($request)) ?? throw ApiError::forbidden();
         return ['reason' => $area->services->ficha->lerMotivoDaSituacao((int) $standing['situacao_id'], HrArea::user($request), $purpose)];
     }
 
@@ -166,14 +168,14 @@ final class PersonEndpoints
         $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
         $reason = HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.');
         $account = self::accountNamed($area, $request);
-        $area->services->contas->conectar($registration['person'], $account, $reason, HrArea::user($request)->getUserId(), HrArea::program($request));
+        $area->services->contas->conectar($registration['person'], $account, $reason, HrArea::user($request), HrArea::program($request));
         return ['username' => $account->usuario];
     }
 
     private static function disconnectAccount(HrArea $area, Request $request): array
     {
         $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
-        $area->services->contas->desconectar($registration['person'], HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.'), HrArea::user($request)->getUserId());
+        $area->services->contas->desconectar($registration['person'], HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.'), HrArea::user($request));
         return ['username' => null];
     }
 

@@ -85,7 +85,7 @@ final class DuplicateEndpoints
     private static function read(HrArea $area, Request $request): array
     {
         $pair = self::pair($area, $request, Permission::VOLUNTARIO_MANAGE);
-        $registrations = (new HrLookups($area->services))->registrations($pair['people'], HrArea::program($request));
+        $registrations = $area->registrationsOf($pair['people'], $request);
         $user = HrArea::user($request);
         return [
             'id' => $pair['id'], 'signs' => $pair['signs'],
@@ -118,9 +118,10 @@ final class DuplicateEndpoints
         }
         self::pair($area, $request, Permission::VOLUNTARIO_APPROVE);
         return $area->services->banco->transacao(static function () use ($area, $request, $decision, $stays): array {
-            // The service would let a second decision undo the first. So the
-            // people are locked, in the order the service locks them, and the
-            // pair is looked at again: a colleague may have been quicker.
+            // The people are locked, in the order the service locks them, and
+            // the pair is looked at again: a colleague may have been quicker.
+            // The service refuses that too, but as something not possible, and
+            // the page has to know that what it shows is old.
             $row = $area->services->banco->linha('SELECT pessoa_a_id, pessoa_b_id FROM pessoa_duplicata WHERE duplicata_id = ?', [(int) $request->body['pair']]);
             $area->services->pessoas->travar((int) $row['pessoa_a_id']);
             $area->services->pessoas->travar((int) $row['pessoa_b_id']);

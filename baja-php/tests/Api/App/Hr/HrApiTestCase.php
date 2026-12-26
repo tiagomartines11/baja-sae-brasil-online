@@ -72,6 +72,13 @@ abstract class HrApiTestCase extends VolunteerApiTestCase
         return (int) $this->banco->valor('SELECT pessoa_id FROM voluntario_cadastro WHERE cadastro_id = ?', [$registration]);
     }
 
+    /** HR read the answer about teams, and it is no impediment. */
+    protected function clearRelation(int ...$registrations): void
+    {
+        $rh = $this->hr('avaliadora')->user;
+        $this->s->relacoes->semImpedimento(self::PROGRAM, array_map(fn(int $id): int => $this->s->relacoes->ler($this->personOf($id), self::PROGRAM)['relacao_id'], $registrations), $rh);
+    }
+
     protected function rank(string $code): int
     {
         return $this->s->cadastros->idDoCodigo('cargo', self::PROGRAM, $code);

@@ -116,8 +116,13 @@ final class VolunteerArea
         } catch (Recusado) {
             throw self::unknownEvent();
         }
-        $isOurs = in_array($this->program, $this->services->cadastros->programaEAcima((string) $campaign['programa_id']), true);
-        return $isOurs && $campaign['estado'] !== 'rascunho' ? $campaign : throw self::unknownEvent();
+        return $this->isOurs((string) $campaign['programa_id']) && $campaign['estado'] !== 'rascunho' ? $campaign : throw self::unknownEvent();
+    }
+
+    /** Whether an event of this program belongs to the site: of its program, or of one under it. */
+    public function isOurs(string $programId): bool
+    {
+        return in_array($this->program, $this->services->cadastros->programaEAcima($programId), true);
     }
 
     /** @param array<string, mixed> $campaign */

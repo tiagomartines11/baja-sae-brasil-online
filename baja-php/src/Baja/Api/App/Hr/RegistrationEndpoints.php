@@ -50,14 +50,17 @@ final class RegistrationEndpoints
 
     private static function programs(HrArea $area, Request $request): array
     {
-        $mayExport = ['may_export_contacts' => $area->recordContacts !== null];
-        return ['programs' => array_map(static fn(array $program): array => $program + $mayExport, (new HrLookups($area->services))->programs($request->caller()->user))];
+        $user = $request->caller()->user;
+        return ['programs' => array_map(static fn(array $p): array => [
+            'id' => $p['programa_id'], 'name' => $p['nome'], 'ranks' => array_map(static fn(array $r): array => ['id' => (int) $r['cargo_id'], 'code' => $r['codigo'], 'name' => $r['nome']], $p['cargos']),
+            'keeps_registrations' => $p['guarda_cadastros'], 'may_approve' => $p['pode_decidir'], 'may_read_cpf' => $p['pode_ler_cpf'], 'may_read_sensitive' => $p['pode_ler_sigilosas'],
+        ], $user === null ? [] : $area->services->analiseCadastros->programas($user))];
     }
 
     // ---- Seeing ------------------------------------------------------------
 
     /** The page's names for the filters of AnaliseCadastros::listar(). */
-    private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'rank' => 'cargo', 'identity' => 'identidade', 'cpf' => 'cpf'];
+    private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'rank' => 'cargo', 'identity' => 'identidade', 'cpf' => 'cpf', 'relation' => 'relacao'];
 
     private static function list(HrArea $area, Request $request): array
     {
@@ -87,7 +90,7 @@ final class RegistrationEndpoints
     {
         $registration = $area->registration($request);
         $record = $area->services->analiseCadastros->ler($registration['id'], HrArea::user($request));
-        return RegistrationView::record($area, $record, HrArea::program($request));
+        return RegistrationView::record($area, $record, $request);
     }
 
     // ---- Deciding ----------------------------------------------------------

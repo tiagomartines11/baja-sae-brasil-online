@@ -7,7 +7,7 @@
  * them fail when something on the page moves by itself (fixtures.ts).
  */
 import { expect, fillLogin, test } from './fixtures';
-import { accountOf, draftSaved, EVENT_NAME, fillRegistration, goOn, openAs, SIGNUP } from './volunteers';
+import { accountOf, CLOSED_EVENT, draftSaved, EVENT_NAME, fillRegistration, goOn, openAs, SIGNUP } from './volunteers';
 
 test('a visitor learns what volunteers do and what is open', async ({ page }) => {
 	await page.goto('/voluntarios');
@@ -232,11 +232,36 @@ test('a result HR has not published is nowhere, not even unused in the answer', 
 	expect(bodies.join()).not.toMatch(/selecionad|elegivel|elegível|interno/i);
 });
 
+test('sign-up closed: before and after the result, she sees it and can leave', async ({ page }, info) => {
+	// Célia is selected inside for both parts. Only the reports are published.
+	await openAs(page, accountOf('encerrada', info));
+	const part = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+	const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Regional de Teste' }) });
+	await expect(card.getByRole('listitem').filter({ hasText: 'Relatórios' })).toContainText('Selecionado');
+	await expect(card.getByRole('listitem').filter({ hasText: 'Competição' })).toContainText('Inscrito');
+	await expect(page.locator('main')).not.toContainText('interno');
+
+	await page.getByRole('link', { name: 'Ver minha inscrição ou desistir' }).click();
+	await expect(page).toHaveURL(new RegExp(CLOSED_EVENT));
+	await expect(page.getByRole('link', { name: 'Mudar minhas respostas' })).toHaveCount(0);
+	const dialog = page.getByRole('dialog');
+	for (const name of ['Competição', 'Relatórios']) {
+		await part(name).getByRole('button', { name: /Desistir/ }).click();
+		await expect(dialog).toContainText('As inscrições estão encerradas');
+		await dialog.getByRole('button', { name: 'Desistir' }).click();
+		await expect(name === 'Competição' ? part(name) : page.locator('main')).toContainText(/desist/i);
+	}
+	await page.goto('/voluntarios');
+	await expect(card).toBeVisible();
+	await expect(card).not.toContainText('Selecionado');
+});
+
 test('"Meus dados": reading, stopping invitations, deleting the diet', async ({ page }, info) => {
 	await openAs(page, accountOf('dados', info), '/meus-dados');
 	const main = page.locator('main');
 	await expect(main).toContainText('Nina de Teste');
 	await expect(main).toContainText('Vegana');
+	await expect(main).toContainText('Vínculo com equipes');
 	await page.getByRole('button', { name: 'Apagar' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Apagar' }).click();
 	await expect(main).toContainText('Não guardamos nenhuma resposta sobre a sua alimentação');

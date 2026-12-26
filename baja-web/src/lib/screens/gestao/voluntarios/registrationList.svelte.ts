@@ -1,8 +1,10 @@
 /**
  * The list of registrations: a PagedList in which some can be marked, to
- * approve them together.
+ * approve them together. Filtered by what they answered about teams, it is
+ * for reading those answers, and marking is to say "Sem impedimento".
  */
 import type { components } from '#lib/api/app-api.d.ts';
+import { ApiError } from '#lib/api/client.ts';
 import { session } from '#lib/session/session.svelte.ts';
 import { PagedList } from './pagedList.svelte.ts';
 import { API, type RegistrationItem } from './words.ts';
@@ -13,19 +15,26 @@ type Filters = {
 	rank: string;
 	identity: string;
 	cpf: string;
+	/** aguarda: nobody of HR read what they wrote about teams. */
+	relation: string;
 };
 type Results = { results: { id: number; approved: boolean; problem: string | null }[] };
+type Cleared = { results: { id: number; marked: boolean; problem: string | null }[] };
 type Seen = components['schemas']['RegistrationSeen'];
 
 /** Those waiting for HR: what the page is for. */
-const AT_FIRST: Filters = { state: 'em_analise', text: '', rank: '', identity: '', cpf: '' };
+const AT_FIRST: Filters = { state: 'em_analise', text: '', rank: '', identity: '', cpf: '', relation: '' };
 
 export const canApproveWithOthers = (item: RegistrationItem) => item.state === 'em_analise' && item.to_check.length === 0;
+
+export const isWaitingForEvaluation = (item: RegistrationItem) => item.relation !== null && item.relation.result === null;
 
 export class RegistrationList extends PagedList<RegistrationItem, Filters> {
 	readonly program: string;
 	/** The numbers of the marked registrations. Always of the page shown. */
 	marked = $state.raw<readonly number[]>([]);
+	/** Whether the page SHOWN is of answers about teams. The filter changes before the answer comes. */
+	isAboutRelations = $state(false);
 
 	constructor(program: string) {
 		super(`${API}/registrations?prog=${program}`, AT_FIRST);
@@ -34,10 +43,16 @@ export class RegistrationList extends PagedList<RegistrationItem, Filters> {
 
 	protected override arrived(): void {
 		this.marked = [];
+		this.isAboutRelations = this.filters.relation !== '' && this.filters.relation !== 'nenhuma';
+	}
+
+	/** Somebody already approved may have answered something else since, so these are looked for in every state. */
+	filterRelation(relation: string): Promise<void> {
+		return this.filter({ relation, state: relation === '' ? AT_FIRST.state : '' });
 	}
 
 	get canBeMarked(): RegistrationItem[] {
-		return this.current?.items.filter(canApproveWithOthers) ?? [];
+		return this.current?.items.filter(this.isAboutRelations ? isWaitingForEvaluation : canApproveWithOthers) ?? [];
 	}
 
 	get markedItems(): RegistrationItem[] {
@@ -62,6 +77,28 @@ export class RegistrationList extends PagedList<RegistrationItem, Filters> {
 		this.outcome = outcomeOf(items, results);
 		await this.load();
 	}
+
+	/** "Sem impedimento" for the marked ones. Each goes with the number of the answer that was read here. */
+	async clearMarked(): Promise<void> {
+		const items = this.markedItems;
+		try {
+			const { results } = await session.send<Cleared>('POST', `${API}/relations/clear?prog=${this.program}`, {
+				items: items.map(({ id, relation }) => ({ id, relation: relation?.id }))
+			});
+			this.outcome = clearedOf(items, results);
+			await this.load();
+		} catch (cause) {
+			this.error = cause instanceof ApiError ? cause.message : 'Não foi possível guardar. Tente de novo.';
+		}
+	}
+}
+
+/** "2 respostas sem impedimento. Ficou de fora: Bia (mudou a resposta)." */
+export function clearedOf(items: RegistrationItem[], results: Cleared['results']): string {
+	const count = results.filter((result) => result.marked).length;
+	const skipped = results.filter((result) => !result.marked).map((result) => `${items.find((item) => item.id === result.id)?.name ?? ''} (${result.problem})`);
+	const first = count === 0 ? 'Nada foi marcado.' : count === 1 ? '1 resposta sem impedimento.' : `${count} respostas sem impedimento.`;
+	return skipped.length === 0 ? first : `${first} ${skipped.length === 1 ? 'Ficou' : 'Ficaram'} de fora: ${skipped.join(', ')}.`;
 }
 
 /** "2 cadastros aprovados. Não aprovados: Caio, Davi. Abra cada um para ver por quê." */

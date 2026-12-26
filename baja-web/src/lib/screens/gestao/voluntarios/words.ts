@@ -18,6 +18,8 @@ export type EventProgress = Schemas['EventProgress'];
 export type SignupItem = Schemas['SignupItem'];
 export type RankCount = Schemas['RankCount'];
 export type ComparedRecord = Schemas['ComparedRecord'];
+export type RelationResult = Schemas['RelationResult'];
+export type RelationEvaluation = Schemas['RelationEvaluation'];
 
 export const registrationAddress = (program: string, id: number) => `${MANAGE_VOLUNTEERS_PATH}/cadastro?prog=${encodeURIComponent(program)}&id=${id}`;
 export const pairAddress = (program: string, pair: number) => `${MANAGE_VOLUNTEERS_PATH}/repetidos/par?prog=${encodeURIComponent(program)}&par=${pair}`;
@@ -45,8 +47,17 @@ export const TO_CHECK: Record<RegistrationItem['to_check'][number], { short: str
 	cpf_in_conflict: { short: 'CPF repetido', long: 'O CPF informado está em outro cadastro. Ou são a mesma pessoa, ou um dos números está errado. Não dá para aprovar antes de resolver.' },
 	no_cpf: { short: 'Sem CPF', long: 'Não há CPF no cadastro. Peça à pessoa, ou confirme que ela não tem.' },
 	duplicates: { short: 'Talvez repetido', long: 'Pode haver outro cadastro da mesma pessoa.' },
-	no_rank: { short: 'Sem sugestão de cargo', long: 'A formação informada não basta para sugerir um cargo. Escolha um ao aprovar.' }
+	no_rank: { short: 'Sem sugestão de cargo', long: 'A formação informada não basta para sugerir um cargo. Escolha um ao aprovar.' },
+	relation: { short: 'Vínculo por avaliar', long: 'Ninguém avaliou ainda o que a pessoa respondeu sobre equipes.' }
 };
+
+/** What HR decided about somebody's relation with a team. Null: nobody read it yet. */
+export const RELATION: Record<RelationResult, { text: string; flag: FlagKind }> = {
+	sem_impedimento: { text: 'Sem impedimento', flag: 'ok' },
+	restrito: { text: 'Com restrição', flag: 'warn' },
+	nao_elegivel: { text: 'Não elegível enquanto durar', flag: 'danger' }
+};
+export const relationState = (result: RelationResult | null) => (result === null ? { text: 'Por avaliar', flag: 'info' as FlagKind } : RELATION[result]);
 
 export const PART_STATE: Record<InternalState, string> = {
 	inscrito: 'Inscrito', elegivel: 'Elegível', nao_elegivel: 'Não elegível', selecionado: 'Selecionado', lista_de_espera: 'Lista de espera',
