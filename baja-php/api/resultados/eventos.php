@@ -2,7 +2,7 @@
 /**
  * @api-endpoint
  * @api-summary Eventos: lista dos eventos
- * @api-description Os eventos listados no site de resultados, do mais recente ao mais antigo, com as mesmas informações e o mesmo estado que evento.php e o endereço dele. Eventos do tipo "Outro" não são listados. Contrato completo em docs/results-api.md.
+ * @api-description Os eventos listados no site de resultados do programa deste endereço (Baja SAE BRASIL, com as regionais), do mais recente ao mais antigo, com as mesmas informações e o mesmo estado que evento.php e o endereço dele. Eventos do tipo "Outro" não são listados. Contrato completo em docs/results-api.md.
  * @api-method GET
  * @api-method-description Somente leitura, dados públicos. Qualquer origem (CORS *). Cache público curto enquanto algum evento listado não terminou, longo depois.
  * @api-response 200 A lista de eventos

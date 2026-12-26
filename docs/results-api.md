@@ -74,7 +74,7 @@ name (`/resultados/evento.php/x`) is a `404`.
 | Status | `code` | When |
 |---|---|---|
 | 400 | `unknown_parameter`, `invalid_parameter`, `missing_parameter` | see above |
-| 404 | `not_found` | the event, resultado or prova does not exist (in that event) |
+| 404 | `not_found` | the event, resultado or prova does not exist (in that event); or, on an address that is not Baja's, the event is of another program |
 | 404 | `wrong_type` | the id exists but belongs to another endpoint: a tournament asked of `resultado.php`, a table of `torneio.php`, a prova without lap counting of `corrida.php` |
 | 405 | (none) | a method other than GET/HEAD |
 | 429 | (none) | rate limit; see [Rate limits](#rate-limits) |
@@ -103,6 +103,10 @@ No parameters. The events, newest first (by year, then Nacional, Sudeste,
 Nordeste, Sul, then id), each with what [`evento.php`](#get-resultadoseventophp)
 says about it in `event` and `status`, and that endpoint's URL for the rest.
 
+Only the events of the program the address is for: on `api.<domain>`,
+Baja's, regional ones included. See
+[One site per program](program-sites.md).
+
 ```json
 {
   "events": [
@@ -113,6 +117,7 @@ says about it in `event` and `status`, and that endpoint's URL for the rest.
         "title": "Baja SAE BRASIL - 2026",
         "year": 2026,
         "type": "Nacional",
+        "program": {"id": "BAJA", "name": "Baja SAE BRASIL", "site": "BAJA"},
         "location": "em São José dos Campos - SP",
         "dates": "25 a 29 de Março de 2026",
         "listed": true
@@ -125,7 +130,7 @@ says about it in `event` and `status`, and that endpoint's URL for the rest.
 }
 ```
 
-Fields as in `evento.php`. Two kinds of event are left out:
+Fields as in `evento.php`. Two other kinds of event are left out:
 
 - events not `listed`, as the results site's archive menu leaves them out.
   They still answer at their own `evento.php` URL;
@@ -146,6 +151,7 @@ not finished, else 300 (see [Caching](#caching)).
     "title": "Baja SAE BRASIL - 2026",
     "year": 2026,
     "type": "Nacional",
+    "program": {"id": "BAJA", "name": "Baja SAE BRASIL", "site": "BAJA"},
     "location": "em São José dos Campos - SP",
     "dates": "25 a 29 de Março de 2026",
     "listed": true
@@ -175,7 +181,8 @@ not finished, else 300 (see [Caching](#caching)).
 |---|---|
 | `event.type` | `Nacional`, `Sudeste`, `Nordeste`, `Sul` or `Outro` (anything else: a test or side event, not in `eventos.php`), or null if the event has none |
 | `event.listed` | shown in the results site's archive menu. An event that is not is still public at its own address, here as on the site |
-| `status.default_event` | the event the results site opens when no event is named in its address; one event at a time has it. It says **nothing about whether the event is running**: a finished event can be the default (26BR above), a running one may not be. Use `finished` for that |
+| `event.program` | the competition program the event is of. `id` and `name` are its own, which can be a region's (`BAJA_SU`, "Baja Sul"). `site` is the program at the top (`BAJA`), whose site lists the event. Ids may be added |
+| `status.default_event` | the event the results site opens when no event is named in its address; at most one event of each program has it, so two programs can each have one. It says **nothing about whether the event is running**: a finished event can be the default (26BR above), a running one may not be. Use `finished` for that |
 | `status.finished` | the event is over and its results are official. **The only "live or finished" flag**: everything else that depends on it (spoilers, cache times) follows it. An event without it counts as running |
 | `status.spoilers_active` | spoilers hide some values right now; see [Spoilers](#spoilers) |
 | `resultados` | the event's menu, in menu order. `group` is the submenu it is under (null at the top level). `type`: `table` (fetch `url`, which is `resultado.php`) or `tournament` (`url` is `torneio.php`). `provas`: the provas it is made of |
@@ -567,6 +574,10 @@ Rule on the zone:
   The origin's `s-maxage` then decides (2, 5 or 300 s), and the errors'
   `no-store` keeps them out.
 - **Browser TTL:** respect origin.
+- **Cache key:** keep the host in it. It is there by default, and choosing
+  query string parameters below does not take it out. Two programs' APIs on
+  two hosts then never share an answer. A new host only needs adding to the
+  hostname match above.
 - **Cache key → Query string:** include only `evt`, `id`, `p`, `display`.
   Junk parameters then cannot make new cache entries: they do not change
   the key, so such a request is answered from the cached copy of the plain

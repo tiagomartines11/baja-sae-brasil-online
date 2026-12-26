@@ -23,13 +23,17 @@ server {
         add_header Cache-Control "public, no-transform";
     }
 
-    location ~ "^/([0-2][0-9](BR|SE|SU|NE))$" {
+    # The code is two digits and two capitals or digits, as in
+    # Baja\Evento\EventCode: 26BR, 27FO, 24H2. The rule does not list the
+    # competitions, so a new one needs no change here. Whether the event exists
+    # is for PHP to say (404, src/bootstrap.php). Quoted because of the {2}.
+    location ~ "^/([0-9]{2}[A-Z0-9]{2})$" {
         return 301 /$1/;
     }
 
-    location ~ "^/([0-2][0-9](BR|SE|SU|NE))/(.*)$" {
+    location ~ "^/([0-9]{2}[A-Z0-9]{2})/(.*)$" {
         set $event_code $1;
-        rewrite ^/([0-2][0-9](BR|SE|SU|NE))/(.*)$ /$3 last;
+        rewrite "^/[0-9]{2}[A-Z0-9]{2}/(.*)$" /$1 last;
         try_files $uri $uri/ /index.php$is_args$args;
     }
 
@@ -46,5 +50,6 @@ server {
         fastcgi_param PATH_INFO $fastcgi_path_info;
         fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
         fastcgi_param REDIRECT_EVENT $event_code;
+        fastcgi_param SITE_PROGRAMA $site_programa;
     }
 }

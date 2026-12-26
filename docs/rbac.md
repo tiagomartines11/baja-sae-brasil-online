@@ -44,8 +44,9 @@ reaching the event, with how many active grants each has there, and saves
 only once confirmed. The save writes an `evento.move` row (see
 [Places created, moved and deleted](#places-created-moved-and-deleted)).
 
-"Evento padrão site?" (`evento.em_andamento`) is the event every address
-without an event prefix shows, for every program. Only someone with
+"Evento padrão site?" (`evento.em_andamento`) is the event a program's
+site shows when the address names none. Each program at the top of the tree
+has its own ([`program-sites.md`](program-sites.md)). Only someone with
 `programa.manage` on the platform (a platform admin) may change it:
 `evento.manage` can't be held on the platform node. Anyone else's tick is
 ignored, and the form says why.
@@ -648,6 +649,11 @@ the users page's "Voltar" goes back to `admin.php` for an event manager
 and to the start page for everyone else (BAJAAPP-116). `admin_users.php` and
 `user.php` (the per-event pages) became read only and link to it.
 `admin_usuarios.php` creates a user row holding nothing.
+
+Names: `UserQuery::findOneByUsername()` finds the exact name only (capital
+letters aside), as in the forum. The table cannot hold two names that differ
+only by an accent, so adding the second one is refused with a message
+(`UsernameTaken`).
 
 ### Rolling back
 

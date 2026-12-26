@@ -32,7 +32,7 @@ broadcast overlays, which poll every second or two. They are a named case,
 
 Only `finalizado` decides. The event's `em_andamento` flag does not mean
 "running": it marks the site's default event, the one opened when the URL
-names no event, and the judge area keeps it on one event at a time. So it
+names no event, and the judge area keeps it on one event of each program. So it
 has no effect on the cache: the dev seed's 26BR has both flags on and gets
 the long cache, because it is finished. The numbers are constants at the top of `CachePolicy`, to be
 tuned by watching an event. If you change them, change this table and
@@ -197,7 +197,9 @@ Cache Rules → Create rule**.
   - **Edge TTL:** Use cache-control header if present, bypass cache if not
   - **Browser TTL:** Respect origin TTL
   - Leave the cache key as it is. Do not turn on "ignore query string":
-    the query string is what tells `prova.php?id=A` and `?id=B` apart.
+    the query string is what tells `prova.php?id=A` and `?id=B` apart. The
+    host is part of the key too, and must stay: the address decides which
+    program's site a page is ([`program-sites.md`](program-sites.md)).
 - **Deploy.** It does not overlap the existing `contagem_feed.php` rule.
   If some other rule ever matches the same requests, note that Cloudflare
   applies matching cache rules in list order and a later one overrides an

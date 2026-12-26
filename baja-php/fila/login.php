@@ -2,6 +2,7 @@
 namespace Baja\Fila;
 
 use Baja\Auth\LoginCsrf;
+use Baja\Evento\EventoDoPedido;
 use Baja\Session;
 use Baja\Url;
 
@@ -56,7 +57,8 @@ if (isset($_GET['error']) && isset($errorMessages[$_GET['error']])) {
     $msg = $errorMessages[$_GET['error']];
 }
 
-$loginRedirect = Url::subdomain('fila', '/index.php');
+// Back to the event the person was opening, if the address names one.
+$loginRedirect = Url::subdomain('fila', EventoDoPedido::caminho('index.php'));
 // redirect rides in the query string rather than a hidden POST field. It was
 // put there on the theory that a Cloudflare challenge replayed the POST as a
 // bodyless GET; production logs later showed the POST arriving intact, so that

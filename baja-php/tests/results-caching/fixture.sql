@@ -15,7 +15,7 @@
 --                                  public page hides the ranking (R12)
 --
 -- 29NE because a results URL's event prefix must look like an event code
--- (two digits then BR, SE, SU or NE): /29NE/prova.php?id=29NE_SPL. An NE
+-- (two digits, then two capitals or digits): /29NE/prova.php?id=29NE_SPL. An NE
 -- event, so it is in Baja Nordeste (BAJA_NE), as a real one would be.
 
 INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers, em_andamento, programa_id)

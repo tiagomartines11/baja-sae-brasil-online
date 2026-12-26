@@ -9,6 +9,7 @@ use Baja\Model\Evento;
 use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\User;
+use Baja\Programa\SitePrograma;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -50,18 +51,15 @@ final class Inicio
     }
 
     /**
-     * The one to show when nobody chose: the event under way, or the newest.
+     * The one to show when nobody chose: the default event of the site's
+     * program, or its newest. Somebody with no role in that program gets the
+     * same from the events they do have.
      *
      * @param list<Evento> $eventos eventos()
      */
     public static function eventoPadrao(array $eventos): ?Evento
     {
-        foreach ($eventos as $evento) {
-            if ($evento->getEmAndamento()) {
-                return $evento;
-            }
-        }
-        return $eventos[0] ?? null;
+        return SitePrograma::doPedido()->preferidoEntre($eventos);
     }
 
     /**

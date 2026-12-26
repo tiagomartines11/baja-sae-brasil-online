@@ -87,36 +87,9 @@ if (!getenv('SKIP_AUTH')) {
 // Ajuste para que solveFormula não gere erro com php > 7
 define('Pos', 'Pos'); define('EquipeNum', 'EquipeNum'); define('Equipe', 'Equipe');
 
-use Baja\Model\EventoQuery;
-
-// Lógica para seleção de evento se não houver request de um eveno específico (substituição ao setup manual em .htaccess)
-// Não vale para a API do app: lá o evento vem sempre no endereço.
-if (!$isAppApi && empty($_SERVER['REDIRECT_EVENT'])) {
-    try {
-        // Tenatativa 1: Evento marcado como "em andamento"
-        $event = EventoQuery::create()
-            ->filterByEmAndamento(true)
-            ->orderByAno('desc')
-            ->orderByTipo('asc')
-            ->findOne();
-
-        // Tenatativa 2: Baja Nacional (tipo=0) com maior ano
-        if (!$event) {
-            $event = EventoQuery::create()
-                ->filterByTipo(0)
-                ->orderByAno('desc')
-                ->findOne();
-        }
-
-        // Fallback: primeiro nacional com registro
-        if ($event) {
-            $_SERVER['REDIRECT_EVENT'] = $event->getEventoId();
-        } else {
-            $_SERVER['REDIRECT_EVENT'] = '11BR';
-        }
-
-    } catch (Exception $e) {
-        // Fallback para catástrofes
-        $_SERVER['REDIRECT_EVENT'] = '11BR';
-    }
+// The event this request is about: the one in the address (/26BR/), or the
+// default one of the site's program. Not for the app's API, where the event
+// always comes in the address of the request itself.
+if (!$isAppApi) {
+    \Baja\Evento\EventoDoPedido::definir();
 }

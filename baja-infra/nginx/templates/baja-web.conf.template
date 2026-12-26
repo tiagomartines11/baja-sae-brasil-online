@@ -47,6 +47,7 @@ server {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME /var/www/html/app-api/index.php;
         fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
+        fastcgi_param SITE_PROGRAMA $site_programa;
         fastcgi_param BAJA_APP_API 1;
         fastcgi_param SKIP_AUTH 1;
         # See the resultados location below.
@@ -83,6 +84,7 @@ server {
         fastcgi_param SCRIPT_FILENAME /var/www/html$fastcgi_script_name;
         fastcgi_param PATH_INFO $fastcgi_path_info;
         fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
+        fastcgi_param SITE_PROGRAMA $site_programa;
         fastcgi_param SKIP_AUTH 1;
         # The rate limiter counts per REMOTE_ADDR; a client must not be able
         # to send its own (see baja-app-api.conf.template).

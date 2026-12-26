@@ -4,6 +4,7 @@ namespace Baja\Juiz;
 use Baja\Auth\Csrf;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
+use Baja\Model\UsernameTaken;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\GrantableNodes;
 use Baja\Rbac\Permission\Permission;
@@ -20,6 +21,7 @@ if (!Authorization::canAnywhere($atual, Permission::ROLE_GRANT)) {
 // Creating a user is a change: refused without the form's token (Baja\Auth\Csrf).
 if (isset($_REQUEST['act'])) Csrf::enforce();
 
+$erro = null;
 if (@$_REQUEST['act'] == 'create') {
     $username = trim($_POST['username'] ?? '');
     if ($username !== '') {
@@ -29,11 +31,18 @@ if (@$_REQUEST['act'] == 'create') {
             // are given.
             $user = new User();
             $user->setUsername($username);
-            $user->save();
+            try {
+                $user->save();
+            } catch (UsernameTaken $nomeEmUso) {
+                $erro = $nomeEmUso->getMessage();
+            }
         }
-        header("Location: admin_usuario.php?id=".$user->getUserId()); exit;
+        if ($erro === null) {
+            header("Location: admin_usuario.php?id=".$user->getUserId()); exit;
+        }
+    } else {
+        header("Location: admin_usuarios.php"); exit;
     }
-    header("Location: admin_usuarios.php"); exit;
 }
 
 // Back to where they came from: the event's administration for its
@@ -49,6 +58,9 @@ Template::printHeader("Usuários", false, false);
 ?>
 
 <div style="max-width: 700px; margin: 0 auto; height:100vh;">
+<?php if ($erro !== null) { ?>
+    <p style="color: red;"><strong><?= Html::e($erro) ?></strong></p>
+<?php } ?>
 
     <table id="myTable" class="tablesorter">
         <thead>
