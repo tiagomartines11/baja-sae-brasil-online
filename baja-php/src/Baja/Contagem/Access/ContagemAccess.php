@@ -10,6 +10,7 @@ use Baja\Model\ContagemFonteQuery;
 use Baja\Model\ContagemFonteUsuarioQuery;
 use Baja\Model\Prova;
 use Baja\Model\ProvaQuery;
+use Baja\Model\User;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -81,7 +82,16 @@ final class ContagemAccess
      */
     public static function mayEnter(Prova $prova): bool
     {
-        return self::isController($prova) || self::isCounter($prova) || self::canUsePitLog($prova);
+        return self::isInCurrentEvent($prova->getEventoId()) && self::userMayEnter(Session::getCurrentUser(), $prova);
+    }
+
+    /** The same question about a given user, whatever event the request is about (Baja\Juiz\Inicio). */
+    public static function userMayEnter(?User $user, Prova $prova): bool
+    {
+        $node = self::node((string) $prova->getEventoId(), (string) $prova->getProvaId());
+        return Authorization::can($user, Permission::CONTAGEM_CONTROL, $node)
+            || Authorization::can($user, Permission::CONTAGEM_COUNT, $node)
+            || Authorization::can($user, Permission::CONTAGEM_PIT_LOG, $node);
     }
 
     /**

@@ -1,0 +1,86 @@
+/* Baja App UI tokens. Generated from the design system's tokens.json: do not edit by hand.
+   Dark is the default theme; [data-theme="light"] overrides it. */
+
+:root,
+[data-theme="dark"] {
+	color-scheme: dark;
+	--bg: #0f1722;
+	--surface: #172232;
+	--surface-raised: #1f2d41;
+	--surface-sunken: #0a1019;
+	--line: #2b3a50;
+	--line-strong: #5f7592;
+	--ink: #eef2f7;
+	--ink-muted: #a7b4c6;
+	--ink-faint: #8291a8;
+	--action: #f4c42a;
+	--action-hover: #ffd75e;
+	--on-action: #191300;
+	--action-soft: rgba(244, 196, 42, 0.14);
+	--link: #7fb0ff;
+	--focus: var(--link);
+	--plate: #eef2f7;
+	--on-plate: #0f1722;
+	--ok: #3fce7c;
+	--ok-soft: rgba(63, 206, 124, 0.14);
+	--warn: #ff9f45;
+	--warn-soft: rgba(255, 159, 69, 0.14);
+	--danger: #ff6f64;
+	--danger-soft: rgba(255, 111, 100, 0.14);
+	--info-soft: rgba(127, 176, 255, 0.14);
+	--brand-green: #009739;
+	--brand-yellow: #f4c42a;
+	--brand-blue: #386db4;
+	--brand-navy: #003b71;
+	--brand-charcoal: #383838;
+	--shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="light"] {
+	color-scheme: light;
+	--bg: #eef1f5;
+	--surface: #ffffff;
+	--surface-raised: #ffffff;
+	--surface-sunken: #e1e7ef;
+	--line: #d3dbe6;
+	--line-strong: #74869e;
+	--ink: #0f1b2d;
+	--ink-muted: #45556b;
+	--ink-faint: #586880;
+	--action: #003b71;
+	--action-hover: #002a52;
+	--on-action: #ffffff;
+	--action-soft: rgba(0, 59, 113, 0.09);
+	--link: #1d5cb8;
+	--plate: #0f1b2d;
+	--on-plate: #ffffff;
+	--ok: #0a7a35;
+	--ok-soft: rgba(10, 122, 53, 0.10);
+	--warn: #a84f00;
+	--warn-soft: rgba(168, 79, 0, 0.10);
+	--danger: #c0271b;
+	--danger-soft: rgba(192, 39, 27, 0.09);
+	--info-soft: rgba(29, 92, 184, 0.09);
+	--shadow-overlay: 0 8px 24px rgba(15, 27, 45, 0.16);
+}
+
+:root {
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-6: 24px;
+	--space-8: 32px;
+	--space-12: 48px;
+	--space-16: 64px;
+	--radius-plate: 3px;
+	--radius-control: 6px;
+	--radius-panel: 12px;
+	--size-control: 40px;
+	--size-touch: 48px;
+	--size-content: 1200px;
+	--size-prose: 640px;
+	--font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+	--font-data: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+	--font-body: Barlow, system-ui, -apple-system, "Segoe UI", sans-serif;
+}

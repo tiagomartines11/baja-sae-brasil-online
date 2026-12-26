@@ -157,6 +157,22 @@ class RateLimiter
     }
 
     /**
+     * Counts one request in a bucket the caller names, with the caller's own
+     * limit. For the app's API, whose limits are in Baja\Api\App\Limits.
+     * Like check(), allows everything while Redis is unreachable.
+     *
+     * @return array{allowed: bool, limit: int, remaining: int, reset: int}
+     */
+    public static function hit(string $bucket, int $limit, int $window): array
+    {
+        $redis = self::redis();
+        if ($redis === null) {
+            return ['allowed' => true, 'limit' => 0, 'remaining' => 0, 'reset' => 0];
+        }
+        return self::slidingWindowCheck($redis, self::KEY_PREFIX . hash('sha256', $bucket), $limit, $window);
+    }
+
+    /**
      * Check rate limit and send 429 response if exceeded.
      *
      * @param string $identifier Unique identifier (IP address or user ID)

@@ -133,6 +133,10 @@ about:
 | role.grant | every type | `admin` on the user pages |
 | role.manage | platform only | (new) edit role definitions, give system roles |
 | programa.manage | platform only | (new, BAJAAPP-90) create and edit programs on `admin_programas.php` |
+| voluntario.manage | programa, evento | (new, BAJAAPP-119) volunteers: see [`voluntarios.md`](voluntarios.md) |
+| voluntario.approve | programa, evento | (new, BAJAAPP-119) approve registrations, decide about candidates, publish a selection |
+| voluntario.read_cpf | programa, evento | (new, BAJAAPP-119) read a volunteer's CPF, logged |
+| voluntario.read_sensitive | programa, evento | (new, BAJAAPP-119) read a volunteer's sensitive texts, logged |
 
 `<EVT>_TIMER_<id>` gave one timer of an event. `timer.operate` is given on
 the whole event instead: a timer operator may run every timer of their
@@ -150,14 +154,14 @@ for the first, `premiacao.manage` for the second.
 ## Roles
 
 A role is a named set of permissions, plus the node types it can be given
-on. The first eight come from the phase 2 migration, the last four from
-phase 3's (one legacy code each):
+on. The first eight come from the phase 2 migration, the next four from
+phase 3's (one legacy code each), the volunteer ones from BAJAAPP-119:
 
 | Role | Given on | Carries |
 |---|---|---|
 | platform_admin (system) | platform | everything |
-| program_manager | programa | everything except role.manage and programa.manage |
-| event_manager | evento | everything except certificado.manage and role.manage |
+| program_manager | programa | everything except role.manage, programa.manage, voluntario.approve, voluntario.read_cpf and voluntario.read_sensitive |
+| event_manager | evento | everything except certificado.manage, role.manage, programa.manage and the voluntario ones |
 | head_judge | prova | prova.enter_scores, contagem.control, contagem.count, contagem.pit_log (BAJAAPP-116, so they can add lap counters and pit loggers), role.grant |
 | judge | prova | prova.enter_scores, contagem.control |
 | queue_manager | fila | fila.manage |
@@ -167,6 +171,16 @@ phase 3's (one legacy code each):
 | pit_logger | prova | contagem.pit_log |
 | timer_operator | evento | timer.operate |
 | awards_viewer | evento | premiacao.view |
+| volunteer_manager | programa, evento | voluntario.manage |
+| volunteer_hr | programa | voluntario.manage, voluntario.approve |
+| volunteer_cpf_reader (system) | programa, evento | voluntario.read_cpf |
+| volunteer_sensitive_reader (system) | programa, evento | voluntario.read_sensitive |
+
+The two volunteer readers are system roles so that only a platform admin gives
+access to CPFs and sensitive answers. A program manager who was given one of
+them holds its permission, and could otherwise pass it on.
+`volunteer_hr` is not one: a program manager does not have `voluntario.approve`,
+and nobody can give a role that has more than they have.
 
 Phase 3 also added `premiacao.view` to platform_admin, program_manager and
 event_manager, which carried `premiacao.manage`, so they still see what
@@ -174,9 +188,9 @@ they saw. `PropelMigration_1793120000` (BAJAAPP-90) added `programa.manage`
 to platform_admin only: moving a program moves whose grants reach it, so it
 stays with the platform.
 
-Only `platform_admin` is a system role. If the others were system roles,
-nobody below the platform could hand them on, and a head judge couldn't add a
-judge to their prova.
+Only `platform_admin` and the two volunteer readers are system roles. If the
+others were system roles, nobody below the platform could hand them on, and a
+head judge couldn't add a judge to their prova.
 
 The migration also gave `platform_admin` to every user whose legacy
 permissions included `admin`. It gave nothing to anyone else.

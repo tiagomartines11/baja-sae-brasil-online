@@ -1,0 +1,108 @@
+<!-- How the sign-up of one event is going: the dates, how many people, and whether the e-mails are leaving. -->
+<script lang="ts">
+	import Notice from '#lib/components/Notice.svelte';
+	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
+	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
+	import LoadedPage from '#lib/session/LoadedPage.svelte';
+	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
+	import { API, EMAIL, eventState, isQueueStuck, type EventProgress, type ManagedEvent, type ManagedProgram } from './words.ts';
+
+	let { program, event }: { program: ManagedProgram; event: ManagedEvent } = $props();
+	const screen = loadScreen<EventProgress>(() => `${API}/event?prog=${program.id}&event=${event.id}`);
+	const row = (question: string, line: string | number | null) => ({ key: question, question, lines: line === null ? [] : [String(line)] });
+</script>
+
+<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
+	{#snippet children(data: EventProgress)}
+		<p class="state">{eventState(data, new Date())}</p>
+		<div class="columns">
+			<section>
+				<h2>Pessoas</h2>
+				<AnswerList
+					rows={[
+						row('Convidadas', data.invited),
+						row('Inscritas', data.signed_up),
+						row('Começaram e não enviaram', data.started),
+						row('Cancelaram', data.withdrew),
+						...(data.only_imported > 0 ? [row('Vieram de uma planilha', data.only_imported)] : [])
+					]}
+				/>
+			</section>
+			<section>
+				<h2>Prazos</h2>
+				<AnswerList
+					blank="Sem data"
+					rows={[row('As inscrições abrem', data.opens_at === null ? null : momentLabel(data.opens_at)), row('As inscrições fecham', data.closes_at === null ? null : momentLabel(data.closes_at))]}
+				/>
+				<p class="muted">Os prazos, as perguntas e os textos ainda mudam só pelo arquivo do evento. Fale com quem cuida do sistema.</p>
+			</section>
+		</div>
+
+		<section>
+			<h2>E-mails deste evento</h2>
+			{#if isQueueStuck(data.queue, new Date())}
+				<Notice kind="warn" title="Os e-mails estão parados desde {momentLabel(data.queue.late_since ?? '')}">Avise quem cuida do sistema. Nenhum se perde: eles saem quando o envio voltar.</Notice>
+			{/if}
+			{#if data.emails.length === 0}
+				<p class="muted">Nenhum ainda.</p>
+			{:else}
+				<table>
+					<thead><tr><th scope="col">Assunto</th><th scope="col">Enviados</th><th scope="col">Na fila</th><th scope="col">Não saíram</th></tr></thead>
+					<tbody>
+						{#each data.emails as { kind, sent, waiting, not_sent, unsure } (kind)}
+							<tr><th scope="row">{EMAIL[kind] ?? kind}{#if unsure > 0}<span class="muted"> ({unsure} sem confirmação)</span>{/if}</th><td>{sent}</td><td>{waiting}</td><td>{not_sent}</td></tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+			<p class="muted">Na fila do site todo: {data.queue.waiting}.</p>
+		</section>
+	{/snippet}
+</LoadedPage>
+
+<style>
+	.state {
+		margin-bottom: var(--space-6);
+		font: 600 18px/28px var(--font-data);
+	}
+	.columns {
+		display: grid;
+		gap: var(--space-8);
+		margin-bottom: var(--space-8);
+	}
+	@media (min-width: 900px) {
+		.columns {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+	h2 {
+		font: 600 18px/28px var(--font-data);
+	}
+	.muted {
+		margin-top: var(--space-2);
+		color: var(--ink-muted);
+	}
+	table {
+		width: 100%;
+		max-width: 720px;
+		border-collapse: collapse;
+	}
+	th,
+	td {
+		padding: var(--space-2);
+		border-bottom: 1px solid var(--line);
+		text-align: right;
+	}
+	th:first-child {
+		padding-left: 0;
+		text-align: left;
+	}
+	thead th {
+		border-color: var(--line-strong);
+		color: var(--ink-muted);
+		font: 600 14px/20px var(--font-data);
+	}
+	tbody th {
+		font-weight: 400;
+	}
+</style>
