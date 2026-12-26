@@ -150,4 +150,63 @@ final class ConcurrentSavesTest extends JudgeWorldTestCase
             $this->assertEqualsCanonicalizing(range(1, 20), array_column($this->world->stored('ROL', $round)['entries'], 'PTS'), "round $round");
         }
     }
+
+    /**
+     * Two provas feed a third: POS gives points for the car's position in
+     * NOR and in SEG ("posicoes", explained in PosicoesTest). Twenty judges
+     * save in NOR and SEG together, while an admin presses "Refresh Pontos"
+     * twice in POS. The three are worked out by several processes at once,
+     * and none may wait for another in a circle: that would show as an
+     * answer that takes 10 seconds, or as points that never arrive.
+     */
+    public function testTwoProvasFeedingAThird(): void
+    {
+        $this->world->addProva('SEG', 'Segunda prova', [
+            'inputs' => [['code' => 'T', 'name' => 'Tempo [s]', 'type' => 'number', 'precision' => 2, 'pass' => 1]],
+            'min_max' => ['T' => '$T'],
+            'pontos' => ['SEGPTS' => '$T ? ROUND(100 * $Tmin / $T, 2) : 0'],
+        ]);
+        foreach (['NOR', 'SEG'] as $prova) {
+            $this->world->execute(
+                'INSERT INTO resultado (evento_id, resultado_id, nome, inputs, colunas) VALUES (?, ?, ?, ?, ?)',
+                [self::EVENT, self::EVENT . '_' . $prova, 'Resultado de teste', "| $prova |", json_encode(['pos' => 'Pontos', 'colunas' => [
+                    ['header' => 'Pos', 'val' => 'Pos'], ['header' => 'Equipe', 'val' => 'Equipe'], ['header' => 'Pontos', 'val' => '$' . $prova . 'PTS'],
+                ]])]
+            );
+        }
+        $this->world->addProva('POS', 'Posições', [
+            'posicoes' => ['P_NOR' => ['resultado' => self::EVENT . '_NOR'], 'P_SEG' => ['resultado' => self::EVENT . '_SEG']],
+            'pontos' => ['POSPTS' => '100 * ($P_NOR ? $P_NOR : 0) + ($P_SEG ? $P_SEG : 0)'],
+        ]);
+        $this->world->letJudgeScore('SEG');
+        $this->world->execute(  // "Refresh Pontos" is on a page for whoever manages the event
+            "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
+             SELECT u.user_id, r.role_id, 'evento', ?, NOW() FROM user u JOIN role r ON r.code = 'event_manager' WHERE u.username = ?",
+            [self::EVENT, $this->world->judge]
+        );
+
+        for ($round = 1; $round <= self::rounds(3); $round++) {
+            $requests = [];
+            foreach (array_diff(range(1, 11), [9]) as $car) {
+                $time = (string)(random_int(500, 9000) / 100);
+                $requests[] = $this->entryRequest('NOR', $car, self::normalFields($time));
+                $requests[] = $this->entryRequest('SEG', $car, ['T' => (string)(random_int(500, 9000) / 100)]);
+            }
+            $refresh = ['page' => 'prova.php', 'username' => $this->world->judge, 'event' => self::EVENT, 'get' => ['id' => 'POS'],
+                'post' => ['_csrf' => $this->token(), 'act' => 'Refresh Pontos']];
+            array_splice($requests, 5, 0, [$refresh]);
+            array_splice($requests, 15, 0, [$refresh]);
+
+            $answers = $this->runPagesTogether($requests);
+
+            $this->assertSame([302], array_values(array_unique(array_column($answers, 'status'))));
+            foreach (['NOR', 'SEG', 'POS'] as $prova) {
+                $this->assertFalse($this->world->isOutdated($prova), "round $round: $prova has its points");
+                $this->assertNotContains('sistema', array_column($this->world->logLines($prova), 'user'), 'nobody waited 10 seconds');
+            }
+            $stored = $this->world->points('POS');
+            $this->assertGreaterThan(5, count(array_unique($stored)), 'the positions really are used');
+            $this->assertEquals($this->world->pointsAfterAFullRecalculation('POS'), $stored, "round $round: POS used the last positions");
+        }
+    }
 }

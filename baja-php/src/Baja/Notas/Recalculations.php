@@ -60,6 +60,8 @@ final class Recalculations
     /** The user name on the log lines nobody typed. */
     private const LOG_USER = 'sistema';
 
+    private const BY_THE_NEXT_SAVE = 'próxima nota';
+
     /** What a round found. */
     private const NOTHING = 'nothing';
     private const BUSY = 'busy';
@@ -105,7 +107,7 @@ final class Recalculations
         }
         try {
             self::run($eventId, $provaId);
-            self::finishInterrupted($eventId, 'próxima nota');
+            self::finishInterrupted($eventId);
         } catch (Throwable $error) {
             // The mark stays, so it is tried again. The judge's values are stored.
             error_log("Notas\Recalculations: $eventId/$provaId: " . $error->getMessage());
@@ -225,35 +227,68 @@ final class Recalculations
     }
 
     /**
-     * Finishes what an interrupted recalculation left behind. A line in the
-     * log says so, for every prova found.
+     * The provas whose mark was left by an interrupted recalculation, the
+     * oldest first.
      *
-     * @param string|null $eventId null for every event
-     * @param string $by who found it, for the log: "verificação" or "próxima nota"
-     * @return array{finished: list<string>, failed: array<string, string>} "26BR/AVF" => the error
+     * @param string|null $eventId only this event's; null for every event
+     * @return list<array{string, string}> [event, prova]
      */
-    public static function finishInterrupted(?string $eventId, string $by): array
+    public static function interrupted(?string $eventId = null): array
     {
-        $statement = self::execute(
+        return self::execute(
             'SELECT evento_id, prova_id FROM recalculo
               WHERE pedido > feito AND pendente_desde < NOW() - INTERVAL ' . self::INTERRUPTED_AFTER_SECONDS . ' SECOND'
                 . ($eventId === null ? '' : ' AND evento_id = ?') . ' ORDER BY pendente_desde',
             $eventId === null ? [] : [$eventId]
-        );
-        $outcome = ['finished' => [], 'failed' => []];
-        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$event, $prova]) {
+        )->fetchAll(\PDO::FETCH_NUM);
+    }
+
+    /**
+     * Finishes one of them, and the provas it feeds, and writes to the log
+     * that it was found.
+     *
+     * @param string $by who found it, for the log line
+     * @return bool false when there was nothing to do, or somebody is doing it right now
+     */
+    public static function finish(string $eventId, string $provaId, string $by): bool
+    {
+        [$found, $dependents] = self::round($eventId, $provaId, 0, true, $by);
+        self::runEach($eventId, $dependents);
+        return $found === self::DONE;
+    }
+
+    /** After a save: the marks the event's earlier requests left behind. */
+    private static function finishInterrupted(string $eventId): void
+    {
+        foreach (self::interrupted($eventId) as [$event, $prova]) {
             try {
-                [$found, $dependents] = self::round((string) $event, (string) $prova, 0, true, $by);
-                if ($found === self::DONE) {
-                    $outcome['finished'][] = "$event/$prova";
-                    self::runEach((string) $event, $dependents);
-                }
+                self::finish($event, $prova, self::BY_THE_NEXT_SAVE);
             } catch (Throwable $error) {
-                error_log("Notas\Recalculations: $event/$prova: " . $error->getMessage());
-                $outcome['failed']["$event/$prova"] = $error->getMessage();
+                self::couldNotFinish($event, $prova, self::BY_THE_NEXT_SAVE, $error->getMessage());
             }
         }
-        return $outcome;
+    }
+
+    /**
+     * Writes to the log that an interrupted recalculation was found and could
+     * not be finished. The check runs every minute, and a prova with a broken
+     * formula fails every time: one line for each interruption, not one per try.
+     */
+    public static function couldNotFinish(string $eventId, string $provaId, string $by, string $why): void
+    {
+        $since = self::mark($eventId, $provaId)['pendente_desde'];
+        $already = self::execute(
+            "SELECT COUNT(*) FROM log WHERE pagina = ? AND user = ? AND dados LIKE '%\"erro\":%' AND dados LIKE ?",
+            [$eventId . '_' . $provaId, self::LOG_USER, '%"pendente_desde":"' . $since . '"%']
+        )->fetchAll(\PDO::FETCH_NUM)[0][0];
+        if ((int) $already === 0) {
+            self::log($eventId, $provaId, [
+                'RECALCULO' => 'um recálculo não tinha terminado, e não foi possível terminá-lo; os pontos estão desatualizados',
+                'pendente_desde' => $since,
+                'tentado_por' => $by,
+                'erro' => $why,
+            ]);
+        }
     }
 
     /**
@@ -263,7 +298,7 @@ final class Recalculations
      * @param bool $first see requestDependents()
      * @return array{string, list<string>} what it found, and the provas it marked
      */
-    private static function round(string $eventId, string $provaId, int $waitSeconds, bool $first, string $by = 'próxima nota'): array
+    private static function round(string $eventId, string $provaId, int $waitSeconds, bool $first, string $by = self::BY_THE_NEXT_SAVE): array
     {
         self::forgetLoadedRows();
         $prova = ProvaQuery::create()->filterByEventoId($eventId)->findOneByProvaId($provaId);
@@ -317,20 +352,26 @@ final class Recalculations
         }
         // After the lock: a slow notification service holds nobody up.
         foreach ($notices as $car) {
-            self::notify($prova, (int) $car);
+            if (self::notify($prova, (int) $car) === false) {
+                break;  // the service does not answer: do not wait for it once per car
+            }
         }
         return $outcome;
     }
 
-    /** Tells the team its new points. A failure here never undoes a save. */
-    private static function notify(Prova $prova, int $car): void
+    /**
+     * Tells the team its new points. A failure here never undoes a save.
+     *
+     * @return mixed OneSignal's answer; false when it could not be reached
+     */
+    private static function notify(Prova $prova, int $car): mixed
     {
         $score = InputQuery::create()->filterByEventoId($prova->getEventoId())->filterByProvaId($prova->getProvaId())->findOneByEquipeId($car);
         if ($score === null) {
-            return;  // deleted meanwhile
+            return null;  // deleted meanwhile
         }
         $points = array_values((array) $score->getPontos());
-        OneSignalClient::sendMessage(
+        return OneSignalClient::sendMessage(
             'Pontuação Publicada',
             '#' . $car . ' - ' . $prova->getNome() . ($points === [] ? '' : ': ' . $points[0]),
             'prova.php?id=' . $prova->getProvaId(),

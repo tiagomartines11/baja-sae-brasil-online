@@ -1,0 +1,218 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Tests\Prova\Db;
+
+use Baja\Model\ProvaQuery;
+use Baja\Notas\Recalculations;
+use Baja\Tests\Prova\Db\Support\JudgeWorldTestCase;
+use Baja\Tests\Support\WritableTestDatabase;
+use Propel\Runtime\Propel;
+
+/**
+ * What happens when the points could not be worked out (BAJAAPP-136).
+ *
+ * A save is stored first, together with a mark that says "the points of this
+ * prova are outdated" (table recalculo). The points are worked out after
+ * that. If the server stops in between, the score is safe, the points are
+ * old, and the mark is still there. Two things look for such marks:
+ *
+ *   - the next save in the event, whatever the prova;
+ *   - scripts/notas-recalculo.php, which the server runs every minute, for
+ *     when nobody saves anything else.
+ *
+ * Both write a line to the log. A mark counts as "interrupted" after 10
+ * seconds; the tests make it older instead of waiting.
+ */
+final class InterruptedRecalculationTest extends JudgeWorldTestCase
+{
+    protected const EVENT = '07SE';
+
+    /**
+     * Two cars are scored. A third save, with a much better time, changes
+     * the points of both, and its process is killed while it is writing them.
+     *
+     * To kill it at that moment, and not before or after, the test holds car
+     * 1's row (as a slow request would): the process stops there, waiting.
+     */
+    private function killARecalculationHalfWay(): void
+    {
+        $this->saveEntry('NOR', 1, self::normalFields('20.25'));
+        $this->saveEntry('NOR', 2, self::normalFields('40.5'));
+        $this->assertEquals([1 => 100, 2 => 50], $this->world->points('NOR'));
+
+        $this->world->database->beginTransaction();
+        $this->world->execute("SELECT dados FROM input WHERE evento_id = ? AND prova_id = 'NOR' AND equipe_id = 1 FOR UPDATE", [self::EVENT]);
+        $process = proc_open(self::pageCommand($this->entryRequest('NOR', 3, self::normalFields('10.12'))), [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        try {
+            $this->waitUntil('the recalculation is waiting for car 1', fn() => (int)WritableTestDatabase::separatePdo()->query(
+                "SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+                   JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+                  WHERE l.OBJECT_NAME = 'input' AND l.LOCK_DATA LIKE '%" . self::EVENT . "%'"
+            )->fetchColumn() > 0);
+        } finally {
+            proc_terminate($process, 9);  // SIGKILL: no chance to clean up, as when the server stops
+            proc_close($process);
+            $this->world->database->rollBack();
+        }
+        $this->waitUntil('MySQL let go of what the dead process held', fn() => (int)$this->world->one("SELECT IS_FREE_LOCK(?)", ['contagem_' . self::EVENT . '_NOR_pontos']) === 1);
+
+        // The judge's score is stored. The points are not all right, and it is known.
+        $this->assertEquals(10.12, $this->world->stored('NOR', 3)['T']);
+        $this->assertTrue($this->world->isOutdated('NOR'));
+        $this->assertEquals(100, $this->world->points('NOR')[1], 'car 1 still has the points of before');
+    }
+
+    private function aMinutePasses(): void
+    {
+        $this->world->execute('UPDATE recalculo SET pendente_desde = NOW() - INTERVAL 60 SECOND WHERE evento_id = ? AND pedido > feito', [self::EVENT]);
+    }
+
+    private function waitUntil(string $what, callable $happened): void
+    {
+        for ($deadline = microtime(true) + 15; microtime(true) < $deadline; usleep(20000)) {
+            if ($happened()) {
+                return;
+            }
+        }
+        $this->fail("Waited 15 seconds in vain until: $what");
+    }
+
+    /** @return array{int, string} exit status and everything it printed */
+    private function runTheMinuteCheck(): array
+    {
+        $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', dirname(__DIR__, 3) . '/scripts/notas-recalculo.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+        $printed = (string)stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        return [proc_close($process), $printed];
+    }
+
+    /** @return list<array> the log lines written by the system, not by a person */
+    private function systemLines(string $prova): array
+    {
+        return array_values(array_column(array_filter($this->world->logLines($prova), fn(array $line) => $line['user'] === 'sistema'), 'data'));
+    }
+
+    /** Nobody saves anything else: within a minute the check finishes the work, once, and says so in the log. */
+    public function testTheMinuteCheckFinishesIt(): void
+    {
+        $this->killARecalculationHalfWay();
+        $this->aMinutePasses();
+
+        [$status, $printed] = $this->runTheMinuteCheck();
+
+        $this->assertSame(0, $status, $printed);
+        $this->assertStringContainsString(self::EVENT . '/NOR: um recálculo não tinha terminado; foi feito agora', $printed);
+        $this->assertFalse($this->world->isOutdated('NOR'));
+        $this->assertEquals([1 => 49.98, 2 => 24.99, 3 => 100], $this->roundedPoints());
+        $this->assertCount(1, $this->systemLines('NOR'));
+        $this->assertSame('verificação', $this->systemLines('NOR')[0]['terminado_por']);
+
+        [$status, $printed] = $this->runTheMinuteCheck();
+        $this->assertSame(0, $status);
+        $this->assertStringNotContainsString(self::EVENT, $printed, 'the second time there is nothing to do');
+        $this->assertCount(1, $this->systemLines('NOR'));
+    }
+
+    /** A judge saves in ANOTHER prova of the event: that finishes it too. */
+    public function testTheNextSaveFinishesIt(): void
+    {
+        $this->killARecalculationHalfWay();
+        $this->aMinutePasses();
+
+        $this->saveRolling('ROL', 5, ['PTS' => '5', 'MOT' => 'Excesso']);
+
+        $this->assertFalse($this->world->isOutdated('NOR'));
+        $this->assertEquals([1 => 49.98, 2 => 24.99, 3 => 100], $this->roundedPoints());
+        $this->assertSame('próxima nota', $this->systemLines('NOR')[0]['terminado_por']);
+    }
+
+    /** A save made a moment ago is still being worked on, not interrupted: the check leaves it alone. */
+    public function testTheMinuteCheckLeavesRecentWorkAlone(): void
+    {
+        $this->killARecalculationHalfWay();
+
+        [$status, $printed] = $this->runTheMinuteCheck();
+
+        $this->assertSame(0, $status);
+        $this->assertStringNotContainsString(self::EVENT, $printed);
+        $this->assertTrue($this->world->isOutdated('NOR'));
+        $this->assertSame([], $this->systemLines('NOR'));
+    }
+
+    /**
+     * NOR has a formula that kills PHP itself: a "? :" inside another without
+     * parentheses, which PHP 8 refuses to compile. The check says so and
+     * fails, every minute; the log people read gets one line, not one per
+     * minute. LAP, also interrupted, is finished all the same. Once NOR's
+     * formula is right again, the next check finishes it too.
+     */
+    public function testAProvaThatCannotBeWorkedOut(): void
+    {
+        $this->saveEntry('NOR', 1, self::normalFields('20.25'));
+        $config = $this->world->one("SELECT params FROM prova WHERE evento_id = ? AND prova_id = 'NOR'", [self::EVENT]);
+        $setConfig = fn(string $params) => $this->world->execute("UPDATE prova SET params = ? WHERE evento_id = ? AND prova_id = 'NOR'", [$params, self::EVENT]);
+        $setConfig((string)json_encode(['pontos' => ['NORPTS' => '$T ? 1 : $PEN ? 2 : 3']] + json_decode((string)$config, true)));
+        Recalculations::request(self::EVENT, 'NOR');
+        Recalculations::request(self::EVENT, 'LAP');
+        $this->aMinutePasses();
+
+        foreach ([1, 2] as $minute) {
+            [$status, $printed] = $this->runTheMinuteCheck();
+            $this->assertSame(1, $status, "minute $minute: $printed");
+            $this->assertStringContainsString(self::EVENT . '/NOR: ERRO', $printed);
+        }
+        $this->assertFalse($this->world->isOutdated('LAP'), 'the broken prova does not hold up the others');
+        $this->assertCount(1, $this->systemLines('NOR'));
+        $this->assertArrayHasKey('erro', $this->systemLines('NOR')[0]);
+        $this->assertTrue($this->world->isOutdated('NOR'));
+
+        $setConfig((string)$config);
+        $this->assertSame(0, $this->runTheMinuteCheck()[0]);
+        $this->assertFalse($this->world->isOutdated('NOR'));
+    }
+
+    /**
+     * An admin presses "Refresh Pontos" while somebody else has been working
+     * the prova out for a long time. The page waits 10 seconds, no more, and
+     * the log says that it gave up. The mark stays, so the points come later.
+     */
+    public function testAPageGivesUpAfterTenSecondsAndSaysSoInTheLog(): void
+    {
+        $this->saveEntry('NOR', 1, self::normalFields('20.25'));
+        $somebodyElse = WritableTestDatabase::separatePdo();
+        $somebodyElse->query("SELECT GET_LOCK('contagem_" . self::EVENT . "_NOR_pontos', 0)")->fetchAll();
+
+        $before = microtime(true);
+        $this->silently(fn() => ProvaQuery::create()->filterByEventoId(self::EVENT)->findOneByProvaId('NOR')->refreshVarsAndPontos());
+        $seconds = microtime(true) - $before;
+
+        $this->assertGreaterThan(9, $seconds);
+        $this->assertLessThan(13, $seconds);
+        $this->assertStringContainsString('espera esgotada depois de 10 s', $this->systemLines('NOR')[0]['RECALCULO']);
+        $this->assertTrue($this->world->isOutdated('NOR'));
+
+        $somebodyElse->query("SELECT RELEASE_LOCK('contagem_" . self::EVENT . "_NOR_pontos')")->fetchAll();
+        Recalculations::run(self::EVENT, 'NOR');
+        $this->assertFalse($this->world->isOutdated('NOR'));
+    }
+
+    /** The class also writes to PHP's error log, which here is the terminal. */
+    private function silently(callable $work): void
+    {
+        $log = ini_set('error_log', '/dev/null');
+        Propel::enableInstancePooling();  // as in a web request
+        try {
+            $work();
+        } finally {
+            Propel::disableInstancePooling();
+            ini_set('error_log', (string)$log);
+        }
+    }
+
+    /** @return array<int, float> */
+    private function roundedPoints(): array
+    {
+        return array_map(fn($points) => round((float)$points, 2), $this->world->points('NOR'));
+    }
+}

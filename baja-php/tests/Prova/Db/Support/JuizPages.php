@@ -74,7 +74,7 @@ trait JuizPages
     }
 
     /** @return list<string> */
-    private static function pageCommand(array $request): array
+    protected static function pageCommand(array $request): array
     {
         return [PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', __DIR__ . '/run-juiz-page.php', (string)json_encode($request)];
     }
