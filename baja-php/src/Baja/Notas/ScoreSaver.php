@@ -127,6 +127,9 @@ final class ScoreSaver
             }
             ScoreRows::delete($read);
             ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, ['DELETED' => '---']);
+            // The other cars' points are relative to the best one, which may
+            // have been this one.
+            Recalculations::request($this->eventId, $this->provaId);
             return [SaveOutcome::saved(), []];
         });
     }

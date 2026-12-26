@@ -154,6 +154,23 @@ final class JudgeSavesTest extends JudgeWorldTestCase
         $this->assertSame(['DELETED' => '---'], $this->world->logLines('NOR')[1]['data']);
     }
 
+    /**
+     * WHAT WENT WRONG: "Deletar Nota" removed the score and left the points
+     * of everybody else as they were. Car 2 did 8 s, the best time, so car 1
+     * (10 s) has 80 points. Car 2 is deleted: car 1 now has the best time,
+     * but kept its 80 points until the next save in the prova.
+     */
+    public function testDeletingTheBestScoreUpdatesTheOtherCars(): void
+    {
+        $this->saveEntry('NOR', 1, self::normalFields('10'));
+        $this->saveEntry('NOR', 2, self::normalFields('8'));
+        $this->assertEquals([1 => 80, 2 => 100], $this->world->points('NOR'));
+
+        $this->deleteEntry('NOR', 2);
+
+        $this->assertEquals([1 => 100], $this->world->points('NOR'));
+    }
+
     // --- A rolling prova -------------------------------------------------------
 
     /**
