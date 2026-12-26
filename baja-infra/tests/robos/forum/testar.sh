@@ -27,9 +27,6 @@ PASSWORD=uma-senha-qualquer-de-teste
 two='{"senha":"'$PASSWORD'","contas":[{"nome":"robo-001","email":"robo-001@robos.invalid"},{"nome":"robo-002","email":"robo-002@robos.invalid"}]}'
 
 echo "Contas do fórum"
-# What an earlier run left, in a database that was kept: robots, and the address of another forum (ComandosTest tries several).
-sql "DELETE FROM phpbb_users WHERE username LIKE 'robo-%' OR user_id >= 800000; UPDATE phpbb_config SET config_value = '.baja.local' WHERE config_name = 'cookie_domain'"
-docker exec -u www-data "$FORUM" php /var/www/html/bin/phpbbcli.php -q cache:purge
 before="$(photograph)"
 check "makes the two accounts" "$(accounts criar <<< "$two")" '{"contas":2}'
 check "they are ordinary, active members" "$(sql "SELECT COUNT(*) FROM phpbb_users u JOIN phpbb_groups g USING (group_id) WHERE username LIKE 'robo-%' AND user_type = 0 AND group_name = 'REGISTERED'")" 2

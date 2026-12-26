@@ -22,7 +22,7 @@ pass `-f` to `docker compose` there.**
 - You have a username in the judge area that may give the role
   `volunteer_hr` for the program BAJA. The HR robots get it in your name, for
   12 hours at most, and lose it when the run ends.
-- Mailpit keeps 500 messages and 300 robots receive about 540, so older
+- Mailpit keeps 500 messages and 300 robots receive about 650, so older
   messages in it will disappear.
 
 ## 1. Let the robots receive e-mail
@@ -127,10 +127,11 @@ baja-infra/tests/robos/robos.sh staging popular --ate=inscritos --quantos=300 --
 About 4 minutes here. Expected, besides the ✅:
 
 ```
-- cadastros enviados: 300
+- cadastros enviados: 165
 - inscrições enviadas: 276
 ```
 
+(only newcomers send a registration; the others are already on file)
 and, under "Regras que ninguém chegou a testar", the two rules about places
 ("vaga") and the one about HR's message. They need steps that `popular` does
 not do.
@@ -207,8 +208,8 @@ Each takes the minutes you asked for, and one or two more. Every 30 seconds it
 says how it is going:
 
 ```
-  Abriram as inscrições: 300 pessoas chegando em 3 minuto(s)...
-  133 chegaram, 95 ainda no site, 0 surpresa(s)
+  Abriram as inscrições: 300 pessoas chegando em 5 minuto(s)...
+  169 chegaram, 1 ainda no site, 0 surpresa(s)
 ```
 
 If "ainda no site" only grows, staging is not keeping up. You can stop at any
@@ -217,7 +218,27 @@ arriving by themselves.
 
 Expected: ✅, and a new part at the top, "Como o site aguentou":
 
-@@EXEMPLO@@
+```
+## Como o site aguentou
+
+🟡 Ficou lento (2,0 s ou mais para 1 de cada 20):
+- entrar pelo fórum: típico 0,4 s, 19 de cada 20 até 2,8 s, pior 3,2 s
+
+- no máximo 52 pessoas ao mesmo tempo
+- do começo à inscrição enviada, só esperando o site: típico 1,7 s, 19 de cada 20 até 9,2 s, pior 13,1 s
+- processadores do servidor (22): 12% antes, típico 17%, pior 61%
+- esperando o disco: 4% do tempo antes, típico 4%, pior 10%
+- memória livre: 3821 MB antes, 3381 MB no pior momento, de 15743
+- banco: até 17 de 151 conexões, 10 trabalhando ao mesmo tempo; 156 vezes um pedido esperou outro; 0 consultas lentas
+- PHP do site: até 8 pedidos ao mesmo tempo, até 34 na fila; bateu no limite 1 vez(es)
+
+**Minuto a minuto**, sem contar os arquivos das páginas
+
+- 1º: 143 chegaram, 3110 pedidos, típico 0,1 s, 19 de cada 20 até 0,5 s, pior 3,2 s
+...
+- 5º: 24 chegaram, 563 pedidos, típico 0,0 s, 19 de cada 20 até 0,3 s, pior 0,5 s
+```
+
 The times on staging will be others: that is what this is for. 🟡 is a warning
 and not a broken rule. Under "Regras que ninguém chegou a testar" come all the
 rules about HR.
@@ -228,6 +249,7 @@ Send the report on. What to look at first:
 | --- | --- |
 | `entrar pelo fórum` is the slowest | The forum's PHP answers 5 requests at a time, and each login takes a while. See `docker compose logs phpbb-baja \| grep max_children` |
 | `PHP do site: … na fila` | The same, for the site: it answers 8 at a time |
+| `esperando o disco` rises | Every write in the database waits for the disk, and one login writes about seven times. On our computer each write took about 0.1 s, and that was most of the database's time. With few processors a small number here already matters: with 4 of them, 25% is one that does nothing but wait |
 | `banco: até … de 151 conexões` | Near 151, new requests would start to fail |
 | `memória livre` | Near zero, the server starts to stop programs |
 | `os próprios robôs` | What the robots themselves used. With real people this is not there |

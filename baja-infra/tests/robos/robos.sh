@@ -150,7 +150,7 @@ with_network() {
     docker create -i --name "$ROBOTS" --label "robos=$PLACE" --network "$EDGE" -v "${HERE}/robos:/robos:ro" "$NODE" node "$@" > /dev/null
     docker network connect "$INSIDE" "$ROBOTS"
     docker start -a -i "$ROBOTS"
-    docker rm "$ROBOTS" > /dev/null
+    docker rm -f "$ROBOTS" > /dev/null # -f: after a Ctrl-C it may still be stopping.
     ROBOTS=''
 }
 

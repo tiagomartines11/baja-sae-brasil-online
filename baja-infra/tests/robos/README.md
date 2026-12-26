@@ -156,4 +156,5 @@ baja-infra/tests/robos/bastidores/testes/rodar.sh
 
 They use an empty database and an empty forum made for the occasion. They
 check above all that the robots refuse when they should, and that cleaning
-deletes what is theirs and nothing else.
+deletes what is theirs and nothing else. While they run there is one more MySQL
+on your computer; it is removed at the end.
