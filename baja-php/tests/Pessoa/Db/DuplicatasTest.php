@@ -295,6 +295,26 @@ final class DuplicatasTest extends InscricaoDbTestCase
     }
 
     /**
+     * HR refused Ana. She signed up again with a second account, and that
+     * one is waiting: after joining, the refusal is what counts. When the
+     * second one already has a place, HR has to decide first.
+     */
+    public function testARefusalIsNotLostByJoining(): void
+    {
+        [$recusada, $outra] = [$this->novata('Ana Teste'), $this->novata('Ana Teste')];
+        $rh = $this->user('rh');
+        $this->s->candidaturas->mudar($this->inscrever($recusada), EstadoCandidatura::RECUSADO, 'rh', 'Motivo interno', $rh);
+        $this->clock->moveTo('2099-01-11 10:00:00');
+        $nova = $this->inscrever($outra);
+        $this->banco->executar("UPDATE voluntario_candidatura SET estado = 'selecionado' WHERE candidatura_id = ?", [$nova]);
+        $this->assertFalse($this->decidir($outra, $recusada, Duplicatas::MESMA)['feito']);
+        $this->banco->executar("UPDATE voluntario_candidatura SET estado = 'inscrito' WHERE candidatura_id = ?", [$nova]);
+        $this->unir($outra, $recusada);
+        $this->assertSame('desistiu', $this->estado($nova));
+        $this->assertSame(['recusado'], $this->banco->coluna("SELECT estado FROM voluntario_candidatura WHERE rodada_id = ? AND estado <> 'desistiu'", [$this->rodada]));
+    }
+
+    /**
      * The report round of this same season was imported on the old record:
      * "delivered". She signs up to the competition with the new one. These are
      * two rounds, so nothing is withdrawn, and her page shows both.
@@ -312,7 +332,7 @@ final class DuplicatasTest extends InscricaoDbTestCase
         $this->assertNotNull($i['enviada_em'], 'The form is the one she sent, not the import\'s empty sign-up.');
         $estados = array_column($i['candidaturas'], 'estado', 'codigo');
         ksort($estados);
-        $this->assertSame(['presencial' => 'inscrito', 'relatorio-2099' => 'entregue'], $estados);
+        $this->assertSame(['presencial' => 'inscrito', 'relatorio-2099' => 'confirmado'], $estados, 'as she may know them');
     }
 
     /**

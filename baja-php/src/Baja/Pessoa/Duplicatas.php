@@ -248,15 +248,23 @@ final class Duplicatas
             [$this->relogio->now()->format('Y-m-d'), EstadoCandidatura::DESISTIU->value, ...$todos, ...$ficam]
         ) as $c) {
             $c['estado'] = EstadoCandidatura::from($c['estado']);
-            $c['garantida'] = in_array($c['estado'], EstadoCandidatura::COM_LUGAR, true) || $c['estado']->conclusao() !== null;
+            // A refusal goes before a place: signing up with a second record is not a way around it.
+            $c['peso'] = match (true) {
+                $c['estado']->conclusao() !== null => 3,
+                $c['estado'] === EstadoCandidatura::RECUSADO => 2,
+                in_array($c['estado'], EstadoCandidatura::COM_LUGAR, true) => 1,
+                default => 0,
+            };
             $porRodada[$c['rodada_id']][] = $c;
         }
         $retiradas = 0;
         foreach ($porRodada as $candidaturas) {
-            usort($candidaturas, static fn(array $x, array $y) => $y['garantida'] <=> $x['garantida']); // Keeps the order among equals.
+            usort($candidaturas, static fn(array $x, array $y) => $y['peso'] <=> $x['peso']); // Keeps the order among equals.
             foreach (array_slice($candidaturas, 1) as $c) {
                 if (in_array($c['estado'], EstadoCandidatura::COM_LUGAR, true)) {
-                    throw new Recusado(Recusado::ESTADO, 'Os dois cadastros têm lugar na mesma rodada. Retire um deles da rodada antes de unir.');
+                    throw new Recusado(Recusado::ESTADO, $candidaturas[0]['estado'] === EstadoCandidatura::RECUSADO
+                        ? 'Um dos cadastros foi recusado em uma rodada, e o outro tem lugar nela. Decida qual vale antes de unir.'
+                        : 'Os dois cadastros têm lugar na mesma rodada. Retire um deles da rodada antes de unir.');
                 }
                 if ($c['estado']->conclusao() === null) { // A result is a fact: it stays.
                     $this->candidaturas->mudar((int) $c['candidatura_id'], EstadoCandidatura::DESISTIU, 'rh', 'Cadastros repetidos: vale a candidatura do outro cadastro.', $autor->getUserId());

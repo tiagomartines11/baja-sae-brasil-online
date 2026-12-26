@@ -14,7 +14,8 @@ namespace Baja\Voluntario;
  *     confirmado -> presente / ausente             a round people go to
  *                -> entregue / entregue_atrasado / nao_entregue   a round of reports
  *     almost any -> desistiu                       and back to inscrito, while sign-up is open
- *     almost any -> recusado                       HR does not want this person at the event: one at a time, with a reason
+ *     almost any -> recusado                       HR does not want this person at the event: one at a time, with a reason.
+ *                                                  Never the selection. The person may leave, and is refused again on coming back
  *
  * nao_selecionado only comes from imports of past seasons. Today whoever is
  * not selected waits in lista_de_espera until the event ends.

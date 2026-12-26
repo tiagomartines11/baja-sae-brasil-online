@@ -261,6 +261,30 @@ that day use the link. For Baja it is 2017-03-17. Without it, everybody does.
 place that says which may follow which. Every change is written down with who,
 when and why. A person may leave at any moment, also after being selected.
 
+## The result of a round
+
+**Until HR publishes the result, everybody reads "Inscrito"**, whatever the
+selection did inside. HR can prepare, change its mind and correct, and nobody
+finds out by accident. Items, deadlines and reminders also start only then.
+
+| The person reads | When |
+|---|---|
+| Inscrito | they signed up, and the result is not published |
+| Selecionado | they have a place. They still have to confirm it |
+| Confirmado | they confirmed |
+| Lista de espera | everybody who was neither selected nor refused |
+| Não elegível | a published rule of the round keeps them out |
+| Recusado | HR refused them, with the address to write to. The reason stays inside |
+| Desistiu | they left |
+
+- Publishing is done **once** for each round, by who has `voluntario.approve`,
+  and cannot be taken back. It is refused while nobody has a place.
+- **The waitlist is used until the event ends.** Nobody is told "not selected".
+  Somebody called from it reads "Selecionado" at once.
+- **Only a person of HR refuses somebody**, one at a time, with a reason. The
+  selection never does. If the person leaves and signs up again, or signs up
+  with a second record that is later joined, the refusal still holds.
+
 ## Writing a form
 
 A form has sections (`secoes`), and a section has questions (`perguntas`).
@@ -316,6 +340,8 @@ answer given by fewer than 5 people is only counted under "outros". Do not ask
 about health in a free text question: that is an ordinary answer.
 
 ## After selection: the items
+
+They appear when the round's result is published.
 
 Each round has a list of what a selected person still has to do, or to be
 given (`itens`):
@@ -702,7 +728,8 @@ and sends it **in the body** of a POST. Do not put it in an address.
    answers. `RespostasInvalidas::$erros` has a message for each question.
    `Respostas` describes the format of each answer.
 6. `inscricoes->ler($campanhaId, $pessoaId)` has the state of each round **as
-   the person may know it** (`EstadoPublico`) *(2b)*. Never read
+   the person may know it** (`EstadoPublico`), ready to show in `rotulo`. For
+   somebody refused, `contato` is the address to write to. Never read
    `voluntario_candidatura.estado` for the person's page: before the result is
    published it says what they must not see yet.
 7. For an item, **always** `inscricoes->exigirDona($candidaturaId, $pessoaId)`
@@ -734,7 +761,7 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 | two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar` |
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
-| publish the result of a round | `publicacao->publicar($rodadaId, $user)` *(2b)* |
+| publish the result of a round | `publicacao->publicar($rodadaId, $user)`; `quando($rodadaId)` says when and who |
 
 `motivo` is what HR writes for itself, and `mensagem` is what the person reads.
 Label the two fields so that nobody mixes them up.

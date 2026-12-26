@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\ContaForum;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Voluntario\CarteiroDeTeste;
 use Baja\Voluntario\CadastroBase;
 use Baja\Voluntario\EstadoCandidatura;
@@ -159,12 +160,21 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         return (string) $this->banco->valor('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidaturaId]);
     }
 
-    /** Somebody signed up and selected. @return int the candidacy */
+    /** HR publishes the result of the competition, unless it was already. Somebody must be selected. */
+    protected function publicar(): void
+    {
+        if ($this->s->publicacao->quando($this->rodada) === null) {
+            $this->s->publicacao->publicar($this->rodada, $this->usuarioCom('publicadora', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO')));
+        }
+    }
+
+    /** Somebody signed up and selected, who knows it: the result is published. @return int the candidacy */
     protected function selecionada(string $nome): int
     {
         $candidatura = $this->inscrever($this->novata($nome), ['nome' => $nome]);
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao');
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::SELECIONADO, 'selecao');
+        $this->publicar();
         return $candidatura;
     }
 

@@ -16,7 +16,9 @@ use Baja\Voluntario\Formulario\Respostas;
 
 /**
  * What each selected person still has to do, or to be given (BAJAAPP-119).
- * Every round has its own list. Four kinds ("tipo"):
+ * Every round has its own list, which starts when the round's result is
+ * published (Publicacao): before that, somebody selected is treated exactly
+ * like somebody who was not. Four kinds ("tipo"):
  *
  *     perguntas    the person answers a form: diet, shirt, hotel nights, a missing CPF
  *     confirmacao  the person confirms their place
@@ -96,35 +98,52 @@ final class Itens
 
     /**
      * The list of one person in one round, for their page and for HR's.
-     * Empty while they have no place in the round.
+     * Empty while they have no place in the round, or it was not published.
      *
      * @return list<array{item_id: int, codigo: string, nome: string, ajuda: ?string, tipo: string, prazo: ?string, feito: bool, atrasado: bool, estado: string, endereco: ?string, recebido_em: ?string, texto_id: ?int, lembretes: ?string}>
      */
     public function da(int $candidaturaId): array
     {
-        $c = $this->candidatura($candidaturaId);
-        if (!in_array($c['estado'], EstadoCandidatura::COM_LUGAR, true)) {
+        $this->candidatura($candidaturaId); // It must exist.
+        return $this->listas([$candidaturaId])[$candidaturaId] ?? [];
+    }
+
+    /**
+     * The lists of many people at once: the same few queries for one person or for 400.
+     *
+     * @param int[] $candidaturaIds
+     * @return array<int, list<array<string, mixed>>> see da(); who has no place, or no published result, is left out
+     */
+    public function listas(array $candidaturaIds): array
+    {
+        if ($candidaturaIds === []) {
             return [];
         }
         $agora = $this->relogio->now()->format('Y-m-d H:i:s');
+        $estados = array_column(EstadoCandidatura::COM_LUGAR, 'value');
         $linhas = $this->banco->linhas(
-            'SELECT i.*, p.estado, COALESCE(p.prazo, i.prazo) AS prazo, p.endereco, p.recebido_em FROM voluntario_item i
-             LEFT JOIN voluntario_item_pessoa p ON p.item_id = i.item_id AND p.candidatura_id = ? WHERE i.rodada_id = ? AND i.ativo = 1 ORDER BY i.ordem, i.item_id',
-            [$candidaturaId, $c['rodada_id']]
+            'SELECT i.*, c.candidatura_id, c.estado AS da_candidatura, p.estado, COALESCE(p.prazo, i.prazo) AS prazo, p.endereco, p.recebido_em
+             FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_item i USING (rodada_id)
+             LEFT JOIN voluntario_item_pessoa p ON p.item_id = i.item_id AND p.candidatura_id = c.candidatura_id
+             WHERE c.candidatura_id IN (' . Banco::marcas($candidaturaIds) . ') AND c.estado IN (' . Banco::marcas($estados) . ') AND r.resultado_publicado_em IS NOT NULL AND i.ativo = 1 ORDER BY i.ordem, i.item_id',
+            [...$candidaturaIds, ...$estados]
         );
-        return array_map(function (array $i) use ($c, $candidaturaId, $agora): array {
+        $respondidos = $this->envios->respondidos($candidaturaIds);
+        $listas = [];
+        foreach ($linhas as $i) {
             $feito = match ($i['tipo']) {
-                'perguntas' => $this->respondido((int) $c['inscricao_id'], (int) $i['item_id'], $candidaturaId),
-                'confirmacao' => $c['estado'] === EstadoCandidatura::CONFIRMADO,
+                'perguntas' => isset($respondidos[$i['candidatura_id']][$i['item_id']]),
+                'confirmacao' => $i['da_candidatura'] === EstadoCandidatura::CONFIRMADO->value,
                 'documento' => $i['estado'] === 'assinado',
                 'equipe' => $i['estado'] === 'feito',
             };
-            return [
+            $listas[(int) $i['candidatura_id']][] = [
                 'item_id' => (int) $i['item_id'], 'codigo' => $i['codigo'], 'nome' => $i['nome'], 'ajuda' => $i['ajuda'], 'tipo' => $i['tipo'], 'prazo' => $i['prazo'],
                 'feito' => $feito, 'atrasado' => !$feito && $i['prazo'] !== null && $i['prazo'] < $agora, 'estado' => $feito ? 'feito' : $i['estado'] ?? 'pendente',
                 'endereco' => $i['endereco'], 'recebido_em' => $i['recebido_em'], 'texto_id' => $i['texto_id'] === null ? null : (int) $i['texto_id'], 'lembretes' => $i['lembretes'],
             ];
-        }, $linhas);
+        }
+        return $listas;
     }
 
     /** The questions of an item, as shown to this person. */
@@ -213,8 +232,10 @@ final class Itens
     public function atrasados(int $rodadaId): array
     {
         $lista = [];
-        foreach ($this->comLugar($rodadaId) as $c) {
-            $itens = array_values(array_filter($this->da((int) $c['candidatura_id']), static fn(array $i) => $i['atrasado']));
+        $pessoas = $this->comLugar($rodadaId);
+        $listas = $this->listas(array_column($pessoas, 'candidatura_id'));
+        foreach ($pessoas as $c) {
+            $itens = array_values(array_filter($listas[$c['candidatura_id']] ?? [], static fn(array $i) => $i['atrasado']));
             if ($itens !== []) {
                 $lista[] = ['candidatura_id' => (int) $c['candidatura_id'], 'pessoa_id' => (int) $c['pessoa_id'], 'nome' => $c['nome'], 'itens' => $itens];
             }
@@ -231,7 +252,8 @@ final class Itens
              WHERE i.campanha_id = ? AND i.pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY r.ordem, r.rodada_id',
             [$campanhaId, ...$registros]
         );
-        return array_merge(...array_map(fn($id) => array_values(array_filter($this->da((int) $id), self::daParaLembrar(...))), $candidaturas));
+        $listas = $this->listas($candidaturas);
+        return array_merge(...array_map(static fn($id) => array_values(array_filter($listas[$id] ?? [], self::daParaLembrar(...))), $candidaturas));
     }
 
     /** Is it up to the person, not done, and still in time? A tick of the staff's is not theirs to be reminded of. */
@@ -244,26 +266,22 @@ final class Itens
     public function totais(int $itemId): array
     {
         $item = $this->item($itemId);
-        $envios = [];
-        $semResposta = 0;
-        foreach ($this->comLugar((int) $item['rodada_id']) as $c) {
-            $envio = $this->envios->ultimo(Dono::item((int) $c['inscricao_id'], $itemId, (int) $c['candidatura_id']));
-            if ($envio === null || $this->envios->perdeuSigilosas($envio)) {
-                $semResposta++;
-            } else {
-                $envios[] = (int) $envio['envio_id'];
-            }
-        }
-        return ['responderam' => count($envios), 'sem_resposta' => $semResposta, 'perguntas' => $this->envios->totais($envios)];
+        $pessoas = array_column($this->comLugar((int) $item['rodada_id']), 'candidatura_id');
+        $envios = array_values(array_filter(array_map(static fn(array $porItem) => $porItem[$itemId] ?? null, $this->envios->respondidos($pessoas))));
+        return ['responderam' => count($envios), 'sem_resposta' => count($pessoas) - count($envios), 'perguntas' => $this->envios->totais($envios)];
     }
 
-    /** @return list<array<string, mixed>> candidatura_id, inscricao_id, pessoa_id, nome */
+    /**
+     * Who has a place in the round; nobody before its result is published.
+     *
+     * @return list<array<string, mixed>> candidatura_id, inscricao_id, pessoa_id, nome
+     */
     public function comLugar(int $rodadaId): array
     {
         $estados = array_column(EstadoCandidatura::COM_LUGAR, 'value');
         $linhas = $this->banco->linhas(
-            'SELECT c.candidatura_id, c.inscricao_id, i.pessoa_id, p.nome, p.unida_a_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN pessoa p USING (pessoa_id)
-             WHERE c.rodada_id = ? AND c.estado IN (' . Banco::marcas($estados) . ') ORDER BY p.nome, c.candidatura_id',
+            'SELECT c.candidatura_id, c.inscricao_id, i.pessoa_id, p.nome, p.unida_a_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN pessoa p USING (pessoa_id) JOIN voluntario_rodada r USING (rodada_id)
+             WHERE c.rodada_id = ? AND r.resultado_publicado_em IS NOT NULL AND c.estado IN (' . Banco::marcas($estados) . ') ORDER BY p.nome, c.candidatura_id',
             [$rodadaId, ...$estados]
         );
         return array_map(function (array $l): array {
@@ -281,12 +299,6 @@ final class Itens
         return strlen($endereco) <= 500 && preg_match('/[\s"<>]/', $endereco) !== 1 && filter_var($endereco, FILTER_VALIDATE_URL) !== false && str_starts_with(strtolower($endereco), 'https://');
     }
 
-    private function respondido(int $inscricaoId, int $itemId, int $candidaturaId): bool
-    {
-        $envio = $this->envios->ultimo(Dono::item($inscricaoId, $itemId, $candidaturaId));
-        return $envio !== null && !$this->envios->perdeuSigilosas($envio);
-    }
-
     /** @return array{0: array<string, mixed>, 1: array<string, mixed>} the item and the candidacy, once they go together */
     private function abertoPara(int $itemId, int $candidaturaId, ?string $tipo): array
     {
@@ -295,7 +307,8 @@ final class Itens
         if ((int) $item['rodada_id'] !== (int) $c['rodada_id'] || !$item['ativo'] || ($tipo !== null && $item['tipo'] !== $tipo)) {
             throw new Recusado(Recusado::NAO_EXISTE, 'Este item não é desta candidatura.');
         }
-        if (!in_array($c['estado'], EstadoCandidatura::COM_LUGAR, true)) {
+        if ($c['resultado_publicado_em'] === null || !in_array($c['estado'], EstadoCandidatura::COM_LUGAR, true)) {
+            // One message for the two: the other would tell them the result.
             throw new Recusado(Recusado::ESTADO, 'Este item é só para quem tem lugar na rodada.');
         }
         return [$item, $c];
@@ -321,7 +334,8 @@ final class Itens
     private function candidatura(int $candidaturaId): array
     {
         $c = $this->banco->linha(
-            'SELECT c.*, i.pessoa_id, i.campanha_id, k.programa_id FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_campanha k USING (campanha_id) WHERE c.candidatura_id = ?',
+            'SELECT c.*, i.pessoa_id, i.campanha_id, k.programa_id, r.resultado_publicado_em FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id)
+             JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_campanha k ON k.campanha_id = i.campanha_id WHERE c.candidatura_id = ?',
             [$candidaturaId]
         ) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Candidatura não encontrada.');
         return ['estado' => EstadoCandidatura::from($c['estado'])] + $c;

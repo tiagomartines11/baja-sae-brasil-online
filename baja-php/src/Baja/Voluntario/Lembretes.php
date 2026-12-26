@@ -34,15 +34,21 @@ final class Lembretes
         $agora = $this->relogio->now();
         $rodadas = $this->banco->linhas(
             "SELECT DISTINCT r.rodada_id, r.campanha_id, c.programa_id FROM voluntario_item i JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id)
-             WHERE i.ativo = 1 AND i.lembretes IS NOT NULL ORDER BY r.rodada_id"
+             WHERE i.ativo = 1 AND i.lembretes IS NOT NULL AND r.resultado_publicado_em IS NOT NULL ORDER BY r.rodada_id"
         );
         $feito = ['pessoas' => 0, 'itens' => 0];
         foreach ($rodadas as $r) {
-            foreach ($this->itens->comLugar((int) $r['rodada_id']) as $c) {
+            $pessoas = $this->itens->comLugar((int) $r['rodada_id']);
+            $listas = $this->itens->listas(array_column($pessoas, 'candidatura_id'));
+            foreach ($pessoas as $c) {
+                $pendentes = array_filter($listas[$c['candidatura_id']] ?? [], Itens::daParaLembrar(...));
+                if ($pendentes === []) {
+                    continue;
+                }
                 // Marking a reminder as used and queueing its e-mail go together, or not at all.
-                $this->banco->transacao(function () use ($r, $c, $agora, &$feito): void {
+                $this->banco->transacao(function () use ($r, $c, $pendentes, $agora, &$feito): void {
                     $novos = 0;
-                    foreach (array_filter($this->itens->da((int) $c['candidatura_id']), Itens::daParaLembrar(...)) as $item) {
+                    foreach ($pendentes as $item) {
                         $novos += $this->gastar($item, (int) $c['candidatura_id'], $agora) ? 1 : 0;
                     }
                     if ($novos === 0) {

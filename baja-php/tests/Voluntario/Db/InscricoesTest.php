@@ -180,23 +180,25 @@ final class InscricoesTest extends InscricaoDbTestCase
     }
 
     /**
-     * Every one of the 13 x 13 changes, tried for real by the selection. Only
+     * Every one of the 14 x 14 changes, tried for real by the selection. Only
      * the ones in EstadoCandidatura go through, and "delivered" only fits a
      * round of reports, which this one is not.
      */
     public function testEveryChangeOfState(): void
     {
         $candidatura = $this->inscrever($this->novata('Ana Teste'));
+        $rh = $this->user('rh');
         foreach (EstadoCandidatura::cases() as $de) {
             foreach (EstadoCandidatura::cases() as $para) {
                 $this->banco->executar('UPDATE voluntario_candidatura SET estado = ? WHERE candidatura_id = ?', [$de->value, $candidatura]);
+                $origem = $para === EstadoCandidatura::RECUSADO ? 'rh' : 'selecao'; // Refusing is never the selection's.
                 $pode = in_array($para, $de->seguintes(), true) && !in_array($para->value, ['entregue', 'entregue_atrasado', 'nao_entregue'], true);
                 if ($pode) {
-                    $this->assertTrue($this->s->candidaturas->mudar($candidatura, $para, 'selecao'));
+                    $this->assertTrue($this->s->candidaturas->mudar($candidatura, $para, $origem, 'Teste', $rh));
                 } elseif ($de === $para) {
-                    $this->assertFalse($this->s->candidaturas->mudar($candidatura, $para, 'selecao'));
+                    $this->assertFalse($this->s->candidaturas->mudar($candidatura, $para, $origem, 'Teste', $rh));
                 } else {
-                    $this->recusa(Recusado::ESTADO, fn() => $this->s->candidaturas->mudar($candidatura, $para, 'selecao'));
+                    $this->recusa(Recusado::ESTADO, fn() => $this->s->candidaturas->mudar($candidatura, $para, $origem, 'Teste', $rh));
                 }
                 $this->assertSame($pode ? $para->value : $de->value, $this->estado($candidatura));
             }

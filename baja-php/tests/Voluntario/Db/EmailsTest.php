@@ -243,6 +243,7 @@ final class EmailsTest extends InscricaoDbTestCase
         $candidatura = $this->inscrever($id['Ana']);
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao');
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::SELECIONADO, 'selecao');
+        $this->publicar();
         $this->esvaziarFila();
         $this->clock->moveTo('2099-02-03 08:00:00');
         $this->s->lembretes->agendar();

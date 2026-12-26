@@ -97,14 +97,31 @@ final class Envios
         );
     }
 
-    /** Is any sensitive answer missing that nobody deleted on purpose? See the class comment. */
-    public function perdeuSigilosas(array $envio): bool
+    /**
+     * The forms of items these people answered. One that lost a sensitive
+     * answer which nobody deleted on purpose does not count: see the class
+     * comment.
+     *
+     * @param int[] $candidaturaIds
+     * @return array<int, array<int, int>> candidacy => item => the newest form sent
+     */
+    public function respondidos(array $candidaturaIds): array
     {
-        return $envio['sensiveis_apagadas_em'] === null && $this->banco->valor(
-            'SELECT 1 FROM voluntario_pergunta p LEFT JOIN voluntario_resposta_sigilosa s ON s.pergunta_id = p.pergunta_id AND s.envio_id = ?
-             WHERE p.versao_id = ? AND p.sensivel = 1 AND s.pergunta_id IS NULL LIMIT 1',
-            [$envio['envio_id'], $envio['versao_id']]
-        ) !== null;
+        if ($candidaturaIds === []) {
+            return [];
+        }
+        $respondidos = [];
+        foreach ($this->banco->linhas(
+            "SELECT e.candidatura_id, e.item_id, e.envio_id FROM voluntario_envio e
+             JOIN (SELECT MAX(envio_id) AS envio_id FROM voluntario_envio WHERE estado = 'enviado' AND candidatura_id IN (" . Banco::marcas($candidaturaIds) . ") GROUP BY candidatura_id, item_id) u USING (envio_id)
+             WHERE e.sensiveis_apagadas_em IS NOT NULL OR NOT EXISTS (
+                SELECT 1 FROM voluntario_pergunta p LEFT JOIN voluntario_resposta_sigilosa s ON s.pergunta_id = p.pergunta_id AND s.envio_id = e.envio_id
+                WHERE p.versao_id = e.versao_id AND p.sensivel = 1 AND s.pergunta_id IS NULL)",
+            array_values($candidaturaIds)
+        ) as $e) {
+            $respondidos[(int) $e['candidatura_id']][(int) $e['item_id']] = (int) $e['envio_id'];
+        }
+        return $respondidos;
     }
 
     /**

@@ -48,6 +48,7 @@ final class Inscricoes
         private Fila $fila,
         private CadastroVoluntario $cadastro,
         private ValoresConhecidos $conhecidos,
+        private Modelos $modelos,
     ) {
     }
 
@@ -62,7 +63,7 @@ final class Inscricoes
     {
         $c = $this->aberta($campanhaId);
         $formulario = $this->montar($c);
-        $envio = $this->ler($campanhaId, $pessoaId)['envio'] ?? null;
+        $envio = $this->interna($campanhaId, $pessoaId)['envio'] ?? null;
         return [
             'formulario' => $formulario,
             'privacidade' => $this->textos->ler((int) $c['privacidade_texto_id']),
@@ -119,17 +120,41 @@ final class Inscricoes
     }
 
     /**
-     * The person's sign-up in this campaign, with the state of each round;
-     * null when there is none.
+     * The person's sign-up in this campaign, for their own page; null when
+     * there is none. Each round has the state AS THE PERSON MAY KNOW IT, and
+     * nothing in the answer tells what happened inside (EstadoPublico).
+     *
+     * @return array{inscricao_id: int, estado: string, enviada_em: ?string, envio: ?array, candidaturas: list<array{candidatura_id: int, rodada_id: int, codigo: string, nome: string, estado: string, rotulo: string, contato: ?string}>}|null
+     *         contato: who to write to, only for "recusado"
+     */
+    public function ler(int $campanhaId, int $pessoaId): ?array
+    {
+        $i = $this->interna($campanhaId, $pessoaId);
+        if ($i === null) {
+            return null;
+        }
+        $candidaturas = array_map(function (array $c) use ($campanhaId): array {
+            $estado = EstadoPublico::de(EstadoCandidatura::from($c['estado']), $c['resultado_publicado_em'] !== null);
+            return [
+                'candidatura_id' => (int) $c['candidatura_id'], 'rodada_id' => (int) $c['rodada_id'], 'codigo' => $c['codigo'], 'nome' => $c['nome'], 'estado' => $estado->value, 'rotulo' => $estado->rotulo(),
+                'contato' => $estado === EstadoPublico::RECUSADO ? $this->modelos->remetente((string) $this->campanhas->ler($campanhaId)['programa_id'])['responder_a'] : null,
+            ];
+        }, $i['candidaturas']);
+        return ['inscricao_id' => (int) $i['inscricao_id'], 'estado' => $i['estado'], 'enviada_em' => $i['enviada_em'], 'envio' => $i['envio'], 'candidaturas' => $candidaturas];
+    }
+
+    /**
+     * The same with the internal states. Never leaves this class.
      *
      * Somebody whose records were joined may have a sign-up on each. The form
      * is the one of the last they sent. The rounds are those of all of them,
-     * once each: where they signed up twice, the one they did not leave.
+     * once each: where they signed up twice, the one they did not leave, and
+     * a refusal before any other.
      *
      * "enviada_em" is empty when only an import put them in the campaign:
      * they never filled in the form.
      */
-    public function ler(int $campanhaId, int $pessoaId): ?array
+    private function interna(int $campanhaId, int $pessoaId): ?array
     {
         $registros = $this->pessoas->registros($pessoaId);
         $em = Banco::marcas($registros);
@@ -142,8 +167,8 @@ final class Inscricoes
         }
         $candidaturas = [];
         foreach ($this->banco->linhas(
-            "SELECT c.candidatura_id, c.estado, c.rodada_id, r.codigo, r.nome FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id)
-             WHERE i.campanha_id = ? AND i.pessoa_id IN ($em) ORDER BY r.ordem, r.rodada_id, c.estado = 'desistiu', c.inscricao_id = ? DESC, c.candidatura_id",
+            "SELECT c.candidatura_id, c.estado, c.rodada_id, r.codigo, r.nome, r.resultado_publicado_em FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id)
+             WHERE i.campanha_id = ? AND i.pessoa_id IN ($em) ORDER BY r.ordem, r.rodada_id, c.estado = 'desistiu', c.estado <> 'recusado', c.inscricao_id = ? DESC, c.candidatura_id",
             [$campanhaId, ...$registros, $i['inscricao_id']]
         ) as $c) {
             $candidaturas[$c['rodada_id']] ??= $c;
@@ -155,13 +180,18 @@ final class Inscricoes
     public function desistir(int $candidaturaId, int $pessoaId, ?string $motivo = null): void
     {
         $this->exigirDona($candidaturaId, $pessoaId);
-        $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::DESISTIU, 'pessoa', $motivo);
+        try {
+            $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::DESISTIU, 'pessoa', $motivo);
+        } catch (Recusado $e) {
+            // The original words name the internal state.
+            throw $e->motivo === Recusado::ESTADO ? new Recusado(Recusado::ESTADO, 'Esta rodada já terminou, então não dá mais para desistir dela.') : $e;
+        }
     }
 
     /** Leaves every round that can still be left. */
     public function cancelar(int $campanhaId, int $pessoaId, ?string $motivo = null): void
     {
-        $i = $this->ler($campanhaId, $pessoaId) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Não há inscrição nesta campanha.');
+        $i = $this->interna($campanhaId, $pessoaId) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Não há inscrição nesta campanha.');
         $this->banco->transacao(function () use ($i, $motivo): void {
             foreach ($i['candidaturas'] as $c) {
                 if (in_array(EstadoCandidatura::DESISTIU, EstadoCandidatura::from($c['estado'])->seguintes(), true)) {
@@ -194,7 +224,7 @@ final class Inscricoes
         if ($escolhidas === []) {
             throw new RespostasInvalidas([$perguntaDasRodadas => 'Escolha pelo menos uma rodada.']);
         }
-        $atuais = array_column($this->ler($campanhaId, $pessoaId)['candidaturas'], null, 'rodada_id');
+        $atuais = array_column($this->interna($campanhaId, $pessoaId)['candidaturas'], null, 'rodada_id');
         foreach ($abertas as $rodadaId) {
             $atual = $atuais[$rodadaId] ?? null;
             $candidaturaId = $atual === null ? null : (int) $atual['candidatura_id'];
@@ -207,7 +237,7 @@ final class Inscricoes
             if ($candidaturaId === null) {
                 $candidaturaId = $this->candidaturas->inscrever($inscricaoId, (int) $rodadaId);
             } elseif ($atual['estado'] === EstadoCandidatura::DESISTIU->value) {
-                $this->candidaturas->mudar($candidaturaId, EstadoCandidatura::INSCRITO, 'pessoa');
+                $this->candidaturas->voltar($candidaturaId);
             }
             if (array_key_exists($rodadaId, $fatos['disponibilidade'])) {
                 $this->candidaturas->gravarDisponibilidade($candidaturaId, $fatos['disponibilidade'][$rodadaId]);
@@ -222,7 +252,7 @@ final class Inscricoes
     private function inscricao(int $campanhaId, int $pessoaId): int
     {
         $registros = $this->pessoas->travar($pessoaId);
-        $atual = $this->ler($campanhaId, $registros[0]);
+        $atual = $this->interna($campanhaId, $registros[0]);
         return $atual !== null ? (int) $atual['inscricao_id'] : $this->banco->inserir('voluntario_inscricao', [
             'campanha_id' => $campanhaId, 'pessoa_id' => $registros[0], 'estado' => 'rascunho', 'origem' => 'inscricao', 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
         ]);

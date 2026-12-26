@@ -52,20 +52,45 @@ final class Candidaturas
             if ($de === $para) {
                 return false;
             }
-            if (!in_array($para, $de->seguintes(), true) || ($origem === 'pessoa' && !in_array($para, EstadoCandidatura::DA_PESSOA, true))
+            if ($para === EstadoCandidatura::RECUSADO && ($origem !== 'rh' || $autorId === null)) {
+                throw new Recusado(Recusado::ESTADO, 'Só uma pessoa do RH pode recusar alguém, com o motivo.');
+            }
+            if (!in_array($para, $de->seguintes(), true) || ($origem === 'pessoa' && (!in_array($para, EstadoCandidatura::DA_PESSOA, true) || ($de === EstadoCandidatura::RECUSADO && $para !== EstadoCandidatura::DESISTIU)))
                 || ($para->conclusao() !== null && $para->conclusao() !== $rodada['conclusao'])) {
                 throw new Recusado(Recusado::ESTADO, "Não dá para passar de \"{$de->value}\" para \"{$para->value}\" nesta rodada.");
             }
             if ($para === EstadoCandidatura::SELECIONADO && $rodada['evento_id'] === null) {
                 throw new Recusado(Recusado::ESTADO, 'Vincule a rodada ao evento antes de selecionar alguém.');
             }
-            $this->banco->executar('UPDATE voluntario_candidatura SET estado = ? WHERE candidatura_id = ?', [$para->value, $candidaturaId]);
-            $this->banco->inserir('voluntario_candidatura_mudanca', [
-                'candidatura_id' => $candidaturaId, 'de' => $de->value, 'para' => $para->value, 'origem' => $origem, 'motivo' => $motivo, 'autor_id' => $autorId,
-                'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
-            ]);
+            $this->gravarMudanca($candidaturaId, $de, $para, $origem, $motivo, $autorId);
             return true;
         });
+    }
+
+    /**
+     * Somebody who had left signs up again. HR's refusal still holds: leaving
+     * and coming back does not undo it.
+     */
+    public function voltar(int $candidaturaId): void
+    {
+        $this->banco->transacao(function () use ($candidaturaId): void {
+            $this->banco->linha('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ? FOR UPDATE', [$candidaturaId]);
+            $antes = $this->banco->valor("SELECT de FROM voluntario_candidatura_mudanca WHERE candidatura_id = ? AND para = 'desistiu' ORDER BY mudanca_id DESC LIMIT 1", [$candidaturaId]);
+            if ($antes !== EstadoCandidatura::RECUSADO->value) {
+                $this->mudar($candidaturaId, EstadoCandidatura::INSCRITO, 'pessoa');
+                return;
+            }
+            $this->gravarMudanca($candidaturaId, EstadoCandidatura::DESISTIU, EstadoCandidatura::RECUSADO, 'pessoa', 'Inscrição refeita: a recusa do RH continua valendo.', null);
+        });
+    }
+
+    private function gravarMudanca(int $candidaturaId, EstadoCandidatura $de, EstadoCandidatura $para, string $origem, ?string $motivo, ?int $autorId): void
+    {
+        $this->banco->executar('UPDATE voluntario_candidatura SET estado = ? WHERE candidatura_id = ?', [$para->value, $candidaturaId]);
+        $this->banco->inserir('voluntario_candidatura_mudanca', [
+            'candidatura_id' => $candidaturaId, 'de' => $de->value, 'para' => $para->value, 'origem' => $origem, 'motivo' => $motivo, 'autor_id' => $autorId,
+            'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
+        ]);
     }
 
     /** The person's days in this round, as they say now. Null: no answer, so none. */
