@@ -126,6 +126,20 @@ class Encryption
     }
 
     /**
+     * A key of its own for one purpose, derived from the master key, so that
+     * two uses never share a key and no new secret has to be configured. The
+     * same $id and $context always give the same key.
+     *
+     * @param string $context exactly 8 characters naming the purpose
+     * @return string 32 bytes
+     * @throws \RuntimeException If the key is not configured or invalid
+     */
+    public static function derivedKey(int $id, string $context): string
+    {
+        return sodium_crypto_kdf_derive_from_key(SODIUM_CRYPTO_SECRETBOX_KEYBYTES, $id, $context, self::getKey());
+    }
+
+    /**
      * Generate a new random encryption key
      *
      * Use this to generate a key for the STORAGE_ENCRYPTION_KEY env var.

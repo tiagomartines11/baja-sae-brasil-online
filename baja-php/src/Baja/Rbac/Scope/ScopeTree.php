@@ -5,6 +5,7 @@ namespace Baja\Rbac\Scope;
 
 use Baja\Logger;
 use Baja\Programa\ProgramaResolver;
+use Baja\Rbac\Scope\Parents\AtividadeParentFinder;
 use Baja\Rbac\Scope\Parents\EventoParentFinder;
 use Baja\Rbac\Scope\Parents\FilaParentFinder;
 use Baja\Rbac\Scope\Parents\ProgramaParentFinder;
@@ -18,6 +19,8 @@ use Propel\Runtime\Connection\ConnectionInterface;
  *
  *     prova  -> its evento      (prova.evento_id)
  *     fila   -> its evento      (fila.evento_id)
+ *     atividade -> the activity above it, or its round's evento, or its
+ *                  campaign's programa (AtividadeParentFinder)
  *     evento -> its programa    (evento.programa_id)
  *     programa -> the programa above it (programa.parent_id),
  *                 or the platform at the top
@@ -64,6 +67,7 @@ final class ScopeTree
             new EventoParentFinder($con),
             new ProvaParentFinder($con),
             new FilaParentFinder($con),
+            new AtividadeParentFinder($con),
         ], $warn);
     }
 

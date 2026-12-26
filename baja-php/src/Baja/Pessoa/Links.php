@@ -1,0 +1,94 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Pessoa;
+
+use Baja\Rbac\Clock;
+use DateTimeImmutable;
+
+/**
+ * One-time personal links (table pessoa_link, BAJAAPP-119).
+ *
+ * The link proves that whoever opened it reads the mailbox it was sent to.
+ * The random part exists only in the e-mail: here there is only its SHA-256,
+ * so a stolen database opens nothing.
+ *
+ * Unknown, expired, cancelled and used-by-another are refused with the same
+ * words, so a link says nothing about anybody.
+ */
+final class Links
+{
+    public const CONVITE = 'convite';
+    public const CONTA = 'conta';
+    /** @var array<string, string> purpose => how long it lasts */
+    private const VALIDADE = [self::CONVITE => '+30 days', self::CONTA => '+2 days'];
+
+    public function __construct(private Banco $banco, private Clock $relogio)
+    {
+    }
+
+    /**
+     * Called only when the e-mail is about to go: the secret is returned once and never stored.
+     *
+     * @return array{link_id: int, segredo: string, expira_em: DateTimeImmutable}
+     */
+    public function criar(int $pessoaId, int $emailId, string $finalidade, ?int $campanhaId): array
+    {
+        $segredo = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $agora = $this->relogio->now();
+        $expira = $agora->modify(self::VALIDADE[$finalidade]);
+        $id = $this->banco->inserir('pessoa_link', [
+            'token_hash' => self::marca($segredo), 'finalidade' => $finalidade, 'pessoa_id' => $pessoaId, 'email_id' => $emailId, 'campanha_id' => $campanhaId,
+            'expira_em' => $expira->format('Y-m-d H:i:s'), 'criado_em' => $agora->format('Y-m-d H:i:s'),
+        ]);
+        return ['link_id' => $id, 'segredo' => $segredo, 'expira_em' => $expira];
+    }
+
+    /**
+     * The link's row, whatever its state, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function ler(#[\SensitiveParameter] string $segredo, bool $travar = false): ?array
+    {
+        if (preg_match('/^[A-Za-z0-9_-]{43}$/', $segredo) !== 1) {
+            return null;
+        }
+        return $this->banco->linha('SELECT * FROM pessoa_link WHERE token_hash = ?' . ($travar ? ' FOR UPDATE' : ''), [self::marca($segredo)]);
+    }
+
+    /** Can this link still connect an account? */
+    public function vale(array $link): bool
+    {
+        return $link['usado_em'] === null && $link['cancelado_em'] === null && $link['expira_em'] > $this->agora();
+    }
+
+    public function marcarUsado(int $linkId, int $forumUserId): void
+    {
+        $this->banco->executar('UPDATE pessoa_link SET usado_em = ?, usado_por_conta = ? WHERE link_id = ?', [$this->agora(), $forumUserId, $linkId]);
+    }
+
+    public function cancelar(int $linkId): void
+    {
+        $this->banco->executar('UPDATE pessoa_link SET cancelado_em = ? WHERE link_id = ? AND usado_em IS NULL AND cancelado_em IS NULL', [$this->agora(), $linkId]);
+    }
+
+    /** @param int[] $registros every record of the person */
+    public function cancelarTodos(array $registros): int
+    {
+        return $this->banco->executar(
+            'UPDATE pessoa_link SET cancelado_em = ? WHERE usado_em IS NULL AND cancelado_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')',
+            [$this->agora(), ...$registros]
+        );
+    }
+
+    private static function marca(#[\SensitiveParameter] string $segredo): string
+    {
+        return hash('sha256', $segredo);
+    }
+
+    private function agora(): string
+    {
+        return $this->relogio->now()->format('Y-m-d H:i:s');
+    }
+}

@@ -3,9 +3,12 @@ declare(strict_types=1);
 
 namespace Baja\Rbac;
 
+use Baja\Pessoa\Banco;
+use Baja\Pessoa\Recusado;
 use Baja\Rbac\Audit\AuditLog;
 use Baja\Rbac\Delegation\RoleGranting;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\EmUso;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Throwable;
 
@@ -25,6 +28,9 @@ use Throwable;
  *             revoked (one 'revoke' audit row each, naming the deletion),
  *             the place is deleted, and an 'evento.delete', 'prova.delete'
  *             or 'fila.delete' audit row says how many grants went with it.
+ *
+ * A place the volunteers use is not deleted: Recusado (EM_USO), with the
+ * reason in words for the page to show (BAJAAPP-119).
  *
  * If any part fails, none of it happens. The page has already checked that
  * the person may do it; nothing here checks permissions.
@@ -115,9 +121,11 @@ final class NodeLifecycle
         return $this->deletePlace($actorId, ScopeNode::fila($eventoId, $filaId), AuditLog::FILA_DELETE, $delete);
     }
 
+    /** @throws Recusado EM_USO */
     private function deletePlace(int $actorId, ScopeNode $node, string $action, callable $delete): int
     {
         return $this->inTransaction(function () use ($actorId, $node, $action, $delete): int {
+            (new EmUso(new Banco($this->con)))->exigirLivre($node);
             // The grants first: they are read by the place's id, which the
             // delete does not change, but doing it first keeps the order of
             // the audit rows the order a reader expects.

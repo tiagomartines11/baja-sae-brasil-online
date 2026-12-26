@@ -1,0 +1,199 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Tests\Voluntario\Db;
+
+use Baja\Pessoa\ContaForum;
+use Baja\Rbac\Scope\ScopeNode;
+use Baja\Tests\Voluntario\CarteiroDeTeste;
+use Baja\Voluntario\CadastroBase;
+use Baja\Voluntario\EstadoCandidatura;
+
+/**
+ * Base of the sign-up tests (BAJAAPP-119).
+ *
+ * THE MADE-UP CAMPAIGN is the one in scripts/voluntarios-exemplos/, the files
+ * HR starts from, so these tests also prove that the example works. Read
+ * inscricao.json next to them. Its dates are moved to 2099:
+ *
+ *     8 to 20 January 2099    sign-up is open
+ *     10 February             deadline to confirm the place
+ *     20 February             deadline of the food and shirt questions
+ *     1 March                 deadline of the signed document
+ *     18 to 21 March          the competition ("presencial")
+ *
+ * The round is linked to a made-up event, 96ZX. The clock starts on
+ * 10 January 2099, 10:00, with sign-up open. $this->clock->moveTo() moves it.
+ *
+ * E-mails go to CarteiroDeTeste, which only keeps them.
+ *
+ * NOT ON A DATABASE WITH SIGN-UPS IN IT: sending the queue and applying the
+ * retention look at everybody's rows, and would treat a developer's own data
+ * as if today were 2099. Then these tests are skipped.
+ */
+abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
+{
+    protected const ABERTA = '2099-01-10 10:00:00';
+
+    protected int $campanha;
+    protected int $rodada;
+    protected CarteiroDeTeste $carteiro;
+    /** @var array<string, string|false> */
+    private array $ambiente = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (['voluntario_inscricao', 'voluntario_email', 'voluntario_retencao', 'pessoa_link'] as $tabela) {
+            if ($this->quantas($tabela) > 0) {
+                $this->markTestSkipped("This database has rows of its own in $tabela, and these tests would change them.");
+            }
+        }
+        $this->ambiente('VOLUNTARIO_EMAIL_PERMITIDOS', '@exemplo.invalid');
+        $this->clock->moveTo(self::ABERTA);
+        $this->carteiro = new CarteiroDeTeste();
+        $this->con->exec("INSERT INTO evento (evento_id, titulo, nome, ano, ativo, programa_id, data) VALUES ('96ZX', 'Teste', 'Evento de teste', 2099, 0, 'ZZEXEMPLO', 'a definir')");
+        $this->carregar(self::exemplo('cadastro-base.json'));
+        $this->carregar(self::exemplo('inscricao.json'));
+        $this->campanha = $this->s->campanhas->id('exemplo-2099');
+        $this->rodada = $this->s->rodadas->idDaRodada('exemplo-2099', 'presencial');
+        $this->s->rodadas->vincularEvento($this->rodada, '96ZX');
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->ambiente as $nome => $valor) {
+            putenv($valor === false ? $nome : "$nome=$valor");
+        }
+        parent::tearDown();
+    }
+
+    /** A setting of the server, until the end of the test. */
+    protected function ambiente(string $nome, ?string $valor): void
+    {
+        $this->ambiente += [$nome => getenv($nome)];
+        unset($_ENV[$nome]);
+        putenv($valor === null ? $nome : "$nome=$valor");
+    }
+
+    /** An example file, for the tests' program and year. */
+    protected static function exemplo(string $arquivo): array
+    {
+        $texto = (string) file_get_contents(dirname(__DIR__, 3) . "/scripts/voluntarios-exemplos/$arquivo");
+        return json_decode(strtr($texto, ['"EXEMPLO"' => '"ZZEXEMPLO"', '2027' => '2099', '2026' => '2098', '2025' => '2097']), true, 32, JSON_THROW_ON_ERROR);
+    }
+
+    protected function carregar(array $dados): void
+    {
+        (new CadastroBase($this->s))->carregar($dados, null);
+    }
+
+    /** A forum account, which the forum made confirm its address unless said otherwise. */
+    protected static function conta(int $id, string $usuario, bool $confirmada = true, ?string $email = null, string $criadaEm = '2099-01-02'): ContaForum
+    {
+        return new ContaForum($id, $usuario, $email ?? "$usuario@exemplo.invalid", $confirmada, $criadaEm);
+    }
+
+    /** A person who signed in for the first time. Their forum account is number 900000 + something. */
+    protected function novata(string $nome): int
+    {
+        static $numero = 900000;
+        $numero++;
+        return $this->s->contas->criar(self::conta($numero, strtok(mb_strtolower($nome), ' ')), $nome, 'ZZEXEMPLO');
+    }
+
+    /**
+     * The registration form, answered as Ana would. $mudar replaces answers;
+     * null leaves one blank. She says that she has no CPF, so that only the
+     * tests about CPFs have one.
+     */
+    protected static function doCadastro(array $mudar = []): array
+    {
+        return array_filter($mudar + [
+            'nome' => 'Ana Teste', 'telefone' => '11 91111-1111', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2090, 'vinculo-equipe' => 'Não',
+        ], static fn(mixed $v) => $v !== null);
+    }
+
+    /** Sends the person's registration. @return array what enviar() answers */
+    protected function cadastrar(int $pessoaId, array $mudar = []): array
+    {
+        $tela = $this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $pessoaId);
+        $entrada = self::doCadastro($mudar + ['nome' => $this->s->pessoas->nome($pessoaId)]);
+        return $this->s->cadastroVoluntario->enviar('ZZEXEMPLO', $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $entrada);
+    }
+
+    /** The sign-up form, answered as Ana would. $mudar replaces answers; null leaves one blank. */
+    protected static function respostas(array $mudar = []): array
+    {
+        return array_filter($mudar + [
+            'rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => '2099-03-20 12:00', 'fim' => '2099-03-21 00:00']]],
+            'preferencia' => ['projeto', 'final'], 'compromisso' => true,
+        ], static fn(mixed $v) => $v !== null);
+    }
+
+    /**
+     * Signs the person up. The registration goes first, if it was not sent
+     * yet or if $mudar has answers to it: they may be mixed.
+     *
+     * @return int the candidacy to the competition
+     */
+    protected function inscrever(int $pessoaId, array $mudar = []): int
+    {
+        $deCadastro = array_column(array_merge(...array_column($this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $pessoaId)['formulario']['secoes'], 'perguntas')), null, 'codigo');
+        $deCadastro = array_intersect_key($mudar, $deCadastro);
+        if ($deCadastro !== [] || ($this->s->cadastroVoluntario->ler('ZZEXEMPLO', $pessoaId)['enviado_em'] ?? null) === null) {
+            $this->cadastrar($pessoaId, $deCadastro);
+        }
+        $mudar = array_diff_key($mudar, $deCadastro);
+        $tela = $this->s->inscricoes->formulario($this->campanha, $pessoaId);
+        $this->s->inscricoes->enviar($this->campanha, $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas($mudar));
+        return $this->candidatura($pessoaId);
+    }
+
+    protected function candidatura(int $pessoaId): int
+    {
+        return (int) $this->s->inscricoes->ler($this->campanha, $pessoaId)['candidaturas'][0]['candidatura_id'];
+    }
+
+    protected function estado(int $candidaturaId): string
+    {
+        return (string) $this->banco->valor('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidaturaId]);
+    }
+
+    /** HR publishes the result of the competition, unless it was already. Somebody must be selected. */
+    protected function publicar(): void
+    {
+        if ($this->s->publicacao->quando($this->rodada) === null) {
+            $this->s->publicacao->publicar($this->rodada, $this->usuarioCom('publicadora', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO')));
+        }
+    }
+
+    /** Somebody signed up and selected, who knows it: the result is published. @return int the candidacy */
+    protected function selecionada(string $nome): int
+    {
+        $candidatura = $this->inscrever($this->novata($nome), ['nome' => $nome]);
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao');
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::SELECIONADO, 'selecao');
+        $this->publicar();
+        return $candidatura;
+    }
+
+    /** The item with this code in the competition. */
+    protected function item(string $codigo): int
+    {
+        return (int) $this->banco->valor('SELECT item_id FROM voluntario_item WHERE rodada_id = ? AND codigo = ?', [$this->rodada, $codigo]);
+    }
+
+    /** Runs the sending command's work. @return array<string, int> what happened, without the zeros */
+    protected function enviarFila(int $maximo = 100): array
+    {
+        return array_filter($this->s->fila->enviar($this->carteiro, $maximo, 60, static fn() => null));
+    }
+
+    /** Sends what is waiting and forgets it, so that a test looks only at what comes next. */
+    protected function esvaziarFila(): void
+    {
+        $this->enviarFila();
+        $this->carteiro->enviados = [];
+    }
+}
