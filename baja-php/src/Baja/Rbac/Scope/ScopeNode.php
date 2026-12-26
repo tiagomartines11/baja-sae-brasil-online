@@ -13,6 +13,7 @@ use InvalidArgumentException;
  *     evento     id '26BR'           ScopeNode::evento('26BR')
  *     prova      id '26BR/END'       ScopeNode::prova('26BR', 'END')
  *     fila       id '26BR/3'         ScopeNode::fila('26BR', 3)
+ *     atividade  id '12'             ScopeNode::atividade(12)
  *
  * A prova or fila id carries its event because prova_id and fila_id are
  * only unique within one event (END exists at every event).
@@ -53,6 +54,12 @@ final class ScopeNode
         return new self(ScopeType::FILA, $eventoId . self::SEPARATOR . $filaId);
     }
 
+    /** A volunteer activity of one round (voluntario_atividade.atividade_id). */
+    public static function atividade(int $atividadeId): self
+    {
+        return new self(ScopeType::ATIVIDADE, (string) $atividadeId);
+    }
+
     /**
      * Rebuilds a node from what user_role stores. An unknown type gives
      * null: a grant on a kind of place this code does not know reaches
@@ -90,7 +97,7 @@ final class ScopeNode
         return [$parts[0], $parts[1]];
     }
 
-    /** The event this node is in or is, for evento, prova and fila; null above an event. */
+    /** The event this node is in or is, for evento, prova and fila; null above an event, and for an activity, whose id does not say. */
     public function eventoId(): ?string
     {
         return match ($this->type) {

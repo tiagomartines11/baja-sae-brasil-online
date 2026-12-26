@@ -90,6 +90,7 @@ final class GrantableNodes
             ScopeType::EVENTO => 'evento ' . $node->id,
             ScopeType::PROVA => 'prova ' . $node->id,
             ScopeType::FILA => 'fila ' . $node->id,
+            ScopeType::ATIVIDADE => 'atividade ' . $node->id,
         };
     }
 }

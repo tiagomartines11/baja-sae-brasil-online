@@ -12,6 +12,10 @@ namespace Baja\Rbac\Scope;
  *         evento          one event: 26BR
  *           prova         one prova of an event: 26BR/END
  *           fila          one queue of an event: 26BR/3
+ *         atividade       one volunteer activity of a round: 12 (BAJAAPP-119).
+ *                         It hangs from the activity above it. The top ones
+ *                         hang from the round's event, or straight from the
+ *                         program while the round has no event
  *
  * The value is what user_role.scope_type stores. Adding a kind later means
  * a new case here and a ParentFinder for it in ScopeTree; grants already
@@ -24,8 +28,9 @@ enum ScopeType: string
     case EVENTO = 'evento';
     case PROVA = 'prova';
     case FILA = 'fila';
+    case ATIVIDADE = 'atividade';
 
-    /** The kinds that hang from one event: a grant on them expires after it (see GrantExpiry). */
+    /** The kinds whose id says which event they hang from: a grant on them expires after it. An activity's end comes from its round (see GrantExpiry). */
     public function isInsideAnEvent(): bool
     {
         return $this === self::EVENTO || $this === self::PROVA || $this === self::FILA;

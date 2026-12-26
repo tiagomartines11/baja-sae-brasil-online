@@ -1,0 +1,89 @@
+{
+  "programa": "EXEMPLO",
+  "textos": [
+    {"codigo": "privacidade", "versao": "2026-12-01", "titulo": "Aviso de privacidade", "endereco": "https://exemplo.invalid/privacidade"},
+    {"codigo": "consentimento-alimentar", "versao": "2", "titulo": "Uso das suas restrições alimentares", "corpo": [
+      "Usamos esta resposta só para pedir a sua comida no evento.",
+      "Ela fica cifrada, poucas pessoas podem ler, e é apagada depois do evento.",
+      "Se você marcar \"Guardar para o próximo evento\", fica também uma cópia cifrada, que só você vê e pode apagar. Ela preenche esta pergunta na próxima vez, para você confirmar, e é apagada depois de algum tempo sem uso.",
+      "Responder é opcional, e você pode retirar o consentimento quando quiser."
+    ]},
+    {"codigo": "compromisso", "versao": "1", "titulo": "Compromisso do voluntário", "corpo": "Sei que a inscrição não garante uma vaga, e vou avisar se não puder ir."},
+    {"codigo": "termo", "versao": "2027-1", "titulo": "Termo de voluntariado", "endereco": "https://exemplo.invalid/termo-2027.pdf"}
+  ],
+  "formularios": [
+    {"codigo": "cadastro", "nome": "Cadastro de voluntário", "publicar": true, "secoes": [
+      {"titulo": "Sobre você", "ajuda": "Confira se está tudo atualizado.", "perguntas": [
+        {"codigo": "nome", "tipo": "texto_curto", "enunciado": "Nome completo", "ajuda": "Como deve sair no certificado.", "obrigatoria": true, "fato": "pessoa.nome"},
+        {"codigo": "apelido", "tipo": "texto_curto", "enunciado": "Como prefere ser chamado?", "limites": {"max": 60}, "fato": "pessoa.apelido"},
+        {"codigo": "telefone", "tipo": "texto_curto", "enunciado": "Celular, com DDD", "obrigatoria": true, "limites": {"max": 30}, "fato": "pessoa.telefone"},
+        {"codigo": "tem-cpf", "tipo": "sim_nao", "enunciado": "Você tem CPF?", "ajuda": "Se você é estrangeiro e não tem, responda não.", "obrigatoria": true, "fato": "pessoa.tem_cpf"},
+        {"codigo": "cpf", "tipo": "texto_curto", "enunciado": "CPF", "ajuda": "Identifica você de um ano para o outro, e é usado no seguro.", "obrigatoria": true, "so_se": {"pergunta": "tem-cpf", "igual": true}, "limites": {"max": 20}, "fato": "pessoa.cpf"},
+        {"codigo": "areas", "tipo": "varias", "enunciado": "Áreas em que você tem experiência", "limites": {"max": 2}, "fato": "pessoa.areas", "opcoes": [
+          {"codigo": "mecanica", "rotulo": "Projeto mecânico"}, {"codigo": "eletronica", "rotulo": "Eletrônica"}
+        ]}
+      ]},
+      {"titulo": "Formação", "perguntas": [
+        {"codigo": "nivel", "tipo": "escolha", "enunciado": "Sua formação mais alta", "obrigatoria": true, "fato": "formacao.nivel", "opcoes": [
+          {"codigo": "tecnico", "rotulo": "Técnico"}, {"codigo": "graduacao", "rotulo": "Graduação"}, {"codigo": "mestrado", "rotulo": "Mestrado"}
+        ]},
+        {"codigo": "formado", "tipo": "sim_nao", "enunciado": "Já concluiu?", "obrigatoria": true, "fato": "formacao.concluida"},
+        {"codigo": "ano-formatura", "tipo": "numero", "enunciado": "Em que ano?", "obrigatoria": true, "so_se": {"pergunta": "formado", "igual": true}, "limites": {"min": 1950, "max": 2100}, "fato": "formacao.ano"}
+      ]},
+      {"titulo": "Equipes", "ajuda": "Serve para ninguém avaliar a própria equipe.", "perguntas": [
+        {"codigo": "vinculo-equipe", "tipo": "texto_longo", "enunciado": "Você tem algum vínculo com alguma equipe de baja", "obrigatoria": true, "fato": "relacao_equipes"}
+      ]}
+    ]},
+    {"codigo": "inscricao", "nome": "Inscrição no evento", "publicar": true, "secoes": [
+      {"titulo": "Quando e onde", "perguntas": [
+        {"codigo": "rodadas", "tipo": "varias", "enunciado": "Do que você quer participar?", "obrigatoria": true, "opcoes_de": "rodadas", "fato": "rodadas"},
+        {"codigo": "quando", "tipo": "disponibilidade", "enunciado": "Quando você pode trabalhar?", "ajuda": "Por exemplo: sábado, só à tarde.", "obrigatoria": true, "rodada": "presencial", "so_se": {"pergunta": "rodadas", "um_de": ["presencial"]}, "fato": "disponibilidade"},
+        {"codigo": "preferencia", "tipo": "ordem", "enunciado": "Onde prefere trabalhar? Comece pela favorita.", "rodada": "presencial", "opcoes_de": "atividades", "so_se": {"pergunta": "rodadas", "um_de": ["presencial"]}, "limites": {"max": 3}, "fato": "preferencia"},
+        {"codigo": "observacoes", "tipo": "texto_longo", "enunciado": "Algo mais que devemos saber?", "ajuda": "Não escreva aqui dados de saúde."},
+        {"codigo": "compromisso", "tipo": "aceite", "enunciado": "Li e concordo", "obrigatoria": true, "texto": "compromisso"}
+      ]}
+    ]},
+    {"codigo": "alimentacao", "nome": "Alimentação", "publicar": true, "secoes": [
+      {"titulo": "Alimentação", "perguntas": [
+        {"codigo": "restricao", "tipo": "varias", "enunciado": "Você tem alguma restrição alimentar?", "sensivel": true, "texto": "consentimento-alimentar", "opcoes": [
+          {"codigo": "nenhuma", "rotulo": "Nenhuma"}, {"codigo": "vegetariana", "rotulo": "Vegetariana"}, {"codigo": "vegana", "rotulo": "Vegana"}, {"codigo": "lactose", "rotulo": "Sem lactose"}, {"codigo": "gluten", "rotulo": "Sem glúten"}, {"codigo": "outra", "rotulo": "Outra"}
+        ]},
+        {"codigo": "restricao-outra", "tipo": "texto_curto", "enunciado": "Qual?", "sensivel": true, "texto": "consentimento-alimentar", "obrigatoria": true, "so_se": {"pergunta": "restricao", "um_de": ["outra"]}}
+      ]}
+    ]},
+    {"codigo": "camiseta", "nome": "Camiseta e hotel", "publicar": true, "secoes": [
+      {"titulo": "Camiseta e hotel", "perguntas": [
+        {"codigo": "tamanho", "tipo": "escolha", "enunciado": "Tamanho da camiseta", "obrigatoria": true, "opcoes": [
+          {"codigo": "P", "rotulo": "P"}, {"codigo": "M", "rotulo": "M"}, {"codigo": "G", "rotulo": "G"}, {"codigo": "GG", "rotulo": "GG"}
+        ]},
+        {"codigo": "noites", "tipo": "dias", "enunciado": "Em que noites precisa de hotel?", "rodada": "presencial"},
+        {"codigo": "cpf", "tipo": "texto_curto", "enunciado": "CPF, se ainda não informou", "ajuda": "É usado no seguro.", "limites": {"max": 20}, "fato": "pessoa.cpf"}
+      ]}
+    ]}
+  ],
+  "emails": [
+    {"codigo": "convite", "assunto": "Seja voluntário: {campanha}", "corpo": ["Olá, {nome}!", "", "As inscrições de voluntários para {campanha} estão abertas até {fecha_em}.", "Inscreva-se: {link}", "", "Se não quiser mais receber convites: {link_parar}"]},
+    {"codigo": "link_conta", "assunto": "Seu link de acesso", "corpo": ["Olá!", "", "Alguém pediu para ligar uma conta do fórum ao cadastro de voluntário deste e-mail.", "Se foi você, entre no fórum e abra este link até {validade}: {link}", "", "Se não foi você, ignore esta mensagem."]},
+    {"codigo": "conta_ligada", "assunto": "Sua conta do fórum foi ligada ao seu cadastro", "corpo": ["Olá, {nome}!", "", "Uma conta do fórum foi ligada ao seu cadastro de voluntário.", "Se não foi você, responda a este e-mail."]},
+    {"codigo": "cadastro_novidade", "assunto": "Novidade no seu cadastro de voluntário", "corpo": ["Olá, {nome}!", "", "O RH olhou o seu cadastro de voluntário. Veja a resposta na sua página: {link}"]},
+    {"codigo": "inscricao_recebida", "assunto": "Recebemos sua inscrição: {campanha}", "corpo": ["Olá, {nome}!", "", "Recebemos sua inscrição para:", "{rodadas}", "", "Você pode mudar suas respostas enquanto as inscrições estiverem abertas: {link}"]},
+    {"codigo": "lembrete", "assunto": "Falta pouco: {campanha}", "corpo": ["Olá, {nome}!", "", "Ainda falta:", "{itens}", "", "Responda aqui: {link}"]},
+    {"codigo": "resultado_selecionado", "assunto": "Você foi selecionado: {campanha}", "corpo": ["Olá, {nome}!", "", "Você foi selecionado como voluntário em {campanha}, {rodada}.", "Entre na sua página para confirmar e ver o que falta: {link}"]},
+    {"codigo": "resultado_publicado", "assunto": "Saiu o resultado: {campanha}", "corpo": ["Olá, {nome}!", "", "O resultado da seleção de voluntários de {campanha}, {rodada}, já está na sua página: {link}"]},
+    {"codigo": "alocacao", "assunto": "Suas atividades: {campanha}", "corpo": ["Olá, {nome}!", "", "O que você vai fazer em {campanha}, {rodada}, está na sua página, dia por dia.", "Veja se está tudo certo e confirme, mesmo que já tenha confirmado antes: {link}"]}
+  ],
+  "remetente": {"nome": "Voluntários (exemplo)", "responder_a": "voluntarios@exemplo.invalid"},
+  "cadastro": {"formulario": "cadastro", "privacidade": "privacidade", "contas_confirmadas_desde": "2017-03-17"},
+  "campanhas": [
+    {"codigo": "exemplo-2027", "nome": "Nacional 2027", "abre_em": "2027-01-08 09:00:00", "fecha_em": "2027-01-20 23:59:59", "formulario": "inscricao", "privacidade": "privacidade", "estado": "aberta", "rodadas": [
+      {"codigo": "presencial", "nome": "Competição", "conclusao": "presenca", "inicio": "2027-03-18", "fim": "2027-03-21", "estado": "aberta", "itens": [
+        {"codigo": "confirmar", "nome": "Confirmar presença", "tipo": "confirmacao", "ordem": 1, "prazo": "2027-02-10 23:59:59", "lembretes": "7,3,1", "dias_para_chamados": 3},
+        {"codigo": "alimentacao", "nome": "Restrições alimentares", "tipo": "perguntas", "ordem": 2, "formulario": "alimentacao", "prazo": "2027-02-20 23:59:59", "lembretes": "7,3,1"},
+        {"codigo": "camiseta", "nome": "Camiseta e hotel", "tipo": "perguntas", "ordem": 3, "formulario": "camiseta", "prazo": "2027-02-20 23:59:59", "lembretes": "7,3,1"},
+        {"codigo": "termo", "nome": "Termo de voluntariado", "tipo": "documento", "ordem": 4, "texto": "termo", "prazo": "2027-03-01 23:59:59", "lembretes": "7,1"},
+        {"codigo": "camiseta-entregue", "nome": "Camiseta entregue", "tipo": "equipe", "ordem": 5},
+        {"codigo": "atividades", "nome": "Confirmar atividades e dias", "tipo": "alocacao", "ordem": 6, "prazo": "2027-03-05 23:59:59", "lembretes": "3,1", "dias_para_chamados": 3}
+      ]}
+    ]}
+  ]
+}
