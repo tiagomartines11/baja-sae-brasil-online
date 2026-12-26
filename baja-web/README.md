@@ -188,6 +188,25 @@ To try them, `stack.sh volunteers` fills the test stack with made-up people. The
 are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
 `vol-novo-computador`, password `123456`.
 
+## HR's pages about the volunteers
+
+| Address | What it is |
+|---|---|
+| `/gestao/voluntarios?prog=BAJA` | the registrations, first those waiting; approving several |
+| `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, and everything on file |
+
+- `ManagedPage.svelte` is the frame of each: it finds out which programs the
+  person manages. Buttons they may not use are not shown; the API refuses anyway.
+- **What is searched is never in the address.** The list is kept in memory
+  (`registrationList.svelte.ts`), so coming back from a record finds it as it was.
+- **Restricted things are not on the page.** A CPF, a diet or the reason of a
+  standing is asked for with a purpose, shown in a dialog, and forgotten when it
+  closes.
+- Every word of the API becomes Portuguese in one file, `words.ts`.
+
+In the test stack, log in as `vol-rh-computador` (decides and reads everything)
+or `vol-gerente-computador` (sees, does not decide), password `123456`.
+
 ## Início, the front page
 
 The pages each person's roles open, in one event (`?evt=26BR`; without it, the

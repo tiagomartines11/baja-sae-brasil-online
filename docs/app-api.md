@@ -144,6 +144,34 @@ account may call them; none needs a permission.
   `{"manter": true}` to keep it, because leaving it out erases it.
 - The program comes from the site (`SitePrograma`), never from the address.
 
+### HR's
+
+`Hr/`, all under `/api/app/manage/volunteers`. All but `programs` need
+`?prog=BAJA`, the program in which the permission is checked.
+
+| Address | Permission `voluntario.…` | What for |
+|---|---|---|
+| `GET programs` | none | which programs, and what this user may do in each |
+| `POST registrations`, `GET registration?id=` | `manage` | the list, and one with its person |
+| `POST registration/ask`, `approve`, `refuse`, `reopen`; `POST registrations/approve` | `approve` | the decision |
+| `POST registration/check-identity`, `find-account`, `connect-account`, `disconnect-account` | `manage` | the person's record |
+| `POST registration/read-cpf` | `read_cpf` | the full CPF |
+| `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
+
+- **The permission is not enough.** `HrArea::registration()` checks that the
+  registration is of that program, and `acesso->exigir()` that this user may see
+  the person. No, and "does not exist", are the same answer: 403 `forbidden`.
+- **A list is a `POST`,** because a name or an e-mail typed in the search would
+  stay in the server's log if it were in the address.
+- **A decision sends what was on the screen** (`seen`). When a colleague, or the
+  volunteer, changed it meanwhile, the answer is 409 `out_of_date` and nothing
+  happens.
+- **Reading something restricted needs a `purpose`,** which is written down with
+  who read it and when, and has a stricter limit.
+- `WhoMayTest` tries every one of these as somebody without the permission, with
+  it in another program, and about a person of another program. A new endpoint
+  makes it fail until its request is added there.
+
 ## How to add an endpoint
 
 The example shows a prova's name to whoever may enter its scores.

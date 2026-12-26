@@ -36,7 +36,9 @@
 			await confirm();
 			dialog?.close();
 		} catch (cause) {
-			error = cause instanceof ApiError ? cause.message : 'Não deu certo. Tente de novo em instantes.';
+			if (!(cause instanceof ApiError)) error = 'Não deu certo. Tente de novo em instantes.';
+			// With a field or two in the dialog, "confira os campos" is not needed.
+			else error = Object.values(cause.fields).join(' ') || cause.message;
 		} finally {
 			isBusy = false;
 		}
@@ -72,6 +74,8 @@
 		font: 600 20px/28px var(--font-data);
 	}
 	.text {
+		display: grid;
+		gap: var(--space-3);
 		margin-top: var(--space-2);
 	}
 	.error {

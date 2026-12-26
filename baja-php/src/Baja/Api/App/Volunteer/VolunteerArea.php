@@ -139,8 +139,8 @@ final class VolunteerArea
         return $stored === null ? null : (new \DateTimeImmutable($stored))->format(\DATE_ATOM);
     }
 
-    /** What a service refused, for the person. Its messages never hold personal data. */
-    private static function error(Recusado $refused): ApiError
+    /** What a service refused, for whoever is asking. Its messages never hold personal data. */
+    public static function error(Recusado $refused): ApiError
     {
         return match ($refused->motivo) {
             Recusado::FECHADA => new ApiError(409, ApiError::CLOSED, 'As inscrições para este evento não estão abertas.'),

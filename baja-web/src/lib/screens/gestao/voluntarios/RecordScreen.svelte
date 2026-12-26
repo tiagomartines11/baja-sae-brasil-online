@@ -1,0 +1,293 @@
+<!--
+	One registration and its person: what helps to decide, the decision, and
+	everything we have about them.
+
+	A whole CPF, a diet or the reason of a standing are not on this page. They
+	are asked for one at a time (RevealDialog).
+-->
+<script lang="ts">
+	import { tick } from 'svelte';
+	import Notice from '#lib/components/Notice.svelte';
+	import StatusFlag from '#lib/components/StatusFlag.svelte';
+	import { describe } from '#lib/screens/voluntarios/answers.ts';
+	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
+	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
+	import LoadedPage from '#lib/session/LoadedPage.svelte';
+	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
+	import { session } from '#lib/session/session.svelte.ts';
+	import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
+	import AccountDialog from './components/AccountDialog.svelte';
+	import DecisionDialog, { type Decision } from './components/DecisionDialog.svelte';
+	import IdentityDialog from './components/IdentityDialog.svelte';
+	import RevealDialog from './components/RevealDialog.svelte';
+	import { API, CPF, educationLine, historyLine, MEANS, PART_STATE, SIGN, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration } from './words.ts';
+
+	let { program, id }: { program: ManagedProgram; id: string } = $props();
+	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
+
+	type Reveal = { title: string; read: (purpose: string) => Promise<string[]> };
+	let open = $state.raw<Decision | 'identity' | 'account' | null>(null);
+	let reveal = $state.raw<Reveal | null>(null);
+	let heading = $state<HTMLElement>();
+
+	const ask = <Answer,>(path: string, body: object) => session.send<Answer>('POST', `${API}/registration/${path}?prog=${program.id}`, { id: Number(id), ...body });
+	const readCpf = (): Reveal => ({ title: 'CPF completo', read: async (purpose) => [(await ask<{ cpf: string | null }>('read-cpf', { purpose })).cpf ?? 'Não há CPF neste cadastro.'] });
+	const readReason = (): Reveal => ({ title: 'Motivo da situação', read: async (purpose) => [(await ask<{ reason: string }>('read-standing-reason', { purpose })).reason] });
+	const readAnswers = (signup: number): Reveal => ({
+		title: 'Respostas reservadas',
+		read: async (purpose) => (await ask<{ answers: { question: string; answer: string | null }[] }>('read-answers', { signup, purpose })).answers.map((a) => `${a.question} ${a.answer ?? 'Sem resposta'}`)
+	});
+
+	// The button that opened a dialog may be gone when the record comes back
+	// changed, which is after the dialog closed. The keyboard then goes on
+	// from the name, and the page does not scroll.
+	let hasDecided = false;
+	function closed() {
+		open = null;
+		hasDecided = true;
+		void keepFocus();
+	}
+	async function keepFocus() {
+		await tick();
+		if (hasDecided && open === null && document.activeElement === document.body) heading?.focus({ preventScroll: true });
+	}
+	$effect(() => {
+		if (screen.data !== null) void keepFocus();
+	});
+
+	const row = (question: string, lines: (string | null)[]) => ({ key: question, question, lines: lines.filter((line) => line !== null && line !== '') as string[] });
+	const accountLine = ({ state, username }: Registration['account']) =>
+		state === 'none' ? null : state === 'unknown' ? 'O fórum não respondeu. Recarregue a página.' : state === 'inactive' ? 'Ligada a uma conta que não está ativa' : username;
+</script>
+
+<p class="back"><a href="{MANAGE_VOLUNTEERS_PATH}?prog={program.id}">Voltar para a lista</a></p>
+{#if screen.error?.code === 'forbidden' || screen.error?.code === 'invalid_parameter'}
+	<Notice kind="warn" title="Este cadastro não existe, ou não é deste programa" />
+{:else}
+	<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para ver este cadastro.">
+		{#snippet children(data: Registration)}
+			{@const isDecided = data.state === 'aprovado' || data.state === 'recusado'}
+			<h1 bind:this={heading} tabindex="-1">{data.name}{#if data.nickname !== null}<span class="nickname">{data.nickname}</span>{/if}</h1>
+			<div class="columns">
+				<section class="decision" aria-label="Decisão">
+					<p class="state"><StatusFlag kind={STATE[data.state].flag} text={STATE[data.state].text} /> {data.sent_at === null ? 'Nunca enviado' : `Enviado em ${momentLabel(data.sent_at)}`}</p>
+					{#if !isDecided && data.to_check.length > 0}
+						<h2>Para conferir</h2>
+						<ul>{#each data.to_check as reason (reason)}<li>{TO_CHECK[reason].long}</li>{/each}</ul>
+					{/if}
+					{#if data.duplicates.pairs.length > 0 || data.duplicates.hidden > 0}
+						<h2>Pode ser a mesma pessoa que</h2>
+						<ul>
+							{#each data.duplicates.pairs as pair, index (index)}<li>{pair.name} ({pair.signs.map((sign) => SIGN[sign] ?? sign).join(', ')})</li>{/each}
+							{#if data.duplicates.hidden > 0}<li>{data.duplicates.hidden === 1 ? 'Uma pessoa' : `${data.duplicates.hidden} pessoas`} de outro programa, que você não pode ver</li>{/if}
+						</ul>
+					{/if}
+					{#if program.may_approve}
+						<div class="actions">
+							{#if isDecided}
+								<button type="button" class="button" onclick={() => (open = 'reopen')}>Reabrir o cadastro</button>
+							{:else}
+								<button type="button" class="button primary" onclick={() => (open = 'approve')}>Aprovar</button>
+								<button type="button" class="button" onclick={() => (open = 'ask')}>Pedir uma informação</button>
+								<button type="button" class="button" onclick={() => (open = 'refuse')}>Não aprovar</button>
+							{/if}
+						</div>
+					{:else if !isDecided}
+						<p class="muted">Quem decide é o RH de voluntários.</p>
+					{/if}
+				</section>
+
+				<div class="record">
+					<section>
+						<h2>Para decidir</h2>
+						<AnswerList
+							blank="Não informado"
+							rows={[
+								row('Formação', data.education.map(educationLine)),
+								row('Equipes', data.teams.map(teamLine)),
+								row('Cargo', [data.rank !== null ? data.rank.name : data.suggested_rank !== null ? `Ainda sem cargo. Sugerido: ${data.suggested_rank.name}` : 'Ainda sem cargo']),
+								row('Situação', [standingLine(data.standing)]),
+								row('Já trabalhou em', data.history.map(historyLine)),
+								row('Áreas de experiência', data.areas)
+							]}
+						/>
+						{#if data.standing.has_reason && program.may_read_sensitive}
+							<div class="buttons"><button type="button" class="button" onclick={() => (reveal = readReason())}>Ver o motivo da situação</button></div>
+						{/if}
+					</section>
+
+					<section>
+						<h2>Dados</h2>
+						<AnswerList
+							blank="Não informado"
+							rows={[
+								row('E-mail', data.emails),
+								row('Telefone', [data.phone]),
+								row('CPF', [data.cpf === 'informado' ? data.cpf_masked : CPF[data.cpf]]),
+								row('Identidade', [data.identity === null ? 'Ainda não conferida' : `Conferida ${MEANS[data.identity.means] ?? data.identity.means}, em ${momentLabel(data.identity.at)}${data.identity.by === null ? '' : `, por ${data.identity.by}`}`]),
+								row('Conta do fórum', [accountLine(data.account)]),
+								row('Empresa', [[data.company, data.company_city].filter(Boolean).join(', ')]),
+								row('Associado à SAE BRASIL', [data.sae_member === null ? null : data.sae_member ? 'Sim' : 'Não'])
+							]}
+						/>
+						<div class="buttons">
+							{#if program.may_read_cpf && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (reveal = readCpf())}>Ver o CPF completo</button>{/if}
+							{#if data.cpf_masked !== null}<button type="button" class="button" onclick={() => (open = 'identity')}>Conferir a identidade</button>{/if}
+							<button type="button" class="button" onclick={() => (open = 'account')}>{data.account.state === 'none' ? 'Ligar uma conta do fórum' : 'Desligar a conta do fórum'}</button>
+						</div>
+					</section>
+
+					<section>
+						<h2>Inscrições</h2>
+						{#if data.signups.length === 0}<p class="muted">Nenhuma.</p>{:else}<p class="muted">A pessoa só vê o resultado depois de publicado.</p>{/if}
+						{#each data.signups as signup (signup.id)}
+							<div class="signup">
+								<strong>{signup.event_name}</strong>
+								<span class="muted">{signup.state === 'cancelada' ? 'Cancelada' : signup.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(signup.sent_at)}`}</span>
+								<ul>{#each signup.parts as part, index (index)}<li>{part.name}: {PART_STATE[part.state]}</li>{/each}</ul>
+								{#if signup.has_sensitive_answers && program.may_read_sensitive}
+									<button type="button" class="button" onclick={() => (reveal = readAnswers(signup.id))}>Ver respostas reservadas</button>
+								{/if}
+							</div>
+						{/each}
+					</section>
+
+					<section>
+						<h2>O que respondeu no cadastro</h2>
+						{#if data.answers === null}<p class="muted">Ainda não enviou o formulário.</p>{:else}
+							<AnswerList rows={data.answers.map((answer, index) => ({ key: String(index), question: answer.text, lines: describe(answer.type, answer.value) }))} />
+						{/if}
+					</section>
+
+					<section>
+						<h2>O que já aconteceu</h2>
+						<ol>
+							{#each data.changes.toReversed() as change, index (index)}
+								<li>
+									<strong>{STATE[change.to].text}</strong>
+									<span class="muted">{momentLabel(change.at)}{change.by === null ? (change.origin === 'pessoa' ? ', pela própria pessoa' : '') : `, por ${change.by}`}</span>
+									{#if change.message !== null}<p>Para a pessoa: {change.message}</p>{/if}
+									{#if change.note !== null}<p>Só para o RH: {change.note}</p>{/if}
+								</li>
+							{/each}
+						</ol>
+					</section>
+				</div>
+			</div>
+
+			{#if open === 'identity'}
+				<IdentityDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+			{:else if open === 'account'}
+				<AccountDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+			{:else if open !== null}
+				<DecisionDialog decision={open} {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+			{/if}
+			{#if reveal !== null}<RevealDialog title={reveal.title} read={reveal.read} onclose={() => (reveal = null)} />{/if}
+		{/snippet}
+	</LoadedPage>
+{/if}
+
+<style>
+	.back a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--link);
+	}
+	h1 {
+		margin-bottom: var(--space-4);
+		font: 700 32px/40px var(--font-display);
+	}
+	h1:focus {
+		outline: none;
+	}
+	.nickname {
+		margin-left: var(--space-3);
+		color: var(--ink-muted);
+		font: 400 18px/24px var(--font-body);
+	}
+	h2 {
+		margin: 0 0 var(--space-1);
+		font: 600 18px/28px var(--font-data);
+	}
+	.columns {
+		display: grid;
+		gap: var(--space-8);
+	}
+	.record {
+		display: grid;
+		gap: var(--space-8);
+		min-width: 0;
+	}
+	/* On a phone the decision comes first; on a computer it stays at the side
+	   while the rest is read, and changing it moves nothing there. */
+	@media (min-width: 900px) {
+		.columns {
+			grid-template-columns: minmax(0, 1fr) 320px;
+			align-items: start;
+		}
+		.decision {
+			position: sticky;
+			top: var(--space-6);
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.record {
+			grid-column: 1;
+			grid-row: 1;
+		}
+	}
+	.decision {
+		padding: var(--space-4);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-panel);
+		background: var(--surface);
+	}
+	.decision h2 {
+		margin-top: var(--space-4);
+	}
+	.decision li {
+		margin-bottom: var(--space-2);
+	}
+	.state {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.actions {
+		display: grid;
+		gap: var(--space-2);
+		margin-top: var(--space-4);
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin-top: var(--space-3);
+	}
+	.muted {
+		color: var(--ink-muted);
+	}
+	ul {
+		margin: 0;
+		padding-left: 20px;
+	}
+	ol {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	ol li,
+	.signup {
+		padding: var(--space-3) 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.signup .button {
+		margin-top: var(--space-3);
+	}
+	ol p {
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+</style>

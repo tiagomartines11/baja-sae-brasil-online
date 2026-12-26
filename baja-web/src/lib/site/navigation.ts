@@ -17,6 +17,9 @@ export const RESULTS_PATH = '/resultados';
 /** What volunteers do, and each one's own page. */
 export const VOLUNTEERS_PATH = '/voluntarios';
 
+/** HR's pages about the volunteers. In no menu but that of who may open it. */
+export const MANAGE_VOLUNTEERS_PATH = '/gestao/voluntarios';
+
 /** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 

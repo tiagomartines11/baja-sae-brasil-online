@@ -18,6 +18,10 @@ interface Links {
 	invitation: string;
 	forwarded: string;
 	stop: string;
+	/** The made-up CPF of each person HR's tests look for. */
+	cpf: Record<string, string>;
+	/** The registration of Fabi, whose record has a bit of everything. */
+	record: number;
 }
 type Told = { firstDay: string; lastDay: string; celular: Links; computador: Links };
 

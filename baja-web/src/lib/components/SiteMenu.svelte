@@ -4,13 +4,14 @@
 	The panel holds what does not fit in the bar itself:
 	 - on a narrow screen, the site's sections and "Sair" (the bar has no room
 	   for them);
-	 - at every width, the choice of colour theme and "Meus dados".
+	 - at every width, the choice of colour theme, "Meus dados" and, for HR,
+	   the volunteers.
 
 	The panel floats over the page: opening it moves nothing. It closes with
 	a press outside it, with Esc, or when a section is chosen.
 -->
 <script lang="ts">
-	import { isCurrentSection, type SiteLink } from '#lib/site/navigation.ts';
+	import { isCurrentSection, MANAGE_VOLUNTEERS_PATH, type SiteLink } from '#lib/site/navigation.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import ThemeSwitch from './ThemeSwitch.svelte';
 
@@ -80,6 +81,7 @@
 
 		{#if session.status === 'loggedIn' && session.problem === null}
 			<a class="my-data" href="/meus-dados" onclick={() => (isOpen = false)}>Meus dados</a>
+			{#if session.mayDo('voluntario.manage')}<a class="my-data" href={MANAGE_VOLUNTEERS_PATH} onclick={() => (isOpen = false)}>Gestão de voluntários</a>{/if}
 			<div class="account">
 				<span class="account-name">{session.user?.username}</span>
 				<button type="button" class="button" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>

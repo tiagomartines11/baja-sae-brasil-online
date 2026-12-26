@@ -52,6 +52,10 @@ final class ContractTest extends TestCase
             }
             $written = [];
             foreach ($this->operation($endpoint)['parameters'] ?? [] as $parameter) {
+                // One used by many addresses is written once, under components.
+                if (isset($parameter['$ref'])) {
+                    $parameter = AppContract::document()['components']['parameters'][basename($parameter['$ref'])];
+                }
                 if (($parameter['in'] ?? '') === 'query') {
                     $written[$parameter['name']] = [$parameter['schema']['pattern'] ?? '', $parameter['required'] ?? false];
                 }

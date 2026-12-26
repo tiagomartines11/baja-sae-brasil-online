@@ -13,7 +13,7 @@ declare(strict_types=1);
  * BAJA_APP_STACK=1.
  *
  * It prints, as JSON, what the tests cannot know by themselves: the secrets of
- * the links "sent by e-mail" and the days of the event.
+ * the links "sent by e-mail", the days of the event and the made-up CPFs.
  *
  * Each person exists twice, for the phone and for the computer, because the
  * tests of both run at the same time. Nobody here is real.
@@ -55,6 +55,9 @@ $db->executar('SET FOREIGN_KEY_CHECKS = 1');
 foreach (['phpbb_users', 'phpbb_user_group', 'phpbb_sessions'] as $table) {
     $db->executar("DELETE FROM phpbb_baja.$table WHERE " . ($table === 'phpbb_sessions' ? 'session_user_id' : 'user_id') . ' >= ?', [FIRST_ACCOUNT]);
 }
+// HR's people of a run before, with their roles.
+$db->executar("DELETE FROM user_role WHERE user_id IN (SELECT user_id FROM user WHERE username LIKE 'vol-%')");
+$db->executar("DELETE FROM user WHERE username LIKE 'vol-%'");
 // The counts of "too many requests" last an hour, and every test comes from the
 // same address: a third run within the hour would be refused.
 $redis = new Redis();
@@ -129,15 +132,15 @@ $account = static function (string $username) use ($db, &$nextAccount, $columns)
 };
 /** Somebody with an account who already said "É minha primeira vez". */
 $newcomer = static fn(string $username, string $name): int => $s->contas->criar($s->forum->buscar($account($username)), $name, PROGRAM);
-$register = static function (int $person) use ($s): void {
+$register = static function (int $person, array $change = []) use ($s): void {
     $screen = $s->cadastroVoluntario->formulario(PROGRAM, $person);
-    $s->cadastroVoluntario->enviar(PROGRAM, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], [
+    $s->cadastroVoluntario->enviar(PROGRAM, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
         'nome' => $s->pessoas->nome($person), 'telefone' => '11 90000-0000', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2020, 'ja-foi-equipe' => false,
     ]);
 };
-$signUp = static function (int $person) use ($s, $campaign, $firstDay): int {
+$signUp = static function (int $person, array $change = []) use ($s, $campaign, $firstDay): int {
     $screen = $s->inscricoes->formulario($campaign, $person);
-    $s->inscricoes->enviar($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], [
+    $s->inscricoes->enviar($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
         'rodadas' => ['presencial', 'relatorios'], 'quando' => ['periodos' => [['inicio' => "$firstDay 12:00", 'fim' => (new DateTimeImmutable($firstDay))->modify('+1 day')->format('Y-m-d 00:00')]]], 'compromisso' => true,
     ]);
     return (int) array_column($s->inscricoes->ler($campaign, $person)['candidaturas'], 'candidatura_id', 'codigo')['presencial'];
@@ -151,6 +154,28 @@ $onFile = static function (string $name, string $email) use ($s, $db): int {
     return $person;
 };
 $link = static fn(int $person, string $kind): string => $s->links->criar($person, (int) $s->pessoas->emailPrincipal($person)['email_id'], $kind, $campaign)['segredo'];
+
+/** Somebody of HR: a forum account, a row in `user` and roles on a program. */
+$staff = static function (string $username, string $program, string ...$roles) use ($account, $db): void {
+    $account($username);
+    $user = $db->inserir('user', ['username' => $username, 'permissions' => '']);
+    foreach ($roles as $role) {
+        $db->executar("INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at) SELECT ?, role_id, 'programa', ?, NOW() FROM role WHERE code = ?", [$user, $program, $role]);
+    }
+};
+/** A CPF that passes the check digits and belongs to nobody: 900.000.0NN. */
+$nextCpf = 0;
+$fakeCpf = static function () use (&$nextCpf): string {
+    $digits = array_map('intval', str_split(sprintf('9000000%02d', ++$nextCpf)));
+    foreach ([10, 11] as $weight) {
+        $sum = 0;
+        foreach ($digits as $i => $digit) {
+            $sum += $digit * ($weight - $i);
+        }
+        $digits[] = $sum % 11 < 2 ? 0 : 11 - $sum % 11;
+    }
+    return implode('', $digits);
+};
 
 $told = ['firstDay' => $firstDay, 'lastDay' => $lastDay];
 foreach (['celular', 'computador'] as $device) {
@@ -187,6 +212,28 @@ foreach (['celular', 'computador'] as $device) {
     $register($diner = $newcomer($u('dados'), 'Nina de Teste'));
     $questions = Formularios::perguntas($s->formularios->montar($s->formularios->versaoAtual($s->formularios->id(PROGRAM, 'alimentacao'))));
     $s->guardadas->trocar($diner, PROGRAM, $questions, ['restricao' => [['codigo' => 'vegana', 'rotulo' => 'Vegana']]], true);
+
+    // ---- For HR's pages. The device is in the names, so that each test finds its own people.
+    $staff($u('rh'), PROGRAM, 'volunteer_hr', 'volunteer_cpf_reader', 'volunteer_sensitive_reader');
+    $staff($u('rh2'), PROGRAM, 'volunteer_hr');
+    $staff($u('gerente'), PROGRAM, 'volunteer_manager');
+    $staff($u('aero'), 'AERO', 'volunteer_hr');
+    $account($u('contanova'));
+    $waiting = static function (string $who, string $name, array $change = []) use ($register, $newcomer, $u, $device, $fakeCpf, &$told): int {
+        $cpf = $fakeCpf();
+        $register($person = $newcomer($u($who), "$name de $device"), $change + ['tem-cpf' => true, 'cpf' => $cpf]);
+        $told[$device]['cpf'][$who] = $cpf;
+        return $person;
+    };
+    foreach (['decidir' => 'Dalva Decidida', 'teclas' => 'Telma Teclada', 'disputa' => 'Duda Disputada', 'pergunta' => 'Pedro Perguntado', 'lote1' => 'Lia Lotada', 'lote2' => 'Leo Lotado'] as $who => $name) {
+        $waiting($who, $name);
+    }
+    $register($newcomer($u('lote3'), "Luz Lotada de $device"));
+    $known = $waiting('ficha', 'Fabi Fichada', ['ja-foi-equipe' => true, 'vinculo' => 'ex-membro', 'equipe' => 'Equipe Inventada']);
+    $told[$device]['record'] = $registration($known);
+    $s->historico->registrar($known, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
+    $s->ficha->mudarSituacao($known, PROGRAM, 'observacao', $day('-30 days'), 'Motivo que poucos podem ler', null);
+    $signUp($known, ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);
 }
 // The queue has messages about all of the above. Only what the tests cause is sent.
 $db->executar('DELETE FROM voluntario_email');

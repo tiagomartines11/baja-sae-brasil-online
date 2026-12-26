@@ -7,11 +7,13 @@ use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
 use Baja\Api\App\Dispatcher;
 use Baja\Api\App\Endpoints;
+use Baja\Api\App\Hr\HrArea;
 use Baja\Api\App\Limits;
 use Baja\Api\App\SessionToken;
 use Baja\Api\App\Volunteer\VolunteerArea;
 use Baja\Pessoa\ContaForum;
 use Baja\Pessoa\ContasForum;
+use Baja\Rbac\Authorization;
 use Baja\Tests\Support\AppContract;
 use Baja\Tests\Voluntario\Db\InscricaoDbTestCase;
 use Baja\Voluntario\EstadoCandidatura;
@@ -53,6 +55,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
     protected function tearDown(): void
     {
         VolunteerArea::useForTests(null);
+        HrArea::useForTests(null);
         parent::tearDown();
         $_COOKIE = $this->cookies;
     }
@@ -153,8 +156,12 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
                 return $this->accounts[$forumUserId] ?? null;
             }
         };
-        VolunteerArea::useForTests(new VolunteerArea(new Servicos($this->banco, $this->clock, $forum), 'ZZEXEMPLO'));
-        $uri = rtrim(str_starts_with($address, 'my-data') ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
+        $services = new Servicos($this->banco, $this->clock, $forum);
+        VolunteerArea::useForTests(new VolunteerArea($services, 'ZZEXEMPLO'));
+        HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null));
+        $this->newRequest();
+        Authorization::useServices($this->rbac);
+        $uri = rtrim(preg_match('#^(my-data|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
         [$path, $query] = explode('?', $uri, 2) + [1 => ''];
         $dispatcher = new Dispatcher(Endpoints::all(), static fn(): ?Caller => $caller, new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
         $answer = $dispatcher->respond([
