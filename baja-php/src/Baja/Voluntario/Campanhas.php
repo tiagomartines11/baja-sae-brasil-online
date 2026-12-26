@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario;
 
+use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
@@ -59,6 +60,41 @@ final class Campanhas
         }
         return array_values(array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + array_intersect_key($c, array_flip(['codigo', 'nome', 'programa_id', 'abre_em', 'fecha_em']))
             + ['rodadas' => $rodadas[$c['campanha_id']] ?? []], $abertas));
+    }
+
+    /**
+     * The open campaigns that are for this person, in the format of
+     * abertas(): their audience, or HR let them in, or they already signed up.
+     *
+     * @return array{campanhas: list<array<string, mixed>>, falta_formacao: bool} falta_formacao: there are more, and which one is theirs depends on their education, which we don't know yet
+     */
+    public function paraPessoa(string $programaId, int $pessoaId): array
+    {
+        throw new \LogicException('Not built yet (BAJAAPP-135).');
+    }
+
+    /** Who it is for. Needs voluntario.manage. Whoever already signed up stays. @throws Recusado SEM_PERMISSAO */
+    public function definirPublico(int $campanhaId, Publico $publico, User $autor): void
+    {
+        throw new \LogicException('Not built yet (BAJAAPP-135).');
+    }
+
+    /**
+     * Lets one person sign up to a campaign that is not for them. Needs
+     * voluntario.manage.
+     *
+     * @param string $motivo for HR only
+     * @throws Recusado SEM_PERMISSAO; NAO_EXISTE
+     */
+    public function abrirExcecao(int $campanhaId, int $pessoaId, string $motivo, User $autor): void
+    {
+        throw new \LogicException('Not built yet (BAJAAPP-135).');
+    }
+
+    /** Takes it back. A sign-up already sent stays. @throws Recusado SEM_PERMISSAO */
+    public function tirarExcecao(int $campanhaId, int $pessoaId, User $autor): void
+    {
+        throw new \LogicException('Not built yet (BAJAAPP-135).');
     }
 
     /** @return array<string, mixed> its row */

@@ -128,6 +128,22 @@ final class Inscricoes
     }
 
     /**
+     * Signs up, or changes a sign-up, from the one page of BAJAAPP-135. It
+     * takes the place of enviar(), which goes away with CadastroVoluntario.
+     *
+     * @param int $versaoId        the version of the form the person had on screen
+     * @param int $privacidadeId   the version of the privacy notice they were shown
+     * @param string|null $equipes null: "Continua igual". A text: "Mudou", and HR reads it again
+     * @return array{inscricao_id: int, avisos: string[]}
+     * @throws Recusado FECHADA; ESTADO when something is in "faltas" of formulario(), when the campaign is not for them, when they are in another event on the same days, or when the form or the notice changed
+     * @throws RespostasInvalidas
+     */
+    public function inscrever(int $campanhaId, int $pessoaId, int $versaoId, int $privacidadeId, #[\SensitiveParameter] array $entrada, #[\SensitiveParameter] ?string $equipes): array
+    {
+        throw new \LogicException('Not built yet (BAJAAPP-135).');
+    }
+
+    /**
      * The person's sign-up in this campaign, for their own page; null when
      * there is none. Each round has the state AS THE PERSON MAY KNOW IT, and
      * nothing in the answer tells what happened inside (EstadoPublico).

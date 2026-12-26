@@ -27,7 +27,8 @@ use Baja\Voluntario\SigilosasGuardadas;
  *   - who in the staff wrote or decided something: that is about them;
  *   - that another record looks like this one (pessoa_duplicata): it would
  *     tell the person about somebody else;
- *   - that the CPF they typed is on another record, for the same reason;
+ *   - that the CPF they typed is on another record, for the same reason, and
+ *     the last digits we keep only in that case;
  *   - the fingerprints of the CPF and of one-time links, which are only
  *     useful to the system.
  * ExportacaoPessoaTest fails when a new column about a person is in neither
@@ -44,13 +45,17 @@ final class ExportacaoPessoa
      * and "!..." is what HR wrote for itself.
      */
     private const SECOES = [
+        // A CPF that is on another record reads as given, nothing more: the other person is not their business.
         'Cadastro' => 'SELECT p.nome AS "Nome", p.apelido AS "Apelido", p.telefone AS "Telefone", p.empresa AS "Empresa", p.empresa_cidade AS "Cidade da empresa", p.usuario_forum AS "Usuário do fórum informado",
             p.forum_user_id AS "Número da conta do fórum ligada", u.username AS "Login na área de juízes", p.sae_associado AS "?Associação à SAE BRASIL", p.identidade_meio AS "#Identidade conferida por", p.identidade_conferida_em AS "Identidade conferida em",
-            p.origem AS "#Origem do cadastro", p.criado_em AS "Criado em", p.atualizado_em AS "Atualizado em", p.sem_convites_em AS "Pediu para não receber convites em", p.codigo AS "Código"
+            p.origem AS "#Origem do cadastro", p.criado_em AS "Criado em", p.atualizado_em AS "Atualizado em", p.sem_convites_em AS "Pediu para não receber convites em", p.camiseta AS "Tamanho da camiseta",
+            IF(p.cpf_situacao = "em_conflito", "informado", p.cpf_situacao) AS "#O que você disse do CPF", p.codigo AS "Código"
             FROM pessoa p LEFT JOIN user u USING (user_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.unida_a_id IS NOT NULL, p.pessoa_id',
         'E-mails' => 'SELECT email AS "E-mail", principal AS "?É para onde escrevemos", confirmado_em AS "Confirmado em", criado_em AS "Guardado em" FROM pessoa_email WHERE pessoa_id IN ({em}) ORDER BY email_id',
+        'E-mails que esperam a sua confirmação' => 'SELECT email AS "E-mail", criado_em AS "Pedido em", expira_em AS "O link vale até" FROM pessoa_email_pendente WHERE pessoa_id IN ({em}) ORDER BY pendente_id',
+        'Mudanças do seu nome' => 'SELECT nome_antes AS "Antes", nome_depois AS "Depois", criado_em AS "Quando", decidido_em AS "Conferida pelo RH em" FROM pessoa_nome_mudanca WHERE pessoa_id IN ({em}) ORDER BY mudanca_id',
         'Conta do fórum: ligações' => 'SELECT criado_em AS "Quando", acao AS "#O quê", meio AS "#Como", forum_user_id AS "Número da conta", motivo AS "!Motivo" FROM pessoa_conta_mudanca WHERE pessoa_id IN ({em}) ORDER BY mudanca_id',
-        'Formação' => 'SELECT nivel AS "#Nível", curso AS "Curso", escola AS "Escola", ano_conclusao AS "Ano de conclusão", concluida AS "?Concluída" FROM pessoa_formacao WHERE pessoa_id IN ({em}) ORDER BY formacao_id',
+        'Formação' => 'SELECT nivel AS "#Nível", curso AS "Curso", escola AS "Escola", ano_conclusao AS "Ano de conclusão", concluida AS "?Concluída", confirmada_em AS "Você confirmou em" FROM pessoa_formacao WHERE pessoa_id IN ({em}) ORDER BY formacao_id',
         'Áreas de atuação' => 'SELECT a.nome AS "Área" FROM pessoa_area p JOIN area_atuacao a USING (area_id) WHERE p.pessoa_id IN ({em}) ORDER BY a.nome',
         'Vínculos com equipes' => 'SELECT t.nome AS "Tipo", v.equipe AS "Equipe", v.escola AS "Escola", g.nome AS "Programa", v.inicio AS "Início", v.fim AS "Fim", v.origem AS "#Origem", v.criado_em AS "Guardado em"
             FROM pessoa_vinculo v JOIN tipo_vinculo t USING (tipo_vinculo_id) LEFT JOIN programa g USING (programa_id) WHERE v.pessoa_id IN ({em}) ORDER BY v.vinculo_id',
@@ -66,16 +71,19 @@ final class ExportacaoPessoa
         'Comitês' => 'SELECT c.nome AS "Comitê", f.nome AS "Função", p.inicio AS "Desde", p.fim AS "Até", p.criado_em AS "Guardado em"
             FROM pessoa_comite p JOIN comite c USING (comite_id) JOIN comite_funcao f USING (comite_funcao_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.inicio, p.pessoa_comite_id',
         'Histórico de atividades' => 'SELECT h.historico_id AS "Registro", h.tipo AS "#Tipo", h.substitui_id AS "Corrige o registro", a.nome AS "Atividade", h.ano AS "Ano", COALESCE(h.evento_id, h.evento_texto) AS "Evento", h.dia AS "Dia", r.nome AS "Etapa",
-            h.certeza AS "#Certeza", h.resultado AS "#Resultado", h.motivo AS "!Motivo da correção", h.criado_em AS "Guardado em"
+            h.certeza AS "#Certeza", h.da_pessoa AS "?Escrito por você", h.resultado AS "#Resultado", h.motivo AS "!Motivo da correção", h.criado_em AS "Guardado em"
             FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id) LEFT JOIN voluntario_rodada r USING (rodada_id) WHERE h.pessoa_id IN ({em}) ORDER BY h.historico_id',
+        'Histórico: o que você disse que está errado' => 'SELECT p.historico_id AS "Registro", p.texto AS "O que você escreveu", p.criado_em AS "Quando", p.respondido_em AS "Conferido pelo RH em", p.corrigido AS "?Foi corrigido"
+            FROM voluntario_historico_apontamento p JOIN voluntario_historico h USING (historico_id) WHERE h.pessoa_id IN ({em}) ORDER BY p.apontamento_id',
         'Atividades que você lidera' => 'SELECT COALESCE(a.nome, k.nome) AS "Atividade", r.nome AS "Etapa", l.criado_em AS "Desde"
             FROM voluntario_atividade_lider l JOIN voluntario_atividade a USING (atividade_id) JOIN atividade_catalogo k USING (atividade_catalogo_id) JOIN voluntario_rodada r USING (rodada_id) WHERE l.pessoa_id IN ({em}) ORDER BY l.criado_em',
-        // A CPF that is on another record reads as given, nothing more: the other person is not their business.
-        'Cadastro de voluntário' => 'SELECT g.nome AS "Programa", c.estado AS "#Situação", c.origem AS "#Origem", c.enviado_em AS "Enviado em", IF(c.cpf_situacao = "em_conflito", "informado", c.cpf_situacao) AS "#CPF", c.criado_em AS "Criado em"
+        'Cadastro de voluntário' => 'SELECT g.nome AS "Programa", c.estado AS "#Situação", c.origem AS "#Origem", c.enviado_em AS "Enviado em", IF(c.cpf_situacao = "em_conflito", "informado", c.cpf_situacao) AS "#CPF",
+            c.motivacao AS "Por que quer participar", c.nunca_participou_em AS "Disse que nunca participou em", c.criado_em AS "Criado em"
             FROM voluntario_cadastro c JOIN programa g USING (programa_id) WHERE c.pessoa_id IN ({em}) ORDER BY c.cadastro_id',
         'Cadastro de voluntário: cada mudança' => 'SELECT g.nome AS "Programa", m.criado_em AS "Quando", m.de AS "#De", m.para AS "#Para", m.origem AS "#Por", m.mensagem AS "Mensagem para você", m.motivo AS "!Motivo"
             FROM voluntario_cadastro_mudanca m JOIN voluntario_cadastro c USING (cadastro_id) JOIN programa g USING (programa_id) WHERE c.pessoa_id IN ({em}) ORDER BY m.mudanca_id',
-        'Inscrições' => 'SELECT c.nome AS "Evento", i.estado AS "#Situação", i.origem AS "#Origem", i.enviada_em AS "Enviada em", i.criado_em AS "Criada em" FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) WHERE i.pessoa_id IN ({em}) ORDER BY i.inscricao_id',
+        'Inscrições' => 'SELECT c.nome AS "Evento", i.estado AS "#Situação", i.origem AS "#Origem", i.enviada_em AS "Enviada em", i.equipes_confirmada_em AS "Conferiu a resposta sobre equipes em", i.criado_em AS "Criada em" FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) WHERE i.pessoa_id IN ({em}) ORDER BY i.inscricao_id',
+        'Eventos abertos para você' => 'SELECT c.nome AS "Evento", x.criado_em AS "Desde", x.motivo AS "!Motivo" FROM voluntario_campanha_excecao x JOIN voluntario_campanha c USING (campanha_id) WHERE x.pessoa_id IN ({em}) ORDER BY x.criado_em, x.campanha_id',
         'Suas inscrições: cada mudança' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", m.criado_em AS "Quando", m.de AS "#De", m.para AS "#Para", m.origem AS "#Por", m.motivo AS "!Motivo"
             FROM voluntario_candidatura_mudanca m JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
             WHERE i.pessoa_id IN ({em}) AND (r.resultado_publicado_em IS NOT NULL OR m.origem IN ("pessoa", "importacao") OR m.para = "desistiu") ORDER BY m.mudanca_id',
@@ -91,8 +99,8 @@ final class ExportacaoPessoa
         'Lembretes' => 'SELECT t.nome AS "Item", l.prazo AS "Prazo", l.dias AS "Dias antes", l.criado_em AS "Lembrete de"
             FROM voluntario_lembrete l JOIN voluntario_item t USING (item_id) JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) ORDER BY l.criado_em, l.dias DESC',
         'Textos que você viu ou aceitou' => 'SELECT t.titulo AS "Texto", t.versao AS "Versão", t.endereco AS "Endereço", a.tipo AS "#O quê", a.criado_em AS "Quando", a.retirado_em AS "Retirado em" FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) WHERE a.pessoa_id IN ({em}) ORDER BY a.aceite_id',
-        'E-mails que mandamos' => 'SELECT m.assunto AS "Modelo", c.nome AS "Evento", d.email AS "Para", e.estado AS "#Situação", e.erro AS "#Problema", e.tentativas AS "Tentativas", e.enviado_em AS "Enviado em", e.criado_em AS "Criado em", IF(e.estado = \'pendente\', e.enviar_apos, NULL) AS "Sai depois de"
-            FROM voluntario_email e JOIN voluntario_email_modelo m USING (modelo_id) LEFT JOIN voluntario_campanha c USING (campanha_id) LEFT JOIN pessoa_email d ON d.email_id = e.email_id WHERE e.pessoa_id IN ({em}) ORDER BY e.email_fila_id',
+        'E-mails que mandamos' => 'SELECT m.assunto AS "Modelo", c.nome AS "Evento", COALESCE(d.email, q.email) AS "Para", e.estado AS "#Situação", e.erro AS "#Problema", e.tentativas AS "Tentativas", e.enviado_em AS "Enviado em", e.criado_em AS "Criado em", IF(e.estado = \'pendente\', e.enviar_apos, NULL) AS "Sai depois de"
+            FROM voluntario_email e JOIN voluntario_email_modelo m USING (modelo_id) LEFT JOIN voluntario_campanha c ON c.campanha_id = e.campanha_id LEFT JOIN pessoa_email d ON d.email_id = e.email_id LEFT JOIN pessoa_email_pendente q ON q.pendente_id = e.pendente_id WHERE e.pessoa_id IN ({em}) ORDER BY e.email_fila_id',
         'Links de acesso' => 'SELECT l.finalidade AS "#Para quê", c.nome AS "Evento", d.email AS "Mandado para", l.criado_em AS "Criado em", l.expira_em AS "Vale até", l.usado_em AS "Usado em", l.usado_por_conta AS "Usado pela conta do fórum número", l.cancelado_em AS "Cancelado em"
             FROM pessoa_link l JOIN pessoa_email d USING (email_id) LEFT JOIN voluntario_campanha c ON c.campanha_id = l.campanha_id WHERE l.pessoa_id IN ({em}) ORDER BY l.link_id',
         // The last one, so that it has the reads made for this very copy.
@@ -104,7 +112,7 @@ final class ExportacaoPessoa
         'alocado' => 'Alocação nos nossos registros, sem conferência', 'aceite' => 'Aceitou', 'anulacao' => 'Anulação', 'ciencia' => 'Viu', 'consentimento' => 'Consentiu', 'convite' => 'Convite', 'conta' => 'Ligar a conta',
         'cpf' => 'CPF', 'declarado' => 'Você informou', 'e-cpf' => 'e-CPF', 'elegivel' => 'Elegível', 'email' => 'Pelo e-mail', 'especializacao' => 'Especialização', 'gov.br' => 'gov.br', 'graduacao' => 'Graduação',
         'importacao' => 'Planilha de anos anteriores', 'inscricao' => 'Inscrição', 'motivo_situacao' => 'Motivo de uma situação', 'nao_elegivel' => 'Não elegível', 'nao_entregue' => 'Não entregue', 'nao_selecionado' => 'Não selecionado',
-        'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
+        'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'medio' => 'Ensino médio', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
     ];
 
     /** In the place of what HR wrote for itself, when the copy goes without it. */
