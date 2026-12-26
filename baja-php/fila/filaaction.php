@@ -5,6 +5,7 @@ use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
+use Baja\Model\UsernameTaken;
 use Baja\Model\FilaQuery;
 use Baja\Site\OneSignalClient;
 use Baja\Session;
@@ -183,6 +184,9 @@ switch($operacao){
                 http_response_code(403);
                 die('Forbidden');
             }
+        } catch (UsernameTaken $nomeEmUso) {
+            http_response_code(409);
+            die(json_encode(array("erro"=>$nomeEmUso->getMessage())));
         } catch (Exception $e) {
             http_response_code(500);
             die($e);

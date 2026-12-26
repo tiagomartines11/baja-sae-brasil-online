@@ -650,6 +650,7 @@ Template::printHeader('Fila '.$fila->getNome());
                         }
                     } else if (this.readyState === XMLHttpRequest.DONE && this.status != 201) {
                         errorNovaPermissao();
+                        if (xhr.response && xhr.response.erro) alert(xhr.response.erro);
                     }
                 };
                 xhr.open("POST", "filaaction.php?", true);

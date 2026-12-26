@@ -649,6 +649,11 @@ and to the start page for everyone else (BAJAAPP-116). `admin_users.php` and
 `user.php` (the per-event pages) became read only and link to it.
 `admin_usuarios.php` creates a user row holding nothing.
 
+Names: `UserQuery::findOneByUsername()` finds the exact name only (capital
+letters aside), as in the forum. The table cannot hold two names that differ
+only by an accent, so adding the second one is refused with a message
+(`UsernameTaken`).
+
 ### Rolling back
 
 `user.permissions` is left exactly as it was, for one release.
