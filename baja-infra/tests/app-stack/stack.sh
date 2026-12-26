@@ -127,7 +127,7 @@ case "${1:-}" in
         compose --profile browser --profile dev --profile tools down -v --remove-orphans
         ;;
     *)
-        sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

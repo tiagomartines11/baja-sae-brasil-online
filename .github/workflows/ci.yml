@@ -123,6 +123,31 @@ jobs:
         if: failure()
         run: baja-infra/tests/app-stack/stack.sh compose logs --no-color --tail 200
 
+  # Made-up volunteers who sign up and are looked at by a made-up HR, on their
+  # own copy of the stack (baja-infra/tests/robos). Only 20 here, to be quick;
+  # by hand it is 300. No personal data in what it prints.
+  robos:
+    name: Volunteer robots (small season)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Start the stack
+        run: baja-infra/tests/robos/robos.sh teste pilha up
+
+      # Above all: when they refuse to run, and that cleaning deletes only
+      # what is theirs.
+      - name: The robots' own tests
+        run: baja-infra/tests/robos/bastidores/testes/rodar.sh
+
+      - name: A season with 20 volunteers
+        run: baja-infra/tests/robos/robos.sh teste temporada --quantos=20
+
+      - name: Clean what they left
+        run: baja-infra/tests/robos/robos.sh teste limpar --apagar
+
   php:
     name: Backend (baja-php)
     runs-on: ubuntu-latest

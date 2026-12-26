@@ -8,13 +8,14 @@
 #                staging    the staging server (run it there)
 #
 #   <comando>    conferir   may the robots run here? Changes nothing
-#                popular    the volunteers sign up and HR starts; leaves it so, for you to look at
+#                popular    fills the site up to a point and stops there, for you to look at
 #                temporada  also what comes after: HR decides everything, people come back (only teste)
 #                limpar     shows what the robots left; with --apagar, deletes it
 #                pilha up|down   starts or deletes the test stack (only teste)
 #
 #   opções       --quantos=300   how many volunteers, from 20 to 900
 #                --semente=1     the same number gives the same people and the same decisions
+#                --ate=inscritos where popular stops: everybody signed up, and HR's work half done
 #                --juntos=8      how many use the site at the same time
 #                --autor=NOME    your username in the judge area: the HR robots' role is given in your name
 #                --apagar        only for limpar
@@ -29,7 +30,7 @@ export APP_STACK_PORT="${APP_STACK_PORT:-8133}"
 export APP_STACK_EXTRA="${HERE}/docker-compose.robos.yml"
 
 die() { echo "$*" >&2; exit 1; }
-usage() { sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # ---- What was asked ----------------------------------------------------------
 
@@ -56,6 +57,8 @@ for option in "$@"; do
     case "$option" in
         --quantos=*) HOW_MANY="${option#*=}" ;;
         --semente=*) SEED="${option#*=}" ;;
+        # The only point there is so far. The selection will bring others.
+        --ate=inscritos) [[ "$COMMAND" == popular ]] || usage ;;
         --juntos=*) TOGETHER="${option#*=}" ;;
         --autor=*) AUTHOR="${option#*=}" ;;
         --apagar) DELETE=yes ;;
