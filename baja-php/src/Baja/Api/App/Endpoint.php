@@ -28,6 +28,11 @@ final class Endpoint
      * @param array<string, array{0: string, 1: bool}> $query other parameters of
      *        the address, as in Baja\Api\Resultados\Query::parse(). Never
      *        personal data: addresses end up in logs and in the history.
+     * @param ?StricterLimit $limit on top of the limits every endpoint has
+     * @param bool $savesWithoutLogin it saves for somebody not logged in. Only
+     *        when the body carries its own proof, such as the secret of a link
+     *        we e-mailed. The login is then not even looked at, so another
+     *        site gains nothing from the browser's cookie (SavingRules).
      */
     public function __construct(
         public readonly string $method,
@@ -36,6 +41,8 @@ final class Endpoint
         public readonly \Closure $handler,
         public readonly ?Place $place = null,
         public readonly array $query = [],
+        public readonly ?StricterLimit $limit = null,
+        public readonly bool $savesWithoutLogin = false,
     ) {
         if ($method !== 'GET' && !in_array($method, self::SAVING_METHODS, true)) {
             throw new \LogicException("Unknown method $method for $path");
@@ -46,6 +53,9 @@ final class Endpoint
         }
         if ($access->permission !== null && $place === null) {
             throw new \LogicException("$method $path asks for a permission without saying where (place)");
+        }
+        if ($savesWithoutLogin && ($method === 'GET' || $access->name !== 'anyone' || $limit === null)) {
+            throw new \LogicException("$method $path saves without login: it must be anyone()'s, and have a limit of its own");
         }
     }
 

@@ -5,7 +5,7 @@ namespace Baja\Api\App;
 
 /**
  * Every endpoint of /api/app/. A new one is a class with an endpoint()
- * method, a line here, and an entry in docs/app-api.yaml; the tests fail
+ * method, or all() when it brings several, a line here, and an entry in docs/app-api.yaml; the tests fail
  * when the last two do not match.
  */
 final class Endpoints
@@ -17,6 +17,10 @@ final class Endpoints
             SessionEndpoint::endpoint(),
             LogoutEndpoint::endpoint(),
             HomeEndpoint::endpoint(),
+            Volunteer\OverviewEndpoint::endpoint(),
+            ...Volunteer\ArrivalEndpoints::all(),
+            ...Volunteer\RegistrationEndpoints::all(),
+            ...Volunteer\SignupEndpoints::all(),
         ];
     }
 }

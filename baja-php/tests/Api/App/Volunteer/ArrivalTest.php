@@ -1,0 +1,143 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Tests\Api\App\Volunteer;
+
+use Baja\Pessoa\Links;
+
+/**
+ * "Is this you?": finding out which person a forum account is.
+ *
+ * THE SITUATION
+ *
+ * Ana volunteered last year, and HR has her in the old spreadsheet, already
+ * imported. Today she logs in with her forum account for the first time. If
+ * we recognise her, she only confirms what we know. If we take somebody else
+ * for her, that person reads and changes Ana's data. So we connect an account
+ * to a record only with proof, and when there is none we say so without
+ * telling anything about who is on file.
+ */
+final class ArrivalTest extends VolunteerApiTestCase
+{
+    /** Ana as the import left her: a record with an address, and no account. */
+    private function anaOnFile(string $email = 'ana@exemplo.invalid'): int
+    {
+        $id = $this->pessoa('Ana Teste Silva');
+        $this->s->pessoas->adicionarEmail($id, $email);
+        return $id;
+    }
+
+    /** The secret in an e-mail to Ana, as the sending command makes it. */
+    private function linkFor(int $personId, string $kind = Links::CONVITE): string
+    {
+        return $this->s->links->criar($personId, $this->s->pessoas->emailPrincipal($personId)['email_id'], $kind, $this->campanha)['segredo'];
+    }
+
+    /** The forum made her confirm the same address we have: she is greeted by name, and nothing is asked. */
+    public function testSomebodyOnFileIsRecognisedByTheirConfirmedAddress(): void
+    {
+        $this->anaOnFile();
+        $ana = $this->account('ana');
+        $this->assertNull($this->get($ana)->body['me'], 'just looking connects nothing');
+
+        $this->assertSame(['first_name' => 'Ana', 'connected_now' => true], $this->post($ana, 'arrive')->body);
+        $this->assertSame('Ana', $this->get($ana)->body['me']['first_name']);
+        $this->assertFalse($this->post($ana, 'arrive')->body['connected_now'], 'the greeting is for the first time only');
+    }
+
+    /**
+     * Three people we cannot recognise: an address we do not know, one the
+     * forum never confirmed, and one that two people share. Word for word the
+     * same answer, or it would tell whether somebody is on file.
+     */
+    public function testWhenWeCannotTellTheAnswerNeverSaysWhy(): void
+    {
+        $this->anaOnFile();
+        foreach (['Bia Teste', 'Caio Teste'] as $name) {
+            $this->s->pessoas->adicionarEmail($this->pessoa($name), 'familia@exemplo.invalid');
+        }
+        $unknown = $this->post($this->account('desconhecida'), 'arrive');
+        $this->assertSame(['first_name' => null, 'connected_now' => false], $unknown->body);
+        $this->assertEquals($unknown, $this->post($this->account('nova', 'ana@exemplo.invalid', confirmed: false), 'arrive'));
+        $this->assertEquals($unknown, $this->post($this->account('familia'), 'arrive'));
+    }
+
+    /** "É minha primeira vez": she exists from now on, by the name she wrote. No login of the judge area is created. */
+    public function testSomebodyNew(): void
+    {
+        $logins = $this->quantas('user');
+        $bia = $this->account('bia');
+        $this->assertSame('Bia', $this->post($bia, 'start', ['name' => ' Bia Teste '])->body['first_name']);
+        $this->assertNull($this->get($bia)->body['me']['registration'], 'and still has everything to fill in');
+        $this->assertSame($logins, $this->quantas('user'));
+    }
+
+    /** Without a name there is nothing to register. The page marks the field. */
+    public function testTheNameIsNeeded(): void
+    {
+        $answer = $this->post($this->account('bia'), 'start', ['name' => '  ']);
+        $this->assertRefused(422, 'invalid_fields', $answer);
+        $this->assertArrayHasKey('name', $answer->body['fields']);
+    }
+
+    /**
+     * "Já fui voluntário": the link goes to an address on file, and to no
+     * other. The person asking reads the same either way.
+     */
+    public function testAskingForALinkSaysTheSameForKnownAndUnknownAddresses(): void
+    {
+        $this->anaOnFile('antigo@exemplo.invalid');
+        $someone = $this->account('alguem');
+        $known = $this->post($someone, 'ask-link', ['email' => 'antigo@exemplo.invalid']);
+        $unknown = $this->post($someone, 'ask-link', ['email' => 'ninguem@exemplo.invalid']);
+        $this->assertSame(['asked' => true], $known->body);
+        $this->assertEquals($known, $unknown);
+
+        $this->enviarFila();
+        $this->assertCount(1, $this->carteiro->enviados, 'only the known address gets an e-mail');
+    }
+
+    /** An invitation connects the account, whatever its own address is. */
+    public function testAnInvitationConnects(): void
+    {
+        $secret = $this->linkFor($this->anaOnFile());
+        $ana = $this->account('ana-nova', 'outro@exemplo.invalid');
+        $this->assertSame(['first_name' => 'Ana'], $this->post($ana, 'use-link', ['secret' => $secret])->body);
+        $this->assertSame('Ana', $this->get($ana)->body['me']['first_name']);
+    }
+
+    /** Used by another account, expired, or invented: the same words, so a link found somewhere tells nothing. */
+    public function testALinkThatIsNoLongerGood(): void
+    {
+        $used = $this->linkFor($this->anaOnFile());
+        $this->post($this->account('ana-nova', 'outro@exemplo.invalid'), 'use-link', ['secret' => $used]);
+        $other = $this->account('outra', 'outra@exemplo.invalid');
+        $answer = $this->post($other, 'use-link', ['secret' => $used]);
+        $this->assertRefused(422, 'invalid_link', $answer);
+        $this->assertEquals($answer, $this->post($other, 'use-link', ['secret' => str_repeat('x', 43)]));
+
+        $old = $this->linkFor($this->anaOnFile('segunda@exemplo.invalid'), Links::CONTA);
+        $this->clock->moveTo('2099-01-13 10:00:00'); // It lasts two days.
+        $this->assertEquals($answer, $this->post($other, 'use-link', ['secret' => $old]));
+    }
+
+    /** "Parar de receber convites", pressed by somebody who is not logged in. */
+    public function testStoppingInvitationsWithoutLogin(): void
+    {
+        $ana = $this->anaOnFile();
+        $this->assertSame(['stopped' => true], $this->post(null, 'stop', ['secret' => $this->linkFor($ana)])->body);
+        $this->assertSame(1, $this->quantas('pessoa', "pessoa_id = $ana AND sem_convites_em IS NOT NULL"));
+        $this->assertRefused(422, 'invalid_link', $this->post(null, 'stop', ['secret' => str_repeat('x', 43)]));
+        $this->assertRefused(422, 'invalid_link', $this->post(null, 'stop', []));
+    }
+
+    /** Everything else needs a login. */
+    public function testAVisitorCanOnlyLookAndStop(): void
+    {
+        $this->assertSame(200, $this->get(null)->status);
+        foreach (['arrive', 'start', 'ask-link', 'use-link', 'registration', 'signup?event=' . self::EVENT] as $address) {
+            $this->assertRefused(401, 'not_logged_in', $this->post(null, $address));
+        }
+        $this->assertRefused(401, 'not_logged_in', $this->get(null, 'registration'));
+    }
+}

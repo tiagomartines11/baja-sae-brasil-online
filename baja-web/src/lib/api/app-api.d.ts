@@ -55,6 +55,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/volunteer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The page /voluntarios */
+        get: operations["getVolunteer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/arrive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connects the account to somebody already on file, when the forum confirmed their address */
+        post: operations["volunteerArrive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "É minha primeira vez" */
+        post: operations["volunteerStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/ask-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Já fui voluntário", e-mails a link to the address on file */
+        post: operations["volunteerAskLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/use-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connects the account to the person a link was e-mailed to */
+        post: operations["volunteerUseLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Parar de receber convites", from an e-mail */
+        post: operations["volunteerStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Meu cadastro", with what we already know */
+        get: operations["getVolunteerRegistration"];
+        put?: never;
+        /** Sends the registration to HR, or corrects it */
+        post: operations["sendVolunteerRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/registration/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the registration as it is filled in */
+        put: operations["saveVolunteerRegistrationDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Minha inscrição" in one event */
+        get: operations["getVolunteerSignup"];
+        put?: never;
+        /** Signs up, or changes the sign-up */
+        post: operations["sendVolunteerSignup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/signup/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the sign-up as it is filled in */
+        put: operations["saveVolunteerSignupDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/signup/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leaves one part of the event, or all of it */
+        post: operations["withdrawVolunteer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -107,6 +296,142 @@ export interface components {
             /** @description Only with ?resume=1 and nobody logged in. When not null, send the page there with ?redirect=<this page's address>; the forum brings it back logged in. */
             resume_url: string | null;
         };
+        VolunteerOverview: {
+            open_events: {
+                code: string;
+                name: string;
+                opens_at: string | null;
+                closes_at: string | null;
+            }[];
+            /** @description The address to write to */
+            contact: string | null;
+            /** @description Null for a visitor, and for an account not connected to a person yet */
+            me: null | {
+                first_name: string;
+                registration: components["schemas"]["VolunteerRegistrationStatus"];
+                signups: components["schemas"]["VolunteerSignup"][];
+            };
+        };
+        /** @enum {unknown} */
+        VolunteerRegistrationState: "rascunho" | "em_analise" | "falta_informacao" | "aprovado" | "recusado";
+        VolunteerRegistrationStatus: null | {
+            state: components["schemas"]["VolunteerRegistrationState"];
+            label: string;
+            /** @description Null while they never sent it, also for somebody approved from an old spreadsheet */
+            sent_at: string | null;
+            /** @description What HR wrote to them */
+            message: string | null;
+        };
+        VolunteerSignup: {
+            event: {
+                code: string;
+                name: string;
+            };
+            /** @enum {unknown} */
+            state: "draft" | "sent" | "withdrawn";
+            sent_at: string | null;
+            has_unsent_changes: boolean;
+            parts: {
+                code: string;
+                name: string;
+                /**
+                 * @description What the person may know. Before HR publishes the result it is "inscrito", or "desistiu".
+                 * @enum {unknown}
+                 */
+                state: "inscrito" | "selecionado" | "lista_de_espera" | "recusado" | "nao_elegivel" | "confirmado" | "desistiu";
+                label: string;
+                /** @description Only with recusado: who to write to */
+                contact: string | null;
+            }[];
+        };
+        VolunteerRegistrationForm: {
+            status: components["schemas"]["VolunteerRegistrationStatus"];
+            contact: string | null;
+            form: components["schemas"]["Form"] | null;
+            privacy: components["schemas"]["Agreement"] | null;
+            answers: components["schemas"]["Answers"];
+            /** @description Masked. When not null, the question about it may stay blank. */
+            cpf: string | null;
+            draft_saved_at: string | null;
+        };
+        VolunteerSignupForm: {
+            event: {
+                code: string;
+                name: string;
+                closes_at: string | null;
+            };
+            registration: components["schemas"]["VolunteerRegistrationStatus"];
+            signup: components["schemas"]["VolunteerSignup"] | null;
+            /** @description What was sent last, with the questions as they were asked */
+            sent_answers: {
+                type: components["schemas"]["QuestionType"];
+                text: string;
+                /** @description As in Answers, with names in place of codes. Null when it is not shown again (CPF, diet). */
+                value: unknown;
+            }[];
+            form: components["schemas"]["Form"] | null;
+            privacy: components["schemas"]["Agreement"] | null;
+            answers: components["schemas"]["Answers"];
+            draft_saved_at: string | null;
+        };
+        /** @description Question code to answer. texto_curto, texto_longo and data: a text; sim_nao and aceite: true or false; numero: a number; escolha: a code; varias and ordem: a list of codes; dias: a list of days (2027-03-18); disponibilidade: {"periodos": [{"inicio", "fim", "nota"}]}. */
+        Answers: {
+            [key: string]: unknown;
+        };
+        DraftSaved: {
+            saved_at: string;
+            /** @description Answers left out because something is wrong with them: question code to what */
+            not_saved: {
+                [key: string]: string;
+            };
+        };
+        /** @enum {unknown} */
+        QuestionType: "texto_curto" | "texto_longo" | "escolha" | "varias" | "ordem" | "sim_nao" | "numero" | "data" | "dias" | "disponibilidade" | "aceite";
+        Form: {
+            version_id: number;
+            sections: {
+                title: string;
+                help: string | null;
+                show_if: components["schemas"]["Condition"];
+                questions: components["schemas"]["Question"][];
+            }[];
+        };
+        /** @description Null: always. Otherwise "so_se" of docs/voluntarios.md. */
+        Condition: {
+            [key: string]: unknown;
+        } | null;
+        Question: {
+            code: string;
+            type: components["schemas"]["QuestionType"];
+            text: string;
+            help: string | null;
+            required: boolean;
+            show_if: components["schemas"]["Condition"];
+            /** @description Of a number, a date (text), or how many options */
+            min: number | string | null;
+            /** @description The same; of a text */
+            max: number | string | null;
+            whole_numbers: boolean;
+            options: {
+                code: string;
+                label: string;
+            }[] | null;
+            /** @description Of dias and disponibilidade: 2027-03-18 */
+            first_day: string | null;
+            last_day: string | null;
+            sensitive: boolean;
+            /** @description What aceite accepts, or what a sensitive question asks consent for */
+            agreement: components["schemas"]["Agreement"] | null;
+            is_cpf: boolean;
+        };
+        /** @description A text to read or accept. It has an address, a body, or both. */
+        Agreement: {
+            id: number;
+            title: string;
+            version: string;
+            url: string | null;
+            body: string | null;
+        };
         Error: {
             /** @constant */
             success: false;
@@ -119,7 +444,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "invalid_fields" | "rate_limited" | "internal_error" | "unavailable";
+        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "unknown_person" | "account_in_use" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
         /** @description Any failure */
@@ -226,6 +551,409 @@ export interface operations {
                             label: string;
                             url: string;
                         }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVolunteer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events open now, and where the person stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerOverview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerArrive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Who they are, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Null when we cannot tell who they are, whatever the reason */
+                        first_name: string | null;
+                        connected_now: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerStart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The person exists now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        first_name: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerAskLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The same whether or not the address is known */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        asked: true;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerUseLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What comes after the # of the link */
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Connected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        first_name: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No more invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        stopped: true;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVolunteerRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form; null after HR refused the registration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerRegistrationForm"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendVolunteerRegistration: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of the form that was on the screen */
+                    version_id: number;
+                    /** @description Of the privacy notice that was shown */
+                    privacy_id: number;
+                    answers: components["schemas"]["Answers"];
+                };
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        state: components["schemas"]["VolunteerRegistrationState"];
+                        label: string;
+                        warnings: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveVolunteerRegistrationDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    answers: components["schemas"]["Answers"];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftSaved"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVolunteerSignup: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form while it is open, and what was sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerSignupForm"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendVolunteerSignup: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of the form that was on the screen */
+                    version_id: number;
+                    /** @description Of the privacy notice that was shown */
+                    privacy_id: number;
+                    answers: components["schemas"]["Answers"];
+                };
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signup: components["schemas"]["VolunteerSignup"];
+                        warnings: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveVolunteerSignupDraft: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    answers: components["schemas"]["Answers"];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftSaved"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    withdrawVolunteer: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The code of a part; null for the whole event */
+                    part: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Withdrawn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signup: components["schemas"]["VolunteerSignup"];
                     };
                 };
             };
