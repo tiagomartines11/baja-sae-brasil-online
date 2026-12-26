@@ -51,7 +51,11 @@ final class Servicos
     public readonly Campanhas $campanhas;
     public readonly Contas $contas;
     public readonly Duplicatas $duplicatas;
+    public readonly CadastroVoluntario $cadastroVoluntario;
+    public readonly AnaliseCadastros $analiseCadastros;
     public readonly Inscricoes $inscricoes;
+    public readonly Publicacao $publicacao;
+    public readonly SigilosasGuardadas $guardadas;
     public readonly Lembretes $lembretes;
     public readonly Convites $convites;
     public readonly Retencao $retencao;
@@ -76,10 +80,14 @@ final class Servicos
         $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->cpf, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros);
         $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens));
-        $this->campanhas = new Campanhas($banco, $this->textos, $this->formularios, $this->modelos);
+        $this->campanhas = new Campanhas($banco, $relogio, $this->cadastros, $this->textos, $this->formularios, $this->modelos);
         $this->contas = new Contas($banco, $relogio, $this->pessoas, $this->links, $this->fila);
         $this->duplicatas = new Duplicatas($banco, $relogio, $this->pessoas, $this->cpf, $this->acesso, $this->contas, $this->candidaturas);
         $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos, $this->fila);
+        $this->cadastroVoluntario = new CadastroVoluntario();
+        $this->analiseCadastros = new AnaliseCadastros();
+        $this->publicacao = new Publicacao();
+        $this->guardadas = new SigilosasGuardadas();
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila);
         $this->retencao = new Retencao($banco, $relogio);

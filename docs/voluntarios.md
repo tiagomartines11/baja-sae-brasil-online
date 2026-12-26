@@ -604,9 +604,13 @@ first.
 ## For developers
 
 Start at `Baja\Voluntario\Servicos::daAplicacao()`, which has every service
-ready. The services do not check who is asking, except where they hand over a
-CPF or a sensitive answer. **A page must first ask**
-`Authorization::can(...)`, and `acesso->exigir(...)` for one person.
+ready. A service that takes a `User` checks what that user may do. The others
+do not, except where they hand over a CPF or a sensitive answer: **a page must
+first ask** `Authorization::can(...)`, and `acesso->exigir(...)` for one person.
+
+> **Being built (stage 2b).** The services marked *(2b)* below have their
+> signature, and throw a `LogicException` until their body is pushed. The
+> signatures are meant to stay as they are.
 
 ### For the volunteers' pages (BAJAAPP-120)
 
@@ -627,24 +631,63 @@ and sends it **in the body** of a POST. Do not put it in an address.
    offer both ways, always with the same words: "I am new" (`contas->criar`) and
    "I volunteered before" (`contas->pedirLink`). When `conectada_agora` is true,
    tell them that the account was connected to an existing record.
-3. `inscricoes->formulario($campanhaId)` has everything to show, with the
-   privacy notice. Send its `versao_id` and `texto_id` back with the answers.
-4. `inscricoes->salvarRascunho(...)`, then `inscricoes->enviar(...)`.
-   `RespostasInvalidas::$erros` has a message for each question.
+3. **The registration comes first** *(2b)*, once for all years.
+   `cadastroVoluntario->ler($programa, $pessoaId)`: when it is null, or
+   `enviado_em` is empty, show `cadastroVoluntario->formulario(...)`. It has the
+   questions, the privacy notice, and what we already know (`valores`), for the
+   person to confirm. Then `salvarRascunho(...)` and `enviar(...)`.
+4. `campanhas->abertas($programa)`, then the event's own form:
+   `inscricoes->formulario($campanhaId, $pessoaId)`, `salvarRascunho(...)`,
+   `enviar(...)`. It works while the registration waits for HR, and is refused
+   (`ESTADO`) before it is sent or after it is refused.
+5. For both forms: send `versao_id` and the notice's `texto_id` back with the
+   answers. `RespostasInvalidas::$erros` has a message for each question.
    `Respostas` describes the format of each answer.
-5. For an item, **always** `inscricoes->exigirDona($candidaturaId, $pessoaId)`
+6. `inscricoes->ler($campanhaId, $pessoaId)` has the state of each round **as
+   the person may know it** (`EstadoPublico`) *(2b)*. Never read
+   `voluntario_candidatura.estado` for the person's page: before the result is
+   published it says what they must not see yet.
+7. For an item, **always** `inscricoes->exigirDona($candidaturaId, $pessoaId)`
    before `itens->...`: those functions trust the number they are given.
+   `itens->preenchimento($itemId, $candidaturaId)` *(2b)* has what to fill in
+   beforehand, and whether to offer "Guardar para o próximo evento", which must
+   **start unticked** and goes in the last argument of `itens->responder(...)`.
+   Kept answers count only after the person sends them.
+
+What to say to somebody whose CPF is already on another record: nothing.
+`enviar()` does not report it, and they read "em análise" like everybody else.
 
 `pedirLink` sends at most one e-mail to a person every 15 minutes. **Limiting
 how often one visitor may ask is up to the endpoint.** Cross-site request
 protection is too.
 
+### For HR's pages (BAJAAPP-120)
+
+All of these take the signed-in `User` and refuse with `SEM_PERMISSAO`. Seeing
+needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
+`Pagina` (50 at a time).
+
+| Page | Service |
+|---|---|
+| registrations: list and filters | `analiseCadastros->listar($programa, $filtros, $user, $pagina)` *(2b)* |
+| one registration | `analiseCadastros->ler($cadastroId, $user)` *(2b)* |
+| ask for something, approve, refuse, open again | `analiseCadastros->pedirInformacao`, `aprovar`, `recusar`, `reabrir` *(2b)* |
+| suggested promotions | `analiseCadastros->promocoesSugeridas`, `promover` *(2b)* |
+| two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar` |
+| identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
+| publish the result of a round | `publicacao->publicar($rodadaId, $user)` *(2b)* |
+
+`motivo` is what HR writes for itself, and `mensagem` is what the person reads.
+Label the two fields so that nobody mixes them up.
+
+### For both
+
 Refusals are `Baja\Pessoa\Recusado`, whose message is in Portuguese, can be
 shown as it is, and never has personal data.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*` and `17985000*`, and `baja-infra/mysql/init/15-*.sql`
-and `16-*.sql`.
+migrations `17984000*`, `17985000*` and `17986000*`, and
+`baja-infra/mysql/init/15-*.sql` to `17-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

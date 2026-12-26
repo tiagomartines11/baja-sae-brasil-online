@@ -5,6 +5,7 @@ namespace Baja\Voluntario;
 
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
+use Baja\Rbac\Clock;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\Formularios;
 use DateTimeImmutable;
@@ -21,7 +22,7 @@ use DateTimeImmutable;
  */
 final class Campanhas
 {
-    public function __construct(private Banco $banco, private Textos $textos, private Formularios $formularios, private Modelos $modelos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Formularios $formularios, private Modelos $modelos)
     {
     }
 
@@ -31,6 +32,20 @@ final class Campanhas
         $agora = $agora->format('Y-m-d H:i:s');
         return $campanha !== null && $campanha['estado'] === 'aberta'
             && ($campanha['abre_em'] === null || $campanha['abre_em'] <= $agora) && ($campanha['fecha_em'] === null || $campanha['fecha_em'] >= $agora);
+    }
+
+    /**
+     * The campaigns receiving sign-ups now, of the program and of those under it.
+     *
+     * @return list<array{campanha_id: int, codigo: string, nome: string, programa_id: string, abre_em: ?string, fecha_em: ?string}>
+     */
+    public function abertas(string $programaId): array
+    {
+        $abertas = array_filter(
+            $this->banco->linhas("SELECT * FROM voluntario_campanha WHERE estado = 'aberta' ORDER BY fecha_em IS NULL, fecha_em, campanha_id"),
+            fn(array $c) => self::recebendo($c, $this->relogio->now()) && in_array($programaId, $this->cadastros->programaEAcima((string) $c['programa_id']), true)
+        );
+        return array_values(array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + array_intersect_key($c, array_flip(['codigo', 'nome', 'programa_id', 'abre_em', 'fecha_em'])), $abertas));
     }
 
     /** @return array<string, mixed> its row */

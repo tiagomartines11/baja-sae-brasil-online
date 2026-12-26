@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\Group;
  * had the legacy 'admin' code. Then what PropelMigration_1793110000
  * (BAJAAPP-76) added: four roles for the legacy codes no starting role
  * matched, and premiacao.view, and PropelMigration_1798400200 (BAJAAPP-119)
- * the three volunteer roles. Checked on the dev database, where the same
+ * the four volunteer roles. Checked on the dev database, where the same
  * data comes from baja-infra/mysql/init/09-rbac.sql and 12-rbac-switchover.sql.
  * The switch-over's grants are tested in LegacyMigrationTest.
  *
@@ -35,9 +35,10 @@ final class MigrationDataTest extends RbacDbTestCase
         'platform_admin' => [true, ['platform'], 'ALL'],
         // Everything but what only platform_admin has: role.manage and
         // programa.manage (BAJAAPP-90), which are about the platform; and
-        // voluntario.read_cpf and voluntario.read_sensitive (BAJAAPP-119).
-        // Those two do apply to a program, and are left out on purpose:
-        // managing volunteers does not need their CPFs or sensitive answers.
+        // voluntario.read_cpf, voluntario.read_sensitive and
+        // voluntario.approve (BAJAAPP-119). Those three do apply to a program,
+        // and are left out on purpose: managing volunteers does not need their
+        // CPFs or sensitive answers, and HR decides who is approved.
         'program_manager' => [false, ['programa'], 'ALL_BUT_PLATFORM_ADMIN_ONLY'],
         'event_manager' => [false, ['evento'], [
             'contagem.control', 'contagem.count', 'contagem.pit_log', 'equipe.manage', 'evento.manage', 'fila.manage',
@@ -61,6 +62,8 @@ final class MigrationDataTest extends RbacDbTestCase
         // only a platform admin gives them: see
         // testOnlyThePlatformAdminHandsOutTheVolunteerReaders.
         'volunteer_manager' => [false, ['programa', 'evento'], ['voluntario.manage']],
+        // HR: sees and prepares like volunteer_manager, and decides.
+        'volunteer_hr' => [false, ['programa'], ['voluntario.approve', 'voluntario.manage']],
         'volunteer_cpf_reader' => [true, ['programa', 'evento'], ['voluntario.read_cpf']],
         'volunteer_sensitive_reader' => [true, ['programa', 'evento'], ['voluntario.read_sensitive']],
     ];
@@ -69,7 +72,7 @@ final class MigrationDataTest extends RbacDbTestCase
     {
         $all = array_map(fn(Permission $p) => $p->value, Permission::cases());
         sort($all);
-        $allButAdminOnly = array_values(array_diff($all, ['role.manage', 'programa.manage', 'voluntario.read_cpf', 'voluntario.read_sensitive']));
+        $allButAdminOnly = array_values(array_diff($all, ['role.manage', 'programa.manage', 'voluntario.approve', 'voluntario.read_cpf', 'voluntario.read_sensitive']));
 
         foreach (self::EXPECTED as $code => [$isSystem, $types, $permissions]) {
             $role = $this->rbac->roles->byCode($code);
