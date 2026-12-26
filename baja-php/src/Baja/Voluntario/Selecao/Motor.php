@@ -41,6 +41,8 @@ final class Motor
     /** Change it when the same input may give another result: old runs then say that they cannot be done again. */
     public const VERSAO = 1;
 
+    private const CPF_EM_CONFLITO = 'O CPF que a pessoa informou está em outro cadastro.';
+
     private Condicoes $condicoes;
     /** @var array<int, array<string, mixed>> the demand lines, by id */
     private array $linhas = [];
@@ -166,16 +168,13 @@ final class Motor
             return $duvidas === [] ? null : ['decidir', $duvidas[0], null]; // Somebody of HR said that they take part.
         }
         if ($p['cpf_em_conflito']) {
-            $duvidas[] = 'O CPF que a pessoa informou está em outro cadastro.';
+            $duvidas[] = self::CPF_EM_CONFLITO;
         }
-        foreach ($regras as $regra) {
-            $atende = $this->atende($regra, $p['fatos']);
-            if ($atende === false && $regra['texto_publico'] !== null) {
+        foreach ($this->naoAtendidas($p['fatos']) as [$regra, $duvida]) {
+            if ($duvida === null && $regra['texto_publico'] !== null) {
                 return ['nao_elegivel', 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '".', $regra['texto_publico']];
             }
-            if ($atende !== true) {
-                $duvidas[] = $atende === false ? 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '", que não tem texto público: ela não exclui ninguém sozinha.' : $atende;
-            }
+            $duvidas[] = $duvida ?? 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '", que não tem texto público: ela não exclui ninguém sozinha.';
         }
         return $duvidas === [] ? null : ['decidir', implode(' ', $duvidas), null];
     }
@@ -204,6 +203,38 @@ final class Motor
     public static function vedada(array $linha, array $p): bool
     {
         return array_intersect(array_column($linha['atividades'], 'atividade_id'), $p['relacao']['atividades'] ?? []) !== [];
+    }
+
+    /**
+     * What a selection would have stopped each of these people at, for whoever gets a place without one: somebody of HR has to say that they know.
+     *
+     * @param array<int, array<string, mixed>> $pessoas by candidatura_id, see Entrada::pessoas()
+     * @return array<int, list<array{resumo: string, aviso: string}>> by candidatura_id. aviso may hold a fact about the person (a year); resumo, for messages and records, never does
+     */
+    public static function aConfirmar(array $configuracao, array $pessoas): array
+    {
+        $motor = new self($configuracao, [], '', []);
+        return array_map(static function (array $p) use ($motor): array {
+            $lista = $p['cpf_em_conflito'] ? [['resumo' => 'CPF em outro cadastro', 'aviso' => self::CPF_EM_CONFLITO]] : [];
+            foreach ($motor->naoAtendidas($p['fatos']) as [$regra, $duvida]) {
+                $nome = '"' . DefinicaoRegras::nome($regra) . '"';
+                $lista[] = $duvida === null ? ['resumo' => "não atende à regra $nome", 'aviso' => "Não atende à regra $nome."] : ['resumo' => "sem dados para a regra $nome", 'aviso' => $duvida];
+            }
+            return $lista;
+        }, $pessoas);
+    }
+
+    /** @return list<array{0: array<string, mixed>, 1: ?string}> the rules of eligibility this person does not meet (null), and those we cannot tell about (why) */
+    private function naoAtendidas(array $fatos): array
+    {
+        $lista = [];
+        foreach ($this->configuracao['regras']['elegibilidade'] as $regra) {
+            $atende = $this->atende($regra, $fatos);
+            if ($atende !== true) {
+                $lista[] = [$regra, $atende === false ? null : $atende];
+            }
+        }
+        return $lista;
     }
 
     /** @return bool|string yes, no, or why we cannot tell */

@@ -35,6 +35,8 @@ final class Recusado extends RuntimeException
     public const FORUM = 'forum';
     /** Not possible from the state it is in now. */
     public const ESTADO = 'estado';
+    /** Possible, but only if somebody says that they know what the message warns about. */
+    public const CONFIRMAR = 'confirmar';
     /** Something newer was saved meanwhile, on another device or in another tab. */
     public const DESATUALIZADO = 'desatualizado';
     /** The campaign is not receiving sign-ups. */

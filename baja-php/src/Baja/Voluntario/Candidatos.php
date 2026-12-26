@@ -70,7 +70,8 @@ final class Candidatos
      * Who on the waitlist fits this place: they can work then, and have the rank and the credential. In the order of the selection.
      *
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, ordem (null: signed up after the selection), cargo (name), experiencia (events in these activities),
-     *         preferencia (their place for it, or null), outros_lugares (other open lines they fit: demanda_id, dia, atividades), avisos (in words: registration not approved, CPF on another record, answer about teams not evaluated, teams they stay away from)
+     *         preferencia (their place for it, or null), outros_lugares (other open lines they fit: demanda_id, dia, atividades), avisos (in words: registration not approved, answer about teams not evaluated, teams they stay away from, and what confirmar is about),
+     *         confirmar (true: they do not meet a rule of eligibility, a fact is missing to know, or their CPF is on another record. chamar() then asks for a confirmation)
      */
     public function quemCabe(int $demandaId, User $leitor, int $pagina = 1): Pagina
     {
@@ -94,12 +95,12 @@ final class Candidatos
             $itens[] = ['candidatura_id' => $id, 'pessoa_id' => (int) $pessoas[$id]['pessoa_id'], 'nome' => $pessoas[$id]['nome'], 'apelido' => $pessoas[$id]['apelido'], 'telefone' => $pessoas[$id]['telefone'],
                 'ordem' => $p['ordem'], 'cargo' => $cargos[$p['fatos']['cargo']] ?? null, 'experiencia' => Motor::experiencia($linha, $p), 'preferencia' => $preferencia === PHP_INT_MAX ? null : $preferencia,
                 'outros_lugares' => array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($outros)),
-                'avisos' => array_keys(array_filter([
+                'confirmar' => $p['confirmar'] !== [],
+                'avisos' => [...array_keys(array_filter([
                     'O cadastro de voluntário ainda não foi aprovado: aprove antes de chamar.' => $p['cadastro'] !== EstadoCadastro::APROVADO->value,
-                    'O CPF que a pessoa informou está em outro cadastro.' => $p['cpf_em_conflito'],
                     'Falta avaliar o que a pessoa respondeu sobre vínculo com equipes: avalie antes de chamar.' => ($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA,
                     'O RH decidiu que a pessoa fica fora destas equipes: ' . implode(', ', $p['relacao']['equipes'] ?? []) . '.' => ($p['relacao']['equipes'] ?? []) !== [],
-                ])),
+                ])), ...array_column($p['confirmar'], 'aviso')],
             ];
         }
         return new Pagina($itens, count($cabem), $pagina);
@@ -108,12 +109,16 @@ final class Candidatos
     /**
      * Calls somebody from the waitlist, after the result was published. They read "Selecionado" and get the e-mail at once, and the round is not published again.
      *
+     * Whoever signed up after the selection was never checked against the rules of eligibility, and for anybody a fact or a rule may have changed since. So the rules are looked at now.
+     *
      * @param int[] $demandaIds the lines they are counted on, one a day at most; empty: a place with no line yet
-     * @throws Recusado ESTADO: not published yet, not on the waitlist, registration not approved, answer about teams not evaluated or not eligible because of it, or the round is full. EM_USO: that place was taken meanwhile. VALOR_INVALIDO: they do not fit it
+     * @param bool $mesmoAssim HR saw what the refusal CONFIRMAR says, and calls them all the same. $motivo is why; the record also says what was confirmed
+     * @throws Recusado ESTADO: not published yet, not on the waitlist, registration not approved, answer about teams not evaluated or not eligible because of it, or the round is full. EM_USO: that place was taken meanwhile. VALOR_INVALIDO: they do not fit it, or no reason.
+     *         CONFIRMAR: everything else is fine, but they do not meet a rule, a fact is missing to know, or their CPF is on another record
      */
-    public function chamar(int $candidaturaId, array $demandaIds, string $motivo, User $autor): void
+    public function chamar(int $candidaturaId, array $demandaIds, string $motivo, User $autor, bool $mesmoAssim = false): void
     {
-        $this->banco->transacao(function () use ($candidaturaId, $demandaIds, $motivo, $autor): void {
+        $this->banco->transacao(function () use ($candidaturaId, $demandaIds, $motivo, $autor, $mesmoAssim): void {
             $r = $this->rodadaDa($candidaturaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             if ($r['resultado_publicado_em'] === null) {
                 throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada ainda não foi publicado. Antes disso, mude a proposta da seleção.');
@@ -137,7 +142,7 @@ final class Candidatos
                 }
                 $dias[(string) $l['dia']] = $id;
             }
-            $this->levar($candidaturaId, EstadoCandidatura::SELECIONADO, $motivo, $autor);
+            $this->levar($candidaturaId, EstadoCandidatura::SELECIONADO, $this->confirmado($p['confirmar'], $motivo, $mesmoAssim), $autor);
             foreach ($dias as $demandaId) {
                 $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidaturaId, 'demanda_id' => $demandaId, 'origem' => 'chamada', 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora()]);
             }
@@ -215,6 +220,21 @@ final class Candidatos
         }, $pessoas), $total, $pagina);
     }
 
+    /** @param list<array{resumo: string, aviso: string}> $confirmar @return string the reason, with what was confirmed when there was something */
+    private function confirmado(array $confirmar, string $motivo, bool $mesmoAssim): string
+    {
+        if ($confirmar === []) {
+            return $motivo;
+        }
+        $quais = implode('; ', array_column($confirmar, 'resumo'));
+        if (!$mesmoAssim) {
+            throw new Recusado(Recusado::CONFIRMAR, "Falta a sua confirmação sobre esta pessoa: $quais. Para chamar mesmo assim, confirme e diga o motivo.");
+        }
+        $motivo = trim($motivo);
+        // With no reason, or one that is too long, mudar() refuses. What HR wrote is never cut to make room.
+        return $motivo === '' ? '' : $motivo . mb_substr(" [Confirmado: $quais]", 0, max(0, 500 - mb_strlen($motivo)));
+    }
+
     /** @return array<int, array> the lines with a place nobody has, and that are not over */
     private function abertas(array $r): array
     {
@@ -222,7 +242,7 @@ final class Candidatos
         return array_filter($this->linhas->daRodada($r, soAbertas: true), static fn(array $l) => $l['ocupadas'] < $l['quantidade'] && ($l['fim'] === null || $l['fim'] > $agora));
     }
 
-    /** @return array<int, array> everybody waiting, by candidatura_id, in the order of the selection; what Entrada says of each, and "ordem" */
+    /** @return array<int, array> everybody waiting, by candidatura_id, in the order of the selection; what Entrada says of each, "ordem", and "confirmar" (see Motor::aConfirmar) */
     private function esperam(array $r): array
     {
         $regras = ($this->regras->publicada((int) $r['rodada_id']) ?? ['definicao' => DefinicaoRegras::conferir([], [], LinhasDemanda::dias($r))])['definicao'];
@@ -232,9 +252,11 @@ final class Candidatos
         ), 'ordem', 'candidatura_id');
         $esperam = array_column(self::ESPERAM, 'value');
         $ids = array_flip($this->banco->coluna('SELECT candidatura_id FROM voluntario_candidatura WHERE rodada_id = ? AND estado IN (' . Banco::marcas($esperam) . ')', [$r['rodada_id'], ...$esperam]));
-        $pessoas = [];
-        foreach (array_intersect_key($this->entrada->pessoas($r, $this->entrada->configuracao($r, $regras)), $ids) as $id => $p) {
-            $pessoas[$id] = $p + ['ordem' => isset($ordens[$id]) ? (int) $ordens[$id] : null];
+        $configuracao = $this->entrada->configuracao($r, $regras);
+        $pessoas = array_intersect_key($this->entrada->pessoas($r, $configuracao), $ids);
+        $confirmar = Motor::aConfirmar($configuracao, $pessoas);
+        foreach ($pessoas as $id => $p) {
+            $pessoas[$id] = $p + ['ordem' => isset($ordens[$id]) ? (int) $ordens[$id] : null, 'confirmar' => $confirmar[$id]];
         }
         uksort($pessoas, static fn(int $a, int $b) => [$pessoas[$a]['ordem'] ?? PHP_INT_MAX, $a] <=> [$pessoas[$b]['ordem'] ?? PHP_INT_MAX, $b]);
         return $pessoas;

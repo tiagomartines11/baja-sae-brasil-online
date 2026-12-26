@@ -453,6 +453,21 @@ A registration not approved, or an answer about teams that waits or is
 evaluation changes about somebody who **already has** a place, nothing happens
 by itself: HR decides with `candidatos->decidir`.
 
+Whoever signed up after the selection was never checked against the rules of
+eligibility, and a year or a rule may have changed since for anybody. So
+`quemCabe` checks everybody against the published rules as they are now, and
+warns in `avisos` when somebody:
+
+- does not meet a rule, whether it has a public text or not;
+- has a fact missing, so we cannot tell;
+- has a CPF that is on another record.
+
+These people come with `confirmar => true`. `chamar` refuses them with the
+reason `Recusado::CONFIRMAR`, and the message says what is wrong. To call them
+all the same, HR sends `mesmoAssim: true` with a reason. What was confirmed is
+written next to the reason in `mudancas`. This holds too for somebody HR already
+let through in the selection: calling is a new decision.
+
 Deadlines may be long gone by then. An item with `dias_para_chamados` gives that
 many days to whoever is called.
 
@@ -1052,7 +1067,7 @@ the contract. In the order HR uses them:
 | disagree, go back, approve | `selecoes->mudar`, `desfazer`, `aprovar`. Both of the first two answer with everybody whose result changed: show it |
 | before publishing | `publicacao->previa($rodadaId, $user)` |
 | open places and who fits | `candidatos->vagas`, `quemCabe` |
-| call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas` |
+| call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` |
 | for who leads an activity | `demandas->listar`, `candidatos->daAtividade` |
 
 What a definition of rules looks like is in [Rules](#rules).

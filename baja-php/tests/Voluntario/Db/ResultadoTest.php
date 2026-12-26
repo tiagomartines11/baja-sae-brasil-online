@@ -249,6 +249,85 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->assertSame([$final], $this->lugares($c['caio']));
     }
 
+    /**
+     * Nobody may take part in the first two years after graduating. The
+     * selection ran with Ana only, and the others signed up after it, so it
+     * never looked at them:
+     *
+     *     Bia     graduated in 2090                 nothing to say
+     *     Caio    graduated in 2098, last year      does not meet the rule
+     *     Duda    graduated in 2097                 13 months or almost 3 years: we cannot tell
+     *     Eva     did not say when                  a fact is missing
+     *
+     * HR is warned, and calls the last three only by saying that they know,
+     * with a reason. What was confirmed stays in the record.
+     */
+    public function testWhoWasNeverCheckedAgainstTheRules(): void
+    {
+        $this->aprovada('Ana Teste', [self::QUA]);
+        $this->preparar(10, ['elegibilidade' => [self::REGRA]]);
+        $this->linha('projeto', self::QUA);
+        $this->selecionarEPublicar();
+        $quinta = $this->linha('projeto', self::QUI, 4);
+        $bia = $this->aprovada('Bia Teste');
+        $caio = $this->aprovada('Caio Teste', null, 'assessor', ['ano-formatura' => 2098]);
+        $duda = $this->aprovada('Duda Teste', null, 'assessor', ['ano-formatura' => 2097]);
+        $eva = $this->aprovada('Eva Teste');
+        $this->banco->executar('UPDATE pessoa_formacao SET concluida = 1, ano_conclusao = NULL WHERE pessoa_id = ?', [$this->pessoaDe($eva)]);
+        $this->esvaziarFila();
+
+        $cabem = array_column($this->s->candidatos->quemCabe($quinta, $this->gerente)->itens, null, 'candidatura_id');
+        $regra = 'regra "formado há pelo menos 2 ano(s)"';
+        $this->assertSame([false, true, true, true], array_map(static fn(int $c) => $cabem[$c]['confirmar'], [$bia, $caio, $duda, $eva]));
+        $this->assertSame([[], ["Não atende à $regra."], ['Falta o ano da formatura.']], array_map(static fn(int $c) => $cabem[$c]['avisos'], [$bia, $caio, $eva]));
+        $this->assertStringContainsString('Caso de fronteira', $cabem[$duda]['avisos'][0]);
+
+        $chamar = fn(int $quem, string $motivo = 'Faltou gente', bool $mesmoAssim = false) => fn() => $this->s->candidatos->chamar($quem, [$quinta], $motivo, $this->rh, $mesmoAssim);
+        foreach ([$caio => "não atende à $regra", $duda => "sem dados para a $regra", $eva => "sem dados para a $regra"] as $quem => $oque) {
+            $this->assertStringContainsString($oque, $this->recusa(Recusado::CONFIRMAR, $chamar($quem))->getMessage());
+        }
+        $this->recusa(Recusado::VALOR_INVALIDO, $chamar($caio, '  ', true), 'confirmed, without a reason');
+        $this->recusa(Recusado::VALOR_INVALIDO, $chamar($caio, str_repeat('a', 501), true), 'a reason that is too long');
+        $this->assertSame([['inscrito'], []], [array_values(array_unique(array_map($this->estado(...), [$bia, $caio, $duda, $eva]))), $this->enviados()], 'nobody was called');
+
+        $chamar($bia)();
+        $this->assertSame('Faltou gente', $this->ultima($bia)['motivo']);
+        $chamar($caio, 'Só ele sabe montar a rampa', true)();
+        $this->assertSame(['selecionado', "Só ele sabe montar a rampa [Confirmado: não atende à $regra]"], [$this->estado($caio), $this->ultima($caio)['motivo']]);
+        $longo = str_repeat('a', 500);
+        $chamar($eva, $longo, true)();
+        $this->assertSame($longo, $this->ultima($eva)['motivo'], 'what HR wrote is not cut');
+        $this->assertSame([[$quinta], [$quinta], [], [$quinta]], array_map($this->lugares(...), [$bia, $caio, $duda, $eva]));
+        $this->assertSame(['bia', 'caio', 'eva'], array_keys($this->enviados()));
+    }
+
+    /**
+     * The rules hold for somebody the selection did look at, too. Bia was on
+     * the waitlist and met every rule. Then the year she graduated was
+     * corrected. A CPF that is on another record, which
+     * a selection stops at, asks for the same confirmation.
+     */
+    public function testWhoStoppedMeetingARule(): void
+    {
+        $cpf = self::cpf('123123123');
+        $this->aprovada('Ana Teste', [self::QUA], 'assessor', ['tem-cpf' => true, 'cpf' => $cpf]);
+        $bia = $this->aprovada('Bia Teste', [self::QUI]);
+        $caio = $this->aprovada('Caio Teste', [self::QUI]);
+        $this->preparar(10, ['elegibilidade' => [self::REGRA]]);
+        $this->linha('projeto', self::QUA);
+        $this->selecionarEPublicar();
+        $quinta = $this->linha('projeto', self::QUI, 2);
+        $chamar = fn(int $quem, bool $mesmoAssim = false) => fn() => $this->s->candidatos->chamar($quem, [$quinta], 'Faltou gente', $this->rh, $mesmoAssim);
+        $this->banco->executar('UPDATE pessoa_formacao SET ano_conclusao = 2098 WHERE pessoa_id = ?', [$this->pessoaDe($bia)]);
+        $this->recusa(Recusado::CONFIRMAR, $chamar($bia));
+        $chamar($bia, true)();
+
+        $this->cadastrar($this->pessoaDe($caio), ['tem-cpf' => true, 'cpf' => $cpf]);
+        $this->assertStringContainsString('CPF em outro cadastro', $this->recusa(Recusado::CONFIRMAR, $chamar($caio))->getMessage());
+        $chamar($caio, true)();
+        $this->assertSame([[$quinta], [$quinta]], [$this->lugares($bia), $this->lugares($caio)]);
+    }
+
     /** Before publishing nobody is called: HR changes the proposal instead. */
     public function testNotBeforePublishing(): void
     {

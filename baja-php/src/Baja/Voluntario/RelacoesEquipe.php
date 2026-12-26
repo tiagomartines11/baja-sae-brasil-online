@@ -35,7 +35,7 @@ final class RelacoesEquipe
     public const AGUARDA = 'aguarda';
     public const NENHUMA = 'nenhuma';
     /** What a person HR called "não elegível" reads when a result is published. What HR wrote about them is never shown. */
-    public const TEXTO_PUBLICO = 'A organização avaliou o que você respondeu sobre vínculo com equipes e, por isso, você não pode participar desta vez.';
+    public const TEXTO_PUBLICO = 'A organização avaliou o vínculo com equipe que você informou. Enquanto ele existir, você não pode participar como voluntário. Se isso mudou, atualize o seu cadastro.';
 
     public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Programas $programas)
     {
