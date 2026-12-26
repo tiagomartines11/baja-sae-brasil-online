@@ -29,8 +29,6 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertSame('assessor', $record['suggested_rank']['code']);
         $this->assertStringEndsWith(substr(self::cpf('123123123'), -3), $record['cpf_masked']);
         $this->assertStringNotContainsString(self::cpf('123123123'), (string) json_encode($record));
-        // The answers of the old form, which only somebody who sent it has.
-        $this->assertNull($record['answers']);
         $this->assertSame('(11) 91111-1111', $record['phone']);
     }
 

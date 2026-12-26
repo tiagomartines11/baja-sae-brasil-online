@@ -5,7 +5,6 @@ namespace Baja\Api\App\Hr;
 
 use Baja\Api\App\Profile\CardView;
 use Baja\Api\App\Request;
-use Baja\Api\App\Volunteer\FormView;
 use Baja\Api\App\Volunteer\RegistrationEndpoints as VolunteerRegistration;
 use Baja\Api\App\Volunteer\VolunteerArea;
 use Baja\Pessoa\FichaPessoa;
@@ -115,7 +114,6 @@ final class RegistrationView
                 'state' => $standing['situacao'] ?? FichaPessoa::SITUACAO_PADRAO,
                 'since' => $standing['inicio'] ?? null, 'until' => $standing['expira_em'] ?? null, 'has_reason' => $standing !== null,
             ],
-            'answers' => $record['respostas'] === null ? null : FormView::answers($record['respostas']),
             // The states are the INTERNAL ones: only for HR.
             'signups' => array_map(static fn(array $i): array => [
                 'id' => $i['inscricao_id'], 'event_name' => $i['nome'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']), 'has_sensitive_answers' => $i['tem_sigilosas'],

@@ -2615,7 +2615,7 @@ components:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
-      required: [missing, wrong, motivation, name_change, cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, answers, signups, relation_record, changes, duplicates]
+      required: [missing, wrong, motivation, name_change, cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
       properties:
         missing: { type: array, items: { $ref: '#/components/schemas/MissingField' }, description: What the profile needs before they can sign up }
         wrong:
@@ -2711,11 +2711,6 @@ components:
             since: { type: [string, 'null'] }
             until: { type: [string, 'null'] }
             has_reason: { type: boolean }
-        answers:
-          description: The form they sent last; null when they never did
-          oneOf:
-            - { type: 'null' }
-            - { $ref: '#/components/schemas/SentAnswers' }
         signups:
           type: array
           items:
