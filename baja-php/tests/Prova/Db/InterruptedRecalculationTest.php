@@ -32,8 +32,7 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
      * Two cars are scored. A third save, with a much better time, changes
      * the points of both, and its process is killed while it is writing them.
      *
-     * To kill it at that moment, and not before or after, the test holds car
-     * 1's row (as a slow request would): the process stops there, waiting.
+     * To kill it at that moment, and not before or after, see startAndStopAtCar1().
      */
     private function killARecalculationHalfWay(): void
     {
@@ -41,26 +40,36 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
         $this->saveEntry('NOR', 2, self::normalFields('40.5'));
         $this->assertEquals([1 => 100, 2 => 50], $this->world->points('NOR'));
 
-        $this->world->database->beginTransaction();
-        $this->world->execute("SELECT dados FROM input WHERE evento_id = ? AND prova_id = 'NOR' AND equipe_id = 1 FOR UPDATE", [self::EVENT]);
-        $process = proc_open(self::pageCommand($this->entryRequest('NOR', 3, self::normalFields('10.12'))), [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
-        try {
-            $this->waitUntil('the recalculation is waiting for car 1', fn() => (int)WritableTestDatabase::separatePdo()->query(
-                "SELECT COUNT(*) FROM performance_schema.data_lock_waits w
-                   JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
-                  WHERE l.OBJECT_NAME = 'input' AND l.LOCK_DATA LIKE '%" . self::EVENT . "%'"
-            )->fetchColumn() > 0);
-        } finally {
-            proc_terminate($process, 9);  // SIGKILL: no chance to clean up, as when the server stops
-            proc_close($process);
-            $this->world->database->rollBack();
-        }
+        $process = $this->startAndStopAtCar1($this->entryRequest('NOR', 3, self::normalFields('10.12')));
+        proc_terminate($process, 9);  // SIGKILL: no chance to clean up, as when the server stops
+        proc_close($process);
+        $this->world->database->rollBack();
         $this->waitUntil('MySQL let go of what the dead process held', fn() => (int)$this->world->one("SELECT IS_FREE_LOCK(?)", ['contagem_' . self::EVENT . '_NOR_pontos']) === 1);
 
         // The judge's score is stored. The points are not all right, and it is known.
         $this->assertEquals(10.12, $this->world->stored('NOR', 3)['T']);
         $this->assertTrue($this->world->isOutdated('NOR'));
         $this->assertEquals(100, $this->world->points('NOR')[1], 'car 1 still has the points of before');
+    }
+
+    /**
+     * Sends a request that recalculates NOR, and comes back when it is in
+     * the middle of it. The test holds car 1's row, as a slow request would:
+     * the process stops there, waiting, until database->rollBack().
+     *
+     * @return resource the process
+     */
+    private function startAndStopAtCar1(array $request)
+    {
+        $this->world->database->beginTransaction();
+        $this->world->execute("SELECT dados FROM input WHERE evento_id = ? AND prova_id = 'NOR' AND equipe_id = 1 FOR UPDATE", [self::EVENT]);
+        $process = proc_open(self::pageCommand($request), [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        $this->waitUntil('the recalculation is waiting for car 1', fn() => (int)WritableTestDatabase::separatePdo()->query(
+            "SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+               JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+              WHERE l.OBJECT_NAME = 'input' AND l.LOCK_DATA LIKE '%" . self::EVENT . "%'"
+        )->fetchColumn() > 0);
+        return $process;
     }
 
     private function aMinutePasses(): void
@@ -170,6 +179,44 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
         $setConfig((string)$config);
         $this->assertSame(0, $this->runTheMinuteCheck()[0]);
         $this->assertFalse($this->world->isOutdated('NOR'));
+    }
+
+    /**
+     * WHAT WENT WRONG: an admin pressed "Refresh Pontos", and while the
+     * points were being worked out a judge saved car 3. The save found the
+     * prova busy and left its points to that request, which had read the
+     * scores before it, finished what IT was asked, and never looked again.
+     * Car 3 had no points until the next save, or the check a minute later.
+     */
+    public function testASaveDuringRefreshPontosGetsItsPointsFromIt(): void
+    {
+        $this->world->letJudgeManageTheEvent();
+        $this->world->putScore('NOR', 1, ['T' => 20, 'PEN' => 0]);
+        $refresh = $this->startAndStopAtCar1(['page' => 'prova.php', 'username' => $this->world->judge, 'event' => self::EVENT,
+            'get' => ['id' => 'NOR'], 'post' => ['_csrf' => $this->token(), 'act' => 'Refresh Pontos']]);
+
+        $this->assertSame(302, $this->saveEntry('NOR', 3, self::normalFields('10'))['status'], 'the judge does not wait');
+        $this->assertTrue($this->world->isOutdated('NOR'));
+        $this->world->database->rollBack();
+        proc_close($refresh);
+
+        $this->assertFalse($this->world->isOutdated('NOR'));
+        $this->assertEquals([1 => 50, 3 => 100], $this->world->points('NOR'));
+    }
+
+    /** The same while the lap counting is publishing, which works the points out by itself. */
+    public function testASaveWhileTheLapCountPublishesGetsItsPointsFromIt(): void
+    {
+        $prova = ProvaQuery::create()->filterByEventoId(self::EVENT)->findOneByProvaId('NOR');
+
+        JudgeWorld::asInARequest(fn() => Recalculations::whileHoldingIfFree($prova, function (bool $free): void {
+            $this->assertTrue($free);
+            $this->assertSame(302, $this->saveEntry('NOR', 3, self::normalFields('10'))['status']);
+            $this->assertTrue($this->world->isOutdated('NOR'), 'left to whoever holds the lock');
+        }));
+
+        $this->assertFalse($this->world->isOutdated('NOR'));
+        $this->assertEquals([3 => 100], $this->world->points('NOR'));
     }
 
     /**

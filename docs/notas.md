@@ -66,7 +66,9 @@ out again. `Recalculations` does it, with one row per prova in `recalculo`:
 One process at a time works a prova out. It reads `pedido`, does the work,
 and stores that number in `feito`. Saves that arrive meanwhile raise
 `pedido` again, and one more round covers all of them. Forty saves together
-cost a few rounds, not forty.
+cost a few rounds, not forty. A save that finds the prova busy leaves its work
+to whoever is on it, so whoever held the lock looks at the mark once more after
+letting go.
 
 **Provas that feed another** (`posicoes`): when a prova is done, those that
 read its positions are marked in the same transaction, and worked out next.

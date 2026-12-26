@@ -128,6 +128,16 @@ final class JudgeWorld
         );
     }
 
+    /** Lets the judge also manage the event: "Refresh Pontos" is on a page for whoever does. */
+    public function letJudgeManageTheEvent(): void
+    {
+        $this->execute(
+            "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
+             SELECT u.user_id, r.role_id, 'evento', ?, NOW() FROM user u JOIN role r ON r.code = 'event_manager' WHERE u.username = ?",
+            [$this->event, $this->judge]
+        );
+    }
+
     /** Puts a score straight into the database, as if saved long ago. Its points are not worked out. */
     public function putScore(string $prova, int $car, array $dados): void
     {

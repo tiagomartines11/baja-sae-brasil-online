@@ -141,13 +141,14 @@ final class ConcurrentSavesTest extends JudgeWorldTestCase
     {
         $this->token();
         for ($round = 1; $round <= self::rounds(3); $round++) {
+            $car = 9 + $round;  // a new one each time; car 9 is absent
             $answers = $this->runPagesTogether(array_map(fn(int $points) => [
                 'page' => 'save_rolling_entry.php', 'username' => $this->world->judge, 'event' => self::EVENT, 'get' => ['p' => 'ROL'],
-                'post' => ['_csrf' => $this->token(), 'submit' => 'Salvar', 'team' => (string)$round, 'PTS' => (string)$points, 'MOT' => 'Excesso'],
+                'post' => ['_csrf' => $this->token(), 'submit' => 'Salvar', 'team' => (string)$car, 'PTS' => (string)$points, 'MOT' => 'Excesso'],
             ], range(1, 20)));
 
             $this->assertSame([302], array_values(array_unique(array_column($answers, 'status'))));
-            $this->assertEqualsCanonicalizing(range(1, 20), array_column($this->world->stored('ROL', $round)['entries'], 'PTS'), "round $round");
+            $this->assertEqualsCanonicalizing(range(1, 20), array_column($this->world->stored('ROL', $car)['entries'], 'PTS'), "round $round");
         }
     }
 
@@ -179,11 +180,7 @@ final class ConcurrentSavesTest extends JudgeWorldTestCase
             'pontos' => ['POSPTS' => '100 * ($P_NOR ? $P_NOR : 0) + ($P_SEG ? $P_SEG : 0)'],
         ]);
         $this->world->letJudgeScore('SEG');
-        $this->world->execute(  // "Refresh Pontos" is on a page for whoever manages the event
-            "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
-             SELECT u.user_id, r.role_id, 'evento', ?, NOW() FROM user u JOIN role r ON r.code = 'event_manager' WHERE u.username = ?",
-            [self::EVENT, $this->world->judge]
-        );
+        $this->world->letJudgeManageTheEvent();
 
         for ($round = 1; $round <= self::rounds(3); $round++) {
             $requests = [];

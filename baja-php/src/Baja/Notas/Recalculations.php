@@ -39,6 +39,10 @@ use Throwable;
  * a prova is done, the provas that read its positions are marked in the same
  * transaction that sets "feito", and worked out after it, in order.
  *
+ * WHOEVER HELD THE LOCK LOOKS AT THE MARK AGAIN AFTER LETTING GO. A save
+ * that finds the lock taken leaves its work to the holder, who may already
+ * have read the mark. Without the second look nobody would do that work.
+ *
  * NO TWO PROCESSES CAN WAIT FOR EACH OTHER. The lock is MySQL's GET_LOCK, one
  * per prova, which MySQL lets go when the process dies. A process holds the
  * lock of one prova at a time, never two. A save never waits for it at all:
@@ -66,6 +70,10 @@ final class Recalculations
     private const NOTHING = 'nothing';
     private const BUSY = 'busy';
     private const DONE = 'done';
+    /** Took the lock, and somebody else had just done it. */
+    private const LOOKED = 'looked';
+    /** After these the lock was held, so the mark needs another look. */
+    private const HELD = [self::DONE, self::LOOKED];
 
     /**
      * Marks the prova's points as outdated. Call it in the transaction that
@@ -117,15 +125,17 @@ final class Recalculations
     /**
      * Does the prova's pending work, and then that of the provas it feeds.
      * Never waits: what another process is working on is left to it.
+     *
+     * @param float $until when to stop starting new rounds (microtime), for a request somebody waits for
      */
-    public static function run(string $eventId, string $provaId): void
+    public static function run(string $eventId, string $provaId, float $until = INF): void
     {
         $dependents = [];
         do {
             [$found, $marked] = self::round($eventId, $provaId, 0, true);
             $dependents = $marked === [] ? $dependents : $marked;
-        } while ($found === self::DONE);
-        self::runEach($eventId, $dependents);
+        } while (in_array($found, self::HELD, true) && microtime(true) < $until);
+        self::runEach($eventId, $dependents, $until);
     }
 
     /**
@@ -167,6 +177,13 @@ final class Recalculations
                 self::round($eventId, $provaId, $left, in_array($provaId, $provaIds, true));
             }
         }
+        // What this request waited for is done. Saves that found the lock
+        // taken meanwhile left theirs to it. Should it run out of time, the
+        // mark stays, for the next save or the check of every minute.
+        foreach ($provaIds as $provaId) {
+            self::run($eventId, $provaId, $deadline);
+        }
+        self::runEach($eventId, $dependents, $deadline);
         return true;
     }
 
@@ -185,7 +202,12 @@ final class Recalculations
         $ran = self::lock($prova)->runIfFree(function () use ($publish, &$result): void {
             $result = $publish(true);
         });
-        return $ran ? $result : $publish(false);
+        if (!$ran) {
+            return $publish(false);
+        }
+        // A judge's save that found the lock taken left its work to this request.
+        self::run((string) $prova->getEventoId(), (string) $prova->getProvaId());
+        return $result;
     }
 
     /**
@@ -217,12 +239,12 @@ final class Recalculations
     }
 
     /** @param list<string> $provaIds provas marked by requestDependents(), in order */
-    public static function runEach(string $eventId, array $provaIds): void
+    public static function runEach(string $eventId, array $provaIds, float $until = INF): void
     {
         foreach ($provaIds as $provaId) {
             do {
                 [$found] = self::round($eventId, $provaId, 0, false);
-            } while ($found === self::DONE);
+            } while (in_array($found, self::HELD, true) && microtime(true) < $until);
         }
     }
 
@@ -254,6 +276,9 @@ final class Recalculations
     {
         [$found, $dependents] = self::round($eventId, $provaId, 0, true, $by);
         self::runEach($eventId, $dependents);
+        if (in_array($found, self::HELD, true)) {
+            self::run($eventId, $provaId);
+        }
         return $found === self::DONE;
     }
 
@@ -312,7 +337,7 @@ final class Recalculations
             // "pedido" again, and gets a round of its own.
             $mark = self::mark($eventId, $provaId);
             if (!self::isPending($mark)) {
-                return [self::NOTHING, []];  // whoever had the lock did it
+                return [self::LOOKED, []];  // whoever had the lock did it
             }
             if (function_exists('set_time_limit')) {
                 @set_time_limit(120);
