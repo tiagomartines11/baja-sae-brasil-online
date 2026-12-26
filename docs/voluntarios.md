@@ -954,6 +954,15 @@ place of the registration form and of `meusDados`. **The old functions stay
 until the screens no longer call them**, and are removed in the last commit of
 `feature/bajaapp-135-servicos`. See [what goes away](#what-goes-away).
 
+**Why we ask.** Each field has one line for the person (`porque`), in
+`ParteVoluntarios` and `Perfil`. It is a promise about what SAE does with the
+data, so it only says what SAE confirmed. Where nothing uses a field yet
+(company, city, areas), it only says that it is optional and who sees it.
+
+**Who to write to.** A message that tells the person to write to somebody has the
+address: `responder_a` of the program (`remetente` in the JSON file). Without
+one, that sentence is left out.
+
 `$pessoaId` is always the person who is signed in, worked out from the forum
 account (`contas->entrar`). Never take it from the page.
 

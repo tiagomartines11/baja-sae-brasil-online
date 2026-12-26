@@ -105,7 +105,11 @@ final class VoluntariadoTest extends InscricaoDbTestCase
         $id = (int) $this->banco->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE pessoa_id = ?', [$this->ana]);
         $this->s->analiseCadastros->recusar($id, 'Nota do RH.', 'Neste ano não foi possível.', $rh);
 
-        $this->recusa(Recusado::ESTADO, fn() => $this->pedirParaSer($this->ana));
+        // "Write to HR" helps nobody without an address. It is the one where the answers to the program's e-mails go.
+        $recusa = fn(): string => $this->recusa(Recusado::ESTADO, fn() => $this->pedirParaSer($this->ana))->getMessage();
+        $this->assertSame('O seu pedido para ser voluntário não foi aprovado. Se tiver dúvidas, escreva para voluntarios@exemplo.invalid.', $recusa());
+        $this->banco->executar("DELETE FROM voluntario_remetente WHERE programa_id = 'ZZEXEMPLO'");
+        $this->assertSame('O seu pedido para ser voluntário não foi aprovado.', $recusa(), 'Without an address, the page does not tell her to write to nowhere.');
         $this->assertSame('Neste ano não foi possível.', $this->situacao()['mensagem']);
         $this->assertStringNotContainsString('Nota do RH', json_encode($this->situacao(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }

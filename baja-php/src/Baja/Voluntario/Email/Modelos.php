@@ -126,6 +126,16 @@ final class Modelos
         throw new Recusado(Recusado::NAO_EXISTE, "Falta o remetente dos e-mails do programa $programaId.");
     }
 
+    /** Where the person writes to when they have a question, in words; empty while the program has no address. */
+    public function escrevaPara(string $programaId, string $quando = 'Se tiver dúvidas'): string
+    {
+        try {
+            return " $quando, escreva para {$this->remetente($programaId)['responder_a']}.";
+        } catch (Recusado) {
+            return '';
+        }
+    }
+
     public function salvarRemetente(string $programaId, string $nome, string $responderA): void
     {
         $nome = trim($nome);

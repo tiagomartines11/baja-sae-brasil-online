@@ -140,7 +140,7 @@ final class Inscricoes
         $campanha = $this->aberta($campanhaId);
         $programa = (string) $campanha['programa_id'];
         $cadastro = $this->registro->vale($programa, $pessoaId);
-        Voluntariado::exigirNaoRecusado($cadastro);
+        Voluntariado::exigirNaoRecusado($cadastro, $this->modelos);
         if (($cadastro['estado'] ?? EstadoCadastro::RASCUNHO->value) === EstadoCadastro::RASCUNHO->value) {
             throw new Recusado(Recusado::ESTADO, 'Antes de se inscrever, peça para ser voluntário.');
         }
