@@ -5,8 +5,12 @@ namespace Baja\Voluntario;
 
 use Baja\Model\User;
 use Baja\Pessoa\Banco;
+use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
+use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\Formularios;
 use DateTimeImmutable;
@@ -23,7 +27,9 @@ use DateTimeImmutable;
  */
 final class Campanhas
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Formularios $formularios, private Modelos $modelos, private Programas $programas)
+    private const MOTIVO = 500;
+
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Formularios $formularios, private Modelos $modelos, private Programas $programas, private Pessoas $pessoas, private Publicos $publicos)
     {
     }
 
@@ -40,8 +46,8 @@ final class Campanhas
      * it, with the rounds people can choose. Nothing here is about anybody,
      * so a page may show it without a login.
      *
-     * @return list<array{campanha_id: int, codigo: string, nome: string, programa_id: string, abre_em: ?string, fecha_em: ?string, rodadas: list<array{rodada_id: int, codigo: string, nome: string, conclusao: string, inicio: string, fim: string, evento: ?string}>}>
-     *         conclusao: "presenca" (people go there) or "entrega" (reports); evento: the event's name, null until HR links it
+     * @return list<array{campanha_id: int, codigo: string, nome: string, programa_id: string, abre_em: ?string, fecha_em: ?string, publico: string, publico_rotulo: string, rodadas: list<array{rodada_id: int, codigo: string, nome: string, conclusao: string, inicio: string, fim: string, evento: ?string}>}>
+     *         publico: Publico, with its words in publico_rotulo; conclusao: "presenca" (people go there) or "entrega" (reports); evento: the event's name, null until HR links it
      */
     public function abertas(string $programaId): array
     {
@@ -58,8 +64,8 @@ final class Campanhas
         ) as $r) {
             $rodadas[$r['campanha_id']][] = ['rodada_id' => (int) $r['rodada_id']] + array_diff_key($r, ['campanha_id' => 0]);
         }
-        return array_values(array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + array_intersect_key($c, array_flip(['codigo', 'nome', 'programa_id', 'abre_em', 'fecha_em']))
-            + ['rodadas' => $rodadas[$c['campanha_id']] ?? []], $abertas));
+        return array_values(array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + array_intersect_key($c, array_flip(['codigo', 'nome', 'programa_id', 'abre_em', 'fecha_em', 'publico']))
+            + ['publico_rotulo' => Publico::from($c['publico'])->rotulo(), 'rodadas' => $rodadas[$c['campanha_id']] ?? []], $abertas));
     }
 
     /**
@@ -70,13 +76,22 @@ final class Campanhas
      */
     public function paraPessoa(string $programaId, int $pessoaId): array
     {
-        throw new \LogicException('Not built yet (BAJAAPP-135).');
+        $registros = $this->pessoas->registros($pessoaId);
+        $enviadas = $this->banco->coluna("SELECT campanha_id FROM voluntario_inscricao WHERE estado = 'enviada' AND enviada_em IS NOT NULL AND pessoa_id IN (" . Banco::marcas($registros) . ')', $registros);
+        [$dela, $falta] = [[], false];
+        foreach ($this->abertas($programaId) as $c) {
+            $serve = in_array($c['campanha_id'], $enviadas) ? true : $this->publicos->serve($c, $pessoaId);
+            $falta = $falta || $serve === null;
+            $dela = $serve === true ? [...$dela, $c] : $dela;
+        }
+        return ['campanhas' => $dela, 'falta_formacao' => $falta];
     }
 
     /** Who it is for. Needs voluntario.manage. Whoever already signed up stays. @throws Recusado SEM_PERMISSAO */
     public function definirPublico(int $campanhaId, Publico $publico, User $autor): void
     {
-        throw new \LogicException('Not built yet (BAJAAPP-135).');
+        $this->exigir($campanhaId, $autor);
+        $this->gravarPublico($campanhaId, $publico);
     }
 
     /**
@@ -88,13 +103,37 @@ final class Campanhas
      */
     public function abrirExcecao(int $campanhaId, int $pessoaId, string $motivo, User $autor): void
     {
-        throw new \LogicException('Not built yet (BAJAAPP-135).');
+        $this->exigir($campanhaId, $autor);
+        $motivo = trim($motivo);
+        if ($motivo === '' || mb_strlen($motivo) > self::MOTIVO) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Escreva o motivo, com até ' . self::MOTIVO . ' letras.');
+        }
+        $this->pessoas->nome($pessoaId); // Refuses a person that does not exist.
+        $this->banco->executar(
+            'INSERT INTO voluntario_campanha_excecao (campanha_id, pessoa_id, motivo, autor_id, criado_em) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE motivo = VALUES(motivo), autor_id = VALUES(autor_id), criado_em = VALUES(criado_em)',
+            [$campanhaId, $this->pessoas->sobrevivente($pessoaId), $motivo, $autor->getUserId(), $this->relogio->now()->format('Y-m-d H:i:s')]
+        );
     }
 
     /** Takes it back. A sign-up already sent stays. @throws Recusado SEM_PERMISSAO */
     public function tirarExcecao(int $campanhaId, int $pessoaId, User $autor): void
     {
-        throw new \LogicException('Not built yet (BAJAAPP-135).');
+        $this->exigir($campanhaId, $autor);
+        $registros = $this->pessoas->registros($pessoaId);
+        $this->banco->executar('DELETE FROM voluntario_campanha_excecao WHERE campanha_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$campanhaId, ...$registros]);
+    }
+
+    /**
+     * Who HR let in, the last one first. Needs voluntario.manage.
+     *
+     * @return list<array{pessoa_id: int, nome: string, motivo: string, criado_em: string}>
+     * @throws Recusado SEM_PERMISSAO
+     */
+    public function excecoes(int $campanhaId, User $leitor): array
+    {
+        $this->exigir($campanhaId, $leitor);
+        return array_map(fn(array $e) => ['pessoa_id' => $id = $this->pessoas->sobrevivente((int) $e['pessoa_id']), 'nome' => $this->pessoas->nome($id)] + $e,
+            $this->banco->linhas('SELECT pessoa_id, motivo, criado_em FROM voluntario_campanha_excecao WHERE campanha_id = ? ORDER BY criado_em DESC, pessoa_id', [$campanhaId]));
     }
 
     /** @return array<string, mixed> its row */
@@ -117,6 +156,12 @@ final class Campanhas
             $privacidade === null ? null : $this->textos->id($programa, $privacidade),
             $campanhaId,
         ]);
+    }
+
+    /** For the command that loads the file: it does not check who asks. */
+    public function gravarPublico(int $campanhaId, Publico $publico): void
+    {
+        $this->banco->executar('UPDATE voluntario_campanha SET publico = ? WHERE campanha_id = ?', [$publico->value, $campanhaId]);
     }
 
     /** @param string $estado rascunho, aberta or encerrada */
@@ -173,13 +218,26 @@ final class Campanhas
                 }
             });
         }
-        // Nobody can sign up without a registration.
-        $tentar(fn() => $this->programas->conferirFormulario((int) $this->programas->cadastro((string) $c['programa_id'])['formulario_id']));
+        // The profile of whoever signs up needs the program's privacy notice.
+        $tentar(function () use ($c): void {
+            $formulario = $this->programas->cadastro((string) $c['programa_id'])['formulario_id'];
+            if ($formulario !== null) {
+                $this->programas->conferirFormulario((int) $formulario);
+            }
+        });
         foreach (Modelos::codigos() as $codigo) {
-            $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo));
+            $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo, $campanhaId));
         }
         $tentar(fn() => $this->modelos->remetente((string) $c['programa_id']));
         return $faltas;
+    }
+
+    /** @throws Recusado SEM_PERMISSAO */
+    private function exigir(int $campanhaId, User $user): void
+    {
+        if (!Authorization::can($user, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa((string) $this->ler($campanhaId)['programa_id']))) {
+            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem permissão para isto.');
+        }
     }
 
     private function conferirEstado(string $estado): void

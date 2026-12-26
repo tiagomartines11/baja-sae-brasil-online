@@ -13,7 +13,8 @@ use Baja\Voluntario\Cadastros;
  * They are data: HR changes them without a new version of the system.
  *
  * WHICH e-mails exist is in the code, because the code decides when each one
- * goes. So is what may be written between braces in each one: a text with
+ * goes. A campaign may have its own text for the ones about it (DA_CAMPANHA);
+ * without one, it uses the program's. In the code is also what may be written between braces: a text with
  * {nmoe} is refused when it is saved, not when it reaches somebody.
  */
 final class Modelos
@@ -25,6 +26,9 @@ final class Modelos
     public const CADASTRO = 'cadastro_novidade';
     public const INSCRICAO_RECEBIDA = 'inscricao_recebida';
     public const LEMBRETE = 'lembrete';
+
+    /** The ones that are about one campaign. */
+    private const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE];
 
     /** @var array<string, array<string, array{0: string, 1?: bool}>> e-mail => what it may have: an example, and whether it must be there */
     private const CAMPOS = [
@@ -52,9 +56,13 @@ final class Modelos
         return array_keys(self::CAMPOS);
     }
 
-    public function salvar(string $programaId, string $codigo, string $assunto, string $corpo, ?int $autorId): void
+    /** @param int|null $campanhaId the text of this campaign only; null: the program's */
+    public function salvar(string $programaId, string $codigo, string $assunto, string $corpo, ?int $autorId, ?int $campanhaId = null): void
     {
         $campos = self::CAMPOS[$codigo] ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'Não existe esse e-mail. Os que existem: ' . implode(', ', self::codigos()) . '.');
+        if ($campanhaId !== null && !in_array($codigo, self::DA_CAMPANHA, true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, "O e-mail $codigo não é sobre uma campanha. Os que ela pode ter: " . implode(', ', self::DA_CAMPANHA) . '.');
+        }
         $assunto = trim($assunto);
         if ($assunto === '' || trim($corpo) === '' || mb_strlen($assunto) > 200 || preg_match('/[\r\n]/', $assunto) === 1 || strlen($corpo) > 60000) {
             throw new Recusado(Recusado::VALOR_INVALIDO, "O e-mail $codigo precisa de assunto (uma linha, até 200 caracteres) e corpo.");
@@ -71,19 +79,23 @@ final class Modelos
             throw new Recusado(Recusado::VALOR_INVALIDO, "E-mail $codigo: um link não pode ir no assunto.");
         }
         $valores = ['assunto' => $assunto, 'corpo' => $corpo, 'autor_id' => $autorId, 'atualizado_em' => $this->relogio->now()->format('Y-m-d H:i:s')];
-        $atual = $this->banco->linha('SELECT modelo_id, assunto, corpo FROM voluntario_email_modelo WHERE programa_id = ? AND codigo = ?', [$programaId, $codigo]);
+        $atual = $this->banco->linha('SELECT modelo_id, assunto, corpo FROM voluntario_email_modelo WHERE programa_id = ? AND codigo = ? AND campanha_id <=> ?', [$programaId, $codigo, $campanhaId]);
         if ($atual === null) {
-            $this->banco->inserir('voluntario_email_modelo', ['programa_id' => $programaId, 'codigo' => $codigo] + $valores);
+            $this->banco->inserir('voluntario_email_modelo', ['programa_id' => $programaId, 'codigo' => $codigo, 'campanha_id' => $campanhaId] + $valores);
         } elseif ($atual['assunto'] !== $assunto || $atual['corpo'] !== $corpo) {
             $this->banco->executar('UPDATE voluntario_email_modelo SET assunto = ?, corpo = ?, autor_id = ?, atualizado_em = ? WHERE modelo_id = ?', [...array_values($valores), $atual['modelo_id']]);
         }
     }
 
-    /** The program's own text, or the nearest one above it. */
-    public function id(string $programaId, string $codigo): int
+    /** The campaign's own text; without one, the program's, or the nearest one above it. */
+    public function id(string $programaId, string $codigo, ?int $campanhaId = null): int
     {
+        $daCampanha = $campanhaId === null ? null : $this->banco->valor('SELECT modelo_id FROM voluntario_email_modelo WHERE campanha_id = ? AND codigo = ?', [$campanhaId, $codigo]);
+        if ($daCampanha !== null) {
+            return (int) $daCampanha;
+        }
         foreach ($this->cadastros->programaEAcima($programaId) as $programa) {
-            $id = $this->banco->valor('SELECT modelo_id FROM voluntario_email_modelo WHERE programa_id = ? AND codigo = ?', [$programa, $codigo]);
+            $id = $this->banco->valor('SELECT modelo_id FROM voluntario_email_modelo WHERE programa_id = ? AND codigo = ? AND campanha_id IS NULL', [$programa, $codigo]);
             if ($id !== null) {
                 return (int) $id;
             }
@@ -116,9 +128,9 @@ final class Modelos
     }
 
     /** @return array{assunto: string, corpo: string} the e-mail as it would arrive, with invented values */
-    public function previa(string $programaId, string $codigo): array
+    public function previa(string $programaId, string $codigo, ?int $campanhaId = null): array
     {
-        return $this->preencher($this->id($programaId, $codigo), array_map(static fn(array $c) => $c[0], self::CAMPOS[$codigo]));
+        return $this->preencher($this->id($programaId, $codigo, $campanhaId), array_map(static fn(array $c) => $c[0], self::CAMPOS[$codigo]));
     }
 
     /**

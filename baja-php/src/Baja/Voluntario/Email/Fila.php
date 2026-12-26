@@ -55,7 +55,7 @@ final class Fila
         return $this->banco->executar(
             'INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, email_id, campanha_id, candidatura_id, estado, enviar_apos, criado_em)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE chave = chave',
-            [$chave, $this->modelos->id($programaId, $modelo), $pessoaId, $mais['email_id'] ?? null, $mais['campanha_id'] ?? null, $mais['candidatura_id'] ?? null, 'pendente', $agora, $agora]
+            [$chave, $this->modelos->id($programaId, $modelo, $mais['campanha_id'] ?? null), $pessoaId, $mais['email_id'] ?? null, $mais['campanha_id'] ?? null, $mais['candidatura_id'] ?? null, 'pendente', $agora, $agora]
         ) === 1;
     }
 

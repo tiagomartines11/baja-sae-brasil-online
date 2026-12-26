@@ -72,7 +72,7 @@
   "remetente": {"nome": "Voluntários (exemplo)", "responder_a": "voluntarios@exemplo.invalid"},
   "cadastro": {"formulario": "cadastro", "privacidade": "privacidade", "contas_confirmadas_desde": "2017-03-17"},
   "campanhas": [
-    {"codigo": "exemplo-2027", "nome": "Nacional 2027", "abre_em": "2027-01-08 09:00:00", "fecha_em": "2027-01-20 23:59:59", "formulario": "inscricao", "privacidade": "privacidade", "estado": "aberta", "rodadas": [
+    {"codigo": "exemplo-2027", "nome": "Nacional 2027", "abre_em": "2027-01-08 09:00:00", "fecha_em": "2027-01-20 23:59:59", "publico": "todos", "formulario": "inscricao", "privacidade": "privacidade", "estado": "aberta", "rodadas": [
       {"codigo": "presencial", "nome": "Competição", "conclusao": "presenca", "inicio": "2027-03-18", "fim": "2027-03-21", "estado": "aberta", "itens": [
         {"codigo": "confirmar", "nome": "Confirmar presença", "tipo": "confirmacao", "ordem": 1, "prazo": "2027-02-10 23:59:59", "lembretes": "7,3,1"},
         {"codigo": "alimentacao", "nome": "Restrições alimentares", "tipo": "perguntas", "ordem": 2, "formulario": "alimentacao", "prazo": "2027-02-20 23:59:59", "lembretes": "7,3,1"},

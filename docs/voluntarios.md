@@ -1018,7 +1018,7 @@ changed answer about teams waits for HR again.
 #### Signing up: `campanhas`, `inscricoes`
 
 ```php
-campanhas->abertas($programa)                  // as before, + publico: todos | graduandos | demais
+campanhas->abertas($programa)                  // as before, + publico (todos | graduandos | demais), publico_rotulo
 campanhas->paraPessoa($programa, $pessoaId)    // campanhas: only the ones for them; falta_formacao: bool
 inscricoes->formulario($campanhaId, $pessoaId) // as before, + faltas, equipes { texto, respondida_em }
 inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrada, $equipes): array
@@ -1026,12 +1026,15 @@ inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrad
 
 - `inscrever()` takes the place of `enviar()`. `$equipes` null means "Continua
   igual". A text means "Mudou", and HR reads it again.
+- Whoever never asked to be a volunteer cannot sign up (`ESTADO`): take them to
+  `voluntariado` first. HR does not have to have approved it.
 - With something in `faltas` it refuses (`ESTADO`). Here `faltas` also asks for
   the history once: an event, or "Nunca participei".
 - `falta_formacao: true`: there are sign-ups we cannot offer, because we don't
   know their education. Ask for that card, and then read the list again.
 - **Two events on the same days** are refused, also with HR's exception. The
-  message says which one to leave, and where.
+  message says which one to leave, and where: it calls the page "Minhas
+  inscrições".
 - Drafts, `ler`, `minhas`, `desistir` and `cancelar` stay as they are.
 - A sign-up already sent stays theirs when their education changes. HR sees it
   in `fora_do_publico`, and decides.
@@ -1041,7 +1044,7 @@ inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrad
 | | |
 |---|---|
 | `campanhas->definirPublico($campanhaId, Publico, $user)` | who a campaign is for |
-| `campanhas->abrirExcecao($campanhaId, $pessoaId, $motivo, $user)`, `tirarExcecao(...)` | one person who is not in it |
+| `campanhas->abrirExcecao($campanhaId, $pessoaId, $motivo, $user)`, `tirarExcecao($campanhaId, $pessoaId, $user)`, `excecoes($campanhaId, $user)` | one person who is not in it; the list of them |
 | `analiseCadastros->ler(...)` | + `faltas`, `corrigir`, `motivacao`, `nome_mudou` (before, after, when), and `historico` with its ids and what the person pointed out |
 | `analiseCadastros->conferirNome($pessoaId, $manterConferida, $user)` | a name changed after the identity was checked: the check stays or falls |
 | `analiseCadastros->listar(...)` | + filters `contato`: `telefone_errado` or `email_errado`; `nome`: `mudou` |
@@ -1050,7 +1053,13 @@ inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrad
 
 They need `voluntario.manage`; `conferirNome` needs `voluntario.approve`. The
 e-mail texts of one campaign are in the JSON file, as `"emails"` inside the
-campaign. One that is not there is the program's.
+campaign: `convite`, `inscricao_recebida` and `lembrete`. One that is not there
+is the program's. `"publico"`, also there, says who the campaign is for.
+
+**Undergraduates** (`graduandos`) have a degree in progress and none finished.
+**Everybody else** (`demais`) includes who never went to a university. When what
+is on file does not say, we ask, and `voluntarios-convidar.php` does not invite
+them: it shows how many they are, and `--com-formacao-desconhecida` includes them.
 
 **Two campaigns for one event** have separate demand, leaders and allocation:
 HR splits the people it needs between them. BAJAAPP-131 will show both totals

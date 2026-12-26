@@ -10,6 +10,7 @@ use Baja\Rbac\Clock;
 use Baja\Url;
 use Baja\Voluntario\Campanhas;
 use Baja\Voluntario\Itens;
+use Baja\Voluntario\Publicos;
 
 /**
  * Turns a row of the queue into an e-mail, at the moment it is sent
@@ -31,7 +32,7 @@ final class Mensagens
     public const PAGINA_PARAR = '/voluntarios/parar';
     public const PAGINA_INICIAL = '/voluntarios';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos)
     {
     }
 
@@ -69,6 +70,9 @@ final class Mensagens
                 }
                 if ($this->banco->valor("SELECT 1 FROM voluntario_inscricao WHERE campanha_id = ? AND enviada_em IS NOT NULL AND pessoa_id IN ($em) LIMIT 1", [$linha['campanha_id'], ...$registros]) !== null) {
                     return 'ja_inscrita';
+                }
+                if ($this->publicos->serve($campanha, $pessoaId) === false) {
+                    return 'fora_do_publico'; // They graduated since, or HR changed who it is for.
                 }
                 $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::CONVITE, (int) $linha['campanha_id']);
                 $linkId = $link['link_id'];

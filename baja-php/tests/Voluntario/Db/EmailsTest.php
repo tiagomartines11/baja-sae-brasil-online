@@ -171,7 +171,7 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->s->historico->registrar($bia, ['atividade_catalogo_id' => $this->atividade('aero', null, 'AERO'), 'certeza' => 'alocado', 'evento_texto' => 'Evento de 2098', 'ano' => 2098], null);
         $this->esvaziarFila();
 
-        $esperado = ['convidar' => 1, 'ja_convidadas' => 0, 'ja_inscritas' => 1, 'pediram_para_parar' => 1, 'sem_email' => 1, 'suspensas' => 1];
+        $esperado = ['convidar' => 1, 'ja_convidadas' => 0, 'ja_inscritas' => 1, 'pediram_para_parar' => 1, 'sem_email' => 1, 'suspensas' => 1, 'fora_do_publico' => 0, 'formacao_desconhecida' => 0];
         $this->assertSame($esperado, $this->s->convites->convidar($this->campanha, false));
         $this->assertSame([], $this->enviarFila(), 'only counting invites nobody');
         $this->assertSame($esperado, $this->s->convites->convidar($this->campanha, true));
