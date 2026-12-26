@@ -9,10 +9,9 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
-use Baja\Util\Encryption;
 use Baja\Voluntario\Disponibilidade;
+use Baja\Voluntario\SigilosasGuardadas;
 use Baja\Voluntario\Textos;
-use Throwable;
 
 /**
  * Filled in forms (table voluntario_envio), and the only code that touches
@@ -30,16 +29,13 @@ use Throwable;
  * she would be served what she cannot eat. So: no row means nobody knows, and
  * she is asked again. The exception is when the retention rule deleted the
  * answers, after the event, which is written down in the envio.
- *
- * The encrypted text also says which envio and question it belongs to, so a
- * row copied to somebody else does not open.
  */
 final class Envios
 {
     /** A sensitive answer given by fewer people than this is only counted under "outros". */
     public const RARA = 5;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Textos $textos, private AcessoPessoa $acesso)
+    public function __construct(private Banco $banco, private Clock $relogio, private Textos $textos, private AcessoPessoa $acesso, private SigilosasGuardadas $guardadas)
     {
     }
 
@@ -229,7 +225,7 @@ final class Envios
         }, $contas);
     }
 
-    /** The person takes their consent back: their answers under that text are deleted, in every form. */
+    /** The person takes their consent back: their answers under that text are deleted, in every form, and what was kept for the next event. */
     public function retirarConsentimento(array $pessoaIds, int $textoId): void
     {
         $this->banco->transacao(function () use ($pessoaIds, $textoId): void {
@@ -246,19 +242,16 @@ final class Envios
                     $this->guardarSigilosa((int) $envioId, (int) $perguntaId, null, $agora);
                 }
             }
+            $this->guardadas->semConsentimento($pessoaIds, $textoId);
             $this->banco->executar("UPDATE voluntario_aceite SET retirado_em = ? WHERE texto_id = ? AND tipo = 'consentimento' AND retirado_em IS NULL AND pessoa_id IN ($em)", [$agora, $textoId, ...$pessoaIds]);
         });
     }
 
     private function guardarSigilosa(int $envioId, int $perguntaId, #[\SensitiveParameter] mixed $valor, string $agora): void
     {
-        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $texto = json_encode([$envioId, $perguntaId, $valor], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        // Padded, so that the length does not tell a blank from an answer.
-        $texto = sodium_pad($texto, 256);
         $this->banco->executar(
             'INSERT INTO voluntario_resposta_sigilosa (envio_id, pergunta_id, valor_cifrado, criado_em) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE valor_cifrado = VALUES(valor_cifrado)',
-            [$envioId, $perguntaId, base64_encode($nonce . sodium_crypto_secretbox($texto, $nonce, self::chave())), $agora]
+            [$envioId, $perguntaId, Cifra::fechar([$envioId, $perguntaId], $valor), $agora]
         );
     }
 
@@ -273,23 +266,7 @@ final class Envios
 
     private function decifrar(array $linha): mixed
     {
-        $dados = (string) base64_decode($linha['valor_cifrado'], true);
-        $nonce = substr($dados, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $texto = strlen($nonce) === SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ? sodium_crypto_secretbox_open(substr($dados, strlen($nonce)), $nonce, self::chave()) : false;
-        [$envio, $pergunta, $valor] = $texto === false ? [null, null, null] : json_decode(sodium_unpad($texto, 256), true, 16, JSON_THROW_ON_ERROR);
-        if ($envio !== (int) $linha['envio_id'] || $pergunta !== (int) $linha['pergunta_id']) {
-            throw new Recusado(Recusado::SEM_CHAVE, 'Não foi possível abrir as respostas sigilosas: confira a STORAGE_ENCRYPTION_KEY.');
-        }
-        return $valor;
-    }
-
-    private static function chave(): string
-    {
-        try {
-            return Encryption::derivedKey(3, 'pess_sig');
-        } catch (Throwable) {
-            throw new Recusado(Recusado::SEM_CHAVE, 'As respostas sigilosas estão indisponíveis: falta a STORAGE_ENCRYPTION_KEY no servidor.');
-        }
+        return Cifra::abrir([(int) $linha['envio_id'], (int) $linha['pergunta_id']], $linha['valor_cifrado']);
     }
 
     private function guardarResposta(int $envioId, array $p, #[\SensitiveParameter] mixed $valor): void

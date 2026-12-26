@@ -120,7 +120,8 @@ the CPFs are lost**: people have to give them again.
    SET GLOBAL log_bin_trust_function_creators = 1;
    ```
 
-3. Run the migrations as usual. `17985000` is the one for sign-up.
+3. Run the migrations as usual. `17985000` is the one for sign-up, and
+   `17986000` and `17986001` the ones for registration and approval.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `17984000` is there and `17984001` and `17984002` are
@@ -397,7 +398,7 @@ command says so. The days go in the JSON file, and are the same for every
 program:
 
 ```json
-"retencao": {"sigilosas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0}
+"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0}
 ```
 
 (The zeros are to be replaced: 0 is refused.)
@@ -405,6 +406,7 @@ program:
 | Kind | What it deletes | Counted from |
 |---|---|---|
 | `sigilosas` | dietary restrictions | the end of the round |
+| `sigilosas_guardadas` | the diet a person asked to keep for the next event | their last answer |
 | `logistica` | answers to the items: shirt, hotel | the end of the round |
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
 | `mensagens` | the record of e-mails sent, and old links | when they were made |
@@ -413,7 +415,17 @@ Always kept: that the person signed up and how it ended, their history, and
 what they accepted and when. The periods for a person's record and for the
 selection come with stage 3; the first data they apply to is from 2029.
 
-**Dietary restrictions are not in the nightly backup.** After a restore they
+**"Guardar para o próximo evento".** With the diet question, a person may tick
+that we keep a copy of the answer for next time. It is a separate choice, never
+ticked beforehand. The copy is encrypted, apart from the event's answers, and
+only the person's own page shows it. It is replaced when they answer again,
+and deleted when they answer without ticking, when they delete it or take the
+consent back, or after the period of `sigilosas_guardadas`. **Until that period
+is set, the choice is not offered and nothing is kept.** The text the person
+consents to must say all this: see `consentimento-alimentar` in
+`inscricao.json`.
+
+**Neither is in the nightly backup.** After a restore they
 are gone, and everybody shows as "not answered", so they are asked again. See
 [`backup-restore.md`](backup-restore.md#8-volunteers-e-mails-and-dietary-restrictions--only-for-baja_resultados).
 
@@ -431,8 +443,8 @@ the e-mails open them, and until then they lead nowhere.
    SIMULAÇÃO: nada foi gravado.
      ...
      textos              4
-     formularios         3
-     emails              5
+     formularios         4
+     emails              6
      retencao            0
      campanhas           1
      rodadas             1
@@ -690,10 +702,6 @@ ready. A service that takes a `User` checks what that user may do. The others
 do not, except where they hand over a CPF or a sensitive answer: **a page must
 first ask** `Authorization::can(...)`, and `acesso->exigir(...)` for one person.
 
-> **Being built (stage 2b).** The services marked *(2b)* below, or a part of
-> them, have their signature, and throw a `LogicException` until their body is pushed. The
-> signatures are meant to stay as they are.
-
 ### For the volunteers' pages (BAJAAPP-120)
 
 The e-mails already point at these addresses, on the `app` subdomain:
@@ -734,10 +742,16 @@ and sends it **in the body** of a POST. Do not put it in an address.
    published it says what they must not see yet.
 7. For an item, **always** `inscricoes->exigirDona($candidaturaId, $pessoaId)`
    before `itens->...`: those functions trust the number they are given.
-   `itens->preenchimento($itemId, $candidaturaId)` *(2b)* has what to fill in
-   beforehand, and whether to offer "Guardar para o próximo evento", which must
-   **start unticked** and goes in the last argument of `itens->responder(...)`.
-   Kept answers count only after the person sends them.
+   `itens->preenchimento($itemId, $candidaturaId)` has what to fill in
+   beforehand. Its `sigilosas` are the person's diet: only for their own page,
+   never for HR's. When `sigilosas_de` is `guardadas`, say that they come from
+   the last time and ask them to check. They count only after the person sends
+   them, and the consent box always starts unticked.
+8. When `pode_guardar` is true, show "Guardar para o próximo evento". It must
+   **start unticked every time**, and goes in the last argument of
+   `itens->responder(...)`. Sent unticked, it deletes what was kept. Say that
+   next to it when `guardadas->tem($pessoaId)` is true. A button to delete it at
+   any time calls `guardadas->apagar($pessoaId)`.
 
 What to say to somebody whose CPF is already on another record: nothing.
 `enviar()` does not report it, and they read "em análise" like everybody else.

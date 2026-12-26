@@ -2,9 +2,10 @@
   "programa": "EXEMPLO",
   "textos": [
     {"codigo": "privacidade", "versao": "2026-12-01", "titulo": "Aviso de privacidade", "endereco": "https://exemplo.invalid/privacidade"},
-    {"codigo": "consentimento-alimentar", "versao": "1", "titulo": "Uso das suas restrições alimentares", "corpo": [
+    {"codigo": "consentimento-alimentar", "versao": "2", "titulo": "Uso das suas restrições alimentares", "corpo": [
       "Usamos esta resposta só para pedir a sua comida no evento.",
       "Ela fica cifrada, poucas pessoas podem ler, e é apagada depois do evento.",
+      "Se você marcar \"Guardar para o próximo evento\", fica também uma cópia cifrada, que só você vê e pode apagar. Ela preenche esta pergunta na próxima vez, para você confirmar, e é apagada depois de algum tempo sem uso.",
       "Responder é opcional, e você pode retirar o consentimento quando quiser."
     ]},
     {"codigo": "compromisso", "versao": "1", "titulo": "Compromisso do voluntário", "corpo": "Sei que a inscrição não garante uma vaga, e vou avisar se não puder ir."},

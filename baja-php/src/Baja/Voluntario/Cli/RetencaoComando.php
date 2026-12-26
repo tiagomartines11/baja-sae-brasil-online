@@ -32,7 +32,7 @@ final class RetencaoComando extends Comando
         $resultado = $this->s->retencao->aplicar(isset($o['gravar']));
         $this->dizer(isset($o['gravar']) ? "APAGADO.\n" : "SIMULAÇÃO: nada foi apagado.\n");
         foreach ($resultado as $tipo => $r) {
-            $this->dizer(sprintf("  %-10s %6d linhas   %s\n", $tipo, $r['linhas'], $r['dias'] === null ? 'sem prazo definido: tudo fica' : "prazo de {$r['dias']} dias"));
+            $this->dizer(sprintf("  %-20s %6d linhas   %s\n", $tipo, $r['linhas'], $r['dias'] === null ? 'sem prazo definido: tudo fica' : "prazo de {$r['dias']} dias"));
         }
         return self::OK;
     }

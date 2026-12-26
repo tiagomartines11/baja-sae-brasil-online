@@ -11,6 +11,8 @@ use Baja\Rbac\Clock;
  * Deleting what is no longer needed (BAJAAPP-119).
  *
  *     sigilosas   sensitive answers (diet), so many days after the round ends
+ *     sigilosas_guardadas   what the person asked to keep for the next event,
+ *                 after they last answered. No period: nothing is kept
  *     logistica   the answers of the items (shirt, hotel), after the round ends
  *     inscricao   the answers of the sign-up form, days and preferences, after
  *                 the last round of the campaign ends
@@ -25,7 +27,7 @@ use Baja\Rbac\Clock;
  */
 final class Retencao
 {
-    public const TIPOS = ['sigilosas', 'logistica', 'inscricao', 'mensagens'];
+    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'mensagens'];
 
     public function __construct(private Banco $banco, private Clock $relogio)
     {
@@ -60,6 +62,7 @@ final class Retencao
                 try {
                     $linhas = match ($tipo) {
                         'sigilosas' => $this->sigilosas($limite->format('Y-m-d')),
+                        SigilosasGuardadas::RETENCAO => $this->banco->executar('DELETE FROM voluntario_sigilosa_guardada WHERE criado_em < ?', [$limite->format('Y-m-d H:i:s')]),
                         'logistica' => $this->logistica($limite->format('Y-m-d')),
                         'inscricao' => $this->inscricao($limite->format('Y-m-d')),
                         'mensagens' => $this->mensagens($limite->format('Y-m-d H:i:s')),

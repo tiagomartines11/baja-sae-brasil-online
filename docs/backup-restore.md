@@ -1135,7 +1135,7 @@ docker compose --profile tools run --rm erasure-log verify
 | Redis (`redis_data`) | Caches, rate-limit counters, phpBB session lookups, lap-count snapshots and notices: all rebuilt or expired by design. The `/buscar` backoff counters are keyed hashes of document numbers and must not outlive their minutes |
 | The rest of the `phpbb_*_html` volumes | Code, `ext/`, language packs come from the image; `cache/` regenerates; `config.php` is rendered from `.env` at boot and holds a database password; `store/` is phpBB's own scratch |
 | phpBB sessions, login attempts, search index tables | Excluded from the dumps: ephemeral or regenerable (see `backup_excluded_tables`) |
-| Volunteers' dietary restrictions (`voluntario_resposta_sigilosa`) | Health data that is deleted some days after each event; copies kept for years would undo that. The table comes back empty and people are asked again ([step 8](#8-volunteers-e-mails-and-dietary-restrictions--only-for-baja_resultados)) |
+| Volunteers' dietary restrictions (`voluntario_resposta_sigilosa`, and what they kept for the next event, `voluntario_sigilosa_guardada`) | Health data that is deleted some days after each event; copies kept for years would undo that. The tables come back empty and people are asked again ([step 8](#8-volunteers-e-mails-and-dietary-restrictions--only-for-baja_resultados)) |
 | Lap-count snapshot files in the baja-app container's temp folder | A copy of what Redis holds, recomputed from the database |
 | Certificates (PDFs) | Generated on demand from `baja_resultados` |
 | `/etc/letsencrypt` | Re-issued by certbot on a new server |

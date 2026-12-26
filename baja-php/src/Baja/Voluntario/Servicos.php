@@ -81,14 +81,15 @@ final class Servicos
         $this->links = new Links($banco, $relogio);
         $this->textos = new Textos($banco, $relogio, $this->cadastros);
         $this->formularios = new Formularios($banco, $relogio, $this->cadastros, $this->textos);
-        $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso);
+        $this->guardadas = new SigilosasGuardadas($banco, $relogio, $this->pessoas);
+        $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas);
+        $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->cpf, $this->envios);
         $fatos = new Fatos($banco, $relogio, $this->pessoas, $this->cpf, $this->ficha, $this->cadastros);
-        $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->cpf, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos);
+        $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->cpf, $this->candidaturas, $this->formularios, $this->envios, $fatos, $this->textos, $conhecidos, $this->guardadas);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros);
         $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens));
         $this->programas = new Programas($banco, $relogio, $this->cadastros, $this->formularios, $this->textos);
         $this->registroCadastro = new RegistroCadastro($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas);
-        $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->cpf, $this->envios);
         $this->campanhas = new Campanhas($banco, $relogio, $this->cadastros, $this->textos, $this->formularios, $this->modelos, $this->programas);
         $this->contas = new Contas($banco, $relogio, $this->pessoas, $this->links, $this->fila, $this->programas);
         $this->duplicatas = new Duplicatas($banco, $relogio, $this->pessoas, $this->cpf, $this->acesso, $this->contas, $this->candidaturas);
@@ -98,7 +99,6 @@ final class Servicos
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->envios, $this->fila
         );
         $this->publicacao = new Publicacao($banco, $relogio);
-        $this->guardadas = new SigilosasGuardadas();
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila);
         $this->retencao = new Retencao($banco, $relogio);

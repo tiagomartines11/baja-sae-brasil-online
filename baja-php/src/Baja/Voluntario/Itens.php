@@ -13,6 +13,7 @@ use Baja\Voluntario\Formulario\Envios;
 use Baja\Voluntario\Formulario\Fatos;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Respostas;
+use Baja\Voluntario\Formulario\ValoresConhecidos;
 
 /**
  * What each selected person still has to do, or to be given (BAJAAPP-119).
@@ -47,6 +48,8 @@ final class Itens
         private Envios $envios,
         private Fatos $fatos,
         private Textos $textos,
+        private ValoresConhecidos $conhecidos,
+        private SigilosasGuardadas $guardadas,
     ) {
     }
 
@@ -154,13 +157,53 @@ final class Itens
     }
 
     /**
+     * What to fill in beforehand, only for the person's OWN page: the caller
+     * has checked that the candidacy is theirs (Inscricoes::exigirDona).
+     *
+     * "sigilosas" has the diet, which nobody else may be shown: what they
+     * answered for this event, or else what they kept from another one. Both
+     * count only once they send them, with the consent given again.
+     *
+     * @return array{valores: array<string, mixed>, cpf: ?string, sigilosas: array<string, mixed>, sigilosas_de: ?string, pode_guardar: bool}
+     *         valores: by question code, as responder() takes them; cpf: masked, null when we have none;
+     *         sigilosas: by question code, what goes in "valor"; sigilosas_de: "este_evento", "guardadas" or null;
+     *         pode_guardar: offer "Guardar para o próximo evento", always unticked
+     */
+    public function preenchimento(int $itemId, int $candidaturaId): array
+    {
+        [, $c] = $this->abertoPara($itemId, $candidaturaId, 'perguntas');
+        $perguntas = Formularios::perguntas($this->formulario($itemId, $candidaturaId));
+        $pessoaId = $this->pessoas->sobrevivente((int) $c['pessoa_id']);
+        $envio = $this->envios->ultimo(Dono::item((int) $c['inscricao_id'], $itemId, $candidaturaId));
+        $dadas = $envio === null ? [] : $this->envios->sigilosasDaPropriaPessoa((int) $envio['envio_id']);
+        $sensiveis = array_filter($perguntas, static fn(array $p) => $p['sensivel']);
+        $sigilosas = [];
+        foreach ($sensiveis as $p) {
+            $valor = ValoresConhecidos::paraEntrada($p, $dadas[$p['codigo']] ?? null);
+            $sigilosas += $valor === null ? [] : [$p['codigo'] => $valor];
+        }
+        $de = $dadas !== [] ? 'este_evento' : null; // Also when they left it blank for this event: that is their answer.
+        if ($de === null && $sensiveis !== []) {
+            $sigilosas = $this->guardadas->daPropriaPessoa($pessoaId, (string) $c['programa_id'], $perguntas);
+            $de = $sigilosas === [] ? null : 'guardadas';
+        }
+        return [
+            'valores' => $this->conhecidos->para($perguntas, $pessoaId, (string) $c['programa_id'], $envio, (int) $c['campanha_id']),
+            'cpf' => $this->conhecidos->cpf($pessoaId, null),
+            'sigilosas' => $sigilosas, 'sigilosas_de' => $de,
+            'pode_guardar' => $sensiveis !== [] && $this->guardadas->oferece(),
+        ];
+    }
+
+    /**
      * The person answers. The caller has checked that the candidacy is theirs
      * (Inscricoes::exigirDona). Answering again replaces the answer.
      *
+     * @param bool $guardar they ticked "Guardar para o próximo evento". Not ticked: what was kept before is deleted
      * @return string[] warnings to show, in words
      * @throws \Baja\Voluntario\Formulario\RespostasInvalidas
      */
-    public function responder(int $itemId, int $candidaturaId, int $versaoId, #[\SensitiveParameter] array $entrada): array
+    public function responder(int $itemId, int $candidaturaId, int $versaoId, #[\SensitiveParameter] array $entrada, bool $guardar = false): array
     {
         [, $c] = $this->abertoPara($itemId, $candidaturaId, 'perguntas');
         $formulario = $this->formulario($itemId, $candidaturaId);
@@ -171,8 +214,9 @@ final class Itens
         $pessoaId = $this->pessoas->sobrevivente((int) $c['pessoa_id']);
         $jaSabidas = $this->cpf->tem($pessoaId) ? array_column(array_filter($perguntas, static fn(array $p) => $p['fato'] === 'pessoa.cpf'), 'codigo') : [];
         $respostas = Respostas::conferir($perguntas, $entrada, rascunho: false, jaSabidas: $jaSabidas);
-        return $this->banco->transacao(function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId): array {
+        return $this->banco->transacao(function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId, $guardar): array {
             $this->envios->gravar(Dono::item((int) $c['inscricao_id'], $itemId, $candidaturaId), $versaoId, $perguntas, $respostas, rascunho: false);
+            $this->guardadas->trocar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas, $guardar);
             $fatos = $this->fatos->gravar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas);
             if (array_key_exists($c['rodada_id'], $fatos['disponibilidade'])) {
                 $this->candidaturas->gravarDisponibilidade($candidaturaId, $fatos['disponibilidade'][$c['rodada_id']]);

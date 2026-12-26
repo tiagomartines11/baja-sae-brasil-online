@@ -84,7 +84,7 @@ final class ComandosInscricaoTest extends InscricaoDbTestCase
         [$codigo, $saida] = $this->rodar(RetencaoComando::class);
         $this->assertSame(Comando::OK, $codigo);
         $this->assertStringContainsString('SIMULAÇÃO', $saida);
-        $this->assertSame(3, substr_count($saida, 'sem prazo definido: tudo fica'));
+        $this->assertSame(4, substr_count($saida, 'sem prazo definido: tudo fica'));
         $this->assertStringContainsString('prazo de 90 dias', $saida);
     }
 

@@ -46,7 +46,8 @@ backup_min_tables() {
 #                 (Maintenance -> Search index). See docs/backup-restore.md;
 #                 a restore is not complete until that rebuild runs.
 #   deliberately not kept — volunteers' dietary restrictions
-#                 (voluntario_resposta_sigilosa, BAJAAPP-119). Health data,
+#                 (voluntario_resposta_sigilosa, and the copy a person asked to
+#                 keep, voluntario_sigilosa_guardada, BAJAAPP-119). Health data,
 #                 deleted some days after each event, which a copy kept for
 #                 years would undo. Losing them costs one question asked
 #                 again: after a restore, the item shows as not answered.
@@ -81,7 +82,9 @@ backup_excluded_tables() {
                 phpbb_search_results
             ;;
         baja_resultados)
-            echo voluntario_resposta_sigilosa
+            printf '%s\n' \
+                voluntario_resposta_sigilosa \
+                voluntario_sigilosa_guardada
             ;;
     esac
 }

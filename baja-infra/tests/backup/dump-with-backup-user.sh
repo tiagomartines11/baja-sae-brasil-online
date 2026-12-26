@@ -114,11 +114,13 @@ trap 'cleanup; rm -rf -- "$TMP"' EXIT
 RUN_DIR="${TMP}/run"
 mkdir -p "$RUN_DIR"
 MYSQL_DEFAULTS_FILE="${TMP}/backup.cnf"
-# For step 6: one made-up sensitive answer. It hangs from a form and a
-# person, so the keys are switched off, for this statement only.
+# For step 6: one made-up sensitive answer, and one kept for the next event.
+# They hang from a form and a person, so the keys are switched off, for these
+# statements only.
 marca='RESPOSTA-SIGILOSA-DE-TESTE'
 as_root baja_resultados -e "SET FOREIGN_KEY_CHECKS = 0;
-    INSERT INTO voluntario_resposta_sigilosa (envio_id, pergunta_id, valor_cifrado, criado_em) VALUES (999999, 999999, '${marca}', '2099-01-01')"
+    INSERT INTO voluntario_resposta_sigilosa (envio_id, pergunta_id, valor_cifrado, criado_em) VALUES (999999, 999999, '${marca}', '2099-01-01');
+    INSERT INTO voluntario_sigilosa_guardada (pessoa_id, programa_id, pergunta_codigo, texto_id, valor_cifrado, criado_em) VALUES (999999, 'BAJA', 'teste', 999999, '${marca}', '2099-01-01')"
 for db in "${BACKUP_DATABASES[@]}"; do
     dump_one "$db" > /dev/null
     [[ -s "${RUN_DIR}/${db}.sql" ]] || fail "no dump of ${db}"
@@ -148,10 +150,11 @@ ok "restoring a dump replaces the database: a row added after the dump is gone"
 if grep -q "$marca" "${RUN_DIR}/baja_resultados.sql"; then
     fail "a sensitive answer is in the dump"
 fi
-[[ "$(as_root -e "SELECT COUNT(*) FROM baja_resultados.voluntario_resposta_sigilosa")" == "0" ]] \
-    || fail "after the restore, voluntario_resposta_sigilosa is missing or not empty"
-jq -e '.excluded_tables == ["voluntario_resposta_sigilosa"] and (.table_counts | has("voluntario_resposta_sigilosa") | not)' \
-    "${RUN_DIR}/dbmeta.baja_resultados.json" > /dev/null || fail "the manifest does not say that voluntario_resposta_sigilosa was left out"
+for t in voluntario_resposta_sigilosa voluntario_sigilosa_guardada; do
+    [[ "$(as_root -e "SELECT COUNT(*) FROM baja_resultados.${t}")" == "0" ]] || fail "after the restore, ${t} is missing or not empty"
+    jq -e --arg t "$t" '(.excluded_tables | index($t) != null) and (.table_counts | has($t) | not)' \
+        "${RUN_DIR}/dbmeta.baja_resultados.json" > /dev/null || fail "the manifest does not say that ${t} was left out"
+done
 for t in $(backup_excluded_tables phpbb_baja); do
     grep -q "CREATE TABLE \`${t}\`" "${RUN_DIR}/phpbb_baja.sql" || fail "the structure of ${t} is not in the dump of phpbb_baja"
     if grep -q "INSERT INTO \`${t}\`" "${RUN_DIR}/phpbb_baja.sql"; then

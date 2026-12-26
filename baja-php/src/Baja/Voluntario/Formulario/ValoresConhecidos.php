@@ -115,7 +115,7 @@ final class ValoresConhecidos
     }
 
     /** As the question takes it; null when it does not fit any more, for example an option that is gone. */
-    private static function paraEntrada(array $p, mixed $valor): mixed
+    public static function paraEntrada(array $p, mixed $valor): mixed
     {
         if ($valor === null || $valor === '' || $valor === []) {
             return null;
