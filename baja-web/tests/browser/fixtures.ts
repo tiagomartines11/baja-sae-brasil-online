@@ -18,6 +18,7 @@
  * other or in several windows, and not only on the last one.
  */
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
+import { sites, type SiteOption } from './sites.ts';
 
 /** What went wrong by itself. A test that causes one on purpose empties the list. */
 export interface Problems {
@@ -33,10 +34,13 @@ declare global {
 	}
 }
 
+/** The sites made here. The forum and the judge area are not what is tested. */
+const OUR_SITES = Object.values(sites).map(({ address }) => address);
+const isOurs = (url: string | undefined) => url !== undefined && OUR_SITES.includes(URL.parse(url)?.origin ?? '');
+
 /** Runs inside every page, before any of its own scripts. */
-function watchThePage() {
-	// The forum and the judge area are not what is tested here.
-	if (!location.hostname.startsWith('app.')) return;
+function watchThePage(ourSites: string[]) {
+	if (!ourSites.includes(location.origin)) return;
 	new PerformanceObserver((list) => {
 		for (const entry of list.getEntries()) {
 			const shift = entry as PerformanceEntry & {
@@ -60,23 +64,26 @@ function watchThePage() {
 /** Gives the browser two frames: time to report the last movement. */
 async function waitForReports(context: BrowserContext) {
 	for (const page of context.pages()) {
-		if (!page.url().startsWith('http://app.')) continue;
+		if (!isOurs(page.url())) continue;
 		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 	}
 }
 
-export const test = base.extend<{ problems: Problems }>({
+export const test = base.extend<{ problems: Problems } & SiteOption>({
+	// Which site this run is about; playwright.config.ts says it.
+	site: [sites.baja, { option: true }],
+
 	// auto: watches every test, also one that does not ask for it.
 	problems: [
 		async ({ context }, use) => {
 			const problems: Problems = { moved: [], refused: [], crashed: [] };
 			context.on('weberror', (event) => {
-				if (event.page()?.url().startsWith('http://app.')) problems.crashed.push(String(event.error()));
+				if (isOurs(event.page()?.url())) problems.crashed.push(String(event.error()));
 			});
 			await context.exposeBinding('__report', (_source, kind: 'moved' | 'refused', what: string) => {
 				problems[kind].push(what);
 			});
-			await context.addInitScript(watchThePage);
+			await context.addInitScript(watchThePage, OUR_SITES);
 
 			await use(problems);
 

@@ -5,11 +5,20 @@
  *     baja-infra/tests/app-stack/stack.sh up
  *     baja-infra/tests/app-stack/stack.sh browser
  *
- * Every test runs twice: as a phone and as a desktop computer.
+ * Every test runs twice: as a phone and as a desktop computer. The tests of
+ * the results page run on each site (tests/browser/sites.ts).
  */
 import { defineConfig, devices } from '@playwright/test';
+import { sites, type SiteOption } from './tests/browser/sites.ts';
 
-export default defineConfig({
+const phone = devices['Pixel 7'];
+const computer = { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 768 } };
+
+/** A test file of one site only is named after it. */
+const baja = { testIgnore: 'formula.spec.ts', use: { baseURL: sites.baja.address, site: sites.baja } };
+const formula = { testMatch: ['resultados.spec.ts', 'formula.spec.ts'], use: { baseURL: sites.formula.address, site: sites.formula } };
+
+export default defineConfig<SiteOption>({
 	testDir: 'tests/browser',
 	outputDir: 'test-results',
 	fullyParallel: true,
@@ -19,13 +28,14 @@ export default defineConfig({
 	retries: 0,
 	reporter: [['list']],
 	use: {
-		baseURL: 'http://app.baja.local',
 		locale: 'pt-BR',
 		timezoneId: 'America/Sao_Paulo',
 		trace: 'retain-on-failure'
 	},
 	projects: [
-		{ name: 'celular', use: { ...devices['Pixel 7'] } },
-		{ name: 'computador', use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 768 } } }
+		{ name: 'celular', ...baja, use: { ...phone, ...baja.use } },
+		{ name: 'computador', ...baja, use: { ...computer, ...baja.use } },
+		{ name: 'formula-celular', ...formula, use: { ...phone, ...formula.use } },
+		{ name: 'formula-computador', ...formula, use: { ...computer, ...formula.use } }
 	]
 });

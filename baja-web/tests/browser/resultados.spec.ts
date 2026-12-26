@@ -3,27 +3,30 @@
  *
  * Anybody can open this page, without logging in. It is the page an audience
  * keeps open on their phones during an event.
+ *
+ * Every test here runs on each site, with what sites.ts says about it.
  */
 import { expect, test } from './fixtures';
+import type { SiteUnderTest } from './sites.ts';
 
-/** An event of the development database that is over, so its numbers do not change. */
-const TABLE_ADDRESS = '/resultados?evt=26BR&r=26BR_GER';
+const tableAddress = (site: SiteUnderTest) => `${site.results}?evt=${site.event}&r=${site.overall}`;
 
-test('a visitor finds the results from the front page', async ({ page }) => {
+test('a visitor finds the results from the front page', async ({ page, site }) => {
 	await page.goto('/');
-	await page.getByRole('link', { name: 'Ver os resultados' }).click();
-	await expect(page).toHaveURL(/\/resultados$/);
+	// On some sites the results are the front page.
+	if (site.results !== '/') await page.getByRole('link', { name: 'Ver os resultados' }).click();
+	await expect(page).toHaveURL(site.results);
 	await expect(page.getByRole('heading', { level: 1 })).not.toBeEmpty();
 	await expect(page.getByRole('table').first()).toBeVisible();
 });
 
-test('a table shows every column the API sends, on a phone too', async ({ page, request }) => {
+test('a table shows every column the API sends, on a phone too', async ({ page, request, site }) => {
 	// The situation: 9 or more columns do not fit on a phone. Hiding some
 	// would hide results, so the table slides sideways instead.
-	const answer = await request.get('/api/resultados/resultado.php?evt=26BR&id=26BR_GER&display=1');
+	const answer = await request.get(`/api/resultados/resultado.php?evt=${site.event}&id=${site.overall}&display=1`);
 	const { columns, rows } = await answer.json();
 
-	await page.goto(TABLE_ADDRESS);
+	await page.goto(tableAddress(site));
 	const table = page.getByRole('table').first();
 	await expect(table.locator('tbody tr')).toHaveCount(rows.length);
 	await expect(table.locator('thead').first().locator('th')).toHaveCount(columns.length);
@@ -34,7 +37,7 @@ test('a table shows every column the API sends, on a phone too', async ({ page, 
 	await expect(lastHeader).toBeInViewport();
 });
 
-test('nothing moves while the data is on its way, however slow the connection', async ({ page }) => {
+test('nothing moves while the data is on its way, however slow the connection', async ({ page, site }) => {
 	// The placeholders shown while loading must have the size of what replaces
 	// them. Each answer is held back, so that every loading state is really
 	// drawn. The check itself is in fixtures.ts and runs after each test.
@@ -42,50 +45,50 @@ test('nothing moves while the data is on its way, however slow the connection', 
 		await new Promise((done) => setTimeout(done, 400));
 		await route.continue();
 	});
-	await page.goto(TABLE_ADDRESS);
+	await page.goto(tableAddress(site));
 	await expect(page.getByRole('table').first()).toBeVisible();
 });
 
-test('without the results server, the page says so and does not stay blank', async ({ page }) => {
+test('without the results server, the page says so and does not stay blank', async ({ page, site }) => {
 	await page.route('**/api/resultados/**', (route) => route.abort());
-	await page.goto(TABLE_ADDRESS);
+	await page.goto(tableAddress(site));
 	await expect(page.getByRole('alert')).toContainText('Sem conexão com o servidor de resultados');
 });
 
-test('an event that does not exist gives a clear message', async ({ page }) => {
-	await page.goto('/resultados?evt=99ZZ');
+test('an event that does not exist gives a clear message', async ({ page, site }) => {
+	await page.goto(`${site.results}?evt=99ZZ`);
 	await expect(page.getByRole('alert')).toContainText('Este evento não existe');
 });
 
-test('an address that does not exist gives our own page, with a way out', async ({ page }) => {
+test('an address that does not exist gives our own page, with a way out', async ({ page, site }) => {
 	const response = await page.goto('/nada-aqui');
 	expect(response?.status()).toBe(404);
 	await expect(page.getByRole('alert')).toContainText('Esta página não existe');
 	await page.getByRole('link', { name: 'Ver os resultados' }).click();
-	await expect(page).toHaveURL(/\/resultados$/);
+	await expect(page).toHaveURL(site.results);
 });
 
-test('the links to the other sites stay on this domain', async ({ page }) => {
+test('the links to the other sites stay on this domain', async ({ page, site }) => {
 	// The same files run in development, staging and production. A link with
 	// the production address in it would take a tester to the real forum.
-	await page.goto('/resultados');
-	await expect(page.locator('a', { hasText: 'Fórum' }).first()).toHaveAttribute('href', 'http://forum.baja.local');
+	await page.goto(site.results);
+	await expect(page.locator('a', { hasText: 'Fórum' }).first()).toHaveAttribute('href', site.forum);
 });
 
-test('the chosen theme is kept for the next visit', async ({ page }) => {
-	await page.goto('/resultados');
+test('the chosen theme is kept for the next visit', async ({ page, site }) => {
+	await page.goto(site.results);
 	await page.getByRole('button', { name: 'Menu' }).click();
-	await page.getByRole('button', { name: 'Claro' }).click();
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+	await page.getByRole('button', { name: site.otherTheme.button }).click();
+	await expect(page.locator('html')).toHaveAttribute('data-theme', site.otherTheme.value);
 	await page.reload();
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+	await expect(page.locator('html')).toHaveAttribute('data-theme', site.otherTheme.value);
 });
 
-test('a script that is not ours does not run', async ({ page, problems }) => {
+test('a script that is not ours does not run', async ({ page, problems, site }) => {
 	// The situation: somebody manages to put a script into the page, for
 	// example inside a team's name. The Content-Security-Policy is the last
 	// line of defence: the browser itself must refuse to run it.
-	await page.goto('/resultados');
+	await page.goto(site.results);
 	const ran = await page.evaluate(() => {
 		const script = document.createElement('script');
 		script.textContent = 'window.attackerWasHere = true';
@@ -96,4 +99,29 @@ test('a script that is not ours does not run', async ({ page, problems }) => {
 	// This refusal is the point of the test, so it is not a problem to report.
 	await expect.poll(() => problems.refused.length).toBe(1);
 	problems.refused = [];
+});
+
+test('a site lists only the events of its own competition', async ({ page, request, site }) => {
+	// The situation: both competitions are in the same database. Somebody who
+	// follows Baja must not have to look among Fórmula's events, nor the reverse.
+	const { events } = await (await request.get('/api/resultados/eventos.php')).json();
+	expect(events.length).toBeGreaterThan(0);
+	for (const { event } of events) expect(event.program.site, event.id).toBe(site.program);
+
+	await page.goto(site.results);
+	await expect(page.getByRole('table').first()).toBeVisible();
+	await page.getByRole('button', { name: /Evento/ }).click();
+	// The menu has those events, one button each, and no others.
+	await expect(page.getByRole('dialog').locator('.group button')).toHaveCount(events.length);
+});
+
+test('an event of another competition is not shown, and the page says where it is', async ({ page, site }) => {
+	// The situation: somebody pastes an event's code from one site into the
+	// address of the other. Its numbers under the wrong logo would look like
+	// that competition's results.
+	await page.goto(`${site.results}?evt=${site.foreign.event}`);
+	const message = page.locator('main');
+	await expect(message).toContainText(site.foreign.message);
+	await expect(page.getByRole('link', { name: site.foreign.link, exact: true })).toHaveAttribute('href', site.foreign.address);
+	await expect(page.getByRole('table')).toHaveCount(0);
 });

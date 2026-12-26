@@ -1,0 +1,61 @@
+/**
+ * The sites the browser tests open, and what each one has to try.
+ *
+ * A new site gets an entry here and two projects in playwright.config.ts: then
+ * every test of the results page runs on it too.
+ */
+export interface SiteUnderTest {
+	address: string;
+	/** Its competition, as the API writes it. */
+	program: string;
+	/** Where its results page is. */
+	results: string;
+	/** An event of the test database that is over, so its numbers do not change. */
+	event: string;
+	/** Its overall standings. */
+	overall: string;
+	/** Where the "Fórum" of the bar points to. */
+	forum: string;
+	/** The theme that is not the one it opens in: the name of its button, and what the page then says. */
+	otherTheme: { button: string; value: string };
+	/** Another competition's event: what the page says, and where it sends the visitor. */
+	foreign: { event: string; message: string; link: string; address: string };
+}
+
+export interface SiteOption {
+	site: SiteUnderTest;
+}
+
+export const sites = {
+	baja: {
+		address: 'http://app.baja.local',
+		program: 'BAJA',
+		results: '/resultados',
+		event: '26BR',
+		overall: '26BR_GER',
+		forum: 'http://forum.baja.local',
+		otherTheme: { button: 'Claro', value: 'light' },
+		foreign: {
+			event: '98FO',
+			message: 'Este evento é da competição Fórmula SAE BRASIL',
+			link: 'Fórmula SAE BRASIL',
+			address: '/ir/formula?evt=98FO'
+		}
+	},
+	// Its event is invented: baja-infra/tests/app-stack/formula-event.sql.
+	formula: {
+		address: 'http://resultados.formula.local',
+		program: 'FORMULA',
+		results: '/',
+		event: '98FO',
+		overall: '98FO_GEC',
+		forum: '/ir/forum',
+		otherTheme: { button: 'Escuro', value: 'dark' },
+		foreign: {
+			event: '26BR',
+			message: 'Este evento não existe no site Fórmula SAE BRASIL',
+			link: 'Baja SAE BRASIL',
+			address: '/ir/baja?evt=26BR'
+		}
+	}
+} satisfies Record<string, SiteUnderTest>;

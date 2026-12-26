@@ -76,8 +76,13 @@ jobs:
       - name: Test
         run: npm test
 
+      # One build for each site (src/lib/sites/).
       - name: Build
         run: npm run build
+
+      # Fórmula's files have nothing of the login or of Baja in them.
+      - name: Test the built files
+        run: npm run test:build
 
   # The app on the real stack: forum, PHP, database, nginx and a real browser.
   # The forum is built from this checkout, whatever phpBB version it pins.
@@ -89,7 +94,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      # Cache headers, security headers and routing of the app's host, in the
+      # Cache headers, security headers and routing of the app's host and of
+      # Fórmula's results, in the
       # three listen modes. Builds the app image, which the stack then reuses.
       - name: The app's host in every listen mode
         run: baja-infra/tests/app-host/run-tests.sh

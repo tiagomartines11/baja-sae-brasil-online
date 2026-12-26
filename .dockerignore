@@ -16,7 +16,8 @@
 **/vendor
 **/node_modules
 **/.next
-**/.svelte-kit
+**/.svelte-kit*
+baja-web/.site
 baja-web/build
 baja-web/csp
 baja-web/test-results
