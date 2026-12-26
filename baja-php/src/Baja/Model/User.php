@@ -3,6 +3,9 @@
 namespace Baja\Model;
 
 use Baja\Model\Base\User as BaseUser;
+use Baja\Model\Map\UserTableMap;
+use Propel\Runtime\ActiveQuery\Criteria;
+use Propel\Runtime\Connection\ConnectionInterface;
 
 /**
  * Skeleton subclass for representing a row from the 'user' table.
@@ -16,44 +19,34 @@ use Baja\Model\Base\User as BaseUser;
  */
 class User extends BaseUser
 {
-    /**
-     * Permission codes that are global sentinels rather than real access grants.
-     * 'index' must exist for a user to reach juiz/index.php, but on its own it
-     * grants no meaningful access.
-     */
-    const SENTINEL_PERMISSIONS = ['index'];
+    // What a user may do is not in this row any more: it is their RBAC
+    // grants (user_role, docs/rbac.md, BAJAAPP-76). The `permissions`
+    // column is frozen for one release as the way back, and is still
+    // read for one thing only: a team's own queue code,
+    // {EVT}_FILA_{n}_{team} (Baja\Fila\Fila), which is not a role.
 
     /**
-     * Replace only the permissions that fall within a given scope, preserving
-     * every permission outside it. Use this from any editor that only exposes a
-     * subset of a user's permissions (e.g. the provas of a single event) so that
-     * saving it never wipes permissions the editor can't see.
+     * The table's unique index follows the column's collation, which ignores
+     * accents, while UserQuery::findOneByUsername() does not. So a name can
+     * be "not found" and still be refused by the index. This says so in
+     * words, before the database answers with an error.
      *
-     * @param string[] $scopeCodes   every permission code this editor controls
-     * @param string[] $checkedCodes the codes within the scope that should be granted
-     * @return $this
+     * @throws UsernameTaken
      */
-    public function setScopedPermissions(array $scopeCodes, array $checkedCodes)
+    public function preSave(?ConnectionInterface $con = null): bool
     {
-        $kept = array_filter(
-            $this->getPermissions(),
-            fn($p) => !in_array($p, $scopeCodes, true)
-        );
-        $granted = array_intersect($scopeCodes, $checkedCodes);
-        $merged = array_values(array_unique(array_merge(self::SENTINEL_PERMISSIONS, $kept, $granted)));
-        $this->setPermissions($merged);
-
-        return $this;
-    }
-
-    /**
-     * True when the user holds no permission beyond the global sentinels, i.e.
-     * they can no longer do anything meaningful and the row can be removed.
-     *
-     * @return bool
-     */
-    public function hasNoMeaningfulPermissions(): bool
-    {
-        return count(array_diff($this->getPermissions(), self::SENTINEL_PERMISSIONS)) === 0;
+        $username = (string) $this->getUsername();
+        if ($username !== '' && $this->isColumnModified(UserTableMap::COL_USERNAME)) {
+            // On purpose by the database's own rule, not findOneByUsername().
+            $query = UserQuery::create()->filterByUsername($username);
+            if (!$this->isNew()) {
+                $query->filterByUserId($this->getUserId(), Criteria::NOT_EQUAL);
+            }
+            $existing = $query->findOne($con);
+            if ($existing !== null) {
+                throw new UsernameTaken($username, (string) $existing->getUsername());
+            }
+        }
+        return parent::preSave($con);
     }
 }

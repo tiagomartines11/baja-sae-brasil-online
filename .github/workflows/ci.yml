@@ -5,10 +5,12 @@ on:
     branches:
       - master
       - develop
+      - "platform/**"
   push:
     branches:
       - master
       - develop
+      - "platform/**"
 
 jobs:
   frontend:
@@ -183,6 +185,11 @@ jobs:
       #   06  the lap counting tables; it also edits the 26BR Enduro's
       #       inputs list, so without it CI would not match a dev database
       #   07  the event archive queue (BAJAAPP-67)
+      #   08  the competition programs, and each event's (BAJAAPP-11)
+      #   09  roles and grants (BAJAAPP-12)
+      #   10  event dates; 11 role_audit's append-only triggers
+      #   12  the RBAC switch-over's roles and the seed users' grants (BAJAAPP-76)
+      #   13  programa.manage, for platform_admin only (BAJAAPP-90)
       # 03 and 04 are the forum databases, which SKIP_AUTH pages never read.
       - name: Load the dev seed
         working-directory: baja-infra/mysql/init
@@ -201,6 +208,13 @@ jobs:
           mysql -uroot -proot < 05-seed-baja-resultados.sql
           mysql -uroot -proot < 06-contagem.sql
           mysql -uroot -proot < 07-evento-arquivamento.sql
+          mysql -uroot -proot < 08-programa.sql
+          mysql -uroot -proot < 09-rbac.sql
+          mysql -uroot -proot < 10-evento-datas.sql
+          mysql -uroot -proot < 11-role-audit-triggers.sql
+          mysql -uroot -proot < 12-rbac-switchover.sql
+          mysql -uroot -proot < 13-programa-manage.sql
+          mysql -uroot -proot < 14-head-judge-counting.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition
@@ -263,6 +277,34 @@ jobs:
           BAJA_TEST_DB_USER: root
           BAJA_TEST_DB_PASS: root
         run: vendor/bin/phpunit --testsuite results-archive-db --fail-on-skipped
+
+      # Competition programs (BAJAAPP-11): the migration's backfill (on a
+      # temporary table, never the real events), what the programa and
+      # evento tables refuse, and ProgramaResolver. They are in the db
+      # suite, group "programa"; the rest of that suite is lap counting,
+      # which needs Redis and is not run here. Writes a made-up event and
+      # program, so BAJA_TEST_DB=1 and the account that may write.
+      # --fail-on-skipped: a test skipped here would be a check nobody ran.
+      - name: PHPUnit (competition programs)
+        env:
+          BAJA_TEST_DB: '1'
+          BAJA_TEST_DB_USER: root
+          BAJA_TEST_DB_PASS: root
+        run: vendor/bin/phpunit --testsuite db --group programa --fail-on-skipped
+
+      # RBAC (BAJAAPP-12, BAJAAPP-76, docs/rbac.md): who may do what where,
+      # the delegation rules, the audit trail, expiry, the migrations' data,
+      # and parity: every staff check gives a user holding a migrated grant
+      # the answer the legacy code gave (CallSiteParityTest). In the db
+      # suite, group "rbac", for the same reason as above. Writes made-up
+      # users, events, roles and grants, and removes them.
+      # --fail-on-skipped: a test skipped here would be a check nobody ran.
+      - name: PHPUnit (RBAC)
+        env:
+          BAJA_TEST_DB: '1'
+          BAJA_TEST_DB_USER: root
+          BAJA_TEST_DB_PASS: root
+        run: vendor/bin/phpunit --testsuite db --group rbac --fail-on-skipped
 
       # scripts/formula-engine-compare.php (docs/formula-engine.md): on the
       # seed, eval() and the new formula engine give the same value for every

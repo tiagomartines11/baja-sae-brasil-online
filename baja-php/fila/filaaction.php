@@ -5,6 +5,7 @@ use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
+use Baja\Model\UsernameTaken;
 use Baja\Model\FilaQuery;
 use Baja\Site\OneSignalClient;
 use Baja\Session;
@@ -56,6 +57,13 @@ switch($operacao){
         try {
             $evento_id = htmlspecialchars(strip_tags($_POST['evento_id'] ?? ''), ENT_QUOTES, 'UTF-8');
             $fila_id = htmlspecialchars(strip_tags($_POST['fila_id'] ?? ''), ENT_QUOTES, 'UTF-8');
+            // The number being called: for the queue's manager and its teams,
+            // the two pages that ask (BAJAAPP-115). The public screen
+            // (fila.php) reads it on the server.
+            if (!Fila::podeAcompanharFila($usuario, $evento_id, $fila_id)) {
+                http_response_code(403);
+                die('Forbidden');
+            }
             http_response_code(200);
             echo json_encode(array("operacao"=>"filaAtual","evento_id"=>$evento_id,"fila_id"=>$fila_id,"senhaAtual"=>Fila::getSenhaAtual($evento_id, $fila_id)));
             exit();
@@ -69,7 +77,13 @@ switch($operacao){
             $evento_id = htmlspecialchars(strip_tags($_POST['evento_id'] ?? ''), ENT_QUOTES, 'UTF-8');
             $fila_id = htmlspecialchars(strip_tags($_POST['fila_id'] ?? ''), ENT_QUOTES, 'UTF-8');
             $carro = htmlspecialchars(strip_tags($_POST['carro'] ?? ''), ENT_QUOTES, 'UTF-8');
-            
+
+            // One team's tickets: for that team (its code) or the queue's
+            // manager, as for taking a ticket (BAJAAPP-115).
+            if (!Fila::checkPermissaoFila($usuario, $evento_id, $fila_id, $carro)) {
+                http_response_code(403);
+                die('Forbidden');
+            }
             http_response_code(200);
             echo json_encode(array("operacao"=>"getSenhasCarro","evento_id"=>$evento_id,"fila_id"=>$fila_id,"carro"=>$carro,"senhas"=>Fila::getSenhasCarro($evento_id, $fila_id, $carro)));
             exit();
@@ -108,7 +122,13 @@ switch($operacao){
         try {
             $evento_id = htmlspecialchars(strip_tags($_POST['evento_id'] ?? ''), ENT_QUOTES, 'UTF-8');
             $fila_id = htmlspecialchars(strip_tags($_POST['fila_id'] ?? ''), ENT_QUOTES, 'UTF-8');
-            
+
+            // Every ticket with its team and times: the manager's page only
+            // (filaadmin.php), so the queue's manager only (BAJAAPP-115).
+            if (!Fila::checkPermissaoFila($usuario, $evento_id, $fila_id, null, true)) {
+                http_response_code(403);
+                die('Forbidden');
+            }
             http_response_code(200);
             echo json_encode(array("operacao"=>"getSenhas","evento_id"=>$evento_id,"fila_id"=>$fila_id,"senhas"=>Fila::getFila($evento_id, $fila_id, $limit=1000, $detalhes=true)));
             exit();
@@ -125,7 +145,7 @@ switch($operacao){
             $senha = htmlspecialchars(strip_tags($_POST['senha'] ?? ''), ENT_QUOTES, 'UTF-8');
             $status = htmlspecialchars(strip_tags($_POST['status'] ?? ''), ENT_QUOTES, 'UTF-8');
 
-            if (Fila::checkPermissaoFila($usuario, $evento_id, $fila_id, $equipe_id, true)) {
+            if (Fila::checkPermissaoFila($usuario, $evento_id, $fila_id, null, true)) {
                 if (Fila::setStatus($evento_id, $fila_id, $senha, $status)) {
                     http_response_code(200);
                     echo json_encode(array("operacao"=>"setStatus","evento_id"=>$evento_id,"fila_id"=>$fila_id,"senha"=>$senha,"status"=>$status));
@@ -164,6 +184,9 @@ switch($operacao){
                 http_response_code(403);
                 die('Forbidden');
             }
+        } catch (UsernameTaken $nomeEmUso) {
+            http_response_code(409);
+            die(json_encode(array("erro"=>$nomeEmUso->getMessage())));
         } catch (Exception $e) {
             http_response_code(500);
             die($e);

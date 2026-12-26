@@ -121,7 +121,7 @@ final class HttpReviewPagesTest extends ReviewDbTestCase
 
         // All four fields are in group 1, and the page only saves a complete
         // group (save_entry.php checks that too, see EntryValidator).
-        $saved = $this->postForm($savePage, $cookies, ['submit' => 'Salvar', 'VOLTAS' => '7', 'LAST' => '3600', 'BEST' => '95', 'DESCLAS' => 'NÃO']);
+        $saved = $this->submitForm($entryPage, $savePage, $cookies, ['submit' => 'Salvar', 'VOLTAS' => '7', 'LAST' => '3600', 'BEST' => '95', 'DESCLAS' => 'NÃO']);
         $this->assertSame(302, $saved['status']);
         $this->assertEquals(7, $this->publishedData(self::CAR_A)['VOLTAS']);
 
@@ -130,7 +130,8 @@ final class HttpReviewPagesTest extends ReviewDbTestCase
         $this->assertDoesNotMatchRegularExpression('/<input[^>]+name="VOLTAS"/', $page['body']);
         $this->assertStringContainsString('Calculado pela contagem de voltas', $page['body']);
 
-        $this->postForm($savePage, $cookies, ['submit' => 'Salvar', 'VOLTAS' => '99', 'DESCLAS' => 'SIM']);
+        $saved = $this->submitForm($entryPage, $savePage, $cookies, ['submit' => 'Salvar', 'VOLTAS' => '99', 'DESCLAS' => 'SIM']);
+        $this->assertSame(302, $saved['status'], 'the save went through (only VOLTAS was ignored)');
         $this->assertNotEquals(99, $this->publishedData(self::CAR_A)['VOLTAS']);
         $this->assertSame('SIM', $this->publishedData(self::CAR_A)['DESCLAS']);
     }
@@ -212,7 +213,8 @@ final class HttpReviewPagesTest extends ReviewDbTestCase
         $this->grant(self::CONTROLLER, '00NE_ZZL');
         $cookies = $this->loginAndGetCookies(self::CONTROLLER);
 
-        $answer = $this->postForm(
+        $answer = $this->submitForm(
+            '/00NE/entry.php?p=ZZL&t=' . self::CAR_A,
             '/00NE/save_entry.php?p=ZZL&t=' . self::CAR_A,
             $cookies,
             ['delete' => 'Deletar Nota', 'submit' => 'Salvar', 'DESCLAS' => 'NÃO']
@@ -438,13 +440,13 @@ final class HttpReviewPagesTest extends ReviewDbTestCase
      * SITUATION: the prova does not log the fueling station, and somebody
      * logs its pit lane. The controller reads the "Usuários" page: its help,
      * the question behind "remover" and the messages after adding and
-     * removing a pit logger. An administrator opens the controller's
-     * permissions.
+     * removing a pit logger. An administrator opens the pit logger's roles
+     * (admin_usuario.php, since BAJAAPP-76).
      *
      * EXPECTED: no text speaks of "box e abastecimento": each says
-     * "registro de box", as the page's heading does, and the administrator's
-     * checkbox for the pit log code reads "ZZL · Registro de box". With the
-     * fueling station logged, they say "registro de box e abastecimento".
+     * "registro de box", as the page's heading does, and the pit logger's
+     * role on prova 00NE/ZZL reads "Registro de box". With the fueling
+     * station logged, they say "registro de box e abastecimento".
      */
     public function testTheUsersPageAndThePermissionsPageNameThePitLogAsTheProvaDoes(): void
     {
@@ -453,7 +455,7 @@ final class HttpReviewPagesTest extends ReviewDbTestCase
         $this->grant(self::CONTROLLER, 'admin');
         $this->grant(self::COUNTER, '00NE_ZZL_BOX');
         $cookies = $this->loginAndGetCookies(self::CONTROLLER);
-        $userId = (int) $this->fetchValue('SELECT user_id FROM user WHERE username = ?', [self::CONTROLLER]);
+        $userId = (int) $this->fetchValue('SELECT user_id FROM user WHERE username = ?', [self::COUNTER]);
 
         $users = html_entity_decode($this->get('/00NE/contagem_contadores.php?p=ZZL', $cookies)['body'], ENT_QUOTES);
         $this->assertStringNotContainsStringIgnoringCase('box e abastecimento', $users);
@@ -465,14 +467,14 @@ final class HttpReviewPagesTest extends ReviewDbTestCase
         $this->assertStringContainsString('Usuário removido do registro de box. Os aparelhos', $removed);
 
         $permissions = html_entity_decode($this->get('/admin_usuario.php?id=' . $userId, $cookies)['body'], ENT_QUOTES);
-        $this->assertStringContainsString('ZZL · Registro de box', $permissions);
+        $this->assertMatchesRegularExpression('/Registro de box\s*<span[^>]*>\(pit_logger\)<\/span><\/td>\s*<td>prova 00NE\/ZZL</u', $permissions);
         $this->assertStringNotContainsStringIgnoringCase('box e abastecimento', $permissions);
 
         $this->changeSettings(['abastecimento' => true]);
         $users = html_entity_decode($this->get('/00NE/contagem_contadores.php?p=ZZL', $cookies)['body'], ENT_QUOTES);
         $this->assertStringContainsString('Remover este usuário do registro de box e abastecimento?', $users);
         $permissions = html_entity_decode($this->get('/admin_usuario.php?id=' . $userId, $cookies)['body'], ENT_QUOTES);
-        $this->assertStringContainsString('ZZL · Registro de box e abastecimento', $permissions);
+        $this->assertMatchesRegularExpression('/Registro de box e abastecimento\s*<span[^>]*>\(pit_logger\)/u', $permissions);
     }
 
     /**
@@ -525,7 +527,8 @@ final class HttpReviewPagesTest extends ReviewDbTestCase
     // ------------------------------------------------------------------
 
     /**
-     * Sends a form the way a browser does.
+     * Sends a form exactly as given: the tests that check a request
+     * WITHOUT the form's token is refused use this directly.
      *
      * @param array<string, string> $cookies
      * @param array<string, string> $fields
@@ -534,6 +537,23 @@ final class HttpReviewPagesTest extends ReviewDbTestCase
     private function postForm(string $path, array $cookies, array $fields): array
     {
         return $this->request('POST', $path, $cookies, http_build_query($fields), self::JUIZ_SITE, ['Content-Type: application/x-www-form-urlencoded']);
+    }
+
+    /**
+     * Sends a form the way a browser does: from the page it is on. That
+     * page is opened first and the secret token it printed into its forms
+     * (BAJAAPP-41) is sent with the fields. Without it the save page
+     * answers 403 and saves nothing, as it should for a forged request.
+     *
+     * @param string                $formPage the page that shows the form (entry.php for save_entry.php)
+     * @param array<string, string> $cookies
+     * @param array<string, string> $fields
+     * @return array{status: int, body: string, location: string, contentType: string, cookies: array<string, string>}
+     */
+    private function submitForm(string $formPage, string $action, array $cookies, array $fields): array
+    {
+        $page = $this->get($formPage, $cookies);
+        return $this->postForm($action, $cookies, $fields + ['_csrf' => $this->csrfTokenIn($page['body'])]);
     }
 
     /** The secret token a page printed into its forms. */

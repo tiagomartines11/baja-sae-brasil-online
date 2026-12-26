@@ -16,8 +16,17 @@ use DateTimeZone;
 // exist: the error paths died with "class not found" instead of their message.
 use Exception;
 use Baja\Model\Map\EventoTableMap;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\NodeLifecycle;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
 
-Session::permissionCheck('admin');
+// Cloning creates an event in the reference event's program: evento.manage
+// on that program, checked once the reference is known (below). The form
+// only asks that the user manage events somewhere.
+if (!Authorization::canAnywhere(Session::getCurrentUser(), Permission::EVENTO_MANAGE)) {
+    die(Authorization::REFUSAL);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Cloning creates an event: refused without the form's token, before anything else.
@@ -34,10 +43,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         die("Falta ID novo evento e/ou evento referência.");
     }
 
+    $refParaPrograma = EventoQuery::create()->findPk($refEventoId);
+    if ($refParaPrograma === null
+        || !Authorization::currentUserCan(Permission::EVENTO_MANAGE, ScopeNode::programa((string) $refParaPrograma->getProgramaId()))) {
+        die(Authorization::REFUSAL);
+    }
+
     $con = Propel::getWriteConnection(EventoTableMap::DATABASE_NAME);
 
     try {
-        $con->transaction(function() use (
+        // The clone and its 'evento.create' audit row (BAJAAPP-115) in one
+        // transaction: Propel's own, below, nests inside NodeLifecycle's.
+        NodeLifecycle::forRequest()->createEvento(
+            (int) Session::getCurrentUser()->getUserId(),
+            (string) $novoEventoId,
+            (string) $refParaPrograma->getProgramaId(),
+            fn() => $con->transaction(function() use (
             $refEventoId, $novoEventoId,
             $cloneProvas, $cloneResultados,
             $autoUpdateAno, $con
@@ -61,6 +82,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $novoEvento = new Evento();
             $novoEvento->setEventoId($novoEventoId);
             $novoEvento->setTipo($refEvento->getTipo());
+            // A clone is the same competition again (BAJAAPP-11). Copied
+            // from the reference event, never worked out from the new code.
+            $novoEvento->setProgramaId($refEvento->getProgramaId());
 
             $titulo = $refEvento->getTitulo();
             $nome = $refEvento->getNome();
@@ -139,7 +163,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $newR->save($con);
                 }
             }
-        });
+        }),
+            (string) $refEventoId
+        );
 
         header("Location: evento.php?id=".$novoEventoId); exit;
 

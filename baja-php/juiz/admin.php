@@ -8,8 +8,11 @@ use Baja\Model\UserQuery;
 use Baja\Site\OneSignalClient;
 use Baja\Session;
 use Baja\Site\Html;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
 
-Session::permissionCheck("admin");
+Authorization::require(Permission::EVENTO_MANAGE, Authorization::currentEvent());
 
 $evento = EventoQuery::getCurrentEvent()->getEventoId();
 
@@ -72,8 +75,13 @@ Template::printHeader("Admin");
             <a href="/admin_eventos.php">Administrar eventos</a>
         </td></tr>
         <tr><td>
-            <a href="/admin_usuarios.php">Administrar usuários</a>
+            <a href="admin_usuarios.php">Administrar usuários</a>
         </td></tr>
+<?php if (Authorization::currentUserCan(Permission::PROGRAMA_MANAGE, ScopeNode::platform())) { ?>
+        <tr><td>
+            <a href="/admin_programas.php">Administrar programas</a>
+        </td></tr>
+<?php } ?>
     </tbody>
 </table>
 

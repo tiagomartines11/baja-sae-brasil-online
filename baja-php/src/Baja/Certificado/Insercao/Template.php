@@ -480,13 +480,18 @@ document.querySelectorAll('[data-multi]').forEach(function (bloco) {
     /**
      * The page a user without `certificados` gets.
      *
-     * A rendered page rather than Session::permissionCheck()'s bare die(),
+     * A rendered page rather than Authorization::require()'s bare die(),
      * because most people reaching /juiz are judges and this is a normal
      * thing for them to hit. It says what permission is missing and who
      * grants it, so the reader's next step is asking the right person rather
      * than assuming something is broken.
      */
-    public static function negarAcesso(?User $usuario = null): void
+    /**
+     * The 403 page of the certificate pages.
+     *
+     * @param string[] $programasQueFaltam for someone with certificate access on some programs only: the ones they lack
+     */
+    public static function negarAcesso(?User $usuario = null, array $programasQueFaltam = []): void
     {
         http_response_code(403);
         self::printHeader('Sem permissão', $usuario);
@@ -494,12 +499,19 @@ document.querySelectorAll('[data-multi]').forEach(function (bloco) {
     <div class="card">
         <h1>Você não tem acesso a esta página</h1>
         <p>
-            A emissão de certificados exige a permissão <code>certificados</code>,
-            que é concedida separadamente das permissões de juiz.
+            A emissão de certificados exige o papel de gestor de certificados
+            (<code>certificate_manager</code>) em todos os programas, que é dado
+            separadamente dos papéis de juiz.
         </p>
+<?php if ($programasQueFaltam !== []) { ?>
+        <p id="programas-que-faltam">
+            Você tem esse papel em parte dos programas. Falta:
+            <?= self::e(implode(', ', $programasQueFaltam)) ?>.
+        </p>
+<?php } ?>
         <p class="muted">
             Se você precisa emitir certificados, peça a um administrador do sistema
-            para conceder essa permissão à sua conta.
+            para dar esse papel à sua conta.
         </p>
     </div>
         <?php
