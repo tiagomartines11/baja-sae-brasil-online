@@ -19,7 +19,7 @@ export const CARD_TEXTS: Record<CardCode, { title: string; /** In an empty card:
 	contact: { title: 'Contato', invitation: 'Para falarmos com você quando for preciso.' },
 	identity: { title: 'Identificação', invitation: 'Para sabermos quem é você.' },
 	education: { title: 'Formação', invitation: 'O que você estuda ou estudou.' },
-	work: { title: 'Trabalho', invitation: 'O que você faz ajuda a encontrar a atividade certa para você.' },
+	work: { title: 'Trabalho', invitation: 'Onde você trabalha e as áreas em que tem experiência.' },
 	history: { title: 'Histórico no Baja', invitation: 'Os eventos em que você já esteve, em qualquer papel.' },
 	teams: { title: 'Vínculo com equipes', invitation: 'Para ninguém avaliar uma equipe com que tem ligação.' },
 	preferences: { title: 'Preferências', invitation: 'Convites por e-mail e tamanho de camiseta.' }
