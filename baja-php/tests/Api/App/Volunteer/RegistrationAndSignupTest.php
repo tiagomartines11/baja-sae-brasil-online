@@ -186,7 +186,7 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
     public function testHrAsksForSomething(): void
     {
         $bia = $this->registered('Bia Teste');
-        $id = $this->s->cadastroVoluntario->ler('ZZEXEMPLO', (int) $this->s->pessoas->porConta($bia->forumUserId))['cadastro_id'];
+        $id = (int) $this->banco->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE programa_id = ? AND pessoa_id = ?', ['ZZEXEMPLO', $this->s->pessoas->porConta($bia->forumUserId)]);
         $hr = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
         $this->s->analiseCadastros->pedirInformacao($id, 'Confira o seu telefone.', $hr, 'Nota só do RH');
 
