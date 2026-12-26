@@ -105,7 +105,7 @@
 							{/if}
 						</div>
 					{:else if !isDecided}
-						<p class="muted">Quem decide é o RH de voluntários.</p>
+						<p class="muted who-decides">Quem decide é o RH de voluntários.</p>
 					{/if}
 				</section>
 
@@ -326,6 +326,11 @@
 		margin-top: auto;
 		padding-top: var(--space-4);
 		box-sizing: content-box;
+	}
+	/* At the bottom, as the buttons are: what is above may get shorter. */
+	.who-decides {
+		margin-top: auto;
+		padding-top: var(--space-4);
 	}
 	.buttons {
 		display: flex;

@@ -7,7 +7,9 @@
  * them fail when something on the page moves by itself (fixtures.ts).
  */
 import { expect, fillLogin, test } from './fixtures';
-import { accountOf, CLOSED_EVENT, draftSaved, EVENT_NAME, fillRegistration, goOn, openAs, SIGNUP } from './volunteers';
+import { accountOf, CLOSED_EVENT, draftSaved, EVENT_NAME, fillRegistration, goOn, openAs, SIGNUP, slowAnswers } from './volunteers';
+
+test.beforeEach(({ page }) => slowAnswers(page));
 
 test('a visitor learns what volunteers do and what is open', async ({ page }) => {
 	await page.goto('/voluntarios');

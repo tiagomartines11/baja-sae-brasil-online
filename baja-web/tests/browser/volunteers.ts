@@ -70,12 +70,12 @@ export async function fillRegistration(page: Page) {
 }
 
 /**
- * Every answer about HR's lists and records takes 0.6 s. The check for things
+ * Every answer about volunteers takes 0.6 s. The check for things
  * that move by themselves forgives half a second after a press, so with quick
  * answers it would miss what jumps for somebody with a slow connection.
  */
 export async function slowAnswers(page: Page) {
-	await page.route('**/api/app/manage/**', async (route) => {
+	await page.route(/\/api\/app\/(manage|volunteer|my-data)/, async (route) => {
 		await new Promise((done) => setTimeout(done, 600));
 		await route.continue();
 	});

@@ -47,6 +47,16 @@
 	/** What the open dialog is about: a part of the event, everything, or nothing (closed). */
 	let leaving = $state.raw<SignupPart | 'everything' | null>(null);
 
+	// After leaving, there is less to say. The heading and what is under it
+	// keep the height they had, so that the buttons below do not jump when the
+	// answer comes.
+	let heading = $state<HTMLElement>();
+	let status = $state<HTMLElement>();
+	let held = $state.raw({ heading: 0, status: 0 });
+	$effect(() => {
+		if (leaving !== null) held = { heading: heading?.offsetHeight ?? 0, status: status?.offsetHeight ?? 0 };
+	});
+
 	async function onsent(answer: Sent) {
 		sent = answer;
 		// The answers just sent, before leaving the form for them.
@@ -86,23 +96,25 @@
 					<a class="button" href={VOLUNTEER_PATH}>Voltar para Voluntários</a>
 				</div>
 			{:else}
-				<h2>{sent === null ? data.event.name : `Recebemos a sua inscrição: ${data.event.name}`}</h2>
-				{#each sent?.warnings ?? [] as warning (warning)}<Notice kind="warn" title={warning} />{/each}
-				{#if signup.state === 'withdrawn'}
-					<p>Você desistiu desta inscrição.</p>
-				{:else}
-					{#if data.registration?.state !== 'aprovado'}
-						<Notice title="Falta a aprovação do seu cadastro">A inscrição só vale depois disso. Avisamos por e-mail.</Notice>
+				<h2 bind:this={heading} style:min-height="{held.heading}px">{sent === null ? data.event.name : `Recebemos a sua inscrição: ${data.event.name}`}</h2>
+				<div bind:this={status} style:min-height="{held.status}px">
+					{#each sent?.warnings ?? [] as warning (warning)}<Notice kind="warn" title={warning} />{/each}
+					{#if signup.state === 'withdrawn'}
+						<p>Você desistiu desta inscrição.</p>
+					{:else}
+						{#if data.registration?.state !== 'aprovado'}
+							<Notice title="Falta a aprovação do seu cadastro">A inscrição só vale depois disso. Avisamos por e-mail.</Notice>
+						{/if}
+						{#if signup.has_unsent_changes}
+							<Notice kind="warn" title="Há mudanças que você não enviou">Abaixo estão as respostas que recebemos.</Notice>
+						{/if}
+						<PartList parts={signup.parts} onwithdraw={(part) => (leaving = part)} />
 					{/if}
-					{#if signup.has_unsent_changes}
-						<Notice kind="warn" title="Há mudanças que você não enviou">Abaixo estão as respostas que recebemos.</Notice>
-					{/if}
-					<PartList parts={signup.parts} onwithdraw={(part) => (leaving = part)} />
-				{/if}
+				</div>
 
 				<div class="actions">
 					{#if draft !== null}
-						<a class="button" href="?evento={encodeURIComponent(data.event.code)}&passo=1">{signup.state === 'withdrawn' ? 'Fazer a inscrição de novo' : 'Mudar minhas respostas'}</a>
+						<a class="button change" href="?evento={encodeURIComponent(data.event.code)}&passo=1">{signup.state === 'withdrawn' ? 'Fazer a inscrição de novo' : 'Mudar minhas respostas'}</a>
 					{/if}
 					<a class="button" href={VOLUNTEER_PATH}>Voltar para Voluntários</a>
 				</div>
@@ -153,6 +165,10 @@
 	}
 	.event {
 		color: var(--ink-muted);
+	}
+	/* As wide with one text as with the other. */
+	.change {
+		min-width: 210px;
 	}
 	.actions {
 		display: flex;

@@ -80,7 +80,7 @@
 			{/if}
 
 			<h2>Convites</h2>
-			<p>{data.receives_invitations ? 'Você recebe convites por e-mail quando as inscrições de voluntários abrem.' : 'Você não recebe convites por e-mail.'}</p>
+			<p class="invitations">{data.receives_invitations ? 'Você recebe convites por e-mail quando as inscrições de voluntários abrem.' : 'Você não recebe convites por e-mail.'}</p>
 			<p class="actions">
 				<button type="button" class="button" disabled={isBusy} onclick={() => setInvitations(!data.receives_invitations)}>
 					{data.receives_invitations ? 'Parar de receber convites' : 'Voltar a receber convites'}
@@ -112,6 +112,12 @@
 	}
 	.actions {
 		margin-top: var(--space-4);
+	}
+	/* One sentence has two lines on a phone and the other has one. */
+	@media (max-width: 599px) {
+		.invitations {
+			min-height: 48px;
+		}
 	}
 	.error {
 		min-height: 48px;

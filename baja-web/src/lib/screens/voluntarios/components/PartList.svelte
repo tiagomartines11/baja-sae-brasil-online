@@ -3,19 +3,25 @@
 	import { partText, type SignupPart } from '../nextStep.ts';
 
 	let { parts, onwithdraw }: { parts: SignupPart[]; onwithdraw?: (part: SignupPart) => void } = $props();
+	/** The height of each row when "Desistir" was pressed. It has less to say after that, and the next one must not jump up. */
+	let held = $state<Record<string, number>>({});
+	function withdraw(part: SignupPart, row: HTMLElement | null) {
+		held[part.code] = row?.offsetHeight ?? 0;
+		onwithdraw?.(part);
+	}
 	const GOOD = ['selecionado', 'confirmado'];
 </script>
 
 <ul>
 	{#each parts as part (part.code)}
-		<li>
+		<li style:min-height="{held[part.code] ?? 0}px">
 			<div>
 				<strong>{part.name}</strong>
 				<span class="state" class:good={GOOD.includes(part.state)}>{part.label}</span>
 				{#if partText(part) !== null}<p>{partText(part)}</p>{/if}
 			</div>
 			{#if onwithdraw && ['inscrito', 'selecionado', 'confirmado', 'lista_de_espera'].includes(part.state)}
-				<button type="button" class="as-link" onclick={() => onwithdraw(part)}>Desistir<span class="visually-hidden"> de {part.name}</span></button>
+				<button type="button" class="as-link" onclick={(event) => withdraw(part, event.currentTarget.closest('li'))}>Desistir<span class="visually-hidden"> de {part.name}</span></button>
 			{/if}
 		</li>
 	{/each}

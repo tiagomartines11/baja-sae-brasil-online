@@ -229,6 +229,26 @@ test('checking the identity against a document', async ({ page }, info) => {
 	await expect(page.getByRole('button', { name: /conta do fórum/ })).toHaveCount(0);
 });
 
+test('a colleague settles what was to check meanwhile: nothing in the box jumps', async ({ page }, info) => {
+	// Seen by chance when two tests changed one record. Here the second answer
+	// about the record is changed on its way, so that it happens every time.
+	let answers = 0;
+	await page.route('**/manage/volunteers/registration?**', async (route) => {
+		const answer = await route.fetch();
+		const data = (await answer.json()) as { to_check: string[] };
+		await new Promise((done) => setTimeout(done, 600));
+		await route.fulfill({ response: answer, json: { ...data, to_check: answers++ === 0 ? ['relation'] : [] } });
+	});
+	await openAs(page, accountOf('gerente', info), record(info));
+	await expect(decision(page).getByRole('heading', { name: 'Para conferir' })).toBeVisible();
+	await page.getByRole('button', { name: 'Conferir a identidade' }).click();
+	await page.getByLabel('Pelo gov.br').check();
+	await page.getByLabel('CPF que está no documento').fill(linksOf(info).cpf.ficha);
+	await page.getByRole('button', { name: 'Confere', exact: true }).click();
+	await expect(decision(page).getByRole('heading', { name: 'Para conferir' })).toHaveCount(0);
+	await expect(decision(page).getByText('Quem decide é o RH de voluntários.')).toBeVisible();
+});
+
 test('changing the forum account of a person', async ({ page }, info) => {
 	await openAs(page, accountOf('rh', info), record(info));
 	await page.getByRole('button', { name: 'Desligar a conta do fórum' }).click();
