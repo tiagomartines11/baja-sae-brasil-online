@@ -249,10 +249,12 @@ test('sign-up closed: before and after the result, she sees it and can leave', a
 		await part(name).getByRole('button', { name: /Desistir/ }).click();
 		await expect(dialog).toContainText('As inscrições estão encerradas');
 		await dialog.getByRole('button', { name: 'Desistir' }).click();
-		await expect(name === 'Competição' ? part(name) : page.locator('main')).toContainText(/desist/i);
+		// Left: it cannot be left again. (After both, the page has no list any more.)
+		await expect(part(name).getByRole('button')).toHaveCount(0);
+		await expect(dialog).toHaveCount(0);
 	}
 	await page.goto('/voluntarios');
-	await expect(card).toBeVisible();
+	await expect(card).toContainText('esisti');
 	await expect(card).not.toContainText('Selecionado');
 });
 
