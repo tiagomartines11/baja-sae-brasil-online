@@ -57,6 +57,7 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         $s->ficha->adicionarArea($id, 'ZZ Area');
         $s->acesso->registrarLeitura($id, 'cpf', 'teste', null);
         $this->inscricaoDe($id, $campanha, $rodada, $candidatura);
+        $this->selecaoDe($id, $rodada, $naRodada, $candidatura);
         return $id;
     }
 
@@ -83,6 +84,24 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         $s->envios->gravar(Dono::item($inscricao, $item, $candidatura), $versao, Formularios::perguntas($s->formularios->montar($versao, $campanha)), ['a' => $opcoes[0], 'b' => 'segredo'], rascunho: false);
         $this->banco->inserir('voluntario_item_pessoa', ['item_id' => $item, 'candidatura_id' => $candidatura, 'estado' => 'feito', 'atualizado_em' => '2099-03-01 10:00:00']);
         $this->banco->inserir('voluntario_lembrete', ['item_id' => $item, 'candidatura_id' => $candidatura, 'prazo' => '2099-03-05', 'dias' => 1, 'criado_em' => '2099-03-01 10:00:00']);
+    }
+
+    /** The person's part in a selection: what was copied about them, a decision, a line of the demand, and a head judge's request. */
+    private function selecaoDe(int $id, int $rodada, int $atividade, int $candidatura): void
+    {
+        $em = ['criado_em' => '2099-03-01 10:00:00'];
+        $sha = str_repeat('0', 64);
+        $regras = $this->banco->valor('SELECT versao_id FROM voluntario_regra_versao WHERE rodada_id = ?', [$rodada])
+            ?? $this->banco->inserir('voluntario_regra_versao', ['rodada_id' => $rodada, 'numero' => 1, 'definicao' => '{}', 'atualizado_em' => '2099-03-01 10:00:00'] + $em);
+        $selecao = $this->banco->inserir('voluntario_selecao', [
+            'rodada_id' => $rodada, 'estado' => 'proposta', 'algoritmo' => 1, 'semente' => 'x', 'regra_versao_id' => $regras, 'configuracao' => '{}', 'configuracao_sha256' => $sha, 'entrada_sha256' => $sha, 'resultado_sha256' => $sha,
+        ] + $em);
+        $this->banco->inserir('voluntario_selecao_candidato', ['selecao_id' => $selecao, 'candidatura_id' => $candidatura, 'dados' => '{}', 'resultado' => 'selecionado', 'motivo' => 'teste']);
+        $this->banco->inserir('voluntario_selecao_alteracao', ['selecao_id' => $selecao, 'candidatura_id' => $candidatura, 'decisao' => 'espera', 'motivo' => 'teste'] + $em);
+        $demanda = $this->banco->inserir('voluntario_demanda', ['rodada_id' => $rodada, 'dia' => '2099-03-10', 'quantidade' => 1] + $em);
+        $this->banco->inserir('voluntario_demanda_atividade', ['demanda_id' => $demanda, 'ordem' => 1, 'atividade_id' => $atividade]);
+        $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidatura, 'demanda_id' => $demanda, 'origem' => 'selecao'] + $em);
+        $this->banco->inserir('voluntario_pedido_chefe', ['rodada_id' => $rodada, 'pessoa_id' => $id, 'solicitante' => 'Chefe de teste', 'motivo' => 'teste'] + $em);
     }
 
     /** @return array<string, int> every table with a pessoa_id => rows about these people */
@@ -116,7 +135,7 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
             $this->banco->coluna("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'pessoa_id'"),
             array_keys($deBia)
         ), 'A table about people that comTudo() does not fill, so this test says nothing about it.');
-        $soltas = ['voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete', 'voluntario_cadastro_mudanca'];
+        $soltas = ['voluntario_selecao_candidato', 'voluntario_selecao_alteracao', 'voluntario_alocacao', 'voluntario_candidatura', 'voluntario_candidatura_mudanca', 'voluntario_disponibilidade', 'voluntario_preferencia', 'voluntario_resposta', 'voluntario_resposta_item', 'voluntario_resposta_sigilosa', 'voluntario_item_pessoa', 'voluntario_lembrete', 'voluntario_cadastro_mudanca'];
         $antes = array_map(fn($t) => $this->quantas($t), $soltas);
         $formularios = $this->quantas('voluntario_envio');
         $this->s->pessoas->apontarDuplicata($ana, $bia, ['nome']);

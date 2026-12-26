@@ -25,6 +25,9 @@ use Baja\Voluntario\Formulario\Fatos;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
+use Baja\Voluntario\Selecao\Entrada;
+use Baja\Voluntario\Selecao\Regras;
+use Baja\Voluntario\Selecao\Selecoes;
 
 /**
  * The volunteer classes, already wired to each other (BAJAAPP-119). A page,
@@ -63,6 +66,13 @@ final class Servicos
     public readonly AnaliseInscricoes $analiseInscricoes;
     public readonly Inscricoes $inscricoes;
     public readonly Publicacao $publicacao;
+    public readonly AjustesRodada $ajustes;
+    public readonly Demandas $demandas;
+    public readonly Lideres $lideres;
+    public readonly Regras $regras;
+    public readonly PedidosChefe $pedidosChefe;
+    public readonly Selecoes $selecoes;
+    public readonly Candidatos $candidatos;
     public readonly SigilosasGuardadas $guardadas;
     public readonly Lembretes $lembretes;
     public readonly Convites $convites;
@@ -105,6 +115,13 @@ final class Servicos
         );
         $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->cadastros, $this->programas, $this->fila);
         $this->publicacao = new Publicacao($banco, $relogio);
+        $this->ajustes = new AjustesRodada($banco, $relogio);
+        $this->demandas = new Demandas($banco, $relogio, $this->cadastros);
+        $this->lideres = new Lideres($banco, $this->pessoas, $this->rodadas);
+        $this->regras = new Regras($banco, $relogio, $this->cadastros);
+        $this->pedidosChefe = new PedidosChefe($banco, $relogio, $this->pessoas);
+        $this->selecoes = new Selecoes($banco, $relogio, new Entrada(), $this->candidaturas);
+        $this->candidatos = new Candidatos($banco, $relogio, $this->pessoas, $this->candidaturas, $this->fila);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila);
         $this->retencao = new Retencao($banco, $relogio);

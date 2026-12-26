@@ -80,6 +80,7 @@ experience for it, even if our records say they were assigned.
 | Permission | Allows | Who has it |
 |---|---|---|
 | `voluntario.manage` | the volunteers of a program or event, imports | platform_admin, program_manager, volunteer_manager, volunteer_hr |
+| `voluntario.demand` | how many people an activity needs, and who is counted there | platform_admin, program_manager, volunteer_manager, volunteer_hr, and activity_leader on one activity and those below it |
 | `voluntario.approve` | the decisions: registrations, candidates, two records of one person, publishing a result | platform_admin, volunteer_hr |
 | `voluntario.read_cpf` | one person's full CPF | platform_admin, volunteer_cpf_reader |
 | `voluntario.read_sensitive` | why a standing changed, dietary restrictions | platform_admin, volunteer_sensitive_reader |
@@ -124,7 +125,8 @@ the CPFs are lost**: people have to give them again.
    ```
 
 3. Run the migrations as usual. `17985000` is the one for sign-up, and
-   `17986000` and `17986001` the ones for registration and approval.
+   `17986000` and `17986001` the ones for registration and approval, and
+   `17987000` and `17987001` the ones for demand and selection.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `17984000` is there and `17984001` and `17984002` are
@@ -815,6 +817,48 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 | how many people for each day and rank | `analiseInscricoes->totais($campanhaId, $user)` |
 | publish the result of a round | `publicacao->publicar($rodadaId, $user)`; `quando($rodadaId)` says when and who |
 
+**Demand, rules and selection (BAJAAPP-131).** The descriptions in the classes are
+the contract. In the order HR uses them:
+
+| Page | Service |
+|---|---|
+| settings of a round: hours of a normal day, limit of people, approvals | `ajustes->ler`, `mudarHoras`, `mudarLimite`, `mudarAprovacoes` |
+| demand: the lines, one line, its changes | `demandas->listar`, `salvar`, `fechar`, `reabrir`, `mudancas` |
+| who leads each activity | `lideres->daRodada`, `nomear`, `tirar` |
+| rules: write, try, publish | `regras->fatos`, `ler`, `salvar`, `publicar`. `RegrasInvalidas::$erros` has a message for each block |
+| the public rules, on the sign-up page | `regras->publicas($rodadaId)`, no login |
+| requests of head judges | `pedidosChefe->listar`, `registrar`, `retirar` |
+| run the selection | `selecoes->falta` (what is missing), then `rodar` |
+| a proposal: its head, its people, one person | `selecoes->ler`, `candidatos`, `candidato` |
+| disagree, go back, approve | `selecoes->mudar`, `desfazer`, `aprovar`. Both of the first two answer with everybody whose result changed: show it |
+| before publishing | `publicacao->previa($rodadaId, $user)` |
+| open places and who fits | `candidatos->vagas`, `quemCabe` |
+| call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas` |
+| for who leads an activity | `demandas->listar`, `candidatos->daAtividade` |
+
+A definition of rules:
+
+```json
+{
+  "elegibilidade": [
+    {"tipo": "formado_ha", "anos": 2, "texto_publico": "Quem se formou há menos de 2 anos não avalia relatórios."},
+    {"tipo": "formula", "nome": "Situação", "formula": "$situacao != 'suspenso'", "texto_publico": null}
+  ],
+  "reserva_novatos": 10,
+  "prioridades": [
+    {"nome": "Comitê nacional", "formula": "$comite_nacional"},
+    {"nome": "Equipe local", "formula": "$credencial_local"}
+  ],
+  "desempates": [
+    {"tipo": "encaixe"},
+    {"tipo": "pedido_do_chefe", "limite": 5},
+    {"tipo": "ficou_de_fora"},
+    {"tipo": "formula", "nome": "Mais eventos", "formula": "$eventos"}
+  ],
+  "ajustes": {"rodada_anterior": "nacional-2026/presencial", "rodadas_de_relatorio": ["nacional-2027/relatorio-1"], "dias_escassos": ["2027-03-18"], "dias_minimos": 1, "certeza": ["alocado", "confirmado"]}
+}
+```
+
 In these, the states of a round are the internal ones: never send them to the
 person's page.
 
@@ -827,8 +871,8 @@ Refusals are `Baja\Pessoa\Recusado`, whose message is in Portuguese, can be
 shown as it is, and never has personal data.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*`, `17985000*` and `17986000*`, and
-`baja-infra/mysql/init/15-*.sql` to `17-*.sql`.
+migrations `17984000*`, `17985000*`, `17986000*` and `17987000*`, and
+`baja-infra/mysql/init/15-*.sql` to `18-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

@@ -48,6 +48,17 @@ final class Publicacao
         });
     }
 
+    /**
+     * What publishing would do, for HR to read before pressing the button.
+     *
+     * @return array{selecionados: int, lista_de_espera: int, nao_elegiveis: int, recusados: int, sem_resultado: int, impede: ?string}
+     *         sem_resultado: signed up after the selection, or never went through one. They will be on the waitlist. impede: why it cannot be published now, in words
+     */
+    public function previa(int $rodadaId, User $leitor): array
+    {
+        throw new \LogicException('BAJAAPP-119, stage 3: not written yet.');
+    }
+
     /** @return array{em: string, por: ?string}|null when, and the username of who did it; null: not yet */
     public function quando(int $rodadaId): ?array
     {
