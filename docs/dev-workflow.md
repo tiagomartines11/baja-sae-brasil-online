@@ -188,6 +188,19 @@ Before requesting review:
       rebuilt phpbb-baja and verified the auth flow:
       `cd baja-infra && docker compose down -v && docker compose up -d`
       then re-run smoke-test.sh.
+- [ ] If you touched `baja-web/` or the app's host
+      (`baja-infra/baja-web/`, `baja-infra/nginx/templates/baja-web.conf.template`):
+      in `baja-web/`, `npm run lint`, `npm run check`, `npm test`, `npm run build`
+      and `npm run test:build` pass, and so do, from the repository root:
+
+      ```
+      baja-infra/tests/app-host/run-tests.sh          # cache and security headers, every LISTEN_MODE
+      baja-infra/tests/app-stack/stack.sh up          # the full stack, apart from your own
+      baja-infra/tests/app-stack/stack.sh browser     # a real browser, phone and desktop, every site
+      baja-infra/tests/app-stack/stack.sh down
+      ```
+
+      CI runs all of them. See [`baja-web/README.md`](../baja-web/README.md).
 - [ ] If you touched `baja-js/`, `npm run build` succeeds.
 - [ ] No commented-out code left behind. No `console.log` /
       `var_dump` / debug prints.
@@ -270,6 +283,81 @@ Once the pipeline is in place, this section will cover:
   checks).
 - How to roll back: revert the merge, re-deploy. Tag the failed
   commit so we don't retry it accidentally.
+
+## The app (`baja-web/`)
+
+The site at `app.<domain>`: plain files in a small nginx container of their
+own, `baja-web`. The main nginx sends it everything except `/api/`, which goes
+to PHP. Why: [`adr/0001-static-front-end.md`](adr/0001-static-front-end.md).
+
+The same container also holds the results site of each other competition,
+Fórmula SAE's at `FORMULA_RESULTS_DOMAIN`. A new version of one is a new
+version of all. How they differ, and how to add one:
+[`program-sites.md`](program-sites.md).
+
+### Running it on your machine
+
+| To | Run | Open |
+|---|---|---|
+| change screens | `npm ci`, then `npm run dev`, in `baja-web/` | `http://localhost:5173` (public results only, no login) |
+| try login and PHP | `baja-infra/tests/app-stack/stack.sh up` | what the script prints; it runs beside your own stack |
+| have it in your usual stack | `docker compose build baja-web`, then `docker compose up -d --force-recreate baja-web nginx`, in `baja-infra/` | `http://app.baja.local`, with that name in your hosts file (see the FAQ) |
+
+[`baja-web/README.md`](../baja-web/README.md) explains the app itself.
+
+### Deploying a new version
+
+`$COMPOSE` is `docker compose` with the environment's files: on production
+`docker compose -f docker-compose.yml -f docker-compose.prod.yml`, on staging a
+plain `docker compose`. From `baja-infra/`, after the `git pull`:
+
+| Changed | Needs |
+|---|---|
+| PHP (`baja-php/`), so also the API | nothing: it is live a few seconds after the `git pull` |
+| `baja-web/`, or `baja-infra/baja-web/` | a new image, below |
+| `baja-infra/nginx/templates/` | `$COMPOSE run --rm --no-deps nginx nginx -t`, then `$COMPOSE up -d --no-deps --force-recreate nginx` |
+
+When a release changes both the API and the app, the API goes live first, with
+the `git pull`. So an endpoint must go on working with the previous version of
+the app, which also stays open in people's tabs: add fields, and remove an old
+one only in a later release.
+
+```
+docker image tag baja-web:latest baja-web:previous      # to go back in seconds
+$COMPOSE build baja-web                                 # the old one serves meanwhile
+$COMPOSE up -d --no-deps baja-web                       # out for about a second
+$COMPOSE exec baja-web nginx -t                         # "test is successful"
+```
+
+Nothing to purge at Cloudflare: the pages are never kept there, and the files
+they load get a new name whenever they change. The exceptions are `fonts/`,
+`img/` and the icons, which must be given a new name by hand.
+
+**Rolling back** only the app:
+
+```
+docker image tag baja-web:previous baja-web:latest
+$COMPOSE up -d --no-deps --force-recreate baja-web
+```
+
+### Cloudflare
+
+Two cache rules (**Caching → Cache Rules**) belong to this host:
+
+1. **`App API`**: hostname equals `app.<domain>` and URI path starts with
+   `/api/app/`. **Bypass cache.** The answers already say `private, no-store`.
+   The rule is there so that no later, broader rule can ever cache one
+   person's data.
+2. **`App results API`**: hostname equals `app.<domain>` and URI path starts
+   with `/api/resultados/`. The same settings as the `api.<domain>` rule in
+   [`results-api.md`](results-api.md#cloudflare-cache-rule-after-deploy).
+
+Another program's results site has its API on its own address too, so it needs
+rule 2 for that address, in that domain's zone. It has no `/api/app/`.
+
+Do not turn on anything that rewrites pages for these hosts (Rocket Loader, for
+example): the pages' Content-Security-Policy refuses scripts that are not ours,
+and the app would not start.
 
 ## Staging behind Caddy
 
@@ -568,14 +656,15 @@ local DB changes you want to keep, dump first
 A: You need entries in your hosts file. On WSL2, edit Windows
 `C:\Windows\System32\drivers\etc\hosts` (WSL inherits from there):
 ```
-127.0.0.1 baja.local resultados.baja.local juiz.baja.local fila.baja.local certificado.baja.local forum.baja.local
+127.0.0.1 baja.local app.baja.local resultados.baja.local juiz.baja.local fila.baja.local certificado.baja.local forum.baja.local resultados.formula.local
 ```
 
 **Q: Where do PHP changes go vs JS changes?**
 A: Existing functionality (judging, fila, results, certificates)
-stays in `baja-php/`. New UI work and the recruitment site live in
-`baja-js/`. The migration of legacy UI to JS is a separate
-multi-WP effort, not covered here. When in doubt, ask before
+stays in `baja-php/`. New screens live in `baja-web/`, with their data
+from the API in `baja-php/src/Baja/Api/App/` (see
+[`app-api.md`](app-api.md)). The landing page and the recruitment site
+live in `baja-js/`. When in doubt, ask before
 duplicating logic across the two.
 
 **Q: My PR has lint failures only on Windows line endings.**

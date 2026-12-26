@@ -32,7 +32,10 @@ require_once(__DIR__ . "/config.php");
 // notices in the log, it just must not render them into the response. In dev
 // they render, which is the point of dev.
 error_reporting(E_ALL);
-ini_set('display_errors', \Baja\Util\Env::isProduction() ? 'Off' : 'On');
+// The app's API (app-api/, set by its nginx location) answers JSON only, so
+// it never displays errors, in development either.
+$isAppApi = !empty($_SERVER['BAJA_APP_API']);
+ini_set('display_errors', \Baja\Util\Env::isProduction() || $isAppApi ? 'Off' : 'On');
 
 // Rate-limit API endpoints. Deliberately ahead of phpbb_login.php so a
 // throttled request is rejected before paying for session setup.
@@ -42,7 +45,8 @@ ini_set('display_errors', \Baja\Util\Env::isProduction() ? 'Off' : 'On');
 $isApiVhost = !empty($_SERVER['BAJA_API_VHOST']);
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '';
 
-if ($isApiVhost || strpos($requestPath, '/api/') === 0) {
+// The app's API counts its own requests, per person (Baja\Api\App\Limits).
+if (!$isAppApi && ($isApiVhost || strpos($requestPath, '/api/') === 0)) {
     // Who the request counts against: the IP today (REMOTE_ADDR, never a
     // header), an API key one day. Decided in one place; see there.
     $clientId = \Baja\Api\RateLimiter::clientIdentifier($_SERVER);
@@ -83,35 +87,9 @@ if (!getenv('SKIP_AUTH')) {
 // Ajuste para que solveFormula não gere erro com php > 7
 define('Pos', 'Pos'); define('EquipeNum', 'EquipeNum'); define('Equipe', 'Equipe');
 
-use Baja\Model\EventoQuery;
-
-// Lógica para seleção de evento se não houver request de um eveno específico (substituição ao setup manual em .htaccess)
-if (empty($_SERVER['REDIRECT_EVENT'])) {
-    try {
-        // Tenatativa 1: Evento marcado como "em andamento"
-        $event = EventoQuery::create()
-            ->filterByEmAndamento(true)
-            ->orderByAno('desc')
-            ->orderByTipo('asc')
-            ->findOne();
-
-        // Tenatativa 2: Baja Nacional (tipo=0) com maior ano
-        if (!$event) {
-            $event = EventoQuery::create()
-                ->filterByTipo(0)
-                ->orderByAno('desc')
-                ->findOne();
-        }
-
-        // Fallback: primeiro nacional com registro
-        if ($event) {
-            $_SERVER['REDIRECT_EVENT'] = $event->getEventoId();
-        } else {
-            $_SERVER['REDIRECT_EVENT'] = '11BR';
-        }
-
-    } catch (Exception $e) {
-        // Fallback para catástrofes
-        $_SERVER['REDIRECT_EVENT'] = '11BR';
-    }
+// The event this request is about: the one in the address (/26BR/), or the
+// default one of the site's program. Not for the app's API, where the event
+// always comes in the address of the request itself.
+if (!$isAppApi) {
+    \Baja\Evento\EventoDoPedido::definir();
 }

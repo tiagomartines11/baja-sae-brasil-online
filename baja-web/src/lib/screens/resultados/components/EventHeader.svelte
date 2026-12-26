@@ -1,0 +1,78 @@
+<!--
+	The event's name, where and when it happens, and whether it is running.
+	The block has a fixed minimum height, so the page under it stays where it
+	is while the event loads.
+-->
+<script lang="ts">
+	import type { EventAnswer } from '#lib/api/types.ts';
+	import { cleanName } from '#lib/screens/resultados/formatting.ts';
+	import StatusFlag from '#lib/components/StatusFlag.svelte';
+
+	let {
+		event,
+		hasFailed
+	}: {
+		/** Null until loaded. */
+		event: EventAnswer | null;
+		/** The event could not be loaded, so there is no point in showing "loading". */
+		hasFailed: boolean;
+	} = $props();
+
+	const whenAndWhere = $derived(
+		[event?.event.dates, event?.event.location]
+			.filter((part) => part != null && part !== '')
+			.map((part) => cleanName(part as string))
+			.join(', ')
+	);
+</script>
+
+<header>
+	{#if hasFailed}
+		<h1>Resultados</h1>
+	{:else if event === null}
+		<span class="placeholder" style="width: min(420px, 90%); height: 30px; margin: 2px 0"></span>
+		<span class="placeholder" style="width: min(300px, 70%); height: 16px; margin-top: 10px"></span>
+	{:else}
+		<h1>{cleanName(event.event.name)}</h1>
+		<div class="facts">
+			<!-- The flag comes first: its place then does not depend on how wide
+			     the text after it is (which changes a little when the font loads). -->
+			{#if event.status.finished}
+				<StatusFlag kind="done" text="Encerrado" />
+			{:else}
+				<StatusFlag kind="ok" text="Em andamento" />
+			{/if}
+			<!-- Old events may have no recorded dates or place: show what there is. -->
+			{#if whenAndWhere}<span>{whenAndWhere}</span>{/if}
+		</div>
+	{/if}
+</header>
+
+<style>
+	header {
+		/* Room, on a phone, for a two-line title, the flag, and the dates and
+		   place on a line of their own under the flag. */
+		min-height: 128px;
+	}
+	h1 {
+		font: 700 30px/34px var(--font-display);
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		margin-top: var(--space-2);
+		color: var(--ink-muted);
+		font-size: 14px;
+		line-height: 20px;
+	}
+	@media (min-width: 600px) {
+		header {
+			min-height: 84px;
+		}
+		h1 {
+			font: 700 40px/44px var(--font-display);
+		}
+	}
+</style>

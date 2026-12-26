@@ -42,6 +42,93 @@ jobs:
       - name: Build
         run: npm run build
 
+  web:
+    name: App (baja-web)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: baja-web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          cache: 'npm'
+          cache-dependency-path: baja-web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Lint
+        run: npm run lint
+
+      # src/lib/api/app-api.d.ts is generated from docs/app-api.yaml. Fails
+      # when one was changed without the other: run `npm run api-types`.
+      - name: The logged-in API's types match its contract
+        run: npm run api-types:check
+
+      - name: Types
+        run: npm run check
+
+      - name: Test
+        run: npm test
+
+      # One build for each site (src/lib/sites/).
+      - name: Build
+        run: npm run build
+
+      # Fórmula's files have nothing of the login or of Baja in them.
+      - name: Test the built files
+        run: npm run test:build
+
+  # The app on the real stack: forum, PHP, database, nginx and a real browser.
+  # The forum is built from this checkout, whatever phpBB version it pins.
+  app-stack:
+    name: App on the full stack (API and browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Cache headers, security headers and routing of the app's host and of
+      # Fórmula's results, in the three listen modes. Builds the app
+      # image, which the stack then reuses.
+      - name: The app's host in every listen mode
+        run: baja-infra/tests/app-host/run-tests.sh
+
+      - name: Start the stack
+        run: baja-infra/tests/app-stack/stack.sh up
+
+      # The logged-in API (docs/app-api.md) with real forum logins: session,
+      # logout, resume, permissions, every answer against the contract.
+      # --fail-on-skipped (in the script): a skipped test is a check nobody ran.
+      - name: PHPUnit (logged-in API)
+        run: baja-infra/tests/app-stack/stack.sh php
+
+      # The browser container writes its reports here as the runner's user.
+      - name: Install the app's test tools
+        working-directory: baja-web
+        run: npm ci --ignore-scripts
+
+      - name: Browser tests (phone and desktop)
+        run: baja-infra/tests/app-stack/stack.sh browser
+
+      - name: Keep the traces of failed browser tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-traces
+          path: baja-web/test-results/
+          if-no-files-found: ignore
+
+      - name: Logs of the stack
+        if: failure()
+        run: baja-infra/tests/app-stack/stack.sh compose logs --no-color --tail 200
+
   php:
     name: Backend (baja-php)
     runs-on: ubuntu-latest
@@ -450,8 +537,8 @@ jobs:
         run: |
           # docker-compose.staging.yml needs 2.24.4+ (!reset, !override).
           docker compose version
-          git fetch --no-tags --depth=1 origin ff7850a53773700ec14f671f99d163f944d358d2
-          BASELINE_REF=ff7850a53773700ec14f671f99d163f944d358d2 baja-infra/tests/listen-modes/run-tests.sh
+          git fetch --no-tags --depth=1 origin 0e49e66f3eefba33d8d3740cc25a432de6e22a73
+          BASELINE_REF=0e49e66f3eefba33d8d3740cc25a432de6e22a73 baja-infra/tests/listen-modes/run-tests.sh
 
       # nginx must look its backends up per request, not once at start
       # (BAJAAPP-98, the 11/11 forum swap). In throwaway containers: every
@@ -464,6 +551,13 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin a79769c31c74ca2a2433793873e2452721a82874
           OLD_REF=a79769c31c74ca2a2433793873e2452721a82874 baja-infra/tests/nginx-backends/run-tests.sh
+
+      # The address decides which program's site is shown (BAJAAPP-96,
+      # docs/program-sites.md). In throwaway containers: every location that
+      # runs the PHP site passes SITE_PROGRAMA, one line in the map makes an
+      # address another program's, and nothing the visitor sends changes it.
+      - name: nginx tells PHP which program's site it is
+        run: baja-infra/tests/nginx-sites/run-tests.sh
 
       # The phpBB entrypoints' wait for MySQL (BAJAAPP-98): by time, quiet,
       # and giving up only after the whole budget. Mostly with a fake MySQL

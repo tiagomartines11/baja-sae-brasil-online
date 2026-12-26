@@ -1,0 +1,33 @@
+node_modules
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+.cloudflare
+/.svelte-kit*
+/build
+# One site's static files and page template, put together (tools/prepareSite.ts)
+/.site
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Written by the build, copied into the image (tools/write-server-config.mjs)
+/csp
+
+# Playwright
+/test-results
+/playwright-report

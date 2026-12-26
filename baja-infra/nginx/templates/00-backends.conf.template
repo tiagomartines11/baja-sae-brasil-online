@@ -70,3 +70,7 @@ map $host $backend_baja_app_contagem {
 map $host $backend_baja_js {
     default baja-js:3000;
 }
+
+map $host $backend_baja_web {
+    default baja-web:80;
+}

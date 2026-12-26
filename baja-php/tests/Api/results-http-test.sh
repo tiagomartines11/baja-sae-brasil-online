@@ -79,6 +79,13 @@ ok "/resultados/eventos.php is cacheable by Cloudflare" "$(has "$h" '^Cache-Cont
 ok "/resultados/eventos.php allows any origin" "$(has "$h" '^Access-Control-Allow-Origin: \*$')"
 ok "/resultados/eventos.php lists 26BR" "$(has "$(body_of "$EVENTOS")" '"id":"26BR"')"
 
+# This address is Baja's, so everything it lists is of Baja or of one of its
+# regions. (The address decides the program: docs/program-sites.md.)
+ok "/resultados/eventos.php lists Baja's events only" "$(is "$(body_of "$EVENTOS" | grep -o '"site":"[^"]*"' | sort -u)" '"site":"BAJA"')"
+# Asking for another program in the query string is refused, like any other
+# parameter the API does not know.
+ok "the program can't be chosen in the query string" "$(is "$(status_of "$EVENTOS?programa=FORMULA")" 400)"
+
 # --- the answer depends only on the URL ---------------------------------------
 #
 # A cached answer is served to everybody, so nothing in it may depend on

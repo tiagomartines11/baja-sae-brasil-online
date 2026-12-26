@@ -58,6 +58,16 @@ final class ProgramaTree
     }
 
     /**
+     * The program at the top of this one's branch: BAJA for BAJA_SU, and for
+     * BAJA itself.
+     */
+    public function topOf(string $programaId): string
+    {
+        $ancestors = $this->ancestorsOf($programaId);
+        return $ancestors === [] ? $programaId : end($ancestors);
+    }
+
+    /**
      * Every program below this one, at any depth, nearest first: for AERO,
      * [AERO_FORUM]. Not the program itself.
      *

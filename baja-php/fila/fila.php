@@ -5,6 +5,8 @@ namespace Baja\Fila;
 use Baja\Model\EventoQuery;
 use Baja\Model\FilaQuery;
 use Baja\Model\SenhaQuery;
+use Baja\Programa\SitePrograma;
+use Baja\Site\Html;
 
 if (!defined("FECHADA"))     define("FECHADA",0);
 if (!defined("ABERTA"))      define("ABERTA",1);
@@ -71,7 +73,7 @@ $carro_atual = Fila::getCarroSenha($evento_id, $fila_id, $senha_atual);
 		<meta name="google" content="notranslate">
 		<meta http-equiv="refresh" content="10">
 		<link rel="icon" href="img/baja.png" type="image/png">
-		<title>Baja SAE BRASIL - Fila</title>
+		<title><?= Html::e(SitePrograma::doEvento((string) $evento_id)->nome()) ?> - Fila</title>
 	</head>
 	<body style="background-color:black;color:white;font-family:Arial;text-align: center;">
 		<div style="display: grid; grid-template-columns: 65% 1fr;gap: 0px;grid-template-rows:100%;width:98vw;height:98vh;">

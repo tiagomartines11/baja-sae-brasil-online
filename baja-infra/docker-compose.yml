@@ -229,6 +229,22 @@ services:
     networks:
       - baja
 
+  # The app at app.${BAJA_DOMAIN}: plain files served by a small nginx of its
+  # own. Built from baja-web/; see docs/dev-workflow.md.
+  baja-web:
+    build:
+      context: ..
+      dockerfile: baja-infra/baja-web/Dockerfile
+    image: baja-web:latest
+    container_name: baja-web
+    restart: unless-stopped
+    environment:
+      TZ: America/Sao_Paulo
+      # The Content-Security-Policy names the forum of this domain.
+      BAJA_DOMAIN: ${BAJA_DOMAIN}
+    networks:
+      - baja
+
   # Nightly encrypted backup of the three databases, the files kept
   # outside them, and the erasure log, to the SAE BRASIL `baja-backups`
   # Google Shared Drive. See docs/backup-restore.md.
@@ -363,6 +379,9 @@ services:
       # listen block. See nginx/templates/ and .env.example.
       BAJA_DOMAIN: ${BAJA_DOMAIN}
       FORMULA_DOMAIN: ${FORMULA_DOMAIN}
+      # Never empty, or nginx would refuse to start: an .env from before this
+      # variable gets a name that nobody can reach.
+      FORMULA_RESULTS_DOMAIN: ${FORMULA_RESULTS_DOMAIN:-resultados.formula.local}
       LISTEN_MODE: ${LISTEN_MODE}
       # The results vhost loads the forum session only for a baja_staff
       # cookie of exactly this value. Required: an empty one would make the
@@ -375,7 +394,7 @@ services:
       # breaking the Cloudflare real-IP restoration and every proxy header
       # while still starting cleanly. Restrict it to exactly ours.
       # The $$ is Compose escaping for a literal $.
-      NGINX_ENVSUBST_FILTER: "^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$$"
+      NGINX_ENVSUBST_FILTER: "^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$$"
     ports:
       - "80:80"
     volumes:
@@ -392,6 +411,7 @@ services:
       - phpbb-formula
       - baja-app
       - baja-js
+      - baja-web
     networks:
       - baja
 
