@@ -13,13 +13,19 @@ import { expect, expectLoggedInAs, fillLogin } from './fixtures';
 export const EVENT = 'teste-aberto';
 export const EVENT_NAME = 'Nacional de Teste';
 export const CLOSED_EVENT = 'teste-encerrado';
-export const TEAM_QUESTION = 'Você tem algum vínculo com alguma equipe de baja';
+/** The same event, for undergraduates. The first one is for everybody else. */
+export const STUDENTS_EVENT_NAME = 'Nacional para Estudantes';
+export const STUDENTS_SIGNUP = '/voluntarios/inscricao?evento=teste-estudantes';
+export const TEAM_QUESTION = 'Qual é a sua ligação com equipes?';
 export const SIGNUP = `/voluntarios/inscricao?evento=${EVENT}`;
 
 interface Links {
 	invitation: string;
 	forwarded: string;
 	stop: string;
+	/** Links to confirm another e-mail address. */
+	emaillink: string;
+	emailoutra: string;
 	/** The made-up CPF of each person HR's tests look for. */
 	cpf: Record<string, string>;
 	/** The registration of Fabi, whose record has a bit of everything. */
@@ -41,10 +47,24 @@ export async function openAs(page: Page, username: string, address = '/voluntari
 	await expect(page).toHaveURL(new RegExp(`${address.replace(/[?/]/g, '\\$&')}`));
 }
 
-/** "Continuar", and waits for the next section. */
-export async function goOn(page: Page, nextTitle: string) {
-	await page.getByRole('button', { name: 'Continuar' }).click();
-	await expect(page.getByRole('heading', { level: 2, name: nextTitle })).toBeVisible();
+/** What every sign-up needs: a part, one afternoon, the commitment. */
+export async function fillSignup(page: Page) {
+	await page.getByLabel('Competição').check();
+	const when = page.getByRole('group', { name: 'Quando você pode trabalhar?' });
+	await when.getByRole('checkbox').first().check();
+	await when.getByLabel('Tarde').check();
+	await page.getByLabel('Li e concordo').check();
+}
+
+/** "Nunca participei", and waits until it is saved. */
+export async function neverTookPart(page: Page) {
+	await page.getByRole('button', { name: 'Nunca participei' }).click();
+	await expect(page.getByText('Você disse que nunca participou')).toBeVisible();
+}
+
+export async function sendSignup(page: Page) {
+	await page.getByRole('button', { name: 'Enviar minha inscrição' }).click();
+	await expect(page.getByRole('heading', { name: /^Recebemos a sua inscrição/ })).toBeVisible();
 }
 
 /** Waits until what was typed is on the server. */
@@ -52,22 +72,30 @@ export async function draftSaved(page: Page) {
 	await expect(page.getByText(/^Rascunho salvo às/)).toBeVisible();
 }
 
-/** The registration form, from its first section to "Enviar". */
-export async function fillRegistration(page: Page) {
-	await expect(page.getByText('1 de 3')).toBeVisible();
-	await page.getByLabel('Celular, com DDD').fill('11 91234-5678');
-	await page.getByRole('group', { name: 'Você tem CPF?' }).getByLabel('Não').check();
-	await goOn(page, 'Formação');
-	await page.getByLabel('Graduação').check();
+/** One course that is finished. A course needs no name: the level and the year say what HR needs. */
+export async function addCourse(page: Page) {
+	await page.getByRole('button', { name: 'Adicionar curso' }).click();
+	await page.getByLabel('Graduação', { exact: true }).check();
 	await page.getByRole('group', { name: 'Já concluiu?' }).getByLabel('Sim').check();
-	// This one appeared because of the "Sim" just above.
-	await page.getByLabel('Em que ano?').fill('2019');
-	await goOn(page, 'Equipes');
-	await page.getByLabel(TEAM_QUESTION).fill('Não');
-	await goOn(page, 'Suas respostas');
+	// Its name follows the "Sim" just above.
+	await page.getByLabel('Ano em que concluiu').fill('2019');
+}
+
+/** What is asked of somebody who wants to be a volunteer, up to "Recebemos". The phone may be on file already. */
+export async function askToVolunteer(page: Page, { hasPhone = false } = {}) {
+	await expect(page.getByRole('heading', { name: 'Quero ser voluntário' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Enviar meu cadastro' })).toBeVisible();
+	if (hasPhone) await expect(page.getByLabel('Celular, com DDD')).toHaveCount(0);
+	else await page.getByLabel('Celular, com DDD').fill('11 91234-5678');
+	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
+	await addCourse(page);
+	await page.getByLabel(TEAM_QUESTION).fill('Nenhuma');
 	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
 }
+
+/** One card of "Meu perfil". */
+export const cardOf = (page: Page, title: string) => page.getByRole('region', { name: title });
 
 /**
  * Every answer about volunteers takes 0.6 s. The check for things
@@ -75,7 +103,7 @@ export async function fillRegistration(page: Page) {
  * answers it would miss what jumps for somebody with a slow connection.
  */
 export async function slowAnswers(page: Page) {
-	await page.route(/\/api\/app\/(manage|volunteer|my-data)/, async (route) => {
+	await page.route(/\/api\/app\/(manage|volunteer|profile)/, async (route) => {
 		await new Promise((done) => setTimeout(done, 600));
 		await route.continue();
 	});

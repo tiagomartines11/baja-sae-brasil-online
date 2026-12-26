@@ -3,13 +3,13 @@
  * questions are shown meanwhile.
  */
 import { describe, expect, it } from 'vitest';
-import { answerLines, answersToSend, describe as describeAnswer, fieldStates, problemWith, shownSections, type Form, type Question } from './answers';
+import { answerLines, answersToSend, describe as describeAnswer, fieldStates, isSettled, problemWith, shownSections, type Form, type Question } from './answers';
 
 /** A question with nothing special, except what the test says. */
 function question(code: string, type: Question['type'], more: Partial<Question> = {}): Question {
 	return {
 		code, type, text: `Pergunta ${code}`, help: null, required: false, show_if: null, min: null, max: null, whole_numbers: true,
-		options: null, first_day: null, last_day: null, sensitive: false, agreement: null, is_cpf: false, ...more
+		options: null, first_day: null, last_day: null, sensitive: false, agreement: null, is_cpf: false, is_parts: false, ...more
 	};
 }
 function form(...sections: Question[][]): Form {
@@ -109,5 +109,25 @@ describe('reading an answer', () => {
 		expect(describeAnswer('dias', ['2027-03-19'])).toEqual(['sex., 19/03']);
 		expect(describeAnswer('data', '2027-03-19')).toEqual(['19/03/2027']);
 		expect(describeAnswer('disponibilidade', { periodos: [{ inicio: '2027-03-19 12:00:00', fim: '2027-03-20 00:00:00', nota: null }] })).toEqual(['sex., 19/03: tarde']);
+	});
+});
+
+describe('which parts of the event', () => {
+	const parts = (...codes: string[]) => question('rodadas', 'varias', { is_parts: true, required: true, options: codes.map((code) => ({ code, label: code })) });
+	const when = question('quando', 'texto_curto', { show_if: { pergunta: 'rodadas', um_de: ['presencial'] } });
+
+	it('is not asked when there is only one, and what depends on it is open', () => {
+		const event = form([parts('presencial'), when]);
+		// A draft from when there was another part, now gone.
+		const states = fieldStates(event, { rodadas: ['relatorios'] }, []);
+		expect(isSettled(event.sections[0].questions[0])).toBe(true);
+		expect(answersToSend(event, states)).toEqual({ rodadas: ['presencial'] });
+		expect(shownSections(event, states)[0].questions.map((q) => q.code)).toContain('quando');
+	});
+
+	it('is asked when there are two, and a single box to tick is still theirs to tick', () => {
+		const event = form([parts('presencial', 'relatorios')]);
+		expect(answersToSend(event, fieldStates(event, {}, []))).toEqual({});
+		expect(isSettled(question('maior', 'varias', { required: true, options: [{ code: 'sim', label: 'Tenho mais de 18 anos' }] }))).toBe(false);
 	});
 });

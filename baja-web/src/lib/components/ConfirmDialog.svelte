@@ -9,12 +9,14 @@
 	let {
 		title,
 		confirmLabel,
+		cancelLabel = 'Cancelar',
 		confirm,
 		onclose,
 		children
 	}: {
 		title: string;
 		confirmLabel: string;
+		cancelLabel?: string;
 		/** What to do. Throws when it was not done. */
 		confirm: () => Promise<void>;
 		/** Closed, whether it was done or not. */
@@ -52,7 +54,7 @@
 	<p class="error" role="alert">{error}</p>
 	<div class="actions">
 		<button type="button" class="button primary" disabled={isBusy} onclick={press}>{confirmLabel}</button>
-		<button type="button" class="button quiet" disabled={isBusy} onclick={() => dialog?.close()}>Cancelar</button>
+		<button type="button" class="button quiet" disabled={isBusy} onclick={() => dialog?.close()}>{cancelLabel}</button>
 	</div>
 </dialog>
 

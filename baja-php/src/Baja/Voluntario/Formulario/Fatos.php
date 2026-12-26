@@ -5,6 +5,7 @@ namespace Baja\Voluntario\Formulario;
 
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\CofreCpf;
+use Baja\Pessoa\CpfInformado;
 use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
@@ -40,14 +41,13 @@ final class Fatos
         'relacao_equipes' => ['texto_longo'], // One free text, for HR to read (RelacoesEquipe). The vinculo.* above only record ties.
         'disponibilidade' => ['dias', 'disponibilidade'], 'preferencia' => ['ordem'], 'rodadas' => ['varias'],
     ];
-    private const NIVEIS = ['tecnico', 'graduacao', 'especializacao', 'mestrado', 'doutorado'];
     /** Longest text each fact can hold. */
     private const TAMANHO = ['formacao.curso' => 120, 'formacao.escola' => 200, 'vinculo.escola' => 200, 'vinculo.equipe' => 200, 'relacao_equipes' => 2000, 'pessoa.cpf' => 20];
 
     /** Whole numbers only, between these. */
     private const INTERVALO = ['pessoa.participacoes' => [0, 200], 'formacao.ano' => [1900, 2100]];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private CofreCpf $cpf, private FichaPessoa $ficha, private Cadastros $cadastros, private RelacoesEquipe $relacoes)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private CpfInformado $cpf, private FichaPessoa $ficha, private Cadastros $cadastros, private RelacoesEquipe $relacoes)
     {
     }
 
@@ -63,8 +63,8 @@ final class Fatos
         if ($opcoesDe !== $p['opcoes_de']) {
             throw Definicao::erro($p['codigo'], $opcoesDe === null ? "o fato {$p['fato']} não usa \"opcoes_de\"" : "o fato {$p['fato']} pede \"opcoes_de\": \"$opcoesDe\"");
         }
-        if ($fato === 'formacao.nivel' && array_diff(array_column($p['opcoes'], 'codigo'), self::NIVEIS) !== []) {
-            throw Definicao::erro($p['codigo'], 'os códigos das opções precisam ser destes: ' . implode(', ', self::NIVEIS));
+        if ($fato === 'formacao.nivel' && array_diff(array_column($p['opcoes'], 'codigo'), array_keys(FichaPessoa::NIVEIS)) !== []) {
+            throw Definicao::erro($p['codigo'], 'os códigos das opções precisam ser destes: ' . implode(', ', array_keys(FichaPessoa::NIVEIS)));
         }
         $cabem = self::TAMANHO[$fato] ?? (str_starts_with($fato, 'pessoa.') ? Pessoas::CAMPOS[substr($fato, 7)] ?? null : null);
         if (in_array($p['tipo'], ['texto_curto', 'texto_longo'], true) && $cabem !== null && $p['limites']['max'] > $cabem) {
@@ -127,7 +127,7 @@ final class Fatos
                 case $valor === null:
                     break; // Left blank: what we had stays.
                 case $p['fato'] === 'pessoa.cpf':
-                    $deRodada['cpf'] = $this->guardarCpf($pessoaId, $valor);
+                    $deRodada['cpf'] = $this->informarCpf($pessoaId, $valor);
                     if ($deRodada['cpf'] === 'nao_guardado') {
                         $deRodada['avisos'][] = 'Não conseguimos guardar seu CPF agora. Vamos pedir de novo mais tarde.';
                     }
@@ -159,23 +159,9 @@ final class Fatos
         return $deRodada;
     }
 
-    /** @return string informado, em_conflito (on another record: for HR, the person must not be told) or nao_guardado (no key) */
-    private function guardarCpf(int $pessoaId, #[\SensitiveParameter] string $cpf): string
+    private function informarCpf(int $pessoaId, #[\SensitiveParameter] string $cpf): string
     {
-        try {
-            $this->cpf->guardar($pessoaId, $cpf, 'inscricao');
-            return 'informado';
-        } catch (Recusado $e) {
-            if ($e->motivo === Recusado::EM_USO) {
-                $this->pessoas->apontarDuplicata($pessoaId, (int) $this->cpf->buscar($cpf), ['cpf']);
-                return 'em_conflito';
-            }
-            if ($e->motivo === Recusado::SEM_CHAVE) {
-                error_log('Voluntarios: a CPF was not stored, because STORAGE_ENCRYPTION_KEY is missing or wrong');
-                return 'nao_guardado';
-            }
-            throw $e;
-        }
+        return $this->cpf->informar($pessoaId, CofreCpf::normalizar($cpf) ?? throw new Recusado(Recusado::CPF_INVALIDO, 'CPF inválido.'));
     }
 
     /** What the person says about a level replaces what we had for that level. */
@@ -186,6 +172,9 @@ final class Fatos
         }
         foreach ($formacoes as $f) {
             $this->ficha->registrarFormacao($registros[0], $f['nivel'], $f['curso'] ?? null, $f['escola'] ?? null, isset($f['ano']) ? (int) $f['ano'] : null, $f['concluida'] ?? null);
+        }
+        if ($formacoes !== []) {
+            $this->banco->executar('UPDATE pessoa_formacao SET confirmada_em = ? WHERE pessoa_id = ? AND nivel IN (' . Banco::marcas($formacoes) . ')', [$this->relogio->now()->format('Y-m-d H:i:s'), $registros[0], ...array_values(array_column($formacoes, 'nivel'))]);
         }
     }
 

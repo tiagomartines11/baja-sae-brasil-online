@@ -30,15 +30,7 @@ async function typeTime(page: Page, target: Locator, typed: string, value: strin
 	await expect(target).toHaveValue(value);
 }
 
-async function next(page: Page, title: string) {
-	await tabTo(page, 'button', 'Continuar');
-	await page.keyboard.press('Enter');
-	const heading = page.getByRole('heading', { level: 2, name: title });
-	// The keyboard starts from the top of the new section, not from the bar.
-	await expect(heading).toBeFocused();
-}
-
-test('both forms, with the keyboard only', async ({ page }, info) => {
+test('becoming a volunteer and signing up, with the keyboard only', async ({ page }, info) => {
 	test.skip(info.project.name === 'celular', 'a phone has no Tab key');
 	test.slow();
 	await openAs(page, accountOf('teclado', info));
@@ -48,27 +40,25 @@ test('both forms, with the keyboard only', async ({ page }, info) => {
 	await page.keyboard.type('Tecla de Teste');
 	await page.keyboard.press('Enter');
 
-	// ---- The registration: texts, yes or no, many, one, a number
-	await expect(page.getByLabel('Nome completo')).toHaveValue('Tecla de Teste');
+	// ---- What is missing from the profile: texts, a tick, one of a few, a year
+	await expect(page.getByRole('button', { name: 'Enviar meu cadastro' })).toBeVisible();
 	await tabTo(page, 'textbox', 'Celular, com DDD');
 	await page.keyboard.type('11 91111-0000');
+	await tabTo(page, 'checkbox', 'Sou estrangeiro e não tenho CPF');
+	await page.keyboard.press('Space');
+	await tabTo(page, 'button', 'Adicionar curso');
+	await page.keyboard.press('Enter');
+	await tabTo(page, 'radio', /./, 'Nível');
+	await page.keyboard.press('Space');
 	// Between radio buttons the arrows move, as everywhere.
-	await tabTo(page, 'radio', 'Sim', 'Você tem CPF?');
-	await page.keyboard.press('ArrowRight');
-	await expect(page.getByRole('group', { name: 'Você tem CPF?' }).getByLabel('Não')).toBeChecked();
-	await tabTo(page, 'checkbox', 'Eletrônica');
-	await page.keyboard.press('Space');
-	await next(page, 'Formação');
-	await tabTo(page, 'radio', 'Técnico');
-	await page.keyboard.press('Space');
 	await tabTo(page, 'radio', 'Sim', 'Já concluiu?');
-	await page.keyboard.press('Space');
-	await tabTo(page, 'textbox', 'Em que ano?');
+	await page.keyboard.press('ArrowRight');
+	await expect(page.getByRole('group', { name: 'Já concluiu?' }).getByLabel('Ainda não')).toBeChecked();
+	await page.keyboard.press('ArrowLeft');
+	await tabTo(page, 'textbox', 'Ano em que concluiu');
 	await page.keyboard.type('2018');
-	await next(page, 'Equipes');
 	await tabTo(page, 'textbox', TEAM_QUESTION);
-	await page.keyboard.type('Não');
-	await next(page, 'Suas respostas');
+	await page.keyboard.type('Nenhuma');
 	await tabTo(page, 'button', 'Enviar meu cadastro');
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
@@ -76,6 +66,9 @@ test('both forms, with the keyboard only', async ({ page }, info) => {
 	// ---- The sign-up: when, an order, a long text, days, a date, consent
 	await page.goto(SIGNUP);
 	await expect(page.getByRole('heading', { name: 'Quando e onde' })).toBeVisible();
+	await tabTo(page, 'button', 'Nunca participei');
+	await page.keyboard.press('Enter');
+	await expect(page.getByText('Você disse que nunca participou')).toBeVisible();
 	await tabTo(page, 'checkbox', 'Competição');
 	await page.keyboard.press('Space');
 	const when = 'Quando você pode trabalhar?';
@@ -108,10 +101,9 @@ test('both forms, with the keyboard only', async ({ page }, info) => {
 	await page.keyboard.press('Space');
 	await tabTo(page, 'textbox', 'Algo mais que devemos saber?');
 	await page.keyboard.type('Primeira linha');
-	await page.keyboard.press('Enter'); // a new line, not "Continuar"
+	await page.keyboard.press('Enter'); // a new line, not "Enviar"
 	await page.keyboard.type('Segunda linha');
 
-	await next(page, 'Para receber você bem');
 	await tabTo(page, 'radio', 'P', 'Tamanho da camiseta');
 	await page.keyboard.press('ArrowRight');
 	await tabTo(page, 'checkbox', /./, 'Em que noites precisa de hotel?');
@@ -124,21 +116,52 @@ test('both forms, with the keyboard only', async ({ page }, info) => {
 	await page.keyboard.press('Space');
 	await tabTo(page, 'checkbox', 'Concordo com este uso da minha resposta');
 	await page.keyboard.press('Space');
-	await next(page, 'Compromisso');
+	await tabTo(page, 'radio', 'Continua igual');
+	await page.keyboard.press('Space');
 	await tabTo(page, 'checkbox', 'Li e concordo');
 	await page.keyboard.press('Space');
-
-	await next(page, 'Suas respostas');
+	await tabTo(page, 'button', 'Enviar minha inscrição');
+	await page.keyboard.press('Enter');
+	// The keyboard starts from what the page now says.
+	await expect(page.getByRole('heading', { name: /^Recebemos a sua inscrição/ })).toBeFocused();
 	const main = page.locator('main');
 	await expect(main).toContainText('das 09:00 às 17:00, menos das 12:00 às 13:00 (Almoço)');
 	await expect(main).toContainText('1. Final');
 	await expect(main).toContainText('17/03/2030');
-	await tabTo(page, 'button', 'Enviar minha inscrição');
-	await page.keyboard.press('Enter');
-	await expect(page.getByRole('heading', { name: /^Recebemos a sua inscrição/ })).toBeVisible();
 
 	// The diet is never sent back to the page, not even to who wrote it.
 	await expect(main).not.toContainText('Vegana');
-	await page.goto(`${SIGNUP}&passo=2`);
+	await page.goto(`${SIGNUP}&mudar`);
 	await expect(page.getByRole('group', { name: 'Você tem alguma restrição alimentar?' })).toContainText('Já informado');
+});
+
+test('"Meu perfil", with the keyboard only', async ({ page }, info) => {
+	test.skip(info.project.name === 'celular', 'a phone has no Tab key');
+	await openAs(page, accountOf('perfilteclas', info), '/perfil');
+	await tabTo(page, 'button', 'Editar Identificação');
+	await page.keyboard.press('Enter');
+	// The card opens with the keyboard in its first field.
+	await expect(page.getByLabel('Nome completo')).toBeFocused();
+	await tabTo(page, 'textbox', 'Como prefere ser chamado');
+	await page.keyboard.type('Tê');
+	await page.keyboard.press('Enter');
+	// Saved, and the keyboard is where it was before.
+	const edit = page.getByRole('button', { name: 'Editar Identificação' });
+	await expect(edit).toBeFocused();
+	await expect(page.getByText('Prefere ser chamado de Tê')).toBeVisible();
+
+	await tabTo(page, 'button', 'Adicionar ao histórico');
+	await page.keyboard.press('Enter');
+	await expect(page.getByLabel('Evento', { exact: true })).toBeFocused();
+	await page.keyboard.type('Outro evento');
+	await tabTo(page, 'textbox', 'Nome do evento');
+	await page.keyboard.type('Regional de Antes');
+	await tabTo(page, 'textbox', 'Ano');
+	await page.keyboard.type('2015');
+	await tabTo(page, 'combobox', 'O que você fez');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await tabTo(page, 'button', 'Salvar');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('listitem').filter({ hasText: 'Regional de Antes 2015' })).toBeVisible();
 });

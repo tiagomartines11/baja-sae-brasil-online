@@ -38,6 +38,8 @@ date_default_timezone_set('America/Sao_Paulo');
 const PROGRAM = 'BAJA';
 const EVENT = 'teste-aberto';
 const CLOSED = 'teste-encerrado';
+/** The same event as EVENT, for undergraduates. EVENT is for everybody else. */
+const STUDENTS = 'teste-estudantes';
 /** Forum accounts from this number on are ours. */
 const FIRST_ACCOUNT = 900000;
 
@@ -91,7 +93,10 @@ $base['campanhas'][1]['rodadas'][] = ['codigo' => 'relatorios', 'nome' => 'Relat
 
 // Another event, whose sign-up is closed once somebody has signed up. Before
 // the open one in the file, because HR's pages open on the newest.
-array_splice($base['campanhas'], 1, 0, [['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $base['campanhas'][1]]);
+array_splice($base['campanhas'], 1, 0, [
+    ['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $base['campanhas'][1],
+    ['codigo' => STUDENTS, 'nome' => 'Nacional para Estudantes'] + $base['campanhas'][1],
+]);
 
 $signup = $example('inscricao.json');
 $signup['campanhas'][0] = $dates + $signup['campanhas'][0];
@@ -100,6 +105,14 @@ $signup['campanhas'][0]['rodadas'] = [
     ['codigo' => 'relatorios', 'nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => $day('+35 days'), 'fim' => $day('+45 days'), 'estado' => 'aberta'],
 ];
 $signup['campanhas'][] = ['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $signup['campanhas'][0];
+$signup['campanhas'][] = ['codigo' => STUDENTS, 'nome' => 'Nacional para Estudantes', 'publico' => 'graduandos'] + $signup['campanhas'][0];
+// Nobody sees these but HR: one for each device, whose audience the tests change.
+foreach (['celular', 'computador'] as $device) {
+    $prepared = ['codigo' => "teste-publico-$device", 'nome' => "Evento em Preparação de $device"];
+    array_splice($base['campanhas'], 1, 0, [$prepared + $base['campanhas'][1]]);
+    $signup['campanhas'][] = $prepared + ['estado' => 'rascunho', 'publico' => 'graduandos'] + $signup['campanhas'][0];
+}
+$signup['campanhas'][0]['publico'] = 'demais';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
 // Between them, the two forms have every type of question there is.
@@ -143,24 +156,34 @@ $account = static function (string $username) use ($db, &$nextAccount, $columns)
 };
 /** Somebody with an account who already said "É minha primeira vez". */
 $newcomer = static fn(string $username, string $name): int => $s->contas->criar($s->forum->buscar($account($username)), $name, PROGRAM);
+/** They asked to be a volunteer. @param array{teams?: string, cpf?: string, studying?: bool} $change */
 $register = static function (int $person, array $change = []) use ($s): void {
-    $screen = $s->cadastroVoluntario->formulario(PROGRAM, $person);
-    $s->cadastroVoluntario->enviar(PROGRAM, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
-        'nome' => $s->pessoas->nome($person), 'telefone' => '11 90000-0000', 'tem-cpf' => false, 'nivel' => 'graduacao', 'formado' => true, 'ano-formatura' => 2020, 'vinculo-equipe' => 'Não',
-    ]);
+    $screen = $s->voluntariado->situacao($person, PROGRAM);
+    $versions = array_column($screen['cartoes'], 'versao', 'codigo');
+    $cards = [];
+    foreach ([
+        'contato' => ['telefone' => '11 90000-0000'], 'identificacao' => isset($change['cpf']) ? ['cpf' => $change['cpf']] : ['sem_cpf' => true],
+        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => null, 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
+    ] as $card => $data) {
+        $cards[$card] = ['versao' => $versions[$card], 'dados' => $data];
+    }
+    $s->voluntariado->pedir($person, PROGRAM, (int) $screen['privacidade']['texto_id'], $cards);
 };
+/** "Nunca participei", unless something is there. Without either, nobody can sign up. */
+$never = static fn(int $person) => $s->historicoProprio->ler($person, PROGRAM)['eventos'] > 0 ? null : $s->historicoProprio->nuncaParticipei($person, PROGRAM, true);
 /** @return array<string, int> the candidacy of each round */
-$signUpFor = static function (int $campaign, int $person, array $change = []) use ($s, $firstDay): array {
+$signUpFor = static function (int $campaign, int $person, array $change = []) use ($s, $firstDay, $never): array {
+    $never($person);
     $screen = $s->inscricoes->formulario($campaign, $person);
-    $s->inscricoes->enviar($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
+    $s->inscricoes->inscrever($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
         'rodadas' => ['presencial', 'relatorios'], 'quando' => ['periodos' => [['inicio' => "$firstDay 12:00", 'fim' => (new DateTimeImmutable($firstDay))->modify('+1 day')->format('Y-m-d 00:00')]]], 'compromisso' => true,
-    ]);
+    ], null);
     return array_column($s->inscricoes->ler($campaign, $person)['candidaturas'], 'candidatura_id', 'codigo');
 };
 $signUp = static fn(int $person, array $change = []): int => (int) $signUpFor($campaign, $person, $change)['presencial'];
 /** HR read what they answered about teams, and it is no impediment. */
 $clear = static fn(int $person) => $s->relacoes->semImpedimento(PROGRAM, [$s->relacoes->ler($person, PROGRAM)['relacao_id']], $hr);
-$registration = static fn(int $person): int => $s->cadastroVoluntario->ler(PROGRAM, $person)['cadastro_id'];
+$registration = static fn(int $person): int => (int) $db->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE programa_id = ? AND pessoa_id = ?', [PROGRAM, $person]);
 /** Somebody from an old spreadsheet: approved, and never opened the site. */
 $onFile = static function (string $name, string $email) use ($s, $db): int {
     $person = $s->pessoas->criar(['nome' => $name, 'telefone' => '11 90000-0000'], 'manual');
@@ -195,7 +218,7 @@ $fakeCpf = static function () use (&$nextCpf): string {
 $told = ['firstDay' => $firstDay, 'lastDay' => $lastDay];
 foreach (['celular', 'computador'] as $device) {
     $u = static fn(string $who): string => "vol-$who-$device";
-    foreach (['novo', 'teclado', 'pedelink', 'errada', 'conectada'] as $who) {
+    foreach (['novo', 'teclado', 'pedelink', 'errada', 'conectada', 'perfilnovo'] as $who) {
         $account($u($who));
     }
     // The same address in the forum and on file: connected by itself.
@@ -207,10 +230,40 @@ foreach (['celular', 'computador'] as $device) {
     $told[$device]['forwarded'] = $link($onFile('Davi de Teste', "davi-$device@exemplo.invalid"), 'convite');
     $told[$device]['stop'] = $link($onFile('Paulo de Teste', "paulo-$device@exemplo.invalid"), 'convite');
 
-    foreach (['sessao' => 'Sônia de Teste', 'aparelhos' => 'Dora de Teste'] as $who => $name) {
+    foreach (['sessao' => 'Sônia de Teste', 'aparelhos' => 'Dora de Teste', 'erra' => 'Eli de Teste', 'visita' => 'Vito de Teste'] as $who => $name) {
         $newcomer($u($who), $name);
     }
     $register($newcomer($u('inscreve'), 'Igor de Teste'));
+    // One for each of the two sign-ups of the event. HR let the third into both.
+    $register($newcomer($u('estudante'), 'Estela de Teste'), ['studying' => true]);
+    $register($newcomer($u('formada'), 'Frida de Teste'));
+    $register($both = $newcomer($u('doiseventos'), 'Dino de Teste'));
+    $signUp($both);
+    $s->campanhas->abrirExcecao($s->campanhas->id(STUDENTS), $both, 'Combinado com o RH.', $hr);
+
+    // For "Meu perfil".
+    foreach (['perfildois' => 'Duna de Teste', 'perfilteclas' => 'Teca de Teste'] as $who => $name) {
+        $register($newcomer($u($who), $name));
+    }
+    $register($own = $newcomer($u('perfil'), 'Petra de Teste'));
+    $s->historico->registrar($own, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
+    // As an old spreadsheet left it: a phone that was never right, and a course nobody confirmed.
+    $register($wrong = $newcomer($u('fonerrado'), 'Fofa de Teste'));
+    $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$wrong]);
+    $db->executar('UPDATE pessoa_formacao SET confirmada_em = NULL WHERE pessoa_id = ?', [$wrong]);
+
+    // Two who added another address, and have not opened its link yet.
+    foreach (['emaillink' => 'Elza de Teste', 'emailoutra' => 'Enzo de Teste'] as $who => $name) {
+        $s->emailsPessoa->pedir($asker = $newcomer($u($who), $name), PROGRAM, "$who-$device@exemplo.invalid");
+        $waitingId = (int) $db->valor('SELECT pendente_id FROM pessoa_email_pendente WHERE pessoa_id = ?', [$asker]);
+        $told[$device][$who] = Baja\Pessoa\EmailsPessoa::criarLink($db, new DateTimeImmutable(), $waitingId)['segredo'];
+    }
+    $newcomer($u('emailnovo'), 'Ester de Teste');
+
+    // The same, for somebody who goes straight to the sign-up.
+    $register($old = $newcomer($u('foneantigo'), 'Olga de Teste'));
+    $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$old]);
+    $db->executar('UPDATE pessoa_formacao SET confirmada_em = NULL WHERE pessoa_id = ?', [$old]);
 
     $register($missing = $newcomer($u('falta'), 'Flora de Teste'));
     $s->analiseCadastros->pedirInformacao($registration($missing), 'Em que ano você se formou? O ano parece errado.', $hr);
@@ -244,7 +297,7 @@ foreach (['celular', 'computador'] as $device) {
     $account($u('contanova'));
     $waiting = static function (string $who, string $name, array $change = []) use ($register, $newcomer, $u, $device, $fakeCpf, &$told): int {
         $cpf = $fakeCpf();
-        $register($person = $newcomer($u($who), "$name de $device"), $change + ['tem-cpf' => true, 'cpf' => $cpf]);
+        $register($person = $newcomer($u($who), "$name de $device"), $change + ['cpf' => $cpf]);
         $told[$device]['cpf'][$who] = $cpf;
         return $person;
     };
@@ -254,13 +307,22 @@ foreach (['celular', 'computador'] as $device) {
     }
     // Answers about teams that HR has to read.
     foreach (['vinculo1' => ['Vera Vinculada', "Meu irmão é da Equipe Inventada.\nEle entrou em 2024."], 'vinculo2' => ['Vilma Vinculada', 'Oriento a Equipe Inventada.'], 'vinculo3' => ['Vânia Vinculada', 'Não']] as $who => [$name, $text]) {
-        $waiting($who, $name, ['vinculo-equipe' => $text]);
+        $waiting($who, $name, ['teams' => $text]);
     }
     $register($newcomer($u('lote3'), "Luz Lotada de $device"));
-    $known = $waiting('ficha', 'Fabi Fichada', ['vinculo-equipe' => 'Fui da Equipe Inventada até 2019.']);
+    $known = $waiting('ficha', 'Fabi Fichada', ['teams' => 'Fui da Equipe Inventada até 2019.']);
     $told[$device]['record'] = $registration($known);
     $s->historico->registrar($known, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->ficha->mudarSituacao($known, PROGRAM, 'observacao', $day('-30 days'), 'Motivo que poucos podem ler', null);
+    // HR checked her identity, and then she changed her name. She also says that something we recorded is wrong, and her phone never was right.
+    $renamed = $waiting('mudou', 'Nara Nomeada');
+    $s->cpf->conferirIdentidade($renamed, 'gov.br', $hr->getUserId());
+    $card = $s->perfil->cartao($renamed, PROGRAM, 'identificacao');
+    $s->perfil->salvar($renamed, PROGRAM, 'identificacao', $card['versao'], (int) $s->perfil->ler($renamed, PROGRAM)['privacidade']['texto_id'], ['nome' => "Nara Renomeada de $device"]);
+    $fact = $s->historico->registrar($renamed, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
+    $s->historicoProprio->apontarErro($renamed, $fact, 'Fui em outra atividade.');
+    $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$renamed]);
+    $waiting('excecao', 'Edu Excetuado');
     // Two pairs who may be one person. And somebody who can only work on the last day.
     foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
         $register($newcomer($u($who), "$name de $device"));

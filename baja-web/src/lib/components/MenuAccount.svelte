@@ -1,6 +1,6 @@
 <!--
 	The end of the menu's panel, for who is logged in:
-	 - at every width, "Meus dados" and, for HR, the volunteers;
+	 - at every width, "Meu perfil" and, for HR, the volunteers;
 	 - on a narrow screen, their name and "Sair". Wider ones have both in the
 	   bar (AccountArea.svelte).
 -->
@@ -12,8 +12,8 @@
 </script>
 
 {#if session.status === 'loggedIn' && session.problem === null}
-	<a class="my-data" href="/meus-dados" onclick={closeMenu}>Meus dados</a>
-	{#if session.mayDo('voluntario.manage')}<a class="my-data" href={MANAGE_VOLUNTEERS_PATH} onclick={closeMenu}>Gestão de voluntários</a>{/if}
+	<a class="own-page" href="/perfil" onclick={closeMenu}>Meu perfil</a>
+	{#if session.mayDo('voluntario.manage')}<a class="own-page" href={MANAGE_VOLUNTEERS_PATH} onclick={closeMenu}>Gestão de voluntários</a>{/if}
 	<div class="account">
 		<span class="account-name">{session.user?.username}</span>
 		<button type="button" class="button" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>
@@ -22,7 +22,7 @@
 
 <style>
 	/* As the sections above them (SiteMenu.svelte). */
-	.my-data {
+	.own-page {
 		display: flex;
 		align-items: center;
 		min-height: 44px;
@@ -33,7 +33,7 @@
 		font: 600 16px/20px var(--font-data);
 		text-decoration: none;
 	}
-	.my-data:hover {
+	.own-page:hover {
 		background: var(--surface);
 	}
 	.account {

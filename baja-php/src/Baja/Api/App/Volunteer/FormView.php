@@ -39,6 +39,8 @@ final class FormView
             'sensitive' => $q['sensivel'], 'agreement' => $q['texto'] === null ? null : self::text($q['texto']),
             // Shown masked, and may stay blank when we have it.
             'is_cpf' => $q['fato'] === 'pessoa.cpf',
+            // With only one part, the page does not ask.
+            'is_parts' => $q['fato'] === 'rodadas',
         ];
     }
 

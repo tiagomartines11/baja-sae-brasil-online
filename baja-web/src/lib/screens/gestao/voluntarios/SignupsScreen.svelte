@@ -108,6 +108,15 @@
 					<option value="">Todas</option>
 				</select>
 			</label>
+			{#if event.audience !== 'todos' || list.filters.out_of_audience !== ''}
+				<label>
+					<span>Público</span>
+					<select class="input" value={list.filters.out_of_audience} onchange={(change) => list.filter({ out_of_audience: change.currentTarget.value })}>
+						<option value="">Todos</option>
+						<option value="sim">Fora do público do evento</option>
+					</select>
+				</label>
+			{/if}
 		</FilterBar>
 
 		<ListToolbar {list} nobody="Ninguém, com esses filtros.">

@@ -3,11 +3,14 @@ declare(strict_types=1);
 
 namespace Baja\Api\App\Hr;
 
+use Baja\Api\App\Profile\CardView;
 use Baja\Api\App\Request;
 use Baja\Api\App\Volunteer\FormView;
+use Baja\Api\App\Volunteer\RegistrationEndpoints as VolunteerRegistration;
 use Baja\Api\App\Volunteer\VolunteerArea;
 use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Recusado;
+use Baja\Validacao\Telefone;
 
 /** A registration as HR's pages get it: one line of the list, and the whole record. */
 final class RegistrationView
@@ -27,6 +30,8 @@ final class RegistrationView
             // Their own words about teams, and what HR decided about them: null while it waits.
             'relation' => $item['relacao'] === null ? null : ['id' => $item['relacao']['relacao_id'], 'text' => $item['relacao']['texto'], 'result' => self::result($item['relacao'])],
             'to_check' => self::toCheck(['cargo_sugerido' => $suggested] + $item),
+            // "This is wrong", about their history, waiting for an answer. It does not stop an approval.
+            'mistakes' => $item['apontamentos'],
         ];
     }
 
@@ -47,6 +52,8 @@ final class RegistrationView
             'no_cpf' => !in_array($item['cpf'], ['informado', 'em_conflito'], true),
             'duplicates' => $duplicates > 0,
             'no_rank' => $item['cargo'] === null && $item['cargo_sugerido'] === null,
+            // After somebody compared a document with it.
+            'name_changed' => (bool) $item['nome_mudou'],
             // Nobody of HR read it yet. Even a "Não" waits: nothing here reads the text.
             'relation' => $item['relacao'] !== null && $item['relacao']['aguarda'],
         ]));
@@ -84,8 +91,13 @@ final class RegistrationView
         $standing = $services->analiseCadastros->situacao($person, $program, $user);
         $data = $record['dados'];
         return self::item($record, $suggested === null ? null : ['id' => (int) $suggested['cargo_id'], 'code' => $suggested['codigo'], 'name' => $suggested['nome']]) + [
+            // What the profile needs before they can sign up, and whatever looks wrong in it, needed or not.
+            'missing' => VolunteerRegistration::missing($record['faltas']),
+            'wrong' => array_map(static fn(string $field, string $message): array => ['field' => CardView::withCard($field), 'message' => $message], array_keys($record['corrigir']), array_values($record['corrigir'])),
+            'motivation' => $record['motivacao'],
+            'name_change' => $record['nome_mudou'] === null ? null : ['before' => $record['nome_mudou']['antes'], 'after' => $record['nome_mudou']['depois'], 'at' => VolunteerArea::moment($record['nome_mudou']['quando'])],
             'cpf_masked' => $record['cpf_mascarado'],
-            'phone' => $data['telefone'], 'company' => $data['empresa'], 'company_city' => $data['empresa_cidade'],
+            'phone' => $data['telefone'] === null ? null : Telefone::mostrar($data['telefone']), 'company' => $data['empresa'], 'company_city' => $data['empresa_cidade'],
             'sae_member' => $data['sae_associado'] === null ? null : (bool) $data['sae_associado'],
             'emails' => $record['emails'],
             'education' => array_map(static fn(array $f): array => [
@@ -94,6 +106,7 @@ final class RegistrationView
             'teams' => array_map(static fn(array $v): array => ['kind' => $v['tipo'], 'team' => $v['equipe'], 'school' => $v['escola'], 'from' => $v['inicio'], 'to' => $v['fim']], $record['vinculos']),
             'areas' => $record['areas'],
             'history' => array_map(static fn(array $h): array => [
+                'is_own' => $h['da_pessoa'], 'mistake' => $h['apontamento'] === null ? null : ['id' => $h['apontamento']['apontamento_id'], 'text' => $h['apontamento']['texto'], 'at' => VolunteerArea::moment($h['apontamento']['quando'])],
                 'year' => (int) $h['ano'], 'day' => $h['dia'], 'event' => $h['evento'], 'activity' => $h['atividade'], 'certainty' => $h['certeza'], 'result' => $h['resultado'],
             ], $record['historico']),
             'identity' => $record['identidade'] === null ? null : ['means' => $record['identidade']['meio'], 'at' => VolunteerArea::moment($record['identidade']['em']), 'by' => $record['identidade']['por']],

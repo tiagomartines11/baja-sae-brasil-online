@@ -5,10 +5,10 @@
 -->
 <script lang="ts">
 	import { site } from '#site';
-	import { goto } from '$app/navigation';
 	import { ApiError } from '#lib/api/client.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { REGISTRATION_PATH } from '../nextStep.ts';
+
+	let { onstarted }: { /** They are new, and wrote their name. */ onstarted: () => void | Promise<void> } = $props();
 
 	let choice = $state<'none' | 'new' | 'returning'>('none');
 	let name = $state('');
@@ -35,7 +35,7 @@
 			event,
 			async () => {
 				await session.send('POST', '/volunteer/start', { name });
-				await goto(REGISTRATION_PATH);
+				await onstarted();
 			},
 			'name'
 		);
@@ -67,7 +67,7 @@
 		<label for="new-name">Seu nome completo</label>
 		<input id="new-name" class="input" type="text" autocomplete="name" maxlength="150" aria-describedby="arrival-error" bind:value={name} />
 		<p id="arrival-error" class="error" role="alert">{error}</p>
-		<button type="submit" class="button primary" disabled={isBusy}>Começar meu cadastro</button>
+		<button type="submit" class="button primary" disabled={isBusy}>Continuar</button>
 	</form>
 {:else if choice === 'returning' && !wasAsked}
 	<form onsubmit={askLink} novalidate>

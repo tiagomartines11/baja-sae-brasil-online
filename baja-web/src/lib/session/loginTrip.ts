@@ -48,7 +48,7 @@ export function pathInsideTheApp(text: string | null): string {
 
 /** Do they come from the volunteers' pages? Many of them have no forum account yet. */
 export function isForVolunteers(trip: LoginTrip | null): boolean {
-	return trip !== null && !trip.isSecondWindow && /^\/(voluntarios|meus-dados)([/?]|$)/.test(trip.wanted);
+	return trip !== null && !trip.isSecondWindow && /^\/(voluntarios|perfil|meus-dados)([/?]|$)/.test(trip.wanted);
 }
 
 /** The address of the login page that comes back to `path` afterwards. */

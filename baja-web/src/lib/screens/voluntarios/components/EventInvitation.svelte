@@ -8,6 +8,7 @@
 
 <article>
 	<h2>{event.name}</h2>
+	{#if event.audience !== null}<p class="audience">{event.audience}</p>{/if}
 	{#if event.closes_at !== null}<p class="until">Inscrições até {momentLabel(event.closes_at)}</p>{/if}
 	<ul>
 		{#each event.parts as part (part.code)}
@@ -29,6 +30,9 @@
 	}
 	h2 {
 		font: 700 24px/28px var(--font-display);
+	}
+	.audience {
+		font: 600 16px/24px var(--font-data);
 	}
 	.until {
 		color: var(--ink-muted);

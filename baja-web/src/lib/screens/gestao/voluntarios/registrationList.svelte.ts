@@ -17,13 +17,15 @@ type Filters = {
 	cpf: string;
 	/** aguarda: nobody of HR read what they wrote about teams. */
 	relation: string;
+	/** Something for HR to look at: ATTENTION in words.ts. */
+	attention: string;
 };
 type Results = { results: { id: number; approved: boolean; problem: string | null }[] };
 type Cleared = { results: { id: number; marked: boolean; problem: string | null }[] };
 type Seen = components['schemas']['RegistrationSeen'];
 
 /** Those waiting for HR: what the page is for. */
-const AT_FIRST: Filters = { state: 'em_analise', text: '', rank: '', identity: '', cpf: '', relation: '' };
+const AT_FIRST: Filters = { state: 'em_analise', text: '', rank: '', identity: '', cpf: '', relation: '', attention: '' };
 
 export const canApproveWithOthers = (item: RegistrationItem) => item.state === 'em_analise' && item.to_check.length === 0;
 
@@ -49,6 +51,11 @@ export class RegistrationList extends PagedList<RegistrationItem, Filters> {
 	/** Somebody already approved may have answered something else since, so these are looked for in every state. */
 	filterRelation(relation: string): Promise<void> {
 		return this.filter({ relation, state: relation === '' ? AT_FIRST.state : '' });
+	}
+
+	/** Most of these people were approved long ago. */
+	filterAttention(attention: string): Promise<void> {
+		return this.filter({ attention, state: attention === '' ? AT_FIRST.state : '' });
 	}
 
 	get canBeMarked(): RegistrationItem[] {

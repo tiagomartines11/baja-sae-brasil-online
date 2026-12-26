@@ -46,11 +46,17 @@ final class WhoMayTest extends HrApiTestCase
             '/registration/read-answers' => ['id' => $id, 'signup' => 1, 'purpose' => 'Texto'],
             '/registration/read-standing-reason' => ['id' => $id, 'purpose' => 'Texto'],
             '/registration/check-identity' => ['id' => $id, 'means' => 'gov.br', 'cpf' => self::cpf('123123123')],
+            '/registration/check-name' => ['id' => $id, 'name' => 'Ana Teste', 'keeps_check' => false],
+            '/registration/mistake-is-right' => ['id' => $id, 'mistake' => 1],
             '/registration/find-account' => ['id' => $id, 'username' => 'ana'],
             '/registration/connect-account' => ['id' => $id, 'username' => 'ana', 'reason' => 'Texto'],
             '/registration/disconnect-account' => ['id' => $id, 'reason' => 'Texto'],
             '/events' => '',
             '/event' => "&event=$event",
+            '/event/audience' => ['event' => $event, 'audience' => 'todos'],
+            '/event/exceptions' => "&event=$event",
+            '/event/exceptions/add' => ['event' => $event, 'id' => $id, 'reason' => 'Texto'],
+            '/event/exceptions/remove' => ['event' => $event, 'id' => $id],
             '/event/totals' => "&event=$event",
             '/event/signups' => ['event' => $event, 'filters' => new \stdClass(), 'page' => 1],
             '/event/signups/export' => ['event' => $event, 'filters' => new \stdClass()],
@@ -127,7 +133,7 @@ final class WhoMayTest extends HrApiTestCase
      * record and may ask nothing of her, approve nothing, refuse nothing.
      *
      * Her forum account is HR's too. Whoever is connected to Ana's record
-     * reads Ana's "Meus dados": a manager must not be able to connect an
+     * reads Ana's "Meu perfil": a manager must not be able to connect an
      * account of their own.
      * Even looking for an account is refused: only connecting needs it.
      */
@@ -137,7 +143,7 @@ final class WhoMayTest extends HrApiTestCase
         $manager = $this->with('volunteer_manager');
         $this->assertSame(['Ana Teste'], array_column($this->listed($manager), 'name'));
         $this->assertSame(200, $this->record($manager, $ana)->status);
-        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation'] as $path) {
+        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
         $this->assertSame('ana', $this->record($manager, $ana)->body['account']['username'], 'nothing was disconnected');
@@ -150,11 +156,11 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertSame('em_analise', $this->state($ana));
     }
 
-    /** A registration still being filled in is not HR's to see: it answers like one that does not exist. */
+    /** The old form left some registrations half filled in. They are not HR's to see: they answer like one that does not exist. */
     public function testADraftIsNobodysBusiness(): void
     {
         $ana = $this->newcomer('Ana Teste');
-        $this->saveDraft($ana, 'registration', ['nome' => 'Ana Teste']);
+        $this->banco->inserir('voluntario_cadastro', ['pessoa_id' => $this->s->pessoas->porConta($ana->forumUserId), 'programa_id' => self::PROGRAM, 'estado' => 'rascunho', 'origem' => 'inscricao', 'criado_em' => self::ABERTA]);
         $this->assertRefused(403, 'forbidden', $this->record($this->hr(), $this->registrationOf($ana)));
         $this->assertSame([], $this->listed($this->hr()));
     }

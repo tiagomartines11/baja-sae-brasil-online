@@ -20,6 +20,8 @@ export type RankCount = Schemas['RankCount'];
 export type ComparedRecord = Schemas['ComparedRecord'];
 export type RelationResult = Schemas['RelationResult'];
 export type RelationEvaluation = Schemas['RelationEvaluation'];
+export type Audience = Schemas['Audience'];
+export type EventExceptions = Schemas['EventExceptions'];
 
 export const registrationAddress = (program: string, id: number) => `${MANAGE_VOLUNTEERS_PATH}/cadastro?prog=${encodeURIComponent(program)}&id=${id}`;
 export const pairAddress = (program: string, pair: number) => `${MANAGE_VOLUNTEERS_PATH}/repetidos/par?prog=${encodeURIComponent(program)}&par=${pair}`;
@@ -48,8 +50,38 @@ export const TO_CHECK: Record<RegistrationItem['to_check'][number], { short: str
 	no_cpf: { short: 'Sem CPF', long: 'Não há CPF no cadastro. Peça à pessoa, ou confirme que ela não tem.' },
 	duplicates: { short: 'Talvez repetido', long: 'Pode haver outro cadastro da mesma pessoa.' },
 	no_rank: { short: 'Sem sugestão de cargo', long: 'A formação informada não basta para sugerir um cargo. Escolha um ao aprovar.' },
+	name_changed: { short: 'Nome mudou', long: 'O nome mudou depois que a identidade foi conferida.' },
 	relation: { short: 'Vínculo por avaliar', long: 'Ninguém avaliou ainda o que a pessoa respondeu sobre equipes.' }
 };
+
+/** One choice of the list: people who need somebody to do something. */
+export const ATTENTION = {
+	phone: 'Telefone que não funciona, ou nenhum',
+	email: 'E-mail que não funciona, ou nenhum',
+	name: 'Nome mudou depois da conferência',
+	history: 'Apontou um erro no histórico'
+};
+
+/** Who an event is for. */
+export const AUDIENCE: Record<Audience, string> = {
+	todos: 'Todas as pessoas',
+	graduandos: 'Quem está na graduação',
+	demais: 'Quem não está na graduação, ou já se formou'
+};
+
+/**
+ * What is missing or looks wrong in the profile: "contact.phone" to what HR
+ * reads beside it. The person reads the same about what is wrong.
+ */
+export function profileProblems({ missing, wrong }: Pick<Registration, 'missing' | 'wrong'>): Map<string, string> {
+	const problems = new Map(wrong.map(({ field, message }) => [field, message]));
+	for (const { card, field, reason } of missing) {
+		if (reason !== 'wrong') problems.set(`${card}.${field}`, reason === 'missing' ? 'Falta no perfil' : 'A pessoa ainda não confirmou se continua igual');
+	}
+	return problems;
+}
+/** The problem of a field, or of something inside it ("education.items.1.year"). */
+export const problemOf = (problems: Map<string, string>, field: string): string | undefined => [...problems].find(([key]) => key === field || key.startsWith(`${field}.`))?.[1];
 
 /** What HR decided about somebody's relation with a team. Null: nobody read it yet. */
 export const RELATION: Record<RelationResult, { text: string; flag: FlagKind }> = {
@@ -83,7 +115,7 @@ export function teamLine(t: Registration['teams'][number]): string {
 }
 
 /** "2026, Nacional: Projeto (confirmado)", and what came of it when it was not the usual. */
-export function historyLine(h: Registration['history'][number]): string {
+export function historyLine(h: Omit<Registration['history'][number], 'is_own' | 'mistake'>): string {
 	const where = [h.event ?? 'evento não informado', h.day === null ? null : brDay(h.day)].filter(Boolean).join(', ');
 	const result = h.result === null || h.result === 'presente' || h.result === 'entregue' ? '' : `, ${PART_STATE[h.result].toLowerCase()}`;
 	return `${h.year}, ${where}: ${h.activity} (${CERTAINTY[h.certainty]}${result})`;
