@@ -16,6 +16,7 @@
  * somebody else is logged in: the server would answer with that person's data,
  * and the page would show it under the owner's name.
  */
+import { site } from '#site';
 import { untrack } from 'svelte';
 import { callApp, type LoginFormInfo, type SavingMethod, type SessionAnswer } from '#lib/api/appClient.ts';
 import { ApiError } from '#lib/api/client.ts';
@@ -34,7 +35,7 @@ const LOGOUT_WAIT_MS = 5000;
 /** The ApiError code of get() while somebody else is logged in. The server never sends it. */
 export const OTHER_PERSON = 'other_person';
 
-const CHANNEL_NAME = 'baja-sessao';
+const CHANNEL_NAME = `${site.id}-sessao`;
 
 export class Session {
 	status = $state<'loading' | 'loggedIn' | 'loggedOut' | 'unavailable'>('loading');

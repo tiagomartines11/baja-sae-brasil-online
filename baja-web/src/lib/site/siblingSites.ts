@@ -7,8 +7,7 @@
  * forum.baja.local.
  */
 
-/** Used where there is no "app." address to read, such as `npm run dev` on localhost. */
-const PRODUCTION_DOMAIN = 'bajasaebrasil.net';
+import { site as thisSite } from '#site';
 
 const APP_HOST_PREFIX = 'app.';
 
@@ -26,5 +25,6 @@ export function siblingSite(site: 'forum' | 'juiz', location: PageLocation | nul
 		const domain = location.hostname.slice(APP_HOST_PREFIX.length);
 		return `${location.protocol}//${site}.${domain}`;
 	}
-	return `https://${site}.${PRODUCTION_DOMAIN}`;
+	// No "app." address to read, such as `npm run dev` on localhost.
+	return `https://${site}.${thisSite.productionDomain}`;
 }

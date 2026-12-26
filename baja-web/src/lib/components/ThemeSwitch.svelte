@@ -1,6 +1,7 @@
 <!-- Three buttons to choose the colour theme: follow the device, dark, or light. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { site } from '#site';
 	import {
 		readStoredPreference,
 		storeAndApplyPreference,
@@ -13,7 +14,7 @@
 		{ value: 'light', label: 'Claro' }
 	];
 
-	let preference = $state<ThemePreference>('system');
+	let preference = $state<ThemePreference>(site.defaultTheme);
 
 	// localStorage only exists in the browser, so read it after the page is there.
 	onMount(() => {

@@ -6,6 +6,7 @@
 	start page (docs/app-api.md, "Início"); the links lead there.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { untrack } from 'svelte';
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
@@ -62,7 +63,7 @@
 	}
 </script>
 
-<svelte:head><title>Início - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Início - {site.name}</title></svelte:head>
 
 <div class="page">
 	<h1>Início</h1>

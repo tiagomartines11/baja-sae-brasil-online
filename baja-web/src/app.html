@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="%site.themeWithoutScript%">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,18 +10,22 @@
 		<!--
 			Sets the colour theme before anything is painted, so the page never
 			flashes in the wrong one. It mirrors src/lib/theme/themePreference.ts:
-			a stored "dark" or "light" wins, otherwise the device decides, and
-			with no device preference the theme is dark.
+			a stored choice wins, otherwise the site's default; "system" follows
+			the device, and with no device preference the theme is dark.
+
+			tools/prepareSite.ts fills in the words between percent signs, from
+			the site's settings.
 		-->
 		<script>
 			(function () {
 				var stored = null;
 				try {
-					stored = localStorage.getItem('baja-theme');
+					stored = localStorage.getItem('%site.id%-theme');
 				} catch (storageBlocked) {}
 				var deviceWantsLight = window.matchMedia('(prefers-color-scheme: light)').matches;
-				var theme = stored === 'dark' || stored === 'light' ? stored : deviceWantsLight ? 'light' : 'dark';
-				document.documentElement.dataset.theme = theme;
+				var known = stored === 'system' || stored === 'dark' || stored === 'light';
+				var choice = known ? stored : '%site.defaultTheme%';
+				document.documentElement.dataset.theme = choice !== 'system' ? choice : deviceWantsLight ? 'light' : 'dark';
 			})();
 		</script>
 		<!-- The fonts every screen needs at once. See base.css for why they are preloaded. -->

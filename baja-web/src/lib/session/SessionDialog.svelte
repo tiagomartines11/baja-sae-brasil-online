@@ -7,6 +7,7 @@
 	notices by itself (session.svelte.ts) and the dialog closes.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { LOGIN_PATH } from './loginTrip.ts';
 	import { session } from './session.svelte.ts';
 
@@ -26,7 +27,7 @@
 
 	function openLogin(event: MouseEvent) {
 		// If the browser refuses the small window, the link opens a tab instead.
-		if (window.open(loginWindow, 'baja-entrar', 'popup,width=480,height=760')) event.preventDefault();
+		if (window.open(loginWindow, `${site.id}-entrar`, 'popup,width=480,height=760')) event.preventDefault();
 	}
 </script>
 

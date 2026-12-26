@@ -10,7 +10,14 @@
 import { describe, expect, it } from 'vitest';
 import { isCurrentSection, siteLinks, type SiteLink } from './navigation';
 
-const SITE_LINKS = siteLinks('https://forum.example.test');
+const SITE_LINKS = siteLinks(
+	[
+		{ label: 'Início', address: '/' },
+		{ label: 'Resultados', address: '/resultados' },
+		{ label: 'Fórum', address: { siblingSite: 'forum' } }
+	],
+	{ protocol: 'https:', hostname: 'app.example.test' }
+);
 
 /** Finds one of the bar's links by the text it shows. */
 function linkNamed(label: string): SiteLink {
@@ -20,13 +27,21 @@ function linkNamed(label: string): SiteLink {
 }
 
 describe('siteLinks (the sections in the bar)', () => {
-	it('lists the front page, the results and the forum, in that order', () => {
+	it('lists the sections of the site\'s settings, in the same order', () => {
 		expect(SITE_LINKS.map((link) => link.label)).toEqual(['Início', 'Resultados', 'Fórum']);
 	});
 
 	it('sends the forum link to the forum site', () => {
 		expect(linkNamed('Fórum').address).toBe('https://forum.example.test');
 		expect(linkNamed('Fórum').isAnotherSite).toBe(true);
+	});
+
+	it('knows that an address starting with /ir/ leads to another site', () => {
+		// Fórmula's forum has another address in each environment, so the page
+		// links to /ir/forum and the server sends the visitor on.
+		expect(siteLinks([{ label: 'Fórum', address: '/ir/forum' }], null)).toEqual([
+			{ label: 'Fórum', address: '/ir/forum', isAnotherSite: true }
+		]);
 	});
 });
 

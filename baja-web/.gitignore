@@ -6,8 +6,10 @@ node_modules
 .netlify
 .wrangler
 .cloudflare
-/.svelte-kit
+/.svelte-kit*
 /build
+# One site's static files and page template, put together (tools/prepareSite.ts)
+/.site
 
 # OS
 .DS_Store
@@ -23,7 +25,7 @@ Thumbs.db
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-# Written by the build, copied into the image (tools/write-csp-hashes.mjs)
+# Written by the build, copied into the image (tools/write-server-config.mjs)
 /csp
 
 # Playwright

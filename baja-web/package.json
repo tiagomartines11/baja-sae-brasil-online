@@ -5,11 +5,13 @@
 	"type": "module",
 	"imports": {
 		"#lib": "./src/lib/index.js",
-		"#lib/*": "./src/lib/*"
+		"#lib/*": "./src/lib/*",
+		"#site": "./src/lib/sites/baja.ts",
+		"#site/look.css": "./src/lib/sites/looks/baja.css"
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build && node tools/write-csp-hashes.mjs",
+		"build": "node tools/build-sites.mjs",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
@@ -46,7 +48,7 @@
 			"typescript": "$typescript"
 		}
 	},
-	"description": "The Baja SAE BRASIL app: a static SvelteKit front end over the PHP API",
+	"description": "The sites of the competitions, Baja SAE BRASIL's first: a static SvelteKit front end over the PHP API",
 	"engines": {
 		"node": ">=24"
 	}
