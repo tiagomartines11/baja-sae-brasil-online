@@ -111,13 +111,13 @@ final class Entrada
             Pessoas::DONO . ' SELECT d.raiz, ' . FichaPessoa::formadoSql((int) substr($dia, 0, 4)) . " AS formado, MIN(CASE WHEN f.nivel = 'graduacao' AND COALESCE(f.concluida, 1) = 1 THEN f.ano_conclusao END) AS ano
              FROM pessoa_formacao f JOIN dono d USING (pessoa_id) GROUP BY d.raiz"
         ), null, 'raiz');
-        $participacoes = $this->mapa('SELECT raiz AS k, quantidade AS v FROM (SELECT d.raiz, q.quantidade, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY q.declarado_em DESC, q.quantidade DESC) AS lugar
-            FROM pessoa_participacoes q JOIN dono d USING (pessoa_id) WHERE q.programa_id IN (' . Banco::marcas($programas) . ')) t WHERE lugar = 1', $programas);
         $comites = $this->grupos('SELECT d.raiz AS k, c.abrangencia AS v FROM pessoa_comite s JOIN dono d USING (pessoa_id) JOIN comite c USING (comite_id)
             WHERE c.programa_id IN (' . Banco::marcas($familia = $this->familia($programa)) . ') AND s.inicio <= ? AND (s.fim IS NULL OR s.fim >= ?)', [...$familia, $dia, $dia]);
         $credenciais = $this->grupos('SELECT d.raiz AS k, t.codigo AS v FROM pessoa_credencial s JOIN dono d USING (pessoa_id) JOIN tipo_credencial t USING (tipo_credencial_id)
             WHERE t.programa_id IN (' . Banco::marcas($programas) . ') AND s.inicio <= ? AND (s.fim IS NULL OR s.fim >= ?)', [...$programas, $dia, $dia]);
         $historicos = $this->historicos($familia);
+        // The number people declared in earlier years, before the profile had a history. The same one their own page shows (HistoricoProprio).
+        $participacoes = $this->mapa('SELECT d.raiz AS k, MAX(q.quantidade) AS v FROM pessoa_participacoes q JOIN dono d USING (pessoa_id) WHERE q.programa_id IN (' . Banco::marcas($familia) . ') GROUP BY d.raiz', $familia);
         $relatorios = $this->relatorios($rodada, $ajustes['rodadas_de_relatorio'], $historicos);
         $deFora = $ajustes['rodada_anterior'] === null ? [] : $this->deFora($ajustes['rodada_anterior']);
         $pedidos = $this->pedidos((int) $rodada['rodada_id']);
@@ -147,8 +147,8 @@ final class Entrada
                 'situacao' => $situacoes[$raiz] ?? FichaPessoa::SITUACAO_PADRAO,
                 'cargo' => $cargos[$raiz]['codigo'] ?? null, 'cargo_ordem' => isset($cargos[$raiz]) ? (int) $cargos[$raiz]['ordem'] : null,
                 'comite_nacional' => (int) in_array('nacional', $comites[$raiz] ?? [], true), 'comite_regional' => (int) in_array('regional', $comites[$raiz] ?? [], true),
-                'eventos' => self::quantosEventos($valem), 'eventos_confirmados' => self::quantosEventos(Historico::valem($historicos[$raiz] ?? [], [Historico::CONFIRMADO])),
-                'participacoes_declaradas' => $participou, 'novato' => (int) ($participou === 0 && Historico::valem($historicos[$raiz] ?? [], Historico::CERTEZAS) === []),
+                'eventos' => max($participou, self::quantosEventos($valem)), 'eventos_confirmados' => self::quantosEventos(Historico::valem($historicos[$raiz] ?? [], [Historico::CONFIRMADO])),
+                'participacoes_declaradas' => $participou, 'novato' => self::novato($historicos[$raiz] ?? [], $participou, (bool) ($cadastros[$raiz]['nunca'] ?? false)),
                 'relatorios_designados' => $r['designados'], 'relatorios_no_prazo' => $r['no_prazo'],
                 'relatorios_em_dia' => match (true) {
                     $r['no_prazo'] + $r['sem_resultado'] < $r['designados'] || $r['designados'] === 0 => 0,
@@ -196,16 +196,18 @@ final class Entrada
         return array_filter($candidatos);
     }
 
-    /** The registration that counts for each person, and whether HR still has to solve its CPF (as in AnaliseCadastros). */
+    /** The registration that counts for each person, whether they ticked "Nunca participei" in it, and whether HR still has to solve their CPF (as in AnaliseCadastros). */
     private function cadastrosVale(string $programa): array
     {
         return $this->banco->linhas(
             Pessoas::DONO . ', vale AS (
-                SELECT c.estado, c.cpf_situacao, d.raiz, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY ' . RegistroCadastro::ORDEM . ") AS lugar FROM voluntario_cadastro c JOIN dono d USING (pessoa_id) WHERE c.programa_id = ?
+                SELECT c.estado, c.nunca_participou_em, d.raiz, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY ' . RegistroCadastro::ORDEM . ") AS lugar FROM voluntario_cadastro c JOIN dono d USING (pessoa_id) WHERE c.programa_id = ?
+             ), ditos AS (
+                SELECT d.raiz, p.cpf_situacao, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.cpf_situacao IS NULL, p.pessoa_id = d.raiz DESC, p.pessoa_id) AS lugar FROM pessoa p JOIN dono d USING (pessoa_id)
              ), pares AS (
                 SELECT a.raiz AS uma, b.raiz AS outra FROM pessoa_duplicata u JOIN dono a ON a.pessoa_id = u.pessoa_a_id JOIN dono b ON b.pessoa_id = u.pessoa_b_id WHERE u.decisao IS NULL AND a.raiz <> b.raiz AND FIND_IN_SET('cpf', u.sinais) > 0
-             ) SELECT raiz, estado, cpf_situacao = 'em_conflito' AND (raiz NOT IN (SELECT d.raiz FROM pessoa_documento JOIN dono d USING (pessoa_id)) OR raiz IN (SELECT uma FROM pares UNION SELECT outra FROM pares)) AS em_conflito
-             FROM vale WHERE lugar = 1",
+             ) SELECT v.raiz, v.estado, v.nunca_participou_em IS NOT NULL AS nunca, s.cpf_situacao = 'em_conflito' AND (v.raiz NOT IN (SELECT d.raiz FROM pessoa_documento JOIN dono d USING (pessoa_id)) OR v.raiz IN (SELECT uma FROM pares UNION SELECT outra FROM pares)) AS em_conflito
+             FROM vale v JOIN ditos s ON s.raiz = v.raiz AND s.lugar = 1 WHERE v.lugar = 1",
             [$this->programas->doCadastro($programa)]
         );
     }
@@ -351,6 +353,21 @@ final class Entrada
     }
 
     /** @param list<array{atividade: int, evento: string}> $fatos */
+    /**
+     * Nothing on record, no number declared before, and "Nunca participei"
+     * ticked. An absence is on record too: they are not new to us.
+     *
+     * @return int|null null: there is nothing about them, and nobody asked. Signing up asks, so this is rare
+     */
+    private static function novato(array $historico, int $declaradas, bool $nunca): ?int
+    {
+        return match (true) {
+            $historico !== [] || $declaradas > 0 => 0,
+            $nunca => 1,
+            default => null,
+        };
+    }
+
     private static function quantosEventos(array $fatos): int
     {
         return count(array_unique(array_column($fatos, 'evento')));

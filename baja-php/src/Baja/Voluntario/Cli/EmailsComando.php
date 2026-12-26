@@ -27,18 +27,18 @@ final class EmailsComando extends Comando
         return <<<'TXT'
             Uso: php scripts/voluntarios-emails.php --enviar [--maximo=100] [--por-minuto=20]
                  php scripts/voluntarios-emails.php --situacao
-                 php scripts/voluntarios-emails.php --previa=<e-mail> --programa=<código>
+                 php scripts/voluntarios-emails.php --previa=<e-mail> --programa=<código> [--campanha=<código>]
 
               --enviar    manda os e-mails que estão na fila (comando agendado)
               --situacao  mostra quantos há em cada situação, sem mandar nada
-              --previa    mostra um e-mail como ele chega, com dados inventados
+              --previa    mostra um e-mail como ele chega, com dados inventados. Com --campanha, o texto dela
 
             TXT;
     }
 
     protected function opcoes(): array
     {
-        return ['enviar' => false, 'maximo' => true, 'por-minuto' => true, 'situacao' => false, 'previa' => true, 'programa' => true];
+        return ['enviar' => false, 'maximo' => true, 'por-minuto' => true, 'situacao' => false, 'previa' => true, 'programa' => true, 'campanha' => true];
     }
 
     protected function aoFalhar(): string
@@ -49,7 +49,7 @@ final class EmailsComando extends Comando
     protected function executar(array $o): int
     {
         if (isset($o['previa'], $o['programa'])) {
-            $email = in_array($o['previa'], Modelos::codigos(), true) ? $this->s->modelos->previa($o['programa'], $o['previa'])
+            $email = in_array($o['previa'], Modelos::codigos(), true) ? $this->s->modelos->previa($o['programa'], $o['previa'], isset($o['campanha']) ? $this->s->campanhas->id($o['campanha']) : null)
                 : throw new Recusado(Recusado::NAO_EXISTE, 'Os e-mails que existem: ' . implode(', ', Modelos::codigos()) . '.');
             $de = $this->s->modelos->remetente($o['programa']);
             $this->dizer("De: {$de['nome']}\nResponder a: {$de['responder_a']}\nAssunto: {$email['assunto']}\n\n{$email['corpo']}\n");

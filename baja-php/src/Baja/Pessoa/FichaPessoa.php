@@ -27,6 +27,8 @@ use Baja\Voluntario\Datas;
 final class FichaPessoa
 {
     public const SITUACAO_PADRAO = 'regular';
+    /** Levels of education, the lowest first, as people read them. */
+    public const NIVEIS = ['medio' => 'Ensino médio', 'tecnico' => 'Curso técnico', 'graduacao' => 'Graduação', 'especializacao' => 'Especialização ou MBA', 'mestrado' => 'Mestrado', 'doutorado' => 'Doutorado'];
     public const SITUACOES = ['probatorio', self::SITUACAO_PADRAO, 'observacao', 'suspenso'];
 
     public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private AcessoPessoa $acesso, private Pessoas $pessoas)
@@ -103,7 +105,7 @@ final class FichaPessoa
      */
     public static function formadoSql(int $esteAno): string
     {
-        return "MAX(CASE WHEN f.nivel IN ('especializacao', 'mestrado', 'doutorado') THEN 1 WHEN f.nivel = 'tecnico' THEN 0
+        return "MAX(CASE WHEN f.nivel IN ('especializacao', 'mestrado', 'doutorado') THEN 1 WHEN f.nivel IN ('medio', 'tecnico') THEN 0
             WHEN f.concluida IS NOT NULL THEN f.concluida WHEN f.ano_conclusao IS NOT NULL THEN f.ano_conclusao < $esteAno END)";
     }
 
@@ -209,7 +211,7 @@ final class FichaPessoa
 
     public function registrarFormacao(int $pessoaId, string $nivel, #[\SensitiveParameter] ?string $curso, #[\SensitiveParameter] ?string $escola, ?int $ano, ?bool $concluida): Gravacao
     {
-        if (!in_array($nivel, ['tecnico', 'graduacao', 'especializacao', 'mestrado', 'doutorado'], true)) {
+        if (!isset(self::NIVEIS[$nivel])) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Nível de formação desconhecido.');
         }
         return $this->gravarUmaVez(
