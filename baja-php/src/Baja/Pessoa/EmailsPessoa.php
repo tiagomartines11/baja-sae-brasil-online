@@ -3,6 +3,12 @@ declare(strict_types=1);
 
 namespace Baja\Pessoa;
 
+use Baja\Perfil\Entrada;
+use Baja\Rbac\Clock;
+use Baja\Validacao\Email;
+use Baja\Voluntario\Email\Fila;
+use Baja\Voluntario\Email\Modelos;
+
 /**
  * More than one e-mail address (BAJAAPP-135).
  *
@@ -10,46 +16,135 @@ namespace Baja\Pessoa;
  * Each one waits in pessoa_email_pendente, and counts for nothing, until they
  * open the link we send to it: whoever types an address has not proved that
  * they read it.
+ *
+ * AN ADDRESS HERE MAY BE OF SOMEBODY WHO NEVER HEARD OF US. So the e-mail does
+ * not say who asked, one person can ask for few of them, and what nobody
+ * proved is deleted after some days.
  */
 final class EmailsPessoa
 {
+    /** Addresses one person may ask for in a day, cancelled ones too: each one is an e-mail to somebody. */
+    private const POR_DIA = 5;
+    /** One e-mail to the same address in this many minutes. */
+    private const ENTRE_LINKS = 15;
+    private const VALIDADE = '+2 days';
+    private const GUARDAR_DIAS = 7;
+
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Fila $fila)
+    {
+    }
+
     /**
      * Sends a link to this address. The answer is always the same, also when
      * the address is on another record: the person must not learn that.
      *
-     * @throws \Baja\Voluntario\Formulario\RespostasInvalidas email: the address is not valid
-     * @throws Recusado ESTADO when too many are waiting
+     * @throws \Baja\Voluntario\Formulario\RespostasInvalidas email: the address is not valid, or it is already theirs
+     * @throws Recusado ESTADO when they asked for too many today, or HR did not write this e-mail yet
      */
     public function pedir(int $pessoaId, string $programaId, #[\SensitiveParameter] string $email): void
     {
-        throw new \LogicException('Not built yet (BAJAAPP-135).');
+        $valor = Email::validar(Entrada::texto($email, 'email'));
+        $email = Pessoas::email((string) $valor->guardado) ?? throw Entrada::erro('email', $valor->erro ?? 'Confira o e-mail.');
+        $agora = $this->relogio->now();
+        $this->banco->executar(
+            'DELETE FROM pessoa_email_pendente WHERE criado_em < ? AND (expira_em IS NULL OR expira_em < ?)',
+            [$agora->modify('-' . self::GUARDAR_DIAS . ' days')->format('Y-m-d H:i:s'), $agora->format('Y-m-d H:i:s')]
+        );
+        $this->banco->transacao(function () use ($pessoaId, $programaId, $email, $agora): void {
+            $registros = $this->pessoas->travar($pessoaId);
+            $em = Banco::marcas($registros);
+            if ($this->banco->valor("SELECT 1 FROM pessoa_email WHERE email = ? AND (confirmado_em IS NOT NULL OR principal = 1) AND pessoa_id IN ($em) LIMIT 1", [$email, ...$registros]) !== null) {
+                throw Entrada::erro('email', 'Este e-mail já está no seu perfil.');
+            }
+            $pendenteId = $this->banco->valor("SELECT pendente_id FROM pessoa_email_pendente WHERE email = ? AND pessoa_id IN ($em) LIMIT 1", [$email, ...$registros]);
+            if ($pendenteId === null) {
+                if ((int) $this->banco->valor("SELECT COUNT(*) FROM pessoa_email_pendente WHERE criado_em > ? AND pessoa_id IN ($em)", [$agora->modify('-1 day')->format('Y-m-d H:i:s'), ...$registros]) >= self::POR_DIA) {
+                    throw new Recusado(Recusado::ESTADO, 'Você já pediu muitos e-mails hoje. Tente de novo amanhã.');
+                }
+                $pendenteId = $this->banco->inserir('pessoa_email_pendente', ['pessoa_id' => $registros[0], 'email' => $email, 'criado_em' => $agora->format('Y-m-d H:i:s')]);
+            } else {
+                // Asked again: it waits again, also when it had been cancelled. A link already sent goes on working until the next one goes.
+                $this->banco->executar('UPDATE pessoa_email_pendente SET expira_em = NULL WHERE pendente_id = ? AND expira_em <= ?', [$pendenteId, $agora->format('Y-m-d H:i:s')]);
+            }
+            $periodo = intdiv($agora->getTimestamp(), self::ENTRE_LINKS * 60);
+            try {
+                $this->fila->colocar("confirmar_email:$pendenteId:$periodo", Modelos::CONFIRMAR_EMAIL, $programaId, $registros[0], ['pendente_id' => (int) $pendenteId]);
+            } catch (Recusado $e) {
+                throw $e->motivo === Recusado::NAO_EXISTE ? new Recusado(Recusado::ESTADO, 'Ainda não dá para adicionar outro e-mail aqui.') : $e;
+            }
+        }, concorrida: true);
+    }
+
+    /**
+     * The secret of the link, made when the e-mail is about to go. Mensagens
+     * calls this.
+     *
+     * @return array{segredo: string, expira_em: \DateTimeImmutable}
+     */
+    public static function criarLink(Banco $banco, \DateTimeImmutable $agora, int $pendenteId): array
+    {
+        $link = ['segredo' => Links::novoSegredo(), 'expira_em' => $agora->modify(self::VALIDADE)];
+        $banco->executar('UPDATE pessoa_email_pendente SET token_hash = ?, expira_em = ? WHERE pendente_id = ?', [Links::marca($link['segredo']), $link['expira_em']->format('Y-m-d H:i:s'), $pendenteId]);
+        return $link;
     }
 
     /**
      * The person opened the link, signed in with this account. It only works
-     * for the account of the person who asked for it.
+     * for the account of the person who asked for it. Opened twice, it says
+     * yes twice.
      *
      * @return int the person
      * @throws Recusado LINK_INVALIDO, whatever the reason
      */
     public function confirmar(#[\SensitiveParameter] string $segredo, ContaForum $conta): int
     {
-        throw new \LogicException('Not built yet (BAJAAPP-135).');
+        return $this->banco->transacao(function () use ($segredo, $conta): int {
+            $daConta = $this->pessoas->porConta($conta->id);
+            $registros = $daConta === null ? [0] : $this->pessoas->travar($daConta);
+            $pendente = $this->banco->linha(
+                'SELECT pendente_id, email FROM pessoa_email_pendente WHERE token_hash = ? AND expira_em > ? AND pessoa_id IN (' . Banco::marcas($registros) . ') FOR UPDATE',
+                [Links::marca($segredo), $this->agora(), ...$registros]
+            ) ?? throw new Recusado(Recusado::LINK_INVALIDO, 'Este link não vale mais, ou é de outra conta do fórum. Peça outro no seu perfil.');
+            $outras = array_diff($this->pessoas->porEmail($pendente['email']), $registros);
+            $this->pessoas->adicionarEmail($registros[0], $pendente['email']);
+            $this->banco->executar('UPDATE pessoa_email SET confirmado_em = COALESCE(confirmado_em, ?) WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $pendente['email'], ...$registros]);
+            foreach ($outras as $outra) {
+                $this->pessoas->apontarDuplicata($registros[0], $outra, ['email']); // For HR. The person is not told.
+            }
+            return $registros[0];
+        }, concorrida: true);
     }
 
-    /** Takes back one that still waits for its link. */
+    /** Takes back one that still waits for its link, which stops working. */
     public function cancelar(int $pessoaId, #[\SensitiveParameter] string $email): void
     {
-        throw new \LogicException('Not built yet (BAJAAPP-135).');
+        $registros = $this->pessoas->registros($pessoaId);
+        // Not deleted now, or cancelling would be a way around POR_DIA.
+        $this->banco->executar('UPDATE pessoa_email_pendente SET token_hash = NULL, expira_em = ? WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), (string) Pessoas::email($email), ...$registros]);
     }
 
     /**
-     * Removes a confirmed one.
+     * Removes any of theirs that is not the main one.
      *
      * @throws Recusado ESTADO for the main one, which is the forum's; NAO_EXISTE
      */
     public function remover(int $pessoaId, #[\SensitiveParameter] string $email): void
     {
-        throw new \LogicException('Not built yet (BAJAAPP-135).');
+        $email = (string) Pessoas::email($email);
+        $this->banco->transacao(function () use ($pessoaId, $email): void {
+            $registros = $this->pessoas->travar($pessoaId);
+            if (($this->pessoas->emailPrincipal($registros[0])['email'] ?? null) === $email) {
+                throw new Recusado(Recusado::ESTADO, 'Este é o e-mail da sua conta do fórum. Para trocar, mude lá.');
+            }
+            $this->cancelar($registros[0], $email); // Or its link would bring it back.
+            if ($this->banco->executar('DELETE FROM pessoa_email WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$email, ...$registros]) === 0) {
+                throw new Recusado(Recusado::NAO_EXISTE, 'Este e-mail não está no seu perfil. Recarregue a página.');
+            }
+        }, concorrida: true);
+    }
+
+    private function agora(): string
+    {
+        return $this->relogio->now()->format('Y-m-d H:i:s');
     }
 }

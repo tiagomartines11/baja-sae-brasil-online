@@ -401,7 +401,8 @@ their own.
 ## E-mails
 
 There are five, and their texts are in the JSON file: `convite`, `link_conta`,
-`conta_ligada`, `inscricao_recebida`, `lembrete`. A text with a field that does
+`conta_ligada`, `inscricao_recebida`, `lembrete`,
+`confirmar_email`. A text with a field that does
 not exist is refused when it is loaded. To see one as it arrives:
 
 ```
@@ -955,14 +956,18 @@ version the person saw.
 #### More e-mail addresses: `emailsPessoa`
 
 ```php
-pedir($pessoaId, $programa, $email): void      // sends a link. Always the same answer
+pedir($pessoaId, $programa, $email): void      // sends a link. The same answer when somebody else has that address
 confirmar($secret, ContaForum $conta): int     // page /perfil/email, with the secret after the "#"
 cancelar($pessoaId, $email): void              // one that still waits
-remover($pessoaId, $email): void               // never the main one, which is the forum's
+remover($pessoaId, $email): void               // any but the main one, which is the forum's
 ```
 
 One that waits is in `emails` with `esperando: true`, and counts for nothing.
-The link works only for the account that asked for it.
+The link works only for the account that asked for it, for two days. One person
+may ask for five addresses a day, and what nobody proved is deleted after a
+week. The text of this e-mail is `confirmar_email`. It cannot have the person's
+name, because it may reach a stranger. Until HR writes it, `pedir()` refuses
+(`ESTADO`), and nothing else is affected.
 
 #### What they did at Baja: `historicoProprio`
 

@@ -5,12 +5,13 @@ namespace Baja\Perfil;
 
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
+use Baja\Rbac\Clock;
 use Baja\Validacao\Telefone;
 
 /** Phone and e-mail addresses (BAJAAPP-135). Addresses are changed in EmailsPessoa, because each has to be proved. */
 final class CartaoContato implements Cartao
 {
-    public function __construct(private Banco $banco, private Pessoas $pessoas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas)
     {
     }
 
@@ -34,7 +35,7 @@ final class CartaoContato implements Cartao
             $emails[$e['email']] ??= ['email' => $e['email'], 'principal' => $emails === [], 'confirmado' => false, 'esperando' => false];
             $emails[$e['email']]['confirmado'] = $emails[$e['email']]['confirmado'] || $e['confirmado_em'] !== null;
         }
-        foreach ($this->banco->coluna("SELECT email FROM pessoa_email_pendente WHERE pessoa_id IN ($em) ORDER BY pendente_id", $registros) as $email) {
+        foreach ($this->banco->coluna("SELECT email FROM pessoa_email_pendente WHERE (expira_em IS NULL OR expira_em > ?) AND pessoa_id IN ($em) ORDER BY pendente_id", [$this->relogio->now()->format('Y-m-d H:i:s'), ...$registros]) as $email) {
             $emails[$email] ??= ['email' => $email, 'principal' => false, 'confirmado' => false, 'esperando' => true];
             $emails[$email]['esperando'] = !$emails[$email]['confirmado'];
         }

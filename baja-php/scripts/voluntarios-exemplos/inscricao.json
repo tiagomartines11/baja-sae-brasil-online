@@ -67,6 +67,7 @@
     {"codigo": "conta_ligada", "assunto": "Sua conta do fórum foi ligada ao seu cadastro", "corpo": ["Olá, {nome}!", "", "Uma conta do fórum foi ligada ao seu cadastro de voluntário.", "Se não foi você, responda a este e-mail."]},
     {"codigo": "cadastro_novidade", "assunto": "Novidade no seu cadastro de voluntário", "corpo": ["Olá, {nome}!", "", "O RH olhou o seu cadastro de voluntário. Veja a resposta na sua página: {link}"]},
     {"codigo": "inscricao_recebida", "assunto": "Recebemos sua inscrição: {campanha}", "corpo": ["Olá, {nome}!", "", "Recebemos sua inscrição para:", "{rodadas}", "", "Você pode mudar suas respostas enquanto as inscrições estiverem abertas: {link}"]},
+    {"codigo": "confirmar_email", "assunto": "Confirme este e-mail", "corpo": ["Olá!", "", "Alguém pediu para usar este e-mail no próprio perfil.", "Se foi você, entre no fórum e abra este link até {validade}: {link}", "", "Se não foi você, não precisa fazer nada."]},
     {"codigo": "lembrete", "assunto": "Falta pouco: {campanha}", "corpo": ["Olá, {nome}!", "", "Ainda falta:", "{itens}", "", "Responda aqui: {link}"]}
   ],
   "remetente": {"nome": "Voluntários (exemplo)", "responder_a": "voluntarios@exemplo.invalid"},

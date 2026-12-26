@@ -46,16 +46,16 @@ final class Fila
 
     /**
      * @param string $chave what makes it the same message
-     * @param array{email_id?: ?int, campanha_id?: ?int, candidatura_id?: ?int} $mais email_id: this address and not the person's main one
+     * @param array{email_id?: ?int, campanha_id?: ?int, candidatura_id?: ?int, pendente_id?: ?int} $mais email_id: this address and not the person's main one; pendente_id: one that they did not prove yet (EmailsPessoa)
      * @return bool false when this message was already in the queue, sent or not
      */
     public function colocar(string $chave, string $modelo, string $programaId, int $pessoaId, array $mais = []): bool
     {
         $agora = $this->relogio->now()->format('Y-m-d H:i:s');
         return $this->banco->executar(
-            'INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, email_id, campanha_id, candidatura_id, estado, enviar_apos, criado_em)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE chave = chave',
-            [$chave, $this->modelos->id($programaId, $modelo, $mais['campanha_id'] ?? null), $pessoaId, $mais['email_id'] ?? null, $mais['campanha_id'] ?? null, $mais['candidatura_id'] ?? null, 'pendente', $agora, $agora]
+            'INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, email_id, campanha_id, candidatura_id, pendente_id, estado, enviar_apos, criado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE chave = chave',
+            [$chave, $this->modelos->id($programaId, $modelo, $mais['campanha_id'] ?? null), $pessoaId, $mais['email_id'] ?? null, $mais['campanha_id'] ?? null, $mais['candidatura_id'] ?? null, $mais['pendente_id'] ?? null, 'pendente', $agora, $agora]
         ) === 1;
     }
 

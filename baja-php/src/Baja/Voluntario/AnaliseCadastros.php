@@ -416,7 +416,7 @@ final class AnaliseCadastros
                 SELECT d.raiz, p.telefone, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.pessoa_id = d.raiz DESC, p.pessoa_id) AS lugar FROM pessoa p JOIN dono d USING (pessoa_id) WHERE p.telefone IS NOT NULL
             ), entregas AS (
                 SELECT d.raiz, q.erro, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY q.email_fila_id DESC) AS lugar FROM voluntario_email q JOIN dono d USING (pessoa_id)
-                WHERE q.email_id IS NULL AND (q.estado = 'enviado' OR q.erro = 'endereco_recusado')
+                WHERE q.email_id IS NULL AND q.pendente_id IS NULL AND (q.estado = 'enviado' OR q.erro = 'endereco_recusado')
             ), enderecos AS (
                 SELECT DISTINCT d.raiz FROM pessoa_email m JOIN dono d USING (pessoa_id)
             ), relacoes AS (

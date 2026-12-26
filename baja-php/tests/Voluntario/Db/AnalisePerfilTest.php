@@ -79,6 +79,11 @@ final class AnalisePerfilTest extends InscricaoDbTestCase
         $this->s->analiseCadastros->pedirInformacao($this->ficha($this->bruno)['cadastro_id'], 'Tudo certo?', $this->rh);
         $this->enviarFila();
         $this->assertSame([], $this->quem(['contato' => 'email_errado']), 'The next one arrived: the address works.');
+        // He mistypes a second address, which nobody can reach. The one we write to still works.
+        $this->s->emailsPessoa->pedir($this->bruno, 'ZZEXEMPLO', 'brumo@exemplo.invalid');
+        $this->carteiro->respostas = [Entrega::ENDERECO_RECUSADO];
+        $this->enviarFila();
+        $this->assertSame([], $this->quem(['contato' => 'email_errado']));
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->quem(['contato' => 'outro']));
     }
 

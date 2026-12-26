@@ -225,7 +225,7 @@ final class Campanhas
                 $this->programas->conferirFormulario((int) $formulario);
             }
         });
-        foreach (Modelos::codigos() as $codigo) {
+        foreach (Modelos::obrigatorios() as $codigo) {
             $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo, $campanhaId));
         }
         $tentar(fn() => $this->modelos->remetente((string) $c['programa_id']));
