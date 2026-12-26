@@ -129,6 +129,12 @@ final class Pessoas
         );
     }
 
+    /** Something of theirs was saved now, in whatever table: whoever uses the site is not erased as inactive (Retencao). */
+    public function marcarAtualizada(int $pessoaId): void
+    {
+        $this->banco->executar('UPDATE pessoa SET atualizado_em = ? WHERE pessoa_id = ?', [$this->agora(), $this->registros($pessoaId)[0]]);
+    }
+
     /**
      * What we know about the person: CAMPOS, each from the surviving record,
      * or from a duplicate when it is empty there.
