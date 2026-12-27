@@ -54,7 +54,7 @@ final class ConfigCheckTest extends TestCase
 
         $this->assertSame([
             'vars.TYPO | $T_7 is given by nothing here, so it is empty for every team',
-            'vars.AS_WRITTEN | $T is a var or a min_max: a var only sees the input fields, so here it is empty',
+            'vars.AS_WRITTEN | $T is a min_max: they are worked out after the vars, so here it is empty',
         ], $unknown);
     }
 
