@@ -1,0 +1,83 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Api\App\Hr;
+
+use Baja\Api\App\ApiError;
+use Baja\Api\App\Request;
+use Baja\Api\App\Volunteer\VolunteerArea;
+use Baja\Rbac\Permission\Permission;
+use Baja\Voluntario\AcessoRodada;
+
+/**
+ * What every endpoint about one round needs: which round it is, whether this
+ * user may touch it, and that nothing changed since the page was opened.
+ *
+ * TO CHANGE SOMETHING, change(). It locks the round before anything else, as
+ * the services do, so two people of HR take turns. Inside, sameAs() compares
+ * what the page had on the screen with what is there now. The lock is what makes
+ * the comparison worth anything: nobody can change it in between.
+ */
+final class RoundArea
+{
+    /** The parameter of the address, for Endpoint::$query. */
+    public const QUERY = ['round' => ['/^\d{1,9}$/', true]];
+
+    /** @return array<string, mixed> the round's row, with programa_id, campanha and campanha_nome */
+    public static function read(HrArea $area, Request $request): array
+    {
+        return self::find($area, $request, Permission::VOLUNTARIO_MANAGE, false);
+    }
+
+    /**
+     * Everything inside happens, or nothing does.
+     *
+     * @template T
+     * @param \Closure(array<string, mixed>): T $work gets the round's row, locked
+     * @return T
+     */
+    public static function change(HrArea $area, Request $request, \Closure $work, Permission $permission = Permission::VOLUNTARIO_MANAGE): mixed
+    {
+        return $area->services->banco->transacao(static fn(): mixed => $work(self::find($area, $request, $permission, true)));
+    }
+
+    /** @throws ApiError when somebody changed it while the page was open */
+    public static function sameAs(Request $request, mixed $now): void
+    {
+        if (!array_key_exists('seen', $request->body)) {
+            throw ApiError::invalidFields(['seen' => 'Falta dizer o que estava na tela.']);
+        }
+        if ($request->body['seen'] !== $now) {
+            throw new ApiError(409, ApiError::OUT_OF_DATE, 'Alguém mudou isto enquanto a página estava aberta. Nada foi salvo. Recarregue a página para ver como está.');
+        }
+    }
+
+    /** The round on every one of its pages. */
+    public static function head(array $round): array
+    {
+        return [
+            'id' => (int) $round['rodada_id'], 'name' => $round['nome'], 'event' => (int) $round['campanha_id'], 'event_name' => $round['campanha_nome'],
+            'kind' => $round['conclusao'], 'from' => $round['inicio'], 'to' => $round['fim'],
+            'linked_event' => $round['evento_id'], 'published_at' => VolunteerArea::moment($round['resultado_publicado_em']),
+        ];
+    }
+
+    /** Is there an approval of the selection that a change would undo? */
+    public static function hasApproval(HrArea $area, Request $request, array $round): bool
+    {
+        $last = $round['resultado_publicado_em'] === null ? $area->services->selecoes->daRodada((int) $round['rodada_id'], HrArea::user($request))[0] ?? null : null;
+        return $last !== null && ($last['estado'] === 'aprovada' || in_array(true, array_column($area->services->selecoes->ler($last['selecao_id'], HrArea::user($request))['aprovacoes'], 'vale'), true));
+    }
+
+    /** One of the program in the address, or of a program under it. One of another program answers like one that does not exist. */
+    private static function find(HrArea $area, Request $request, Permission $permission, bool $lock): array
+    {
+        $id = $request->body['round'] ?? $request->query['round'] ?? null;
+        $round = AcessoRodada::exigir($area->services->banco, is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : 0, HrArea::user($request), $permission, $lock);
+        $program = HrArea::program($request);
+        if (!in_array($round['programa_id'], [$program, ...$area->services->cadastros->programasAbaixo($program)], true)) {
+            throw ApiError::forbidden();
+        }
+        return $round;
+    }
+}

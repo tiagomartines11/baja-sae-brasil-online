@@ -945,6 +945,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The parts (rounds) of every event of the program */
+        get: operations["listRounds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preparing the selection of a round: where each step stands */
+        get: operations["getRound"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The hours of a normal day, the limit of people and the approvals */
+        get: operations["getRoundSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The hours of a normal day. Every demand line without hours of its own follows */
+        post: operations["setRoundHours"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** How many people the round takes */
+        post: operations["setRoundLimit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** How many different people must approve the selection */
+        post: operations["setRoundApprovals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people a head judge asked for */
+        get: operations["listHeadJudgeRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/requests/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who signed up for the round, by a part of the name */
+        post: operations["findRoundPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/requests/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes down that a head judge asked for somebody */
+        post: operations["addHeadJudgeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/requests/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes a request back */
+        post: operations["withdrawHeadJudgeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rules of a round: the draft, and the version that applies */
+        get: operations["getRules"];
+        put?: never;
+        /** Writes the draft. A field of the error is a block: "eligibility.2" */
+        post: operations["saveRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/rules/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The draft now applies, and never changes again */
+        post: operations["publishRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1438,6 +1643,188 @@ export interface components {
          * @enum {unknown}
          */
         Audience: "todos" | "graduandos" | "demais";
+        RoundHead: {
+            id: number;
+            name: string;
+            event: number;
+            event_name: string;
+            /**
+             * @description presenca: people go there. entrega: reports, and then nothing has a day
+             * @enum {unknown}
+             */
+            kind: "presenca" | "entrega";
+            from: string;
+            to: string;
+            /** @description The event of the results, "27BR". Without it nothing can be selected */
+            linked_event: string | null;
+            published_at: string | null;
+        };
+        RoundList: {
+            rounds: components["schemas"]["RoundHead"][];
+        };
+        DayHours: {
+            /** @description "08:00" */
+            from: string;
+            to: string;
+        };
+        RoundOverview: {
+            hours: components["schemas"]["DayHours"] | null;
+            limit: number | null;
+            demand: {
+                lines: number;
+                days: {
+                    /** @description Null in a round of reports */
+                    day: string | null;
+                    people: number;
+                }[];
+            };
+            requests: {
+                count: number;
+                /** @description How many the rules let count. Null: they do not look at requests */
+                limit: number | null;
+            };
+            rules: {
+                draft: {
+                    number: number;
+                    updated_at: string;
+                } | null;
+                published: {
+                    number: number;
+                    published_at: string;
+                } | null;
+            };
+            selection: {
+                /** @enum {unknown} */
+                state: "proposta" | "aprovada" | "substituida";
+                at: string;
+                by: string | null;
+            } | null;
+            /** @description In words, before a selection can run. Empty: it can */
+            missing: string[];
+        } & components["schemas"]["RoundHead"];
+        RoundSettings: {
+            hours: components["schemas"]["DayHours"] | null;
+            limit: number | null;
+            approvals: number;
+            /** @description Demand lines that new hours change */
+            lines_with_normal_hours: number;
+            /** @description An approval of the selection that a change would undo */
+            has_approval: boolean;
+            may_change: boolean;
+            may_change_approvals: boolean;
+            /** @description Only after new hours: people already counted who cannot work all of them */
+            people_out?: number;
+            /** @description The newest first */
+            changes: {
+                /** @enum {unknown} */
+                field: "horas" | "limite_pessoas" | "aprovacoes_necessarias";
+                from: string | null;
+                to: string | null;
+                by: string | null;
+                at: string;
+            }[];
+        } & components["schemas"]["RoundHead"];
+        HeadJudgeRequests: {
+            /** @description How many the rules let count. Null: they do not look at requests */
+            limit: number | null;
+            has_rules: boolean;
+            requests: {
+                id: number;
+                name: string;
+                /** @description Null when there is none, or it is of the program above */
+                registration_id: number | null;
+                asked_by: string;
+                reason: string;
+                by: string | null;
+                at: string;
+            }[];
+        } & components["schemas"]["RoundHead"];
+        RoundPeople: {
+            people: {
+                signup: number;
+                name: string;
+                nickname: string | null;
+                rank: string | null;
+                was_asked_for: boolean;
+            }[];
+            /** @description How many there are, also the ones left out */
+            total: number;
+        };
+        Rules: {
+            /** @description Who may take part. All must hold */
+            eligibility: {
+                /** @enum {unknown} */
+                kind: "formado_ha" | "formula";
+                /** @description Only of formado_ha */
+                years?: number;
+                /** @description Only of formula */
+                name?: string;
+                /** @description Only of formula */
+                formula?: string;
+                /** @description What the person reads when it keeps them out. Without it, they need a decision instead */
+                public_text: string | null;
+            }[];
+            newcomers_percent: number;
+            priorities: {
+                name: string;
+                formula: string;
+            }[];
+            tie_breakers: {
+                /** @enum {unknown} */
+                kind: "encaixe" | "pedido_do_chefe" | "ficou_de_fora" | "formula";
+                /** @description Only of pedido_do_chefe */
+                limit?: number;
+                /** @description Only of formula */
+                name?: string;
+                /** @description Only of formula */
+                formula?: string;
+            }[];
+            settings: {
+                /** @description "event/round", for who got no place last time */
+                previous_round: string | null;
+                /** @description Null: those of this event that are over */
+                report_rounds: string[] | null;
+                scarce_days: string[];
+                least_days: number;
+                /** @description Which levels of the history count */
+                certainty: ("declarado" | "alocado" | "confirmado")[];
+            };
+        };
+        RulesPage: {
+            draft: {
+                id: number;
+                number: number;
+                mark: string;
+                rules: components["schemas"]["Rules"];
+                updated_at: string;
+            } | null;
+            /** @description The version that applies */
+            published: {
+                id: number;
+                number: number;
+                mark: string;
+                rules: components["schemas"]["Rules"];
+                published_at: string;
+                by: string | null;
+            } | null;
+            /** @description An approval of the selection that other rules would undo */
+            has_approval: boolean;
+            days: string[];
+            facts: {
+                /** @description Written as $code in a formula */
+                code: string;
+                name: string;
+                /** @enum {unknown} */
+                type: "sim_nao" | "numero" | "texto";
+                explanation: string;
+            }[];
+            other_rounds: {
+                code: string;
+                name: string;
+                /** @enum {unknown} */
+                kind: "presenca" | "entrega";
+            }[];
+        } & components["schemas"]["RoundHead"];
         EventExceptions: {
             exceptions: {
                 name: string;
@@ -3848,6 +4235,413 @@ export interface operations {
                         /** @enum {unknown} */
                         decision: "same" | "same_wrong_cpf" | "different";
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRounds: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Those of the newest event first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRound: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The steps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundOverview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRoundSettings: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setRoundHours: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The hours the page showed */
+                    seen: components["schemas"]["DayHours"] | null;
+                    hours: components["schemas"]["DayHours"];
+                };
+            };
+        };
+        responses: {
+            /** @description As they are now, with people_out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setRoundLimit: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The limit the page showed */
+                    seen: number | null;
+                    limit: number;
+                };
+            };
+        };
+        responses: {
+            /** @description As they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setRoundApprovals: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The number the page showed */
+                    seen: number;
+                    approvals: number;
+                };
+            };
+        };
+        responses: {
+            /** @description As they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listHeadJudgeRequests: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadJudgeRequests"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    findRoundPeople: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The first ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundPeople"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addHeadJudgeRequest: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    signup: number;
+                    asked_by: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description All of them, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadJudgeRequests"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    withdrawHeadJudgeRequest: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    request: number;
+                };
+            };
+        };
+        responses: {
+            /** @description All of them, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadJudgeRequests"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRules: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Both, and what a formula may use */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulesPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveRules: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The mark of the newest version the page showed; null when there was none */
+                    seen: string | null;
+                    rules: components["schemas"]["Rules"];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulesPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    publishRules: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The mark of the newest version the page showed; null when there was none */
+                    seen: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulesPage"];
                 };
             };
             default: components["responses"]["Error"];

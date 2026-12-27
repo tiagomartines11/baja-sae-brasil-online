@@ -29,6 +29,9 @@ final class Endpoints
             ...Hr\RelationEndpoints::all(),
             ...Hr\EventEndpoints::all(),
             ...Hr\DuplicateEndpoints::all(),
+            ...Hr\RoundEndpoints::all(),
+            ...Hr\RequestEndpoints::all(),
+            ...Hr\RuleEndpoints::all(),
         ];
     }
 }

@@ -1737,6 +1737,306 @@ paths:
                 properties:
                   decision: { enum: [same, same_wrong_cpf, different] }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/rounds:
+    get:
+      summary: 'The parts (rounds) of every event of the program'
+      operationId: listRounds
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+      responses:
+        '200':
+          description: 'Those of the newest event first'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundList'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round:
+    get:
+      summary: 'Preparing the selection of a round: where each step stands'
+      operationId: getRound
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'The steps'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundOverview'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/settings:
+    get:
+      summary: 'The hours of a normal day, the limit of people and the approvals'
+      operationId: getRoundSettings
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'As they are now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundSettings'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/hours:
+    post:
+      summary: 'The hours of a normal day. Every demand line without hours of its own follows'
+      operationId: setRoundHours
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, seen, hours]
+              properties:
+                round: { type: integer }
+                seen: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }], description: The hours the page showed }
+                hours: { $ref: '#/components/schemas/DayHours' }
+      responses:
+        '200':
+          description: 'As they are now, with people_out'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundSettings'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/limit:
+    post:
+      summary: 'How many people the round takes'
+      operationId: setRoundLimit
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, seen, limit]
+              properties:
+                round: { type: integer }
+                seen: { type: [integer, 'null'], description: The limit the page showed }
+                limit: { type: integer }
+      responses:
+        '200':
+          description: 'As they are now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundSettings'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/approvals:
+    post:
+      summary: 'How many different people must approve the selection'
+      operationId: setRoundApprovals
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, seen, approvals]
+              properties:
+                round: { type: integer }
+                seen: { type: integer, description: The number the page showed }
+                approvals: { type: integer }
+      responses:
+        '200':
+          description: 'As they are now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundSettings'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/requests:
+    get:
+      summary: 'The people a head judge asked for'
+      operationId: listHeadJudgeRequests
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'The oldest first'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeadJudgeRequests'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/requests/find:
+    post:
+      summary: 'Who signed up for the round, by a part of the name'
+      operationId: findRoundPeople
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, text]
+              properties:
+                round: { type: integer }
+                text: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: 'The first ones'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundPeople'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/requests/add:
+    post:
+      summary: 'Writes down that a head judge asked for somebody'
+      operationId: addHeadJudgeRequest
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, signup, asked_by, reason]
+              properties:
+                round: { type: integer }
+                signup: { type: integer }
+                asked_by: { type: string, maxLength: 120 }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: 'All of them, now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeadJudgeRequests'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/requests/withdraw:
+    post:
+      summary: 'Takes a request back'
+      operationId: withdrawHeadJudgeRequest
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, request]
+              properties:
+                round: { type: integer }
+                request: { type: integer }
+      responses:
+        '200':
+          description: 'All of them, now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeadJudgeRequests'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/rules:
+    get:
+      summary: 'The rules of a round: the draft, and the version that applies'
+      operationId: getRules
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Both, and what a formula may use'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulesPage'
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 'Writes the draft. A field of the error is a block: "eligibility.2"'
+      operationId: saveRules
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, seen, rules]
+              properties:
+                round: { type: integer }
+                seen: { type: [string, 'null'], description: 'The mark of the newest version the page showed; null when there was none' }
+                rules: { $ref: '#/components/schemas/Rules' }
+      responses:
+        '200':
+          description: 'Saved'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulesPage'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/rules/publish:
+    post:
+      summary: 'The draft now applies, and never changes again'
+      operationId: publishRules
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, seen]
+              properties:
+                round: { type: integer }
+                seen: { type: [string, 'null'], description: 'The mark of the newest version the page showed; null when there was none' }
+      responses:
+        '200':
+          description: 'Published'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulesPage'
+        default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
     Programa:
@@ -2446,6 +2746,251 @@ components:
     Audience:
       description: 'graduandos: a degree in progress, and none finished. demais: everybody else'
       enum: [todos, graduandos, demais]
+    RoundHead:
+      type: object
+      required: [id, name, event, event_name, kind, from, to, linked_event, published_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        event: { type: integer }
+        event_name: { type: string }
+        kind: { enum: [presenca, entrega], description: 'presenca: people go there. entrega: reports, and then nothing has a day' }
+        from: { type: string }
+        to: { type: string }
+        linked_event: { type: [string, 'null'], description: 'The event of the results, "27BR". Without it nothing can be selected' }
+        published_at: { type: [string, 'null'] }
+    RoundList:
+      type: object
+      additionalProperties: false
+      required: [rounds]
+      properties:
+        rounds: { type: array, items: { $ref: '#/components/schemas/RoundHead' } }
+    DayHours:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from: { type: string, description: '"08:00"' }
+        to: { type: string }
+    RoundOverview:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/RoundHead' }]
+      required: [hours, limit, demand, requests, rules, selection, missing]
+      properties:
+        hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
+        limit: { type: [integer, 'null'] }
+        demand:
+          type: object
+          additionalProperties: false
+          required: [lines, days]
+          properties:
+            lines: { type: integer }
+            days:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [day, people]
+                properties:
+                  day: { type: [string, 'null'], description: Null in a round of reports }
+                  people: { type: integer }
+        requests:
+          type: object
+          additionalProperties: false
+          required: [count, limit]
+          properties:
+            count: { type: integer }
+            limit: { type: [integer, 'null'], description: 'How many the rules let count. Null: they do not look at requests' }
+        rules:
+          type: object
+          additionalProperties: false
+          required: [draft, published]
+          properties:
+            draft:
+              oneOf:
+                - { type: object, additionalProperties: false, required: [number, updated_at], properties: { number: { type: integer }, updated_at: { type: string } } }
+                - type: 'null'
+            published:
+              oneOf:
+                - { type: object, additionalProperties: false, required: [number, published_at], properties: { number: { type: integer }, published_at: { type: string } } }
+                - type: 'null'
+        selection:
+          oneOf:
+            - { type: object, additionalProperties: false, required: [state, at, by], properties: { state: { enum: [proposta, aprovada, substituida] }, at: { type: string }, by: { type: [string, 'null'] } } }
+            - type: 'null'
+        missing: { type: array, items: { type: string }, description: 'In words, before a selection can run. Empty: it can' }
+    RoundSettings:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/RoundHead' }]
+      required: [hours, limit, approvals, lines_with_normal_hours, has_approval, may_change, may_change_approvals, changes]
+      properties:
+        hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
+        limit: { type: [integer, 'null'] }
+        approvals: { type: integer }
+        lines_with_normal_hours: { type: integer, description: Demand lines that new hours change }
+        has_approval: { type: boolean, description: An approval of the selection that a change would undo }
+        may_change: { type: boolean }
+        may_change_approvals: { type: boolean }
+        people_out: { type: integer, description: 'Only after new hours: people already counted who cannot work all of them' }
+        changes:
+          type: array
+          description: The newest first
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, from, to, by, at]
+            properties:
+              field: { enum: [horas, limite_pessoas, aprovacoes_necessarias] }
+              from: { type: [string, 'null'] }
+              to: { type: [string, 'null'] }
+              by: { type: [string, 'null'] }
+              at: { type: string }
+    HeadJudgeRequests:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/RoundHead' }]
+      required: [limit, has_rules, requests]
+      properties:
+        limit: { type: [integer, 'null'], description: 'How many the rules let count. Null: they do not look at requests' }
+        has_rules: { type: boolean }
+        requests:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, registration_id, asked_by, reason, by, at]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              registration_id: { type: [integer, 'null'], description: 'Null when there is none, or it is of the program above' }
+              asked_by: { type: string }
+              reason: { type: string }
+              by: { type: [string, 'null'] }
+              at: { type: string }
+    RoundPeople:
+      type: object
+      additionalProperties: false
+      required: [people, total]
+      properties:
+        people:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [signup, name, nickname, rank, was_asked_for]
+            properties:
+              signup: { type: integer }
+              name: { type: string }
+              nickname: { type: [string, 'null'] }
+              rank: { type: [string, 'null'] }
+              was_asked_for: { type: boolean }
+        total: { type: integer, description: 'How many there are, also the ones left out' }
+    Rules:
+      type: object
+      additionalProperties: false
+      required: [eligibility, newcomers_percent, priorities, tie_breakers, settings]
+      properties:
+        eligibility:
+          type: array
+          description: Who may take part. All must hold
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, public_text]
+            properties:
+              kind: { enum: [formado_ha, formula] }
+              years: { type: integer, description: Only of formado_ha }
+              name: { type: string, description: Only of formula }
+              formula: { type: string, description: Only of formula }
+              public_text: { type: [string, 'null'], description: 'What the person reads when it keeps them out. Without it, they need a decision instead' }
+        newcomers_percent: { type: integer }
+        priorities:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, formula]
+            properties:
+              name: { type: string }
+              formula: { type: string }
+        tie_breakers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind]
+            properties:
+              kind: { enum: [encaixe, pedido_do_chefe, ficou_de_fora, formula] }
+              limit: { type: integer, description: Only of pedido_do_chefe }
+              name: { type: string, description: Only of formula }
+              formula: { type: string, description: Only of formula }
+        settings:
+          type: object
+          additionalProperties: false
+          required: [previous_round, report_rounds, scarce_days, least_days, certainty]
+          properties:
+            previous_round: { type: [string, 'null'], description: '"event/round", for who got no place last time' }
+            report_rounds: { type: [array, 'null'], items: { type: string }, description: 'Null: those of this event that are over' }
+            scarce_days: { type: array, items: { type: string } }
+            least_days: { type: integer }
+            certainty: { type: array, items: { enum: [declarado, alocado, confirmado] }, description: Which levels of the history count }
+    RulesPage:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/RoundHead' }]
+      required: [draft, published, has_approval, days, facts, other_rounds]
+      properties:
+        draft:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id, number, mark, rules, updated_at]
+              properties:
+                id: { type: integer }
+                number: { type: integer }
+                mark: { type: string }
+                rules: { $ref: '#/components/schemas/Rules' }
+                updated_at: { type: string }
+            - type: 'null'
+        published:
+          description: The version that applies
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id, number, mark, rules, published_at, by]
+              properties:
+                id: { type: integer }
+                number: { type: integer }
+                mark: { type: string }
+                rules: { $ref: '#/components/schemas/Rules' }
+                published_at: { type: string }
+                by: { type: [string, 'null'] }
+            - type: 'null'
+        has_approval: { type: boolean, description: An approval of the selection that other rules would undo }
+        days: { type: array, items: { type: string } }
+        facts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, type, explanation]
+            properties:
+              code: { type: string, description: 'Written as $code in a formula' }
+              name: { type: string }
+              type: { enum: [sim_nao, numero, texto] }
+              explanation: { type: string }
+        other_rounds:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, kind]
+            properties:
+              code: { type: string }
+              name: { type: string }
+              kind: { enum: [presenca, entrega] }
     EventExceptions:
       type: object
       additionalProperties: false

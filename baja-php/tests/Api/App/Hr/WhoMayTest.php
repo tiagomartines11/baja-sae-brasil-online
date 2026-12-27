@@ -20,15 +20,16 @@ use PHPUnit\Framework\Attributes\Group;
 final class WhoMayTest extends HrApiTestCase
 {
     /** These answer with a list or a number, in which a person of another program is not. */
-    private const LISTS = ['/registrations', '/relations/activities', '/events', '/duplicates'];
+    private const LISTS = ['/registrations', '/relations/activities', '/events', '/duplicates', '/rounds'];
 
     /**
      * A complete request for each endpoint, so that nothing but the permission
-     * can refuse it. A text is what a GET has after ?prog=.
+     * can refuse it. A text is what a GET has after ?prog=. Where one address
+     * both reads and saves, the saving one is "POST /address".
      *
      * @return array<string, array<string, mixed>|string>
      */
-    private function requests(int $id, int $event, int $pair): array
+    private function requests(int $id, int $event, int $pair, int $round = 0): array
     {
         $seen = ['state' => 'em_analise', 'sent_at' => '2099-01-10T10:00:00-03:00'];
         return [
@@ -63,6 +64,19 @@ final class WhoMayTest extends HrApiTestCase
             '/duplicates' => '',
             '/duplicate' => "&pair=$pair",
             '/duplicate/decide' => ['pair' => $pair, 'decision' => 'different', 'stays' => null],
+            '/rounds' => '',
+            '/round' => "&round=$round",
+            '/round/settings' => "&round=$round",
+            '/round/hours' => ['round' => $round, 'seen' => null, 'hours' => ['from' => '08:00', 'to' => '18:00']],
+            '/round/limit' => ['round' => $round, 'seen' => null, 'limit' => 10],
+            '/round/approvals' => ['round' => $round, 'seen' => 1, 'approvals' => 2],
+            '/round/requests' => "&round=$round",
+            '/round/requests/find' => ['round' => $round, 'text' => 'Ana'],
+            '/round/requests/add' => ['round' => $round, 'signup' => 1, 'asked_by' => 'Texto', 'reason' => 'Texto'],
+            '/round/requests/withdraw' => ['round' => $round, 'request' => 1],
+            '/round/rules' => "&round=$round",
+            'POST /round/rules' => ['round' => $round, 'seen' => null, 'rules' => ['newcomers_percent' => 10]],
+            '/round/rules/publish' => ['round' => $round, 'seen' => null],
         ];
     }
 
@@ -88,26 +102,27 @@ final class WhoMayTest extends HrApiTestCase
         foreach (['volunteer_cpf_reader', 'volunteer_sensitive_reader'] as $role) {
             $this->with($role, 'AERO', 'fora');
         }
-        [$requests, $noOne] = [$this->requests($ana, $this->campanha, $pair), $this->requests(999999999, 999999999, 999999999)];
+        [$requests, $noOne] = [$this->requests($ana, $this->campanha, $pair, $this->rodada), $this->requests(999999999, 999999999, 999999999, 999999999)];
         $checked = 0;
         foreach (Endpoints::all() as $endpoint) {
             $path = substr($endpoint->path, strlen(RegistrationEndpoints::PATH));
             if (!str_starts_with($endpoint->path, RegistrationEndpoints::PATH . '/') || $path === '/programs') {
                 continue;
             }
-            $this->assertArrayHasKey($path, $requests, "$path is new: add a request for it above");
+            $key = isset($requests["$endpoint->method $path"]) ? "$endpoint->method $path" : $path;
+            $this->assertArrayHasKey($key, $requests, "$path is new: add a request for it above");
             $call = fn(?\Baja\Api\App\Caller $who, string $program, array|string $request) => $this->ask($endpoint->method, $who, "manage/volunteers$path?prog=$program" . (is_string($request) ? $request : ''), is_string($request) ? null : $request);
 
-            $this->assertRefused(401, 'not_logged_in', $call(null, self::PROGRAM, $requests[$path]));
-            $this->assertRefused(403, 'forbidden', $call($volunteer, self::PROGRAM, $requests[$path]));
-            $this->assertRefused(403, 'forbidden', $call($elsewhere, self::PROGRAM, $requests[$path]));
-            $theirs = $call($elsewhere, 'AERO', $requests[$path]);
+            $this->assertRefused(401, 'not_logged_in', $call(null, self::PROGRAM, $requests[$key]));
+            $this->assertRefused(403, 'forbidden', $call($volunteer, self::PROGRAM, $requests[$key]));
+            $this->assertRefused(403, 'forbidden', $call($elsewhere, self::PROGRAM, $requests[$key]));
+            $theirs = $call($elsewhere, 'AERO', $requests[$key]);
             if (in_array($path, self::LISTS, true)) {
                 $this->assertSame(200, $theirs->status);
                 $this->assertStringNotContainsString('Ana', (string) json_encode($theirs->body), "$path of AERO does not have her");
             } else {
                 $this->assertRefused(403, 'forbidden', $theirs);
-                $this->assertSame($call($elsewhere, 'AERO', $noOne[$path])->body, $theirs->body, $path);
+                $this->assertSame($call($elsewhere, 'AERO', $noOne[$key])->body, $theirs->body, $path);
             }
             $checked++;
         }
@@ -116,6 +131,7 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertSame(0, $this->quantas('pessoa_acesso_restrito'), 'nothing was read');
         $this->assertNull($this->banco->valor('SELECT decisao FROM pessoa_duplicata'), 'nothing was decided');
         $this->assertSame(0, $this->quantas('pessoa_relacao_avaliacao'));
+        $this->assertSame([0, 0, 0], [$this->quantas('voluntario_rodada_mudanca'), $this->quantas('voluntario_pedido_chefe'), $this->quantas('voluntario_regra_versao')], 'nothing about the round changed');
     }
 
     /** Somebody with the role in both programs still cannot open Ana as if she were AERO's: her address would say something false. */
@@ -146,6 +162,11 @@ final class WhoMayTest extends HrApiTestCase
         foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
+        // They prepare the selection. How many must approve it, and publishing its rules, is HR's.
+        foreach (['/round/approvals', '/round/rules/publish'] as $path) {
+            $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0, $this->rodada)[$path]));
+        }
+        $this->assertSame(200, $this->manage($manager, 'round/limit', $this->requests($ana, 0, 0, $this->rodada)['/round/limit'])->status);
         $this->assertSame('ana', $this->record($manager, $ana)->body['account']['username'], 'nothing was disconnected');
         // Checking the identity gives nobody anything, so the manager may. (This CPF is hers.)
         $this->assertSame(200, $this->manage($manager, 'registration/check-identity', $this->requests($ana, 0, 0)['/registration/check-identity'])->status);
