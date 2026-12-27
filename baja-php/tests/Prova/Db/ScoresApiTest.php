@@ -10,6 +10,7 @@ use Baja\Api\App\Endpoints;
 use Baja\Api\App\Limits;
 use Baja\Api\App\SessionToken;
 use Baja\Model\UserQuery;
+use Baja\Contagem\Service\RedisClient;
 use Baja\Tests\Prova\Db\Support\JudgeWorld;
 use Baja\Tests\Prova\Db\Support\JudgeWorldTestCase;
 use Baja\Tests\Support\AppContract;
@@ -376,6 +377,7 @@ final class ScoresApiTest extends JudgeWorldTestCase
      */
     public function testTheListOfPhones(): void
     {
+        RedisClient::get()?->del('notas:aparelhos:' . self::EVENT . ':ROL');  // what an earlier run left
         [$ana, $bruno] = [$this->world->judge, $this->world->otherJudge];
         $this->load('ROL', '&phone=00000000000000b1&waiting=0', $bruno);
         $phones = $this->load('ROL', '&phone=00000000000000a1&waiting=2&attention=1', $ana)['phones'];

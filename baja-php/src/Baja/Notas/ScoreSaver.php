@@ -143,8 +143,9 @@ final class ScoreSaver
             $car = (int) $equipe->getEquipeId();
             $entry = [...self::values($fields, $post, []), RollingEntries::TIME => time()];
             $read = ScoreRows::read($this->eventId, $this->provaId, $car, true);
-            ScoreRows::write($read, RollingEntries::add($read->values, $entry));
-            ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, $entry);
+            $values = RollingEntries::add($read->values, $entry);
+            ScoreRows::write($read, $values);
+            ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, $values['entries'][array_key_last($values['entries'])]);
             Recalculations::request($this->eventId, $this->provaId);
             return [SaveOutcome::saved($read->version + 1), []];
         });
