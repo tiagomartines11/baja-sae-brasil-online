@@ -47,7 +47,7 @@ final class ProfileTest extends VolunteerApiTestCase
         $this->assertSame(self::CARDS, array_keys($cards));
         $this->assertSame('Fui da Equipe Inventada.', $cards['teams']['data']['text']);
         $this->assertSame(['bia@exemplo.invalid', true], [$cards['contact']['data']['emails'][0]['email'], $cards['contact']['data']['emails'][0]['is_main']]);
-        $this->assertSame([['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => true, 'year' => 2090]], $cards['education']['data']['items']);
+        $this->assertSame([['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => true, 'year' => 2090]], $cards['education']['data']['items']);
         $this->assertTrue($cards['work']['is_empty']);
         foreach ($cards as $code => $card) {
             $this->assertEquals($card, $this->card($bia, $code), 'one card alone is the same as in the whole page');
@@ -114,11 +114,43 @@ final class ProfileTest extends VolunteerApiTestCase
         $wrong = fn(string $card, array $data): array => $this->saveCard($bia, $card, $data)->body['fields'];
         $this->assertSame(['phone'], array_keys($wrong('contact', ['phone' => '11 9111'])));
         $this->assertSame(['cpf'], array_keys($wrong('identity', ['cpf' => '123.456.789-00'])));
-        $course = ['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => true, 'year' => 2090];
+        $course = ['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => true, 'year' => 2090];
         $this->assertSame(['items.1.year'], array_keys($wrong('education', ['items' => [$course, ['year' => 20] + $course]])));
-        $this->assertSame(['text'], array_keys($wrong('teams', ['text' => ''])));
+        $this->assertSame(['items.0.school'], array_keys($wrong('education', ['items' => [['school' => null] + $course]])));
+        $this->assertSame(['text'], array_keys($wrong('teams', ['has_tie' => true, 'text' => ''])));
+        $this->assertSame(['has_tie'], array_keys($wrong('teams', ['has_tie' => null, 'text' => null])));
         $this->assertSame(['telefone'], array_keys($wrong('contact', ['telefone' => '11 91111-1111'])), 'one that is not a field is refused, not ignored');
         $this->assertStringNotContainsString('123.456.789-00', (string) json_encode($this->saveCard($bia, 'identity', ['cpf' => '123.456.789-00'])->body), 'what was typed does not come back in the error');
+    }
+
+    /** "Não" is an answer by itself. With "Sim" come the words, and going back to "Não" takes them away. */
+    public function testATieWithATeamIsYesOrNo(): void
+    {
+        $bia = $this->registered('Bia Teste');
+        $data = fn(): array => array_intersect_key($this->card($bia, 'teams')['data'], ['has_tie' => 0, 'text' => 0]);
+        $this->assertSame(['has_tie' => false, 'text' => null], $data());
+        $this->assertSame(200, $this->saveCard($bia, 'teams', ['has_tie' => true, 'text' => 'Oriento a Equipe Inventada.'])->status);
+        $this->assertSame(['has_tie' => true, 'text' => 'Oriento a Equipe Inventada.'], $data());
+        $this->assertSame(200, $this->saveCard($bia, 'teams', ['has_tie' => false])->status);
+        $this->assertSame(['has_tie' => false, 'text' => null], $data());
+    }
+
+    /** While Bia writes "mecanica", the page offers courses with that word, with the right accents. What she writes can also be in no list. */
+    public function testSuggestionsForCourseAndSchool(): void
+    {
+        $this->s->cadastros->salvar('curso', 'ZZEXEMPLO', 'eng-mecanica', ['nome' => 'Engenharia Mecânica']);
+        $bia = $this->registered('Bia Teste');
+        $ask = fn(array $body): \Baja\Api\App\Answer => $this->post($bia, 'profile/suggestions', $body);
+        $this->assertSame(['names' => ['Engenharia Mecânica']], $ask(['field' => 'course', 'text' => 'mecanica'])->body);
+        $this->assertSame([], $ask(['field' => 'course', 'text' => 'm'])->body['names'], 'one letter is too little');
+        $this->assertSame([], $ask(['field' => 'school', 'text' => 'Escola que Ninguém Conhece'])->body['names']);
+        foreach ([['field' => 'curso', 'text' => 'mecanica'], ['field' => 'course', 'text' => 7], ['field' => 'course']] as $wrong) {
+            $this->assertRefused(422, 'invalid_fields', $ask($wrong));
+        }
+        $this->assertRefused(401, 'not_logged_in', $this->post(null, 'profile/suggestions', ['field' => 'course', 'text' => 'mecanica']));
+        $this->assertSame(200, $this->saveCard($bia, 'education', ['items' => [['level' => 'graduacao', 'course' => 'Curso Inventado', 'school' => 'Escola Inventada', 'finished' => true, 'year' => 2090]]])->status);
+        // "Ensino médio" is not offered any more.
+        $this->assertNotContains('medio', array_column($this->card($bia, 'education')['data']['levels'], 'code'));
     }
 
     /** The old spreadsheets have phones that were never right. Bia reads what is there, with what is wrong; her nickname can still be saved. */

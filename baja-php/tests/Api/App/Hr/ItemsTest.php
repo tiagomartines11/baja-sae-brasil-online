@@ -47,7 +47,6 @@ final class ItemsTest extends HrApiTestCase
     private function approved(string $name): Caller
     {
         $caller = $this->signedUp($name);
-        $this->clearRelation($this->registrationOf($caller));
         $this->s->analiseCadastros->aprovar($this->registrationOf($caller), $this->rank('assessor'), $this->rh->user, semCpf: true);
         return $caller;
     }

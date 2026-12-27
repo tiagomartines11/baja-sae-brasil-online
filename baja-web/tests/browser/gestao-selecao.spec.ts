@@ -44,6 +44,38 @@ test('every step in order, and what is missing', async ({ page }, info) => {
 	await expect(page).toHaveURL(new RegExp(`/selecao\\?prog=BAJA&rodada=${round}$`));
 });
 
+test('a round without an event: HR chooses it right where the page says so', async ({ page }, info) => {
+	// Relatórios was created before the event existed on the site.
+	await openStep(page, 'gerente', info, 'Relatórios', 'Seleção');
+	const missing = page.getByRole('region', { name: 'Antes de rodar a seleção' });
+	await expect(missing).toContainText('Vincule a rodada ao evento.');
+	await missing.getByRole('button', { name: 'Escolher o evento' }).click();
+	const dialog = page.getByRole('dialog');
+	const list = dialog.getByLabel('Evento', { exact: true });
+	await expect(list).toBeEnabled();
+	await dialog.getByRole('button', { name: 'Vincular' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escolha o evento.');
+	await list.selectOption('23BR');
+	await dialog.getByRole('button', { name: 'Vincular' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(missing).not.toContainText('Vincule a rodada ao evento.');
+	// The line stays where it was, and the rest is still to be done.
+	await expect(missing).toContainText('Evento vinculado.');
+	await expect(missing).toContainText('Escreva as regras da rodada.');
+
+	// The wrong one can be put right, in the settings.
+	await page.getByRole('link', { name: 'Todos os passos' }).click();
+	await page.getByRole('link', { name: 'Ajustes', exact: true }).click();
+	const event = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Evento no site' }) });
+	const before = await event.locator('.value').textContent();
+	await event.getByRole('button', { name: 'Trocar o evento' }).click();
+	await expect(list.getByRole('option').nth(1)).toBeDisabled(); // the one of now
+	await list.selectOption('22BR');
+	await dialog.getByRole('button', { name: 'Vincular' }).click();
+	await expect(page.getByText('Salvo.', { exact: true })).toBeVisible();
+	await expect(event.locator('.value')).not.toHaveText(before ?? '');
+});
+
 test('the settings: what a change does is said before, and a colleague was faster', async ({ page, browser }, info) => {
 	await openStep(page, 'rh', info, 'Competição', 'Ajustes');
 	await expect(page.getByText('Ainda não informadas')).toBeVisible();

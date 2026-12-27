@@ -65,10 +65,9 @@ final class SelectionEndpoints
         [$s, $user, $round] = [$area->services, HrArea::user($request), RoundArea::read($area, $request)];
         $id = (int) $round['rodada_id'];
         $last = $s->selecoes->daRodada($id, $user)[0]['selecao_id'] ?? null;
-        $isPublished = $round['resultado_publicado_em'] !== null;
         return RoundArea::head($round) + [
             'may_decide' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE),
-            'missing' => $isPublished ? [] : $s->selecoes->falta($id, $user),
+            'missing' => RoundArea::missing($area, $request, $round),
             'selection' => $last === null ? null : self::details($area, $request, $last),
         ];
     }

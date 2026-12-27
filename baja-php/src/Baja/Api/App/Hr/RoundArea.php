@@ -8,6 +8,7 @@ use Baja\Api\App\Request;
 use Baja\Api\App\Volunteer\VolunteerArea;
 use Baja\Rbac\Permission\Permission;
 use Baja\Voluntario\AcessoRodada;
+use Baja\Voluntario\Selecao\Selecoes;
 
 /**
  * What every endpoint about one round needs: which round it is, whether this
@@ -67,6 +68,21 @@ final class RoundArea
             'kind' => $round['conclusao'], 'from' => $round['inicio'], 'to' => $round['fim'],
             'linked_event' => $round['evento_id'], 'published_at' => VolunteerArea::moment($round['resultado_publicado_em']),
         ];
+    }
+
+    /**
+     * What is missing before a selection can run, in words. "about" is "event"
+     * for the one HR solves right there, by choosing the event from a list.
+     *
+     * @param array<string, mixed> $round
+     * @return list<array{text: string, about: ?string}>
+     */
+    public static function missing(HrArea $area, Request $request, array $round): array
+    {
+        return $round['resultado_publicado_em'] !== null ? [] : array_map(
+            static fn(string $text): array => ['text' => $text, 'about' => $text === Selecoes::FALTA_EVENTO ? 'event' : null],
+            $area->services->selecoes->falta((int) $round['rodada_id'], HrArea::user($request))
+        );
     }
 
     /** Is there an approval of the selection that a change would undo? */

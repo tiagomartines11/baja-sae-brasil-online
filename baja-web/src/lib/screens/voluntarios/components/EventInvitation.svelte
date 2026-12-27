@@ -7,7 +7,7 @@
 </script>
 
 <article>
-	<h2>{event.name}</h2>
+	<h3>{event.name}</h3>
 	{#if event.audience !== null}<p class="audience">{event.audience}</p>{/if}
 	{#if event.closes_at !== null}<p class="until">Inscrições até {momentLabel(event.closes_at)}</p>{/if}
 	<ul>
@@ -28,8 +28,9 @@
 		border-radius: var(--radius-control);
 		background: var(--surface);
 	}
-	h2 {
-		font: 700 24px/28px var(--font-display);
+	h3 {
+		margin: 0;
+		font: 700 22px/28px var(--font-display);
 	}
 	.audience {
 		font: 600 16px/24px var(--font-data);

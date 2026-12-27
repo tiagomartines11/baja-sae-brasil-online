@@ -15,19 +15,25 @@ use PHPUnit\Framework\Attributes\Group;
  * BACKGROUND
  *
  * Volunteers judge university teams. Somebody who advises a team, or whose
- * brother is in it, should not judge that team. The profile asks
- * one question, answered in the person's own words, and required:
+ * brother is in it, should not judge that team. The profile asks one
+ * question, and it is required:
  *
  *     Você tem algum vínculo com alguma equipe de baja
  *
- * The system does not try to understand the answer. "Não" and "Sou o
- * orientador da equipe" are the same to it: both wait until a person of HR
- * reads them and decides one of three things: no impediment, restricted
- * (away from some teams or activities), or not eligible.
+ * The person chooses "não", or "sim" and writes which. A "não" needs nobody.
+ * The system does not try to understand what is written after a "sim": it waits
+ * until a person of HR reads it and decides one of three things: no
+ * impediment, restricted (away from some teams or activities), or not
+ * eligible.
+ *
+ * The first version had no choice, only the text. Those answers are still
+ * there, and many tests here use them (disse(), quemDisse()): every one waits,
+ * also one whose text is "Não".
  *
  * WHAT CAN GO WRONG, and is tested here: an answer nobody read counting as
- * read; HR's decision staying on an answer that changed; and a decision lost
- * because the card was saved again with nothing new in it.
+ * read; HR's decision staying on an answer that changed; a decision lost
+ * because the card was saved again with nothing new in it; and somebody getting
+ * rid of a restriction by changing their "sim" to "não".
  */
 #[Group('voluntarios')]
 final class RelacoesEquipeTest extends InscricaoDbTestCase
@@ -71,7 +77,147 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
         return array_column($this->s->analiseCadastros->listar('ZZEXEMPLO', ['relacao' => $relacao], $this->rh)->itens, 'nome');
     }
 
-    /** Three people, three answers. To the system they are the same: all wait, "Não" too. HR's list has the words, so HR can read them there. */
+    /** They choose in their profile. @param string|null $texto null: "não" */
+    private function escolhe(int $pessoa, ?string $texto): void
+    {
+        $this->salvarCartao($pessoa, 'equipes', ['tem_vinculo' => $texto !== null, 'texto' => $texto]);
+    }
+
+    /** What matters of an answer: what they chose, their words, and whether HR has to do something. */
+    private function resumo(int $pessoa): array
+    {
+        $r = $this->relacao($pessoa);
+        return [$r['tem_vinculo'], $r['texto'], $r['aguarda']];
+    }
+
+    /**
+     * Ana says "não" when she registers. Nobody has to look at it: it is not
+     * among those that wait, and it has a filter of its own. Saving it again
+     * changes nothing.
+     */
+    public function testANoNeedsNobody(): void
+    {
+        $ana = $this->pronta('Ana Teste', ['equipes' => ['tem_vinculo' => false]]);
+        $this->assertSame([false, null, false], $this->resumo($ana));
+        $this->assertSame([[], [], ['Ana Teste']], [$this->nomes('aguarda'), $this->nomes('nenhuma'), $this->nomes('sem_vinculo')]);
+        $naLista = $this->s->analiseCadastros->listar('ZZEXEMPLO', [], $this->rh)->itens[0]['relacao'];
+        $this->assertSame([false, null, false, null], [$naLista['tem_vinculo'], $naLista['texto'], $naLista['aguarda'], $naLista['resultado']]);
+        $this->assertSame([], $this->s->voluntariado->situacao($ana, 'ZZEXEMPLO')['faltas']);
+
+        $id = $this->id($ana);
+        $this->escolhe($ana, null);
+        $this->assertSame($id, $this->id($ana));
+        // Whatever was left in the box of the text does not matter: she chose "não".
+        $this->salvarCartao($ana, 'equipes', ['tem_vinculo' => false, 'texto' => 'Oriento uma']);
+        $this->assertSame([$id, null], [$this->id($ana), $this->relacao($ana)['texto']]);
+    }
+
+    /** "Sim" needs the text, and waits. The errors say which of the two is missing. */
+    public function testAYesNeedsTheTextAndWaits(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $erros = fn(array $resposta): array => array_keys($this->errosDe(fn() => $this->pedirParaSer($ana, ['equipes' => $resposta])));
+        $this->assertSame(['equipes.texto'], $erros(['tem_vinculo' => true, 'texto' => ' ']));
+        $this->assertSame(['equipes.texto'], $erros(['tem_vinculo' => true]));
+        $this->assertSame(['equipes.tem_vinculo', 'equipes.texto'], $erros(['tem_vinculo' => null]), 'Nothing chosen: that, and the question is still open.');
+        $this->assertSame(['equipes.tem_vinculo', 'equipes.texto'], $erros(['tem_vinculo' => 'sim', 'texto' => 'Oriento uma']));
+        $this->assertSame(['equipes.texto'], $erros(['tem_vinculo' => true, 'texto' => str_repeat('a', 2001)]));
+
+        $this->pedirParaSer($ana, ['equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma']]);
+        $this->assertSame([true, 'Oriento uma', true], $this->resumo($ana));
+        $this->assertSame(['Ana Teste'], $this->nomes('aguarda'));
+    }
+
+    /**
+     * THE RULE THAT MATTERS MOST. Caio said that he advises a team, and HR
+     * decided that he cannot be selected. Then he changes it to "não". That
+     * waits for HR, who sees what he had said and what was decided. Nobody
+     * clears a decision alone.
+     */
+    public function testFromYesToNoWaitsForHr(): void
+    {
+        $caio = $this->pronta('Caio Teste', ['equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma']]);
+        $this->s->relacoes->naoElegivel($this->id($caio), 'Orienta uma equipe inscrita', $this->rh);
+        $this->escolhe($caio, null);
+        $r = $this->relacao($caio);
+        $this->assertSame([[false, null, true], 'Oriento uma', 'nao_elegivel'], [$this->resumo($caio), $r['trocada']['texto'], $r['anterior']['avaliacao']['resultado']]);
+        $this->assertSame([['Caio Teste'], []], [$this->nomes('aguarda'), $this->nomes('sem_vinculo')]);
+
+        // Saving the "não" again is not a way out: it still waits.
+        $this->escolhe($caio, null);
+        $this->assertTrue($this->relacao($caio)['aguarda']);
+        // HR agrees. Now it is decided, and saying "não" once more keeps it.
+        $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$this->id($caio)], $this->rh);
+        $this->escolhe($caio, null);
+        $this->assertSame([false, 'sem_impedimento', null], [$this->relacao($caio)['aguarda'], $this->relacao($caio)['avaliacao']['resultado'], $this->relacao($caio)['trocada']]);
+    }
+
+    /** HR had not read the "sim" yet when it became a "não". It waits all the same, and HR can still read what the person had written, or nobody would ever know. */
+    public function testAYesNobodyReadIsNotLost(): void
+    {
+        $ana = $this->pronta('Ana Teste', ['equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma']]);
+        $this->escolhe($ana, null);
+        $r = $this->relacao($ana);
+        $this->assertSame([true, 'Oriento uma', self::ABERTA, null], [$r['aguarda'], $r['trocada']['texto'], $r['trocada']['quando'], $r['anterior']]);
+
+        // She goes back to a "sim", with other words. HR reads those, and the first ones are not kept for ever.
+        $this->escolhe($ana, 'Fui de uma até 2090');
+        $this->assertSame([[true, 'Fui de uma até 2090', true], null], [$this->resumo($ana), $this->relacao($ana)['trocada']]);
+        $this->assertSame(1, $this->quantas('pessoa_relacao_equipe', "pessoa_id = $ana"));
+        $this->escolhe($ana, null);
+        $this->assertSame('Fui de uma até 2090', $this->relacao($ana)['trocada']['texto']);
+    }
+
+    /**
+     * An answer from before there was a choice stays as it is: it is not asked
+     * again, and still waits. The page sends it back untouched, and that is
+     * no new answer. If the person now chooses "não", it waits, even if the old
+     * text was "Não": nothing in the system reads the text to know that.
+     */
+    public function testAnOldAnswerStaysAsItIs(): void
+    {
+        $ana = $this->quemDisse('Não');
+        $id = $this->id($ana);
+        $this->assertSame([null, 'Não', true], $this->resumo($ana));
+        $this->assertSame([], $this->s->perfil->cartao($ana, 'ZZEXEMPLO', 'equipes')['corrigir']);
+        $this->salvarCartao($ana, 'equipes', ['tem_vinculo' => null, 'texto' => 'Não']);
+        $this->assertSame($id, $this->id($ana));
+
+        $this->escolhe($ana, null);
+        $this->assertSame([[false, null, true], 'Não'], [$this->resumo($ana), $this->relacao($ana)['trocada']['texto']]);
+    }
+
+    /** Ana's two records were joined: one says "não", and the other has a restriction. The restriction counts, and a "não" on her page does not lift it. */
+    public function testANoOnAJoinedRecord(): void
+    {
+        [$ana, $outra] = [$this->pronta('Ana Teste', ['equipes' => ['tem_vinculo' => false]]), $this->pronta('Ana Teste', ['equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma']])];
+        $this->s->relacoes->naoElegivel($this->id($outra), 'Orienta', $this->rh);
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$ana, $outra]);
+        $this->novaRequisicao();
+        $this->assertSame(['nao_elegivel', []], [$this->relacao($ana)['avaliacao']['resultado'], $this->nomes('sem_vinculo')]);
+        $this->escolhe($ana, null);
+        $this->assertSame([[false, null, true], 'Oriento uma'], [$this->resumo($ana), $this->relacao($ana)['trocada']['texto']]);
+    }
+
+    /** At the sign-up, "Mudou" takes the same answer as the profile. */
+    public function testChangingItAtTheSignUp(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        $tela = fn(): array => $this->s->inscricoes->formulario($this->campanha, $ana);
+        $inscrever = function (mixed $equipes) use ($ana, $tela): void {
+            $t = $tela();
+            $this->s->inscricoes->inscrever($this->campanha, $ana, $t['formulario']['versao_id'], (int) $t['privacidade']['texto_id'], self::respostas(), $equipes);
+        };
+        $this->assertSame([false, null], [$tela()['equipes']['tem_vinculo'], $tela()['equipes']['texto']]);
+        $this->assertSame(['equipes.texto'], array_keys($this->errosDe(fn() => $inscrever(['tem_vinculo' => true]))));
+        $this->assertSame(['equipes.tem_vinculo'], array_keys($this->errosDe(fn() => $inscrever([]))));
+        $inscrever(['tem_vinculo' => true, 'texto' => 'Entrei numa equipe']);
+        $this->assertSame([true, 'Entrei numa equipe', true], $this->resumo($ana));
+        $inscrever(null);
+        $this->assertSame([true, 'Entrei numa equipe', true], $this->resumo($ana), '"Continua igual"');
+    }
+
+    /** Three people, three answers from before there was a choice. To the system they are the same: all wait, "Não" too. HR's list has the words, so HR can read them there. */
     public function testEveryAnswerWaits(): void
     {
         $respostas = ['Ana Teste' => 'Não', 'Bia Teste' => 'nenhum', 'Caio Teste' => "Meu irmão é da Equipe Inventada.\nE eu já fui."];

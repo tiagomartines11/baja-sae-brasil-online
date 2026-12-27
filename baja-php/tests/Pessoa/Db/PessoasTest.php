@@ -176,7 +176,7 @@ final class PessoasTest extends VoluntarioDbTestCase
     {
         $campanha = $this->s->rodadas->salvarCampanha('BAJA_SU', 'zz-sul', 'Sul', null, null, null);
         $rodada = $this->s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'Sul', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12']);
-        $this->s->rodadas->vincularEvento($rodada, '96SU');
+        $this->s->rodadas->gravarEvento($rodada, '96SU');
         [$ana, $bia] = [$this->pessoa('Ana Teste'), $this->pessoa('Bia Teste')];
         $this->s->candidaturas->importar($ana, $rodada, \Baja\Voluntario\EstadoCandidatura::INSCRITO, null);
 

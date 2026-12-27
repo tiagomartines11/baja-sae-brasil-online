@@ -16,10 +16,10 @@ const IDENTITY: Card = {
 	code: 'identity', version: 'i1', is_empty: false, fields: { name: required, cpf: required }, problems: {},
 	data: { name: 'Ana Teste', nickname: null, cpf: null, has_no_cpf: false, is_checked: false }
 };
-const TEAMS: Card = { code: 'teams', version: 't1', is_empty: true, fields: { text: required }, problems: {}, data: { text: null, answered_at: null } };
+const TEAMS: Card = { code: 'teams', version: 't1', is_empty: true, fields: { text: required }, problems: {}, data: { has_tie: null, text: null, answered_at: null } };
 const OLD_COURSE: Card = {
 	code: 'education', version: 'e1', is_empty: false, fields: { items: required }, problems: { items: 'Continua igual?' },
-	data: { items: [{ level: 'graduacao', course: null, school: null, year: 2020, finished: true }], is_confirmed: false, levels: [{ code: 'graduacao', label: 'Graduação' }] }
+	data: { items: [{ level: 'graduacao', course: null, school: 'Escola Exemplo', year: 2020, finished: true }], is_confirmed: false, levels: [{ code: 'graduacao', label: 'Graduação' }], old_levels: [] }
 };
 const CARDS = [CONTACT, IDENTITY, OLD_COURSE, TEAMS];
 
@@ -57,7 +57,7 @@ describe('sending', () => {
 		expect(asked.isDirty).toBe(true);
 		expect(asked.body()).toEqual({
 			contact: { version: 'c1', data: { phone: '+5519999999999' } },
-			education: { version: 'e1', data: { items: [{ level: 'graduacao', course: null, school: null, year: 2020, finished: true }] } }
+			education: { version: 'e1', data: { items: [{ level: 'graduacao', course: null, school: 'Escola Exemplo', year: 2020, finished: true }] } }
 		});
 	});
 });
@@ -79,12 +79,12 @@ describe('something saved on another device meanwhile', () => {
 		const asked = new MissingData(CARDS, missing('contact.phone', 'teams.text'));
 		const [contact, teams] = asked.groups;
 		contact.draft.write('phone', '19 99999-9999');
-		teams.draft.write('text', 'Nenhuma');
+		teams.draft.write('has_tie', false);
 		expect(asked.takeNewer([{ ...CONTACT, version: 'c2' }, IDENTITY, OLD_COURSE, TEAMS])).toBe(true);
 		expect(contact.draft.newer?.version).toBe('c2');
 		expect(teams.draft.newer).toBeNull();
 		contact.draft.keepMine();
-		expect(asked.body()).toEqual({ contact: { version: 'c2', data: { phone: '+5519999999999' } }, teams: { version: 't1', data: { text: 'Nenhuma' } } });
+		expect(asked.body()).toEqual({ contact: { version: 'c2', data: { phone: '+5519999999999' } }, teams: { version: 't1', data: { has_tie: false } } });
 	});
 
 	it('has nothing to choose when nothing here changed', () => {
@@ -101,13 +101,13 @@ describe('saving card by card, before a sign-up', () => {
 		const asked = new MissingData(CARDS, missing('contact.phone', 'teams.text'));
 		const [contact, teams] = asked.groups;
 		contact.draft.write('phone', '19 99999-9999');
-		teams.draft.write('text', 'Nenhuma');
+		teams.draft.write('has_tie', false);
 		send.mockResolvedValueOnce({ card: { ...CONTACT, version: 'c2', data: { ...CONTACT.data, phone: '+5519999999999' } } });
 		send.mockRejectedValueOnce(new ApiError('O servidor está indisponível.', 503, 'unavailable'));
 		expect(await asked.save(7)).toBe(false);
 		expect(asked.failure).toBe('O servidor está indisponível.');
 
-		send.mockResolvedValueOnce({ card: { ...TEAMS, version: 't2', data: { ...TEAMS.data, text: 'Nenhuma' } } });
+		send.mockResolvedValueOnce({ card: { ...TEAMS, version: 't2', data: { ...TEAMS.data, has_tie: false } } });
 		expect(await asked.save(7)).toBe(true);
 		expect(savedCards()).toEqual(['contact', 'teams', 'teams']);
 		expect(asked.isDirty, 'nothing would be lost by leaving').toBe(false);

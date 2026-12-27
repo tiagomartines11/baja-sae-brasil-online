@@ -150,12 +150,18 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
      * Opens the form, as the page does, and sends it.
      *
      * @param array<string, mixed> $answers
-     * @param string|null $teams null: "Continua igual"
+     * @param string|false|null $teams null: "Continua igual"; the others: teams()
      */
-    protected function sendForm(Caller $caller, string $form, array $answers, ?string $teams = null): Answer
+    protected function sendForm(Caller $caller, string $form, array $answers, string|false|null $teams = null): Answer
     {
         $screen = $this->get($caller, $form)->body;
-        return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers, 'teams' => $teams]);
+        return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers, 'teams' => $teams === null ? null : self::teams($teams)]);
+    }
+
+    /** The question about teams: false is a "Não", and a text is a "Sim" with it. @return array<string, mixed> */
+    protected static function teams(string|false $answer): array
+    {
+        return $answer === false ? ['has_tie' => false] : ['has_tie' => true, 'text' => $answer];
     }
 
     /**
@@ -163,20 +169,20 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
      * sends them. Whoever has no CPF yet says so, and only the tests about
      * CPFs have one. $change replaces answers; null leaves one out.
      *
-     * @param array{name?: string, cpf?: string, phone?: ?string, teams?: ?string, year?: ?int, finished?: bool, motivation?: string} $change
+     * @param array{name?: string, cpf?: string, phone?: ?string, teams?: string|false|null, year?: ?int, finished?: bool, motivation?: string} $change
      */
     protected function askToVolunteer(Caller $caller, array $change = []): Answer
     {
         $screen = $this->get($caller, 'registration')->body;
         $cards = array_column($screen['cards'], null, 'code');
-        $a = $change + ['phone' => '11 91111-1111', 'teams' => 'Não', 'year' => 2090, 'finished' => true];
+        $a = $change + ['phone' => '11 91111-1111', 'teams' => false, 'year' => 2090, 'finished' => true];
         $onFile = $cards['identity']['data'];
         $noCpf = isset($a['cpf']) || $onFile['cpf'] !== null || $onFile['has_no_cpf'] ? [] : ['has_no_cpf' => true];
         $filled = [
             'contact' => $a['phone'] === null ? [] : ['phone' => $a['phone']],
             'identity' => array_intersect_key($a, ['name' => 0, 'cpf' => 0]) + $noCpf,
-            'education' => $a['year'] === null ? [] : ['items' => [['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => $a['finished'], 'year' => $a['year']]]],
-            'teams' => $a['teams'] === null ? [] : ['text' => $a['teams']],
+            'education' => $a['year'] === null ? [] : ['items' => [['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => $a['finished'], 'year' => $a['year']]]],
+            'teams' => $a['teams'] === null ? [] : self::teams($a['teams']),
         ];
         $sent = [];
         foreach (array_filter($filled) as $code => $data) {

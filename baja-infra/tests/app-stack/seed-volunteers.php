@@ -161,11 +161,11 @@ $loader->carregar($base, null);
 $loader->carregar($signup, null);
 $campaign = $s->campanhas->id(EVENT);
 // Nobody can be selected for a round without an event of the system.
-$s->rodadas->vincularEvento($s->rodadas->idDaRodada(EVENT, 'presencial'), '26BR');
+$s->rodadas->gravarEvento($s->rodadas->idDaRodada(EVENT, 'presencial'), '26BR');
 $closedEvent = $s->campanhas->id(CLOSED);
 $closedRounds = [];
 foreach (['presencial', 'relatorios'] as $code) {
-    $s->rodadas->vincularEvento($closedRounds[$code] = $s->rodadas->idDaRodada(CLOSED, $code), '26BR');
+    $s->rodadas->gravarEvento($closedRounds[$code] = $s->rodadas->idDaRodada(CLOSED, $code), '26BR');
 }
 $hr = UserQuery::create()->findOneByUsername('superadmin');
 // Who gets a place in its reports has to confirm it.
@@ -187,14 +187,19 @@ $account = static function (string $username) use ($db, &$nextAccount, $columns)
 };
 /** Somebody with an account who already said "É minha primeira vez". */
 $newcomer = static fn(string $username, string $name): int => $s->contas->criar($s->forum->buscar($account($username)), $name, PROGRAM);
-/** They asked to be a volunteer. @param array{teams?: string, cpf?: string, studying?: bool, graduated?: int} $change */
+/**
+ * They asked to be a volunteer. teams: a text is a "Sim" with it, and without it a plain "Não".
+ *
+ * @param array{teams?: string|array<string, mixed>, cpf?: string, studying?: bool, graduated?: int} $change
+ */
 $register = static function (int $person, array $change = []) use ($s): void {
     $screen = $s->voluntariado->situacao($person, PROGRAM);
     $versions = array_column($screen['cartoes'], 'versao', 'codigo');
     $cards = [];
     foreach ([
         'contato' => ['telefone' => '11 90000-0000'], 'identificacao' => isset($change['cpf']) ? ['cpf' => $change['cpf']] : ['sem_cpf' => true],
-        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => null, 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : $change['graduated'] ?? 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
+        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => 'Universidade de Teste', 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : $change['graduated'] ?? 2020]]],
+        'equipes' => is_string($change['teams'] ?? null) ? ['tem_vinculo' => true, 'texto' => $change['teams']] : $change['teams'] ?? ['tem_vinculo' => false],
     ] as $card => $data) {
         $cards[$card] = ['versao' => $versions[$card], 'dados' => $data];
     }
@@ -269,10 +274,11 @@ foreach (['celular', 'computador'] as $device) {
     $told[$device]['forwarded'] = $link($onFile('Davi de Teste', "davi-$device@exemplo.invalid"), 'convite');
     $told[$device]['stop'] = $link($onFile('Paulo de Teste', "paulo-$device@exemplo.invalid"), 'convite');
 
-    foreach (['sessao' => 'Sônia de Teste', 'aparelhos' => 'Dora de Teste', 'erra' => 'Eli de Teste', 'visita' => 'Vito de Teste'] as $who => $name) {
+    foreach (['sessao' => 'Sônia de Teste', 'aparelhos' => 'Dora de Teste', 'erra' => 'Eli de Teste', 'visita' => 'Vito de Teste', 'telefone' => 'Tito de Teste'] as $who => $name) {
         $newcomer($u($who), $name);
     }
     $register($newcomer($u('inscreve'), 'Igor de Teste'));
+    $register($newcomer($u('resumo'), 'Raul de Teste'));
     // One for each of the two sign-ups of the event. HR let the third into both.
     $register($newcomer($u('estudante'), 'Estela de Teste'), ['studying' => true]);
     $register($newcomer($u('formada'), 'Frida de Teste'));
@@ -346,8 +352,8 @@ foreach (['celular', 'computador'] as $device) {
         $person = $waiting($who, $name);
         str_starts_with($who, 'lote') && $clear($person);
     }
-    // Answers about teams that HR has to read.
-    foreach (['vinculo1' => ['Vera Vinculada', "Meu irmão é da Equipe Inventada.\nEle entrou em 2024."], 'vinculo2' => ['Vilma Vinculada', 'Oriento a Equipe Inventada.'], 'vinculo3' => ['Vânia Vinculada', 'Não']] as $who => [$name, $text]) {
+    // Answers about teams that HR has to read. Vânia's is from before there was a "Não" to choose: only a word.
+    foreach (['vinculo1' => ['Vera Vinculada', "Meu irmão é da Equipe Inventada.\nEle entrou em 2024."], 'vinculo2' => ['Vilma Vinculada', 'Oriento a Equipe Inventada.'], 'vinculo3' => ['Vânia Vinculada', ['texto' => 'Não']]] as $who => [$name, $text]) {
         $waiting($who, $name, ['teams' => $text]);
     }
     $register($newcomer($u('lote3'), "Luz Lotada de $device"));
@@ -394,7 +400,7 @@ foreach (['celular', 'computador'] as $device) {
     $s->ajustes->mudarLimite($round('abertura'), 10, $hr);
     // Two rounds of one event, which no other round here belongs to: the page of the whole event adds up exactly these two.
     foreach (['graduados', 'comissarios'] as $code) {
-        $s->rodadas->vincularEvento($round($code), $device === 'celular' ? '24BR' : '25BR');
+        $s->rodadas->gravarEvento($round($code), $device === 'celular' ? '24BR' : '25BR');
     }
     // Two approved people HR may appoint as leaders. The second never opened the site.
     $register($leader = $newcomer($u('lidera'), "Lara Liderança de $device"));
@@ -409,7 +415,7 @@ foreach (['celular', 'computador'] as $device) {
         $clear($asked);
         $s->analiseCadastros->aprovar($registration($asked), $assistant, $hr, semCpf: true);
     }
-    $s->rodadas->vincularEvento($out, '26BR');
+    $s->rodadas->gravarEvento($out, '26BR');
     $canConfirm($out);
     $s->ajustes->mudarLimite($out, 10, $hr);
     $s->regras->publicar($s->regras->salvar($out, ['elegibilidade' => [['tipo' => 'formado_ha', 'anos' => 3, 'texto_publico' => 'Quem se formou há menos de 3 anos não participa desta parte.']]], $hr), $hr);
@@ -433,7 +439,7 @@ foreach (['celular', 'computador'] as $device) {
     $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $choosing]);
     foreach (['presencial', ...array_keys(CHOICE)] as $code) {
         $canConfirm($s->rodadas->idDaRodada("teste-escolha-$device", $code));
-        $s->rodadas->vincularEvento($chosenRound = $s->rodadas->idDaRodada("teste-escolha-$device", $code), '26BR');
+        $s->rodadas->gravarEvento($chosenRound = $s->rodadas->idDaRodada("teste-escolha-$device", $code), '26BR');
         $code === 'presencial' && $s->ajustes->mudarHoras($chosenRound, '08:00', '18:00', $hr);
         $s->ajustes->mudarLimite($chosenRound, 2, $hr);
         $s->regras->publicar($s->regras->salvar($chosenRound, [
@@ -457,7 +463,7 @@ foreach (['celular', 'computador'] as $device) {
     }
     $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $calling]);
     foreach (['presencial', ...array_keys(CHOICE)] as $code) {
-        $s->rodadas->vincularEvento($calledRound = $s->rodadas->idDaRodada("teste-espera-$device", $code), '26BR');
+        $s->rodadas->gravarEvento($calledRound = $s->rodadas->idDaRodada("teste-espera-$device", $code), '26BR');
         $code === 'presencial' && $s->ajustes->mudarHoras($calledRound, '08:00', '18:00', $hr);
         $s->ajustes->mudarLimite($calledRound, 1, $hr);
         $s->regras->publicar($s->regras->salvar($calledRound, [

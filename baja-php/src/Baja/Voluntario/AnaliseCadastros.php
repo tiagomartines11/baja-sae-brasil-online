@@ -39,6 +39,12 @@ final class AnaliseCadastros
     /** What the filter "cpf" takes, and what each item has in "cpf". */
     public const CPF = ['informado', 'nao_tem', 'em_conflito', 'nao_guardado', 'nao_informado'];
 
+    /** What listar() can be ordered by. The words are columns of lista(). Who has nothing there is at the end both ways. */
+    public const ORDENS = [
+        'nome' => 'nome {sentido}', 'enviado' => 'enviado_em IS NULL, enviado_em {sentido}', 'estado' => "FIELD(estado, 'em_analise', 'falta_informacao', 'aprovado', 'recusado') {sentido}",
+        'cargo' => 'cargo_id IS NULL, cargo_ordem {sentido}, cargo_id {sentido}', 'a_conferir' => 'a_conferir {sentido}',
+    ];
+
     /**
      * THE RULE OF THE CPF'S STATE, written once: the list shows it, and
      * aprovar() decides by it. CPF_DE goes after Pessoas::DONO, or donoDe().
@@ -147,24 +153,30 @@ final class AnaliseCadastros
     }
 
     /**
-     * The ones waiting longest first; those only imported at the end.
+     * Without an order, the ones waiting longest first; those only imported at the end.
      *
      * @param array{estado?: string, texto?: string, cargo?: string, identidade?: string, cpf?: string, relacao?: string, contato?: string, nome?: string, historico?: string} $filtros
      *        estado: see EstadoCadastro; texto: part of a name, nickname or e-mail; cargo: code, or "sem";
      *        identidade: "conferida" or "nao_conferida"; cpf: see CPF. "nao_informado" is somebody who was not asked yet;
-     *        relacao: what they answered about teams: "aguarda" (HR has to read it), "nenhuma" (never asked), or a ResultadoRelacao;
+     *        relacao: what they answered about teams: "aguarda" (HR has to read it), "nenhuma" (never asked), "sem_vinculo" (a "não" that needs nobody), or a ResultadoRelacao;
      *        contato: "telefone_errado" (none, or one that cannot be right) or "email_errado" (none, or our last message to it was refused);
      *        nome: "mudou", after the identity was checked (conferirNome); historico: "apontado", they said that something of ours is wrong (HistoricoProprio::responder)
+     * @param string $ordem one of ORDENS, with "-" before it for the other way round; '' is the order above. Two that are equal go by name
      * @return Pagina each item: cadastro_id, pessoa_id, nome, apelido, estado, origem, enviado_em, cpf, identidade_conferida (bool),
      *         cargo (codigo and nome, or null), cargo_sugerido (cargo_id, codigo, nome; or null: what an import asked HR to look at, else the first rank for their education),
      *         formado (bool or null), duplicatas (pairs waiting for a decision),
+     *         a_conferir (how many things HR has to look at before approving: never sent by the person, the CPF, duplicates, no rank to suggest, the name changed, the answer about teams),
      *         nome_mudou (bool), apontamentos (how many "this is wrong" wait for an answer),
-     *         relacao (null: never asked; else relacao_id, texto: their own words, aguarda: bool, resultado: ResultadoRelacao or null). Decide with RelacoesEquipe
+     *         relacao (null: never asked; else relacao_id, tem_vinculo: bool or null, texto: their own words, null for a "não", aguarda: bool, resultado: ResultadoRelacao or null). Decide with RelacoesEquipe
      */
-    public function listar(string $programaId, array $filtros, User $leitor, int $pagina = 1): Pagina
+    public function listar(string $programaId, array $filtros, User $leitor, int $pagina = 1, string $ordem = ''): Pagina
     {
         $programaId = $this->programas->doCadastro($programaId);
         $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
+        $porOrdem = $ordem === '' ? 'enviado_em IS NULL, enviado_em' : strtr(
+            self::ORDENS[str_starts_with($ordem, '-') ? substr($ordem, 1) : $ordem] ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'Ordem desconhecida.'),
+            ['{sentido}' => str_starts_with($ordem, '-') ? 'DESC' : 'ASC']
+        );
         $onde = ['1 = 1'];
         $valores = [];
         foreach ($filtros as $filtro => $valor) {
@@ -185,8 +197,9 @@ final class AnaliseCadastros
                     [$onde[], $valores[]] = ['identidade_conferida = ?', match ($valor) { 'conferida' => 1, 'nao_conferida' => 0, default => throw self::filtroInvalido() }];
                     break;
                 case 'relacao':
-                    if ($valor === RelacoesEquipe::AGUARDA || $valor === RelacoesEquipe::NENHUMA) {
-                        $onde[] = $valor === RelacoesEquipe::NENHUMA ? 'relacao_id IS NULL' : 'relacao_id IS NOT NULL AND relacao_resultado IS NULL';
+                    $semResultado = [RelacoesEquipe::NENHUMA => 'relacao_id IS NULL', RelacoesEquipe::AGUARDA => 'relacao_aguarda = 1', RelacoesEquipe::SEM_VINCULO => 'relacao_aguarda = 0 AND relacao_resultado IS NULL'];
+                    if (isset($semResultado[$valor])) {
+                        $onde[] = $semResultado[$valor];
                         break;
                     }
                     [$onde[], $valores[]] = ['relacao_resultado = ?', (ResultadoRelacao::tryFrom($valor) ?? throw self::filtroInvalido())->value];
@@ -212,7 +225,7 @@ final class AnaliseCadastros
                     throw self::filtroInvalido();
             }
         }
-        return $this->pagina($programaId, implode(' AND ', $onde), $valores, 'enviado_em IS NULL, enviado_em, nome, cadastro_id', $pagina);
+        return $this->pagina($programaId, implode(' AND ', $onde), $valores, "$porOrdem, nome, cadastro_id", $pagina);
     }
 
     /**
@@ -470,6 +483,8 @@ final class AnaliseCadastros
         $programas = $this->cadastros->programaEAcima($programaId);
         $marcas = Banco::marcas($programas);
         $formado = FichaPessoa::formadoSql((int) substr($hoje, 0, 4));
+        // Is there a first rank to suggest to who has a degree, and to who does not?
+        [$semCargo, $semCargoFormado] = array_map(fn(bool $f) => (int) ($this->ficha->cargoSugerido($programaId, $f) === null), [false, true]);
         return [$dono . ", vale AS (
                 SELECT c.*, d.raiz, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY " . RegistroCadastro::ORDEM . ") AS lugar
                 FROM voluntario_cadastro c JOIN dono d USING (pessoa_id) WHERE c.programa_id = ? AND c.estado <> 'rascunho'
@@ -496,9 +511,11 @@ final class AnaliseCadastros
             ), lista AS (
                 SELECT v.cadastro_id, v.raiz AS pessoa_id, p.nome, p.apelido, v.estado, v.origem, v.enviado_em,
                     " . self::CPF_ESTADO . " AS cpf,
-                    conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.inicial_para AS cargo_inicial_para, v.cargo_sugerido_id,
+                    conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.ordem AS cargo_ordem, k.inicial_para AS cargo_inicial_para, v.cargo_sugerido_id,
                     formados.formado, COALESCE(pares.quantos, 0) AS duplicatas,
-                    e.relacao_id, e.texto AS relacao_texto, e.resultado AS relacao_resultado,
+                    e.relacao_id, e.tem_vinculo AS relacao_tem_vinculo, e.texto AS relacao_texto, e.resultado AS relacao_resultado, e.aguarda AS relacao_aguarda,
+                    (v.enviado_em IS NULL) + (" . self::CPF_ESTADO . " <> 'informado') + (COALESCE(pares.quantos, 0) > 0) + (nomes.raiz IS NOT NULL) + COALESCE(e.aguarda, 0)
+                        + (k.cargo_id IS NULL AND v.cargo_sugerido_id IS NULL AND CASE formados.formado WHEN 1 THEN $semCargoFormado WHEN 0 THEN $semCargo ELSE 1 END) AS a_conferir,
                     nomes.raiz IS NOT NULL AS nome_mudou, COALESCE(erros.quantos, 0) AS apontamentos,
                     COALESCE(" . Telefone::certoSql('t.telefone') . ", 0) = 0 AS telefone_errado, enderecos.raiz IS NULL OR COALESCE(n.erro, '') = 'endereco_recusado' AS email_errado
                 FROM vale v JOIN pessoa p ON p.pessoa_id = v.raiz LEFT JOIN cargos k ON k.raiz = v.raiz AND k.lugar = 1 LEFT JOIN cpfs ON cpfs.raiz = v.raiz LEFT JOIN ditos s ON s.raiz = v.raiz AND s.lugar = 1
@@ -526,9 +543,9 @@ final class AnaliseCadastros
             'cargo' => $l['cargo_id'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
             'cargo_sugerido' => $sugerir($l['cargo_id'] === null && $l['cargo_sugerido_id'] !== null ? (int) $l['cargo_sugerido_id'] : ($l['formado'] === null ? null : $inicial[(int) $l['formado']])),
             'formado' => $l['formado'] === null ? null : (bool) $l['formado'], 'duplicatas' => (int) $l['duplicatas'],
-            'nome_mudou' => (bool) $l['nome_mudou'], 'apontamentos' => (int) $l['apontamentos'],
+            'nome_mudou' => (bool) $l['nome_mudou'], 'apontamentos' => (int) $l['apontamentos'], 'a_conferir' => (int) $l['a_conferir'],
             'relacao' => $l['relacao_id'] === null ? null : [
-                'relacao_id' => (int) $l['relacao_id'], 'texto' => $l['relacao_texto'], 'aguarda' => $l['relacao_resultado'] === null, 'resultado' => $l['relacao_resultado'],
+                'relacao_id' => (int) $l['relacao_id'], 'tem_vinculo' => RelacoesEquipe::escolha($l['relacao_tem_vinculo']), 'texto' => $l['relacao_texto'], 'aguarda' => (bool) $l['relacao_aguarda'], 'resultado' => $l['relacao_resultado'],
             ],
         ], $linhas);
     }

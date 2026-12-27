@@ -61,7 +61,7 @@ final class RoundTest extends HrApiTestCase
         $round = $this->read($manager);
         $this->assertSame([['from' => '08:00', 'to' => '18:00'], 160, 3], [$round['hours'], $round['limit'], $round['demand']['lines']]);
         $this->assertSame([0, 0, 10, 3], array_column($round['demand']['days'], 'people'));
-        $this->assertSame(['Escreva as regras da rodada.'], $round['missing']);
+        $this->assertSame([['text' => 'Escreva as regras da rodada.', 'about' => null]], $round['missing']);
         $this->assertGreaterThan(1, $before);
     }
 
@@ -86,6 +86,43 @@ final class RoundTest extends HrApiTestCase
         $this->assertSame('07:00', $settings['hours']['from']);
         $this->assertSame(200, $this->change($other, 'hours', ['seen' => $settings['hours'], 'hours' => ['from' => '09:00', 'to' => '18:00']])->status);
         $this->assertSame([['horas', '07:00-18:00', '09:00-18:00', $other->username], ['horas', '08:00-18:00', '07:00-18:00', $one->username], ['horas', null, '08:00-18:00', $one->username]], array_map(static fn(array $c): array => [$c['field'], $c['from'], $c['to'], $c['by']], $this->read($other, '/settings')['changes']));
+    }
+
+    /**
+     * The round has no event yet, and the page says so. HR chooses it from the
+     * list and it is gone from what is missing. A colleague with the old page
+     * open is refused. An event of another program is not on the list, and
+     * naming it anyway changes nothing.
+     */
+    public function testChoosingTheEventOfTheRound(): void
+    {
+        $this->banco->executar('UPDATE voluntario_atividade SET evento_id = NULL WHERE rodada_id = ?', [$this->rodada]);
+        $this->banco->executar('UPDATE voluntario_rodada SET evento_id = NULL WHERE rodada_id = ?', [$this->rodada]);
+        $manager = $this->with('volunteer_manager');
+        $about = fn(): array => array_column($this->read($manager)['missing'], 'about');
+        $this->assertContains('event', $about());
+        $this->assertContains('event', array_column($this->read($manager, '/selection')['missing'], 'about'));
+        $this->assertNull($this->read($manager, '/settings')['linked_event_name']);
+
+        $events = array_column($this->read($manager, '/event')['events'], 'is_linked', 'id');
+        $this->assertFalse($events['96ZX']);
+        $this->assertArrayNotHasKey('26BR', $events, 'of another program');
+        $this->assertRefused(422, 'invalid_fields', $this->change($manager, 'event', ['seen' => null]));
+        $this->assertNotSame(200, $this->change($manager, 'event', ['seen' => null, 'event' => '26BR'])->status);
+        $this->assertNull($this->read($manager)['linked_event']);
+
+        $linked = $this->change($manager, 'event', ['seen' => null, 'event' => '96ZX']);
+        $this->assertSame([200, '96ZX', true], [$linked->status, $linked->body['events'][0]['id'], $linked->body['events'][0]['is_linked']]);
+        $this->assertNotContains('event', $about());
+        $this->assertIsString($this->read($manager, '/settings')['linked_event_name']);
+        $this->assertRefused(409, 'out_of_date', $this->change($this->hr(), 'event', ['seen' => null, 'event' => '96ZX']));
+
+        // Published: people read it as the result of that event.
+        $this->banco->executar("UPDATE voluntario_rodada SET resultado_publicado_em = '2099-01-10 10:00:00' WHERE rodada_id = ?", [$this->rodada]);
+        $this->banco->executar("INSERT INTO evento (evento_id, programa_id, nome, titulo, ano) SELECT '96ZY', programa_id, nome, titulo, ano FROM evento WHERE evento_id = '96ZX'");
+        $answer = $this->change($manager, 'event', ['seen' => '96ZX', 'event' => '96ZY']);
+        $this->banco->executar("DELETE FROM evento WHERE evento_id = '96ZY'");
+        $this->assertRefused(409, 'not_possible_now', $answer);
     }
 
     /** Hours that are not hours, or a limit of nobody: the sentence says what to correct, and nothing changes. */

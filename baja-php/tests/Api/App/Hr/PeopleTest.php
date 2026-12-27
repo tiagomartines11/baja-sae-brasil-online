@@ -41,7 +41,6 @@ final class PeopleTest extends HrApiTestCase
     {
         $caller = $this->signedUp($name);
         $registration = $this->registrationOf($caller);
-        $this->clearRelation($registration);
         $this->s->analiseCadastros->aprovar($registration, $this->rank('assessor'), $this->hr()->user, semCpf: true);
         return $this->candidatura($this->personOf($registration));
     }

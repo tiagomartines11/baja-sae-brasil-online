@@ -44,7 +44,6 @@ final class SelectionTest extends HrApiTestCase
     {
         $caller = $this->signedUp($name);
         $registration = $this->registrationOf($caller);
-        $this->clearRelation($registration);
         $this->s->analiseCadastros->aprovar($registration, $this->rank('assessor'), $this->rh->user, semCpf: true);
         $this->people[explode(' ', $name)[0]] = $this->candidatura($this->personOf($registration));
     }

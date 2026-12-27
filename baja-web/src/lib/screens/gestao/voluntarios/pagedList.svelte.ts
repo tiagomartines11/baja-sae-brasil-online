@@ -23,6 +23,8 @@ export class PagedList<Item, Filters extends Record<string, string>> {
 	/** What goes with the filters in every request. */
 	readonly about: Record<string, unknown>;
 	filters: Filters = $state.raw({} as Filters);
+	/** The column they chose, as the server takes it: "name", or "-name" the other way round. Blank: the list's own order. */
+	sort = $state('');
 	current = $state.raw<ListPage<Item> | null>(null);
 	isLoading = $state(false);
 	error = $state('');
@@ -46,7 +48,7 @@ export class PagedList<Item, Filters extends Record<string, string>> {
 		this.isLoading = true;
 		this.error = '';
 		try {
-			const answer = await session.send<ListPage<Item>>('POST', this.address, { ...this.about, filters: this.asked, page });
+			const answer = await session.send<ListPage<Item>>('POST', this.address, { ...this.about, filters: this.asked, ...(this.sort === '' ? {} : { sort: this.sort }), page });
 			if (request !== this.#newest) return; // An older search, answered late.
 			// The last one of the last page is not in the list any more: that page is gone.
 			if (answer.items.length === 0 && answer.page > 1) return await this.load(answer.pages);
@@ -61,6 +63,12 @@ export class PagedList<Item, Filters extends Record<string, string>> {
 
 	/** Another page is on the screen. */
 	protected arrived(): void {}
+
+	/** The list has pages, so it is the server that sorts it, and it starts again from the first. */
+	sortBy(sort: string): Promise<void> {
+		this.sort = sort;
+		return this.load(1);
+	}
 
 	filter(change: Partial<Filters>): Promise<void> {
 		this.filters = { ...this.filters, ...change };

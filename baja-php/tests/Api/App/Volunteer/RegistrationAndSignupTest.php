@@ -33,9 +33,12 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $screen = $this->get($bia, self::SIGNUP)->body;
         $this->assertSame([['history', 'facts', 'missing']], array_map(static fn(array $m) => [$m['card'], $m['field'], $m['reason']], $screen['missing']));
         $this->assertSame(['history'], array_column($screen['cards'], 'code'));
+        $this->assertTrue($screen['history']['is_empty']);
         $this->assertRefused(409, 'not_possible_now', $this->sendForm($bia, self::SIGNUP, self::respostas()));
         $this->neverTookPart($bia);
         $this->assertSame([[], []], [$this->get($bia, self::SIGNUP)->body['missing'], $this->get($bia, self::SIGNUP)->body['cards']]);
+        // Not missing any more. The page still shows it, in one line, for her to change.
+        $this->assertTrue($this->get($bia, self::SIGNUP)->body['history']['data']['never_took_part']);
 
         $signup = $this->sendForm($bia, self::SIGNUP, self::respostas())->body['signup'];
         $this->assertSame('sent', $signup['state']);
@@ -212,6 +215,17 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $this->assertSame('Agora oriento a Equipe Inventada.', $this->card($bia, 'teams')['data']['text']);
     }
 
+    /** The rules for volunteers come from the program's JSON file, on the page of the sign-up. A program without them has nothing there. */
+    public function testTheRulesOfTheProgram(): void
+    {
+        $bia = $this->registered('Bia Teste');
+        $rules = $this->get($bia, self::SIGNUP)->body['rules'];
+        $this->assertSame(['Regras para voluntários', 'https://exemplo.invalid/regras'], [$rules['title'], $rules['url']]);
+        $this->assertStringContainsString('Leia as regras', $rules['body']);
+        $this->banco->executar('UPDATE voluntario_programa SET regras_texto_id = NULL WHERE programa_id = ?', ['ZZEXEMPLO']);
+        $this->assertNull($this->get($bia, self::SIGNUP)->body['rules']);
+    }
+
     /**
      * The same event has two sign-ups, one for people without a finished
      * degree and one for people with one. Each person sees theirs, on the first
@@ -228,8 +242,9 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $this->assertSame([self::EVENT], $codes($graduate));
         $this->assertSame(['exemplo-n'], $codes($student));
         // Davi finished school and stopped there: no degree, and not studying. He is with the students.
+        // Nobody can choose that level any more, so his is from before.
         $davi = $this->registered('Davi Teste');
-        $this->assertSame(200, $this->saveCard($davi, 'education', ['items' => [['level' => 'medio', 'course' => null, 'school' => null, 'finished' => true, 'year' => 2090]]])->status);
+        $this->banco->executar("UPDATE pessoa_formacao SET nivel = 'medio', curso = NULL, escola = NULL WHERE pessoa_id = (SELECT pessoa_id FROM pessoa WHERE nome = 'Davi Teste')");
         $this->assertSame(['exemplo-n'], $codes($davi));
         $this->assertCount(2, $codes(null), 'a visitor sees both...');
         $this->assertCount(2, $codes($this->newcomer('Caio Teste')), '...and so does somebody who has not told us their education');
@@ -259,7 +274,7 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
 
         $first = $this->get($ana)->body;
         $this->assertSame([[], 'education'], [$first['open_events'], $first['me']['education']['card']['code']]);
-        $this->assertSame(200, $this->saveCard($ana, 'education', ['items' => [['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => false, 'year' => 2101]]])->status);
+        $this->assertSame(200, $this->saveCard($ana, 'education', ['items' => [['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => false, 'year' => 2101]]])->status);
         $then = $this->get($ana)->body;
         $this->assertSame([['exemplo-n'], null], [array_column($then['open_events'], 'code'), $then['me']['education']]);
         // Approved long ago, she does not ask to be a volunteer again.

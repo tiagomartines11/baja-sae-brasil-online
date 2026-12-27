@@ -5,11 +5,15 @@
 	import { dayRange } from '#lib/screens/voluntarios/dates.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
+	import { session } from '#lib/session/session.svelte.ts';
+	import MissingBeforeSelection from './components/MissingBeforeSelection.svelte';
 	import { roundAddress, stepsOf, type RoundHead, type RoundOverview } from './rounds.ts';
 	import { API, type ManagedProgram } from './words.ts';
 
 	let { program, round }: { program: ManagedProgram; round: RoundHead } = $props();
-	const screen = loadScreen<RoundOverview>(() => `${API}/round?prog=${program.id}&round=${round.id}`);
+	const address = $derived(`${API}/round?prog=${program.id}&round=${round.id}`);
+	const screen = loadScreen<RoundOverview>(() => address);
+	const reload = async () => void (screen.data = await session.get<RoundOverview>(address));
 </script>
 
 <p class="when">{dayRange(round.from, round.to)}</p>
@@ -30,10 +34,7 @@
 			{#if data.missing.length === 0}
 				<Notice title="Nada falta para rodar a seleção" />
 			{:else}
-				<section aria-labelledby="missing">
-					<h2 id="missing">Antes de rodar a seleção</h2>
-					<ul>{#each data.missing as what (what)}<li>{what}</li>{/each}</ul>
-				</section>
+				<MissingBeforeSelection missing={data.missing} program={program.id} round={round.id} onlinked={reload} />
 			{/if}
 		{/if}
 	{/snippet}
@@ -79,9 +80,5 @@
 	}
 	p {
 		color: var(--ink-muted);
-	}
-	ul {
-		margin: var(--space-2) 0 0;
-		padding-left: var(--space-6);
 	}
 </style>

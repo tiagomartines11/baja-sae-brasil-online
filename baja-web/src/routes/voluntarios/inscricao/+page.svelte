@@ -12,7 +12,6 @@
 	import type { components } from '#lib/api/app-api.d.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import type { CardOf } from '#lib/screens/perfil/cards.ts';
 	import MissingFirst from '#lib/screens/perfil/components/MissingFirst.svelte';
 	import { MissingData } from '#lib/screens/perfil/missingData.svelte.ts';
 	import { describe } from '#lib/screens/voluntarios/answers.ts';
@@ -48,7 +47,7 @@
 	/** Their history and what they answered about teams are asked in the form itself. */
 	const ASKED_IN_THE_FORM = ['history', 'teams'];
 	const asked = $derived(screen.data === null ? null : new MissingData(screen.data.cards, screen.data.missing.filter(({ card }) => !ASKED_IN_THE_FORM.includes(card))));
-	const historyToAsk = $derived(screen.data?.missing.some(({ card }) => card === 'history') ? (screen.data.cards.find((card): card is CardOf<'history'> => card.code === 'history') ?? null) : null);
+	const history = $derived(screen.data?.history?.code === 'history' ? screen.data.history : null);
 
 	let sent = $state.raw<Sent | null>(null);
 	/** What the open dialog is about: a part of the event, everything, or nothing (closed). */
@@ -111,7 +110,7 @@
 					<p class="first">Antes, o que falta no seu perfil. Pedimos uma vez, e vale para os próximos anos.</p>
 					<MissingFirst {asked} privacy={data.profile_privacy} onsaved={goOn} />
 				{:else}
-					{#key draft}<SignupForm {draft} teams={data.teams.text} history={historyToAsk} {onsent} />{/key}
+					{#key draft}<SignupForm {draft} teams={data.teams} rules={data.rules} {history} {onsent} />{/key}
 				{/if}
 			{:else if !wasSent && data.not_for_them !== null}
 				<Notice title="Esta inscrição não é para você">{data.not_for_them}</Notice>

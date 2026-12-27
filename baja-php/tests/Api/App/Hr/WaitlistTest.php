@@ -48,7 +48,6 @@ final class WaitlistTest extends HrApiTestCase
         $first = explode(' ', $name)[0];
         $this->callers[$first] = $this->signedUp($name);
         $registration = $this->registrationOf($this->callers[$first]);
-        $this->clearRelation($registration);
         $this->s->analiseCadastros->aprovar($registration, $this->rank('assessor'), $this->rh->user, semCpf: true);
         $this->people[$first] = $this->candidatura($this->personOf($registration));
     }

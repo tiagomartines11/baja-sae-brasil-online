@@ -21,6 +21,8 @@ use Baja\Voluntario\LinhasDemanda;
  *     GET  rounds                   every round of the program, those of the newest event first
  *     GET  round?round=12           each step of one: where it stands, and what is missing
  *     GET  round/settings?round=12  hours of a normal day, limit of people, approvals, who changed what
+ *     GET  round/event?round=12     the events it can be linked to, and the one it is
+ *     POST round/event
  *     POST round/hours
  *     POST round/limit
  *     POST round/approvals          only who decides
@@ -40,6 +42,8 @@ final class RoundEndpoints
             $endpoint('GET', '/rounds', self::rounds(...)),
             $endpoint('GET', '/round', self::round(...), RoundArea::QUERY),
             $endpoint('GET', '/round/settings', self::settings(...), RoundArea::QUERY),
+            $endpoint('GET', '/round/event', self::events(...), RoundArea::QUERY),
+            $endpoint('POST', '/round/event', self::linkEvent(...)),
             $endpoint('POST', '/round/hours', self::setHours(...)),
             $endpoint('POST', '/round/limit', self::setLimit(...)),
             $endpoint('POST', '/round/approvals', self::setApprovals(...), permission: Permission::VOLUNTARIO_APPROVE),
@@ -83,7 +87,7 @@ final class RoundEndpoints
                 'published' => $rules['publicada'] === null ? null : ['number' => $rules['publicada']['numero'], 'published_at' => VolunteerArea::moment($rules['publicada']['publicada_em'])],
             ],
             'selection' => $last === null ? null : ['state' => $last['estado'], 'at' => VolunteerArea::moment($last['criado_em']), 'by' => $last['por']],
-            'missing' => $round['resultado_publicado_em'] === null ? $s->selecoes->falta($id, $user) : [],
+            'missing' => RoundArea::missing($area, $request, $round),
         ];
     }
 
@@ -101,11 +105,33 @@ final class RoundEndpoints
         $user = HrArea::user($request);
         $now = $area->services->ajustes->ler((int) $round['rodada_id'], $user);
         return RoundArea::head($round) + [
+            'linked_event_name' => array_column($area->services->rodadas->eventosPossiveis((int) $round['rodada_id'], $user), 'nome', 'evento_id')[(string) $round['evento_id']] ?? null,
             'hours' => self::hours($round), 'limit' => $now['limite_pessoas'], 'approvals' => $now['aprovacoes_necessarias'],
             'lines_with_normal_hours' => $now['linhas_sem_horas'], 'has_approval' => RoundArea::hasApproval($area, $request, $round),
             'may_change' => $now['pode_mudar_horas'], 'may_change_approvals' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE),
             'changes' => array_map(static fn(array $c): array => ['field' => $c['campo'], 'from' => $c['de'], 'to' => $c['para'], 'by' => $c['quem'], 'at' => VolunteerArea::moment($c['quando'])], $now['mudancas']),
         ];
+    }
+
+    /** The one it has now comes first, then those of the same year. */
+    private static function events(HrArea $area, Request $request): array
+    {
+        $round = RoundArea::read($area, $request);
+        $events = $area->services->rodadas->eventosPossiveis((int) $round['rodada_id'], HrArea::user($request));
+        return ['events' => array_map(static fn(array $e): array => ['id' => $e['evento_id'], 'name' => $e['nome'], 'year' => $e['ano'], 'is_linked' => $e['atual']], $events)];
+    }
+
+    private static function linkEvent(HrArea $area, Request $request): array
+    {
+        $event = $request->body['event'] ?? null;
+        if (!is_string($event) || $event === '') {
+            throw ApiError::invalidFields(['event' => 'Escolha o evento.']);
+        }
+        RoundArea::change($area, $request, static function (array $round) use ($area, $request, $event): void {
+            RoundArea::sameAs($request, $round['evento_id']);
+            $area->services->rodadas->vincularEvento((int) $round['rodada_id'], $event, HrArea::user($request));
+        });
+        return self::events($area, $request);
     }
 
     /** "people_out": already counted on a line that uses these hours, and cannot work all of them. */

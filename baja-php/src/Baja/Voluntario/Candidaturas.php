@@ -60,7 +60,7 @@ final class Candidaturas
                 throw new Recusado(Recusado::ESTADO, "Não dá para passar de \"{$de->value}\" para \"{$para->value}\" nesta rodada.");
             }
             if ($para === EstadoCandidatura::SELECIONADO && $rodada['evento_id'] === null) {
-                throw new Recusado(Recusado::ESTADO, 'Vincule a rodada ao evento antes de selecionar alguém.');
+                throw new Recusado(Recusado::ESTADO, 'Vincule a rodada ao evento antes de selecionar alguém.', Recusado::SEM_EVENTO);
             }
             $this->gravarMudanca($candidaturaId, $de, $para, $origem, $motivo, $autorId);
             return true;

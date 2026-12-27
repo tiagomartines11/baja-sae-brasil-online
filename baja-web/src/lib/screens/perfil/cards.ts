@@ -26,6 +26,17 @@ export const CARD_TEXTS: Record<CardCode, { title: string; /** In an empty card:
 	preferences: { title: 'Preferências', invitation: 'Convites por e-mail e tamanho de camiseta.' }
 };
 
+/** The question about teams, the same in the profile and in the sign-up. HR wrote it. */
+export const TEAMS_QUESTION = {
+	title: 'Você tem ligação ativa com alguma equipe? Se sim, por favor descreva.',
+	help: 'Sua resposta será avaliada pelo nosso time de RH. Essa verificação é importante para mantermos a isonomia e imparcialidade da atuação dos voluntários. A omissão de um vínculo levará ao banimento como voluntário.',
+	text: 'Descreva a sua ligação',
+	/** What to say when something is left blank. */
+	missing: { has_tie: 'Escolha "Não" ou "Sim".', text: 'Conte com qual equipe e qual é a ligação.' }
+};
+/** What they answered, to read. Null: they never did. */
+export const teamsAnswer = ({ has_tie, text }: { has_tie: boolean | null; text: string | null }): string | null => (has_tie === false ? 'Não' : text);
+
 export interface Row {
 	key: string;
 	question: string;
@@ -51,7 +62,7 @@ export function cardRows(card: Card): Row[] {
 			add('cpf', 'CPF', card.data.has_no_cpf ? 'Sem CPF (estrangeiro)' : card.data.cpf);
 			break;
 		case 'education':
-			add('items', 'Cursos', ...card.data.items.map((item) => describeCourse(item, card.data.levels)));
+			add('items', 'Cursos', ...card.data.items.map((item) => describeCourse(item, [...card.data.levels, ...card.data.old_levels])));
 			break;
 		case 'work':
 			add('company', 'Empresa', card.data.company);
@@ -59,7 +70,7 @@ export function cardRows(card: Card): Row[] {
 			add('areas', 'Áreas de experiência', ...card.data.areas);
 			break;
 		case 'teams':
-			add('text', 'Sua ligação com equipes', card.data.text);
+			add('text', 'Sua ligação com equipes', teamsAnswer(card.data));
 			break;
 		case 'preferences':
 			add('receives_invitations', 'Convites por e-mail', card.data.receives_invitations ? 'Quero receber' : 'Não quero receber');

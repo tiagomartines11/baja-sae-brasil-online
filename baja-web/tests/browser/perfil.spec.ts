@@ -130,6 +130,58 @@ test('a phone that was never right: shown, explained, and in nobody\'s way', asy
 	await expect(contact).not.toContainText('Faltam números');
 });
 
+test('a phone gets its marks while it is typed, and may be of another country', async ({ page }, info) => {
+	// The countries and their ways of writing are a big file, for the pages
+	// with a phone to fill in and for no other. Its own words tell which it is.
+	const withPhones: string[] = [];
+	page.on('response', async (response) => {
+		if (response.request().resourceType() === 'script' && (await response.text().catch(() => '')).includes('country_calling_codes')) withPhones.push(response.url());
+	});
+	await openAs(page, accountOf('telefone', info), '/perfil');
+	const contact = cardOf(page, 'Contato');
+	await expect(contact.getByRole('button', { name: 'Adicionar Contato' })).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	expect(withPhones).toEqual([]);
+
+	await contact.getByRole('button', { name: 'Adicionar Contato' }).click();
+	const country = contact.getByLabel('País do celular');
+	const phone = contact.getByRole('textbox');
+	await expect(country.getByRole('option')).not.toHaveCount(1); // the list has come
+	await expect.poll(() => withPhones.length).toBe(1);
+	await expect(country.getByRole('option').first()).toHaveText('Brasil (+55)');
+	await expect(country).toHaveValue('BR');
+
+	await phone.pressSequentially('1198888');
+	await expect(phone).toHaveValue('(11) 98888');
+	for (let key = 0; key < 7; key++) await phone.press('Backspace');
+	await expect(phone).toHaveValue('');
+	// A digit forgotten in the middle: the place where they type does not go to the end.
+	await phone.pressSequentially('1198887777');
+	await phone.press('Home');
+	for (let key = 0; key < 6; key++) await phone.press('ArrowRight');
+	await phone.pressSequentially('88');
+	await expect(phone).toHaveValue(/^\(11\) 988/);
+	await phone.press('Backspace');
+	await phone.blur();
+	await expect(phone).toHaveValue('(11) 98888-7777');
+
+	await phone.fill('');
+	await country.selectOption('Portugal (+351)');
+	await phone.pressSequentially('912345678');
+	await expect(phone).toHaveValue('912 345 678');
+	await contact.getByRole('button', { name: 'Salvar' }).click();
+	await expect(contact).toContainText('Salvo');
+	await expect(contact).toContainText('+351912345678');
+
+	await contact.getByRole('button', { name: 'Editar' }).click();
+	await expect(country).toHaveValue('PT');
+	await expect(phone).toHaveValue('912 345 678');
+	// Pasted whole, the number says which country it is.
+	await phone.fill('+55 (11) 97777-6666');
+	await expect(country).toHaveValue('BR');
+	await expect(phone).toHaveValue('(11) 97777-6666');
+});
+
 test('courses from an old spreadsheet: one touch says that they are still right', async ({ page }, info) => {
 	await openAs(page, accountOf('fonerrado', info), '/perfil');
 	const education = cardOf(page, 'Formação');

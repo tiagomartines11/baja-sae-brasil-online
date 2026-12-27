@@ -73,6 +73,8 @@ final class WhoMayTest extends HrApiTestCase
             '/rounds' => '',
             '/round' => "&round=$round",
             '/round/settings' => "&round=$round",
+            '/round/event' => "&round=$round",
+            'POST /round/event' => ['round' => $round, 'seen' => null, 'event' => '96ZX'],
             '/round/hours' => ['round' => $round, 'seen' => null, 'hours' => ['from' => '08:00', 'to' => '18:00']],
             '/round/limit' => ['round' => $round, 'seen' => null, 'limit' => 10],
             '/round/approvals' => ['round' => $round, 'seen' => 1, 'approvals' => 2],

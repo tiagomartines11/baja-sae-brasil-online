@@ -35,12 +35,11 @@ final class ResultTest extends HrApiTestCase
     {
         parent::setUp();
         [$this->ana, $this->caio] = [$this->signedUp('Ana Teste'), $this->signedUp('Caio Teste')];
-        $graduated = $this->saveCard($this->caio, 'education', ['items' => [['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => true, 'year' => 2098]]]);
+        $graduated = $this->saveCard($this->caio, 'education', ['items' => [['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => true, 'year' => 2098]]]);
         $this->assertSame(200, $graduated->status, (string) json_encode($graduated->body));
         $hr = $this->hr()->user;
         foreach ([$this->ana, $this->caio] as $caller) {
             $registration = $this->registrationOf($caller);
-            $this->clearRelation($registration);
             $this->s->analiseCadastros->aprovar($registration, $this->rank('assessor'), $hr, semCpf: true);
         }
         $this->s->ajustes->mudarHoras($this->rodada, '14:00', '17:00', $hr);

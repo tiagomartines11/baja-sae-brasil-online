@@ -13,6 +13,7 @@ export type RoundOverview = Schemas['RoundOverview'];
 export type RoundSettings = Schemas['RoundSettings'];
 export type HeadJudgeRequests = Schemas['HeadJudgeRequests'];
 export type RoundPeople = Schemas['RoundPeople'];
+export type LinkableEvents = Schemas['LinkableEvents'];
 type DayHours = Schemas['DayHours'];
 
 export const SELECTION_PATH = `${MANAGE_VOLUNTEERS_PATH}/selecao`;
@@ -26,6 +27,9 @@ export function chooseRound(rounds: RoundHead[], asked: string | null): RoundHea
 	if (asked !== null) return rounds.find(({ id }) => String(id) === asked);
 	return rounds.find(({ published_at }) => published_at === null) ?? rounds[0];
 }
+
+/** Most names have the year already: "Nacional 2027". */
+export const linkableName = ({ name, year }: LinkableEvents['events'][number]) => (year === null || name.includes(String(year)) ? name : `${name} (${year})`);
 
 export const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 export const hoursLine = ({ from, to }: DayHours) => `das ${from} às ${to}`;

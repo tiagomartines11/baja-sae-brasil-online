@@ -6,11 +6,18 @@
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
+	import LinkEventButton from './components/LinkEventButton.svelte';
 	import { changeLine, counted, effectsOf, hoursLine, type RoundHead, type RoundSettings } from './rounds.ts';
 	import { API, type ManagedProgram } from './words.ts';
 
 	let { program, round }: { program: ManagedProgram; round: RoundHead } = $props();
-	const screen = loadScreen<RoundSettings>(() => `${API}/round/settings?prog=${program.id}&round=${round.id}`);
+	const address = $derived(`${API}/round/settings?prog=${program.id}&round=${round.id}`);
+	const screen = loadScreen<RoundSettings>(() => address);
+
+	async function linked() {
+		screen.data = await session.get<RoundSettings>(address);
+		outcome = 'Salvo.';
+	}
 
 	let editing = $state<'hours' | 'limit' | 'approvals' | null>(null);
 	let from = $state('');
@@ -45,6 +52,14 @@
 		<!-- Always there, so that a message moves nothing. -->
 		<p class="outcome" role="status">{outcome}</p>
 		<div class="settings">
+			<section>
+				<h2>Evento no site</h2>
+				<p class="value">{now.linked_event === null ? 'Ainda não escolhido' : (now.linked_event_name ?? now.linked_event)}</p>
+				<p class="muted">De que evento são as provas, os dias e os resultados desta rodada.</p>
+				{#if now.published_at === null}
+					<LinkEventButton program={program.id} round={round.id} label={now.linked_event === null ? 'Escolher o evento' : 'Trocar o evento'} onlinked={linked} />
+				{/if}
+			</section>
 			{#if now.kind === 'presenca'}
 				<section>
 					<h2>Horas de um dia normal</h2>

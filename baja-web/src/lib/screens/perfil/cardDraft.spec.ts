@@ -31,7 +31,10 @@ function identity(data: Partial<CardOf<'identity'>['data']> = {}, more: Partial<
 }
 const COURSE: Education = { level: 'graduacao', course: 'Engenharia', school: 'Escola Exemplo', year: 2020, finished: true };
 function education(items: Education[]): CardOf<'education'> {
-	return { code: 'education', version: 'v1', is_empty: items.length === 0, fields: { items: asked(true) }, problems: {}, data: { items, is_confirmed: false, levels: [{ code: 'graduacao', label: 'Graduação' }] } };
+	return { code: 'education', version: 'v1', is_empty: items.length === 0, fields: { items: asked(true) }, problems: {}, data: { items, is_confirmed: false, levels: [{ code: 'graduacao', label: 'Graduação' }], old_levels: [{ code: 'medio', label: 'Ensino médio' }] } };
+}
+function teams(has_tie: boolean | null, text: string | null): CardOf<'teams'> {
+	return { code: 'teams', version: 'v1', is_empty: has_tie === null && text === null, fields: { text: asked(true) }, problems: {}, data: { has_tie, text, answered_at: null } };
 }
 const saves = (card: unknown) => send.mockResolvedValue({ card, suggestions: {} });
 const sentData = () => send.mock.calls[0][2].data;
@@ -129,12 +132,20 @@ describe('what is wrong', () => {
 		expect(toConfirm({ ...card, problems: { 'items.0.year': 'Confira o ano.' } })).toBeNull();
 	});
 
-	it('asks of a course the level, whether it is finished and the year, and no more', () => {
+	it('asks of a course the level, the school, whether it is finished and the year, and no more', () => {
 		const draft = new CardDraft(education([]));
 		expect(draft.checkAll()).toBe('items');
 		draft.addCourse();
 		draft.checkAll();
-		expect(Object.keys(draft.errors)).toEqual(['items.0.level', 'items.0.finished', 'items.0.year']);
+		expect(Object.keys(draft.errors)).toEqual(['items.0.level', 'items.0.school', 'items.0.finished', 'items.0.year']);
+	});
+
+	it('asks for no school in a course with a level that is not offered any more', () => {
+		// "Ensino médio" can stay for who has it. We do not ask them for more now.
+		const draft = new CardDraft(education([{ ...COURSE, level: 'medio', school: null }]));
+		expect(draft.checkAll()).toBeNull();
+		draft.write('items.0.level', 'graduacao');
+		expect(draft.checkAll()).toBe('items.0.school');
 	});
 
 	it('looks at the year together with whether the course is finished', () => {
@@ -187,5 +198,32 @@ describe('the same card changed on another device', () => {
 		draft.takeNewer();
 		expect(draft.read('nickname')).toBe('Outra');
 		expect(draft.changed).toEqual([]);
+	});
+});
+
+describe('the question about teams', () => {
+	it('is answered with "Não" alone: nobody writes "nenhuma" any more', () => {
+		const draft = new CardDraft(teams(null, null));
+		expect(draft.checkAll()).toBe('has_tie'); // and the page chooses nothing for them
+		draft.write('has_tie', false);
+		expect(draft.checkAll()).toBeNull();
+		expect(draft.data()).toEqual({ has_tie: false });
+	});
+
+	it('with "Sim" asks for words, and "Não" after that does not send them', () => {
+		const draft = new CardDraft(teams(null, null));
+		draft.write('has_tie', true);
+		expect(draft.checkAll()).toBe('text');
+		draft.write('text', ' Oriento a Equipe Inventada. ');
+		expect(draft.checkAll()).toBeNull();
+		expect(draft.data()).toEqual({ has_tie: true, text: 'Oriento a Equipe Inventada.' });
+		draft.write('has_tie', false);
+		expect(draft.data()).toEqual({ has_tie: false });
+	});
+
+	it('answered long ago in words only is shown as it is, and "Não" is shown as "Não"', () => {
+		expect(cardRows(teams(null, 'nenhuma'))[0].lines).toEqual(['nenhuma']);
+		expect(new CardDraft(teams(null, 'nenhuma')).checkAll()).toBeNull(); // and is not asked again
+		expect(cardRows(teams(false, null))[0].lines).toEqual(['Não']);
 	});
 });

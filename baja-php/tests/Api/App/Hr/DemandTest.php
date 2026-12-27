@@ -226,7 +226,7 @@ final class DemandTest extends HrApiTestCase
         $this->banco->executar('UPDATE voluntario_atividade SET evento_id = NULL WHERE rodada_id = ?', [$this->rodada]);
         $this->banco->executar('UPDATE voluntario_rodada SET evento_id = NULL WHERE rodada_id = ?', [$this->rodada]);
         $this->assertRefused(403, 'forbidden', $ask($hr));
-        $this->s->rodadas->vincularEvento($this->rodada, '96ZX');
+        $this->s->rodadas->gravarEvento($this->rodada, '96ZX');
 
         $juiz = "cargo-{$this->rank('juiz')}";
         $needed = static fn(object|array $places): array => array_map(static fn(array $p): array => [$p['needed'], $p['filled']], json_decode((string) json_encode($places), true));
@@ -305,7 +305,6 @@ final class DemandTest extends HrApiTestCase
         $appoint = fn(): Answer => $this->manage($hr, 'round/leaders/appoint', ['round' => $this->rodada, 'activity' => $this->activity('projeto'), 'person' => $this->personOf($ana)]);
         $this->assertSame([], $find(), 'nobody approved her yet');
         $this->assertRefused(403, 'forbidden', $appoint());
-        $this->clearRelation($ana);
         $this->assertSame(200, $this->manage($hr, 'registration/approve', ['id' => $ana, 'seen' => $this->seen($hr, $ana), 'rank_id' => $this->rank('assessor'), 'without_cpf' => false])->status);
         $this->assertSame([$this->personOf($ana)], array_column($find(), 'person'));
 
@@ -333,7 +332,6 @@ final class DemandTest extends HrApiTestCase
     {
         $hr = $this->hr();
         $bia = $this->waiting('Bia Teste');
-        $this->clearRelation($bia);
         $this->manage($hr, 'registration/approve', ['id' => $bia, 'seen' => $this->seen($hr, $bia), 'rank_id' => $this->rank('assessor'), 'without_cpf' => false]);
         $this->assertSame(200, $this->manage($hr, 'registration/disconnect-account', ['id' => $bia, 'reason' => 'Era de outra pessoa.'])->status);
         $where = ['round' => $this->rodada, 'activity' => $this->activity('final')];

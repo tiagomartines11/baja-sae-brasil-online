@@ -42,7 +42,7 @@ final class PersonRecordTest extends HrApiTestCase
         $id = $this->waiting('Ana Teste');
         $hr = $this->hr();
         $record = $this->record($hr, $id)->body;
-        $this->assertSame(['em_conflito', ['cpf_in_conflict', 'duplicates', 'relation']], [$record['cpf'], $record['to_check']]);
+        $this->assertSame(['em_conflito', ['cpf_in_conflict', 'duplicates']], [$record['cpf'], $record['to_check']]);
         [$pair] = $record['duplicates']['pairs'];
         $this->assertSame(['Alguém Antiga', ['cpf']], [$pair['name'], $pair['signs']]);
         $refused = $this->manage($hr, 'registration/approve', ['id' => $id, 'seen' => $this->seen($hr, $id), 'rank_id' => $this->rank('assessor'), 'without_cpf' => true]);

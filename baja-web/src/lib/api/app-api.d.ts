@@ -314,6 +314,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/profile/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Names of courses or of schools, while somebody types one. A search, not a change */
+        post: operations["suggestEducation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/profile/history/options": {
         parameters: {
             query?: never;
@@ -1076,6 +1093,24 @@ export interface paths {
         get: operations["getRoundSettings"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events of the site this round can be linked to */
+        get: operations["getRoundEvents"];
+        put?: never;
+        /** Links the round to its event, or to another one. Not after the result was published */
+        post: operations["linkRoundEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2012,11 +2047,16 @@ export interface components {
             missing: components["schemas"]["MissingField"][];
             /** @description Only those named in "missing" */
             cards: components["schemas"]["ProfileCard"][];
+            /** @description What they did in other years: asked in the form when it is missing, and shown there in short. Null when there is no form */
+            history: components["schemas"]["ProfileCard"] | null;
             profile_privacy: components["schemas"]["PrivacyShown"];
+            /** @description What they answered about teams, as in TeamsCard. Both null: never */
             teams: {
-                /** @description What they answered about teams, in their own words. Null: never */
+                has_tie: boolean | null;
                 text: string | null;
             };
+            /** @description The rules for the volunteers of this program, to read. Null when it has none */
+            rules: components["schemas"]["Agreement"] | null;
             form: components["schemas"]["Form"] | null;
             privacy: components["schemas"]["Agreement"] | null;
             answers: components["schemas"]["Answers"];
@@ -2111,7 +2151,10 @@ export interface components {
                 items: components["schemas"]["Education"][];
                 /** @description False: from an old spreadsheet, or a graduation year that passed. Saving the same list confirms it */
                 is_confirmed: boolean;
+                /** @description The ones to choose from */
                 levels: components["schemas"]["CodeAndLabel"][];
+                /** @description Of courses saved long ago. They can stay, and need no school */
+                old_levels: components["schemas"]["CodeAndLabel"][];
             };
         };
         WorkCard: {
@@ -2199,6 +2242,11 @@ export interface components {
             /** @description They said it is wrong, and HR answered that it is right */
             is_settled: boolean;
         };
+        TeamsAnswer: {
+            has_tie: boolean;
+            /** @description With yes. Which team and what tie */
+            text?: string;
+        };
         TeamsCard: {
             /** @constant */
             code: "teams";
@@ -2207,6 +2255,8 @@ export interface components {
             fields: components["schemas"]["CardFields"];
             problems: components["schemas"]["CardProblems"];
             data: {
+                /** @description "Você tem ligação ativa com alguma equipe?" Null: never answered, or answered before there was a yes and a no, and then "text" says it */
+                has_tie: boolean | null;
                 /** @description In their own words. Not what HR decided about it */
                 text: string | null;
                 answered_at: string | null;
@@ -2231,7 +2281,7 @@ export interface components {
                 }[];
             };
         };
-        /** @description What changed in the card; a field that is not here stays as it is. contact: phone. identity: name, nickname, and cpf or has_no_cpf (true). education: items, always the whole list. work: company, city, areas. teams: text. preferences: shirt, receives_invitations. history is saved a fact at a time, in its own addresses. */
+        /** @description What changed in the card; a field that is not here stays as it is. contact: phone. identity: name, nickname, and cpf or has_no_cpf (true). education: items, always the whole list. work: company, city, areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations. history is saved a fact at a time, in its own addresses. */
         ProfileCardData: {
             phone?: string | null;
             name?: string | null;
@@ -2380,6 +2430,24 @@ export interface components {
             linked_event: string | null;
             published_at: string | null;
         };
+        /** @description What is missing before a selection can run. Empty: it can */
+        MissingBeforeSelection: {
+            text: string;
+            /**
+             * @description event: solved by linking the round to its event (round/event)
+             * @enum {unknown}
+             */
+            about: "event" | null;
+        }[];
+        LinkableEvents: {
+            /** @description The one the round has now first, then those of the same year, then the newest */
+            events: {
+                id: string;
+                name: string;
+                year: number | null;
+                is_linked: boolean;
+            }[];
+        };
         RoundList: {
             rounds: components["schemas"]["RoundHead"][];
         };
@@ -2420,13 +2488,13 @@ export interface components {
                 at: string;
                 by: string | null;
             } | null;
-            /** @description In words, before a selection can run. Empty: it can */
-            missing: string[];
+            missing: components["schemas"]["MissingBeforeSelection"];
         } & components["schemas"]["RoundHead"];
         RoundSettings: {
             hours: components["schemas"]["DayHours"] | null;
             limit: number | null;
             approvals: number;
+            linked_event_name: string | null;
             /** @description Demand lines that new hours change */
             lines_with_normal_hours: number;
             /** @description An approval of the selection that a change would undo */
@@ -2691,8 +2759,7 @@ export interface components {
         };
         SelectionPage: components["schemas"]["RoundHead"] & {
             may_decide: boolean;
-            /** @description Before it can run, in words */
-            missing: string[];
+            missing: components["schemas"]["MissingBeforeSelection"];
             selection: components["schemas"]["SelectionRun"] | null;
         };
         SelectionFilters: {
@@ -3165,9 +3232,13 @@ export interface components {
             relation: null | {
                 /** @description Of this answer: another answer has another number */
                 id: number;
-                /** @description Their own words, whole */
-                text: string;
-                /** @description Null while HR did not decide */
+                /** @description Null: answered in words only, before there was a yes and a no */
+                has_tie: boolean | null;
+                /** @description Their own words, whole. Null: they said no */
+                text: string | null;
+                /** @description HR has to read it. A no waits only when they said something else before */
+                is_waiting: boolean;
+                /** @description Null when HR did not decide */
                 result: components["schemas"]["RelationResult"] | null;
             };
             /** @description What to look at before approving. Empty, and it can be approved together with others */
@@ -3273,7 +3344,12 @@ export interface components {
             relation_record: null | {
                 answered_at: string;
                 evaluation: null | components["schemas"]["RelationEvaluation"];
-                /** @description The last other answer HR had decided about */
+                /** @description Only for a no that waits: what they had said before it, also when HR never read that */
+                replaced: null | {
+                    text: string;
+                    at: string;
+                };
+                /** @description The last answer HR decided about, when it was not this one */
                 previous: null | {
                     text: string;
                     evaluation: components["schemas"]["RelationEvaluation"];
@@ -3807,8 +3883,8 @@ export interface operations {
                     /** @description Of the privacy notice that was shown */
                     privacy_id: number;
                     answers: components["schemas"]["Answers"];
-                    /** @description What changed in what they answered about teams. Null: it is still the same */
-                    teams: string | null;
+                    /** @description What they answer now about teams. Null: it is still the same */
+                    teams: components["schemas"]["TeamsAnswer"] | null;
                 };
             };
         };
@@ -4086,6 +4162,41 @@ export interface operations {
                         suggestions: {
                             [key: string]: string;
                         };
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    suggestEducation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {unknown} */
+                    field: "course" | "school";
+                    /** @description With fewer than two letters, nothing is found */
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The best first. A name that is not here may be saved too */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        names: string[];
                     };
                 };
             };
@@ -4402,17 +4513,22 @@ export interface operations {
                          */
                         attention?: "phone" | "email" | "name" | "history";
                         /**
-                         * @description What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked
+                         * @description What HR decided about their answer on teams. aguarda: nobody read it yet. sem_vinculo: they said no, and it needs nobody. nenhuma: they were never asked
                          * @enum {unknown}
                          */
-                        relation?: "aguarda" | "sem_impedimento" | "restrito" | "nao_elegivel" | "nenhuma";
+                        relation?: "aguarda" | "sem_impedimento" | "restrito" | "nao_elegivel" | "sem_vinculo" | "nenhuma";
                     };
+                    /**
+                     * @description The column to sort by, "-" for the other way round. check: how many things HR has to look at. Without it: who has waited longest comes first; those only imported, last
+                     * @enum {unknown}
+                     */
+                    sort?: "name" | "-name" | "sent" | "-sent" | "state" | "-state" | "rank" | "-rank" | "check" | "-check";
                     page: number;
                 };
             };
         };
         responses: {
-            /** @description Who has waited longest comes first; those only imported, last */
+            /** @description One page of the list */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5766,6 +5882,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoundSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRoundEvents: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkableEvents"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    linkRoundEvent: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The event the page showed as linked */
+                    seen: string | null;
+                    event: string;
+                };
+            };
+        };
+        responses: {
+            /** @description As they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkableEvents"];
                 };
             };
             default: components["responses"]["Error"];

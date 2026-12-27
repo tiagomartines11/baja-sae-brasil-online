@@ -16,7 +16,9 @@ export const CLOSED_EVENT = 'teste-encerrado';
 /** The same event, for people without a finished degree. The first one is for people with one. */
 export const COMISSARIOS_EVENT_NAME = 'Nacional para Comissários';
 export const COMISSARIOS_SIGNUP = '/voluntarios/inscricao?evento=teste-comissarios';
-export const TEAM_QUESTION = 'Qual é a sua ligação com equipes?';
+export const TEAM_QUESTION = /^Você tem ligação ativa com alguma equipe\?/;
+/** What is written after "Sim". */
+export const TEAM_TEXT = 'Descreva a sua ligação';
 export const SIGNUP = `/voluntarios/inscricao?evento=${EVENT}`;
 
 interface Links {
@@ -87,14 +89,19 @@ export async function draftSaved(page: Page) {
 	await expect(page.getByText(/^Rascunho salvo às/)).toBeVisible();
 }
 
-/** One course that is finished. A course needs no name: the level and the year say what HR needs. */
+/** One course that is finished. A course needs no name: the level, the school and the year say what HR needs. */
 export async function addCourse(page: Page) {
 	await page.getByRole('button', { name: 'Adicionar curso' }).click();
 	await page.getByLabel('Graduação', { exact: true }).check();
+	await page.getByLabel('Escola ou universidade').fill('Escola Inventada');
 	await page.getByRole('group', { name: 'Já concluiu?' }).getByLabel('Sim').check();
 	// Its name follows the "Sim" just above.
 	await page.getByLabel('Ano em que concluiu').fill('2019');
 }
+
+/** "Você tem ligação ativa com alguma equipe?" */
+export const teamAnswer = (page: Page, answer: 'Não' | 'Sim') => page.getByRole('group', { name: TEAM_QUESTION }).getByRole('radio', { name: answer, exact: true });
+export const answerTeams = (page: Page, answer: 'Não' | 'Sim') => teamAnswer(page, answer).check();
 
 /** What is asked of somebody who wants to be a volunteer, up to "Recebemos". The phone may be on file already. */
 export async function askToVolunteer(page: Page, { hasPhone = false } = {}) {
@@ -104,7 +111,7 @@ export async function askToVolunteer(page: Page, { hasPhone = false } = {}) {
 	else await page.getByLabel('Celular, com DDD').fill('11 91234-5678');
 	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
 	await addCourse(page);
-	await page.getByLabel(TEAM_QUESTION).fill('Nenhuma');
+	await answerTeams(page, 'Não');
 	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
 }

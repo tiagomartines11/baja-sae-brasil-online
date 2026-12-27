@@ -65,6 +65,9 @@ final class RegistrationEndpoints
     /** "Precisa de atenção", one choice on the page: which filter of the service it is, and with what. */
     private const ATTENTION = ['phone' => ['contato', 'telefone_errado'], 'email' => ['contato', 'email_errado'], 'name' => ['nome', 'mudou'], 'history' => ['historico', 'apontado']];
 
+    /** The columns of the table, which are also what it can be sorted by: AnaliseCadastros::ORDENS. */
+    private const SORT = ['name' => 'nome', 'sent' => 'enviado', 'state' => 'estado', 'rank' => 'cargo', 'check' => 'a_conferir'];
+
     private static function list(HrArea $area, Request $request): array
     {
         $filters = HrArea::filters($request, self::FILTERS + ['attention' => 'attention']);
@@ -74,11 +77,21 @@ final class RegistrationEndpoints
             $filters[$filter] = $value;
         }
         $program = HrArea::program($request);
-        $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)));
+        $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)), self::order($request->body['sort'] ?? ''));
         return [
             'items' => array_map(RegistrationView::item(...), $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
+    }
+
+    /** "-name" to "-nome". */
+    private static function order(mixed $sort): string
+    {
+        if ($sort === '') {
+            return '';
+        }
+        [$minus, $column] = is_string($sort) && str_starts_with($sort, '-') ? ['-', substr($sort, 1)] : ['', $sort];
+        return $minus . (self::SORT[is_string($column) ? $column : ''] ?? throw ApiError::invalidFields(['sort' => 'Ordem desconhecida.']));
     }
 
     private static function read(HrArea $area, Request $request): array

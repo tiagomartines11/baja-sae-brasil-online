@@ -16,12 +16,16 @@ use Baja\Rbac\Scope\ScopeNode;
  * What people answer about their relations with teams, and what HR decides
  * about each answer (BAJAAPP-119).
  *
- * The registration form has one free text for it. NOTHING READS THAT TEXT BY
- * ITSELF, not even a "Não": every answer waits until a person of HR reads it.
+ * They choose "não", or "sim" with a text (BAJAAPP-141). NOTHING READS THE TEXT
+ * BY ITSELF: a "sim" waits until a person of HR reads it. So does every answer
+ * from before there was a choice, which has only words (tem_vinculo null).
  *
- * ONE ROW FOR EACH TEXT. Another answer is another row, which waits again,
- * even when the person goes back to words they used before. The same answer,
- * in a form sent again, keeps its row and what HR decided about it.
+ * A "NÃO" NEEDS NOBODY, except when it takes the place of anything else: then
+ * it waits too, or people could clear by themselves what they had declared.
+ *
+ * ONE ROW FOR EACH ANSWER. Another answer is another row, even when the person
+ * goes back to words they used before. The same answer, in a form sent again,
+ * keeps its row and what HR decided about it.
  *
  * Joined records may have an answer on each, until the person sends the form
  * again. One that still waits comes first, then the strictest result, and
@@ -36,46 +40,60 @@ final class RelacoesEquipe
     public const NENHUMA = 'nenhuma';
     /** What a person HR called "não elegível" reads when a result is published. What HR wrote about them is never shown. */
     public const TEXTO_PUBLICO = 'A organização avaliou o vínculo com equipe que você informou. Enquanto ele existir, você não pode participar como voluntário. Se isso mudou, atualize o seu cadastro.';
+    /** A "não" that needs nobody. */
+    public const SEM_VINCULO = 'sem_vinculo';
 
     public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Programas $programas)
     {
     }
 
     /**
-     * The person answered. Fatos calls this when a form is sent, inside its
-     * transaction and with the person locked.
+     * The person answered. Called inside the transaction that saves their
+     * profile or their sign-up, with the person locked.
+     *
+     * @param bool|null   $temVinculo null: words only, from a page without the choice
+     * @param string|null $texto      null for a "não", and only then
      */
-    public function declarar(int $pessoaId, string $programaId, #[\SensitiveParameter] string $texto): void
+    public function declarar(int $pessoaId, string $programaId, ?bool $temVinculo, #[\SensitiveParameter] ?string $texto): void
     {
         $programaId = $this->programas->doCadastro($programaId);
         $registros = $this->pessoas->registros($pessoaId);
         $atuais = $this->banco->linhas(
-            'SELECT relacao_id, texto FROM pessoa_relacao_equipe WHERE programa_id = ? AND substituida_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ') FOR UPDATE',
+            'SELECT relacao_id, tem_vinculo, texto, precisa_avaliar FROM pessoa_relacao_equipe WHERE programa_id = ? AND substituida_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ') FOR UPDATE',
             [$programaId, ...$registros]
         );
-        if ($atuais !== [] && array_unique(array_column($atuais, 'texto')) === [$texto]) {
+        $temVinculo = $temVinculo === null ? null : (int) $temVinculo;
+        $iguais = array_filter($atuais, static fn(array $a) => $a['tem_vinculo'] === $temVinculo && $a['texto'] === $texto);
+        if ($atuais !== [] && count($iguais) === count($atuais)) {
             return;
         }
-        foreach (array_column($atuais, 'relacao_id') as $id) {
-            // One HR never decided about says nothing any more. The others stay, with the text HR read.
-            $this->banco->valor('SELECT 1 FROM pessoa_relacao_avaliacao WHERE relacao_id = ? LIMIT 1', [$id]) === null
+        $precisa = $temVinculo !== 0 || array_filter($atuais, static fn(array $a) => (int) $a['precisa_avaliar'] === 1) !== [];
+        // Kept only for HR to compare with a "não" (see "trocada" in ler()). With another answer in its place, it says nothing any more.
+        $this->banco->executar(
+            'DELETE r FROM pessoa_relacao_equipe r LEFT JOIN pessoa_relacao_avaliacao a USING (relacao_id)
+             WHERE r.programa_id = ? AND r.substituida_em IS NOT NULL AND a.avaliacao_id IS NULL AND r.pessoa_id IN (' . Banco::marcas($registros) . ')',
+            [$programaId, ...$registros]
+        );
+        foreach ($atuais as ['relacao_id' => $id, 'tem_vinculo' => $tinha]) {
+            // One HR never decided about says nothing any more, unless a "não" takes its place. The others stay, with the text HR read.
+            ($temVinculo !== 0 || $tinha === 0) && $this->banco->valor('SELECT 1 FROM pessoa_relacao_avaliacao WHERE relacao_id = ? LIMIT 1', [$id]) === null
                 ? $this->banco->executar('DELETE FROM pessoa_relacao_equipe WHERE relacao_id = ?', [$id])
                 : $this->banco->executar('UPDATE pessoa_relacao_equipe SET substituida_em = ? WHERE relacao_id = ?', [$this->agora(), $id]);
         }
-        $this->banco->inserir('pessoa_relacao_equipe', ['pessoa_id' => $registros[0], 'programa_id' => $programaId, 'texto' => $texto, 'criado_em' => $this->agora()]);
+        $this->banco->inserir('pessoa_relacao_equipe', ['pessoa_id' => $registros[0], 'programa_id' => $programaId, 'tem_vinculo' => $temVinculo, 'texto' => $texto, 'precisa_avaliar' => (int) $precisa, 'criado_em' => $this->agora()]);
     }
 
     /**
      * The answer that counts, one row for each person: raiz, relacao_id,
-     * texto, criado_em, avaliacao_id and resultado (both null: it waits),
-     * with lugar = 1. A CTE to put after Pessoas::DONO, or donoDe().
+     * tem_vinculo, texto, criado_em, avaliacao_id and resultado (both null
+     * when HR did not decide), and aguarda (1: HR has to), with lugar = 1. A CTE to put after Pessoas::DONO, or donoDe().
      *
      * Its one value is the program that keeps the registration.
      */
     public static function sql(): string
     {
-        return "SELECT d.raiz, r.relacao_id, r.texto, r.criado_em, a.avaliacao_id, a.resultado,
-                    ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY FIELD(COALESCE(a.resultado, ''), '', 'nao_elegivel', 'restrito', 'sem_impedimento'), r.relacao_id DESC) AS lugar
+        return "SELECT d.raiz, r.relacao_id, r.tem_vinculo, r.texto, r.criado_em, a.avaliacao_id, a.resultado, a.avaliacao_id IS NULL AND r.precisa_avaliar = 1 AS aguarda,
+                    ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY a.avaliacao_id IS NULL AND r.precisa_avaliar = 1 DESC, FIELD(COALESCE(a.resultado, ''), 'nao_elegivel', 'restrito', 'sem_impedimento', ''), r.relacao_id DESC) AS lugar
                 FROM pessoa_relacao_equipe r JOIN dono d USING (pessoa_id)
                     LEFT JOIN pessoa_relacao_avaliacao a ON a.avaliacao_id = (SELECT MAX(x.avaliacao_id) FROM pessoa_relacao_avaliacao x WHERE x.relacao_id = r.relacao_id)
                 WHERE r.programa_id = ? AND r.substituida_em IS NULL";
@@ -84,8 +102,9 @@ final class RelacoesEquipe
     /**
      * For HR's page about one person. The caller has checked who is asking.
      *
-     * @return array{relacao_id: int, texto: string, quando: string, aguarda: bool, avaliacao: ?array<string, mixed>, anterior: ?array<string, mixed>}|null
-     *         avaliacao: resultado, rotulo, motivo, equipes (names), atividades (atividade_catalogo_id, nome), quem, quando; null while it waits;
+     * @return array{relacao_id: int, tem_vinculo: ?bool, texto: ?string, quando: string, aguarda: bool, avaliacao: ?array<string, mixed>, trocada: ?array{texto: string, quando: string}, anterior: ?array<string, mixed>}|null
+     *         texto: null for a "não"; avaliacao: resultado, rotulo, motivo, equipes (names), atividades (atividade_catalogo_id, nome), quem, quando; null while it waits, and for a "não" that needs nobody;
+     *         trocada: for a "não" that waits, what they had said before it, whether or not HR decided about that;
      *         anterior: texto and avaliacao of the last other answer HR decided about, so that a changed answer does not hide what was decided before
      */
     public function ler(int $pessoaId, string $programaId): ?array
@@ -102,10 +121,20 @@ final class RelacoesEquipe
             [$programaId, $r['relacao_id'], ...$registros]
         );
         return [
-            'relacao_id' => (int) $r['relacao_id'], 'texto' => $r['texto'], 'quando' => $r['criado_em'], 'aguarda' => $r['avaliacao_id'] === null,
+            'relacao_id' => (int) $r['relacao_id'], 'tem_vinculo' => self::escolha($r['tem_vinculo']), 'texto' => $r['texto'], 'quando' => $r['criado_em'], 'aguarda' => (bool) $r['aguarda'],
+            'trocada' => !$r['aguarda'] || $r['tem_vinculo'] !== 0 ? null : $this->banco->linha(
+                'SELECT texto, criado_em AS quando FROM pessoa_relacao_equipe WHERE programa_id = ? AND texto IS NOT NULL AND relacao_id < ? AND pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY relacao_id DESC LIMIT 1',
+                [$programaId, $r['relacao_id'], ...$registros]
+            ),
             'avaliacao' => $r['avaliacao_id'] === null ? null : $this->avaliacao((int) $r['avaliacao_id']),
             'anterior' => $anterior === null ? null : ['texto' => $anterior['texto'], 'avaliacao' => $this->avaliacao((int) $anterior['avaliacao_id'])],
         ];
+    }
+
+    /** What they chose; null: an answer in words only. */
+    public static function escolha(int|string|null $temVinculo): ?bool
+    {
+        return $temVinculo === null ? null : (bool) $temVinculo;
     }
 
     /**

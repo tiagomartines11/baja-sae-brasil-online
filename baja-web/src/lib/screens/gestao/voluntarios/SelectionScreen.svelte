@@ -5,6 +5,7 @@
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
+	import MissingBeforeSelection from './components/MissingBeforeSelection.svelte';
 	import SelectionPeople from './components/SelectionPeople.svelte';
 	import SelectionSummary from './components/SelectionSummary.svelte';
 	import type { RoundHead } from './rounds.ts';
@@ -15,6 +16,7 @@
 	let { program, round }: { program: ManagedProgram; round: RoundHead } = $props();
 	const address = $derived(`${API}/round/selection?prog=${program.id}&round=${round.id}`);
 	const screen = loadScreen<SelectionPage>(() => address);
+	const reload = async () => void (screen.data = await session.get<SelectionPage>(address));
 	let asking = $state<'run' | 'approve' | null>(null);
 	/** What the approval is about: the result that was on the screen when the question opened. */
 	let read = $state.raw<SelectionRun | null>(null);
@@ -75,8 +77,7 @@
 				{#if page.published_at !== null}
 					<p>O resultado foi publicado sem uma seleção feita aqui.</p>
 				{:else if page.missing.length > 0}
-					<h2>Antes de rodar a seleção</h2>
-					<ul>{#each page.missing as what (what)}<li>{what}</li>{/each}</ul>
+					<MissingBeforeSelection missing={page.missing} program={program.id} round={round.id} onlinked={reload} />
 				{:else}
 					<p>As regras escolhem quem tem lugar, e em que dia e atividade. Você confere, decide sobre quem precisar e aprova. Dá para rodar quantas vezes quiser.</p>
 					<button type="button" class="button primary" onclick={() => (asking = 'run')}>Rodar a seleção</button>
@@ -111,12 +112,5 @@
 		/* What comes in its place is much longer: what is below is already out of the way. */
 		min-height: 100dvh;
 		align-content: start;
-	}
-	h2 {
-		font: 600 18px/28px var(--font-data);
-	}
-	ul {
-		margin: 0;
-		padding-left: var(--space-6);
 	}
 </style>
