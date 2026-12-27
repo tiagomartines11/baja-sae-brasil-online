@@ -154,7 +154,7 @@ final class RegistrationEndpoints
             try {
                 $seen = ['state' => EstadoCadastro::EM_ANALISE->value, 'sent_at' => $items[$index]['sent_at'] ?? null];
                 $area->decide($registration['id'], $registration['person'], $seen, static function () use ($area, $registration, $user): void {
-                    $now = $area->services->analiseCadastros->ler($registration['id'], $user);
+                    $now = $area->services->analiseCadastros->item($registration['id'], $user);
                     if (RegistrationView::toCheck($now) !== []) {
                         throw new Recusado(Recusado::ESTADO, 'Este cadastro tem algo para conferir. Abra-o para decidir.');
                     }

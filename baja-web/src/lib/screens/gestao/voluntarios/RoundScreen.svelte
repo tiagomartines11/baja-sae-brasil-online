@@ -19,7 +19,7 @@
 			{#each stepsOf(data) as step (step.name)}
 				<li>
 					<div>
-						<h2>{#if step.page === null}{step.name}{:else}<a href={roundAddress(program.id, round.id, step.page)}>{step.name}</a>{/if}</h2>
+						<h2><a href={roundAddress(program.id, round.id, step.page)}>{step.name}</a></h2>
 						<p>{step.text}</p>
 					</div>
 					<StatusFlag kind={step.flag} text={step.state} />

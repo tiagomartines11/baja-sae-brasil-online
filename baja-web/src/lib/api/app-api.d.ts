@@ -1422,6 +1422,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest run of the selection of a round, without its people */
+        get: operations["getSelection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/selection/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runs the selection, again or for the first time */
+        post: operations["runSelection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/selection/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The people of a run */
+        post: operations["listSelectionPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/selection/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decides about one or several people */
+        post: operations["decideSelection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/selection/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes back what was decided about somebody */
+        post: operations["undoSelectionDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/selection/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approves the result the page showed */
+        post: operations["approveSelection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What publishing the result would do, and what is in the way */
+        get: operations["getPublication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publishes the result and sends the e-mails. It cannot be undone */
+        post: operations["publishResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2057,6 +2193,179 @@ export interface components {
                 /** @description The highest ones. What is below them is included */
                 activities: components["schemas"]["IdAndName"][];
             }[];
+        };
+        /**
+         * @description decidir: the rules cannot tell, and a person has to
+         * @enum {unknown}
+         */
+        SelectionResult: "selecionado" | "lista_de_espera" | "nao_elegivel" | "decidir";
+        PersonAsSeen: {
+            id: number;
+            /** @description Of this person, as the page showed them */
+            mark: string;
+        };
+        SelectionRun: {
+            id: number;
+            /** @enum {unknown} */
+            state: "proposta" | "aprovada" | "substituida";
+            /** @description Of the whole result: another one as soon as anything in it changes */
+            mark: string;
+            at: string;
+            by: string | null;
+            rules: {
+                number: number;
+                /** @description With a draft it can run, and cannot be approved */
+                is_published: boolean;
+            };
+            counts: {
+                selecionado: number;
+                lista_de_espera: number;
+                nao_elegivel: number;
+                decidir: number;
+            };
+            limit: number;
+            /** @description Places kept for people who never took part */
+            newcomers: {
+                places: number;
+                taken: number;
+            };
+            /** @description Lines of the demand with places nobody fills */
+            gaps: {
+                line: number;
+                day: string | null;
+                activities: string[];
+                people: number;
+                missing: number;
+            }[];
+            approvals: {
+                by: string | null;
+                at: string;
+                /** @description False once the result or what it was made from changed */
+                counts: boolean;
+            }[];
+            approvals_needed: number;
+            approved_at: string | null;
+            approved_by_me: boolean;
+            /** @description What changed since it ran, in words. Not empty: it cannot be approved */
+            out_of_date: string[];
+            /** @description Of the demand it ran with */
+            days: string[];
+            /** @description Of the demand it ran with */
+            activities: {
+                id: number;
+                name: string;
+            }[];
+            priorities: {
+                number: number;
+                name: string;
+            }[];
+            /** @description The rules HR may keep somebody out by, with what the person will read */
+            eligibility: {
+                number: number;
+                text: string;
+            }[];
+        };
+        SelectionPage: components["schemas"]["RoundHead"] & {
+            may_decide: boolean;
+            /** @description Before it can run, in words */
+            missing: string[];
+            selection: components["schemas"]["SelectionRun"] | null;
+        };
+        SelectionFilters: {
+            result?: string;
+            /** @description Part of a name, a nickname or an e-mail */
+            text?: string;
+            /** @description Its number, or "sem" */
+            priority?: string;
+            day?: string;
+            /** @description Counted there or below */
+            activity?: string;
+            /** @description "sim": HR decided about them */
+            decided?: string;
+            /** @description "sim": in a place kept for newcomers */
+            newcomer?: string;
+        };
+        SelectionPlaces: {
+            line: number;
+            day: string | null;
+            activities: string[];
+        }[];
+        SelectionDecision: {
+            /** @enum {unknown} */
+            kind: "selecionar" | "concorrer" | "espera" | "nao_elegivel";
+            reason: string;
+            by: string | null;
+            at: string;
+        } | null;
+        SelectionPeople: {
+            items: {
+                id: number;
+                /** @description To link to their record */
+                registration: number | null;
+                name: string;
+                nickname: string | null;
+                /** @description At this event: "Comitê", or their rank */
+                role: string | null;
+                result: components["schemas"]["SelectionResult"];
+                /** @description Among the selected, or on the waitlist */
+                position: number | null;
+                priority: {
+                    number: number;
+                    name: string;
+                } | null;
+                /** @description In a place kept for newcomers */
+                is_newcomer: boolean;
+                /** @description Why this result. For HR only */
+                reason: string;
+                /** @description What is in the way of a place */
+                blocks: ("relacao" | "cadastro" | "cpf" | "formatura" | "regra" | "dados")[];
+                /** @description Teams HR keeps them away from */
+                away_from: string[];
+                places: components["schemas"]["SelectionPlaces"];
+                decision: components["schemas"]["SelectionDecision"];
+                mark: string;
+            }[];
+            total: number;
+            page: number;
+            pages: number;
+        };
+        SelectionChanged: {
+            selection: components["schemas"]["SelectionRun"];
+            /** @description Everybody whose result is another one, also those nobody decided about */
+            changed: {
+                id: number;
+                name: string;
+                from: components["schemas"]["SelectionResult"];
+                to: components["schemas"]["SelectionResult"];
+            }[];
+            /** @description The people of the request and those in "changed", as they are now */
+            people: {
+                id: number;
+                result: components["schemas"]["SelectionResult"];
+                position: number | null;
+                is_newcomer: boolean;
+                reason: string;
+                places: components["schemas"]["SelectionPlaces"];
+                decision: components["schemas"]["SelectionDecision"];
+                mark: string;
+            }[];
+        };
+        ResultCounts: {
+            selected: number;
+            waitlist: number;
+            not_eligible: number;
+            refused: number;
+            /** @description Signed up after the selection. They go to the waitlist */
+            no_result: number;
+        };
+        Publication: components["schemas"]["RoundHead"] & {
+            published_by: string | null;
+            may_publish: boolean;
+            counts: components["schemas"]["ResultCounts"];
+            /** @description Why it cannot be published now, in words */
+            blocked: string | null;
+            /** @description False: the e-mail asks people to confirm, and their page will have no button */
+            asks_to_confirm: boolean;
         };
         ActivityPeople: {
             items: {
@@ -5640,6 +5949,282 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RulesPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSelection: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Null when it never ran */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    runSelection: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The run the page showed; null for none. So a second click does not run twice */
+                    seen: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description What HR decided about people before comes along */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSelectionPeople: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The run the page showed. It must be the newest */
+                    selection: number;
+                    filters?: components["schemas"]["SelectionFilters"];
+                    /** @default 1 */
+                    page?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The selected, then the waitlist in order, then who needs a decision, then who is not eligible */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionPeople"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    decideSelection: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The run the page showed. It must be the newest */
+                    selection: number;
+                    people: components["schemas"]["PersonAsSeen"][];
+                    /**
+                     * @description concorrer: takes part with the others, whatever the rules say
+                     * @enum {unknown}
+                     */
+                    decision: "selecionar" | "concorrer" | "espera" | "nao_elegivel";
+                    reason: string;
+                    /** @description Only for nao_elegivel: the number of a rule of eligibility */
+                    rule?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. Or nothing was, when somebody is no longer as the page showed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionChanged"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    undoSelectionDecision: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The run the page showed. It must be the newest */
+                    selection: number;
+                    people: components["schemas"]["PersonAsSeen"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionChanged"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    approveSelection: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The run the page showed. It must be the newest */
+                    selection: number;
+                    /** @description Of the result on the page */
+                    mark: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It takes effect once there are enough approvals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPublication: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Publication"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    publishResult: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description The name of the round, typed by HR */
+                    name: string;
+                    seen: components["schemas"]["ResultCounts"];
+                };
+            };
+        };
+        responses: {
+            /** @description Published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Publication"];
                 };
             };
             default: components["responses"]["Error"];

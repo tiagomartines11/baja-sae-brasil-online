@@ -36,6 +36,8 @@ final class Endpoints
             ...Hr\DemandEndpoints::all(),
             ...Hr\LeaderEndpoints::all(),
             ...Hr\PeopleEndpoints::all(),
+            ...Hr\SelectionEndpoints::all(),
+            ...Hr\PublicationEndpoints::all(),
         ];
     }
 }

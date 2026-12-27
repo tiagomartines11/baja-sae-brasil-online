@@ -32,8 +32,8 @@ export const hoursLine = ({ from, to }: DayHours) => `das ${from} às ${to}`;
 
 export interface Step {
 	name: string;
-	/** Its page. Null while there is none. */
-	page: string | null;
+	/** Its page. */
+	page: string;
 	flag: FlagKind;
 	state: string;
 	text: string;
@@ -88,14 +88,14 @@ function rulesStep({ rules: { draft, published } }: RoundOverview): Step {
 }
 
 function selectionStep({ selection }: RoundOverview): Step {
-	const step = { name: 'Seleção', page: null };
+	const step = { name: 'Seleção', page: 'resultado' };
 	if (selection === null) return { ...step, flag: 'neutral', state: 'Ainda não rodou', text: '' };
 	const when = `Rodou em ${momentLabel(selection.at)}${selection.by === null ? '' : ` por ${selection.by}`}.`;
 	return selection.state === 'aprovada' ? { ...step, flag: 'ok', state: 'Aprovada', text: when } : { ...step, flag: 'info', state: 'Proposta', text: `${when} Falta aprovar.` };
 }
 
 function publishingStep({ published_at }: RoundOverview): Step {
-	const step = { name: 'Publicação', page: null };
+	const step = { name: 'Publicação', page: 'publicar' };
 	return published_at === null
 		? { ...step, flag: 'neutral', state: 'Não publicada', text: 'Quem se inscreveu ainda lê só “Inscrito”.' }
 		: { ...step, flag: 'done', state: 'Publicada', text: `Em ${momentLabel(published_at)}.` };

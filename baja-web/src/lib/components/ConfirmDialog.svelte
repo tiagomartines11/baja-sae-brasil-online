@@ -8,17 +8,23 @@
 
 	let {
 		title,
-		confirmLabel,
+		confirmLabel = '',
+		busyLabel = confirmLabel,
 		cancelLabel = 'Cancelar',
+		errorLines = 2,
 		confirm,
 		onclose,
 		children
 	}: {
 		title: string;
-		confirmLabel: string;
+		confirmLabel?: string;
+		/** On the button while it is being done. For what takes long. */
+		busyLabel?: string;
 		cancelLabel?: string;
-		/** What to do. Throws when it was not done. */
-		confirm: () => Promise<void>;
+		/** The room for a message. More where the server has long ones. */
+		errorLines?: number;
+		/** What to do. Throws when it was not done. Without it, the dialog is only to read. */
+		confirm?: () => Promise<void>;
 		/** Closed, whether it was done or not. */
 		onclose: () => void;
 		children: Snippet;
@@ -35,7 +41,7 @@
 		isBusy = true;
 		error = '';
 		try {
-			await confirm();
+			await confirm?.();
 			dialog?.close();
 		} catch (cause) {
 			if (!(cause instanceof ApiError)) error = 'Não deu certo. Tente de novo em instantes.';
@@ -51,9 +57,9 @@
 	<h2 id="confirm-title">{title}</h2>
 	<div class="text">{@render children()}</div>
 	<!-- Always the same height, so that a message does not push the buttons. -->
-	<p class="error" role="alert">{error}</p>
+	<p class="error" role="alert" style:min-height="{errorLines * 24}px">{error}</p>
 	<div class="actions">
-		<button type="button" class="button primary" disabled={isBusy} onclick={press}>{confirmLabel}</button>
+		{#if confirm !== undefined}<button type="button" class="button primary" disabled={isBusy} onclick={press}>{isBusy ? busyLabel : confirmLabel}</button>{/if}
 		<button type="button" class="button quiet" disabled={isBusy} onclick={() => dialog?.close()}>{cancelLabel}</button>
 	</div>
 </dialog>
@@ -83,7 +89,7 @@
 		margin-top: var(--space-2);
 	}
 	.error {
-		min-height: 48px;
+		line-height: 24px;
 		margin-top: var(--space-2);
 		color: var(--danger);
 		font-size: 15px;

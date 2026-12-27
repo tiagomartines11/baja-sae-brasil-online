@@ -2430,6 +2430,209 @@ paths:
               schema:
                 $ref: '#/components/schemas/RulesPage'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/selection:
+    get:
+      summary: 'The newest run of the selection of a round, without its people'
+      operationId: getSelection
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Null when it never ran'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPage'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/selection/run:
+    post:
+      summary: 'Runs the selection, again or for the first time'
+      operationId: runSelection
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, seen]
+              properties:
+                round: { type: integer }
+                seen: { type: [integer, 'null'], description: 'The run the page showed; null for none. So a second click does not run twice' }
+      responses:
+        '200':
+          description: 'What HR decided about people before comes along'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPage'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/selection/people:
+    post:
+      summary: 'The people of a run'
+      operationId: listSelectionPeople
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, selection]
+              properties:
+                round: { type: integer }
+                selection: { type: integer, description: 'The run the page showed. It must be the newest' }
+                filters: { $ref: '#/components/schemas/SelectionFilters' }
+                page: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '200':
+          description: 'The selected, then the waitlist in order, then who needs a decision, then who is not eligible'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPeople'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/selection/decide:
+    post:
+      summary: 'Decides about one or several people'
+      operationId: decideSelection
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, selection, people, decision, reason]
+              properties:
+                round: { type: integer }
+                selection: { type: integer, description: 'The run the page showed. It must be the newest' }
+                people: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PersonAsSeen' } }
+                decision: { enum: [selecionar, concorrer, espera, nao_elegivel], description: 'concorrer: takes part with the others, whatever the rules say' }
+                reason: { type: string, maxLength: 500 }
+                rule: { type: [integer, 'null'], description: 'Only for nao_elegivel: the number of a rule of eligibility' }
+      responses:
+        '200':
+          description: 'Done. Or nothing was, when somebody is no longer as the page showed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionChanged'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/selection/undo:
+    post:
+      summary: 'Takes back what was decided about somebody'
+      operationId: undoSelectionDecision
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, selection, people]
+              properties:
+                round: { type: integer }
+                selection: { type: integer, description: 'The run the page showed. It must be the newest' }
+                people: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PersonAsSeen' } }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionChanged'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/selection/approve:
+    post:
+      summary: 'Approves the result the page showed'
+      operationId: approveSelection
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, selection, mark]
+              properties:
+                round: { type: integer }
+                selection: { type: integer, description: 'The run the page showed. It must be the newest' }
+                mark: { type: string, description: 'Of the result on the page' }
+      responses:
+        '200':
+          description: 'It takes effect once there are enough approvals'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPage'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/publication:
+    get:
+      summary: 'What publishing the result would do, and what is in the way'
+      operationId: getPublication
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Publication'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/publish:
+    post:
+      summary: 'Publishes the result and sends the e-mails. It cannot be undone'
+      operationId: publishResult
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, name, seen]
+              properties:
+                round: { type: integer }
+                name: { type: string, description: 'The name of the round, typed by HR' }
+                seen: { $ref: '#/components/schemas/ResultCounts' }
+      responses:
+        '200':
+          description: 'Published'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Publication'
+        default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
     Programa:
@@ -3346,6 +3549,245 @@ components:
               to: { type: string }
               is_published: { type: boolean, description: 'The result is out: who works there can be read' }
               activities: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'The highest ones. What is below them is included' }
+    SelectionResult: { enum: [selecionado, lista_de_espera, nao_elegivel, decidir], description: 'decidir: the rules cannot tell, and a person has to' }
+    PersonAsSeen:
+      type: object
+      additionalProperties: false
+      required: [id, mark]
+      properties:
+        id: { type: integer }
+        mark: { type: string, description: 'Of this person, as the page showed them' }
+    SelectionRun:
+      type: object
+      additionalProperties: false
+      required: [id, state, mark, at, by, rules, counts, limit, newcomers, gaps, approvals, approvals_needed, approved_at, approved_by_me, out_of_date, days, activities, priorities, eligibility]
+      properties:
+        id: { type: integer }
+        state: { enum: [proposta, aprovada, substituida] }
+        mark: { type: string, description: 'Of the whole result: another one as soon as anything in it changes' }
+        at: { type: string }
+        by: { type: [string, 'null'] }
+        rules:
+          type: object
+          additionalProperties: false
+          required: [number, is_published]
+          properties:
+            number: { type: integer }
+            is_published: { type: boolean, description: 'With a draft it can run, and cannot be approved' }
+        counts:
+          type: object
+          additionalProperties: false
+          required: [selecionado, lista_de_espera, nao_elegivel, decidir]
+          properties:
+            selecionado: { type: integer }
+            lista_de_espera: { type: integer }
+            nao_elegivel: { type: integer }
+            decidir: { type: integer }
+        limit: { type: integer }
+        newcomers:
+          type: object
+          description: 'Places kept for people who never took part'
+          additionalProperties: false
+          required: [places, taken]
+          properties:
+            places: { type: integer }
+            taken: { type: integer }
+        gaps:
+          type: array
+          description: 'Lines of the demand with places nobody fills'
+          items:
+            type: object
+            additionalProperties: false
+            required: [line, day, activities, people, missing]
+            properties:
+              line: { type: integer }
+              day: { type: [string, 'null'] }
+              activities: { type: array, items: { type: string } }
+              people: { type: integer }
+              missing: { type: integer }
+        approvals:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [by, at, counts]
+            properties:
+              by: { type: [string, 'null'] }
+              at: { type: string }
+              counts: { type: boolean, description: 'False once the result or what it was made from changed' }
+        approvals_needed: { type: integer }
+        approved_at: { type: [string, 'null'] }
+        approved_by_me: { type: boolean }
+        out_of_date: { type: array, items: { type: string }, description: 'What changed since it ran, in words. Not empty: it cannot be approved' }
+        days: { type: array, items: { type: string }, description: 'Of the demand it ran with' }
+        activities:
+          type: array
+          description: 'Of the demand it ran with'
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+        priorities:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, name]
+            properties:
+              number: { type: integer }
+              name: { type: string }
+        eligibility:
+          type: array
+          description: 'The rules HR may keep somebody out by, with what the person will read'
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, text]
+            properties:
+              number: { type: integer }
+              text: { type: string }
+    SelectionPage:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/RoundHead'
+        - type: object
+          required: [may_decide, missing, selection]
+          properties:
+            may_decide: { type: boolean }
+            missing: { type: array, items: { type: string }, description: 'Before it can run, in words' }
+            selection: { oneOf: [{ $ref: '#/components/schemas/SelectionRun' }, { type: 'null' }] }
+    SelectionFilters:
+      type: object
+      additionalProperties: false
+      properties:
+        result: { type: string }
+        text: { type: string, description: 'Part of a name, a nickname or an e-mail' }
+        priority: { type: string, description: 'Its number, or "sem"' }
+        day: { type: string }
+        activity: { type: string, description: 'Counted there or below' }
+        decided: { type: string, description: '"sim": HR decided about them' }
+        newcomer: { type: string, description: '"sim": in a place kept for newcomers' }
+    SelectionPlaces:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [line, day, activities]
+        properties:
+          line: { type: integer }
+          day: { type: [string, 'null'] }
+          activities: { type: array, items: { type: string } }
+    SelectionDecision:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, reason, by, at]
+          properties:
+            kind: { enum: [selecionar, concorrer, espera, nao_elegivel] }
+            reason: { type: string }
+            by: { type: [string, 'null'] }
+            at: { type: string }
+        - { type: 'null' }
+    SelectionPeople:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pages]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, registration, name, nickname, role, result, position, priority, is_newcomer, reason, blocks, away_from, places, decision, mark]
+            properties:
+              id: { type: integer }
+              registration: { type: [integer, 'null'], description: 'To link to their record' }
+              name: { type: string }
+              nickname: { type: [string, 'null'] }
+              role: { type: [string, 'null'], description: 'At this event: "Comitê", or their rank' }
+              result: { $ref: '#/components/schemas/SelectionResult' }
+              position: { type: [integer, 'null'], description: 'Among the selected, or on the waitlist' }
+              priority:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [number, name]
+                    properties:
+                      number: { type: integer }
+                      name: { type: string }
+                  - { type: 'null' }
+              is_newcomer: { type: boolean, description: 'In a place kept for newcomers' }
+              reason: { type: string, description: 'Why this result. For HR only' }
+              blocks:
+                type: array
+                description: 'What is in the way of a place'
+                items: { enum: [relacao, cadastro, cpf, formatura, regra, dados] }
+              away_from: { type: array, items: { type: string }, description: 'Teams HR keeps them away from' }
+              places: { $ref: '#/components/schemas/SelectionPlaces' }
+              decision: { $ref: '#/components/schemas/SelectionDecision' }
+              mark: { type: string }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+    SelectionChanged:
+      type: object
+      additionalProperties: false
+      required: [selection, changed, people]
+      properties:
+        selection: { $ref: '#/components/schemas/SelectionRun' }
+        changed:
+          type: array
+          description: 'Everybody whose result is another one, also those nobody decided about'
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, from, to]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              from: { $ref: '#/components/schemas/SelectionResult' }
+              to: { $ref: '#/components/schemas/SelectionResult' }
+        people:
+          type: array
+          description: 'The people of the request and those in "changed", as they are now'
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, result, position, is_newcomer, reason, places, decision, mark]
+            properties:
+              id: { type: integer }
+              result: { $ref: '#/components/schemas/SelectionResult' }
+              position: { type: [integer, 'null'] }
+              is_newcomer: { type: boolean }
+              reason: { type: string }
+              places: { $ref: '#/components/schemas/SelectionPlaces' }
+              decision: { $ref: '#/components/schemas/SelectionDecision' }
+              mark: { type: string }
+    ResultCounts:
+      type: object
+      additionalProperties: false
+      required: [selected, waitlist, not_eligible, refused, no_result]
+      properties:
+        selected: { type: integer }
+        waitlist: { type: integer }
+        not_eligible: { type: integer }
+        refused: { type: integer }
+        no_result: { type: integer, description: 'Signed up after the selection. They go to the waitlist' }
+    Publication:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/RoundHead'
+        - type: object
+          required: [published_by, may_publish, counts, blocked, asks_to_confirm]
+          properties:
+            published_by: { type: [string, 'null'] }
+            may_publish: { type: boolean }
+            counts: { $ref: '#/components/schemas/ResultCounts' }
+            blocked: { type: [string, 'null'], description: 'Why it cannot be published now, in words' }
+            asks_to_confirm: { type: boolean, description: 'False: the e-mail asks people to confirm, and their page will have no button' }
     ActivityPeople:
       type: object
       additionalProperties: false

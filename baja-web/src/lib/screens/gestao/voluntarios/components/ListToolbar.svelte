@@ -12,6 +12,7 @@
 		list,
 		nobody,
 		button,
+		more,
 		children
 	}: {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- whichever filters the list has
@@ -19,6 +20,8 @@
 		/** What to say when the list is empty. */
 		nobody: string;
 		button?: Snippet;
+		/** After what the last button did, in the same line. */
+		more?: Snippet;
 		/** The table. */
 		children: Snippet;
 	} = $props();
@@ -36,7 +39,7 @@
 	</div>
 	{@render button?.()}
 </div>
-<p class="outcome" role="status" class:error={list.error !== ''}>{list.error || list.outcome}</p>
+<p class="outcome" role="status" class:error={list.error !== ''}>{list.error || list.outcome} {@render more?.()}</p>
 
 {#if list.current === null}
 	{#if list.error === ''}
@@ -71,6 +74,10 @@
 		min-height: 72px;
 		padding: var(--space-3) 0;
 		color: var(--ink-muted);
+	}
+	/* As easy to press as any button, and the line it is in stays as tall as the others. */
+	.outcome :global(.as-link) {
+		margin-block: -10px;
 	}
 	.outcome.error {
 		color: var(--danger);

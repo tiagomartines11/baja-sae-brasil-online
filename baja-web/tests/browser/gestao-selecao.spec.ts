@@ -230,7 +230,7 @@ test('the order of the rules, with the keyboard alone', async ({ page }, info) =
 
 test('HR of another program sees none of it', async ({ page }, info) => {
 	await openAs(page, accountOf('aero', info), STEPS);
-	for (const step of ['', '/ajustes', '/pedidos', '/regras']) {
+	for (const step of ['', '/ajustes', '/pedidos', '/regras', '/resultado', '/publicar']) {
 		await page.goto(`/gestao/voluntarios/selecao${step}?prog=BAJA`);
 		await expect(page.getByText('Você não tem acesso a esta página')).toBeVisible();
 	}
