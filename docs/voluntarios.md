@@ -1502,6 +1502,7 @@ the contract. In the order HR uses them:
 | a proposal: its head, its people, one person | `selecoes->ler`, `candidatos`, `candidato` |
 | disagree, go back, approve | `selecoes->mudar`, `desfazer`, `aprovar`. Both of the first two answer with everybody whose result changed: show it. `aprovar` takes the `impressao` that `ler` gave to the page. `Recusado::DESATUALIZADO`: a colleague changed the result meanwhile, so show it again |
 | before publishing | `publicacao->previa($rodadaId, $user)` |
+| after publishing: everybody, in any state | `candidatos->daRodada($rodadaId, $filtros, $user, $pagina)`. Filters `estado` and `texto`. With `estado` `lista_de_espera`, in the order of the waitlist |
 | open places and who fits | `candidatos->vagas`, `quemCabe` |
 | call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` |
 | for who leads an activity | `demandas->listar`, `candidatos->daAtividade` |

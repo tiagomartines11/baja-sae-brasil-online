@@ -379,6 +379,49 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->assertSame([], $this->enviados(), 'no e-mail says so');
     }
 
+    /**
+     * HR looks for somebody. The round after publishing: Ana and Bia have a
+     * place, Caio and Duda wait. Then Bia is refused, Caio leaves, and Eva
+     * signs up late: she is in the list, with no place on the waitlist.
+     */
+    public function testEverybodyInTheRound(): void
+    {
+        $c = $this->mundo();
+        $s = $this->s->candidatos;
+        $ver = fn(array $filtros = []) => array_column($s->daRodada($this->rodada, $filtros, $this->gerente)->itens, null, 'nome');
+        $espera = $ver(['estado' => 'lista_de_espera']);
+        $this->assertSame([1, 2], array_column($espera, 'ordem'), 'in the order of the waitlist');
+        $duda = $espera['Duda Teste']['ordem'];
+
+        $s->decidir($c['bia'], EstadoCandidatura::RECUSADO, 'Motivo interno', $this->rh);
+        $s->decidir($c['caio'], EstadoCandidatura::DESISTIU, 'Telefonou', $this->rh);
+        $this->inscrita('Eva Teste');
+        $todos = $ver();
+        $this->assertSame(
+            ['Ana Teste' => ['selecionado', null], 'Bia Teste' => ['recusado', null], 'Caio Teste' => ['desistiu', null], 'Duda Teste' => ['lista_de_espera', $duda], 'Eva Teste' => ['inscrito', null]],
+            array_map(static fn(array $p) => [$p['estado'], $p['ordem']], $todos)
+        );
+        $ana = $todos['Ana Teste'];
+        $this->assertSame([$c['ana'], $this->pessoaDe($c['ana']), '+5511911111111', 'Assessor Técnico', ['codigo' => 'assessor', 'nome' => 'Assessor Técnico']], [$ana['candidatura_id'], $ana['pessoa_id'], $ana['telefone'], $ana['cargo'], $ana['papel']]);
+        $this->assertSame([['demanda_id' => $c['quarta'], 'dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00', 'atividades' => ['Projeto']]], array_map(static function (array $l): array {
+            foreach (['inicio', 'fim'] as $hora) {
+                $l[$hora] = date('Y-m-d H:i:s', (int) strtotime($l[$hora]));
+            }
+            return $l;
+        }, $ana['lugares']));
+        $this->assertSame([], $todos['Bia Teste']['lugares'], 'the refused lost theirs');
+        $this->assertArrayNotHasKey('cargo_codigo', $ana);
+
+        $this->assertSame(['Bia Teste'], array_keys($ver(['estado' => 'recusado'])));
+        $this->assertSame(['Duda Teste'], array_keys($ver(['texto' => 'dud'])));
+        $this->assertSame([], $ver(['texto' => 'dud', 'estado' => 'selecionado']));
+        foreach ([['estado' => 'sumiu'], ['cor' => 'azul'], ['texto' => ['x']]] as $errado) {
+            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $ver($errado));
+        }
+        $leo = $this->usuarioCom('leo', 'activity_leader', ScopeNode::atividade($this->local('projeto')));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $s->daRodada($this->rodada, [], $leo));
+    }
+
     /** Who leads Projeto sees who is counted there and below, with a telephone, once the result is out. Not the waitlist, and not other activities. */
     public function testWhoLeadsSeesTheirPeople(): void
     {
