@@ -2836,8 +2836,8 @@ export interface components {
                 level: number;
                 may_use: boolean;
             }[];
-            /** @description What asking for the committee is called. It is a choice next to the ranks. Null: a line may not ask for it */
-            committee_name: string | null;
+            /** @description What asking for the committee is called. It is a choice next to the ranks */
+            committee_name: string;
             /** @description The lowest first */
             ranks: components["schemas"]["IdAndName"][];
             credentials: components["schemas"]["IdAndName"][];
@@ -2911,7 +2911,7 @@ export interface components {
         EventPlaces: {
             /** @description Places. One person on three days takes three */
             needed: number;
-            /** @description Null for who leads an activity, until every round of the event has its result out */
+            /** @description Null for who leads an activity, until every round listed here has its result out */
             filled: number | null;
             /** @description How many of the needed ones also take a higher rank */
             or_above: number;
@@ -2924,7 +2924,7 @@ export interface components {
             name: string;
             /** @description False for who leads an activity: only their lines are counted */
             sees_all: boolean;
-            /** @description The ones added up. Rounds of reports are not among them */
+            /** @description The ones added up. Rounds of reports are not among them, nor those where a leader leads nothing */
             rounds: {
                 id: number;
                 name: string;

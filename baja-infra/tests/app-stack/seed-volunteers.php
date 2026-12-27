@@ -115,7 +115,7 @@ foreach (['celular', 'computador'] as $device) {
 // An event for each device, whose selection HR prepares. A round for each test
 // that changes something, because they all run at the same time.
 // The form asks when people are free only for "presencial", so only there somebody can be selected.
-const ROUNDS = ['presencial' => 'Oficinas', 'competicao' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem', 'abertura' => 'Abertura', 'provas' => 'Provas', 'encerramento' => 'Encerramento'];
+const ROUNDS = ['presencial' => 'Oficinas', 'competicao' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem', 'abertura' => 'Abertura', 'provas' => 'Provas', 'encerramento' => 'Encerramento', 'graduados' => 'Graduados', 'comissarios' => 'Comissários'];
 // Read before anything is copied: each copy goes in front of the one it was made from.
 $models = [$base['campanhas'][1]['rodadas'], $signup['campanhas'][0]['rodadas']];
 foreach (['celular', 'computador'] as $device) {
@@ -388,10 +388,14 @@ foreach (['celular', 'computador'] as $device) {
     $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $preparing]);
     // The rounds where the demand is written have the hours of a normal day. One has a small limit.
     $round = static fn(string $code): int => $s->rodadas->idDaRodada("teste-selecao-$device", $code);
-    foreach (['abertura', 'provas', 'encerramento', 'presencial'] as $code) {
+    foreach (['abertura', 'provas', 'encerramento', 'presencial', 'graduados', 'comissarios'] as $code) {
         $s->ajustes->mudarHoras($round($code), '08:00', '18:00', $hr);
     }
     $s->ajustes->mudarLimite($round('abertura'), 10, $hr);
+    // Two rounds of one event, which no other round here belongs to: the page of the whole event adds up exactly these two.
+    foreach (['graduados', 'comissarios'] as $code) {
+        $s->rodadas->vincularEvento($round($code), $device === 'celular' ? '24BR' : '25BR');
+    }
     // Two approved people HR may appoint as leaders. The second never opened the site.
     $register($leader = $newcomer($u('lidera'), "Lara Liderança de $device"));
     $clear($leader);

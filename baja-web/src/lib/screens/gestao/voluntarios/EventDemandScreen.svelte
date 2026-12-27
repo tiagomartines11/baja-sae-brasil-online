@@ -40,7 +40,7 @@
 				<li>Cada lugar é uma pessoa em um dia: quem trabalha três dias ocupa três.</li>
 				<li>Uma linha com duas atividades conta nas duas, e uma vez só no total.</li>
 				{#if all.or_above > 0}<li>“Ou acima”: quantos desses lugares também aceitam cargos mais altos.</li>{/if}
-				{#if all.filled === null}<li>Quantos lugares já têm gente aparece aqui quando todos os resultados do evento saírem.</li>{/if}
+				{#if all.filled === null}<li>Quantos lugares já têm gente aparece aqui quando todos estes resultados saírem.</li>{/if}
 			</ul>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, also with the keyboard) -->
 			<div class="frame" role="region" aria-label="Lugares por atividade e cargo" tabindex="0">

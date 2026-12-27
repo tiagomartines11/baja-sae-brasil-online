@@ -52,7 +52,6 @@ describe('who a line asks for, as one choice', () => {
 	const ranks = [{ id: 1, name: 'Assessor' }, { id: 2, name: 'Juiz' }];
 	it('offers the committee and then the highest rank first', () => {
 		expect(roleChoices({ committee_name: 'Comitê', ranks }).map(({ name }) => name)).toEqual(['Qualquer', 'Comitê', 'Juiz', 'Assessor']);
-		expect(roleChoices({ committee_name: null, ranks }).map(({ name }) => name)).toEqual(['Qualquer', 'Juiz', 'Assessor']);
 	});
 	it('means that rank only, unless somebody says otherwise', () => {
 		expect(dataOfRole(2)).toEqual({ committee: false, rank: 2, rank_only: true });

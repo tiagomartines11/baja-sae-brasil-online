@@ -85,7 +85,7 @@
 		<span>Cargo</span>
 		<select class="input" bind:value={role}>{#each roleChoices(demand) as { value, name } (value)}<option {value}>{name}</option>{/each}</select>
 	</label>
-	<label class="choice"><input type="checkbox" disabled={typeof role !== 'number'} bind:checked={() => typeof role === 'number' && rankOnly, (only) => (rankOnly = only)} /> <span>Só este cargo, e não os acima{#if demand.committee_name !== null}<small>Quem é do Comitê no evento também fica de fora</small>{/if}</span></label>
+	<label class="choice"><input type="checkbox" disabled={typeof role !== 'number'} bind:checked={() => typeof role === 'number' && rankOnly, (only) => (rankOnly = only)} /> <span>Só este cargo, e não os acima<small>Quem é do Comitê no evento também fica de fora</small></span></label>
 	{#if demand.credentials.length > 0}
 		<label>
 			<span>Credencial</span>

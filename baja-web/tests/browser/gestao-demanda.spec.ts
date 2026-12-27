@@ -11,18 +11,15 @@
  * test, because all run at the same time in one database. "Abertura" already
  * has a limit of 10 people. "Oficinas" has its result out: Saulo and Selma got a
  * place in Projeto, only Saulo confirmed, and "lider" is Livia, who leads it.
+ * "Graduados" and "Comissários" are the two rounds of one event.
  *
  * A LINE is for example "Projeto → Final, 6 people": the same six people do
  * Projeto and then Final. It may ask for one rank only ("Só Juiz"), for a rank
  * or the ones above it, or for whoever is in the event's committee ("Comitê").
- *
- * MADE-UP ANSWERS. Asking for the committee, and the total of a whole event,
- * are not built in the server's services yet. Those two tests answer in the
- * server's place, so they show what the page does and not that the server does it.
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, openStep, roundPicker, slowAnswers, STEPS } from './volunteers';
+import { accountOf, openAs, openStep, roundPicker, slowAnswers } from './volunteers';
 
 /** What the last button did. */
 const outcome = (page: Page) => page.locator('p.outcome');
@@ -186,98 +183,106 @@ test('a whole event with the keyboard alone', async ({ page }, info) => {
 });
 
 test('a line for the committee stays for the committee', async ({ page }, info) => {
-	// The server's page, plus the choice that it does not give yet.
-	await page.route('**/round/demand?**', async (route) => {
-		const response = await route.fetch();
-		await route.fulfill({ response, json: { ...(await response.json()), committee_name: 'Comitê' } });
-	});
-	const sent: { line: number | null; data: { committee: boolean; rank: number | null; people: number } }[] = [];
-	await page.route('**/round/demand/save?**', async (route) => {
-		const { line, data } = route.request().postDataJSON();
-		sent.push({ line, data });
-		await route.fulfill({ json: { skipped: 0, lines: [{ id: 990, mark: `m${sent.length}`, day: data.day, hours: null, activities: [{ id: data.activities[0], name: 'Projeto' }], people: data.people, placed: 0, is_closed: false, committee: data.committee, rank: null, credential: null, note: null, may_change: true }] } });
-	});
-	await openStep(page, 'rh', info, 'Encerramento', 'Demanda');
-	await form(page).getByLabel('Atividade').selectOption({ label: 'Projeto' });
-	await form(page).getByLabel('Cargo').selectOption({ label: 'Comitê' });
-	await form(page).getByLabel('Pessoas').fill('2');
-	await form(page).getByLabel('Pessoas').press('Enter');
-	await expect(outcome(page)).toHaveText('Adicionada: Projeto (Comitê), 2.');
-	const line = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Editar Projeto (Comitê)' }) });
-	await expect(line.locator('td.who')).toHaveText('Comitê');
+	await openStep(page, 'rh', info, 'Desmontagem', 'Demanda');
+	await page.getByRole('button', { name: 'Com mais detalhes' }).click();
+	const added = page.getByRole('dialog', { name: 'Nova linha' });
+	await added.getByRole('combobox', { name: 'Acrescentar uma atividade' }).selectOption({ label: 'Projeto' });
+	await added.getByLabel('Pessoas').fill('2');
+	await added.getByRole('checkbox', { name: /Horas próprias/ }).check();
+	await added.getByLabel('Começa às').fill('08:00');
+	await added.getByLabel('Termina às').fill('18:00');
+	await added.getByRole('combobox', { name: 'Cargo', exact: true }).selectOption({ label: 'Comitê' });
+	// The committee is no rank, so there is none "above" it to leave out.
+	await expect(added.getByRole('checkbox', { name: /^Só este cargo/ })).toBeDisabled();
+	await added.getByRole('button', { name: 'Salvar' }).click();
+	await expect(outcome(page)).toHaveText('Salvo: Projeto (Comitê), 2.');
 
-	// Changing only the number writes the whole line again. It must not become "anybody" on the way.
+	// Changing only the number, and copying, write the whole line again. It must not become "anybody" on the way.
 	await people(page, 'Projeto (Comitê)').fill('3');
 	await people(page, 'Projeto (Comitê)').press('Tab');
 	await expect(outcome(page)).toHaveText('Salvo: Projeto (Comitê), 3.');
-	expect(sent.map(({ line: id, data }) => [id, data.committee, data.rank, data.people])).toEqual([[null, true, null, 2], [990, true, null, 3]]);
-
-	// In the dialog there is no "only this rank" to choose: the committee is no rank.
-	await page.getByRole('button', { name: 'Editar Projeto (Comitê)' }).click();
-	const dialog = page.getByRole('dialog', { name: 'Editar a linha' });
-	await expect(dialog.getByRole('combobox', { name: 'Cargo', exact: true })).toHaveValue('committee');
-	await expect(dialog.getByRole('checkbox', { name: /^Só este cargo/ })).toBeDisabled();
+	await page.getByRole('button', { name: 'Copiar para outros dias' }).click();
+	const copying = page.getByRole('dialog', { name: 'Copiar para outros dias' });
+	await copying.getByRole('checkbox').first().check();
+	await copying.getByRole('button', { name: 'Copiar' }).click();
+	await expect(outcome(page)).toHaveText('1 linha copiada.');
+	await page.reload();
+	for (const day of [0, 1]) {
+		await dayButton(page, day).click();
+		await expect(people(page, 'Projeto (Comitê)')).toHaveValue('3');
+		await expect(page.locator('tbody td.who')).toHaveText(['Comitê']);
+	}
 });
 
-/**
- * An event of two rounds. On its first day Projeto needs 2 of the committee and
- * 4 Juiz, and the same 4 do Final after it. On the second day Final needs 5 who
- * are Juiz or above.
- *
- * @param filled whether the page may know how many are already there
- */
-function eventAnswer(filled: boolean) {
-	const places = (needed: number, there: number, or_above = 0) => ({ needed, filled: filled ? there : null, or_above });
-	const [first, second] = ['2099-03-20', '2099-03-21'];
-	const total = { juiz: places(9, 3, 5) };
-	return {
-		name: 'Nacional 2099', sees_all: filled, rounds: [{ id: 1, name: 'Graduados', is_published: false }, { id: 2, name: 'Comissários', is_published: false }],
-		roles: [{ key: 'comite', name: 'Comitê' }, { key: 'juiz', name: 'Juiz' }, { key: 'assessor', name: 'Assessor' }, { key: 'nada', name: null }],
-		activities: [
-			{ id: 1, name: 'Projeto', by_day: { [first]: { comite: places(2, 2), juiz: places(4, 3) } }, total: { comite: places(2, 2), juiz: places(4, 3) } },
-			{ id: 2, name: 'Final', by_day: { [first]: { juiz: places(4, 3) }, [second]: { juiz: places(5, 0, 5) } }, total }
-		],
-		by_day: { [first]: { comite: places(2, 2), juiz: places(4, 3) }, [second]: { juiz: places(5, 0, 5) } },
-		total: { comite: places(2, 2), ...total }
-	};
+/** The fast way, for one rank. */
+async function addFor(page: Page, activity: string, role: string, number: number) {
+	await form(page).getByLabel('Cargo').selectOption({ label: role });
+	await add(page, activity, number);
+	await expect(outcome(page)).toHaveText(`Adicionada: ${activity} (${role === 'Comitê' ? role : `Só ${role}`}), ${number}.`);
 }
 
+/*
+ * The event has two rounds. HR writes in both:
+ *
+ *   Graduados     1st day    Projeto                 2 of the committee
+ *                            Projeto and then Final  4 Juiz
+ *   Comissários   2nd day    Final                   5 Comissário
+ */
 test('the whole event: every round together, by rank', async ({ page }, info) => {
-	await page.route('**/round/demand/event?**', (route) => route.fulfill({ json: eventAnswer(true) }));
-	await openAs(page, accountOf('rh', info), STEPS);
-	await roundPicker(page).selectOption({ label: `Nacional da Escolha de ${info.project.name}: Etapa presencial` });
-	await page.getByRole('listitem').getByRole('link', { name: 'Demanda', exact: true }).click();
+	test.slow();
+	await openStep(page, 'rh', info, 'Graduados', 'Demanda');
+	await addFor(page, 'Projeto', 'Comitê', 2);
+	await page.getByRole('button', { name: 'Com mais detalhes' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Nova linha' });
+	for (const label of ['Projeto', 'Final']) await dialog.getByRole('combobox', { name: 'Acrescentar uma atividade' }).selectOption({ label });
+	await dialog.getByLabel('Pessoas').fill('4');
+	await dialog.getByRole('combobox', { name: 'Cargo', exact: true }).selectOption({ label: 'Juiz' });
+	await dialog.getByRole('button', { name: 'Salvar' }).click();
+	await expect(outcome(page)).toHaveText('Salvo: Projeto → Final (Só Juiz), 4.');
+	await roundPicker(page).selectOption({ label: `Nacional da Seleção de ${info.project.name}: Comissários` });
+	await expect(page.getByText('Nenhuma linha ainda.')).toBeVisible();
+	await dayButton(page, 1).click();
+	await addFor(page, 'Final', 'Comissário', 5);
+
 	await page.getByRole('link', { name: 'O evento inteiro, por cargo' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Demanda do evento inteiro');
 	await expect(page.getByText('Soma: Graduados; Comissários.')).toBeVisible();
-
 	const table = page.getByRole('region', { name: 'Lugares por atividade e cargo' });
 	const row = (name: string) => table.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) }).getByRole('cell');
-	// A column for each rank, also Assessor, which nobody asked for.
-	await expect(table.getByRole('columnheader')).toHaveText(['Atividade', 'Comitê', 'Juiz', 'Assessor', 'Total']);
-	await expect(row('Projeto')).toHaveText([/^\s*2\s*completo\s*$/, /^\s*4\s*falta 1\s*$/, '0', /^\s*6\s*falta 1\s*$/]);
+	// A column for each rank, from the highest. Nobody asked for an Assessor Técnico, and the column says so.
+	await expect(table.getByRole('columnheader')).toHaveText(['Atividade', 'Comitê', 'Juiz', 'Assessor Técnico', 'Comissário', 'Total']);
+	await expect(row('Projeto')).toHaveText(['2', '4', '0', '0', '6']);
+	await expect(row('Final')).toHaveText(['0', '4', '0', '5', '9']);
 	// 11 and not 15: the four who do both activities are the same people.
-	await expect(row('Total')).toHaveText([/^\s*2\s*completo/, /^\s*9\s*faltam 6\s*5 ou acima/, '0', /^\s*11\s*faltam 6/]);
+	await expect(row('Total')).toHaveText(['2', '4', '0', '5', '11']);
 
-	// One day: the same rows and columns, so nothing moves.
+	// One day: the same rows and columns, so nothing moves. The first button is the whole event.
 	await dayButton(page, 2).click();
-	await expect(table.getByRole('columnheader')).toHaveCount(5);
-	await expect(row('Projeto')).toHaveText(['0', '0', '0', '0']);
-	await expect(row('Total').last()).toContainText('5');
+	await expect(row('Projeto')).toHaveText(['0', '0', '0', '0', '0']);
+	await expect(row('Total')).toHaveText(['0', '0', '0', '5', '5']);
 
-	await page.getByRole('link', { name: /^Voltar para a demanda/ }).click();
+	await page.getByRole('link', { name: 'Voltar para a demanda de Comissários' }).click();
 	await expect(form(page)).toBeVisible();
 });
 
-test('a leader reads the whole event too, and not how many are there before every result is out', async ({ page }, info) => {
-	await page.route('**/round/demand/event?**', (route) => route.fulfill({ json: eventAnswer(false) }));
+test('a leader reads what the event needs in their activity, and who is missing once the result is out', async ({ page }, info) => {
 	await openAs(page, accountOf('lider', info), '/voluntarios/lideranca');
-	await page.getByRole('button', { name: 'O evento inteiro' }).first().click();
 	const main = page.getByRole('main');
+	await main.getByRole('button', { name: 'O evento inteiro' }).first().click();
 	await expect(main.getByText('Só as linhas com as atividades que você lidera.')).toBeVisible();
-	await expect(main.getByRole('rowheader', { name: 'Total das suas linhas' })).toBeVisible();
-	await expect(main.getByText('Quantos lugares já têm gente aparece aqui quando todos os resultados do evento saírem.')).toBeVisible();
-	await expect(main).not.toContainText(/rodada|falta|completo/i);
+	const total = main.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Total das suas linhas' }) });
+	await expect(total.getByRole('cell').last()).toHaveText(/^\s*2\s*completo\s*$/);
+	await expect(main).not.toContainText(/rodada/i);
+	await page.reload();
+
+	// The same page for somebody whose result is not out: the server does not say how many are there, and the page says when it will.
+	await page.route('**/round/demand/event?**', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, body: (await response.text()).replace(/"filled":\d+/g, '"filled":null') });
+	});
+	await main.getByRole('button', { name: 'O evento inteiro' }).first().click();
+	await expect(main.getByText('Quantos lugares já têm gente aparece aqui quando todos estes resultados saírem.')).toBeVisible();
+	await expect(main).not.toContainText(/falta|completo/i);
 });
 
 /** Opens the page of the leaders, and appoints somebody for Projeto. */

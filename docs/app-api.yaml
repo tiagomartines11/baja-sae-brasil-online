@@ -4462,7 +4462,7 @@ components:
               parent: { type: [integer, 'null'] }
               level: { type: integer }
               may_use: { type: boolean }
-        committee_name: { type: [string, 'null'], description: 'What asking for the committee is called. It is a choice next to the ranks. Null: a line may not ask for it' }
+        committee_name: { type: string, description: 'What asking for the committee is called. It is a choice next to the ranks' }
         ranks: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'The lowest first' }
         credentials: { type: array, items: { $ref: '#/components/schemas/IdAndName' } }
         lines: { type: array, items: { $ref: '#/components/schemas/DemandLine' } }
@@ -4551,7 +4551,7 @@ components:
       required: [needed, filled, or_above]
       properties:
         needed: { type: integer, description: 'Places. One person on three days takes three' }
-        filled: { type: [integer, 'null'], description: 'Null for who leads an activity, until every round of the event has its result out' }
+        filled: { type: [integer, 'null'], description: 'Null for who leads an activity, until every round listed here has its result out' }
         or_above: { type: integer, description: 'How many of the needed ones also take a higher rank' }
     EventPlacesByRole:
       type: object
@@ -4566,7 +4566,7 @@ components:
         sees_all: { type: boolean, description: 'False for who leads an activity: only their lines are counted' }
         rounds:
           type: array
-          description: 'The ones added up. Rounds of reports are not among them'
+          description: 'The ones added up. Rounds of reports are not among them, nor those where a leader leads nothing'
           items:
             type: object
             additionalProperties: false

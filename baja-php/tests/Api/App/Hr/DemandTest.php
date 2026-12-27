@@ -181,23 +181,65 @@ final class DemandTest extends HrApiTestCase
     }
 
     /**
-     * NOT BUILT YET in the services (docs/voluntarios.md, "Demand by rank, with
-     * Comitê"): a line for the committee, and the total of a whole event. Until
-     * then the page does not offer the first, and nobody can save it by hand.
-     *
-     * When this test fails because they are built, that is good news: replace it
-     * with one that writes a line for the committee, copies it and reads its
-     * history, and one that reads the event as HR and as a leader.
+     * "Two people of the committee for Projeto". Comitê is not a rank: the line
+     * has no rank, and that must never read as "anybody". So it is followed
+     * through everything that writes the line again: another number, a copy to
+     * another day, and the history.
      */
-    public function testWhatTheServicesDoNotDoYet(): void
+    public function testALineForTheCommittee(): void
     {
         $hr = $this->with('volunteer_manager');
         $this->normalHours($hr);
-        $this->assertSame(422, $this->change($hr, 'save', ['line' => null, 'data' => $this->data(['projeto'], 2, ['committee' => true])])->status);
-        $page = $this->read($hr);
-        $this->assertSame([null, []], [$page['committee_name'], $page['lines']]);
-        $this->expectException(\LogicException::class);
-        $this->s->demandas->doEvento('99BR', $hr->user);
+        $this->assertSame('Comitê', $this->read($hr)['committee_name']);
+        $line = $this->write($hr, $this->data(['projeto'], 1, ['rank' => $this->rank('juiz')]));
+        $this->assertFalse($line['committee']);
+        $line = $this->change($hr, 'save', ['line' => $line['id'], 'seen' => $line['mark'], 'data' => $this->data(['projeto'], 2, ['committee' => true])])->body['lines'][0];
+        $this->assertSame([true, null, 2], [$line['committee'], $line['rank'], $line['people']]);
+
+        $copied = $this->change($hr, 'copy', ['lines' => [$line['id']], 'days' => ['2099-03-21']])->body['lines'];
+        $this->assertSame([[true, null, 2]], array_map(static fn(array $l): array => [$l['committee'], $l['rank'], $l['people']], $copied));
+        [$last] = $this->get($hr, "manage/volunteers/round/demand/changes?prog=ZZEXEMPLO&round={$this->rodada}&line={$line['id']}")->body['changes'];
+        $this->assertSame([[false, 'Juiz'], [true, null]], [[$last['before']['committee'], $last['before']['rank']], [$last['after']['committee'], $last['after']['rank']]]);
+
+        // The committee AND a rank would mean nothing.
+        $this->assertSame(422, $this->change($hr, 'save', ['line' => null, 'data' => $this->data(['projeto'], 1, ['committee' => true, 'rank' => $this->rank('juiz')])])->status);
+        $this->assertCount(2, $this->read($hr)['lines']);
+    }
+
+    /**
+     * The whole event. HR asks for 2 of the committee in Projeto, for 4 Juiz who
+     * do Projeto and then Final, and for 5 of any kind in Final on another day.
+     * Lea leads Projeto: she gets the first two lines, and not how many people
+     * are already on them.
+     *
+     * A round that has no event yet answers like one that does not exist.
+     */
+    public function testWhatTheWholeEventNeeds(): void
+    {
+        $hr = $this->hr();
+        $this->normalHours($hr);
+        $this->write($hr, $this->data(['projeto'], 2, ['committee' => true]));
+        $this->write($hr, $this->data(['projeto', 'final'], 4, ['rank' => $this->rank('juiz')]));
+        $this->write($hr, $this->data(['final'], 5, ['day' => '2099-03-21']));
+        $lea = $this->leader('projeto');
+        $ask = fn(Caller $who, string $more = ''): Answer => $this->get($who, "manage/volunteers/round/demand/event?prog=ZZEXEMPLO&round={$this->rodada}$more");
+        $this->banco->executar('UPDATE voluntario_atividade SET evento_id = NULL WHERE rodada_id = ?', [$this->rodada]);
+        $this->banco->executar('UPDATE voluntario_rodada SET evento_id = NULL WHERE rodada_id = ?', [$this->rodada]);
+        $this->assertRefused(403, 'forbidden', $ask($hr));
+        $this->s->rodadas->vincularEvento($this->rodada, '96ZX');
+
+        $juiz = "cargo-{$this->rank('juiz')}";
+        $needed = static fn(object|array $places): array => array_map(static fn(array $p): array => [$p['needed'], $p['filled']], json_decode((string) json_encode($places), true));
+        $event = json_decode((string) json_encode($ask($hr)->body), true);
+        $this->assertSame([true, 'Comitê', null], [$event['sees_all'], $event['roles'][0]['name'], end($event['roles'])['name']]);
+        $this->assertEquals(['comite' => [2, 0], $juiz => [4, 0], 'qualquer' => [5, 0]], $needed($event['total']), 'the 4 of both activities count once');
+        $this->assertEquals([['Projeto', ['comite' => [2, 0], $juiz => [4, 0]]], ['Final', [$juiz => [4, 0], 'qualquer' => [5, 0]]]], array_map(static fn(array $a): array => [$a['name'], $needed($a['total'])], $event['activities']));
+        $this->assertSame([[], []], [$event['by_day']['2099-03-18'], $event['by_day']['2099-03-19']], 'days with no line are there too');
+
+        $hers = json_decode((string) json_encode($ask($lea, $this->led('projeto'))->body), true);
+        $this->assertSame([false, ['Projeto']], [$hers['sees_all'], array_column($hers['activities'], 'name')]);
+        $this->assertEquals(['comite' => [2, null], $juiz => [4, null]], $needed($hers['total']));
+        $this->assertRefused(403, 'forbidden', $ask($lea));
     }
 
     /** What the person typed is wrong: a sentence says what to correct, and nothing is written. */

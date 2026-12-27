@@ -37,7 +37,7 @@ export type Role = number | 'committee' | null;
 export function roleChoices({ committee_name, ranks }: Pick<Demand, 'committee_name' | 'ranks'>): { value: Role; name: string }[] {
 	return [
 		{ value: null, name: 'Qualquer' },
-		...(committee_name === null ? [] : [{ value: 'committee' as const, name: committee_name }]),
+		{ value: 'committee', name: committee_name },
 		...ranks.map(({ id, name }) => ({ value: id, name })).reverse()
 	];
 }
