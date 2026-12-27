@@ -39,6 +39,25 @@ final class AnaliseCadastros
     /** What the filter "cpf" takes, and what each item has in "cpf". */
     public const CPF = ['informado', 'nao_tem', 'em_conflito', 'nao_guardado', 'nao_informado'];
 
+    /**
+     * THE RULE OF THE CPF'S STATE, written once: the list shows it, and
+     * aprovar() decides by it. CPF_DE goes after Pessoas::DONO, or donoDe().
+     * CPF_ESTADO is the column, with ditos as "s", cpfs and pares joined.
+     */
+    private const CPF_DE = "ditos AS (
+                SELECT d.raiz, p.cpf_situacao, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.cpf_situacao IS NULL, p.pessoa_id = d.raiz DESC, p.pessoa_id) AS lugar FROM pessoa p JOIN dono d USING (pessoa_id)
+            ), cpfs AS (
+                SELECT d.raiz, MAX(doc.cpf_indice) AS indice FROM pessoa_documento doc JOIN dono d USING (pessoa_id) GROUP BY d.raiz
+            ), pares AS (
+                SELECT raiz, COUNT(DISTINCT outra) AS quantos, MAX(FIND_IN_SET('cpf', sinais) > 0) AS de_cpf FROM (
+                    SELECT a.raiz, b.raiz AS outra, u.sinais FROM pessoa_duplicata u JOIN dono a ON a.pessoa_id = u.pessoa_a_id JOIN dono b ON b.pessoa_id = u.pessoa_b_id WHERE u.decisao IS NULL AND a.raiz <> b.raiz
+                    UNION ALL SELECT b.raiz, a.raiz, u.sinais FROM pessoa_duplicata u JOIN dono a ON a.pessoa_id = u.pessoa_a_id JOIN dono b ON b.pessoa_id = u.pessoa_b_id WHERE u.decisao IS NULL AND a.raiz <> b.raiz
+                ) t GROUP BY raiz
+            )";
+    private const CPF_ESTADO = "CASE WHEN s.cpf_situacao = 'em_conflito' AND (cpfs.raiz IS NULL OR pares.de_cpf = 1) THEN 'em_conflito'
+                         WHEN cpfs.raiz IS NOT NULL THEN 'informado'
+                         WHEN s.cpf_situacao IS NULL OR s.cpf_situacao = 'informado' THEN 'nao_informado' ELSE s.cpf_situacao END";
+
     public function __construct(
         private Banco $banco,
         private Clock $relogio,
@@ -197,6 +216,19 @@ final class AnaliseCadastros
     }
 
     /**
+     * One registration as listar() gives it, without going through the others.
+     * To look again at each of many before aprovar(): ler() asks the database
+     * for much more.
+     *
+     * @return array<string, mixed>
+     */
+    public function item(int $cadastroId, User $leitor): array
+    {
+        $c = $this->cadastro($cadastroId, $leitor, Permission::VOLUNTARIO_MANAGE);
+        return $this->itemDe($c['programa_id'], $this->pessoas->registros((int) $c['pessoa_id']));
+    }
+
+    /**
      * One registration, for the page where HR decides.
      *
      * @return array<string, mixed> what listar() gives, and: cpf_mascarado, dados (Pessoas::dados), emails, formacoes, vinculos, areas,
@@ -210,7 +242,7 @@ final class AnaliseCadastros
     {
         $c = $this->cadastro($cadastroId, $leitor, Permission::VOLUNTARIO_MANAGE);
         $registros = $this->pessoas->registros((int) $c['pessoa_id']);
-        $item = $this->pagina($c['programa_id'], 'pessoa_id = ?', [$registros[0]], 'cadastro_id', 1)->itens[0] ?? throw new Recusado(Recusado::NAO_EXISTE, 'Cadastro não encontrado.');
+        $item = $this->itemDe($c['programa_id'], $registros);
         $em = Banco::marcas($registros);
         try {
             $cpf = $this->cpf->mascarado($registros[0]);
@@ -271,8 +303,9 @@ final class AnaliseCadastros
     {
         $this->banco->transacao(function () use ($cadastroId, $cargoId, $autor, $semCpf, $motivo): void {
             $c = $this->cadastro($cadastroId, $autor, Permission::VOLUNTARIO_APPROVE);
-            [$pessoaId] = $this->pessoas->travar((int) $c['pessoa_id']);
-            $cpf = $this->pagina($c['programa_id'], 'pessoa_id = ?', [$pessoaId], 'cadastro_id', 1)->itens[0]['cpf'] ?? null;
+            $registros = $this->pessoas->travar((int) $c['pessoa_id']);
+            $pessoaId = $registros[0];
+            $cpf = $this->estadoDoCpf($registros);
             if ($cpf === 'em_conflito') {
                 throw new Recusado(Recusado::EM_USO, 'O CPF informado está em outro cadastro. Resolva antes: ou são a mesma pessoa, ou um dos números está errado.');
             }
@@ -374,34 +407,76 @@ final class AnaliseCadastros
     }
 
     /**
-     * The registrations of a program, one for each person, with everything
-     * worked out by MySQL: one query however many people there are.
+     * What the list says in "cpf" about one person, without reading the list:
+     * HR approves many people in one request.
+     *
+     * @param int[] $registros as Pessoas::registros() gives them
+     */
+    private function estadoDoCpf(array $registros): string
+    {
+        return (string) $this->banco->valor(
+            $this->donoComPares($registros) . ', ' . self::CPF_DE . ' SELECT ' . self::CPF_ESTADO . ' FROM ditos s LEFT JOIN cpfs ON cpfs.raiz = s.raiz LEFT JOIN pares ON pares.raiz = s.raiz WHERE s.lugar = 1 AND s.raiz = ?',
+            [$registros[0]]
+        );
+    }
+
+    /** @param int[] $registros as Pessoas::registros() gives them */
+    private function itemDe(string $programaId, array $registros): array
+    {
+        [$com, $valores] = $this->lista($programaId, $this->donoComPares($registros));
+        $linhas = $this->banco->linhas("$com SELECT * FROM lista WHERE pessoa_id = ?", [...$valores, $registros[0]]);
+        return $this->itens($programaId, $linhas)[0] ?? throw new Recusado(Recusado::NAO_EXISTE, 'Cadastro não encontrado.');
+    }
+
+    /**
+     * The start of a query about one person: them, and whoever may be the
+     * same person as them, because a pair counts only with both in it.
+     *
+     * @param int[] $registros as Pessoas::registros() gives them
+     */
+    private function donoComPares(array $registros): string
+    {
+        $em = Banco::marcas($registros);
+        $pares = $this->banco->linhas("SELECT pessoa_a_id, pessoa_b_id FROM pessoa_duplicata WHERE decisao IS NULL AND (pessoa_a_id IN ($em) OR pessoa_b_id IN ($em))", [...$registros, ...$registros]);
+        $outras = array_diff(array_merge(...array_map(array_values(...), $pares)), $registros);
+        return Pessoas::donoDe([$registros[0], ...array_map(fn(int|string $id) => $this->pessoas->sobrevivente((int) $id), $outras)]);
+    }
+
+    /**
+     * A page of the registrations of a program.
      *
      * @param string $onde over the columns of "lista" below; written here, never by a visitor
      */
     private function pagina(string $programaId, string $onde, array $valores, string $ordem, int $pagina): Pagina
     {
         $pagina = max(1, $pagina);
+        [$com, $daLista] = $this->lista($programaId, Pessoas::DONO);
+        $valores = [...$daLista, ...$valores];
+        $total = (int) $this->banco->valor("$com SELECT COUNT(*) FROM lista WHERE $onde", $valores);
+        $linhas = $this->banco->linhas("$com SELECT * FROM lista WHERE $onde ORDER BY $ordem LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
+        return new Pagina($this->itens($programaId, $linhas), $total, $pagina);
+    }
+
+    /**
+     * "lista": the registrations of a program, one for each person, with
+     * everything worked out by MySQL. One query however many people there are.
+     *
+     * @param string $dono Pessoas::DONO, or donoComPares() for one person
+     * @return array{0: string, 1: list<mixed>} the start of a query, and its values
+     */
+    private function lista(string $programaId, string $dono): array
+    {
         $hoje = $this->relogio->now()->format('Y-m-d');
         $programas = $this->cadastros->programaEAcima($programaId);
         $marcas = Banco::marcas($programas);
         $formado = FichaPessoa::formadoSql((int) substr($hoje, 0, 4));
-        $com = Pessoas::DONO . ", vale AS (
+        return [$dono . ", vale AS (
                 SELECT c.*, d.raiz, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY " . RegistroCadastro::ORDEM . ") AS lugar
                 FROM voluntario_cadastro c JOIN dono d USING (pessoa_id) WHERE c.programa_id = ? AND c.estado <> 'rascunho'
             ), cargos AS (
                 " . FichaPessoa::cargosSql($marcas) . "
-            ), ditos AS (
-                SELECT d.raiz, p.cpf_situacao, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY p.cpf_situacao IS NULL, p.pessoa_id = d.raiz DESC, p.pessoa_id) AS lugar FROM pessoa p JOIN dono d USING (pessoa_id)
-            ), cpfs AS (
-                SELECT d.raiz, MAX(doc.cpf_indice) AS indice FROM pessoa_documento doc JOIN dono d USING (pessoa_id) GROUP BY d.raiz
-            ), conferidas AS (
+            ), " . self::CPF_DE . ", conferidas AS (
                 SELECT DISTINCT d.raiz FROM pessoa p JOIN dono d USING (pessoa_id) JOIN cpfs ON cpfs.raiz = d.raiz AND cpfs.indice = p.identidade_indice WHERE p.identidade_conferida_em IS NOT NULL
-            ), pares AS (
-                SELECT raiz, COUNT(DISTINCT outra) AS quantos, MAX(FIND_IN_SET('cpf', sinais) > 0) AS de_cpf FROM (
-                    SELECT a.raiz, b.raiz AS outra, u.sinais FROM pessoa_duplicata u JOIN dono a ON a.pessoa_id = u.pessoa_a_id JOIN dono b ON b.pessoa_id = u.pessoa_b_id WHERE u.decisao IS NULL AND a.raiz <> b.raiz
-                    UNION ALL SELECT b.raiz, a.raiz, u.sinais FROM pessoa_duplicata u JOIN dono a ON a.pessoa_id = u.pessoa_a_id JOIN dono b ON b.pessoa_id = u.pessoa_b_id WHERE u.decisao IS NULL AND a.raiz <> b.raiz
-                ) t GROUP BY raiz
             ), formados AS (
                 SELECT d.raiz, $formado AS formado FROM pessoa_formacao f JOIN dono d USING (pessoa_id) GROUP BY d.raiz
             ), nomes AS (
@@ -420,9 +495,7 @@ final class AnaliseCadastros
                 " . RelacoesEquipe::sql() . "
             ), lista AS (
                 SELECT v.cadastro_id, v.raiz AS pessoa_id, p.nome, p.apelido, v.estado, v.origem, v.enviado_em,
-                    CASE WHEN s.cpf_situacao = 'em_conflito' AND (cpfs.raiz IS NULL OR pares.de_cpf = 1) THEN 'em_conflito'
-                         WHEN cpfs.raiz IS NOT NULL THEN 'informado'
-                         WHEN s.cpf_situacao IS NULL OR s.cpf_situacao = 'informado' THEN 'nao_informado' ELSE s.cpf_situacao END AS cpf,
+                    " . self::CPF_ESTADO . " AS cpf,
                     conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.inicial_para AS cargo_inicial_para, v.cargo_sugerido_id,
                     formados.formado, COALESCE(pares.quantos, 0) AS duplicatas,
                     e.relacao_id, e.texto AS relacao_texto, e.resultado AS relacao_resultado,
@@ -433,10 +506,12 @@ final class AnaliseCadastros
                     LEFT JOIN relacoes e ON e.raiz = v.raiz AND e.lugar = 1 LEFT JOIN nomes ON nomes.raiz = v.raiz LEFT JOIN erros ON erros.raiz = v.raiz
                     LEFT JOIN telefones t ON t.raiz = v.raiz AND t.lugar = 1 LEFT JOIN entregas n ON n.raiz = v.raiz AND n.lugar = 1 LEFT JOIN enderecos ON enderecos.raiz = v.raiz
                 WHERE v.lugar = 1
-            )";
-        $valores = [$programaId, ...$programas, $hoje, $hoje, $programaId, ...$valores];
-        $total = (int) $this->banco->valor("$com SELECT COUNT(*) FROM lista WHERE $onde", $valores);
-        $linhas = $this->banco->linhas("$com SELECT * FROM lista WHERE $onde ORDER BY $ordem LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
+            )", [$programaId, ...$programas, $hoje, $hoje, $programaId]];
+    }
+
+    /** The rows of "lista", as listar() gives them. */
+    private function itens(string $programaId, array $linhas): array
+    {
         $sugestoes = [];
         $sugerir = function (?int $id) use (&$sugestoes): ?array {
             return $id === null ? null : $sugestoes[$id] ??= $this->cargo($id);
@@ -445,7 +520,7 @@ final class AnaliseCadastros
         foreach (array_unique(array_filter(array_column($linhas, 'formado'), static fn(mixed $f) => $f !== null)) as $f) {
             $inicial[(int) $f] = $this->ficha->cargoSugerido($programaId, (bool) $f);
         }
-        return new Pagina(array_map(static fn(array $l) => [
+        return array_map(static fn(array $l) => [
             'cadastro_id' => (int) $l['cadastro_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'estado' => $l['estado'], 'origem' => $l['origem'],
             'enviado_em' => $l['enviado_em'], 'cpf' => $l['cpf'], 'identidade_conferida' => (bool) $l['identidade_conferida'],
             'cargo' => $l['cargo_id'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
@@ -455,7 +530,7 @@ final class AnaliseCadastros
             'relacao' => $l['relacao_id'] === null ? null : [
                 'relacao_id' => (int) $l['relacao_id'], 'texto' => $l['relacao_texto'], 'aguarda' => $l['relacao_resultado'] === null, 'resultado' => $l['relacao_resultado'],
             ],
-        ], $linhas), $total, $pagina);
+        ], $linhas);
     }
 
     /** The row, once this user may do this with it. The same words when it does not exist. */
