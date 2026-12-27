@@ -63,6 +63,7 @@ abstract class Comando
             }
             $o[$nome] = $comValor ? $p[2] : true;
         }
+        $this->s->registro->comando(self::nome());
         try {
             return $this->executar($o);
         } catch (Recusado $e) {
@@ -70,8 +71,17 @@ abstract class Comando
         } catch (Throwable $e) {
             // Not the message: a database error can quote the row.
             $this->dizer(sprintf("Falhou: %s em %s:%d. %s\n", $e::class, basename($e->getFile()), $e->getLine(), $this->aoFalhar()));
+        } finally {
+            $this->s->registro->comando(null);
         }
         return self::FALHOU;
+    }
+
+    /** "cadastro-base" for CadastroBaseComando: how the record of every change calls it. */
+    private static function nome(): string
+    {
+        $classe = substr(strrchr('\\' . static::class, '\\'), 1);
+        return strtolower((string) preg_replace('/(?<!^)[A-Z]/', '-$0', preg_replace('/Comando$/', '', $classe)));
     }
 
     protected function dizer(string $texto): void

@@ -43,7 +43,7 @@ final class PapelTest extends InscricaoDbTestCase
         parent::setUp();
         $this->con->exec("INSERT INTO programa (programa_id, nome, parent_id) VALUES ('ZZSUB', 'Regional de teste', 'ZZEXEMPLO')");
         $this->rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
-        $this->s->cadastros->salvar('comite', 'ZZSUB', 'zz-regional', ['nome' => 'Comitê regional', 'abrangencia' => 'regional']);
+        $this->s->cadastros->salvar('comite', 'ZZSUB', 'zz-regional', ['nome' => 'Comitê regional', 'abrangencia' => 'regional'], null);
         foreach (['Ana' => 'juiz', 'Bia' => 'comissario', 'Caio' => null] as $nome => $cargo) {
             $this->ids[$nome] = $id = $this->novata("$nome Teste");
             $this->inscrever($id);
@@ -186,8 +186,8 @@ final class PapelTest extends InscricaoDbTestCase
     public function testItIsNotARankAnyMore(): void
     {
         foreach (['comite' => 'Membro', 'outro' => 'Comitê', 'outro-2' => ' COMITE '] as $codigo => $nome) {
-            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', $codigo, ['nome' => $nome]));
+            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', $codigo, ['nome' => $nome], null));
         }
-        $this->assertGreaterThan(0, $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', 'zz-comissao', ['nome' => 'Comissão']));
+        $this->assertGreaterThan(0, $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', 'zz-comissao', ['nome' => 'Comissão'], null));
     }
 }

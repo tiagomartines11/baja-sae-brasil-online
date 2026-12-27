@@ -183,7 +183,7 @@ final class ProfileTest extends VolunteerApiTestCase
     {
         $bia = $this->registered('Bia Teste');
         $person = (int) $this->s->pessoas->porConta($bia->forumUserId);
-        $this->s->ficha->registrarVinculo($person, $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro']), 'ZZEXEMPLO', ['equipe' => 'Equipe Que Só o RH Sabe'], 'importacao');
+        $this->s->ficha->registrarVinculo($person, $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro'], null), 'ZZEXEMPLO', ['equipe' => 'Equipe Que Só o RH Sabe'], 'importacao');
         $this->assertStringNotContainsString('Equipe Que Só o RH Sabe', (string) json_encode($this->get($bia, 'profile')->body, JSON_UNESCAPED_UNICODE));
         $this->assertFalse($this->card($bia, 'identity')['data']['is_checked']);
     }

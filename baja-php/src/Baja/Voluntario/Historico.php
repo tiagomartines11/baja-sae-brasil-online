@@ -37,7 +37,7 @@ final class Historico
 
     private const CAMPOS = ['atividade_catalogo_id', 'certeza', 'evento_id', 'evento_texto', 'ano', 'dia', 'rodada_id', 'resultado'];
 
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
     {
     }
 
@@ -140,7 +140,7 @@ final class Historico
                 $fatos[] = ['atividade' => (int) $h['atividade_catalogo_id'], 'evento' => self::evento($h)];
             }
         }
-        return (new Cadastros($this->banco))->arvoreDoCatalogo()->experiencia($fatos);
+        return $this->cadastros->arvoreDoCatalogo()->experiencia($fatos);
     }
 
     /** Recorded as absent, or as not having delivered: it happened, and it is not taking part. */

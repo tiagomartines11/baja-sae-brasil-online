@@ -5,6 +5,8 @@ namespace Baja\Pessoa;
 
 use Baja\Perfil\Entrada;
 use Baja\Rbac\Clock;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Validacao\Email;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
@@ -30,7 +32,7 @@ final class EmailsPessoa
     private const VALIDADE = '+2 days';
     private const GUARDAR_DIAS = 7;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Fila $fila)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Fila $fila, private Registro $registro)
     {
     }
 
@@ -117,8 +119,10 @@ final class EmailsPessoa
                 [Links::marca($segredo), $this->agora(), ...$registros]
             ) ?? throw new Recusado(Recusado::LINK_INVALIDO, 'Este link não vale mais, ou é de outra conta do fórum. Peça outro no seu perfil.');
             $outras = array_diff($this->pessoas->porEmail($pendente['email']), $registros);
-            $this->pessoas->adicionarEmail($registros[0], $pendente['email']);
-            $this->banco->executar('UPDATE pessoa_email SET confirmado_em = COALESCE(confirmado_em, ?) WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $pendente['email'], ...$registros]);
+            $this->registro->pessoa($registros[0], Quem::pessoa(), function () use ($registros, $pendente): void {
+                $this->pessoas->adicionarEmail($registros[0], $pendente['email']);
+                $this->banco->executar('UPDATE pessoa_email SET confirmado_em = COALESCE(confirmado_em, ?) WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $pendente['email'], ...$registros]);
+            });
             foreach ($outras as $outra) {
                 $this->pessoas->apontarDuplicata($registros[0], $outra, ['email']); // For HR. The person is not told.
             }
@@ -142,7 +146,7 @@ final class EmailsPessoa
     public function remover(int $pessoaId, #[\SensitiveParameter] string $email): void
     {
         $email = (string) Pessoas::email($email);
-        $this->banco->transacao(function () use ($pessoaId, $email): void {
+        $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($pessoaId, $email): void {
             $registros = $this->pessoas->travar($pessoaId);
             if (($this->pessoas->emailPrincipal($registros[0])['email'] ?? null) === $email) {
                 throw new Recusado(Recusado::ESTADO, 'Este é o e-mail da sua conta do fórum. Para trocar, mude lá.');
@@ -151,7 +155,7 @@ final class EmailsPessoa
             if ($this->banco->executar('DELETE FROM pessoa_email WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$email, ...$registros]) === 0) {
                 throw new Recusado(Recusado::NAO_EXISTE, 'Este e-mail não está no seu perfil. Recarregue a página.');
             }
-        }, concorrida: true);
+        });
     }
 
     private function agora(): string

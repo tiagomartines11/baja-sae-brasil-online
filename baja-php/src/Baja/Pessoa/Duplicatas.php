@@ -7,6 +7,8 @@ use Baja\Model\User;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Candidaturas;
 use Baja\Voluntario\EstadoCandidatura;
 
@@ -53,6 +55,7 @@ final class Duplicatas
         private AcessoPessoa $acesso,
         private Contas $contas,
         private Candidaturas $candidaturas,
+        private Registro $registro,
     ) {
     }
 
@@ -176,11 +179,13 @@ final class Duplicatas
                 throw new Recusado(Recusado::ESTADO, 'Este cadastro não foi unido a outro. Se ele é o que ficou, use o código do que foi unido a ele.');
             }
             $todos = $this->pessoas->travar((int) $saiu['pessoa_id']);
-            $this->banco->executar('UPDATE pessoa SET unida_a_id = NULL WHERE pessoa_id = ?', [$saiu['pessoa_id']]);
-            $dele = $this->pessoas->registros((int) $saiu['pessoa_id']);
-            // A link sent to one of them could now connect an account to the other.
-            (new Links($this->banco, $this->relogio))->cancelarTodos($todos);
-            $this->marcar($dele, array_values(array_diff($todos, $dele)), self::DIFERENTE, $autor);
+            $this->registro->feito('pessoa.separar', Quem::usuario($autor->getUserId()), function () use ($saiu, $todos, $autor): void {
+                $this->banco->executar('UPDATE pessoa SET unida_a_id = NULL WHERE pessoa_id = ?', [$saiu['pessoa_id']]);
+                $dele = $this->pessoas->registros((int) $saiu['pessoa_id']);
+                // A link sent to one of them could now connect an account to the other.
+                (new Links($this->banco, $this->relogio))->cancelarTodos($todos);
+                $this->marcar($dele, array_values(array_diff($todos, $dele)), self::DIFERENTE, $autor);
+            }, fn(): array => [['pessoa' => (int) $saiu['pessoa_id'], 'alvo' => $this->codigo($todos[0])]]);
         });
     }
 
@@ -202,7 +207,7 @@ final class Duplicatas
                 : 'já eram a mesma pessoa';
         }
         if ($decisao === self::DIFERENTE) {
-            $this->marcar($a, $b, self::DIFERENTE, $autor);
+            $this->registro->feito('pessoa.diferente', Quem::usuario($autor->getUserId()), fn() => $this->marcar($a, $b, self::DIFERENTE, $autor), fn(): array => [['pessoa' => $b[0], 'alvo' => $this->codigo($a[0])]]);
             return 'são pessoas diferentes';
         }
         if (!in_array($decisao, self::DECISOES, true)) {
@@ -227,7 +232,7 @@ final class Duplicatas
             if (!$this->cpf->tem($saem[0])) {
                 throw new Recusado(Recusado::VALOR_INVALIDO, 'O cadastro que sai não tem CPF para apagar: use "mesma".');
             }
-            $this->cpf->apagar($saem[0]);
+            $this->registro->pessoa($saem[0], Quem::usuario($autor->getUserId()), fn() => $this->cpf->apagar($saem[0]));
             $texto .= '; o CPF do que saiu foi apagado';
         } elseif ($this->cpf->tem($ficam[0]) && $this->cpf->tem($saem[0])) {
             throw new Recusado(Recusado::EM_USO, 'Os dois cadastros têm CPF, e os números são diferentes: devem ser duas pessoas. Se um dos números está errado, veja "mesma-cpf-errado" na documentação.');
@@ -240,8 +245,10 @@ final class Duplicatas
             $this->contas->dispensar($saem[0], $autor->getUserId());
             $texto .= '; os dois tinham conta do fórum: vale só a do que ficou, avise a pessoa';
         }
-        $this->banco->executar('UPDATE pessoa SET unida_a_id = ?, atualizado_em = ? WHERE pessoa_id = ?', [$ficam[0], $this->agora(), $saem[0]]);
-        $this->marcar($ficam, $saem, self::MESMA, $autor);
+        $this->registro->feito('pessoa.unir', Quem::usuario($autor->getUserId()), function () use ($ficam, $saem, $autor): void {
+            $this->banco->executar('UPDATE pessoa SET unida_a_id = ?, atualizado_em = ? WHERE pessoa_id = ?', [$ficam[0], $this->agora(), $saem[0]]);
+            $this->marcar($ficam, $saem, self::MESMA, $autor);
+        }, fn(): array => [['pessoa' => $saem[0], 'alvo' => $this->codigo($ficam[0])]]);
         return $texto;
     }
 

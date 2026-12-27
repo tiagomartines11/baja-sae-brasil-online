@@ -6,6 +6,8 @@ namespace Baja\Perfil;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 use Baja\Voluntario\Programas;
 use Baja\Voluntario\Textos;
@@ -43,7 +45,7 @@ final class Perfil
      * @param Cartao[]            $gerais the cards any part may ask for
      * @param ParteDaPlataforma[] $partes
      */
-    public function __construct(private Banco $banco, private Pessoas $pessoas, private Textos $textos, private Programas $programas, array $gerais, private array $partes)
+    public function __construct(private Banco $banco, private Pessoas $pessoas, private Textos $textos, private Programas $programas, private Registro $registro, array $gerais, private array $partes)
     {
         foreach ([...$gerais, ...array_merge(...array_map(static fn(ParteDaPlataforma $p) => $p->cartoes(), $partes))] as $cartao) {
             $this->cartoes[$cartao->codigo()] = $cartao;
@@ -192,8 +194,11 @@ final class Perfil
         foreach (array_keys(array_diff_key($dados, $atual['dados'])) as $estranho) {
             throw Entrada::erro((string) $estranho, 'Este campo não existe no seu perfil.');
         }
-        $sugestoes = $this->cartoes[$cartao]->salvar($pessoaId, $programaId, $dados);
-        $this->pessoas->marcarAtualizada($pessoaId);
+        $sugestoes = $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($pessoaId, $programaId, $cartao, $dados): array {
+            $sugestoes = $this->cartoes[$cartao]->salvar($pessoaId, $programaId, $dados);
+            $this->pessoas->marcarAtualizada($pessoaId);
+            return $sugestoes;
+        });
         $novo = $this->montar($pessoaId, $programaId, $cartao, $partes);
         $faltando = [];
         foreach ($this->cartoes[$cartao]->problemas($pessoaId, $programaId, $this->cartoes[$cartao]->ler($pessoaId, $programaId)) as $campo => $p) {

@@ -8,6 +8,8 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\Dono;
@@ -56,9 +58,10 @@ final class Inscricoes
         private ParteVoluntarios $parte,
         private CartaoEquipes $equipes,
         private RelacoesEquipe $relacoes,
-        private RegistroCadastro $registro,
+        private RegistroCadastro $registroCadastro,
         private AceiteRegras $aceite,
         private SigilosasPorLugar $sigilosas,
+        private Registro $registro,
     ) {
     }
 
@@ -127,7 +130,7 @@ final class Inscricoes
     {
         $campanha = $this->aberta($campanhaId);
         $programa = (string) $campanha['programa_id'];
-        $cadastro = $this->registro->vale($programa, $pessoaId);
+        $cadastro = $this->registroCadastro->vale($programa, $pessoaId);
         Voluntariado::exigirNaoRecusado($cadastro, $this->modelos);
         if (($cadastro['estado'] ?? EstadoCadastro::RASCUNHO->value) === EstadoCadastro::RASCUNHO->value) {
             throw new Recusado(Recusado::ESTADO, 'Antes de se inscrever, peça para ser voluntário.');
@@ -176,7 +179,7 @@ final class Inscricoes
         if ($erros !== []) {
             throw new RespostasInvalidas($erros);
         }
-        return $this->banco->transacao(function () use ($campanha, $campanhaId, $pessoaId, $versaoId, $privacidadeId, $perguntas, $respostas, $antes): array {
+        return $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($campanha, $campanhaId, $pessoaId, $versaoId, $privacidadeId, $perguntas, $respostas, $antes): array {
             $pessoaId = $this->pessoas->sobrevivente($pessoaId);
             $inscricaoId = $this->inscricao($campanhaId, $pessoaId); // From here on the person is locked.
             $agora = $this->relogio->now()->format('Y-m-d H:i:s');
@@ -193,7 +196,7 @@ final class Inscricoes
             // Once per sign-up: correcting an answer does not send another e-mail.
             $this->fila->colocar("inscricao_recebida:$inscricaoId", Modelos::INSCRICAO_RECEBIDA, (string) $campanha['programa_id'], $pessoaId, ['campanha_id' => $campanhaId]);
             return ['inscricao_id' => $inscricaoId, 'avisos' => []];
-        }, concorrida: true);
+        });
     }
 
     /** What the profile needs before signing up. Not the photo: a program may start to require one after somebody was approved, and that takes nothing away. */
@@ -360,7 +363,7 @@ final class Inscricoes
     public function cancelar(int $campanhaId, int $pessoaId, ?string $motivo = null): void
     {
         $i = $this->interna($campanhaId, $pessoaId) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Você não tem inscrição neste evento.');
-        $this->banco->transacao(function () use ($i, $motivo): void {
+        $this->registro->pessoa((int) $i['pessoa_id'], Quem::pessoa(), function () use ($i, $motivo): void {
             foreach ($i['candidaturas'] as $c) {
                 if (in_array(EstadoCandidatura::DESISTIU, EstadoCandidatura::from($c['estado'])->seguintes(), true)) {
                     $this->candidaturas->mudar((int) $c['candidatura_id'], EstadoCandidatura::DESISTIU, 'pessoa', $motivo);

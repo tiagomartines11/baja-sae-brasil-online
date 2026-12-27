@@ -6,6 +6,9 @@ namespace Baja\Voluntario;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * How a program works with volunteers (table voluntario_programa,
@@ -23,7 +26,7 @@ final class Programas
     public const FOTO_OBRIGATORIA = 'obrigatoria';
     public const FOTO_OPCIONAL = 'opcional';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Registro $registro)
     {
     }
 
@@ -49,8 +52,10 @@ final class Programas
         if ($atual === $valores) {
             return;
         }
-        $this->banco->executar('DELETE FROM voluntario_programa WHERE programa_id = ?', [$programaId]);
-        $this->banco->inserir('voluntario_programa', ['programa_id' => $programaId] + $valores + ['autor_id' => $autorId, 'atualizado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
+        $this->registro->mudanca(Assunto::PROGRAMA, $programaId, Quem::usuario($autorId), function () use ($programaId, $valores, $autorId): void {
+            $this->banco->executar('DELETE FROM voluntario_programa WHERE programa_id = ?', [$programaId]);
+            $this->banco->inserir('voluntario_programa', ['programa_id' => $programaId] + $valores + ['autor_id' => $autorId, 'atualizado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
+        });
     }
 
     /** The program that keeps the registrations of this one: itself when nobody set anything up. */

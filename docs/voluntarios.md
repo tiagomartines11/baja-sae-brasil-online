@@ -19,6 +19,7 @@ stages.
 - [After selection: the items](#after-selection-the-items)
 - [E-mails](#e-mails)
 - [How long things are kept](#how-long-things-are-kept)
+- [The record of every change](#the-record-of-every-change)
 - [Runbook: the scheduled commands](#runbook-the-scheduled-commands)
 - [Imports](#imports)
 - [Two records of one person](#two-records-of-one-person)
@@ -132,23 +133,70 @@ the CPFs are lost**: people have to give them again.
    docker compose exec -T baja-app php -r 'echo strlen(base64_decode((string) getenv("STORAGE_ENCRYPTION_KEY"), true)) === 32 ? "ok\n" : "MISSING\n";'
    ```
 
-2. The history table has two triggers, and MySQL refuses to let the
-   application's account create a trigger (error 1419) unless this is on. As
-   the MySQL root user:
+2. **An administrator step, before migrating.** Two tables have triggers, which
+   stop anybody from changing the past. MySQL refuses to let the application's
+   account create one (error 1419) unless this is on. In the folder with
+   `docker-compose.yml`:
 
-   ```sql
-   SET GLOBAL log_bin_trust_function_creators = 1;
+   ```
+   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SET GLOBAL log_bin_trust_function_creators = 1; SELECT @@GLOBAL.log_bin_trust_function_creators AS ligado"'
    ```
 
-3. Run the migrations as usual. `1798500000` is the one for sign-up,
-   `1798600000` to `1798600200` the ones for registration and approval, and
-   `1798650000` to `1798650200` the ones for the profile, and `1798770000` and
-   `1798770100` the ones for the fixes after the first test. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
-4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
+   Expected (a warning about the password on the command line is normal):
 
-If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
-not. Every command then says the author has no permission, because the
-permissions come with the last one. Do step 2 and migrate again.
+   ```
+   ligado
+   1
+   ```
+
+   **Also on a server that already has the volunteers' tables, such as
+   staging**: `1798770200` has a trigger too.
+
+3. Run the migrations as usual, `./propel migration:migrate`. Expected, at the
+   end:
+
+   ```
+   Executing migration PropelMigration_1798770200 up
+   The record of every change (BAJAAPP-141)
+   2 of 2 SQL statements executed successfully on datasource "resultados"
+   Migration complete. No further migration to execute.
+   ```
+
+   | Migrations | For | Trigger |
+   |---|---|---|
+   | `1798400000` to `1798400200` | people and history | yes |
+   | `1798500000` | sign-up | |
+   | `1798600000` to `1798600200` | registration and approval | |
+   | `1798650000` to `1798650200` | the profile | |
+   | `1798770000` and `1798770100` | the fixes after the first test | |
+   | `1798770200` | the record of every change | yes |
+
+4. Turn it off again. The same command with `0`:
+
+   ```
+   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SET GLOBAL log_bin_trust_function_creators = 0; SELECT @@GLOBAL.log_bin_trust_function_creators AS ligado"'
+   ```
+
+   Expected: `ligado`, then `0`.
+
+5. Check that the last trigger is there:
+
+   ```
+   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" baja_resultados -e "SHOW TRIGGERS LIKE \"voluntario_registro\"\G"'
+   ```
+
+   Expected: `Trigger: voluntario_registro_no_update`, and other lines. Nothing
+   printed: it is missing.
+
+**If step 2 was forgotten**, the migration stops with `Failed to execute SQL
+"CREATE TRIGGER ...` and `General error: 1419 You do not have the SUPER
+privilege`. Nothing is lost: do step 2 and migrate again. It goes on from where
+it stopped. Do not leave it there:
+
+- stopped at `1798400100`: every command says that the author has no permission,
+  because the permissions come with a later migration;
+- stopped at `1798770200`: everything works, but a row of the record could be
+  changed.
 
 **On a test server with real data**, set `VOLUNTARIO_EMAIL_PERMITIDOS` in the
 `.env` before anything else: see [E-mails](#e-mails).
@@ -619,7 +667,7 @@ command says so. The days go in the JSON file, and are the same for every
 program:
 
 ```json
-"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0, "fotos": 0}
+"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0, "fotos": 0, "registro": 0}
 ```
 
 (The zeros are to be replaced: 0 is refused.)
@@ -634,6 +682,7 @@ program:
 | | a registration that was begun and never sent | the last save |
 | `mensagens` | the record of e-mails sent, and old links | when they were made |
 | `fotos` | the photo | the last of these: it was sent, they sent their registration, a round they signed up to ended |
+| `registro` | rows of [the record of every change](#the-record-of-every-change) that are about a person. Those about settings stay | the change |
 
 Always kept: that the person signed up and how it ended, their history, and
 what they accepted and when. The periods for a person's record and for the
@@ -652,6 +701,66 @@ consents to must say all this: see `consentimento-alimentar` in
 **Neither is in the nightly backup.** After a restore they
 are gone, and everybody shows as "not answered", so they are asked again. See
 [`backup-restore.md`](backup-restore.md#8-volunteers-e-mails-and-dietary-restrictions--only-for-baja_resultados).
+
+## The record of every change
+
+Every change leaves who, when and what. Where, depends on what changed.
+
+**Some things have a history of their own**, a row for each change, as before:
+
+| What | Where |
+|---|---|
+| rank, standing, credential, committee seat | `pessoa_cargo`, `pessoa_situacao`, `pessoa_credencial`, `pessoa_comite` |
+| registration, and its approval | `voluntario_cadastro_mudanca` |
+| the state of a candidacy | `voluntario_candidatura_mudanca` |
+| what they did at each event | `voluntario_historico` |
+| the forum account, the name, a photo HR removed | `pessoa_conta_mudanca`, `pessoa_nome_mudanca`, `pessoa_foto_remocao` |
+| ties to teams, and what HR decided | `pessoa_relacao_equipe`, `pessoa_relacao_avaliacao` |
+| who read a CPF or a sensitive answer | `pessoa_acesso_restrito` |
+| texts, and who accepted them | `voluntario_texto`, `voluntario_aceite` |
+
+**Everything else is in one table**, `voluntario_registro`:
+
+- campaigns (dates, audience, form, state) and the exceptions to the audience,
+  also when one is taken back;
+- rounds, their event, their activities and their items;
+- who became a leader, and who is not one any more;
+- forms, e-mail texts, the sender, retention periods and the lists (ranks,
+  committees, courses, the catalogue of activities);
+- what a person, or HR for them, changes on the profile, their days and
+  preferences, and each time a form is sent. The answers sent before stay in
+  `voluntario_envio`;
+- two records joined, or told apart, and what the retention deleted.
+
+| Column | What it says |
+|---|---|
+| `criado_em` | when |
+| `quem`, `autor_id` | `usuario`: somebody of the staff, and which login. `pessoa`: the person themselves, on their page. `sistema`: nobody, a command that runs by itself |
+| `comando` | the command it was done with. Empty: a page |
+| `acao`, `alvo` | what happened, and to which one, by its codes: `rodada.mudar`, `nacional-2027/presencial` |
+| `pessoa_id` | the person it is about, if any |
+| `campos` | each field that is different: `entrou` (it was empty), `mudou` or `saiu` |
+| `antes`, `depois` | the values, **only of settings** |
+| `dentro_de_id` | the load of a file that made this change |
+
+**A file that is loaded** has a row of its own, `arquivo.carregar`, with its
+SHA-256, even when it changes nothing. What it changed points at that row. To
+know if a file is the one that was loaded: `sha256sum <file>`.
+
+**What is never there:** a CPF, a food answer, a photo, a token, a secret link.
+Of a person, only WHICH fields changed: "telefone: mudou", and not the phone.
+
+**Nobody changes it.** A row is written in the same transaction as the change: if
+one fails, neither happened. MySQL refuses to change a row. Rows go only with the
+person they are about, or after the period of `registro`, above.
+
+There is no page for it yet (BAJAAPP-142). Until then, the last 20 changes:
+
+```sql
+SELECT r.criado_em, r.quem, u.username, r.comando, r.acao, r.alvo, r.campos, r.antes, r.depois
+  FROM voluntario_registro r LEFT JOIN user u ON u.user_id = r.autor_id
+ ORDER BY r.registro_id DESC LIMIT 20;
+```
 
 ## Runbook: the scheduled commands
 
@@ -926,7 +1035,7 @@ then `PRONTO: o arquivo tem N partes.`
 3. Delete it, on your computer and in the container.
 
 **The copy is complete, or there is none.** It has the CPF and the sensitive
-answers, and the photo inside the page itself. If one cannot be read, no file is
+answers, the photo inside the page itself, and every change to their record. If one cannot be read, no file is
 left. Every read of a CPF or a sensitive answer is written down.
 
 Two things are not handed over by accident. The copy says that they exist:
@@ -1540,7 +1649,7 @@ come back, they do.
 
 #### In the database
 
-`PropelMigration_1798770000` and `1798770100` only add.
+`PropelMigration_1798770000`, `1798770100` and `1798770200` only add.
 
 | Table | Change |
 |---|---|
@@ -1552,6 +1661,41 @@ come back, they do.
 | `pessoa_foto` | new: which photo a person has, and in which store. The picture itself is not in the database |
 | `pessoa_foto_remocao` | new: the photos HR removed: who, when and the reason |
 | `voluntario_texto` | may have `corpo` and `endereco` at the same time |
+| `voluntario_registro` | new: [the record of every change](#the-record-of-every-change). Has a trigger that refuses to change a row |
+
+### The record, when you write a service (BAJAAPP-141)
+
+Do the work inside one of these. They look at how things were before and after,
+and write only what is different:
+
+```php
+$this->registro->mudanca(Assunto::CAMPANHA, $campanhaId, Quem::usuario($autorId), function () { /* ... */ });
+$this->registro->pessoa($pessoaId, Quem::pessoa(), function () { /* ... */ });
+```
+
+- One inside another, about the same thing, is one row, by whoever is outside.
+- `mudanca(..., null, ...)` creates: the function gives back the new id.
+- `feito()` is for what is not "before and after", such as joining two records.
+- `Assunto` has what is compared of each kind of thing. A field in `semValor()`
+  has no value written: use it for anything secret.
+
+**A test fails when you forget.** Two checks, because each sees what the other
+cannot:
+
+- `RegistroCompletoTest` reads the code, and names the method that reaches a write
+  with no record. It also fails for a new table or column that nobody
+  classified. It needs no database.
+- `ComandoVigiado` watches every write of the database tests, and the test that
+  called the service fails.
+
+What is recorded, what is not, and why, is in the lists of `OQueRegistrar`, in the
+tests.
+
+These now ask who is doing it, `?int $autorId` (null: nobody knows):
+`rodadas->salvarRodada`, `salvarAtividade`, `clonarAtividades`, `definirLideres`;
+`campanhas->configurar`, `gravarPublico`, `mudarEstado`, `mudarEstadoDaRodada`;
+`cadastros->salvar` (before `$acima`); `modelos->salvarRemetente`;
+`formularios->publicar`; `itens->salvar`.
 
 ### For HR's pages (BAJAAPP-120)
 

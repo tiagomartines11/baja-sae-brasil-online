@@ -17,10 +17,10 @@ final class PersonRecordTest extends HrApiTestCase
     {
         $id = $this->waiting('Ana Teste', '123123123', ['teams' => 'Fui da Equipe Inventada até 2080.']);
         $person = $this->personOf($id);
-        $activity = $this->s->cadastros->salvar('atividade_catalogo', self::PROGRAM, 'zz-projeto', ['nome' => 'Projeto de teste']);
+        $activity = $this->s->cadastros->salvar('atividade_catalogo', self::PROGRAM, 'zz-projeto', ['nome' => 'Projeto de teste'], null);
         $this->s->historico->registrar($person, ['atividade_catalogo_id' => $activity, 'certeza' => 'confirmado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
         // A tie from the old spreadsheets, which is only history.
-        $this->s->ficha->registrarVinculo($person, $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro']), self::PROGRAM, ['equipe' => 'Equipe Inventada'], 'importacao');
+        $this->s->ficha->registrarVinculo($person, $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro'], null), self::PROGRAM, ['equipe' => 'Equipe Inventada'], 'importacao');
         $record = $this->record($this->hr(), $id)->body;
         $this->assertSame('Equipe Inventada', $record['teams'][0]['team']);
         $this->assertSame(['Fui da Equipe Inventada até 2080.', null], [$record['relation']['text'], $record['relation']['result']]);
