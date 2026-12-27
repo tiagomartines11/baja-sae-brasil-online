@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS `voluntario_demanda` (
     `dia` DATE NULL COMMENT 'empty in a round of reports',
     `inicio` DATETIME NULL COMMENT 'own hours of this line. Empty: the normal day of the round, whatever it is now',
     `fim` DATETIME NULL COMMENT 'may be on the next day',
-    `quantidade` SMALLINT NOT NULL,
+    `tipo` VARCHAR(8) NOT NULL DEFAULT 'pedida' COMMENT 'pedida: the demand. padrao: the default activity of the day. mao: one extra place HR made for one person',
+    `quantidade` SMALLINT NULL COMMENT 'empty only for a default activity without a maximum',
     `cargo_id` INT NULL COMMENT 'the rank needed. Empty: any',
     `cargo_exato` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1: that rank only. 0: that one or higher',
     `pede_comite` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1: asks for whoever is Comite at the event. Never together with a rank',
@@ -50,7 +51,8 @@ CREATE TABLE IF NOT EXISTS `voluntario_demanda` (
     CONSTRAINT `voluntario_demanda_tipo_credencial_id` FOREIGN KEY (`tipo_credencial_id`) REFERENCES `tipo_credencial` (`tipo_credencial_id`) ON DELETE RESTRICT,
     CONSTRAINT `voluntario_demanda_autor_id` FOREIGN KEY (`autor_id`) REFERENCES `user` (`user_id`) ON DELETE SET NULL,
     CONSTRAINT `voluntario_demanda_check_1` CHECK ((`inicio` IS NULL) = (`fim` IS NULL)),
-    CONSTRAINT `voluntario_demanda_check_2` CHECK (`pede_comite` = 0 OR `cargo_id` IS NULL)
+    CONSTRAINT `voluntario_demanda_check_2` CHECK (`pede_comite` = 0 OR `cargo_id` IS NULL),
+    CONSTRAINT `voluntario_demanda_check_3` CHECK (`quantidade` IS NOT NULL OR `tipo` = 'padrao')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='What a round needs: one line is one persons job for one day, times how many. A person has at most one line a day.';
 
@@ -251,4 +253,5 @@ INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798700000),
   (NULL, 1798700100),
   (NULL, 1798700200),
-  (NULL, 1798700300);
+  (NULL, 1798700300),
+  (NULL, 1798770300);

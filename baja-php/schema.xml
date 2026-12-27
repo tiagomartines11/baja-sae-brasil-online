@@ -3203,7 +3203,8 @@
     <column name="dia" phpName="Dia" type="DATE" description="empty in a round of reports"/>
     <column name="inicio" phpName="Inicio" type="TIMESTAMP" sqlType="DATETIME" description="own hours of this line. Empty: the normal day of the round, whatever it is now"/>
     <column name="fim" phpName="Fim" type="TIMESTAMP" sqlType="DATETIME" description="may be on the next day"/>
-    <column name="quantidade" phpName="Quantidade" type="SMALLINT" required="true"/>
+    <column name="tipo" phpName="Tipo" type="VARCHAR" size="8" required="true" defaultValue="pedida" description="pedida: the demand. padrao: the default activity of the day. mao: one extra place HR made for one person"/>
+    <column name="quantidade" phpName="Quantidade" type="SMALLINT" description="empty only for a default activity without a maximum"/>
     <column name="cargo_id" phpName="CargoId" type="INTEGER" description="the rank needed. Empty: any"/>
     <column name="cargo_exato" phpName="CargoExato" type="BOOLEAN" required="true" defaultValue="false" description="1: that rank only. 0: that one or higher"/>
     <column name="pede_comite" phpName="PedeComite" type="BOOLEAN" required="true" defaultValue="false" description="1: asks for whoever is Comite at the event. Never together with a rank"/>

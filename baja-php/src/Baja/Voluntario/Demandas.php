@@ -37,6 +37,9 @@ use DateTimeImmutable;
  */
 final class Demandas
 {
+    /** The default activity of a day and the places made by hand are not demand: other services keep them. */
+    private const SUAS = [LinhasDemanda::PEDIDA];
+
     private LinhasDemanda $linhas;
 
     public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
@@ -47,7 +50,7 @@ final class Demandas
     /**
      * The lines this user may see, by day and hour. Not in pages: they are the round's timetable.
      *
-     * @return list<array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, horas_proprias: bool, quantidade: int, ocupadas: int, estado: string,
+     * @return list<array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, horas_proprias: bool, tipo: string, quantidade: int, ocupadas: int, estado: string,
      *         comite: bool, cargo: array{cargo_id: int, codigo: string, nome: string, exato: bool}|null, credencial: array{tipo_credencial_id: int, codigo: string, nome: string}|null,
      *         atividades: list<array{atividade_id: int, codigo: string, nome: string}>, nota: ?string, pode_editar: bool}>
      *         inicio and fim: AAAA-MM-DD HH:MM:SS, the round's normal day when horas_proprias is false. ocupadas: people counted on it now.
@@ -62,7 +65,7 @@ final class Demandas
             throw AcessoRodada::recusar();
         }
         $lista = [];
-        foreach ($this->linhas->daRodada($r) as $l) {
+        foreach ($this->linhas->daRodada($r, tipos: self::SUAS) as $l) {
             $ids = array_column($l['atividades'], 'atividade_id');
             if ($suas === null || array_intersect($ids, $suas) !== []) {
                 $lista[] = $l + ['pode_editar' => $suas === null || array_diff($ids, $suas) === []];
@@ -184,7 +187,7 @@ final class Demandas
             foreach ($this->arvore((int) $id) as $a) {
                 $atividades[$a['atividade_catalogo_id']] ??= ['atividade_catalogo_id' => $a['atividade_catalogo_id'], 'nome' => $a['nome'], 'dias' => [], 'total' => []];
             }
-            foreach ($this->linhas->daRodada($r, soAbertas: true) as $l) {
+            foreach ($this->linhas->daRodada($r, soAbertas: true, tipos: self::SUAS) as $l) {
                 $delas = $suas === null ? $l['atividades'] : array_filter($l['atividades'], static fn(array $a) => in_array($a['atividade_id'], $suas, true));
                 if ($delas === []) {
                     continue;
@@ -281,7 +284,7 @@ final class Demandas
     {
         return $this->banco->transacao(function () use ($rodadaId, $demandaId, $dados, $autor): int {
             $r = AcessoRodada::ler($this->banco, $rodadaId, travar: true) ?? throw AcessoRodada::recusar();
-            $antes = $demandaId === null ? null : ($this->linhas->daRodada($r, soEsta: $demandaId)[$demandaId] ?? throw AcessoRodada::recusar());
+            $antes = $demandaId === null ? null : ($this->linhas->daRodada($r, soEsta: $demandaId, tipos: self::SUAS)[$demandaId] ?? throw AcessoRodada::recusar());
             $this->exigirTodas($r, $autor, $antes === null ? [] : array_column($antes['atividades'], 'atividade_id'));
             [$valores, $atividades] = $this->conferir($r, $dados);
             $this->exigirTodas($r, $autor, $atividades);
@@ -298,7 +301,7 @@ final class Demandas
             foreach ($atividades as $i => $atividadeId) {
                 $this->banco->inserir('voluntario_demanda_atividade', ['demanda_id' => $demandaId, 'ordem' => $i + 1, 'atividade_id' => $atividadeId]);
             }
-            $this->registrar($r, $demandaId, $antes, $autor);
+            $this->linhas->registrar($r, $demandaId, $antes, $autor->getUserId(), $this->agora());
             return $demandaId;
         });
     }
@@ -345,7 +348,7 @@ final class Demandas
                 throw new Recusado(Recusado::EM_USO, 'Há pessoas contadas nesta linha. Tire-as antes de fechar.');
             }
             $this->banco->executar('UPDATE voluntario_demanda SET estado = ? WHERE demanda_id = ?', [$estado, $demandaId]);
-            $this->registrar($r, $demandaId, $antes, $autor);
+            $this->linhas->registrar($r, $demandaId, $antes, $autor->getUserId(), $this->agora());
         });
     }
 
@@ -353,7 +356,7 @@ final class Demandas
     private function linha(int $demandaId, ?array $rodada = null): array
     {
         $r = $rodada ?? AcessoRodada::ler($this->banco, $this->rodadaDa($demandaId)) ?? throw AcessoRodada::recusar();
-        return [$r, $this->linhas->daRodada($r, soEsta: $demandaId)[$demandaId]];
+        return [$r, $this->linhas->daRodada($r, soEsta: $demandaId, tipos: self::SUAS)[$demandaId] ?? throw AcessoRodada::recusar()];
     }
 
     private function rodadaDa(int $demandaId): int
@@ -463,24 +466,6 @@ final class Demandas
         if ($suas === [] || ($suas !== null && array_diff($atividadeIds, $suas) !== [])) {
             throw new Recusado(Recusado::SEM_PERMISSAO, 'Você só pode mudar a demanda das atividades que lidera.');
         }
-    }
-
-    private function registrar(array $r, int $demandaId, ?array $antes, User $autor): void
-    {
-        $antes = $antes === null ? null : self::resumo($antes);
-        $depois = self::resumo($this->linhas->daRodada($r, soEsta: $demandaId)[$demandaId]);
-        if ($antes !== $depois) {
-            $json = static fn(array $resumo) => json_encode($resumo, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-            $this->banco->inserir('voluntario_demanda_mudanca', ['demanda_id' => $demandaId, 'antes' => $antes === null ? null : $json($antes), 'depois' => $json($depois), 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora()]);
-        }
-    }
-
-    private static function resumo(array $l): array
-    {
-        return [
-            'atividades' => array_column($l['atividades'], 'nome'), 'dia' => $l['dia'], 'horas' => $l['horas_proprias'] ? substr($l['inicio'], 11, 5) . '-' . substr($l['fim'], 11, 5) : null, 'quantidade' => $l['quantidade'],
-            'comite' => $l['comite'], 'cargo' => $l['cargo']['nome'] ?? null, 'cargo_exato' => $l['cargo']['exato'] ?? false, 'credencial' => $l['credencial']['nome'] ?? null, 'nota' => $l['nota'], 'estado' => $l['estado'],
-        ];
     }
 
     private function agora(): string

@@ -444,7 +444,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         );
         $ana = $todos['Ana Teste'];
         $this->assertSame([$c['ana'], $this->pessoaDe($c['ana']), '+5511911111111', 'Assessor Técnico', ['codigo' => 'assessor', 'nome' => 'Assessor Técnico']], [$ana['candidatura_id'], $ana['pessoa_id'], $ana['telefone'], $ana['cargo'], $ana['papel']]);
-        $this->assertSame([['demanda_id' => $c['quarta'], 'dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00', 'atividades' => ['Projeto']]], array_map(static function (array $l): array {
+        $this->assertSame([['demanda_id' => $c['quarta'], 'dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00', 'atividades' => ['Projeto'], 'padrao' => false]], array_map(static function (array $l): array {
             foreach (['inicio', 'fim'] as $hora) {
                 $l[$hora] = date('Y-m-d H:i:s', (int) strtotime($l[$hora]));
             }

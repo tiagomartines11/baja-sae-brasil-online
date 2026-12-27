@@ -50,7 +50,8 @@ final class Entrada
     /**
      * @param array<string, mixed> $rodada its row, see AcessoRodada
      * @param array<string, mixed> $regras a definition, already checked
-     * @return array{rodada: array<string, mixed>, demanda: list<array<string, mixed>>, regras: array<string, mixed>}
+     * @return array{rodada: array<string, mixed>, demanda: list<array<string, mixed>>, regras: array<string, mixed>, cargos: array<string, string>}
+     *         demanda: the lines, and the default activity of each day, which has padrao => true. cargos: names by code, for the reasons
      */
     public function configuracao(array $rodada, array $regras): array
     {
@@ -61,8 +62,12 @@ final class Entrada
                 'horas' => $rodada['dia_comeca'] === null ? null : [substr($rodada['dia_comeca'], 0, 5), substr($rodada['dia_termina'], 0, 5)],
             ],
             // Not who is on each line now, nor what the note says: neither changes who fits.
-            'demanda' => array_map(static fn(array $l) => array_diff_key($l, ['ocupadas' => 0, 'nota' => 0, 'estado' => 0]), array_values((new LinhasDemanda($this->banco))->daRodada($rodada, soAbertas: true))),
+            'demanda' => array_map(
+                static fn(array $l) => array_diff_key($l, ['ocupadas' => 0, 'nota' => 0, 'estado' => 0, 'tipo' => 0]) + ($l['tipo'] === LinhasDemanda::PADRAO ? ['padrao' => true] : []),
+                array_values((new LinhasDemanda($this->banco))->daRodada($rodada, soAbertas: true, tipos: [LinhasDemanda::PEDIDA, LinhasDemanda::PADRAO]))
+            ),
             'regras' => $regras,
+            'cargos' => $this->nomesDosCargos((string) $rodada['programa_id']),
         ];
     }
 
@@ -74,12 +79,20 @@ final class Entrada
             return array_map(static fn(mixed $v) => is_array($v) ? $semNomes($v) : $v, $a);
         };
         $dados['demanda'] = $semNomes($dados['demanda'] ?? []);
+        unset($dados['cargos']);
         return self::sha($dados);
     }
 
     public static function sha(array $dados): string
     {
         return hash('sha256', json_encode($dados, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    /** @return array<string, string> */
+    private function nomesDosCargos(string $programa): array
+    {
+        $programas = $this->cadastros->programaEAcima($programa);
+        return array_column($this->banco->linhas('SELECT codigo, nome FROM cargo WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY codigo', $programas), 'nome', 'codigo');
     }
 
     /**

@@ -207,7 +207,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->assertSame(['lista_de_espera', 'restrito', [$this->local('seguranca'), $this->local('seguranca-1')]], [
             $this->resultados($selecao)[$ana], ...array_values(array_diff_key($this->s->selecoes->candidato($selecao, $ana, $this->rh)['relacao'], ['equipes' => 0])),
         ]);
-        $this->assertStringStartsWith('A pessoa só caberia em atividades de que o RH a deixou fora', $this->motivo($selecao, $ana));
+        $this->assertStringStartsWith('A pessoa só caberia em Tenda 1, de que o RH a deixou fora pelo vínculo com uma equipe.', $this->motivo($selecao, $ana));
         $final = $this->linha('final', self::QUA);
         $selecao = $this->rodar();
         $this->assertSame([$final], $lugares($selecao));
@@ -827,7 +827,7 @@ final class SelecaoTest extends SelecaoDbTestCase
      * An event of real size: 300 people, and 160 places on each of the four
      * days. It runs, is approved and published in seconds, everybody gets one
      * result and one reason, the lines are full, and the number of queries is
-     * the same as for one person.
+     * never higher than for one person.
      */
     public function testAnEventOfRealSize(): void
     {
@@ -855,7 +855,10 @@ final class SelecaoTest extends SelecaoDbTestCase
         $uma = $medir();
         $this->multidao(299);
         $comeco = hrtime(true);
-        $this->assertSame($uma, $medir());
+        // Never more queries because there are more people. There may be one fewer: with only Ana, places are empty, and the page reads who could fill them.
+        foreach ($medir() as $i => $quantas) {
+            $this->assertLessThanOrEqual($uma[$i], $quantas);
+        }
         $selecao = $this->selecionarEPublicar();
         $this->assertLessThan(20, (hrtime(true) - $comeco) / 1e9);
 

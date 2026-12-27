@@ -164,12 +164,12 @@ final class DemandaComiteTest extends SelecaoDbTestCase
         $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh, 'semente');
         $this->aprovarSelecao($selecao, $this->rh);
         $this->assertSame([[$comite], [$juiz], [$comite], []], array_map(fn(int $id) => $this->lugares($id), array_values($quem)));
-        $this->assertStringContainsString('aceita o cargo e as credenciais desta pessoa.', $this->motivo($selecao, $quem['duda']));
+        $this->assertStringContainsString('As linhas da demanda pedem só Comitê ou Juiz, e a pessoa é Comissário.', $this->motivo($selecao, $quem['duda']));
 
         $this->s->demandas->fechar($comite, $this->rh);
         $this->linha('final', self::SEX, 1, ['cargo_id' => $this->cargo('comissario')]);
         $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh, 'semente');
-        $this->assertStringContainsString('é Comitê neste evento, e as linhas que pedem só o cargo dela não aceitam quem é Comitê', $this->motivo($selecao, $quem['caio']));
+        $this->assertStringContainsString('e a pessoa é Comitê neste evento, o que conta à parte do cargo.', $this->motivo($selecao, $quem['caio']));
     }
 
     /** Bia, a Juiz, joins the committee after the first run. In the next one she counts as Comitê: the place for a Juiz is not for her, until HR asks for Comitê there. */
