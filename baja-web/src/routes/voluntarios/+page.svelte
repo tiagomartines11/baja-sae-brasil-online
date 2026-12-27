@@ -3,6 +3,7 @@
 	For somebody we know, where they stand and the one thing to do now.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Notice from '#lib/components/Notice.svelte';
@@ -40,8 +41,8 @@
 </script>
 
 <svelte:head>
-	<title>Voluntários - Baja SAE BRASIL</title>
-	<meta name="description" content="Seja voluntário nas competições Baja SAE BRASIL: veja as inscrições abertas e participe." />
+	<title>Voluntários - {site.name}</title>
+	<meta name="description" content="Seja voluntário nas competições {site.name}: veja as inscrições abertas e participe." />
 </svelte:head>
 
 <div class="page">
@@ -65,7 +66,7 @@
 </div>
 
 {#snippet whatVolunteersDo()}
-	<p class="lead">O Baja SAE BRASIL acontece graças a quem é voluntário. São eles que avaliam os projetos, cuidam das provas e fazem o evento andar.</p>
+	<p class="lead">O {site.name} acontece graças a quem é voluntário. São eles que avaliam os projetos, cuidam das provas e fazem o evento andar.</p>
 	<ul class="what">
 		<li><strong>No evento:</strong> você ajuda nas provas e avaliações, nos dias em que puder.</li>
 		<li><strong>De casa:</strong> você lê e avalia os relatórios das equipes.</li>

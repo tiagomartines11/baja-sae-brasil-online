@@ -4,6 +4,7 @@
 	why we ask, nor whether an address is on file.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { ApiError } from '#lib/api/client.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 
@@ -55,7 +56,7 @@
 	}
 </script>
 
-<h2>Você já foi voluntário do Baja?</h2>
+<h2>Você já foi voluntário do {site.shortName}?</h2>
 <div class="choices" role="group">
 	<button type="button" class="button" aria-pressed={choice === 'new'} onclick={() => choose('new')}>É minha primeira vez</button>
 	<button type="button" class="button" aria-pressed={choice === 'returning'} onclick={() => choose('returning')}>Já fui voluntário</button>

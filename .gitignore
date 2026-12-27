@@ -171,6 +171,7 @@ baja-php/juiz/sons/gerados/
 *.sql
 !baja-infra/mysql/init/*.sql
 !baja-php/tests/**/*.sql
+!baja-infra/tests/app-stack/formula-event.sql
 *.sql.gz
 *.age
 

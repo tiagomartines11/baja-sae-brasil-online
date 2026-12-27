@@ -38,11 +38,11 @@ class Session
 
         // Never look a user up by the empty string.
         //
-        // PhpbbSessionShim represents "no session" as username => '', and
-        // findOneByUsername does no empty-value special-casing — it compiles to
-        // a plain WHERE username = ''. So if a row with an empty username ever
-        // existed, every unauthenticated visitor would match it and be silently
-        // logged in as that row, with whatever permissions it carries.
+        // PhpbbSessionShim represents "no session" as username => ''. If a row
+        // with an empty username ever existed and were looked up here, every
+        // unauthenticated visitor would match it and be silently logged in as
+        // that row, with whatever permissions it carries. findOneByUsername()
+        // answers null for '' too; this does not depend on it.
         //
         // Such a row is creatable: Fila::addPermissaoFila and juiz's user admin
         // both do setUsername($input)->save() without checking for empty. Those

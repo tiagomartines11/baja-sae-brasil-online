@@ -1,0 +1,36 @@
+# Which program's site an address shows (BAJAAPP-96).
+#
+# Several competitions share this server: Baja SAE BRASIL, Fórmula SAE and
+# others. Each is a "program" in the database (table programa), and each
+# event belongs to one. The ADDRESS decides which program a site is about:
+# its event list, its menus and the event it opens when none is named. This
+# map is the only place that says so.
+#
+# TO ADD AN ADDRESS: one line in the map, "<host>  <programa_id>;", with the
+# code of a program at the top of the tree (FORMULA, not a region such as
+# BAJA_SU). The server block that answers on that address must also list it
+# in its server_name. Nothing else changes, in nginx or in PHP.
+#
+# An address that is not here is Baja's.
+#
+# Two things use the answer. The baja-web container picks which site's files to
+# serve (snippets/site-common.conf.template). And each PHP location passes it
+# on:
+#
+#     fastcgi_param SITE_PROGRAMA $site_programa;
+#
+# and Baja\Programa\SitePrograma is the one class that reads it. A location
+# that leaves it out is served as Baja's whatever its address, so
+# tests/nginx-sites/run-tests.sh fails on one.
+#
+# It is never taken from a parameter, a cookie or a header of the request.
+# The visitor chooses which address to open and nothing more. That also
+# keeps the caches right with no rule of their own: Cloudflare stores each
+# host's answers apart.
+#
+# The names start with "site_", which NGINX_ENVSUBST_FILTER does not match
+# (see 00-backends.conf.template).
+map $host $site_programa {
+    default BAJA;
+    ${FORMULA_RESULTS_DOMAIN} FORMULA;
+}

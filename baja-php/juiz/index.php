@@ -1,10 +1,12 @@
 <?php
 namespace Baja\Juiz;
 
+use Baja\Evento\EventoDoPedido;
 use Baja\Model\EventoQuery;
 use Baja\Rbac\Authorization;
 use Baja\Session;
 use Baja\Site\Html;
+use Baja\Url;
 
 // Anyone holding any active grant in this event (on it, one of its provas
 // or queues) or above it. What they then see depends on what they hold.
@@ -54,7 +56,7 @@ echo '
 </tr>
 <tr>
     <th style="height: 20px; font-size: 100%;">
-        <a href="https://resultados.bajasaebrasil.net/index_juiz.php" style="color: white;">Resultados</a>
+        <a href="'.Html::e(Url::subdomain('resultados', EventoDoPedido::caminho('index_juiz.php'))).'" style="color: white;">Resultados</a>
     </th>
 </tr>
 </tfoot>';

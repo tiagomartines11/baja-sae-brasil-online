@@ -7,7 +7,9 @@
  * in the history. (What comes after "#" is never sent to a server.) While the
  * person logs in it waits in sessionStorage, which belongs to this tab only.
  */
-const STORAGE_KEY = { person: 'baja-link-voluntario', email: 'baja-link-email' };
+import { site } from '#site';
+
+const STORAGE_KEY = { person: `${site.id}-link-voluntario`, email: `${site.id}-link-email` };
 type About = keyof typeof STORAGE_KEY;
 
 /** Takes the secret out of the address bar and returns it; null when there is none. */

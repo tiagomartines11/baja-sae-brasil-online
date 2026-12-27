@@ -1,8 +1,10 @@
 /**
  * A stand-in for the results API, for trying the page without the real one.
  *
- *   node tools/mock-api.mjs            (listens on http://localhost:8787)
- *   VITE_API_BASE=http://localhost:8787 npm run dev
+ *   npm run mock-api            (listens on http://localhost:8787)
+ *   npm run dev:mock            (in another terminal)
+ *
+ * SITE=formula before both commands gives Fórmula's site and its events.
  *
  * It serves made-up events with the same shapes as docs/results-api.md:
  *   26BR  a finished event: overall table, enduro table, a tournament.
@@ -10,6 +12,7 @@
  *   00NE  a RUNNING event: scores and the live race change every few seconds,
  *         so you can see how the page behaves during an event
  *   18BR  an old finished event with no recorded dates or place
+ *   97FO  Fórmula's: two classes, each with its own provas and overall
  *
  * All teams, schools and scores are invented.
  */
@@ -37,7 +40,7 @@ function pseudoRandom(seed) {
 	return x - Math.floor(x);
 }
 
-function overallTable(eventId, teams, isRunning) {
+function overallTable(eventId, teams, isRunning, ending = 'GER', name = 'Geral') {
 	// While running, each team's enduro score creeps up at its own pace, so
 	// the ranking changes from time to time.
 	const minutesRunning = isRunning ? (Date.now() - startedAtMs) / 60000 : 0;
@@ -53,8 +56,8 @@ function overallTable(eventId, teams, isRunning) {
 	scored.sort((a, b) => b.total - a.total);
 	return {
 		event_id: eventId,
-		resultado_id: `${eventId}_GER`,
-		name: 'Geral',
+		resultado_id: `${eventId}_${ending}`,
+		name,
 		spoilers_active: false,
 		ranking: { by: 'Total', order: 'desc' },
 		columns: [
@@ -88,11 +91,11 @@ function displayFor(raw, valueIndex, teamNumber) {
 	return raw;
 }
 
-function enduroTable(eventId, teams) {
+function enduroTable(eventId, teams, ending = 'END') {
 	const scored = teams.map((team) => ({ team, laps: 30 + Math.floor(pseudoRandom(team.number + 500) * 30) }));
 	scored.sort((a, b) => b.laps - a.laps);
 	return {
-		event_id: eventId, resultado_id: `${eventId}_END`, name: 'Enduro', spoilers_active: false,
+		event_id: eventId, resultado_id: `${eventId}_${ending}`, name: 'Enduro', spoilers_active: false,
 		ranking: { by: 'Voltas', order: 'desc' },
 		columns: [
 			{ header: 'Pos', kind: 'position', ranking: false }, { header: '#', kind: 'team_number', ranking: false },
@@ -185,12 +188,17 @@ function tournament(eventId, teams) {
 	};
 }
 
+const BAJA = { id: 'BAJA', name: 'Baja SAE BRASIL', site: 'BAJA' };
+const FORMULA = { id: 'FORMULA', name: 'Fórmula SAE', site: 'FORMULA' };
+
+/** Each site's address lists its own program's events. */
 function eventList() {
 	const entry = (id, name, year, isDefault) => ({
 		event: { id, name, title: name, year, type: 'Nacional', location: null, dates: null, listed: true },
 		status: { default_event: isDefault, finished: !EVENTS[id].isRunning, spoilers_active: false },
 		url: `/resultados/evento.php?evt=${id}`
 	});
+	if (process.env.SITE === 'formula') return { events: [entry('97FO', 'Competição Fórmula de teste', 2097, true)] };
 	return {
 		events: [
 			entry('26BR', '31ª Competição Baja SAE BRASIL', 2026, true),
@@ -200,12 +208,39 @@ function eventList() {
 	};
 }
 
+/** Fórmula's two classes. Electric cars are stored as 100 + their number. */
+const CLASSES = [
+	{ name: 'Combustão', overall: 'GEC', enduro: 'ENC', hasTeam: (number) => number < 100 },
+	{ name: 'Elétrico', overall: 'GEE', enduro: 'ENE', hasTeam: (number) => number >= 100 }
+];
+
+function formulaEventAnswer(eventId) {
+	return {
+		event: { id: eventId, name: 'Competição Fórmula de teste', title: 'Fórmula de teste', year: 2097, type: 'Nacional', program: FORMULA, location: 'em Lugar Nenhum - SP', dates: '1 a 4 de Agosto de 2097' },
+		status: { default_event: true, finished: true, spoilers_active: false },
+		resultados: CLASSES.flatMap(({ name, overall, enduro }) => [
+			{ id: `${eventId}_${overall}`, name: `Geral - ${name}`, group: name, type: 'table', provas: [enduro] },
+			{ id: `${eventId}_${enduro}`, name: 'Enduro', group: name, type: 'table', provas: [enduro] }
+		]),
+		provas: []
+	};
+}
+
+function formulaTable(eventId, teams, id) {
+	for (const { name, overall, enduro, hasTeam } of CLASSES) {
+		const classTeams = teams.filter((team) => hasTeam(team.number));
+		if (id === `${eventId}_${overall}`) return overallTable(eventId, classTeams, false, overall, `Geral - ${name}`);
+		if (id === `${eventId}_${enduro}`) return enduroTable(eventId, classTeams, enduro);
+	}
+	return null;
+}
+
 function eventAnswer(eventId, isRunning) {
 	const table = (suffix, name, group) => ({ id: `${eventId}_${suffix}`, name, group, type: 'table', provas: [suffix] });
 	return {
 		event: eventId === '18BR'
-			? { id: eventId, name: '24ª Competição Baja SAE&nbsp;BRASIL - PETROBRAS', title: 'Baja SAE BRASIL - PETROBRAS 2018', year: 2018, type: 'Nacional', location: null, dates: null }
-			: { id: eventId, name: isRunning ? 'Evento de teste em andamento' : '31ª Competição Baja SAE BRASIL', title: 'Baja SAE BRASIL', year: 2026, type: 'Nacional', location: 'em São José dos Campos - SP', dates: '25 a 29 de Março de 2026' },
+			? { id: eventId, name: '24ª Competição Baja SAE&nbsp;BRASIL - PETROBRAS', title: 'Baja SAE BRASIL - PETROBRAS 2018', year: 2018, type: 'Nacional', program: BAJA, location: null, dates: null }
+			: { id: eventId, name: isRunning ? 'Evento de teste em andamento' : '31ª Competição Baja SAE BRASIL', title: 'Baja SAE BRASIL', year: 2026, type: 'Nacional', program: BAJA, location: 'em São José dos Campos - SP', dates: '25 a 29 de Março de 2026' },
 		status: { default_event: !isRunning, finished: !isRunning, spoilers_active: false },
 		resultados: [
 			table('END', 'Enduro', 'Enduro'),
@@ -222,7 +257,14 @@ function eventAnswer(eventId, isRunning) {
 const EVENTS = {
 	'26BR': { teams: makeTeams(51), isRunning: false },
 	'00NE': { teams: makeTeams(12), isRunning: true },
-	'18BR': { teams: makeTeams(20), isRunning: false }
+	'18BR': { teams: makeTeams(20), isRunning: false },
+	'97FO': {
+		teams: [...makeTeams(14), ...makeTeams(6).map((team) => ({ ...team, number: team.number + 100 }))].map((team) => ({
+			...team,
+			name: team.name.replace('Baja', team.number >= 100 ? 'Racing Elétrico' : 'Racing')
+		})),
+		isRunning: false
+	}
 };
 
 function answerFor(endpoint, query) {
@@ -231,6 +273,10 @@ function answerFor(endpoint, query) {
 	const event = EVENTS[eventId];
 	if (!event) return null;
 	const id = query.get('id');
+	if (eventId === '97FO') {
+		if (endpoint === 'evento') return formulaEventAnswer(eventId);
+		return endpoint === 'resultado' ? formulaTable(eventId, event.teams, id) : null;
+	}
 	if (endpoint === 'evento') return eventAnswer(eventId, event.isRunning);
 	if (endpoint === 'resultado' && id === `${eventId}_GER`) return overallTable(eventId, event.teams, event.isRunning);
 	if (endpoint === 'resultado' && id === `${eventId}_END`) return enduroTable(eventId, event.teams);
@@ -252,4 +298,4 @@ createServer((request, response) => {
 	} else {
 		response.end(JSON.stringify(body));
 	}
-}).listen(PORT, () => console.log(`Mock results API on http://localhost:${PORT} (events 26BR, 00NE and 18BR)`));
+}).listen(PORT, () => console.log(`Mock results API on http://localhost:${PORT} (events 26BR, 00NE and 18BR; with SITE=formula, 97FO)`));

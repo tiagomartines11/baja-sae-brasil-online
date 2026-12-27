@@ -4,6 +4,7 @@
 	Above the page, the way to the others.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import type { Snippet } from 'svelte';
 	import { browser } from '$app/env';
 	import { goto } from '$app/navigation';
@@ -39,7 +40,7 @@
 	const asked = $derived(browser ? page.url.searchParams.get('prog') : null);
 </script>
 
-<svelte:head><title>{title} - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>{title} - {site.name}</title></svelte:head>
 
 <div class="page">
 	<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">

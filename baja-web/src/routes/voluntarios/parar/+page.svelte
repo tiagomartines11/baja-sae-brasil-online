@@ -4,6 +4,7 @@
 	themselves to check them. Only the button does.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { callApp } from '#lib/api/appClient.ts';
 	import { ApiError } from '#lib/api/client.ts';
@@ -37,7 +38,7 @@
 
 <svelte:window onhashchange={readAddress} />
 <svelte:head>
-	<title>Parar de receber convites - Baja SAE BRASIL</title>
+	<title>Parar de receber convites - {site.name}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

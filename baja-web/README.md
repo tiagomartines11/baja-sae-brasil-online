@@ -1,6 +1,10 @@
-# baja-web: the Baja SAE BRASIL app
+# baja-web: the sites of the competitions
 
-The site at `app.<domain>`. It is a **static** site: the build is plain HTML,
+Two sites come from this folder: Baja's app, at `app.<domain>`, and Fórmula
+SAE's results, at an address of its own. See [One code, several
+sites](#one-code-several-sites).
+
+They are **static** sites: the build is plain HTML,
 CSS and JavaScript files, and every piece of data comes from the PHP API on the
 same host (`/api/...`). There is no Node server in production.
 
@@ -25,6 +29,9 @@ npm run mock-api    # terminal 1
 npm run dev:mock    # terminal 2, then open /resultados?evt=00NE
 ```
 
+Both commands show Baja's site. For another, put its name first, in both
+terminals: `SITE=formula npm run dev:mock`.
+
 To try the app with the forum, PHP and the database, as in production:
 
 ```
@@ -41,7 +48,8 @@ npm run lint          # style and old Svelte syntax
 npm run check         # types
 npm run api-types:check   # the logged-in API's types match docs/app-api.yaml
 npm test              # the logic, without a browser (a second or two)
-npm run build         # writes the site to build/
+npm run build         # writes each site to build/<site>/
+npm run test:build    # what is in those files, and what must not be
 ../baja-infra/tests/app-stack/stack.sh browser   # a real browser, needs `stack.sh up`
 ```
 
@@ -57,11 +65,24 @@ browser tests: they test the image, not your folder.
 | `src/lib/components/` | Pieces shared by the screens: messages, menus, the scrolling table frame. |
 | `src/lib/api/` | **The only place that calls the API**, and the shape of its answers. `app-api.d.ts` is generated from [`docs/app-api.yaml`](../docs/app-api.yaml) by `npm run api-types`, never edited by hand. |
 | `src/lib/session/` | Who is logged in: the `session` object, the login form and the message shown when a session ends. |
-| `src/lib/site/` | The bar's links and the addresses of the forum and the judge area. |
+| `src/lib/sites/` | What differs between the sites: one settings file each, and their colours in `looks/`. |
+| `src/lib/site/` | The frame around every page, the bar's links and the addresses of the forum and the judge area. |
+| `src/routes-results/` | The addresses of a site that only shows results. Its pages are the ones in `src/routes/`. |
 | `src/lib/styles/` | `tokens.css`: the theme's colours and sizes, generated from the design system, never edited by hand. `base.css`: fonts and page-wide rules. |
-| `static/` | Files served as they are: fonts, logos, icons. |
+| `static/` | Files served as they are, on every site: the fonts. |
+| `static-<site>/` | The same, for one site: its logo and icons. |
 | `tests/browser/` | The browser tests. |
 | `tools/` | The mock API and build helpers. |
+
+## One code, several sites
+
+- `import { site } from '#site'` gives the settings of the site being built.
+  Write `site.name`, never a competition's name: `npm test` looks for them.
+- The program whose events are shown is **not** decided here. The server
+  decides it, from the address.
+- A page that only one site has goes in that site's folder of routes. Fórmula's
+  has no login, and none of its code: `npm run test:build` checks.
+- How to add a site: [`docs/program-sites.md`](../docs/program-sites.md).
 
 ## Svelte in five minutes
 
@@ -101,7 +122,8 @@ that applies to that piece only.
    at most, never one that waits for another.
 3. **Logic and pieces:** `src/lib/screens/<screen>/`. Keep decisions in `.ts`
    files with tests; keep the `.svelte` files about drawing.
-4. **Link:** if it belongs in the bar, add it to `src/lib/site/navigation.ts`.
+4. **Link:** if it belongs in the bar, add it to `sections` in the
+   site's settings (`src/lib/sites/`).
 5. **Browser test:** `tests/browser/<screen>.spec.ts`, importing `test` from
    `./fixtures`.
 
@@ -121,7 +143,7 @@ public).
 - Every text on screen is in Brazilian Portuguese.
 - No scripts, fonts or images from other sites. The server's
   Content-Security-Policy refuses them.
-- Files in `static/` are kept by browsers for up to 30 days: give a changed one
+- Files in `static/` and `static-<site>/` are kept by browsers for up to 30 days: give a changed one
   a new name.
 - Versions in `package.json` are exact. Dependabot proposes the updates.
 

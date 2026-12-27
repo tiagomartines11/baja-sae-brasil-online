@@ -6,6 +6,7 @@ use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
+use Baja\Model\UsernameTaken;
 use Baja\Site\OneSignalClient;
 use Baja\Session;
 use Baja\Site\Html;
@@ -24,6 +25,7 @@ if (isset($_REQUEST['act'])) Csrf::enforce();
 $evento = EventoQuery::getCurrentEvent()->getEventoId();
 $provas = ProvaQuery::create()->filterByEventoId($evento)->find();
 
+$erro = null;
 if (@$_REQUEST['act'] == 'create') {
     // The form's required attribute is client-side only. An empty username
     // here would create a row that every anonymous visitor matches in
@@ -39,9 +41,15 @@ if (@$_REQUEST['act'] == 'create') {
     if (!$user) {
         $user = new User();
         $user->setUsername($novoUsername);
-        $user->save();
+        try {
+            $user->save();
+        } catch (UsernameTaken $nomeEmUso) {
+            $erro = $nomeEmUso->getMessage();
+        }
     }
-    header("Location: admin_usuario.php?id=" . $user->getUserId()); exit;
+    if ($erro === null) {
+        header("Location: admin_usuario.php?id=" . $user->getUserId()); exit;
+    }
 }
 
 // Everyone holding something in this event (or above it).
@@ -55,6 +63,9 @@ Template::printHeader("Admin");
 ?>
 
 <div style="margin: 0 auto;height:100vh;">
+<?php if ($erro !== null) { ?>
+    <p style="color: red;"><strong><?= Html::e($erro) ?></strong></p>
+<?php } ?>
     <table id="myTable" class="tablesorter">
         <thead>
             <tr style="height: 50px;">

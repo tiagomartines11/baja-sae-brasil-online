@@ -9,15 +9,6 @@
     <link rel="icon" href="img/baja.png" type="image/png">
 </head>
 <body class="body-blue">
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-KBKCF1HW4R"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-
-  gtag('config', 'G-KBKCF1HW4R');
-</script>
-
 <div style="font-size: 30px;">
     <br/>
     <br/>

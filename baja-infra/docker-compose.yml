@@ -361,6 +361,9 @@ services:
       PHPBB_DB_PASS: ${MYSQL_RESULTADOS_PASSWORD}
       ARCHIVE_DB_USER: ${MYSQL_BACKUP_USER}
       ARCHIVE_DB_PASS: ${MYSQL_BACKUP_PASSWORD}
+      # The same formula engine as baja-app, so that an archive holds the
+      # numbers the site shows.
+      FORMULA_ENGINE: ${FORMULA_ENGINE:-}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
     volumes:
@@ -381,6 +384,9 @@ services:
       # listen block. See nginx/templates/ and .env.example.
       BAJA_DOMAIN: ${BAJA_DOMAIN}
       FORMULA_DOMAIN: ${FORMULA_DOMAIN}
+      # Never empty, or nginx would refuse to start: an .env from before this
+      # variable gets a name that nobody can reach.
+      FORMULA_RESULTS_DOMAIN: ${FORMULA_RESULTS_DOMAIN:-resultados.formula.local}
       LISTEN_MODE: ${LISTEN_MODE}
       # The results vhost loads the forum session only for a baja_staff
       # cookie of exactly this value. Required: an empty one would make the
@@ -393,7 +399,7 @@ services:
       # breaking the Cloudflare real-IP restoration and every proxy header
       # while still starting cleanly. Restrict it to exactly ours.
       # The $$ is Compose escaping for a literal $.
-      NGINX_ENVSUBST_FILTER: "^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$$"
+      NGINX_ENVSUBST_FILTER: "^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$$"
     ports:
       - "80:80"
     volumes:

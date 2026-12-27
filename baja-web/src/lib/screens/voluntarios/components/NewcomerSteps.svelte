@@ -4,6 +4,7 @@
 	anybody back here: so its page opens in another tab, and this one waits.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 
@@ -19,7 +20,7 @@
 
 <section aria-labelledby="steps-title">
 	<h2 id="steps-title">Ainda não tem conta?</h2>
-	<p>A sua conta é a do fórum do Baja. São três passos:</p>
+	<p>A sua conta é a do fórum do {site.shortName}. São três passos:</p>
 	<ol>
 		<li>
 			<strong>Crie a conta no fórum.</strong>

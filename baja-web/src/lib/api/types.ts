@@ -33,6 +33,8 @@ export interface EventAnswer {
 		title: string;
 		year: number;
 		type: string;
+		/** Whose event it is; "site" is the program at the top, whose site lists it. Missing in answers from before BAJAAPP-96. */
+		program?: { id: string; name: string | null; site: string };
 		/** Null for old events whose place or dates were never recorded. */
 		location: string | null;
 		dates: string | null;

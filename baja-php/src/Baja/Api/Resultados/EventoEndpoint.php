@@ -15,7 +15,7 @@ use Baja\Results\ResultsConfig;
  *
  * An event's public information, and what else can be fetched about it:
  *
- *   - its status: whether it is the site's default event, finished,
+ *   - its status: whether it is its program's default event, finished,
  *     spoilers active;
  *   - the resultados of its menu, in menu order, with the menu group each
  *     is under, whether it is a table or a tournament, and its URL here;
@@ -47,7 +47,7 @@ final class EventoEndpoint
         foreach (ProvaQuery::create()->findByEventoId($evento->getEventoId()) as $prova) {
             $provas[$prova->getProvaId()] = $prova;
         }
-        return new Response(self::shape($evento, $resultados, $provas), CachePolicy::forEvent($evento));
+        return new Response(self::shape($evento, $resultados, $provas, Programs::load()), CachePolicy::forEvent($evento));
     }
 
     /**
@@ -57,7 +57,7 @@ final class EventoEndpoint
      * @param array<string, Prova> $provas the event's provas, by id
      * @return array<string, mixed>
      */
-    public static function shape(Evento $evento, array $resultados, array $provas): array
+    public static function shape(Evento $evento, array $resultados, array $provas, Programs $programs): array
     {
         $eventoId = $evento->getEventoId();
 
@@ -100,7 +100,7 @@ final class EventoEndpoint
         }
 
         return [
-            'event' => self::event($evento),
+            'event' => self::event($evento, $programs),
             'status' => self::status($evento),
             'resultados' => array_values($listed),
             'provas' => $provasOut,
@@ -114,7 +114,7 @@ final class EventoEndpoint
      *
      * @return array<string, mixed>
      */
-    public static function event(Evento $evento): array
+    public static function event(Evento $evento, Programs $programs): array
     {
         return [
             'id' => $evento->getEventoId(),
@@ -122,6 +122,7 @@ final class EventoEndpoint
             'title' => $evento->getTitulo(),
             'year' => $evento->getAno(),
             'type' => $evento->getTipo(),
+            'program' => $programs->of($evento),
             'location' => $evento->getLocal(),
             'dates' => $evento->getData(),
             // Shown in the results site's archive menu. An event that is
@@ -138,8 +139,8 @@ final class EventoEndpoint
     public static function status(Evento $evento): array
     {
         return [
-            // evento.em_andamento: the event the results site opens when
-            // no event is named (bootstrap.php). It says nothing about
+            // evento.em_andamento: the event its program's site opens when
+            // no event is named (SitePrograma). It says nothing about
             // whether the event is running; "finished" does.
             'default_event' => (bool)$evento->getEmAndamento(),
             'finished' => (bool)$evento->getFinalizado(),

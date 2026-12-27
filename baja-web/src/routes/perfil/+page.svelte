@@ -4,6 +4,7 @@
 	volunteer has more of them than somebody who never asked to be one.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { ApiError } from '#lib/api/client.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { askBeforeLeaving } from '#lib/screens/perfil/askBeforeLeaving.svelte.ts';
@@ -50,7 +51,7 @@
 	}
 </script>
 
-<svelte:head><title>Meu perfil - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Meu perfil - {site.name}</title></svelte:head>
 
 <div class="page">
 	{#if isClosed}

@@ -4,6 +4,7 @@
 	for any other account the server refuses.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
@@ -46,7 +47,7 @@
 
 <svelte:window onhashchange={readAddress} />
 <svelte:head>
-	<title>Confirmar e-mail - Baja SAE BRASIL</title>
+	<title>Confirmar e-mail - {site.name}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

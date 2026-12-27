@@ -4,6 +4,7 @@
 	missing from it, together, and sends it to HR.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { tick } from 'svelte';
 	import type { components } from '#lib/api/app-api.d.ts';
 	import { ApiError } from '#lib/api/client.ts';
@@ -91,7 +92,7 @@
 	}
 </script>
 
-<svelte:head><title>Quero ser voluntário - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Quero ser voluntário - {site.name}</title></svelte:head>
 
 <div class="page" bind:this={box}>
 	<h1>Quero ser voluntário</h1>

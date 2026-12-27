@@ -9,6 +9,7 @@ use Baja\Model\Prova;
 use Baja\Model\ProvaQuery;
 use Baja\Model\Resultado;
 use Baja\Model\ResultadoQuery;
+use Baja\Programa\SitePrograma;
 
 /**
  * Finds what an id in the query string names, or answers 404.
@@ -20,10 +21,14 @@ use Baja\Model\ResultadoQuery;
  */
 final class Lookup
 {
+    /**
+     * Also a 404: an event this address does not answer for. The API of
+     * another program's site knows that program's events only (SitePrograma).
+     */
     public static function evento(string $eventoId): Evento
     {
         $evento = EventoQuery::create()->findPk($eventoId);
-        if ($evento === null || $evento->getEventoId() !== $eventoId) {
+        if ($evento === null || $evento->getEventoId() !== $eventoId || !SitePrograma::doPedido()->abre($evento)) {
             throw ApiError::notFound('Evento não encontrado.');
         }
         return $evento;

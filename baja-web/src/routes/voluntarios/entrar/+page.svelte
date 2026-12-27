@@ -6,6 +6,7 @@
 	be somebody else's.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { ApiError } from '#lib/api/client.ts';
@@ -81,7 +82,7 @@
 
 <svelte:window onhashchange={readAddress} />
 <svelte:head>
-	<title>Seu link - Baja SAE BRASIL</title>
+	<title>Seu link - {site.name}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
