@@ -144,8 +144,10 @@ the CPFs are lost**: people have to give them again.
 
 3. Run the migrations as usual. `1798500000` is the one for sign-up,
    `1798600000` to `1798600200` the ones for registration and approval, and
-   `1798650000` to `1798650200` the ones for the profile, and `1798770000` and
-   `1798770100` the ones for the fixes after the first test. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
+   `1798650000` to `1798650200` the ones for the profile, `1798700000` to
+   `1798700300` the ones for the selection, `1798770000` and `1798770100` the
+   ones for the fixes after the first test, and `1798770300` the one for the
+   default activity of a day. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
@@ -516,6 +518,29 @@ an approved selection already put people on it. The approval then stops counting
 and the next run places everybody again. After publishing, a line with people on
 it only takes another note and a bigger quantity.
 
+### The default activity of a day
+
+For each day HR may choose one activity for whoever has nothing specific, such as
+Enduro on Sunday (`lugaresPadrao->definir`). It is optional, and so is its
+maximum. It takes anybody who can come all day, whatever their rank, unless HR
+keeps them away from it because of a team.
+
+- **It is not demand.** Its places are never needed or missing, so they are
+  counted apart: `lugaresPadrao->ler`, and `padrao` in `selecoes->ler`.
+- **The priorities decide who comes.** A day with a default activity counts as a
+  day the person can help. Somebody with a higher priority who only fits there
+  goes before somebody with a lower one who fits a place of the demand.
+- **Where each one goes is another matter:** to a place of the demand if there is
+  one for them on that day, and only then to the default. Newcomers may use the
+  places kept for them there too.
+- **Changing it moves nobody.** The activity of before takes nobody new, and keeps
+  its people until HR moves them (`anteriores`). Before publishing, a change undoes
+  the approval of the selection, like a change of the demand.
+
+So the limit may leave a place of the demand empty while somebody on the waitlist
+fits it. `faltas` in `selecoes->ler` has these people: `cabem`, the first 20 in
+order, and `cabem_total`. HR may select one of them by hand, or raise the limit.
+
 ### Rules
 
 [`regras.json`](../baja-php/scripts/voluntarios-exemplos/regras.json) has one of
@@ -563,7 +588,8 @@ Only a published version can be approved, and it never changes again.
 
 ### What a run does
 
-Everybody gets one of four results, with the reason in words:
+Everybody gets one of four results, with the reason in words. For who waits, it
+says what did not fit: "As linhas da demanda pedem só Juiz, e a pessoa é Novato".
 
 | Result | Who |
 |---|---|
@@ -582,6 +608,7 @@ What HR decided about their answer on [teams](#relations-with-teams) counts too:
 
 | The answer | In a selection |
 |---|---|
+| a "não" that needs nobody (`sem_vinculo`) | takes part like anybody else |
 | waits for HR | **needs a decision**. The decision is evaluating the answer: until then nobody can give them a place, only put them on the waitlist |
 | `sem_impedimento` | takes part like anybody else |
 | `restrito` | gets no line with one of those activities, or one under it |
@@ -1832,7 +1859,8 @@ the contract. In the order HR uses them:
 | the public rules, on the sign-up page | `regras->publicas($rodadaId)`, no login |
 | requests of head judges | `pedidosChefe->listar`, `registrar`, `retirar` |
 | run the selection | `selecoes->falta` (what is missing), then `rodar` |
-| a proposal: its head, its people, one person | `selecoes->ler`, `candidatos`, `candidato` |
+| the default activity of each day | `lugaresPadrao->ler`, `definir`. The activities to choose from: `demandas->opcoes` |
+| a proposal: its head, its people, one person | `selecoes->ler`, `candidatos`, `candidato`. In `ler`, `faltas` has who on the waitlist fits each empty place (`cabem`, `cabem_total`): show it as a warning |
 | disagree, go back, approve | `selecoes->mudar`, `desfazer`, `aprovar`. Both of the first two answer with everybody whose result changed: show it. `aprovar` takes the `impressao` that `ler` gave to the page. `Recusado::DESATUALIZADO`: a colleague changed the result meanwhile, so show it again |
 | before publishing | `publicacao->previa($rodadaId, $user)`. `impede` says why it cannot be published, and `publicar` refuses for the same reason. One of them: the round has no active item of type `confirmacao`, so the selected would have no button to confirm. Not asked of a round that is already over |
 | after publishing: everybody, in any state | `candidatos->daRodada($rodadaId, $filtros, $user, $pagina)`. Filters `estado` and `texto`. With `estado` `lista_de_espera`, in the order of the waitlist |

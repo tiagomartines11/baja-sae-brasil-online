@@ -47,6 +47,8 @@ final class Selecoes
     public const FALTA_EVENTO = 'Vincule a rodada ao evento.';
     /** What a person may decide about somebody in a proposal. */
     public const DECISOES = ['selecionar', 'concorrer', 'espera', 'nao_elegivel'];
+    /** How many people of the waitlist ler() names for an empty place. */
+    private const CABEM = 20;
     private const RESULTADOS = ['selecionado' => EstadoCandidatura::SELECIONADO, 'lista_de_espera' => EstadoCandidatura::LISTA_DE_ESPERA, 'nao_elegivel' => EstadoCandidatura::NAO_ELEGIVEL];
 
     public function __construct(private Banco $banco, private Clock $relogio, private Entrada $entrada, private Regras $regras, private Rodadas $rodadas, private Candidaturas $candidaturas)
@@ -116,10 +118,12 @@ final class Selecoes
      *
      * @return array{selecao_id: int, rodada_id: int, estado: string, impressao: string, criado_em: string, por: ?string, semente: string, regra_versao: int, regra_publicada: bool,
      *         contagem: array{selecionado: int, lista_de_espera: int, nao_elegivel: int, decidir: int}, limite: int, reservadas: array{lugares: int, ocupadas: int},
-     *         faltas: list<array{demanda_id: int, dia: ?string, atividades: string[], quantidade: int, faltam: int}>,
+     *         faltas: list<array{demanda_id: int, dia: ?string, atividades: string[], quantidade: int, faltam: int, cabem: list<array{candidatura_id: int, nome: string, ordem: int}>, cabem_total: int}>,
+     *         padrao: list<array{demanda_id: int, dia: string, atividade: string, maximo: ?int, pessoas: int}>,
      *         aprovacoes: list<array{quem: ?string, quando: string, vale: bool}>, aprovacoes_necessarias: int, aprovada_em: ?string,
      *         desatualizada: string[]}
-     *         impressao: which result this is, for aprovar(). faltas: lines with places nobody fills. desatualizada: what changed since the run, in words; not empty: it cannot be approved, run again
+     *         impressao: which result this is, for aprovar(). faltas: lines with places nobody fills. Their cabem: the first people of the waitlist who fit there, and cabem_total how many there are. The limit
+     *         left them out, or the least days a person must cover: HR may select one of them (mudar) or raise the limit. Without who HR itself sent to the waitlist. padrao: the default activity of each day. desatualizada: what changed since the run, in words; not empty: it cannot be approved, run again
      */
     public function ler(int $selecaoId, User $leitor): array
     {
@@ -136,18 +140,27 @@ final class Selecoes
                 $ocupadas[$l] = ($ocupadas[$l] ?? 0) + 1;
             }
         }
-        $faltas = [];
+        $faltas = $padrao = [];
+        $esperam = null;
         foreach ($s['configuracao']['demanda'] as $l) {
+            if ($l['padrao'] ?? false) {
+                $padrao[] = ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'atividade' => $l['atividades'][0]['nome'], 'maximo' => $l['quantidade'], 'pessoas' => $ocupadas[$l['demanda_id']] ?? 0];
+                continue;
+            }
             $faltam = $l['quantidade'] - ($ocupadas[$l['demanda_id']] ?? 0);
             if ($faltam > 0) {
-                $faltas[] = ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'atividades' => array_column($l['atividades'], 'nome'), 'quantidade' => $l['quantidade'], 'faltam' => $faltam];
+                $cabem = array_filter($esperam ??= $this->esperam($selecaoId), static fn(array $p) => Motor::podeFazer($l, $p['dados']));
+                $faltas[] = [
+                    'demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'atividades' => array_column($l['atividades'], 'nome'), 'quantidade' => $l['quantidade'], 'faltam' => $faltam,
+                    'cabem' => array_map(static fn(array $p) => array_diff_key($p, ['dados' => 0]), array_slice($cabem, 0, self::CABEM)), 'cabem_total' => count($cabem),
+                ];
             }
         }
         $mudou = $this->mudou($s, $r);
         return [
             'selecao_id' => $selecaoId, 'rodada_id' => (int) $s['rodada_id'], 'estado' => $s['estado'], 'impressao' => $s['resultado_sha256'], 'criado_em' => $s['criado_em'], 'por' => $s['por'], 'semente' => $s['semente'],
             'regra_versao' => (int) $versao['numero'], 'regra_publicada' => $versao['publicada_em'] !== null, 'contagem' => $contagem, 'limite' => $s['configuracao']['rodada']['limite'],
-            'reservadas' => ['lugares' => Motor::reserva($s['configuracao']), 'ocupadas' => $reservadas], 'faltas' => $faltas,
+            'reservadas' => ['lugares' => Motor::reserva($s['configuracao']), 'ocupadas' => $reservadas], 'faltas' => $faltas, 'padrao' => $padrao,
             'aprovacoes' => array_map(static fn(array $a) => ['quem' => $a['quem'], 'quando' => $a['quando'], 'vale' => $a['resultado_sha256'] === $s['resultado_sha256'] && $mudou === [] && $s['estado'] !== 'substituida'], $this->banco->linhas(
                 'SELECT u.username AS quem, a.criado_em AS quando, a.resultado_sha256 FROM voluntario_selecao_aprovacao a LEFT JOIN user u ON u.user_id = a.autor_id WHERE a.selecao_id = ? ORDER BY a.aprovacao_id',
                 [$selecaoId]
@@ -163,7 +176,7 @@ final class Selecoes
      *        resultado: selecionado, lista_de_espera, nao_elegivel or decidir; texto: part of a name, nickname or e-mail; faixa: number of the priority, or "sem";
      *        dia: AAAA-MM-DD, counted on a line of that day; atividade: atividade_id, counted there or below; alterado, reservado: "sim"
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, bloqueios (what is in the way of a place, as codes: see Motor::bloqueios), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
-     *         equipes_vedadas (names: HR keeps them away from these teams, and no line says which team it is about), lugares (demanda_id, dia, atividades), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
+     *         equipes_vedadas (names: HR keeps them away from these teams, and no line says which team it is about), lugares (demanda_id, dia, atividades, padrao: it is the default activity of the day), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
      */
     public function candidatos(int $selecaoId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
@@ -234,7 +247,7 @@ final class Selecoes
                 'faixa' => $l['faixa'] === null ? null : ['numero' => (int) $l['faixa'], 'nome' => $s['configuracao']['regras']['prioridades'][$l['faixa'] - 1]['nome']],
                 'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'bloqueios' => $bloqueios[$l['candidatura_id']],
                 'papel' => Papel::de(isset($comites[$l['pessoa_id']]), $cargo === null ? null : ['codigo' => $cargo, 'nome' => $cargos[$cargo] ?? $cargo]), 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo, 'equipes_vedadas' => $dados['relacao']['equipes'] ?? [],
-                'lugares' => array_map(static fn(int $d) => ['demanda_id' => $d, 'dia' => $demanda[$d]['dia'], 'atividades' => array_column($demanda[$d]['atividades'], 'nome')], json_decode((string) $l['lugares'], true) ?? []),
+                'lugares' => array_map(static fn(int $d) => ['demanda_id' => $d, 'dia' => $demanda[$d]['dia'], 'atividades' => array_column($demanda[$d]['atividades'], 'nome'), 'padrao' => $demanda[$d]['padrao'] ?? false], json_decode((string) $l['lugares'], true) ?? []),
                 'alteracao' => $l['alteracao_id'] === null ? null : ['alteracao_id' => (int) $l['alteracao_id'], 'decisao' => $l['decisao'], 'motivo' => $l['porque'], 'quem' => $l['quem'], 'quando' => $l['quando']],
             ];
         }, $linhas), $total, $pagina);
@@ -419,7 +432,7 @@ final class Selecoes
             'O resultado desta rodada já foi publicado: agora se chama da lista de espera.' => $r['resultado_publicado_em'] !== null,
             self::FALTA_EVENTO => $r['evento_id'] === null,
             'Informe o limite de pessoas da rodada, nos ajustes.' => $r['limite_pessoas'] === null,
-            'Cadastre a demanda da rodada.' => $this->banco->valor("SELECT 1 FROM voluntario_demanda WHERE rodada_id = ? AND estado = 'aberta' LIMIT 1", [$r['rodada_id']]) === null,
+            'Cadastre a demanda da rodada.' => $this->banco->valor("SELECT 1 FROM voluntario_demanda WHERE rodada_id = ? AND estado = 'aberta' AND tipo = 'pedida' LIMIT 1", [$r['rodada_id']]) === null,
             'Escreva as regras da rodada.' => $this->regras->maisNova((int) $r['rodada_id']) === null,
             Publicacao::FALTA_CONFIRMACAO => Publicacao::semConfirmacao($this->banco, $r, $this->relogio->now()->format('Y-m-d')),
         ]));
@@ -554,6 +567,17 @@ final class Selecoes
             $alteracoes[(int) $a['candidatura_id']] = ['decisao' => $a['decisao'], 'regra' => $a['regra'] === null ? null : (int) $a['regra'], 'motivo' => $a['motivo']];
         }
         return $alteracoes;
+    }
+
+    /** @return list<array{candidatura_id: int, nome: string, ordem: int, dados: array<string, mixed>}> the waitlist of the run in order, without who HR put there */
+    private function esperam(int $selecaoId): array
+    {
+        return array_map(static fn(array $l) => ['candidatura_id' => (int) $l['candidatura_id'], 'nome' => $l['nome'], 'ordem' => (int) $l['ordem'], 'dados' => json_decode($l['dados'], true, 32, JSON_THROW_ON_ERROR)], $this->banco->linhas(
+            Pessoas::DONO . " SELECT c.candidatura_id, p.nome, c.ordem, c.dados FROM voluntario_selecao_candidato c JOIN voluntario_candidatura k USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id)
+             JOIN dono d USING (pessoa_id) JOIN pessoa p ON p.pessoa_id = d.raiz LEFT JOIN voluntario_selecao_alteracao a ON a.selecao_id = c.selecao_id AND a.candidatura_id = c.candidatura_id AND a.desfeita_em IS NULL
+             WHERE c.selecao_id = ? AND c.resultado = 'lista_de_espera' AND COALESCE(a.decisao, '') <> 'espera' ORDER BY c.ordem",
+            [$selecaoId]
+        ));
     }
 
     /** @return array<int, array<string, mixed>> the frozen copies about people */

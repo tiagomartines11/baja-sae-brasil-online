@@ -78,6 +78,7 @@ final class Servicos
     public readonly Publicacao $publicacao;
     public readonly AjustesRodada $ajustes;
     public readonly Demandas $demandas;
+    public readonly LugaresPadrao $lugaresPadrao;
     public readonly Lideres $lideres;
     public readonly Regras $regras;
     public readonly PedidosChefe $pedidosChefe;
@@ -133,6 +134,7 @@ final class Servicos
         $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->pessoas, $this->acesso, $this->cadastros, $this->programas, $this->fila, $porLugar);
         $this->ajustes = new AjustesRodada($banco, $relogio);
         $this->demandas = new Demandas($banco, $relogio, $this->cadastros);
+        $this->lugaresPadrao = new LugaresPadrao($banco, $relogio);
         $this->lideres = new Lideres($banco, $relogio, $this->pessoas, $this->acesso, $forum);
         $this->regras = new Regras($banco, $relogio, $this->cadastros);
         $this->pedidosChefe = new PedidosChefe($banco, $relogio, $this->pessoas, $this->regras);
