@@ -110,6 +110,73 @@ was opened with.
 
 Without the script the browser sends the form itself, as it always did.
 
+## The app: `/notas`
+
+The screens are in `baja-web/src/lib/screens/notas/`, over two endpoints
+([app-api.yaml](app-api.yaml)): `GET /api/app/scores` gives everything one
+prova's screens show, `POST /api/app/scores` is one save of one car. Both use
+the services above, so a save means the same as on today's pages, which stay.
+
+**A save goes to the device first**, into the browser's own database
+(IndexedDB), then to the server, and leaves the device only when the server
+has judged it:
+
+| The server says | The save |
+|---|---|
+| saved, or nothing to change | leaves the device |
+| somebody else saved the car, a field is wrong, or the prova's fields changed | stays as "precisa de você", with everything typed, until the person decides |
+| nothing, or an error that may pass | is sent again: after 2 s, then 4, 8, 16 and every 30 s |
+
+- Each save has an id made by the device. Table `nota_envio` remembers the
+  answer to each id for **30 days**, so a save whose answer was lost counts
+  once when it comes again. `scripts/notas-recalculo.php` deletes older lines.
+- Several saves of one car while there is no signal become one, the last.
+- Only its owner's login sends a save. "Sair" asks first when some wait; the
+  next person to log in sees how many wait, and whose.
+- **An update of the app** does not touch what waits. A save says its format
+  (`FORMAT` in `outbox.ts`): whoever changes the shape of a save raises it and
+  writes how to turn an old one into a new one. A save the app cannot read
+  stays on the device, and the page says so.
+- The rules of the form exist twice, in `Baja\Juiz\EntryValidator` and in
+  `scoreForm.ts`, so that a judge sees a problem at once and without signal.
+  Both are tested with one list, `baja-php/tests/fixtures/score-form-cases.json`:
+  change a rule there first.
+
+No form opens before the page has read what the device keeps (saves that wait,
+and what was typed and not saved). A device that does not answer in 5 seconds
+counts as one that cannot keep anything: the page says so, and saves online.
+
+**Entries of a rolling prova** can be corrected or removed one by one
+(`Baja\Notas\RollingEntries`). An entry is recognised by the time it was typed,
+which a correction keeps; two entries of one car never get the same second.
+Adding never conflicts. Correcting and removing do, when anybody saved the car
+since the list was opened. The log gets `CORRIGIDO` or `REMOVIDO`, with the
+values before (and after).
+
+**What others save** arrives with a question every 10 seconds, answered in a
+few bytes when nothing changed. New values appear in their cells; a new car or
+a new entry waits for a press, because it would move the page.
+
+**The list of phones** on the prova's page says what each judge's device
+reported last, and when. A silent one is never called up to date. It is kept
+in Redis for two days: after a restart of Redis it is empty until the phones
+call again, within 10 seconds for those that are open.
+
+### Opening without signal, and turning it off
+
+`src/service-worker/` keeps a copy of the app's files so that `/notas` opens
+without signal. It is only for `/notas`. If it ever misbehaves, turn it off
+from the server, in `baja-infra/.env`:
+
+```
+APP_OFFLINE=off
+```
+
+and `dc up -d baja-web`. Each browser removes it the next time it opens
+`/notas` with signal. Saves that wait are kept and sent as usual; only opening
+the page without signal stops working. Remove the line and repeat to turn it
+on again.
+
 ## How fast, and the limit
 
 Measured over HTTP on a development machine (22 CPU threads, 8 PHP workers
@@ -127,6 +194,11 @@ script.
 workers. A slower server has a lower one; measure there before counting on
 it. Above it saves are not lost: they wait for a free worker.
 
+**The app's questions every 10 seconds**, same machine, 60 cars, 40 judges with
+the page open: median 22 ms, 95% under 35 ms, and PHP and MySQL together use
+about 8% of one CPU core. While the same 40 save, a save through the API takes
+52 ms (median; slowest 107), and 40 at the same instant 572 ms (slowest 1002).
+
 ## Tests
 
 In `baja-php/tests/Prova/Db/` (suite `prova-db`), against a made-up event:
@@ -137,6 +209,9 @@ In `baja-php/tests/Prova/Db/` (suite `prova-db`), against a made-up event:
 | `JudgeConflictsTest` | Two people on one car, every combination |
 | `ConcurrentSavesTest` | Real requests in parallel: 40 judges, two on one car, 20 rolling entries, two provas feeding a third |
 | `InterruptedRecalculationTest` | A process killed half way, the minute check, giving up after 10 s |
+| `RollingCorrectionsTest` | Correcting and removing one entry, alone and with somebody else |
+| `SentTwiceTest` | The same save arriving twice, also at the same instant |
+| `ScoresApiTest` | The API: the same entry through it and through the old page gives the same data, points and log |
 | `RecalculationNoticesTest` | Notifications after the points; "truncate" of the spreadsheet |
 
 Whether two requests really meet is luck. For more rounds:
@@ -148,7 +223,12 @@ docker compose exec -e BAJA_TEST_DB=1 -e BAJA_TEST_ROUNDS=30 baja-app \
 
 The page script: `node --test baja-php/tests/js/salvar-nota.test.js`.
 
-## Runbook
+The app: `npm test` in `baja-web/` (form rules, waiting saves), and the browser
+tests `notas-*.spec.ts` on the real stack
+([README](../baja-web/README.md#check-it)), in an invented event that
+`stack.sh browser` makes first.
+
+## Runbook 1: saving and recalculating
 
 **The migration comes before the code.** The checkout is mounted in the
 containers, so `git pull` puts new code to work at once, and the new code
@@ -260,3 +340,71 @@ the tables must go too, and after the old code is back, run
 `migration:down` with the migration's file in place, as in step 2. It
 undoes the last migration applied, so check with `migration:status` that it
 is this one. It loses the version numbers and the pending marks, never a score.
+
+## Runbook 2: the app's screens
+
+It needs runbook 1 done, and the app itself on the server. Same `dc` and
+`BRANCH` as there, and again **the migration comes before the code**. Judges
+may be saving on today's pages meanwhile.
+
+**1. Back up**, and note the version to go back to, as in runbook 1, step 1.
+
+**2. Migrate**, with the commands of runbook 1, step 2, and this file:
+
+```
+M=baja-php/generated-migrations/PropelMigration_1798900000.php
+```
+
+Expected from `migration:status`: `PropelMigration_1798900000`, and only it, in
+the list of those that "need to be executed". From `migration:migrate`:
+
+```
+Executing migration PropelMigration_1798900000 up
+nota_envio: a judge's save sent twice counts once (BAJAAPP-136)
+1 of 1 SQL statements executed successfully on datasource "resultados"
+Migration complete. No further migration to execute.
+```
+
+**3. The new code, and the app built from it.**
+
+```
+rm "../$M"
+git pull
+dc build baja-web && dc up -d baja-web
+dc exec baja-web sh -c 'wget -qO- http://127.0.0.1/service-worker.js | grep -c baja-app-'
+```
+
+Expected from the last one: `1`.
+
+**4. Try it**, in an event that is not running, with an invented score. A phone
+is best, and an iPhone too: no automatic test runs on one.
+
+| Do | Expected |
+|---|---|
+| Open Início in the app and choose the event | Each prova you may enter has its name, which opens the new screen, and "Página antiga" beside it |
+| Open a prova, type a car's number, "Abrir", fill in, "Salvar" | "Carro N: nota salva às ...", and "Tudo enviado às ..." at the top |
+| Turn on airplane mode, change the score, "Salvar" | "1 nota não enviada" |
+| Still in airplane mode, close the page and open it again | The browser asks before closing; the prova opens, and still "1 nota não enviada" |
+| Turn airplane mode off | Within half a minute, "Tudo enviado às ..." |
+| Open the same car on today's page | The changed score |
+| In the new screen, "Limpar" | Asks, naming the car; the score is gone |
+
+**Going back.** Judges can use today's pages at any moment: they are one press
+away, and both notice each other's saves. To take the new screens away:
+
+1. Look at the list of phones in each prova of the event. Wait until none says
+   "não enviada": what a phone still holds only leaves through the app.
+2. Go back to the version noted in step 1, and build the app from it:
+
+```
+git checkout THE_VERSION_OF_STEP_1
+dc build baja-web && dc up -d baja-web
+```
+
+Início then links to today's pages again. Leave the table: the old code does
+not use it. If a phone still held a save, it stays there and goes when the
+screens are back. `migration:down`, as in runbook 1, only loses the memory of
+which saves already arrived.
+
+If only opening without signal gives trouble, turn off just that:
+`APP_OFFLINE=off`, above.

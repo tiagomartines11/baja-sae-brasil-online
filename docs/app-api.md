@@ -110,6 +110,19 @@ to `logout_url`, the forum's logout, also when this call failed.
 the events to choose from. The list comes from `Baja\Juiz\Inicio`, which
 `juiz/index.php` shows too: a new page of the judge area is added there, once.
 
+An item with `scores_prova` is a prova whose scores the person may type in the
+app: `/notas?evt=...&p=...`.
+
+## Scores
+
+**`GET` and `POST /api/app/scores`** are the score screens' two calls. A refused
+save is a normal answer (200, `result`), because the server did judge it. Any
+error means it was not judged, and the app sends it again with the same `id`,
+which counts once. [notas.md](notas.md) explains the whole way of a save.
+
+An endpoint may leave work for after the answer (`Request::afterAnswer()`):
+here, the points.
+
 ## How to add an endpoint
 
 The example shows a prova's name to whoever may enter its scores.
