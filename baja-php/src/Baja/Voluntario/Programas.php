@@ -9,8 +9,9 @@ use Baja\Rbac\Clock;
 
 /**
  * How a program works with volunteers (table voluntario_programa,
- * BAJAAPP-119): its privacy notice, and since when a forum account counts as
- * having a confirmed address.
+ * BAJAAPP-119): its privacy notice, its rules for volunteers, whether it asks
+ * for a photo, and since when a forum account counts as having a confirmed
+ * address.
  *
  * ONE REGISTRATION FOR A PROGRAM AND THOSE UNDER IT. The nearest program,
  * going up, that has a privacy notice is the one that keeps it: whoever is
@@ -18,18 +19,33 @@ use Baja\Rbac\Clock;
  */
 final class Programas
 {
+    /** To send the registration. */
+    public const FOTO_OBRIGATORIA = 'obrigatoria';
+    public const FOTO_OPCIONAL = 'opcional';
+
     public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos)
     {
     }
 
-    /** @param string|null $contasDesde AAAA-MM-DD; null: no account connects by itself, all use the link */
-    public function configurar(string $programaId, string $privacidade, ?string $contasDesde, ?int $autorId): void
+    /**
+     * @param string|null $contasDesde AAAA-MM-DD; null: no account connects by itself, all use the link
+     * @param string|null $regras      the code of the text with the rules for volunteers, which needs a "corpo" and an "endereco"; null: none
+     * @param string|null $foto        FOTO_OBRIGATORIA or FOTO_OPCIONAL; null: it is not asked for
+     */
+    public function configurar(string $programaId, string $privacidade, ?string $contasDesde, ?int $autorId, ?string $regras = null, ?string $foto = null): void
     {
+        if ($foto !== null && !in_array($foto, [self::FOTO_OBRIGATORIA, self::FOTO_OPCIONAL], true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, '"foto" precisa ser "obrigatoria" ou "opcional".');
+        }
         if ($contasDesde !== null && !Datas::valida($contasDesde)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, '"contas_confirmadas_desde" precisa ser uma data AAAA-MM-DD.');
         }
-        $valores = ['privacidade_texto_id' => $this->textos->id($programaId, $privacidade), 'contas_confirmadas_desde' => $contasDesde];
-        $atual = $this->banco->linha('SELECT privacidade_texto_id, contas_confirmadas_desde FROM voluntario_programa WHERE programa_id = ?', [$programaId]);
+        $regrasId = $regras === null ? null : $this->textos->id($programaId, $regras);
+        if ($regrasId !== null && in_array(null, $this->textos->ler($regrasId), true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'O texto das "regras" precisa de "corpo" e de "endereco".');
+        }
+        $valores = ['privacidade_texto_id' => $this->textos->id($programaId, $privacidade), 'regras_texto_id' => $regrasId, 'foto' => $foto, 'contas_confirmadas_desde' => $contasDesde];
+        $atual = $this->banco->linha('SELECT privacidade_texto_id, regras_texto_id, foto, contas_confirmadas_desde FROM voluntario_programa WHERE programa_id = ?', [$programaId]);
         if ($atual === $valores) {
             return;
         }
@@ -50,6 +66,30 @@ final class Programas
     public function cadastro(string $programaId): array
     {
         return $this->linha($programaId) ?? throw new Recusado(Recusado::ESTADO, 'O cadastro de voluntários deste programa ainda não está pronto.');
+    }
+
+    /** The rules for volunteers of the nearest program that has them, going up; null when none has. @return array<string, mixed>|null as in Textos::ler() */
+    public function regras(string $programaId): ?array
+    {
+        foreach ($this->cadastros->programaEAcima($programaId) as $programa) {
+            $id = $this->banco->valor('SELECT regras_texto_id FROM voluntario_programa WHERE programa_id = ?', [$programa]);
+            if ($id !== null) {
+                return $this->textos->ler((int) $id);
+            }
+        }
+        return null;
+    }
+
+    /** Is a photo asked for, and is it required? FOTO_OBRIGATORIA, FOTO_OPCIONAL, or null for not at all: what the nearest program says, going up. */
+    public function foto(string $programaId): ?string
+    {
+        foreach ($this->cadastros->programaEAcima($programaId) as $programa) {
+            $foto = $this->banco->valor('SELECT foto FROM voluntario_programa WHERE programa_id = ?', [$programa]);
+            if ($foto !== null) {
+                return $foto;
+            }
+        }
+        return null;
     }
 
     /** May people register? Not before the program has its "cadastro". */

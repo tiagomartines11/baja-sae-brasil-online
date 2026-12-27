@@ -562,10 +562,19 @@ phase_upload() {
     upload_tier "daily/${RUN_ID}" "${everything[@]}"
 
     # First of the month: a full second copy on the monthly ladder. The
-    # pruner later thins the phpbb_* dumps and file sets out of it.
+    # pruner later thins the phpbb_* dumps and file sets out of it. The sets
+    # in BACKUP_DAILY_ONLY_SETS stay out of it.
     if [[ "$day_of_month" == "01" ]]; then
         log "upload: ${RUN_ID} is the first of the month — also writing monthly/"
-        upload_tier "monthly/${RUN_ID}" "${everything[@]}"
+        local -a monthly=()
+        local name
+        for name in "${everything[@]}"; do
+            for set in "${BACKUP_DAILY_ONLY_SETS[@]}"; do
+                if [[ "$name" == "${set}.tar.gz.age" ]]; then continue 2; fi
+            done
+            monthly+=("$name")
+        done
+        upload_tier "monthly/${RUN_ID}" "${monthly[@]}"
     fi
 
     # First of the year: baja_resultados ALONE. The certificate-archive

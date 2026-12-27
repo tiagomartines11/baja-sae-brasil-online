@@ -11,8 +11,14 @@ use Baja\Validacao\Ano;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
- * Education (BAJAAPP-135): a list, saved whole. Level, finished or not, and
- * the year are required; course and school are not.
+ * Education (BAJAAPP-135): a list, saved whole. Level, school, finished or not,
+ * and the year are required; the course is not.
+ *
+ * A course or a school of the lists (ListasFormacao) is kept as the list
+ * writes it, with its code. Any other text is kept as the person wrote it.
+ *
+ * "Ensino médio" is no longer a level to choose (BAJAAPP-141). Whoever has it on
+ * file keeps it, and needs no school for it.
  *
  * Saving the same list again is "Continua igual". It is asked when only an
  * import said it, and once a year when the course should be over by now.
@@ -20,9 +26,12 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
 final class CartaoFormacao implements Cartao
 {
     private const MAXIMO = 10;
+    /** Levels nobody can choose any more. */
+    private const ANTIGOS = ['medio' => 0];
+    private const SEM_ESCOLA = 'Escreva a escola ou a universidade.';
     private const TAMANHO = ['curso' => 120, 'escola' => 200];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private ListasFormacao $listas)
     {
     }
 
@@ -57,7 +66,8 @@ final class CartaoFormacao implements Cartao
 
     public function opcoes(string $programaId): array
     {
-        return ['niveis' => array_map(static fn(string $c, string $r) => ['codigo' => $c, 'rotulo' => $r], array_keys(FichaPessoa::NIVEIS), FichaPessoa::NIVEIS)];
+        $lista = static fn(array $niveis) => array_map(static fn(string $c, string $r) => ['codigo' => $c, 'rotulo' => $r], array_keys($niveis), $niveis);
+        return ['niveis' => $lista(array_diff_key(FichaPessoa::NIVEIS, self::ANTIGOS)), 'niveis_antigos' => $lista(array_intersect_key(FichaPessoa::NIVEIS, self::ANTIGOS))];
     }
 
     public function vazio(array $dados): bool
@@ -72,6 +82,9 @@ final class CartaoFormacao implements Cartao
         }
         $problemas = [];
         foreach ($dados['formacoes'] as $i => $f) {
+            if ($f['escola'] === null && !isset(self::ANTIGOS[$f['nivel']])) {
+                $problemas["formacoes.$i.escola"] = ['motivo' => self::FALTA, 'mensagem' => self::SEM_ESCOLA];
+            }
             if ($f['concluida'] === null) {
                 $problemas["formacoes.$i.concluida"] = ['motivo' => self::FALTA, 'mensagem' => 'Diga se você já concluiu.'];
             }
@@ -92,7 +105,7 @@ final class CartaoFormacao implements Cartao
         $novas = $erros = [];
         foreach (Entrada::lista($dados['formacoes'], 'formacoes', self::MAXIMO) as $i => $f) {
             try {
-                $nova = $this->uma(is_array($f) ? $f : [], "formacoes.$i", $atuais);
+                $nova = $this->comNomesDasListas($programaId, $this->uma(is_array($f) ? $f : [], "formacoes.$i", $atuais));
                 if (in_array($nova, $novas, true)) {
                     throw Entrada::erro("formacoes.$i.nivel", 'Esta formação está duas vezes na lista.');
                 }
@@ -108,11 +121,18 @@ final class CartaoFormacao implements Cartao
         $this->banco->executar('DELETE FROM pessoa_formacao WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
         foreach ($novas as $f) {
             $this->banco->inserir('pessoa_formacao', [
-                'pessoa_id' => $registros[0], 'nivel' => $f['nivel'], 'curso' => $f['curso'], 'escola' => $f['escola'], 'ano_conclusao' => $f['ano'], 'concluida' => (int) $f['concluida'],
+                'pessoa_id' => $registros[0], 'nivel' => $f['nivel'], 'curso' => $f['curso'], 'curso_codigo' => $this->listas->curso($programaId, $f['curso'])['codigo'] ?? null,
+                'escola' => $f['escola'], 'escola_codigo' => $this->listas->escola($f['escola'])['codigo'] ?? null, 'ano_conclusao' => $f['ano'], 'concluida' => (int) $f['concluida'],
                 'confirmada_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
             ]);
         }
         return [];
+    }
+
+    /** "engenharia mecanica" becomes "Engenharia Mecânica", when that is in the list. */
+    private function comNomesDasListas(string $programaId, #[\SensitiveParameter] array $f): array
+    {
+        return array_replace($f, ['curso' => $this->listas->curso($programaId, $f['curso'])['nome'] ?? $f['curso'], 'escola' => $this->listas->escola($f['escola'])['nome'] ?? $f['escola']]);
     }
 
     /** @return array{nivel: string, curso: ?string, escola: ?string, concluida: bool, ano: int} */
@@ -120,10 +140,12 @@ final class CartaoFormacao implements Cartao
     {
         $nivel = $f['nivel'] ?? null;
         $concluida = $f['concluida'] ?? null;
+        $antigo = is_string($nivel) && isset(self::ANTIGOS[$nivel]) && in_array($nivel, array_column($atuais, 'nivel'), true);
+        $podeSer = $antigo || (is_string($nivel) && isset(array_diff_key(FichaPessoa::NIVEIS, self::ANTIGOS)[$nivel]));
         $v = Entrada::todas([
-            'nivel' => static fn() => is_string($nivel) && isset(FichaPessoa::NIVEIS[$nivel]) ? $nivel : throw Entrada::erro("$onde.nivel", 'Escolha o nível.'),
+            'nivel' => static fn() => $podeSer ? $nivel : throw Entrada::erro("$onde.nivel", 'Escolha o nível.'),
             'curso' => static fn() => Entrada::linha($f['curso'] ?? null, "$onde.curso", self::TAMANHO['curso']),
-            'escola' => static fn() => Entrada::linha($f['escola'] ?? null, "$onde.escola", self::TAMANHO['escola']),
+            'escola' => static fn() => Entrada::linha($f['escola'] ?? null, "$onde.escola", self::TAMANHO['escola']) ?? ($antigo ? null : throw Entrada::erro("$onde.escola", self::SEM_ESCOLA)),
             'concluida' => static fn() => is_bool($concluida) ? $concluida : throw Entrada::erro("$onde.concluida", 'Diga se você já concluiu.'),
             'ano' => static fn() => Entrada::texto($f['ano'] ?? null, "$onde.ano"),
         ]);

@@ -200,6 +200,9 @@ volunteer: the server says which cards and which fields somebody has.
   The main one is the forum's, and is changed there.
 - **What is valid** is decided here (`src/lib/validation/`) and again by the server.
   Both are tested with one list, `docs/validation-cases.json`.
+- **A phone** is `PhoneField.svelte`. The countries and the way each writes a number
+  come from `libphonenumber-js`, which the browser loads only when there is a phone
+  to fill in (34 kB). It never says whether a phone is right: `phone.ts` does.
 
 ## The volunteers' pages
 
@@ -212,7 +215,7 @@ volunteer: the server says which cards and which fields somebody has.
 
 - **The sign-up form is data.** HR writes it ([docs/voluntarios.md](../docs/voluntarios.md));
   `SignupForm.svelte` shows any of them in one page, with what does not come from
-  the form: the history (asked once) and the answer about teams. `Field.svelte`
+  the form: the history (asked once, then one line that can be opened) and the answer about teams. `Field.svelte`
   shows any type of question. A new type needs a case there and in `answers.ts`.
 - **What the profile needs comes first** (`MissingFirst.svelte`), and is saved in
   the profile. Most people have nothing missing, and see only the form.
@@ -226,7 +229,8 @@ volunteer: the server says which cards and which fields somebody has.
 
 To try them, `stack.sh volunteers` fills the test stack with made-up people. They
 are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
-`vol-novo-computador`, password `123456`.
+`vol-novo-computador`, password `123456`. `stack.sh emails` sends the e-mails that
+wait in the queue and shows them, with their links.
 
 ## HR's pages about the volunteers
 

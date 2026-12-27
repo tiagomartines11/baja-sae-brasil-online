@@ -1,6 +1,7 @@
 <!--
 	/voluntarios: for a visitor, what volunteers do and which events are open.
-	For somebody we know, where they stand and the one thing to do now.
+	For somebody we know, where they stand, what to do first, and a button in
+	each event they can sign up for.
 -->
 <script lang="ts">
 	import { site } from '#site';
@@ -11,7 +12,7 @@
 	import PartList from '#lib/screens/voluntarios/components/PartList.svelte';
 	import RegistrationClosed from '#lib/screens/voluntarios/components/RegistrationClosed.svelte';
 	import WhoAreYou from '#lib/screens/voluntarios/components/WhoAreYou.svelte';
-	import { nextStep, nothingToDo, registrationText, signupLinkText, signupPath, REGISTRATION_PATH, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
+	import { eventStep, nextStep, nothingToDo, notSignedUp, registrationText, signupLinkText, signupPath, REGISTRATION_PATH, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
 	import { PROFILE_PATH } from '#lib/screens/perfil/cards.ts';
 	import MissingFirst from '#lib/screens/perfil/components/MissingFirst.svelte';
 	import { MissingData } from '#lib/screens/perfil/missingData.svelte.ts';
@@ -29,7 +30,7 @@
 	async function showTheirs() {
 		screen.data = await session.get<Overview>('/volunteer').catch(() => screen.data);
 		await tick();
-		document.querySelector<HTMLElement>('.next a')?.focus();
+		document.querySelector<HTMLElement>('.next a.primary, .events a')?.focus();
 	}
 
 	/** Their account was connected just now, by itself. */
@@ -76,9 +77,7 @@
 {#snippet visitor(overview: Overview)}
 	{@render whatVolunteersDo()}
 	{#if overview.open_events.length > 0}
-		<div class="events">
-			{#each overview.open_events as event (event.code)}<EventInvitation {event} />{/each}
-		</div>
+		{@render openEvents(overview.open_events)}
 	{:else}
 		<Notice title="Nenhuma inscrição aberta agora">Você já pode fazer o seu cadastro. Quando as inscrições abrirem, falta só dizer quando pode ajudar.</Notice>
 	{/if}
@@ -90,6 +89,7 @@
 {#snippet known(overview: Overview, me: NonNullable<Overview['me']>)}
 	{@const step = nextStep(me, overview.open_events)}
 	{@const about = registrationText(me.registration)}
+	{@const nothing = nothingToDo(me, overview.open_events)}
 	<p class="lead">Olá, {me.first_name}.{#if wasFound}&nbsp;Encontramos o seu cadastro.{/if}</p>
 
 	{#if me.registration !== null && about !== null}
@@ -102,6 +102,14 @@
 		</section>
 	{/if}
 
+	{#if me.photo_removed !== null}
+		<div class="next">
+			<Notice kind="warn" title="O RH retirou a sua foto">Motivo: {me.photo_removed}</Notice>
+			<p class="note">O seu cadastro e as suas inscrições continuam valendo. Falta só outra foto.</p>
+			<a class="button" href={PROFILE_PATH}>Enviar outra foto</a>
+		</div>
+	{/if}
+
 	{#if education !== null && askedEducation !== null}
 		<section class="next">
 			<p>Há inscrições diferentes para quem já é formado e para quem ainda não é. Conte a sua formação, e mostramos a sua.</p>
@@ -112,32 +120,42 @@
 			<p>{step.reason}</p>
 			<a class="button primary" href={step.address}>{step.label}</a>
 		</section>
-	{:else if me.registration?.state !== 'recusado'}
-		<p class="next">{nothingToDo(me, overview.open_events)}</p>
+	{:else if me.registration?.state !== 'recusado' && nothing !== null}
+		<p class="next">{nothing}</p>
 	{/if}
 
 	{@const signups = me.signups.filter((signup) => signup.state !== 'draft')}
 	{#if signups.length > 0}<h2 class="mine">Minhas inscrições</h2>{/if}
 	{#each signups as signup (signup.event.code)}
+		{@const changes = eventStep(signup.event, me)}
 		<section class="card">
 			<h3>{signup.event.name}</h3>
 			{#if signup.state === 'withdrawn'}<p>Você desistiu desta inscrição.</p>{:else}<PartList parts={signup.parts} />{/if}
 			{#if signup.state === 'sent' && me.registration?.state !== 'aprovado' && me.registration?.state !== 'recusado'}
 				<p class="note">A inscrição só vale depois que o seu cadastro for aprovado.</p>
 			{/if}
-			<a class="link" href={signupPath(signup.event.code)}>{signupLinkText(signup)}</a>
+			{#if signup.is_open && changes !== null}
+				<p class="note">{changes.note}</p>
+				<a class="button primary" href={signupPath(signup.event.code)} aria-label="{changes.label}: {signup.event.name}">{changes.label}</a>
+			{:else}
+				<a class="link" href={signupPath(signup.event.code)}>{signupLinkText(signup)}</a>
+			{/if}
 		</section>
 	{/each}
-	{#if me.registration?.state !== 'recusado'}
-		<!-- Open events that are not the next thing to do. -->
-		{#each overview.open_events.filter((event) => !me.signups.some((signup) => signup.event.code === event.code)) as event (event.code)}
-			<EventInvitation {event} />
-		{/each}
-	{/if}
+	{#if me.registration?.state !== 'recusado'}{@render openEvents(notSignedUp(overview.open_events, me.signups), me)}{/if}
 	<p class="foot">
 		<a class="link" href={PROFILE_PATH}>Ver ou mudar o meu perfil</a>
 	</p>
 	{@render contact(overview)}
+{/snippet}
+
+{#snippet openEvents(events: Overview['open_events'], me: Overview['me'] = null)}
+	{#if events.length > 0}
+		<h2 class="open">Inscrições abertas</h2>
+		<div class="events">
+			{#each events as event (event.code)}<EventInvitation {event} step={me === null ? null : eventStep(event, me)} />{/each}
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet contact(overview: Overview)}
@@ -165,7 +183,11 @@
 	}
 	.events {
 		display: grid;
-		gap: var(--space-3);
+		gap: var(--space-4);
+	}
+	.open {
+		margin: var(--space-6) 0 var(--space-3);
+		font: 700 24px/28px var(--font-display);
 	}
 	.actions,
 	.next,

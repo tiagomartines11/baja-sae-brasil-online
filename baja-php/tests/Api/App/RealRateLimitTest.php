@@ -34,17 +34,9 @@ final class RealRateLimitTest extends AppHttpTestCase
         $bucket = 'app:user-reads:' . $this->forumUserId('juiz1');
         while (RateLimiter::hit($bucket, Limits::USER_READS, 60)['allowed']);
 
-        try {
-            $answer = $this->api($this->browser, 'GET', self::SESSION);
-            $this->assertSame([429, 'rate_limited'], [$answer['status'], $answer['json']['code']]);
-            $this->assertGreaterThan(0, (int) $answer['headers']['retry-after']);
-            $this->assertTrue($this->session($other)['logged_in'], 'juiz2, on the same address, goes on');
-        } finally {
-            $redis = new \Redis();
-            $redis->connect((string) getenv('REDIS_HOST'), (int) getenv('REDIS_PORT'));
-            foreach ($redis->keys('*' . hash('sha256', $bucket) . '*') as $key) {
-                $redis->del($key);
-            }
-        }
+        $answer = $this->api($this->browser, 'GET', self::SESSION);
+        $this->assertSame([429, 'rate_limited'], [$answer['status'], $answer['json']['code']]);
+        $this->assertGreaterThan(0, (int) $answer['headers']['retry-after']);
+        $this->assertTrue($this->session($other)['logged_in'], 'juiz2, on the same address, goes on');
     }
 }

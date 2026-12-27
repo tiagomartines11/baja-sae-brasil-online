@@ -5,7 +5,7 @@
  */
 import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, SIGNUP, TEAM_QUESTION } from './volunteers';
+import { accountOf, expectPhoto, openAs, picture, SIGNUP, TEAM_QUESTION } from './volunteers';
 
 /** Presses Tab until the field or button with this name has the keyboard. */
 async function tabTo(page: Page, role: Parameters<Page['getByRole']>[0], name: string | RegExp, within?: string) {
@@ -46,23 +46,49 @@ test('becoming a volunteer and signing up, with the keyboard only', async ({ pag
 	await page.keyboard.type('11 91111-0000');
 	await tabTo(page, 'checkbox', 'Sou estrangeiro e não tenho CPF');
 	await page.keyboard.press('Space');
+	// The photo: its square moves with the arrows.
+	await pressUntil(page, 'Tab', page.getByLabel('Escolher foto'));
+	const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+	await chooser.setFiles(picture());
+	const cut = page.getByRole('dialog', { name: 'Ajuste a sua foto' });
+	await pressUntil(page, 'Tab', cut.getByRole('application'));
+	await page.keyboard.press('ArrowDown');
+	await pressUntil(page, 'Tab', cut.getByRole('slider', { name: 'Aproximar' }));
+	await page.keyboard.press('ArrowRight');
+	await pressUntil(page, 'Tab', cut.getByRole('button', { name: 'Usar esta foto' }));
+	await page.keyboard.press('Enter');
+	await expectPhoto(page, 'A sua foto');
+	await expect(page.getByLabel('Trocar a foto')).toBeFocused();
 	await tabTo(page, 'button', 'Adicionar curso');
 	await page.keyboard.press('Enter');
 	await tabTo(page, 'radio', /./, 'Nível');
 	await page.keyboard.press('Space');
 	// Between radio buttons the arrows move, as everywhere. The sign-up below is
-	// for people with a finished degree: "Ensino médio", the first one, is not.
+	// for people with a finished degree: "Técnico", the first one, is not.
 	const degree = page.getByRole('group', { name: 'Nível' }).getByLabel('Graduação');
 	await pressUntil(page, 'ArrowRight', degree);
 	await expect(degree).toBeChecked();
+	// The names to choose from come while she types. The arrows go through them.
+	await tabTo(page, 'combobox', 'Nome do curso');
+	await page.keyboard.type('mecatronica');
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Engenharia Mecatrônica']);
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(page.getByLabel('Nome do curso')).toHaveValue('Engenharia Mecatrônica');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	// Or a name that is in no list.
+	await tabTo(page, 'combobox', 'Escola ou universidade');
+	await page.keyboard.type('Escola Inventada');
 	await tabTo(page, 'radio', 'Sim', 'Já concluiu?');
 	await page.keyboard.press('ArrowRight');
 	await expect(page.getByRole('group', { name: 'Já concluiu?' }).getByLabel('Ainda não')).toBeChecked();
 	await page.keyboard.press('ArrowLeft');
 	await tabTo(page, 'textbox', 'Ano em que concluiu');
 	await page.keyboard.type('2018');
-	await tabTo(page, 'textbox', TEAM_QUESTION);
-	await page.keyboard.type('Nenhuma');
+	await tabTo(page, 'radio', 'Não', TEAM_QUESTION);
+	await page.keyboard.press('Space');
+	await tabTo(page, 'checkbox', 'Li e concordo com as regras para voluntários');
+	await page.keyboard.press('Space');
 	await tabTo(page, 'button', 'Enviar meu cadastro');
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();

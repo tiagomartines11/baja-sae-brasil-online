@@ -5,8 +5,9 @@
 -->
 <script lang="ts">
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
+	import { teamsAnswer } from '#lib/screens/perfil/cards.ts';
 	import { isWaitingForEvaluation, type RegistrationList } from '../registrationList.svelte.ts';
-	import { registrationAddress, relationState, STATE, type RegistrationItem } from '../words.ts';
+	import { registrationAddress, relationState, STATE, tookItBack, type RegistrationItem } from '../words.ts';
 
 	let { list, mayEvaluate, onevaluate }: { list: RegistrationList; mayEvaluate: boolean; onevaluate: (item: RegistrationItem) => void } = $props();
 	const items = $derived(list.current?.items ?? []);
@@ -23,7 +24,7 @@
 <ul class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	{#key items}
 		{#each items as item (item.id)}
-			{@const state = relationState(item.relation?.result ?? null)}
+			{@const state = relationState(item.relation ?? { is_waiting: false, result: null })}
 			<li>
 				{#if mayEvaluate}
 					<span class="mark">
@@ -39,10 +40,13 @@
 					<a href={registrationAddress(list.program, item.id)}>{item.name}</a>
 					<span>Cadastro: {STATE[item.state].text}</span>
 				</div>
-				<p class="text">{item.relation?.text}</p>
+				<p class="text">
+					{item.relation === null ? '' : teamsAnswer(item.relation)}
+					{#if item.relation !== null && tookItBack(item.relation) !== null}<small>{tookItBack(item.relation)}</small>{/if}
+				</p>
 				<div class="result">
 					<StatusFlag kind={state.flag} text={state.text} />
-					{#if mayEvaluate}
+					{#if mayEvaluate && item.relation !== null && (item.relation.is_waiting || item.relation.result !== null)}
 						<button type="button" class="button" aria-label="Avaliar {item.name}" onclick={() => onevaluate(item)}>Avaliar</button>
 					{/if}
 				</div>
@@ -115,6 +119,11 @@
 	.text {
 		overflow-wrap: anywhere;
 		white-space: pre-line;
+	}
+	small {
+		display: block;
+		color: var(--ink-muted);
+		font-size: 15px;
 	}
 	.result {
 		display: flex;

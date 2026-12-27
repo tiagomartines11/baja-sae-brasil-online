@@ -229,8 +229,8 @@ final class DemandaComiteTest extends SelecaoDbTestCase
         $relatorios = $r->salvarRodada($this->campanha, 'relatorios', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
         $final = $r->salvarAtividade($comissarios, $this->catalogo('final'));
         $projeto = $r->salvarAtividade($relatorios, $this->catalogo('projeto'));
-        $r->vincularEvento($comissarios, '96ZX');
-        $r->vincularEvento($relatorios, '96ZX');
+        $r->gravarEvento($comissarios, '96ZX');
+        $r->gravarEvento($relatorios, '96ZX');
         $horas = ['inicio' => '08:00', 'fim' => '18:00'];
         $this->s->demandas->salvar($comissarios, null, ['atividades' => [$final], 'dia' => self::SEX, 'quantidade' => 4, 'cargo_id' => $this->cargo('comissario')] + $horas, $this->rh);
         $this->s->demandas->salvar($comissarios, null, ['atividades' => [$final], 'dia' => self::SEX, 'quantidade' => 5] + $horas, $this->rh);

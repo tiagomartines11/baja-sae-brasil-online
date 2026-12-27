@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
+use Baja\Rbac\Scope\ScopeNode;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -34,7 +35,7 @@ final class RodadasTest extends VoluntarioDbTestCase
         $id = $this->s->rodadas->salvarAtividade($rodada, $seguranca);
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->rodadas->salvarAtividade($rodada, $seguranca, ['prova_id' => 'ZZA']));
 
-        $this->s->rodadas->vincularEvento($rodada, '96BR');
+        $this->s->rodadas->gravarEvento($rodada, '96BR');
         $this->assertSame($id, $this->s->rodadas->salvarAtividade($rodada, $seguranca, ['prova_id' => 'ZZA']), 'The same activity, updated.');
         $atividade = $this->s->rodadas->atividades($rodada)[0];
         $this->assertSame(['96BR', 'ZZA'], [$atividade['evento_id'], $atividade['prova_id']]);
@@ -44,7 +45,7 @@ final class RodadasTest extends VoluntarioDbTestCase
     public function testAnUnknownProvaIsRefused(): void
     {
         $rodada = $this->rodada();
-        $this->s->rodadas->vincularEvento($rodada, '96BR');
+        $this->s->rodadas->gravarEvento($rodada, '96BR');
         $this->recusa(Recusado::BANCO, fn() => $this->s->rodadas->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'XXX']));
     }
 
@@ -58,14 +59,102 @@ final class RodadasTest extends VoluntarioDbTestCase
     {
         $r = $this->s->rodadas;
         $rodada = $this->rodada();
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $r->vincularEvento($rodada, '96AR'));
-        $this->recusa(Recusado::NAO_EXISTE, fn() => $r->vincularEvento($rodada, '99ZZ'));
-        $r->vincularEvento($rodada, '96SU');
-        $r->vincularEvento($rodada, '96BR');
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $r->gravarEvento($rodada, '96AR'));
+        $this->recusa(Recusado::NAO_EXISTE, fn() => $r->gravarEvento($rodada, '99ZZ'));
+        $r->gravarEvento($rodada, '96SU');
+        $r->gravarEvento($rodada, '96BR');
         $r->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'ZZA']);
-        $this->recusa(Recusado::EM_USO, fn() => $r->vincularEvento($rodada, '96SU'));
-        $r->vincularEvento($rodada, '96BR'); // Again, the same one: nothing to do, and no complaint.
+        $this->recusa(Recusado::EM_USO, fn() => $r->gravarEvento($rodada, '96SU'));
+        $r->gravarEvento($rodada, '96BR'); // Again, the same one: nothing to do, and no complaint.
         $this->assertSame('96BR', $r->rodada($rodada)['evento_id']);
+    }
+
+    /**
+     * HR chooses the event on a page, from a list. A round of March 2099 of
+     * the program BAJA is offered BAJA's events and those of its regions, never
+     * AERO's. The events of 2099 come before those of other years, and once
+     * one is linked it comes first.
+     */
+    public function testTheEventsHrMayChoose(): void
+    {
+        $r = $this->s->rodadas;
+        $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('BAJA'));
+        $rodada = $this->rodada();
+        $eventos = $r->eventosPossiveis($rodada, $rh);
+        $codigos = array_column($eventos, 'evento_id');
+        $this->assertContains('96BR', $codigos);
+        $this->assertContains('96SU', $codigos);
+        $this->assertNotContains('96AR', $codigos);
+        $anos = array_column($eventos, 'ano');
+        $de2099 = count(array_keys($anos, 2099, true));
+        $this->assertSame(array_fill(0, $de2099, 2099), array_slice($anos, 0, $de2099), 'The year of the round comes first.');
+        $this->assertSame([], array_filter(array_column($eventos, 'atual')));
+
+        $r->vincularEvento($rodada, '96SU', $rh);
+        $primeiro = $r->eventosPossiveis($rodada, $rh)[0];
+        $this->assertSame(['96SU', true], [$primeiro['evento_id'], $primeiro['atual']]);
+        $this->assertStringNotContainsString('&nbsp;', implode(array_column($eventos, 'nome')));
+    }
+
+    /** The one the round's year asks for comes before a newer one: a round of 2098 is not offered 2099 first. */
+    public function testTheYearOfTheRoundComesFirst(): void
+    {
+        $this->con->exec("INSERT INTO evento (evento_id, titulo, ano, ativo, programa_id, data) VALUES ('96ZX', 'De 2098', 2098, 0, 'BAJA', 'a definir')");
+        $campanha = $this->s->rodadas->salvarCampanha('BAJA', 'zz-2098', 'Campanha', null, null, null);
+        $rodada = $this->s->rodadas->salvarRodada($campanha, 'r', ['nome' => 'R', 'conclusao' => 'presenca', 'inicio' => '2098-03-10', 'fim' => '2098-03-12']);
+        $eventos = $this->s->rodadas->eventosPossiveis($rodada, $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('BAJA')));
+        $this->assertSame(['96ZX', 'De 2098', 2098, false], array_values($eventos[0]));
+        $this->assertSame(2099, $eventos[1]['ano']);
+    }
+
+    /**
+     * Linking is for who manages the volunteers of that program: not for
+     * HR of another program, nor for somebody who is only a judge. A round
+     * that does not exist gets the same words. Who did it stays on record.
+     */
+    public function testWhoMayLinkTheEvent(): void
+    {
+        $r = $this->s->rodadas;
+        $rodada = $this->rodada();
+        $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('BAJA'));
+        $palavras = [];
+        foreach ([[$this->usuarioCom('fora', 'volunteer_hr', ScopeNode::programa('AERO')), $rodada], [$this->usuarioCom('regional', 'volunteer_hr', ScopeNode::programa('BAJA_SU')), $rodada], [$rh, 999999999]] as [$quem, $qual]) {
+            $palavras[] = $this->recusa(Recusado::SEM_PERMISSAO, fn() => $r->vincularEvento($qual, '96BR', $quem))->getMessage();
+            $palavras[] = $this->recusa(Recusado::SEM_PERMISSAO, fn() => $r->eventosPossiveis($qual, $quem))->getMessage();
+        }
+        $this->assertCount(1, array_unique($palavras));
+        $this->assertNull($r->rodada($rodada)['evento_id']);
+
+        $r->vincularEvento($rodada, '96BR', $rh);
+        $agora = $this->clock->now()->format('Y-m-d H:i:s');
+        $this->assertSame(['96BR', $rh->getUserId(), $agora], array_map(static fn(string $c) => $r->rodada($rodada)[$c], ['evento_id', 'evento_vinculado_por', 'evento_vinculado_em']));
+        // The same rules as for the file: an event of another program is not possible.
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $r->vincularEvento($rodada, '96AR', $rh));
+
+        // The same event again changes nothing, not even who did it.
+        $this->clock->moveTo('2099-03-02 10:00:00');
+        $r->vincularEvento($rodada, '96BR', $this->usuarioCom('outro', 'volunteer_hr', ScopeNode::programa('BAJA')));
+        $this->assertSame([$rh->getUserId(), $agora], [$r->rodada($rodada)['evento_vinculado_por'], $r->rodada($rodada)['evento_vinculado_em']]);
+    }
+
+    /** People read the result as the result of that event. After it is published, HR's page cannot change the event any more. */
+    public function testAPublishedRoundKeepsItsEvent(): void
+    {
+        $r = $this->s->rodadas;
+        $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('BAJA'));
+        $r->vincularEvento($rodada = $this->rodada(), '96BR', $rh);
+        $this->banco->executar("UPDATE voluntario_rodada SET resultado_publicado_em = '2099-03-01 10:00:00' WHERE rodada_id = ?", [$rodada]);
+        $this->recusa(Recusado::ESTADO, fn() => $r->vincularEvento($rodada, '96SU', $rh));
+        $r->vincularEvento($rodada, '96BR', $rh);
+        $this->assertSame('96BR', $r->rodada($rodada)['evento_id']);
+    }
+
+    /** The page puts the choice of the event next to this message. It knows the case by a code, not by comparing sentences. */
+    public function testWhatNeedsTheEventSaysSo(): void
+    {
+        $rodada = $this->rodada();
+        $this->assertSame(Recusado::SEM_EVENTO, $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->rodadas->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'ZZA']))->codigo);
+        $this->assertNull($this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->rodadas->rodada(999999999))->codigo);
     }
 
     /**
@@ -90,7 +179,7 @@ final class RodadasTest extends VoluntarioDbTestCase
     {
         $r = $this->s->rodadas;
         [$antiga, $nova] = [$this->rodada('antiga'), $this->rodada('nova')];
-        $r->vincularEvento($antiga, '96BR');
+        $r->gravarEvento($antiga, '96BR');
         $projeto = $this->atividade('projeto');
         $r->salvarAtividade($antiga, $projeto, ['prova_id' => 'ZZA', 'nome' => 'Projeto (nome antigo)']);
         $r->salvarAtividade($antiga, $this->atividade('suspensao', 'projeto'), ['mostrar_ao_voluntario' => false]);

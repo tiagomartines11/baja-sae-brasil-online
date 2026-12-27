@@ -5,6 +5,7 @@ namespace Baja\Api\App\Volunteer;
 
 use Baja\Api\App\ApiError;
 use Baja\Api\App\Caller;
+use Baja\Api\App\Content;
 use Baja\Api\App\Request;
 use Baja\Pessoa\ContaForum;
 use Baja\Pessoa\Recusado;
@@ -53,7 +54,7 @@ final class VolunteerArea
      */
     public static function handler(\Closure $handler): \Closure
     {
-        return static function (Request $request) use ($handler): array {
+        return static function (Request $request) use ($handler): array|Content {
             try {
                 return $handler(self::$forTests ?? new self(Servicos::daAplicacao(), SitePrograma::doPedido()->id()), $request);
             } catch (RespostasInvalidas $invalid) {

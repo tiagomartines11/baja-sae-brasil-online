@@ -1,13 +1,16 @@
-<!-- An event whose sign-up is open: what it has, when, and until when to sign up. -->
+<!--
+	An event whose sign-up is open: what it has, when, and until when to sign
+	up. Each has its own button, for whoever may use it.
+-->
 <script lang="ts">
 	import { dayRange, momentLabel } from '../dates.ts';
-	import type { OpenEvent } from '../nextStep.ts';
+	import { signupPath, type EventStep, type OpenEvent } from '../nextStep.ts';
 
-	let { event }: { event: OpenEvent } = $props();
+	let { event, step = null }: { event: OpenEvent; /** Null: a visitor, or somebody who has to register first. */ step?: EventStep | null } = $props();
 </script>
 
 <article>
-	<h2>{event.name}</h2>
+	<h3>{event.name}</h3>
 	{#if event.audience !== null}<p class="audience">{event.audience}</p>{/if}
 	{#if event.closes_at !== null}<p class="until">Inscrições até {momentLabel(event.closes_at)}</p>{/if}
 	<ul>
@@ -18,6 +21,10 @@
 			</li>
 		{/each}
 	</ul>
+	{#if step !== null}
+		{#if step.note !== null}<p class="note">{step.note}</p>{/if}
+		<a class="button primary" href={signupPath(event.code)} aria-label="{step.label}: {event.name}">{step.label}</a>
+	{/if}
 </article>
 
 <style>
@@ -28,8 +35,9 @@
 		border-radius: var(--radius-control);
 		background: var(--surface);
 	}
-	h2 {
-		font: 700 24px/28px var(--font-display);
+	h3 {
+		margin: 0;
+		font: 700 22px/28px var(--font-display);
 	}
 	.audience {
 		font: 600 16px/24px var(--font-data);
@@ -44,13 +52,26 @@
 		padding: 0;
 		list-style: none;
 	}
+	.note {
+		margin-top: var(--space-3);
+	}
+	.button {
+		width: 100%;
+		min-height: 52px;
+		margin-top: var(--space-3);
+	}
 	li {
 		display: grid;
 	}
-	strong {
+	li strong {
 		font: 600 16px/22px var(--font-data);
 	}
-	span {
+	li span {
 		color: var(--ink-muted);
+	}
+	@media (min-width: 600px) {
+		.button {
+			width: auto;
+		}
 	}
 </style>
