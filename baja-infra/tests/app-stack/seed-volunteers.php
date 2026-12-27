@@ -151,6 +151,8 @@ foreach (['presencial', 'relatorios'] as $code) {
     $s->rodadas->vincularEvento($closedRounds[$code] = $s->rodadas->idDaRodada(CLOSED, $code), '26BR');
 }
 $hr = UserQuery::create()->findOneByUsername('superadmin');
+// Who gets a place in its reports has to confirm it.
+$s->itens->salvar($closedRounds['relatorios'], 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59']);
 
 // ---- The people ------------------------------------------------------------
 
@@ -168,14 +170,14 @@ $account = static function (string $username) use ($db, &$nextAccount, $columns)
 };
 /** Somebody with an account who already said "É minha primeira vez". */
 $newcomer = static fn(string $username, string $name): int => $s->contas->criar($s->forum->buscar($account($username)), $name, PROGRAM);
-/** They asked to be a volunteer. @param array{teams?: string, cpf?: string, studying?: bool} $change */
+/** They asked to be a volunteer. @param array{teams?: string, cpf?: string, studying?: bool, graduated?: int} $change */
 $register = static function (int $person, array $change = []) use ($s): void {
     $screen = $s->voluntariado->situacao($person, PROGRAM);
     $versions = array_column($screen['cartoes'], 'versao', 'codigo');
     $cards = [];
     foreach ([
         'contato' => ['telefone' => '11 90000-0000'], 'identificacao' => isset($change['cpf']) ? ['cpf' => $change['cpf']] : ['sem_cpf' => true],
-        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => null, 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
+        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => null, 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : $change['graduated'] ?? 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
     ] as $card => $data) {
         $cards[$card] = ['versao' => $versions[$card], 'dados' => $data];
     }
@@ -289,11 +291,13 @@ foreach (['celular', 'computador'] as $device) {
         $s->candidaturas->mudar($candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
     }
 
-    // Selected inside for both parts of the event whose sign-up closed. One of them is published, at the end.
-    $register($late = $newcomer($u('encerrada'), 'Célia de Teste'));
-    foreach ($signUpFor($closedEvent, $late) as $candidacy) {
-        foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
-            $s->candidaturas->mudar((int) $candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
+    // All selected inside for both parts of the event whose sign-up closed. One of them is published, at the end.
+    foreach (['encerrada' => 'Célia de Teste', 'confirma' => 'Vanda de Teste', 'confirma2' => 'Vitor de Teste'] as $who => $name) {
+        $register($late = $newcomer($u($who), $name));
+        foreach ($signUpFor($closedEvent, $late) as $candidacy) {
+            foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
+                $s->candidaturas->mudar((int) $candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
+            }
         }
     }
 
@@ -347,13 +351,15 @@ foreach (['celular', 'computador'] as $device) {
     foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
         $register($newcomer($u($who), "$name de $device"));
     }
-    // Two who signed up for the event whose selection HR prepares. Then it closes.
+    // Three who signed up for the event whose selection HR prepares. Then it closes.
     $preparing = $s->campanhas->id("teste-selecao-$device");
     $asking = [];
     foreach (['pedido1' => 'Saulo Solicitado', 'pedido2' => 'Selma Solicitada'] as $who => $name) {
         $register($asked = $newcomer($u($who), "$name $device"));
         $asking[$who] = [$asked, $signUpFor($preparing, $asked, ['rodadas' => [...array_keys(ROUNDS), 'relatorios']])];
     }
+    $register($recent = $newcomer($u('regra'), "Raul Recente $device"), ['graduated' => (int) date('Y') - 1]);
+    $asking['regra'] = [$recent, $signUpFor($preparing, $recent, ['rodadas' => ['presencial']])];
     $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $preparing]);
     // The rounds where the demand is written have the hours of a normal day. One has a small limit.
     $round = static fn(string $code): int => $s->rodadas->idDaRodada("teste-selecao-$device", $code);
@@ -367,6 +373,7 @@ foreach (['celular', 'computador'] as $device) {
     $s->analiseCadastros->aprovar($registration($leader), $s->cadastros->idDoCodigo('cargo', PROGRAM, 'juiz'), $hr, semCpf: true);
     $onFile("Nilo Liderança de $device", "nilo-$device@exemplo.invalid");
     // "Oficinas" has its result out. Both got a place in Projeto, and only Saulo confirmed. Livia leads it.
+    // Raul graduated too recently for its rule, and reads that.
     $out = $round('presencial');
     $assistant = $s->cadastros->idDoCodigo('cargo', PROGRAM, 'assessor');
     foreach ($asking as [$asked]) {
@@ -375,7 +382,7 @@ foreach (['celular', 'computador'] as $device) {
     }
     $s->rodadas->vincularEvento($out, '26BR');
     $s->ajustes->mudarLimite($out, 10, $hr);
-    $s->regras->publicar($s->regras->salvar($out, [], $hr), $hr);
+    $s->regras->publicar($s->regras->salvar($out, ['elegibilidade' => [['tipo' => 'formado_ha', 'anos' => 3, 'texto_publico' => 'Quem se formou há menos de 3 anos não participa desta parte.']]], $hr), $hr);
     $project = (int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$out, 'projeto']);
     $s->demandas->salvar($out, null, ['atividades' => [$project], 'dia' => $firstDay, 'quantidade' => 2, 'inicio' => '13:00', 'fim' => '18:00'], $hr);
     $selection = $s->selecoes->rodar($out, $hr);

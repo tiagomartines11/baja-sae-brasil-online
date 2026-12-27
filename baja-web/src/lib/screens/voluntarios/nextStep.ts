@@ -3,6 +3,7 @@
  * thing to do now.
  */
 import type { components } from '#lib/api/app-api.d.ts';
+import { momentLabel } from './dates.ts';
 
 export type Overview = components['schemas']['VolunteerOverview'];
 export type OpenEvent = Overview['open_events'][number];
@@ -39,6 +40,11 @@ export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[])
 	const register = (label: string, reason: string) => ({ label, reason, address: REGISTRATION_PATH });
 	if (registration?.state === 'falta_informacao') return register('Completar meu cadastro', 'Corrija o que pedimos e envie de novo.');
 	if (!maySignUp(registration)) return register('Fazer meu cadastro', 'Pedimos só o que falta no seu perfil. Você faz uma vez, e vale para todos os anos.');
+	// They got a place. The result's e-mail sends them here to say whether they will come.
+	const chosen = signups.find((signup) => signup.parts.some((part) => part.confirm !== null));
+	if (chosen !== undefined) {
+		return { label: `Confirmar minha vaga: ${chosen.event.name}`, reason: 'Você tem uma vaga. Confirme que vai, ou avise se não puder ir.', address: signupPath(chosen.event.code) };
+	}
 	const signupOf = (event: OpenEvent) => signups.find((signup) => signup.event.code === event.code);
 	for (const event of openEvents) {
 		const signup = signupOf(event);
@@ -86,7 +92,11 @@ export function partText(part: SignupPart): string | null {
 		case 'inscrito':
 			return 'O resultado ainda não saiu.';
 		case 'selecionado':
-			return 'Você tem uma vaga.';
+			return `Você tem uma vaga. ${toConfirm(part)}`.trim();
+		case 'confirmado':
+			return 'Você confirmou a sua participação.';
+		case 'nao_elegivel':
+			return part.explanation;
 		case 'lista_de_espera':
 			return 'Ainda há chance: abrem vagas até os últimos dias. Se uma for sua, escrevemos para você.';
 		case 'recusado':
@@ -94,4 +104,14 @@ export function partText(part: SignupPart): string | null {
 		default:
 			return null;
 	}
+}
+
+/** They have a place in it: leaving gives it up. */
+export const hasPlace = (part: SignupPart) => part.state === 'selecionado' || part.state === 'confirmado';
+
+function toConfirm({ confirm }: SignupPart): string {
+	if (confirm === null) return '';
+	if (confirm.deadline === null) return 'Falta confirmar.';
+	const deadline = momentLabel(confirm.deadline);
+	return confirm.is_late ? `O prazo para confirmar era ${deadline}, mas você ainda pode confirmar.` : `Confirme até ${deadline}.`;
 }

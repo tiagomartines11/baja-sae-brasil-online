@@ -244,6 +244,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/volunteer/signup/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Confirmar que vou": the person confirms their place in one part of the event */
+        post: operations["confirmVolunteer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/profile": {
         parameters: {
             query?: never;
@@ -1522,6 +1539,14 @@ export interface components {
                 label: string;
                 /** @description Only with recusado: who to write to */
                 contact: string | null;
+                /** @description Only with nao_elegivel: the text HR wrote for the rule that keeps them out */
+                explanation: string | null;
+                /** @description They have a place, and still have to confirm it. Null for everybody before the result is published */
+                confirm: {
+                    deadline: string | null;
+                    /** @description Confirming is still possible */
+                    is_late: boolean;
+                } | null;
             }[];
         };
         VolunteerRegistration: {
@@ -3080,6 +3105,42 @@ export interface operations {
         };
         responses: {
             /** @description Withdrawn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signup: components["schemas"]["VolunteerSignup"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    confirmVolunteer: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The code of a part */
+                    part: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Confirmed, now or before */
             200: {
                 headers: {
                     [name: string]: unknown;

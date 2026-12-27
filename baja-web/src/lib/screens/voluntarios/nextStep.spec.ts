@@ -45,6 +45,15 @@ describe('nextStep', () => {
 		expect(nextStep(me('recusado'), [EVENT])).toBeNull();
 	});
 
+	it('asks who got a place to confirm it, before anything about another event', () => {
+		const chosen = signup('sent', false, false);
+		chosen[0].event = { code: 'regional', name: 'Regional' };
+		chosen[0].parts = [{ code: 'x', name: 'X', state: 'selecionado', label: 'Selecionado', contact: null, explanation: null, confirm: { deadline: null, is_late: false } }];
+		expect(nextStep(me('aprovado', SENT_AT, chosen), [EVENT])).toMatchObject({ label: 'Confirmar minha vaga: Regional', address: '/voluntarios/inscricao?evento=regional' });
+		chosen[0].parts[0].confirm = null;
+		expect(nextStep(me('aprovado', SENT_AT, chosen), [])).toBeNull();
+	});
+
 	it('reminds of a sign-up not finished, and of changes not sent', () => {
 		expect(nextStep(me('aprovado', SENT_AT, signup('draft')), [EVENT])?.label).toBe('Continuar minha inscrição: Nacional');
 		expect(nextStep(me('aprovado', SENT_AT, signup('sent', true)), [EVENT])?.reason).toContain('não enviou');
@@ -65,7 +74,7 @@ describe('after sign-up closed', () => {
 });
 
 describe('what a state means, in words', () => {
-	const part = (state: SignupPart['state'], contact: string | null = null): SignupPart => ({ code: 'x', name: 'X', state, label: '', contact });
+	const part = (state: SignupPart['state'], contact: string | null = null): SignupPart => ({ code: 'x', name: 'X', state, label: '', contact, explanation: null, confirm: null });
 
 	it('tells the waitlist that there is still a chance, and that we write', () => {
 		expect(partText(part('lista_de_espera'))).toContain('últimos dias');
@@ -75,6 +84,20 @@ describe('what a state means, in words', () => {
 	it('tells a refused person only who to write to', () => {
 		expect(partText(part('recusado', 'rh@exemplo.invalid'))).toBe('Se tiver dúvidas, escreva para rh@exemplo.invalid.');
 		expect(partText(part('recusado'))).toBeNull();
+	});
+
+	it('tells who a rule keeps out only what HR wrote for that rule', () => {
+		const text = 'Quem se formou há menos de 2 anos não participa.';
+		expect(partText({ ...part('nao_elegivel'), explanation: text })).toBe(text);
+		expect(partText(part('nao_elegivel'))).toBeNull();
+	});
+
+	it('says until when to confirm, and that late is still possible', () => {
+		const chosen = (deadline: string | null, isLate = false) => partText({ ...part('selecionado'), confirm: { deadline, is_late: isLate } });
+		expect(chosen('2027-02-10T23:59:59-03:00')).toBe('Você tem uma vaga. Confirme até 10/02 às 23:59.');
+		expect(chosen('2027-02-10T23:59:59-03:00', true)).toContain('ainda pode confirmar');
+		expect(chosen(null)).toBe('Você tem uma vaga. Falta confirmar.');
+		expect(partText(part('selecionado'))).toBe('Você tem uma vaga.');
 	});
 
 	it('says nothing about "waiting for approval" to who never sent it', () => {

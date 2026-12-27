@@ -449,6 +449,36 @@ paths:
                 properties:
                   signup: { $ref: '#/components/schemas/VolunteerSignup' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/signup/confirm:
+    post:
+      summary: '"Confirmar que vou": the person confirms their place in one part of the event'
+      operationId: confirmVolunteer
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [part]
+              properties:
+                part: { type: string, description: 'The code of a part' }
+      responses:
+        '200':
+          description: Confirmed, now or before
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [signup]
+                properties:
+                  signup: { $ref: '#/components/schemas/VolunteerSignup' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/profile:
     get:
       summary: '"Meu perfil": who the person is, one card for each subject'
@@ -2621,7 +2651,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [code, name, state, label, contact]
+            required: [code, name, state, label, contact, explanation, confirm]
             properties:
               code: { type: string }
               name: { type: string }
@@ -2630,6 +2660,17 @@ components:
                 enum: [inscrito, selecionado, lista_de_espera, recusado, nao_elegivel, confirmado, desistiu]
               label: { type: string }
               contact: { type: [string, 'null'], description: 'Only with recusado: who to write to' }
+              explanation: { type: [string, 'null'], description: 'Only with nao_elegivel: the text HR wrote for the rule that keeps them out' }
+              confirm:
+                description: They have a place, and still have to confirm it. Null for everybody before the result is published
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [deadline, is_late]
+                    properties:
+                      deadline: { type: [string, 'null'] }
+                      is_late: { type: boolean, description: 'Confirming is still possible' }
+                  - { type: 'null' }
     VolunteerRegistration:
       type: object
       additionalProperties: false

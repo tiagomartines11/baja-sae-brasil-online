@@ -339,7 +339,8 @@ test('a result HR has not published is nowhere, not even unused in the answer', 
 });
 
 test('sign-up closed: before and after the result, she sees it and can leave', async ({ page }, info) => {
-	// Célia is selected inside for both parts. Only the reports are published.
+	// Célia is selected inside for both parts. Only the reports are published,
+	// so there she gives up a place. In the other she only leaves, like anybody.
 	await openAs(page, accountOf('encerrada', info));
 	const part = (name: string) => page.getByRole('listitem').filter({ hasText: name });
 	const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Regional de Teste' }) });
@@ -351,10 +352,10 @@ test('sign-up closed: before and after the result, she sees it and can leave', a
 	await expect(page).toHaveURL(new RegExp(CLOSED_EVENT));
 	await expect(page.getByRole('link', { name: 'Mudar minhas respostas' })).toHaveCount(0);
 	const dialog = page.getByRole('dialog');
-	for (const name of ['Competição', 'Relatórios']) {
-		await part(name).getByRole('button', { name: /Desistir/ }).click();
+	for (const [name, leave] of [['Competição', 'Desistir'], ['Relatórios', 'Não vou poder ir']]) {
+		await part(name).getByRole('button', { name: leave }).click();
 		await expect(dialog).toContainText('As inscrições estão encerradas');
-		await dialog.getByRole('button', { name: 'Desistir' }).click();
+		await dialog.getByRole('button', { name: leave }).click();
 		// Left: it cannot be left again. (After both, the page has no list any more.)
 		await expect(part(name).getByRole('button')).toHaveCount(0);
 		await expect(dialog).toHaveCount(0);
@@ -362,4 +363,56 @@ test('sign-up closed: before and after the result, she sees it and can leave', a
 	await page.goto('/voluntarios');
 	await expect(card).toContainText('esisti');
 	await expect(card).not.toContainText('Selecionado');
+});
+
+test('somebody who got a place confirms it, and later cannot go', async ({ page }, info) => {
+	// Vanda comes from the e-mail of the result, which opens /voluntarios.
+	await openAs(page, accountOf('confirma', info));
+	await page.getByRole('link', { name: 'Confirmar minha vaga: Regional de Teste' }).click();
+	await expect(page).toHaveURL(new RegExp(CLOSED_EVENT));
+	const reports = page.getByRole('listitem').filter({ hasText: 'Relatórios' });
+	await expect(reports).toContainText(/Você tem uma vaga\. Confirme até \d\d\/\d\d às 23:59\./);
+	// The result of the other part is not out: there is nothing to confirm there.
+	const other = page.getByRole('listitem').filter({ hasText: 'Competição' });
+	await expect(other).toContainText('Inscrito');
+	await expect(other.getByRole('button', { name: /Confirmar/ })).toHaveCount(0);
+
+	// With the keyboard: the focus must not be lost when the button goes away.
+	await reports.getByRole('button', { name: 'Confirmar que vou' }).focus();
+	await page.keyboard.press('Enter');
+	await expect(reports).toContainText('Você confirmou a sua participação.');
+	await expect(reports).toBeFocused();
+	await expect(reports.getByRole('button', { name: /Confirmar/ })).toHaveCount(0);
+	// Confirmed, the first page asks for something else.
+	await page.goto('/voluntarios');
+	const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Regional de Teste' }) });
+	await expect(card).toContainText('Confirmado');
+	await expect(page.getByRole('link', { name: /Confirmar minha vaga/ })).toHaveCount(0);
+
+	await card.getByRole('link', { name: 'Ver minha inscrição ou desistir' }).click();
+	await reports.getByRole('button', { name: 'Não vou poder ir' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('A sua vaga fica livre para outra pessoa.');
+	await dialog.getByRole('button', { name: 'Não vou poder ir' }).click();
+	await expect(reports).toContainText('Desistiu');
+	await expect(reports.getByRole('button')).toHaveCount(0);
+});
+
+test('confirming fails: the page says so, and it can be tried again', async ({ page }, info) => {
+	await openAs(page, accountOf('confirma2', info), `/voluntarios/inscricao?evento=${CLOSED_EVENT}`);
+	await page.route('**/signup/confirm*', (route) => route.abort());
+	const reports = page.getByRole('listitem').filter({ hasText: 'Relatórios' });
+	const confirm = reports.getByRole('button', { name: 'Confirmar que vou' });
+	await confirm.click();
+	await expect(reports.getByRole('alert')).not.toBeEmpty();
+	await page.unroute('**/signup/confirm*');
+	await confirm.click();
+	await expect(reports).toContainText('Você confirmou a sua participação.');
+});
+
+test('kept out by a rule: only the sentence HR wrote for it', async ({ page }, info) => {
+	await openAs(page, accountOf('regra', info));
+	const part = page.getByRole('listitem').filter({ hasText: 'Oficinas' });
+	await expect(part).toContainText('Não elegível');
+	await expect(part.getByRole('paragraph')).toHaveText('Quem se formou há menos de 3 anos não participa desta parte.');
 });

@@ -20,7 +20,7 @@
 	import SignupForm, { type Sent } from '#lib/screens/voluntarios/components/SignupForm.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import { FormDraft } from '#lib/screens/voluntarios/formDraft.svelte.ts';
-	import { maySignUp, REGISTRATION_PATH, VOLUNTEER_PATH, type SignupPart } from '#lib/screens/voluntarios/nextStep.ts';
+	import { hasPlace, maySignUp, REGISTRATION_PATH, VOLUNTEER_PATH, type SignupPart } from '#lib/screens/voluntarios/nextStep.ts';
 	import { goWhenUnknown } from '#lib/screens/voluntarios/unknownPerson.svelte.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
@@ -83,6 +83,11 @@
 		heading?.focus({ preventScroll: true });
 	}
 
+	async function confirm(part: SignupPart) {
+		const { signup } = await session.send<{ signup: SignupScreen['signup'] }>('POST', `/volunteer/signup/confirm${query}`, { part: part.code });
+		if (screen.data !== null) screen.data = { ...screen.data, signup };
+	}
+
 	async function withdraw() {
 		await session.send('POST', `/volunteer/signup/withdraw${query}`, { part: leaving === 'everything' || leaving === null ? null : leaving.code });
 		sent = null;
@@ -135,7 +140,7 @@
 						{#if signup.has_unsent_changes}
 							<Notice kind="warn" title="Há mudanças que você não enviou">Abaixo estão as respostas que recebemos.</Notice>
 						{/if}
-						<PartList parts={signup.parts} onwithdraw={(part) => (leaving = part)} />
+						<PartList parts={signup.parts} onwithdraw={(part) => (leaving = part)} onconfirm={confirm} />
 					{/if}
 				</div>
 
@@ -155,13 +160,15 @@
 			{/if}
 
 			{#if leaving !== null}
+				{@const givesUpPlace = leaving !== 'everything' && hasPlace(leaving)}
 				<ConfirmDialog
-					title={leaving === 'everything' ? `Desistir de ${data.event.name}?` : `Desistir de ${leaving.name}?`}
-					confirmLabel="Desistir"
+					title={leaving === 'everything' ? `Desistir de ${data.event.name}?` : givesUpPlace ? `Não vai poder participar de ${leaving.name}?` : `Desistir de ${leaving.name}?`}
+					confirmLabel={givesUpPlace ? 'Não vou poder ir' : 'Desistir'}
 					confirm={withdraw}
 					onclose={() => (leaving = null)}
 				>
 					<p>
+						{givesUpPlace ? 'A sua vaga fica livre para outra pessoa.' : ''}
 						{data.form === null
 							? 'As inscrições estão encerradas: se desistir, você não consegue voltar atrás por aqui.'
 							: 'Enquanto as inscrições estiverem abertas, você pode se inscrever de novo.'}
