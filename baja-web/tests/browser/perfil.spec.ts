@@ -322,7 +322,7 @@ test('that link, opened with another account, changes nothing and says why', asy
 test('the photo: one that is no good is refused, and a good one can be changed and deleted', async ({ page }, info) => {
 	await openAs(page, accountOf('fotoperfil', info), '/perfil');
 	const card = cardOf(page, 'Foto');
-	await expect(card).toContainText('Use uma foto nítida do rosto');
+	await expect(card).toContainText('Use uma foto nítida do seu rosto');
 	const field = card.getByLabel('Escolher foto');
 	await field.setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') });
 	await expect(card).toContainText('Não conseguimos abrir este arquivo.');

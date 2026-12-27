@@ -74,8 +74,7 @@
 {#if asked !== undefined}
 	<div bind:this={box.element} style:min-height={box.style}>
 		<FieldFrame {draft} path="photo" label="Uma foto do seu rosto" why={asked.why} isOptional={!asked.is_required} isGroup>
-			{#snippet children({ id, describedBy, isWrong })}
-				<p id="{id}-help" class="help">É para os outros voluntários reconhecerem você. Use uma foto nítida do rosto, como a de um documento, e não uma foto estilosa de rede social.</p>
+			{#snippet children({ describedBy, isWrong })}
 				{#if removed !== null}
 					<p class="removed"><strong>O RH retirou a foto que você tinha enviado.</strong> Motivo: {removed.reason}</p>
 				{/if}
@@ -85,7 +84,7 @@
 					</div>
 					<div class="buttons">
 						<label class="button">
-							<input type="file" class="visually-hidden" accept={ACCEPTED} aria-describedby="{id}-help {describedBy}" aria-invalid={isWrong} bind:this={chooser} onchange={choose} />
+							<input type="file" class="visually-hidden" accept={ACCEPTED} aria-describedby={describedBy} aria-invalid={isWrong} bind:this={chooser} onchange={choose} />
 							{card.data.photo === null ? 'Escolher foto' : 'Trocar a foto'}
 						</label>
 						<!-- Only where there is a camera at hand: elsewhere it would open the same window. -->
@@ -113,9 +112,6 @@
 {/if}
 
 <style>
-	.help {
-		margin-bottom: var(--space-2);
-	}
 	.removed {
 		margin-bottom: var(--space-3);
 		padding: var(--space-3) var(--space-4);
@@ -127,6 +123,7 @@
 	.photo {
 		display: flex;
 		gap: var(--space-4);
+		margin-top: var(--space-2);
 	}
 	/* As tall as three buttons: with one more or one less, nothing below moves. */
 	.frame {
