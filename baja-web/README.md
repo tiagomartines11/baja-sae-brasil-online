@@ -247,6 +247,8 @@ are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
   standing is asked for with a purpose, shown in a dialog, and forgotten when it
   closes.
 - Every word of the API becomes Portuguese in one file, `words.ts`.
+- **Beside a phone goes `WhatsAppButton.svelte`.** It shows nothing when the phone
+  is missing or does not work. The number goes only to WhatsApp's address.
 
 In the test stack, log in as `vol-rh-computador` (decides and reads everything)
 or `vol-gerente-computador` (sees, does not decide), password `123456`.
