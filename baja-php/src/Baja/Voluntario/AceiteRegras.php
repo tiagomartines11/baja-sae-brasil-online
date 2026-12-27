@@ -56,8 +56,7 @@ final class AceiteRegras
     /** Writes it down, once for each version. After conferir(), in the transaction that saves the rest, with the person locked. */
     public function registrar(int $pessoaId, string $programaId, ?int $regrasId): void
     {
-        $regras = $regrasId === null ? null : $this->ler($pessoaId, $programaId);
-        if ($regras !== null && !$regras['aceita']) {
+        if ($regrasId !== null && $this->programas->regras($programaId) !== null) {
             $this->textos->registrar($pessoaId, $regrasId, 'aceite', null); // Of the person, and not of one sign-up.
         }
     }

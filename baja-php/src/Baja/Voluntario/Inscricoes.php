@@ -58,6 +58,7 @@ final class Inscricoes
         private RelacoesEquipe $relacoes,
         private RegistroCadastro $registro,
         private AceiteRegras $aceite,
+        private SigilosasPorLugar $sigilosas,
     ) {
     }
 
@@ -362,6 +363,7 @@ final class Inscricoes
             foreach ($i['candidaturas'] as $c) {
                 if (in_array(EstadoCandidatura::DESISTIU, EstadoCandidatura::from($c['estado'])->seguintes(), true)) {
                     $this->candidaturas->mudar((int) $c['candidatura_id'], EstadoCandidatura::DESISTIU, 'pessoa', $motivo);
+                    $this->sigilosas->mudou((int) $c['candidatura_id'], rascunhos: true);
                 }
             }
             $registros = $this->pessoas->registros((int) $i['pessoa_id']);
@@ -392,7 +394,8 @@ final class Inscricoes
         }
         $atuais = array_column($this->interna($campanhaId, $pessoaId)['candidaturas'], null, 'rodada_id');
         $this->exigirDiasLivres($campanhaId, $pessoaId, array_values(array_filter($escolhidas, static fn($id) => ($atuais[$id]['estado'] ?? EstadoCandidatura::DESISTIU->value) === EstadoCandidatura::DESISTIU->value)));
-        foreach ($abertas as $rodadaId) {
+        // Leaving comes last. Whoever changes from one round to another never looks like somebody who left all of them, whose sensitive answers go away.
+        foreach ([...array_values($escolhidas), ...array_values(array_diff($abertas, $escolhidas))] as $rodadaId) {
             $atual = $atuais[$rodadaId] ?? null;
             $candidaturaId = $atual === null ? null : (int) $atual['candidatura_id'];
             if (!in_array($rodadaId, $escolhidas, true)) {

@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario\Cli;
 
+use Baja\Voluntario\Retencao;
+
 /** scripts/voluntarios-retencao.php, minus the wiring. */
 final class RetencaoComando extends Comando
 {
@@ -12,7 +14,9 @@ final class RetencaoComando extends Comando
             Uso: php scripts/voluntarios-retencao.php [--gravar]
 
               Apaga o que passou do prazo de cada tipo de dado (docs/voluntarios.md).
-              Sem --gravar é uma simulação. Um tipo sem prazo definido nunca é apagado.
+              Sem --gravar é uma simulação. Um tipo sem prazo definido nunca é apagado,
+              menos "sem_lugar": as respostas sensíveis de quem ficou sem lugar saem
+              sempre no dia seguinte ao fim da rodada.
 
             TXT;
     }
@@ -32,7 +36,11 @@ final class RetencaoComando extends Comando
         $resultado = $this->s->retencao->aplicar(isset($o['gravar']));
         $this->dizer(isset($o['gravar']) ? "APAGADO.\n" : "SIMULAÇÃO: nada foi apagado.\n");
         foreach ($resultado as $tipo => $r) {
-            $this->dizer(sprintf("  %-20s %6d linhas   %s\n", $tipo, $r['linhas'], $r['dias'] === null ? 'sem prazo definido: tudo fica' : "prazo de {$r['dias']} dias"));
+            $this->dizer(sprintf("  %-20s %6d linhas   %s\n", $tipo, $r['linhas'], match (true) {
+                $tipo === Retencao::SEM_LUGAR => 'quem ficou sem lugar: no dia seguinte ao fim da rodada',
+                $r['dias'] === null => 'sem prazo definido: tudo fica',
+                default => "prazo de {$r['dias']} dias",
+            }));
         }
         return self::OK;
     }

@@ -29,7 +29,7 @@ use Baja\Voluntario\Email\Modelos;
  */
 final class AnaliseInscricoes
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Cadastros $cadastros, private Programas $programas, private Fila $fila)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Cadastros $cadastros, private Programas $programas, private Fila $fila, private SigilosasPorLugar $sigilosas)
     {
     }
 
@@ -112,7 +112,7 @@ final class AnaliseInscricoes
      * newest campaign first. What they never sent is not here.
      *
      * @return list<array{inscricao_id: int, campanha_id: int, nome: string, estado: string, enviada_em: ?string, tem_sigilosas: bool, rodadas: list<array{candidatura_id: int, codigo: string, nome: string, estado: string}>}>
-     *         nome: of the campaign; tem_sigilosas: it has sensitive answers. To read them: Envios::ultimo() and lerSigilosas()
+     *         nome: of the campaign; tem_sigilosas: it has sensitive answers that may be read, because the person has a place (SigilosasPorLugar). To read them: Envios::lerSigilosasDaInscricao()
      */
     public function daPessoa(int $pessoaId, string $programaId, User $leitor): array
     {
@@ -120,16 +120,19 @@ final class AnaliseInscricoes
         $registros = $this->pessoas->registros($pessoaId);
         $programas = array_values(array_unique([$programaId, ...$this->cadastros->programasAbaixo($programaId)]));
         $inscricoes = [];
-        foreach ($this->banco->linhas(
+        $linhas = $this->banco->linhas(
             "SELECT i.inscricao_id, i.campanha_id, i.estado, i.enviada_em, c.nome, k.candidatura_id, k.estado AS da_rodada, r.codigo, r.nome AS rodada,
-                EXISTS (SELECT 1 FROM voluntario_envio e JOIN voluntario_resposta_sigilosa s USING (envio_id) WHERE e.inscricao_id = i.inscricao_id AND e.item_id IS NULL AND e.estado = 'enviado') AS tem_sigilosas
+                (SELECT GROUP_CONCAT(e.envio_id) FROM voluntario_envio e WHERE e.inscricao_id = i.inscricao_id AND e.estado = 'enviado' AND EXISTS (SELECT 1 FROM voluntario_resposta_sigilosa s WHERE s.envio_id = e.envio_id)) AS com_sigilosas
              FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) LEFT JOIN voluntario_candidatura k USING (inscricao_id) LEFT JOIN voluntario_rodada r ON r.rodada_id = k.rodada_id
              WHERE i.estado <> 'rascunho' AND i.pessoa_id IN (" . Banco::marcas($registros) . ') AND c.programa_id IN (' . Banco::marcas($programas) . ') ORDER BY c.campanha_id DESC, i.inscricao_id, r.ordem, r.rodada_id',
             [...$registros, ...$programas]
-        ) as $l) {
+        );
+        $ids = static fn(array $l): array => $l['com_sigilosas'] === null ? [] : array_map(intval(...), explode(',', $l['com_sigilosas']));
+        $visiveis = $this->sigilosas->visiveis(array_values(array_unique(array_merge([], ...array_map($ids, $linhas)))));
+        foreach ($linhas as $l) {
             $id = (int) $l['inscricao_id'];
             $inscricoes[$id] ??= [
-                'inscricao_id' => $id, 'campanha_id' => (int) $l['campanha_id'], 'nome' => $l['nome'], 'estado' => $l['estado'], 'enviada_em' => $l['enviada_em'], 'tem_sigilosas' => (bool) $l['tem_sigilosas'], 'rodadas' => [],
+                'inscricao_id' => $id, 'campanha_id' => (int) $l['campanha_id'], 'nome' => $l['nome'], 'estado' => $l['estado'], 'enviada_em' => $l['enviada_em'], 'tem_sigilosas' => array_intersect_key($visiveis, array_flip($ids($l))) !== [], 'rodadas' => [],
             ];
             if ($l['candidatura_id'] !== null) {
                 $inscricoes[$id]['rodadas'][] = ['candidatura_id' => (int) $l['candidatura_id'], 'codigo' => $l['codigo'], 'nome' => $l['rodada'], 'estado' => $l['da_rodada']];

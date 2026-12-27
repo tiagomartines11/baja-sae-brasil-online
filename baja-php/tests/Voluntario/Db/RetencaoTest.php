@@ -77,7 +77,7 @@ final class RetencaoTest extends InscricaoDbTestCase
 
         $this->assertSame('confirmado', $this->estado($this->ana));
         $this->assertSame(4, $this->quantas('voluntario_candidatura_mudanca', "candidatura_id = {$this->ana}"));
-        $this->assertSame(4, $this->quantas('voluntario_aceite'));
+        $this->assertSame(5, $this->quantas('voluntario_aceite'));
         $this->assertSame(1, $this->quantas('pessoa', "nome = 'Ana Teste' AND telefone IS NOT NULL"));
     }
 
