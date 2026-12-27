@@ -104,7 +104,6 @@ test('from running it to everybody reading the result', async ({ page, browser }
 
 	await page.getByRole('link', { name: 'publicação' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Publicação' })).toBeVisible();
-	await expect(page.getByText('Ninguém vai poder confirmar')).toBeVisible();
 	const name = page.getByLabel(/^Para publicar, digite o nome da rodada/);
 	await name.fill('Relatórios');
 	await name.press('Enter');
@@ -204,9 +203,7 @@ test('all of it with the keyboard alone', async ({ page }, info) => {
 	await dialog.getByRole('button', { name: 'Aprovar' }).press('Enter');
 	await expect(summary(page)).toContainText('Aprovada por');
 	await page.getByRole('link', { name: 'publicação' }).press('Enter');
-	// This round has the item people confirm with.
 	await page.getByLabel(/^Para publicar, digite o nome da rodada/).fill('Relatório de custos');
-	await expect(page.getByText('Ninguém vai poder confirmar')).toHaveCount(0);
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { name: /^Publicado em/ })).toBeFocused();
 });

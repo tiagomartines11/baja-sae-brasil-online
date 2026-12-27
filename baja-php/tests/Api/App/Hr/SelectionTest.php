@@ -259,7 +259,7 @@ final class SelectionTest extends HrApiTestCase
         $read = fn(): array => $this->get($this->rh, "manage/volunteers/round/publication?prog=ZZEXEMPLO&round={$this->rodada}")->body;
         $before = $read();
         $this->assertSame(['selected' => 1, 'waitlist' => 1, 'not_eligible' => 0, 'refused' => 0, 'no_result' => 0], $before['counts']);
-        $this->assertSame([null, null, true, true], [$before['published_at'], $before['blocked'], $before['may_publish'], $before['asks_to_confirm']]);
+        $this->assertSame([null, null, true], [$before['published_at'], $before['blocked'], $before['may_publish']]);
 
         $this->assertRefused(422, 'invalid_fields', $this->press('publish', ['name' => 'Relatórios', 'seen' => $before['counts']]));
         $this->assertRefused(403, 'forbidden', $this->press('publish', ['name' => $before['name'], 'seen' => $before['counts']], $this->with('volunteer_manager')));
@@ -268,8 +268,11 @@ final class SelectionTest extends HrApiTestCase
         $this->assertNull($read()['published_at']);
         $this->assertSame(1, $read()['counts']['no_result']);
 
-        $this->banco->executar("UPDATE voluntario_item SET ativo = 0 WHERE rodada_id = ?", [$this->rodada]);
-        $this->assertFalse($read()['asks_to_confirm'], 'the page warns that nobody will be able to confirm');
+        // The e-mail asks people to confirm on their page. Without that item the page has no button.
+        $this->banco->executar('UPDATE voluntario_item SET ativo = 0 WHERE rodada_id = ?', [$this->rodada]);
+        $this->assertStringContainsString('item de confirmar presença', (string) $read()['blocked']);
+        $this->assertRefused(409, 'not_possible_now', $this->press('publish', ['name' => $before['name'], 'seen' => $read()['counts']]));
+        $this->banco->executar('UPDATE voluntario_item SET ativo = 1 WHERE rodada_id = ?', [$this->rodada]);
         $done = $this->press('publish', ['name' => mb_strtoupper($before['name']), 'seen' => $read()['counts']]);
         $this->assertSame(200, $done->status, (string) json_encode($done->body));
         $this->assertNotNull($done->body['published_at']);

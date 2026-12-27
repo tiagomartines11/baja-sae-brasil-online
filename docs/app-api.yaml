@@ -2589,6 +2589,178 @@ paths:
               schema:
                 $ref: '#/components/schemas/SelectionPage'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/waitlist:
+    get:
+      summary: 'The places nobody has, after the result is out'
+      operationId: getOpenPlaces
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenPlaces'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/waitlist/people:
+    post:
+      summary: 'Who on the waitlist fits an open place, in the order of the selection'
+      operationId: listWhoFits
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, line, filters, page]
+              properties:
+                round: { type: integer }
+                line: { type: integer }
+                filters: { type: object, additionalProperties: false }
+                page: { type: integer }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WaitingPeople'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/waitlist/call:
+    post:
+      summary: 'Gives somebody on the waitlist a place. They read it and get the e-mail at once'
+      operationId: callFromWaitlist
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, person, lines, reason, warnings]
+              properties:
+                round: { type: integer }
+                person: { type: integer, description: 'Their candidacy in this round' }
+                lines: { type: array, minItems: 1, items: { type: integer }, description: 'One a day at most' }
+                reason: { type: string, maxLength: 500, description: 'Only HR reads it' }
+                warnings: { type: [array, 'null'], items: { type: string }, description: 'For whoever needs a confirmation: the warnings HR read. Null for the others' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenPlaces'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/people:
+    post:
+      summary: 'Everybody of a round, in whatever state'
+      operationId: listRoundCandidates
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, filters, page]
+              properties:
+                round: { type: integer }
+                filters: { type: object, additionalProperties: false, properties: { state: { type: string }, text: { type: string, description: 'Part of a name, a nickname or an e-mail' } } }
+                page: { type: integer }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundCandidates'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/people/decide:
+    post:
+      summary: 'Refuses somebody, or writes down what they told HR'
+      operationId: decideAboutCandidate
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, person, seen, to, reason]
+              properties:
+                round: { type: integer }
+                person: { type: integer }
+                seen: { $ref: '#/components/schemas/InternalState' }
+                to: { $ref: '#/components/schemas/InternalState' }
+                reason: { type: string, maxLength: 500, description: 'Only HR reads it' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, state, may_become]
+                properties:
+                  id: { type: integer }
+                  state: { $ref: '#/components/schemas/InternalState' }
+                  may_become: { type: array, items: { $ref: '#/components/schemas/InternalState' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/people/changes:
+    get:
+      summary: 'Everything that happened to somebody in this round, oldest first'
+      operationId: getCandidateChanges
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+        - { name: person, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [changes]
+                properties:
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [from, to, origin, reason, by, at]
+                      properties:
+                        from: { oneOf: [{ $ref: '#/components/schemas/InternalState' }, { type: 'null' }] }
+                        to: { $ref: '#/components/schemas/InternalState' }
+                        origin: { enum: [pessoa, rh, selecao] }
+                        reason: { type: [string, 'null'], description: 'For HR only' }
+                        by: { type: [string, 'null'] }
+                        at: { type: string }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/publication:
     get:
       summary: 'What publishing the result would do, and what is in the way'
@@ -3549,6 +3721,95 @@ components:
               to: { type: string }
               is_published: { type: boolean, description: 'The result is out: who works there can be read' }
               activities: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'The highest ones. What is below them is included' }
+    OpenPlaces:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/RoundHead'
+        - type: object
+          required: [may_decide, limit, with_place, open]
+          properties:
+            may_decide: { type: boolean }
+            limit: { type: [integer, 'null'], description: 'How many people the round takes' }
+            with_place: { type: integer, description: 'How many have a place now' }
+            open:
+              type: array
+              description: 'Places nobody has, and that are not over. Empty before the result is out'
+              items:
+                type: object
+                additionalProperties: false
+                required: [line, day, from, to, activities, people, missing, fit]
+                properties:
+                  line: { type: integer }
+                  day: { type: [string, 'null'] }
+                  from: { type: [string, 'null'] }
+                  to: { type: [string, 'null'] }
+                  activities: { type: array, items: { type: string } }
+                  people: { type: integer }
+                  missing: { type: integer }
+                  fit: { type: integer, description: 'How many on the waitlist fit it' }
+    WaitingPeople:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pages]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, registration, name, nickname, role, phone, position, experience, preference, warnings, needs_confirmation, other_places]
+            properties:
+              id: { type: integer }
+              registration: { type: [integer, 'null'] }
+              name: { type: string }
+              nickname: { type: [string, 'null'] }
+              role: { type: [string, 'null'] }
+              phone: { type: [string, 'null'] }
+              position: { type: [integer, 'null'], description: 'On the waitlist. Null: signed up after the selection' }
+              experience: { type: integer, description: 'Events in these activities' }
+              preference: { type: [integer, 'null'], description: '1: what they want most' }
+              warnings: { type: array, items: { type: string }, description: 'What HR has to know before calling them' }
+              needs_confirmation: { type: boolean, description: 'They can only be called with these warnings sent back' }
+              other_places: { $ref: '#/components/schemas/SelectionPlaces' }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+    RoundCandidates:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pages]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, registration, name, nickname, role, phone, position, state, places, may_become]
+            properties:
+              id: { type: integer }
+              registration: { type: [integer, 'null'] }
+              name: { type: string }
+              nickname: { type: [string, 'null'] }
+              role: { type: [string, 'null'] }
+              phone: { type: [string, 'null'] }
+              position: { type: [integer, 'null'], description: 'On the waitlist' }
+              state: { $ref: '#/components/schemas/InternalState' }
+              places:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [line, day, from, to, activities]
+                  properties:
+                    line: { type: integer }
+                    day: { type: [string, 'null'] }
+                    from: { type: [string, 'null'] }
+                    to: { type: [string, 'null'] }
+                    activities: { type: array, items: { type: string } }
+              may_become: { type: array, items: { $ref: '#/components/schemas/InternalState' }, description: 'What HR can decide about them now' }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
     SelectionResult: { enum: [selecionado, lista_de_espera, nao_elegivel, decidir], description: 'decidir: the rules cannot tell, and a person has to' }
     PersonAsSeen:
       type: object
@@ -3781,13 +4042,12 @@ components:
       allOf:
         - $ref: '#/components/schemas/RoundHead'
         - type: object
-          required: [published_by, may_publish, counts, blocked, asks_to_confirm]
+          required: [published_by, may_publish, counts, blocked]
           properties:
             published_by: { type: [string, 'null'] }
             may_publish: { type: boolean }
             counts: { $ref: '#/components/schemas/ResultCounts' }
             blocked: { type: [string, 'null'], description: 'Why it cannot be published now, in words' }
-            asks_to_confirm: { type: boolean, description: 'False: the e-mail asks people to confirm, and their page will have no button' }
     ActivityPeople:
       type: object
       additionalProperties: false

@@ -40,7 +40,7 @@ export interface Step {
 }
 
 export function stepsOf(round: RoundOverview): Step[] {
-	return [settingsStep(round), demandStep(round), requestsStep(round), rulesStep(round), selectionStep(round), publishingStep(round)];
+	return [settingsStep(round), demandStep(round), requestsStep(round), rulesStep(round), selectionStep(round), publishingStep(round), waitlistStep(round), peopleStep()];
 }
 
 function settingsStep({ kind, hours, limit }: RoundOverview): Step {
@@ -100,6 +100,14 @@ function publishingStep({ published_at }: RoundOverview): Step {
 		? { ...step, flag: 'neutral', state: 'Não publicada', text: 'Quem se inscreveu ainda lê só “Inscrito”.' }
 		: { ...step, flag: 'done', state: 'Publicada', text: `Em ${momentLabel(published_at)}.` };
 }
+
+/** The two of after the result. They are used until the event ends, so neither is ever "done". */
+function waitlistStep({ published_at }: RoundOverview): Step {
+	const step = { name: 'Lista de espera', page: 'espera', flag: 'neutral' } as const;
+	return published_at === null ? { ...step, state: 'Depois da publicação', text: 'Para chamar alguém quando faltar gente.' } : { ...step, flag: 'info', state: 'Em uso', text: 'Chame alguém para cada lugar vazio.' };
+}
+
+const peopleStep = (): Step => ({ name: 'Pessoas da rodada', page: 'pessoas', flag: 'neutral', state: 'Quando precisar', text: 'Recuse alguém, ou anote quem desistiu ou confirmou por telefone.' });
 
 // ---- Settings ---------------------------------------------------------------
 

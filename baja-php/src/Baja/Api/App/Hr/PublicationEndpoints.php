@@ -47,8 +47,6 @@ final class PublicationEndpoints
             'may_publish' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE),
             'counts' => self::counts($would),
             'blocked' => $round['resultado_publicado_em'] === null ? $would['impede'] : null,
-            // The e-mail asks who was selected to confirm on their page. Without such an item the page has no button.
-            'asks_to_confirm' => $area->services->banco->valor("SELECT 1 FROM voluntario_item WHERE rodada_id = ? AND tipo = 'confirmacao' AND ativo = 1 LIMIT 1", [$id]) !== null,
         ];
     }
 

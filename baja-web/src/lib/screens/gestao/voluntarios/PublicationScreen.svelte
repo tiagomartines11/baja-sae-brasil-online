@@ -54,9 +54,6 @@
 				{#if page.blocked !== null}
 					<Notice kind="warn" title="Ainda não dá para publicar">{page.blocked} <a href={roundAddress(program.id, round.id, 'resultado')}>Abrir a seleção</a></Notice>
 				{/if}
-				{#if !page.asks_to_confirm}
-					<Notice kind="warn" title="Ninguém vai poder confirmar">O e-mail pede que a pessoa confirme na página dela, mas esta rodada não tem o item de confirmação. Sem ele, o botão não aparece.</Notice>
-				{/if}
 				{#if page.blocked !== null}
 					<p>Quando der, esta página mostra quantas pessoas vão ler cada resultado.</p>
 				{:else if !page.may_publish}

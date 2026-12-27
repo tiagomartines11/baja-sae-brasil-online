@@ -30,7 +30,7 @@ test('every step in order, and what is missing', async ({ page }, info) => {
 	await expect(roundPicker(page)).toHaveValue(/\d+/);
 	await roundPicker(page).selectOption({ label: `Nacional da Seleção de ${info.project.name}: Relatórios` });
 
-	await expect(page.getByRole('main').getByRole('listitem').getByRole('heading')).toHaveText(['Ajustes', 'Demanda', 'Pedidos de chefes', 'Regras', 'Seleção', 'Publicação']);
+	await expect(page.getByRole('main').getByRole('listitem').getByRole('heading')).toHaveText(['Ajustes', 'Demanda', 'Pedidos de chefes', 'Regras', 'Seleção', 'Publicação', 'Lista de espera', 'Pessoas da rodada']);
 	// Nobody reads reports at eight in the morning: this round asks for no hours.
 	await expect(page.getByText('Informe o limite de pessoas.')).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Antes de rodar a seleção' }).getByRole('listitem')).not.toHaveCount(0);
@@ -230,7 +230,7 @@ test('the order of the rules, with the keyboard alone', async ({ page }, info) =
 
 test('HR of another program sees none of it', async ({ page }, info) => {
 	await openAs(page, accountOf('aero', info), STEPS);
-	for (const step of ['', '/ajustes', '/pedidos', '/regras', '/resultado', '/publicar']) {
+	for (const step of ['', '/ajustes', '/pedidos', '/regras', '/resultado', '/publicar', '/espera', '/pessoas']) {
 		await page.goto(`/gestao/voluntarios/selecao${step}?prog=BAJA`);
 		await expect(page.getByText('Você não tem acesso a esta página')).toBeVisible();
 	}

@@ -38,6 +38,7 @@ final class Endpoints
             ...Hr\PeopleEndpoints::all(),
             ...Hr\SelectionEndpoints::all(),
             ...Hr\PublicationEndpoints::all(),
+            ...Hr\WaitlistEndpoints::all(),
         ];
     }
 }

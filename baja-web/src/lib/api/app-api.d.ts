@@ -1524,6 +1524,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The places nobody has, after the result is out */
+        get: operations["getOpenPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/waitlist/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who on the waitlist fits an open place, in the order of the selection */
+        post: operations["listWhoFits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/waitlist/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives somebody on the waitlist a place. They read it and get the e-mail at once */
+        post: operations["callFromWaitlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Everybody of a round, in whatever state */
+        post: operations["listRoundCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/people/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuses somebody, or writes down what they told HR */
+        post: operations["decideAboutCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/people/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything that happened to somebody in this round, oldest first */
+        get: operations["getCandidateChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/publication": {
         parameters: {
             query?: never;
@@ -2194,6 +2296,74 @@ export interface components {
                 activities: components["schemas"]["IdAndName"][];
             }[];
         };
+        OpenPlaces: components["schemas"]["RoundHead"] & {
+            may_decide: boolean;
+            /** @description How many people the round takes */
+            limit: number | null;
+            /** @description How many have a place now */
+            with_place: number;
+            /** @description Places nobody has, and that are not over. Empty before the result is out */
+            open: {
+                line: number;
+                day: string | null;
+                from: string | null;
+                to: string | null;
+                activities: string[];
+                people: number;
+                missing: number;
+                /** @description How many on the waitlist fit it */
+                fit: number;
+            }[];
+        };
+        WaitingPeople: {
+            items: {
+                id: number;
+                registration: number | null;
+                name: string;
+                nickname: string | null;
+                role: string | null;
+                phone: string | null;
+                /** @description On the waitlist. Null: signed up after the selection */
+                position: number | null;
+                /** @description Events in these activities */
+                experience: number;
+                /** @description 1: what they want most */
+                preference: number | null;
+                /** @description What HR has to know before calling them */
+                warnings: string[];
+                /** @description They can only be called with these warnings sent back */
+                needs_confirmation: boolean;
+                other_places: components["schemas"]["SelectionPlaces"];
+            }[];
+            total: number;
+            page: number;
+            pages: number;
+        };
+        RoundCandidates: {
+            items: {
+                id: number;
+                registration: number | null;
+                name: string;
+                nickname: string | null;
+                role: string | null;
+                phone: string | null;
+                /** @description On the waitlist */
+                position: number | null;
+                state: components["schemas"]["InternalState"];
+                places: {
+                    line: number;
+                    day: string | null;
+                    from: string | null;
+                    to: string | null;
+                    activities: string[];
+                }[];
+                /** @description What HR can decide about them now */
+                may_become: components["schemas"]["InternalState"][];
+            }[];
+            total: number;
+            page: number;
+            pages: number;
+        };
         /**
          * @description decidir: the rules cannot tell, and a person has to
          * @enum {unknown}
@@ -2364,8 +2534,6 @@ export interface components {
             counts: components["schemas"]["ResultCounts"];
             /** @description Why it cannot be published now, in words */
             blocked: string | null;
-            /** @description False: the e-mail asks people to confirm, and their page will have no button */
-            asks_to_confirm: boolean;
         };
         ActivityPeople: {
             items: {
@@ -6164,6 +6332,226 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SelectionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getOpenPlaces: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenPlaces"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listWhoFits: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    line: number;
+                    filters: Record<string, never>;
+                    page: number;
+                };
+            };
+        };
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitingPeople"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    callFromWaitlist: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description Their candidacy in this round */
+                    person: number;
+                    /** @description One a day at most */
+                    lines: number[];
+                    /** @description Only HR reads it */
+                    reason: string;
+                    /** @description For whoever needs a confirmation: the warnings HR read. Null for the others */
+                    warnings: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenPlaces"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRoundCandidates: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    filters: {
+                        state?: string;
+                        /** @description Part of a name, a nickname or an e-mail */
+                        text?: string;
+                    };
+                    page: number;
+                };
+            };
+        };
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundCandidates"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    decideAboutCandidate: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    person: number;
+                    seen: components["schemas"]["InternalState"];
+                    to: components["schemas"]["InternalState"];
+                    /** @description Only HR reads it */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        state: components["schemas"]["InternalState"];
+                        may_become: components["schemas"]["InternalState"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCandidateChanges: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+                person: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changes: {
+                            from: components["schemas"]["InternalState"] | null;
+                            to: components["schemas"]["InternalState"];
+                            /** @enum {unknown} */
+                            origin: "pessoa" | "rh" | "selecao";
+                            /** @description For HR only */
+                            reason: string | null;
+                            by: string | null;
+                            at: string;
+                        }[];
+                    };
                 };
             };
             default: components["responses"]["Error"];
