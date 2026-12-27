@@ -1,0 +1,273 @@
+#!/usr/bin/env bash
+# Tests for the web server in front of the app (app.<domain>).
+#
+# SOME BACKGROUND FIRST
+#
+# A visitor's request goes through two nginx servers:
+#
+#   browser -> main nginx -> baja-web (a small nginx holding the built files)
+#                         -> PHP      (for /api/...)
+#
+# Every answer carries a Cache-Control header, which tells browsers and
+# Cloudflare whether they may keep a copy, and for how long. Getting it wrong
+# hurts in two opposite ways: a page kept too long means a deploy that nobody
+# sees; a personal answer kept at all may be shown to somebody else.
+#
+# The main nginx runs in three ways, chosen by LISTEN_MODE in .env:
+#
+#   listen-http      development: plain http
+#   listen-tls       production: https, with the certificate in nginx
+#   listen-proxied   staging: plain http behind another server (Caddy)
+#
+# WHAT THIS CHECKS
+#
+# In each of the three modes, with the REAL app image and the REAL nginx
+# templates: the status and cache header of each kind of file and answer, the
+# security headers, that every script inside our pages is allowed by the
+# Content-Security-Policy, and that /api/ never answers with a web page.
+#
+# PHP is a stand-in here: a few lines that answer with what they received. What
+# the real PHP code answers is tested in baja-php/tests.
+#
+# It needs Docker, curl and openssl. The containers it starts are its own,
+# carry this run's label, and are removed at the end.
+#
+# HOW TO RUN, from the repository root:
+#
+#     baja-infra/tests/app-host/run-tests.sh
+#
+# It builds the app image first. APP_WEB_IMAGE=<image> uses one already built.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INFRA="$(cd "${HERE}/../.." && pwd)"
+REPO="$(dirname "$INFRA")"
+# The image the stack runs, read from there so that the two cannot differ.
+NGINX_IMAGE="$(sed -n 's/^ *image: \(nginx:.*\)$/\1/p' "${INFRA}/docker-compose.yml")"
+PHP_IMAGE="php:8.3.36-fpm-alpine"
+DOMAIN="example.test"
+
+for tool in docker curl openssl; do
+    command -v "$tool" > /dev/null 2>&1 || { echo "missing tool: ${tool}" >&2; exit 2; }
+done
+
+RUN_ID="app-host-$$-${RANDOM}"
+LABEL="baja-test=${RUN_ID}"
+TMP="$(mktemp -d)"
+cleanup() {
+    docker ps -aq --filter "label=${LABEL}" | xargs -r docker rm -f > /dev/null 2>&1 || true
+    docker network ls -q --filter "label=${LABEL}" | xargs -r docker network rm > /dev/null 2>&1 || true
+    rm -rf -- "$TMP"
+}
+trap cleanup EXIT
+
+WEB_IMAGE="${APP_WEB_IMAGE:-}"
+if [[ -z "$WEB_IMAGE" ]]; then
+    WEB_IMAGE="baja-web-test:local"
+    docker build -q -t "$WEB_IMAGE" -f "${INFRA}/baja-web/Dockerfile" "$REPO" > /dev/null
+fi
+
+# ----- The stand-in for PHP -----
+# It answers with the settings nginx passed to it, and with the cache header
+# the real results API sends for a running event.
+mkdir -p "${TMP}/php/api/resultados" "${TMP}/php/app-api" "${TMP}/php/src"
+echo '<?php' > "${TMP}/php/src/bootstrap.php"
+cat > "${TMP}/php/api/resultados/evento.php" <<'PHP'
+<?php
+header('Content-Type: application/json; charset=UTF-8');
+header('Cache-Control: public, max-age=5, s-maxage=5');
+echo json_encode([
+    'skip_auth' => $_SERVER['SKIP_AUTH'] ?? null,
+    'forwarded' => ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '') . ($_SERVER['HTTP_X_REAL_IP'] ?? '') . ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''),
+    'path_info' => $_SERVER['PATH_INFO'] ?? '',
+]);
+PHP
+# The logged-in API's one script. ?crash=1 stands for a PHP that breaks before
+# it can say anything: an error status and an empty page.
+cat > "${TMP}/php/app-api/index.php" <<'PHP'
+<?php
+if (isset($_GET['crash'])) {
+    http_response_code(500);
+    exit;
+}
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: private, no-store');
+echo json_encode([
+    'app_api' => $_SERVER['BAJA_APP_API'] ?? null,
+    'uri' => $_SERVER['REQUEST_URI'],
+    'forwarded' => ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '') . ($_SERVER['HTTP_X_REAL_IP'] ?? '') . ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''),
+], JSON_UNESCAPED_SLASHES);
+PHP
+# What listen-tls needs: a certificate for each domain, self-signed.
+for name in "$DOMAIN" "formula.test"; do
+    mkdir -p "${TMP}/letsencrypt/live/${name}"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=${name}" \
+        -keyout "${TMP}/letsencrypt/live/${name}/privkey.pem" \
+        -out "${TMP}/letsencrypt/live/${name}/fullchain.pem" 2> /dev/null
+done
+chmod -R a+rX "$TMP"
+
+# ======================================================================
+# One listen mode. Runs in a process of its own; its report goes to stdout.
+# ======================================================================
+test_mode() {
+    local mode="$1"
+    local net="${RUN_ID}-${mode}" failed=0 port scheme=http inside=80
+    [[ "$mode" == listen-tls ]] && { scheme=https; inside=443; }
+
+    docker network create --label "$LABEL" "$net" > /dev/null
+    docker run -d --label "$LABEL" --name "${net}-php" --network "$net" --network-alias baja-app \
+        -v "${TMP}/php:/var/www/html:ro" "$PHP_IMAGE" > /dev/null
+    docker run -d --label "$LABEL" --network "$net" --network-alias baja-web \
+        -e BAJA_DOMAIN="$DOMAIN" "$WEB_IMAGE" > /dev/null
+    docker run -d --label "$LABEL" --name "${net}-nginx" --network "$net" -p "127.0.0.1::${inside}" \
+        -e BAJA_DOMAIN="$DOMAIN" -e FORMULA_DOMAIN=formula.test -e LISTEN_MODE="$mode" \
+        -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
+        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
+        -v "${INFRA}/nginx/templates:/etc/nginx/templates:ro" \
+        -v "${TMP}/letsencrypt:/etc/letsencrypt:ro" "$NGINX_IMAGE" > /dev/null
+    port="$(docker port "${net}-nginx" "$inside" | head -1 | sed 's/.*://')"
+
+    # get PATH [curl options]: asks for a page of the app's host. The headers
+    # land in $head (lower case names) and the content in $body.
+    local head body
+    get() {
+        local path="$1"
+        shift
+        curl -sk -m 10 --path-as-is --resolve "app.${DOMAIN}:${port}:127.0.0.1" \
+            -D "${TMP}/${mode}.head" -o "${TMP}/${mode}.body" "$@" "${scheme}://app.${DOMAIN}:${port}${path}" || true
+        head="$(tr -d '\r' < "${TMP}/${mode}.head" 2> /dev/null | sed -E 's/^([A-Za-z-]+):/\L\1:/')"
+        body="$(tr -d '\0' < "${TMP}/${mode}.body" 2> /dev/null || true)"
+    }
+    status() { sed -n '1s/^[^ ]* \([0-9]*\).*/\1/p' <<< "$head"; }
+    header() { sed -n "s/^$1: //p" <<< "$head"; }
+    # check WHAT ACTUAL EXPECTED
+    check() {
+        if [[ "$2" == "$3" ]]; then
+            echo "  ok   ${mode}: $1"
+        else
+            echo "  FAIL ${mode}: $1: got '$2', expected '$3'"
+            failed=1
+        fi
+    }
+
+    : > "${TMP}/${mode}.head"
+    : > "${TMP}/${mode}.body"
+    local i
+    for (( i = 0; i < 60; i++ )); do
+        get /resultados
+        [[ "$(status)" == 200 ]] && break
+        sleep 0.5
+    done
+
+    # --- Pages: kept, but checked every time, so a deploy shows up at once.
+    get /resultados
+    check "a page is found" "$(status)" 200
+    check "a page is re-checked every time" "$(header cache-control)" "no-cache"
+    check "a page is HTML" "$(header content-type)" "text/html"
+
+    # Every script written inside the page must be on the policy's list, or
+    # the browser refuses it and the page stays dead.
+    local policy missing=0 hash
+    policy="$(header content-security-policy)"
+    while IFS= read -r hash; do
+        [[ "$policy" == *"'sha256-${hash}'"* ]] || missing=$(( missing + 1 ))
+    done < <(docker run --rm -i --label "$LABEL" "$PHP_IMAGE" php -r '
+        preg_match_all("~<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>~s", stream_get_contents(STDIN), $m);
+        foreach ($m[1] as $text) echo base64_encode(hash("sha256", $text, true)), "\n";' < "${TMP}/${mode}.body")
+    check "every inline script is allowed by its fingerprint" "$missing" 0
+    # "unsafe-inline" would allow any script, an attacker's included.
+    check "no other inline script is allowed" "$(grep -c "script-src[^;]*unsafe" <<< "$policy" || true)" 0
+    check "the policy names this domain's forum" "$(grep -c "form-action 'self' forum.${DOMAIN};" <<< "$policy" || true)" 1
+    check "nobody may frame the app" "$(header x-frame-options)" "DENY"
+    check "file types are not guessed" "$(header x-content-type-options)" "nosniff"
+
+    # --- Files with a fingerprint in the name: kept for a year.
+    local asset page="$body"
+    asset="$(grep -o '_app/immutable/[^"]*\.js' <<< "$page" | head -1)"
+    get "/${asset}"
+    check "a fingerprinted file is found" "$(status)" 200
+    check "a fingerprinted file is kept for a year" "$(header cache-control)" "public, max-age=31536000, immutable"
+    # Scripts under 1 KB are sent as they are (gzip_min_length): compressing
+    # them saves nothing. So look at one that is larger.
+    while IFS= read -r asset; do
+        get "/${asset}"
+        (( ${#body} > 1024 )) && break
+    done < <(grep -o '_app/immutable/[^"]*\.js' <<< "$page")
+    get "/${asset}" -H 'Accept-Encoding: gzip'
+    check "a script travels compressed" "$(header content-encoding)" "gzip"
+    # After a deploy, an old tab may ask for a file that is gone. A page in its
+    # place, or a kept "not found", would break that tab in confusing ways.
+    get /_app/immutable/gone.js
+    check "a missing one is a 404" "$(status)" 404
+    check "a missing one is never kept" "$(header cache-control)" "no-store"
+    get /_app/version.json
+    check "the version file is re-checked every time" "$(status) $(header cache-control)" "200 no-cache"
+    get /fonts/barlow-latin-400-normal.woff2
+    check "a font is kept for 30 days" "$(status) $(header cache-control)" "200 public, max-age=2592000"
+
+    # --- Addresses that lead elsewhere, or nowhere.
+    get '/?evt=26BR'
+    check "the front page is a page, re-checked every time" "$(status) $(header content-type) $(header cache-control)" "200 text/html no-cache"
+    get '/entrar/retorno?error=missing'
+    check "so is the page the forum returns to" "$(status) $(header content-type) $(header cache-control)" "200 text/html no-cache"
+    get '/resultados/?evt=26BR'
+    check "a slash at the end is forgiven" "$(status) $(header location)" "302 /resultados?evt=26BR"
+    get '/\example.com/'
+    check "an address cannot send the visitor to another site" "$(status)" 404
+    get /nada-aqui
+    check "an unknown page is a 404 with the app's own page" "$(status) $(header content-type) $(header cache-control)" "404 text/html no-cache"
+
+    # --- The API.
+    get '/api/resultados/evento.php?evt=26BR' -H 'X-Forwarded-For: 203.0.113.9' -H 'X-Real-IP: 203.0.113.9' -H 'CF-Connecting-IP: 203.0.113.9'
+    check "PHP's own cache header arrives untouched" "$(status) $(header cache-control)" "200 public, max-age=5, s-maxage=5"
+    # skip_auth: no forum session is read, so the answer is the same for all.
+    # forwarded: a visitor cannot invent the address the rate limit counts.
+    check "results are asked without a session, and forged addresses are dropped" "$body" '{"skip_auth":"1","forwarded":"","path_info":""}'
+    get /api/nada
+    check "an unknown API address answers JSON, never a page" "$(status) $(header content-type)" "404 application/json; charset=utf-8"
+    check "and is never kept" "$(header cache-control)" "private, no-store"
+
+    # The logged-in API. Its answers are personal: a copy kept by a cache on
+    # the way could be shown to somebody else.
+    get '/api/app/session?resume=1' -H 'X-Forwarded-For: 203.0.113.9' -H 'X-Real-IP: 203.0.113.9' -H 'CF-Connecting-IP: 203.0.113.9'
+    check "a logged-in answer is never kept" "$(status) $(header cache-control)" "200 private, no-store"
+    check "every address of it goes to its one script, forged addresses dropped" "$body" '{"app_api":"1","uri":"/api/app/session?resume=1","forwarded":""}'
+    get '/api/app/session?crash=1'
+    check "a crash in PHP still answers JSON" "$(status) $(header content-type) $(header cache-control)" "500 application/json; charset=utf-8 private, no-store"
+    check "with the usual shape" "$(grep -c '"code":"internal_error"' <<< "$body" || true)" 1
+    head -c 1100000 /dev/zero > "${TMP}/${mode}.big"
+    get /api/app/logout -X POST -H 'Expect:' --data-binary "@${TMP}/${mode}.big"
+    check "a body over 1 MB is refused in JSON" "$(status) $(header content-type)" "413 application/json; charset=utf-8"
+    get /app-api/index.php
+    check "the script has no address of its own" "$(status)" 404
+
+    docker stop -t 0 "${net}-php" > /dev/null
+    get '/api/resultados/evento.php?evt=26BR'
+    check "with PHP down, the API still answers JSON" "$(status) $(header content-type)" "503 application/json; charset=utf-8"
+    check "and that is never kept" "$(header cache-control)" "private, no-store"
+    get /api/app/session
+    check "with PHP down, so does the logged-in API" "$(status) $(header content-type) $(header cache-control)" "503 application/json; charset=utf-8 private, no-store"
+    get /resultados
+    check "with PHP down, the pages still open" "$(status)" 200
+
+    return "$failed"
+}
+
+echo
+echo "the app's host, in every listen mode"
+echo
+modes=(listen-http listen-tls listen-proxied)
+pids=()
+for mode in "${modes[@]}"; do
+    test_mode "$mode" > "${TMP}/${mode}.report" 2>&1 &
+    pids+=("$!")
+done
+result=0
+for index in "${!modes[@]}"; do
+    wait "${pids[$index]}" || result=1
+    cat "${TMP}/${modes[$index]}.report"
+done
+echo
+if (( result == 0 )); then echo "all passed"; else echo "FAILED"; fi
+(( result == 0 ))

@@ -11,10 +11,11 @@ It's a real-world platform that real teams use during real competitions. It's al
 
 ## What's in here
 
-This is a monorepo with three concerns:
+This is a monorepo with four concerns:
 
 - **`baja-php/`** — PHP application that powers scoring system, virtual queues, and participation certificate generation. Uses Propel ORM. This is most of the production-facing functionality today.
-- **`baja-js/`** — Next.js frontend. Currently the public landing page; future home for new user-facing features as we migrate out of PHP.
+- **`baja-web/`** — The app at `app.<domain>`: a static SvelteKit site over the PHP API, and the home of new screens (login, judges' start page, results). Start with [its README](baja-web/README.md).
+- **`baja-js/`** — Next.js frontend with the public landing page.
 - **`baja-infra/`** — Docker Compose, nginx, MySQL, phpBB Dockerfiles, and the rest of the operational glue. One command spins up the whole stack locally.
 - **`docs/`** — Architecture notes, dev workflow, anything that crosses the above directories.
 
@@ -51,7 +52,7 @@ docker compose up -d
 The stack uses subdomains of `baja.local`. Add this line to `/etc/hosts` (or your platform's equivalent):
 
 ```
-127.0.0.1  baja.local forum.baja.local juiz.baja.local fila.baja.local resultados.baja.local certificado.baja.local forum.formula.local
+127.0.0.1  baja.local app.baja.local forum.baja.local juiz.baja.local fila.baja.local resultados.baja.local certificado.baja.local forum.formula.local
 ```
 
 ### Verify
@@ -59,6 +60,7 @@ The stack uses subdomains of `baja.local`. Add this line to `/etc/hosts` (or you
 After ~60 seconds (first run includes image builds), visit:
 
 - `http://baja.local/` — public landing page (Next.js)
+- `http://app.baja.local/` — the app: login, start page, results
 - `http://forum.baja.local/` — phpBB Baja
 - `http://juiz.baja.local/` — judges dashboard
 - `http://fila.baja.local/` — competition queue management
@@ -69,7 +71,7 @@ Test login: User `superadmin` has admin permission to the baja-php app, other se
 
 ## Contributing
 
-The team uses a trunk-based workflow with a `develop` integration branch. See `docs/dev-workflow.md` for the full conventions: branch naming, PR review, deploy flow, and competition-week freeze policy.
+The team uses a trunk-based workflow with a `develop` integration branch. See `docs/dev-workflow.md` for the full conventions: branch naming, PR review, deploy flow, and competition-week freeze policy. `docs/adr/` has the reasons behind the larger design decisions.
 
 ## License
 

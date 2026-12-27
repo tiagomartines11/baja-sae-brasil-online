@@ -1,0 +1,33 @@
+node_modules
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+.cloudflare
+/.svelte-kit
+/build
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Written by the build, copied into the image (tools/write-csp-hashes.mjs)
+/csp
+
+# Playwright
+/test-results
+/playwright-report
+# Made by stack.sh browser: the secrets of made-up links
+/tests/browser/.volunteers.json

@@ -1,0 +1,157 @@
+/**
+ * The shapes the public results API answers with.
+ *
+ * Written from docs/results-api.md in the main repository. Only the fields this
+ * page uses are listed; the API may send more, and the contract says to ignore
+ * fields we do not know.
+ */
+
+/** One entry of the list of all events (eventos.php). */
+export interface EventListEntry {
+	event: {
+		id: string;
+		name: string;
+		title: string;
+		year: number;
+		/** "Nacional", "Sudeste", "Nordeste", "Sul"... */
+		type: string;
+		/** False for events the organisers keep out of menus. */
+		listed: boolean;
+	};
+	status: { default_event: boolean; finished: boolean; spoilers_active: boolean };
+}
+
+export interface EventListAnswer {
+	/** Newest first. */
+	events: EventListEntry[];
+}
+
+export interface EventAnswer {
+	event: {
+		id: string;
+		name: string;
+		title: string;
+		year: number;
+		type: string;
+		/** Null for old events whose place or dates were never recorded. */
+		location: string | null;
+		dates: string | null;
+	};
+	status: { default_event: boolean; finished: boolean; spoilers_active: boolean };
+	resultados: ResultadoSummary[];
+	provas: ProvaSummary[];
+}
+
+/** One entry of the event's results menu. */
+export interface ResultadoSummary {
+	id: string;
+	name: string;
+	/** Submenu the entry sits under, or null at the top level. */
+	group: string | null;
+	type: 'table' | 'tournament' | string;
+	provas: string[];
+}
+
+export interface ProvaSummary {
+	id: string;
+	name: string;
+	status: 'partial' | 'final' | string;
+	/** True when the prova has a live race to follow. */
+	lap_counted: boolean;
+}
+
+export interface TeamInTable {
+	number: number;
+	name: string;
+	school: string;
+	state: string;
+	disqualified: boolean;
+}
+
+export type ColumnKind = 'position' | 'team_number' | 'team' | 'formula' | 'list' | string;
+
+export interface TableColumn {
+	header: string | null;
+	kind: ColumnKind;
+	/** True for the column the table is ranked by. */
+	ranking: boolean;
+}
+
+/** A cell's value for programs: a number, a text, a list of those, or nothing. */
+export type RawCellValue = number | string | null | RawCellValue[];
+
+export interface TableCell {
+	/** The value that counts, for programs: used for sorting. */
+	raw: RawCellValue;
+	/**
+	 * What the official page shows, sent because we ask with display=1.
+	 * A number, or text that may contain HTML such as "<b>0</b><br /> <s>13.87</s>"
+	 * (a discarded score is struck through). Never insert it as HTML:
+	 * src/lib/screens/resultados/displayText.ts turns it into safe pieces.
+	 */
+	display?: number | string | null;
+}
+
+export interface TableRow {
+	/** 1 for the best. Null when the team is not ranked (or spoilers hide it). */
+	position: number | null;
+	team: TeamInTable;
+	/** One cell per column, in the same order as `columns`. */
+	cells: TableCell[];
+}
+
+export interface ResultTableAnswer {
+	event_id: string;
+	resultado_id: string;
+	name: string;
+	spoilers_active: boolean;
+	ranking: { by: string; order: 'asc' | 'desc' } | null;
+	columns: TableColumn[];
+	rows: TableRow[];
+}
+
+export interface RaceCar {
+	position: number | null;
+	number: number;
+	team: string;
+	school: string;
+	laps: number;
+	last_lap_ms: number | null;
+	best_lap_ms: number | null;
+	status: string;
+}
+
+export interface RaceAnswer {
+	event_id: string;
+	prova_id: string;
+	name: string;
+	/** True for a test race with simulated passes: never present it as real. */
+	simulation: boolean;
+	clock: {
+		state: 'waiting' | 'running' | 'red_flag' | 'finished' | string;
+		/** Race time at the moment `server_time_ms` was read. Null before the start. */
+		elapsed_ms: number | null;
+		server_time_ms: number;
+	};
+	cars: RaceCar[];
+}
+
+export interface TournamentSlot {
+	type: 'team' | 'bye' | 'pending' | 'unknown' | string;
+	team?: { number: number; short_name: string; school_short: string };
+	wins?: number | null;
+}
+
+export interface TournamentMatch {
+	match_id: number;
+	best_of: number | null;
+	slots: TournamentSlot[];
+	/** Car number of the winner, once decided. */
+	winner: number | null;
+}
+
+export interface TournamentAnswer {
+	resultado_id: string;
+	name: string;
+	rounds: { round: number; name: string; matches: TournamentMatch[] }[];
+}

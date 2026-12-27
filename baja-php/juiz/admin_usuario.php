@@ -66,9 +66,10 @@ $rbac = Authorization::services();
 $h = fn($s) => htmlspecialchars((string)$s);
 
 // The roles the viewer may pick. A system role only for those who may
-// edit roles (RoleGranting refuses it to anyone else anyway).
-$papeis = array_filter($rbac->roles->all(), fn($r) => !$r->isSystem
-    || Authorization::can($granter, Permission::ROLE_MANAGE, ScopeNode::platform()));
+// edit roles (RoleGranting refuses it to anyone else anyway). A role given
+// only on places this form does not have (volunteer activities) is left out.
+$papeis = array_filter($rbac->roles->all(), fn($r) => PlacePicker::depth($r) !== PlacePicker::DEPTH_NONE && (!$r->isSystem
+    || Authorization::can($granter, Permission::ROLE_MANAGE, ScopeNode::platform())));
 usort($papeis, fn($a, $b) => strcmp($a->name, $b->name));
 $papelPorCodigo = [];
 foreach ($papeis as $r) $papelPorCodigo[$r->code] = $r;

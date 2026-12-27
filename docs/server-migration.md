@@ -198,6 +198,7 @@ sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build baja-
 sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build phpbb-baja
 sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build phpbb-formula
 sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build baja-js
+sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build baja-web
 ```
 
 4. Up e verificar
@@ -207,13 +208,14 @@ sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-
 sudo docker ps
 ```
 
-Verificar 9 conatiners inicados corretamente
+Verificar 10 conatiners inicados corretamente
 
 - baja-nginx
 - baja-mysql
 - baja-redis
 - baja-app
 - baja-js
+- baja-web
 - baja-phpbb-baja
 - baja-phpbb-baja-cron
 - baja-phpbb-formula

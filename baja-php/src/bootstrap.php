@@ -32,7 +32,10 @@ require_once(__DIR__ . "/config.php");
 // notices in the log, it just must not render them into the response. In dev
 // they render, which is the point of dev.
 error_reporting(E_ALL);
-ini_set('display_errors', \Baja\Util\Env::isProduction() ? 'Off' : 'On');
+// The app's API (app-api/, set by its nginx location) answers JSON only, so
+// it never displays errors, in development either.
+$isAppApi = !empty($_SERVER['BAJA_APP_API']);
+ini_set('display_errors', \Baja\Util\Env::isProduction() || $isAppApi ? 'Off' : 'On');
 
 // Rate-limit API endpoints. Deliberately ahead of phpbb_login.php so a
 // throttled request is rejected before paying for session setup.
@@ -42,7 +45,8 @@ ini_set('display_errors', \Baja\Util\Env::isProduction() ? 'Off' : 'On');
 $isApiVhost = !empty($_SERVER['BAJA_API_VHOST']);
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '';
 
-if ($isApiVhost || strpos($requestPath, '/api/') === 0) {
+// The app's API counts its own requests, per person (Baja\Api\App\Limits).
+if (!$isAppApi && ($isApiVhost || strpos($requestPath, '/api/') === 0)) {
     // Who the request counts against: the IP today (REMOTE_ADDR, never a
     // header), an API key one day. Decided in one place; see there.
     $clientId = \Baja\Api\RateLimiter::clientIdentifier($_SERVER);
@@ -86,7 +90,8 @@ define('Pos', 'Pos'); define('EquipeNum', 'EquipeNum'); define('Equipe', 'Equipe
 use Baja\Model\EventoQuery;
 
 // Lógica para seleção de evento se não houver request de um eveno específico (substituição ao setup manual em .htaccess)
-if (empty($_SERVER['REDIRECT_EVENT'])) {
+// Não vale para a API do app: lá o evento vem sempre no endereço.
+if (!$isAppApi && empty($_SERVER['REDIRECT_EVENT'])) {
     try {
         // Tenatativa 1: Evento marcado como "em andamento"
         $event = EventoQuery::create()

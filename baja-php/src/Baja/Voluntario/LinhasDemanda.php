@@ -1,0 +1,83 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario;
+
+use Baja\Pessoa\Banco;
+use DateTimeImmutable;
+
+/**
+ * Reads the demand lines of a round, for the services that need them
+ * (BAJAAPP-119). It does not ask who wants it.
+ *
+ * THE HOURS OF A LINE are worked out here and nowhere else: its own, or the
+ * round's normal day as it is now. They are never copied into the line, so
+ * a change of the normal day applies to every line that uses it.
+ */
+final class LinhasDemanda
+{
+    public function __construct(private Banco $banco)
+    {
+    }
+
+    /**
+     * @param array<string, mixed> $rodada its row
+     * @param bool $soAbertas without the lines that are no longer needed
+     * @return array<int, array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, horas_proprias: bool, quantidade: int, ocupadas: int, estado: string,
+     *         cargo: array{cargo_id: int, codigo: string, nome: string, ordem: int, exato: bool}|null, credencial: array{tipo_credencial_id: int, codigo: string, nome: string}|null,
+     *         atividades: list<array{atividade_id: int, atividade_catalogo_id: int, codigo: string, nome: string}>, nota: ?string}> by demanda_id, by day and hour
+     */
+    public function daRodada(array $rodada, bool $soAbertas = false, ?int $soEsta = null): array
+    {
+        $linhas = $this->banco->linhas(
+            'SELECT d.*, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.ordem AS cargo_ordem, t.codigo AS credencial_codigo, t.nome AS credencial_nome,
+                (SELECT COUNT(*) FROM voluntario_alocacao a WHERE a.demanda_id = d.demanda_id AND a.encerrada_em IS NULL) AS ocupadas
+             FROM voluntario_demanda d LEFT JOIN cargo k USING (cargo_id) LEFT JOIN tipo_credencial t USING (tipo_credencial_id)
+             WHERE d.rodada_id = ?' . ($soAbertas ? " AND d.estado = 'aberta'" : '') . ($soEsta === null ? '' : ' AND d.demanda_id = ?') . ' ORDER BY d.demanda_id',
+            [$rodada['rodada_id'], ...($soEsta === null ? [] : [$soEsta])]
+        );
+        $atividades = [];
+        foreach ($linhas === [] ? [] : $this->banco->linhas(
+            'SELECT x.demanda_id, a.atividade_id, a.atividade_catalogo_id, c.codigo, COALESCE(a.nome, c.nome) AS nome FROM voluntario_demanda_atividade x JOIN voluntario_atividade a USING (atividade_id)
+             JOIN atividade_catalogo c USING (atividade_catalogo_id) JOIN voluntario_demanda d USING (demanda_id) WHERE d.rodada_id = ? ORDER BY x.demanda_id, x.ordem',
+            [$rodada['rodada_id']]
+        ) as $a) {
+            $atividades[$a['demanda_id']][] = ['atividade_id' => (int) $a['atividade_id'], 'atividade_catalogo_id' => (int) $a['atividade_catalogo_id'], 'codigo' => $a['codigo'], 'nome' => $a['nome']];
+        }
+        $lidas = [];
+        foreach ($linhas as $l) {
+            [$inicio, $fim] = $l['inicio'] !== null ? [$l['inicio'], $l['fim']] : self::diaNormal($rodada, $l['dia']);
+            $lidas[(int) $l['demanda_id']] = [
+                'demanda_id' => (int) $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $inicio, 'fim' => $fim, 'horas_proprias' => $l['inicio'] !== null,
+                'quantidade' => (int) $l['quantidade'], 'ocupadas' => (int) $l['ocupadas'], 'estado' => $l['estado'],
+                'cargo' => $l['cargo_id'] === null ? null : ['cargo_id' => (int) $l['cargo_id'], 'codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome'], 'ordem' => (int) $l['cargo_ordem'], 'exato' => (bool) $l['cargo_exato']],
+                'credencial' => $l['tipo_credencial_id'] === null ? null : ['tipo_credencial_id' => (int) $l['tipo_credencial_id'], 'codigo' => $l['credencial_codigo'], 'nome' => $l['credencial_nome']],
+                'atividades' => $atividades[$l['demanda_id']] ?? [], 'nota' => $l['nota'],
+            ];
+        }
+        uasort($lidas, static fn(array $a, array $b) => [$a['dia'], $a['inicio'], $a['demanda_id']] <=> [$b['dia'], $b['inicio'], $b['demanda_id']]);
+        return $lidas;
+    }
+
+    /** @return array{0: ?string, 1: ?string} the normal day of the round on this date; both null when there is no date, or HR has not set the hours */
+    public static function diaNormal(array $rodada, ?string $dia): array
+    {
+        return $dia === null || $rodada['dia_comeca'] === null ? [null, null] : ["$dia {$rodada['dia_comeca']}", "$dia {$rodada['dia_termina']}"];
+    }
+
+    /** @return string[] AAAA-MM-DD, every day of the round */
+    public static function dias(array $rodada): array
+    {
+        $dias = [];
+        for ($dia = new DateTimeImmutable($rodada['inicio']); $dia->format('Y-m-d') <= $rodada['fim']; $dia = $dia->modify('+1 day')) {
+            $dias[] = $dia->format('Y-m-d');
+        }
+        return $dias;
+    }
+
+    /** "Projeto + Final", for a reason or a list. */
+    public static function nomes(array $linha): string
+    {
+        return implode(' + ', array_column($linha['atividades'], 'nome'));
+    }
+}

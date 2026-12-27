@@ -38,13 +38,22 @@ backup_min_tables() {
 
 # ----- Table exclusions -----
 #
-# Two categories only, and the boundary is not negotiable:
+# Three categories only, and the boundary is not negotiable:
 #
 #   ephemeral   — session state and transient rate-limiting rows. Restoring
 #                 them would restore stale sessions, not user data.
 #   regenerable — the phpBB search index, rebuilt from the ACP
 #                 (Maintenance -> Search index). See docs/backup-restore.md;
 #                 a restore is not complete until that rebuild runs.
+#   deliberately not kept — volunteers' dietary restrictions
+#                 (voluntario_resposta_sigilosa, and the copy a person asked to
+#                 keep, voluntario_sigilosa_guardada, BAJAAPP-119). Health data,
+#                 deleted some days after each event, which a copy kept for
+#                 years would undo. Losing them costs one question asked
+#                 again: after a restore, the item shows as not answered.
+#
+# Only the ROWS are left out. dump_one also dumps these tables' structure, so
+# a restored database has them, empty.
 #
 # AUDIT TABLES STAY IN. phpbb_log carries LOG_ADMIN / LOG_MOD / LOG_USERS /
 # LOG_CRITICAL — who banned whom, what changed in the ACP. That is
@@ -72,8 +81,10 @@ backup_excluded_tables() {
                 phpbb_search_wordmatch \
                 phpbb_search_results
             ;;
-        *)
-            : # baja_resultados: nothing excluded.
+        baja_resultados)
+            printf '%s\n' \
+                voluntario_resposta_sigilosa \
+                voluntario_sigilosa_guardada
             ;;
     esac
 }

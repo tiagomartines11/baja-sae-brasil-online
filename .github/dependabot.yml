@@ -74,6 +74,23 @@ updates:
       - dependency-name: "@eslint/js"
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: npm
+    directory: /baja-web
+    target-branch: develop
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/Sao_Paulo }
+    groups:
+      npm-security: { applies-to: security-updates, patterns: ["*"] }
+      npm-routine: { applies-to: version-updates, update-types: [minor, patch], patterns: ["*"] }
+      npm-major: { applies-to: version-updates, update-types: [major], patterns: ["*"] }
+    ignore:
+      # The types follow the Node major we build with (baja-infra/baja-web/
+      # Dockerfile and the App CI job).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint accepts TypeScript below 6.1 only.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Rbac\Db;
 
+use Baja\Rbac\Delegation\GrantRefused;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use PDO;
@@ -13,7 +14,8 @@ use PHPUnit\Framework\Attributes\Group;
  * the eight starting roles, and the platform admin role for the users who
  * had the legacy 'admin' code. Then what PropelMigration_1793110000
  * (BAJAAPP-76) added: four roles for the legacy codes no starting role
- * matched, and premiacao.view. Checked on the dev database, where the same
+ * matched, and premiacao.view, and PropelMigration_1798400200 (BAJAAPP-119)
+ * the four volunteer roles. Checked on the dev database, where the same
  * data comes from baja-infra/mysql/init/09-rbac.sql and 12-rbac-switchover.sql.
  * The switch-over's grants are tested in LegacyMigrationTest.
  *
@@ -31,9 +33,13 @@ final class MigrationDataTest extends RbacDbTestCase
     /** role code => [system?, allowed node types, permissions] */
     private const EXPECTED = [
         'platform_admin' => [true, ['platform'], 'ALL'],
-        // Everything but the two platform-only permissions: role.manage,
-        // and programa.manage (BAJAAPP-90), which only platform_admin has.
-        'program_manager' => [false, ['programa'], 'ALL_BUT_PLATFORM_ONLY'],
+        // Everything but what only platform_admin has: role.manage and
+        // programa.manage (BAJAAPP-90), which are about the platform; and
+        // voluntario.read_cpf, voluntario.read_sensitive and
+        // voluntario.approve (BAJAAPP-119). Those three do apply to a program,
+        // and are left out on purpose: managing volunteers does not need their
+        // CPFs or sensitive answers, and HR decides who is approved.
+        'program_manager' => [false, ['programa'], 'ALL_BUT_PLATFORM_ADMIN_ONLY'],
         'event_manager' => [false, ['evento'], [
             'contagem.control', 'contagem.count', 'contagem.pit_log', 'equipe.manage', 'evento.manage', 'fila.manage',
             'notificacao.send', 'premiacao.manage', 'premiacao.view', 'prova.configure', 'prova.enter_scores', 'resultado.edit',
@@ -51,20 +57,30 @@ final class MigrationDataTest extends RbacDbTestCase
         'pit_logger' => [false, ['prova'], ['contagem.pit_log']],
         'timer_operator' => [false, ['evento'], ['timer.operate']],
         'awards_viewer' => [false, ['evento'], ['premiacao.view']],
+        // Volunteers (BAJAAPP-119). Two readers, because who orders the
+        // meals has no reason to read CPFs. They are system roles so that
+        // only a platform admin gives them: see
+        // testOnlyThePlatformAdminHandsOutTheVolunteerReaders.
+        'volunteer_manager' => [false, ['programa', 'evento'], ['voluntario.demand', 'voluntario.manage']],
+        // HR: sees and prepares like volunteer_manager, and decides. role.grant is for appointing who leads an activity.
+        'volunteer_hr' => [false, ['programa'], ['role.grant', 'voluntario.approve', 'voluntario.demand', 'voluntario.manage']],
+        'activity_leader' => [false, ['atividade'], ['voluntario.demand']],
+        'volunteer_cpf_reader' => [true, ['programa', 'evento'], ['voluntario.read_cpf']],
+        'volunteer_sensitive_reader' => [true, ['programa', 'evento'], ['voluntario.read_sensitive']],
     ];
 
     public function testEveryRoleIsExactlyAsPlanned(): void
     {
         $all = array_map(fn(Permission $p) => $p->value, Permission::cases());
         sort($all);
-        $allButPlatformOnly = array_values(array_diff($all, ['role.manage', 'programa.manage']));
+        $allButAdminOnly = array_values(array_diff($all, ['role.manage', 'programa.manage', 'voluntario.approve', 'voluntario.read_cpf', 'voluntario.read_sensitive']));
 
         foreach (self::EXPECTED as $code => [$isSystem, $types, $permissions]) {
             $role = $this->rbac->roles->byCode($code);
             $this->assertNotNull($role, "Role $code is missing.");
             $expected = match ($permissions) {
                 'ALL' => $all,
-                'ALL_BUT_PLATFORM_ONLY' => $allButPlatformOnly,
+                'ALL_BUT_PLATFORM_ADMIN_ONLY' => $allButAdminOnly,
                 default => $permissions,
             };
             $this->assertSame($isSystem, $role->isSystem, "$code: system?");
@@ -85,20 +101,25 @@ final class MigrationDataTest extends RbacDbTestCase
         }
     }
 
-    /** Only the platform admin is a system role: the others must be delegable, or a head judge could not add a judge. */
-    public function testOnlyThePlatformAdminIsASystemRole(): void
+    /**
+     * The platform admin and the two readers of volunteers' private data are
+     * system roles, given only by a platform admin. Every other one must be
+     * delegable, or a head judge could not add a judge.
+     */
+    public function testWhichRolesAreSystemRoles(): void
     {
         $system = array_filter(self::EXPECTED, fn($e) => $e[0]);
-        $this->assertSame(['platform_admin'], array_keys($system));
+        $this->assertSame(['platform_admin', 'volunteer_cpf_reader', 'volunteer_sensitive_reader'], array_keys($system));
     }
 
     /** Every role that carries role.grant can pass on each role meant to be below it. */
     public function testEachRoleCanHandOutTheRolesBelowIt(): void
     {
         $below = [
-            'program_manager' => ['event_manager', 'timer_manager', 'certificate_manager', 'head_judge', 'judge', 'queue_manager'],
+            'program_manager' => ['event_manager', 'timer_manager', 'certificate_manager', 'head_judge', 'judge', 'queue_manager', 'volunteer_manager'],
             'event_manager' => ['timer_manager', 'head_judge', 'judge', 'queue_manager', 'lap_counter', 'pit_logger'],
             'head_judge' => ['judge', 'lap_counter', 'pit_logger'],
+            'volunteer_hr' => ['volunteer_manager', 'activity_leader'],
         ];
         foreach ($below as $upperCode => $lowerCodes) {
             $upper = $this->rbac->roles->byCode($upperCode);
@@ -107,6 +128,32 @@ final class MigrationDataTest extends RbacDbTestCase
                 $this->assertSame([], array_values($missing), "$upperCode cannot hand out $lowerCode");
             }
         }
+    }
+
+    /**
+     * The manager of BAJA was given the two reader roles by a platform admin,
+     * so they hold every permission those roles carry, and may give roles in
+     * BAJA. They still cannot pass the readers on to a judge: only a platform
+     * admin decides who reads volunteers' CPFs and sensitive answers.
+     */
+    public function testOnlyThePlatformAdminHandsOutTheVolunteerReaders(): void
+    {
+        $baja = ScopeNode::programa('BAJA');
+        $this->giveDirectly($this->user('manager'), 'program_manager', $baja);
+        $this->giveDirectly($this->user('admin'), 'platform_admin', ScopeNode::platform());
+        foreach (['volunteer_cpf_reader', 'volunteer_sensitive_reader'] as $reader) {
+            $this->giveDirectly($this->user('manager'), $reader, $baja);
+            $this->newRequest();
+            try {
+                $this->rbac->granting->grant($this->user('manager'), $this->user('judge'), $reader, $baja);
+                $this->fail("A program manager handed out $reader.");
+            } catch (GrantRefused $e) {
+                $this->assertSame(GrantRefused::SYSTEM_ROLE, $e->reason);
+            }
+            $this->rbac->granting->grant($this->user('admin'), $this->user('judge'), $reader, $baja);
+        }
+        $this->newRequest();
+        $this->assertTrue($this->can('judge', Permission::VOLUNTARIO_READ_CPF, $baja));
     }
 
     /**
