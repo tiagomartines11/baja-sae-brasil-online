@@ -20,6 +20,7 @@ test('a visitor learns what volunteers do and what is open', async ({ page }) =>
 	await expect(event).toContainText('Inscrições até');
 	await expect(event).toContainText('Competição');
 	await expect(event).toContainText('Relatórios');
+	await expect(page.getByRole('heading', { level: 2, name: 'Inscrições abertas' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Quero ser voluntário' })).toHaveCount(1);
 });
 
@@ -159,6 +160,37 @@ test('who has a finished degree sees the other sign-up', async ({ page }, info) 
 	await expect(page.locator('main')).not.toContainText(COMISSARIOS_EVENT_NAME);
 });
 
+test('the history in the sign-up: filled in once, then one line that can be opened', async ({ page }, info) => {
+	// The situation: somebody who was at ten events has a list of them longer
+	// than the form, between them and what they came to answer.
+	await openAs(page, accountOf('resumo', info), SIGNUP);
+	const add = async (name: string, year: string) => {
+		await page.getByRole('button', { name: 'Adicionar ao histórico' }).click();
+		await page.getByLabel('Evento', { exact: true }).selectOption('Outro evento');
+		await page.getByLabel('Nome do evento').fill(name);
+		await page.getByLabel('Ano', { exact: true }).fill(year);
+		await page.getByRole('group', { name: 'Marque tudo o que você fez neste evento' }).getByRole('checkbox').first().check();
+		await page.getByRole('button', { name: 'Salvar' }).click();
+	};
+	await add('Regional Inventado', '2014');
+	const inShort = page.getByRole('region', { name: 'Histórico no Baja' });
+	const change = page.getByRole('button', { name: 'Mudar o histórico' });
+	await expect(change).toBeFocused();
+	await expect(inShort).toContainText('Regional Inventado 2014');
+	await expect(page.getByRole('button', { name: 'Adicionar ao histórico' })).toHaveCount(0);
+
+	// Opened by them, it stays open until they say that they are done.
+	await change.click();
+	await add('Nacional Inventado', '2016');
+	await expect(page.getByRole('heading', { name: 'Nacional Inventado 2016' })).toBeVisible();
+	await page.getByRole('button', { name: 'Pronto' }).click();
+	await expect(inShort).toContainText('2 eventos:');
+
+	await page.reload();
+	await expect(inShort).toContainText('Nacional Inventado 2016');
+	await expect(page.getByText('Perguntamos uma vez só')).toHaveCount(0);
+});
+
 test('two events on the same days: which one, and how to leave it', async ({ page }, info) => {
 	// HR let Dino into both. Even so, nobody is in two places at once.
 	await openAs(page, accountOf('doiseventos', info), COMISSARIOS_SIGNUP);
@@ -216,7 +248,10 @@ test('what is missing is said beside each question, and the page goes to the fir
 	// He changes an answer while it is open...
 	await page.getByRole('link', { name: 'Mudar minhas respostas' }).click();
 	await expect(page.getByText('Agora oriento a Equipe Inventada.')).toBeVisible();
-	await expect(page.getByText('Perguntamos uma vez só')).toHaveCount(0); // the history was asked already
+	// The history was asked already: one line, and a way to change it.
+	await expect(page.getByText('Perguntamos uma vez só')).toHaveCount(0);
+	await expect(page.getByText('Você disse que nunca participou')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Mudar o histórico' })).toBeVisible();
 	await page.getByLabel('Relatórios').check();
 	await draftSaved(page);
 	await page.goto(SIGNUP);

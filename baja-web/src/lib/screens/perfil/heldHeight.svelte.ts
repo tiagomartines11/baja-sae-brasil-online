@@ -44,7 +44,7 @@ export class HeldHeight {
 	}
 	async settle(): Promise<void> {
 		const box = this.element;
-		if (box === undefined) return;
+		if (!box) return; // the box itself went away with the change
 		const { bottom, height } = box.getBoundingClientRect();
 		this.#height = 0;
 		await tick();

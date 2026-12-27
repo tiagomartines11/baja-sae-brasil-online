@@ -86,6 +86,8 @@ final class SignupEndpoints
             'not_for_them' => $refusal,
             'missing' => $missing,
             'cards' => array_values(array_filter($cards, static fn(array $card): bool => in_array($card['code'], array_column($missing, 'card'), true))),
+            // Always, and not only when it is missing: the form shows it in short, with a way to change it.
+            'history' => $screen === null ? null : array_column($cards, null, 'code')['history'] ?? null,
             'profile_privacy' => CardView::privacy($situation['privacidade']),
             'teams' => ['text' => $screen['equipes']['texto'] ?? null],
             // Null once it is closed: what was sent can still be read.

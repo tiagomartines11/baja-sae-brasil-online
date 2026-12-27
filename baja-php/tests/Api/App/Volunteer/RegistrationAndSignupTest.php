@@ -33,9 +33,12 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $screen = $this->get($bia, self::SIGNUP)->body;
         $this->assertSame([['history', 'facts', 'missing']], array_map(static fn(array $m) => [$m['card'], $m['field'], $m['reason']], $screen['missing']));
         $this->assertSame(['history'], array_column($screen['cards'], 'code'));
+        $this->assertTrue($screen['history']['is_empty']);
         $this->assertRefused(409, 'not_possible_now', $this->sendForm($bia, self::SIGNUP, self::respostas()));
         $this->neverTookPart($bia);
         $this->assertSame([[], []], [$this->get($bia, self::SIGNUP)->body['missing'], $this->get($bia, self::SIGNUP)->body['cards']]);
+        // Not missing any more. The page still shows it, in one line, for her to change.
+        $this->assertTrue($this->get($bia, self::SIGNUP)->body['history']['data']['never_took_part']);
 
         $signup = $this->sendForm($bia, self::SIGNUP, self::respostas())->body['signup'];
         $this->assertSame('sent', $signup['state']);

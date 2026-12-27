@@ -1153,6 +1153,8 @@ export interface components {
             missing: components["schemas"]["MissingField"][];
             /** @description Only those named in "missing" */
             cards: components["schemas"]["ProfileCard"][];
+            /** @description What they did in other years: asked in the form when it is missing, and shown there in short. Null when there is no form */
+            history: components["schemas"]["ProfileCard"] | null;
             profile_privacy: components["schemas"]["PrivacyShown"];
             teams: {
                 /** @description What they answered about teams, in their own words. Null: never */

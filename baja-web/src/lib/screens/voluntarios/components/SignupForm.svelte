@@ -4,12 +4,11 @@
 	last the commitment.
 -->
 <script lang="ts">
-	import { site } from '#site';
 	import { tick } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import type { CardOf } from '#lib/screens/perfil/cards.ts';
-	import HistoryCard from '#lib/screens/perfil/components/HistoryCard.svelte';
+	import { isFilledIn } from '#lib/screens/perfil/history.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import { isSettled, type Question } from '../answers.ts';
 	import type { FormDraft } from '../formDraft.svelte.ts';
@@ -17,6 +16,7 @@
 	import { TeamsReply } from '../teamsReply.svelte.ts';
 	import AgreementText from './AgreementText.svelte';
 	import Field from './Field.svelte';
+	import SignupHistory from './SignupHistory.svelte';
 	import TeamsAnswer from './TeamsAnswer.svelte';
 
 	export interface Sent {
@@ -26,13 +26,13 @@
 	let {
 		draft,
 		teams,
-		history: historyToAsk,
+		history: historyAtFirst,
 		onsent
 	}: {
 		draft: FormDraft;
 		/** What they answered before, in their own words. */
 		teams: string | null;
-		/** The card, when they never said what they did at Baja. Null: it is not asked. */
+		/** What they did at Baja. Asked when they never said it. Null: this person has no such card. */
 		history: CardOf<'history'> | null;
 		onsent: (answer: Sent) => void;
 	} = $props();
@@ -41,10 +41,10 @@
 	// svelte-ignore state_referenced_locally
 	const reply = new TeamsReply(teams);
 	// svelte-ignore state_referenced_locally
-	let history = $state.raw(historyToAsk);
+	let history = $state.raw(historyAtFirst);
 	let historyError = $state('');
 	let isAddingHistory = $state(false);
-	const hasHistory = $derived(history === null || history.data.never_took_part || history.data.facts.length > 0);
+	const hasHistory = $derived(history === null || isFilledIn(history));
 
 	let box = $state<HTMLElement>();
 	let isSent = false;
@@ -112,8 +112,7 @@
 <div bind:this={box}>
 	{#if history !== null}
 		<div class="history" data-wrong={historyError !== ''}>
-			<p>Você já participou de algum evento {site.shortName}, em qualquer papel? Perguntamos uma vez só.</p>
-			<HistoryCard
+			<SignupHistory
 				card={history}
 				onsaved={(saved) => {
 					history = saved;
@@ -174,8 +173,8 @@
 	.questions {
 		margin-top: var(--space-3);
 	}
-	.history > p:first-child {
-		margin: var(--space-3) 0;
+	.history {
+		margin-top: var(--space-3);
 	}
 	.message {
 		min-height: 32px;

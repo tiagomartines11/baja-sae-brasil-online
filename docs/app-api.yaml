@@ -2059,7 +2059,7 @@ components:
     VolunteerSignupForm:
       type: object
       additionalProperties: false
-      required: [event, registration, signup, sent_answers, not_for_them, missing, cards, profile_privacy, teams, form, privacy, answers, saved, kept]
+      required: [event, registration, signup, sent_answers, not_for_them, missing, cards, history, profile_privacy, teams, form, privacy, answers, saved, kept]
       properties:
         event:
           type: object
@@ -2075,6 +2075,7 @@ components:
         not_for_them: { type: [string, 'null'], description: 'It is open for other people: why, in words. Then there is no form' }
         missing: { type: array, items: { $ref: '#/components/schemas/MissingField' }, description: 'What the profile needs before they can sign up' }
         cards: { type: array, items: { $ref: '#/components/schemas/ProfileCard' }, description: 'Only those named in "missing"' }
+        history: { oneOf: [{ $ref: '#/components/schemas/ProfileCard' }, { type: 'null' }], description: 'What they did in other years: asked in the form when it is missing, and shown there in short. Null when there is no form' }
         profile_privacy: { $ref: '#/components/schemas/PrivacyShown' }
         teams:
           type: object

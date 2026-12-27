@@ -76,9 +76,7 @@
 {#snippet visitor(overview: Overview)}
 	{@render whatVolunteersDo()}
 	{#if overview.open_events.length > 0}
-		<div class="events">
-			{#each overview.open_events as event (event.code)}<EventInvitation {event} />{/each}
-		</div>
+		{@render openEvents(overview.open_events)}
 	{:else}
 		<Notice title="Nenhuma inscrição aberta agora">Você já pode fazer o seu cadastro. Quando as inscrições abrirem, falta só dizer quando pode ajudar.</Notice>
 	{/if}
@@ -128,16 +126,20 @@
 			<a class="link" href={signupPath(signup.event.code)}>{signupLinkText(signup)}</a>
 		</section>
 	{/each}
-	{#if me.registration?.state !== 'recusado'}
-		<!-- Open events that are not the next thing to do. -->
-		{#each overview.open_events.filter((event) => !me.signups.some((signup) => signup.event.code === event.code)) as event (event.code)}
-			<EventInvitation {event} />
-		{/each}
-	{/if}
+	{#if me.registration?.state !== 'recusado'}{@render openEvents(overview.open_events.filter((event) => !signups.some((signup) => signup.event.code === event.code)))}{/if}
 	<p class="foot">
 		<a class="link" href={PROFILE_PATH}>Ver ou mudar o meu perfil</a>
 	</p>
 	{@render contact(overview)}
+{/snippet}
+
+{#snippet openEvents(events: Overview['open_events'])}
+	{#if events.length > 0}
+		<h2 class="open">Inscrições abertas</h2>
+		<div class="events">
+			{#each events as event (event.code)}<EventInvitation {event} />{/each}
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet contact(overview: Overview)}
@@ -165,7 +167,11 @@
 	}
 	.events {
 		display: grid;
-		gap: var(--space-3);
+		gap: var(--space-4);
+	}
+	.open {
+		margin: var(--space-6) 0 var(--space-3);
+		font: 700 24px/28px var(--font-display);
 	}
 	.actions,
 	.next,
