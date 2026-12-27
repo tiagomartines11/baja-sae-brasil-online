@@ -14,7 +14,13 @@
  * A form may be shorter than what it takes the place of, and saving it would
  * then push what is below. floor() before opening it, and noFloor() when it
  * closes: meanwhile the box is never shorter than it was.
+ *
+ * A long form that closes would leave a long empty box. After the change,
+ * settle() takes that room away and scrolls the page by as much, so what is
+ * below stays where it was on the screen.
  */
+import { tick } from 'svelte';
+
 const ANSWER_MS = 400;
 
 export class HeldHeight {
@@ -35,6 +41,20 @@ export class HeldHeight {
 	}
 	noFloor(): void {
 		this.#floor = 0;
+	}
+	async settle(): Promise<void> {
+		const box = this.element;
+		if (box === undefined) return;
+		const { bottom, height } = box.getBoundingClientRect();
+		this.#height = 0;
+		await tick();
+		const shorter = height - box.getBoundingClientRect().height;
+		if (shorter <= 0) return;
+		// At the top of the page there is not that much to scroll: the rest stays as room.
+		const rest = Math.max(0, shorter - window.scrollY);
+		if (rest > 0) this.#height = height - shorter + rest;
+		await tick();
+		window.scrollBy({ top: box.getBoundingClientRect().bottom - bottom, behavior: 'instant' });
 	}
 	beforeChange(): void {
 		if (performance.now() - this.#pressedAt > ANSWER_MS) this.#height = this.element?.offsetHeight ?? 0;

@@ -322,6 +322,14 @@ foreach (['celular', 'computador'] as $device) {
     $fact = $s->historico->registrar($renamed, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->historicoProprio->apontarErro($renamed, $fact, 'Fui em outra atividade.');
     $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$renamed]);
+    // Two lines of ours for HR to correct, one that he wrote himself, and a seat in the committee.
+    $wrongly = $waiting('historico', 'Heitor Historiado');
+    foreach (['projeto', 'final'] as $activity) {
+        $s->historico->registrar($wrongly, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, $activity), 'certeza' => 'alocado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
+    }
+    $s->historicoProprio->adicionar($wrongly, PROGRAM, ['evento_texto' => 'Regional de Antes', 'ano' => 2019, 'atividades' => [$s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto')]]);
+    $s->ficha->darAssento($wrongly, $s->cadastros->idDoCodigo('comite', PROGRAM, 'nacional'), $s->cadastros->idDoCodigo('comite_funcao', PROGRAM, 'coordenador'), $day('-1 year'), null, null);
+    $signUp($wrongly);
     $waiting('excecao', 'Edu Excetuado');
     // Two pairs who may be one person. And somebody who can only work on the last day.
     foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {

@@ -16,9 +16,9 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
  * time (BAJAAPP-135).
  *
  *     GET    profile/history/options   events and activities to choose from
- *     POST   profile/history           adds
- *     PUT    profile/history           corrects one they added
- *     DELETE profile/history           removes one they added
+ *     POST   profile/history           adds one event, with everything they did there
+ *     PUT    profile/history           corrects one activity they added
+ *     DELETE profile/history           removes one activity they added
  *     POST   profile/history/mistake   "this is wrong", about one of ours
  *     PUT    profile/history/never     "Nunca participei"
  *
@@ -28,15 +28,15 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
 final class HistoryEndpoints
 {
     private const PATH = '/api/app/profile/history';
-    private const FIELDS = ['evento' => 'event', 'evento_texto' => 'event_text', 'ano' => 'year', 'atividade' => 'activity', 'texto' => 'text'];
+    private const FIELDS = ['evento' => 'event', 'evento_texto' => 'event_text', 'ano' => 'year', 'atividade' => 'activity', 'atividades' => 'activities', 'texto' => 'text'];
 
     /** @return Endpoint[] */
     public static function all(): array
     {
         return [
             new Endpoint('GET', self::PATH . '/options', Access::forumAccount(), VolunteerArea::handler(self::options(...))),
-            self::changing('POST', '', static fn(VolunteerArea $area, int $personId, Request $r) => $area->services->historicoProprio->adicionar($personId, $area->program, self::entry($r))),
-            self::changing('PUT', '', static fn(VolunteerArea $area, int $personId, Request $r) => $area->services->historicoProprio->corrigir($personId, $area->program, Drafts::number($r, 'id'), self::entry($r))),
+            self::changing('POST', '', static fn(VolunteerArea $area, int $personId, Request $r) => $area->services->historicoProprio->adicionar($personId, $area->program, self::event($r) + ['atividades' => $r->body['activities'] ?? []])),
+            self::changing('PUT', '', static fn(VolunteerArea $area, int $personId, Request $r) => $area->services->historicoProprio->corrigir($personId, $area->program, Drafts::number($r, 'id'), self::event($r) + ['atividade' => $r->body['activity'] ?? null])),
             self::changing('DELETE', '', static fn(VolunteerArea $area, int $personId, Request $r) => $area->services->historicoProprio->remover($personId, Drafts::number($r, 'id'))),
             self::changing('POST', '/mistake', static fn(VolunteerArea $area, int $personId, Request $r) => $area->services->historicoProprio->apontarErro($personId, Drafts::number($r, 'id'), self::text($r))),
             self::changing('PUT', '/never', static fn(VolunteerArea $area, int $personId, Request $r) => $area->services->historicoProprio->nuncaParticipei($personId, $area->program, self::yesOrNo($r, 'never'))),
@@ -70,9 +70,9 @@ final class HistoryEndpoints
     }
 
     /** @return array<string, mixed> the services check the values */
-    private static function entry(Request $request): array
+    private static function event(Request $request): array
     {
-        return ['evento' => $request->body['event'] ?? null, 'evento_texto' => $request->body['event_text'] ?? null, 'ano' => $request->body['year'] ?? null, 'atividade' => $request->body['activity'] ?? null];
+        return ['evento' => $request->body['event'] ?? null, 'evento_texto' => $request->body['event_text'] ?? null, 'ano' => $request->body['year'] ?? null];
     }
 
     private static function text(Request $request): string

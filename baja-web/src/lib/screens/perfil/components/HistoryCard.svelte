@@ -1,5 +1,6 @@
 <!--
-	"Histórico no Baja": what we recorded and what the person added.
+	"Histórico no Baja": what we recorded and what the person added, one block
+	for each event with everything they did there.
 
 	They change only what is theirs. About ours they can say that something is
 	wrong, and HR looks at it.
@@ -13,10 +14,10 @@
 	import type { CardOf } from '../cards.ts';
 	import { CARD_TEXTS, RESULT_TEXTS } from '../cards.ts';
 	import { HeldHeight } from '../heldHeight.svelte.ts';
+	import { byEvent, eventName, type Fact } from '../history.ts';
 	import HistoryForm from './HistoryForm.svelte';
 
 	type HistoryCard = CardOf<'history'>;
-	type Fact = HistoryCard['data']['facts'][number];
 
 	let { card, onsaved, ondirty }: { card: HistoryCard; onsaved: (card: HistoryCard) => void; ondirty: (isDirty: boolean) => void } = $props();
 
@@ -33,7 +34,9 @@
 	$effect(() => ondirty(editing !== null));
 
 	const facts = $derived(card.data.facts);
-	const nameOf = (fact: Fact) => (fact.event.includes(String(fact.year)) ? fact.event : `${fact.event} ${fact.year}`);
+	const isLocked = $derived(isBusy || editing !== null);
+	/** For the buttons, which are many and alike. */
+	const nameOf = (fact: Fact) => `${fact.activity}, em ${eventName(fact)}`;
 
 	function certaintyOf(fact: Fact): string {
 		if (fact.is_disputed) return 'Você avisou que há um erro. Vamos conferir.';
@@ -60,6 +63,7 @@
 		editing = null;
 		if (saved !== null) onsaved(saved);
 		await tick();
+		await box.settle();
 		adder?.focus({ preventScroll: true });
 	}
 
@@ -109,31 +113,37 @@
 	{/if}
 
 	{#if facts.length > 0}
-		<ul>
-			{#each facts as fact (fact.id)}
-				<li>
-					<strong>{nameOf(fact)}</strong>
-					<span>{fact.activity}</span>
-					{#if fact.result !== null}<span>{RESULT_TEXTS[fact.result]}</span>{/if}
-					<span class="certainty">{certaintyOf(fact)}</span>
-					{#if editing === null}
-						<div class="own">
-							{#if fact.is_own}
-								<button type="button" class="as-link" disabled={isBusy} onclick={() => edit(fact)}>Corrigir<span class="visually-hidden"> {nameOf(fact)}</span></button>
-								<button type="button" class="as-link" disabled={isBusy} onclick={() => ask('remove', fact)}>Remover<span class="visually-hidden"> {nameOf(fact)}</span></button>
-							{:else if !fact.is_disputed}
-								<button type="button" class="as-link" disabled={isBusy} onclick={() => ask('mistake', fact)}>Está errado<span class="visually-hidden">: {nameOf(fact)}</span></button>
-							{/if}
-						</div>
-					{/if}
+		<!-- Other lines are another list: what is left does not slide up. -->
+		{#key facts.map(({ id }) => id).join()}<ul>
+			{#each byEvent(facts) as block (block.key)}
+				<li class="event">
+					<h3>{block.name}</h3>
+					<ul>
+						{#each block.facts as fact (fact.id)}
+							<li>
+								<span class="activity">{fact.activity}</span>
+								<span class="certainty">{#if fact.result !== null}{RESULT_TEXTS[fact.result]}. {/if}{certaintyOf(fact)}</span>
+								<!-- While the form is open their room stays, so that no line changes height. -->
+								<div class="own" class:away={editing !== null}>
+									{#if fact.is_own}
+										<button type="button" class="as-link" disabled={isLocked} onclick={() => edit(fact)}>Corrigir<span class="visually-hidden"> {nameOf(fact)}</span></button>
+										<button type="button" class="as-link" disabled={isLocked} onclick={() => ask('remove', fact)}>Remover<span class="visually-hidden"> {nameOf(fact)}</span></button>
+									{:else if !fact.is_disputed}
+										<button type="button" class="as-link" disabled={isLocked} onclick={() => ask('mistake', fact)}>Está errado<span class="visually-hidden">: {nameOf(fact)}</span></button>
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ul>
 				</li>
 			{/each}
-		</ul>
+		</ul>{/key}
 	{/if}
 
 	{#if editing !== null}
 		<HistoryForm
 			fact={editing === 'new' ? null : editing}
+			{facts}
 			{options}
 			onsaved={finish}
 			oncancel={() => {
@@ -191,25 +201,33 @@
 		padding: 0;
 		list-style: none;
 	}
-	li {
-		display: grid;
+	.event {
 		padding: var(--space-3) 0;
 		border-bottom: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
-	li:last-child {
+	.event:last-child {
 		border-bottom: 0;
 	}
-	li strong {
-		font: 600 16px/24px var(--font-data);
+	h3 {
+		font: 600 17px/24px var(--font-data);
+	}
+	.event li {
+		display: grid;
+		padding: var(--space-1) 0 0 var(--space-4);
 	}
 	.certainty {
 		color: var(--ink-muted);
 		font-size: 15px;
 	}
+	/* As tall with its button as after the button has gone. */
 	.own {
 		display: flex;
+		min-height: 44px;
 		gap: var(--space-6);
+	}
+	.away {
+		visibility: hidden;
 	}
 	.failure {
 		min-height: 24px;

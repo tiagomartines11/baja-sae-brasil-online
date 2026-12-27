@@ -306,7 +306,7 @@ export interface paths {
         get?: never;
         /** Corrects something they added */
         put: operations["correctHistory"];
-        /** Adds something to their own history */
+        /** Adds an event to their own history, with everything they did there */
         post: operations["addToHistory"];
         /** Removes something they added */
         delete: operations["removeFromHistory"];
@@ -673,6 +673,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/history-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What to choose from when correcting a history */
+        get: operations["getManagedHistoryOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/correct-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Corrects a line of the history that we recorded, not the person */
+        post: operations["correctRecordedHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/annul-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a line of the history says did not happen */
+        post: operations["annulRecordedHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/registration/mistake-is-right": {
         parameters: {
             query?: never;
@@ -850,7 +901,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How many people there are for each round, day and rank */
+        /** How many people there are for each round, day and role */
         get: operations["getEventTotals"];
         put?: never;
         post?: never;
@@ -1243,10 +1294,24 @@ export interface components {
                 level: number;
             }[];
         };
-        /** @description An event of the list, or the name and the year of one that is not there */
+        ManagedHistoryOptions: {
+            events: components["schemas"]["HistoryOptions"]["events"];
+            activities: components["schemas"]["HistoryOptions"]["activities"];
+            certainties: components["schemas"]["CodeAndLabel"][];
+            results: components["schemas"]["CodeAndLabel"][];
+        };
+        /** @description An event of the list, or the name and the year of one that is not there. All of the activities are saved, or nothing is */
+        HistoryAddition: {
+            /** @description The code */
+            event: string | null;
+            event_text: string | null;
+            year: number | null;
+            /** @description The id of each thing they did there */
+            activities: number[];
+        };
+        /** @description One activity they added, corrected. The event is one of the list, or the name and the year of one that is not there */
         HistoryEntry: {
-            /** @description Which one, to correct it */
-            id?: number;
+            id: number;
             /** @description The code */
             event: string | null;
             event_text: string | null;
@@ -1474,7 +1539,8 @@ export interface components {
                 late_since: string | null;
             };
         } & components["schemas"]["ManagedEventLine"];
-        RankCount: {
+        /** @description What people are at the event: Comitê, for who has a seat in its committees, or else their rank */
+        RoleCount: {
             /** @description Null for who has no rank yet */
             code: string | null;
             name: string | null;
@@ -1491,7 +1557,8 @@ export interface components {
             /** @description Null when there is none, or it is of the program above */
             registration_id: number | null;
             registration: null | components["schemas"]["VolunteerRegistrationState"];
-            rank: string | null;
+            /** @description At this event: "Comitê", or their rank */
+            role: string | null;
             is_out_of_audience: boolean;
             rounds: {
                 code: string;
@@ -1560,6 +1627,14 @@ export interface components {
             mistakes: number;
         };
         Registration: {
+            /** @description The seats they have today. A seat is not a rank: somebody may have both */
+            committees: {
+                name: string;
+                position: string;
+                /** Format: date */
+                from: string;
+                to: string | null;
+            }[];
             /** @description What the profile needs before they can sign up */
             missing: components["schemas"]["MissingField"][];
             /** @description Whatever looks wrong in the profile, also in fields that nobody has to fill in */
@@ -1592,6 +1667,10 @@ export interface components {
             }[];
             areas: string[];
             history: {
+                id: number;
+                /** @description Null: an event that is not in our list */
+                event_code: string | null;
+                activity_id: number;
                 /** @description They wrote it themselves */
                 is_own: boolean;
                 /** @description What they say is wrong in it, waiting for an answer */
@@ -1715,6 +1794,18 @@ export interface components {
         ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
+        /** @description Done. If the person had said that it was wrong, that is answered too */
+        HistoryChanged: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @constant */
+                    changed: true;
+                };
+            };
+        };
         /** @description The whole history as it is now */
         HistoryCard: {
             headers: {
@@ -2396,7 +2487,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["HistoryEntry"];
+                "application/json": components["schemas"]["HistoryAddition"];
             };
         };
         responses: {
@@ -3238,6 +3329,101 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getManagedHistoryOptions: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest events first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedHistoryOptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    correctRecordedHistory: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description history[].id */
+                    fact: number;
+                    /** @description Only HR reads it */
+                    reason: string;
+                    /** @description What is not here stays as it is */
+                    change: {
+                        /** @description The code. Null, with the two below, for one that is not in the list */
+                        event?: string | null;
+                        event_text?: string | null;
+                        year?: number | null;
+                        activity?: number;
+                        day?: string | null;
+                        certainty?: string;
+                        result?: string | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryChanged"];
+            default: components["responses"]["Error"];
+        };
+    };
+    annulRecordedHistory: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description history[].id */
+                    fact: number;
+                    /** @description Only HR reads it */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryChanged"];
+            default: components["responses"]["Error"];
+        };
+    };
     answerHistoryMistake: {
         parameters: {
             query: {
@@ -3604,13 +3790,13 @@ export interface operations {
                             name: string;
                             /** @description Without who left or was refused */
                             people: number;
-                            by_rank: components["schemas"]["RankCount"][];
+                            by_role: components["schemas"]["RoleCount"][];
                             days: {
                                 /** Format: date */
                                 day: string;
                                 /** @description Who can work at some time of this day, even if only in the afternoon */
                                 people: number;
-                                by_rank: components["schemas"]["RankCount"][];
+                                by_role: components["schemas"]["RoleCount"][];
                             }[];
                         }[];
                     };
@@ -3641,8 +3827,8 @@ export interface operations {
                         state?: "enviada" | "cancelada";
                         /** @description Part of a name, nickname or e-mail */
                         text?: string;
-                        /** @description The code of a rank, or "sem" */
-                        rank?: string;
+                        /** @description What they are at the event: "comite", the code of a rank, or "sem" */
+                        role?: string;
                         /** @enum {unknown} */
                         registration?: "em_analise" | "falta_informacao" | "aprovado" | "recusado" | "sem";
                         /** @description The code of a round */
@@ -3709,8 +3895,8 @@ export interface operations {
                         state?: "enviada" | "cancelada";
                         /** @description Part of a name, nickname or e-mail */
                         text?: string;
-                        /** @description The code of a rank, or "sem" */
-                        rank?: string;
+                        /** @description What they are at the event: "comite", the code of a rank, or "sem" */
+                        role?: string;
                         /** @enum {unknown} */
                         registration?: "em_analise" | "falta_informacao" | "aprovado" | "recusado" | "sem";
                         /** @description The code of a round */

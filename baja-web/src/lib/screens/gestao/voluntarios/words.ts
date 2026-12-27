@@ -16,7 +16,7 @@ type InternalState = Schemas['InternalState'];
 export type ManagedEvent = Schemas['ManagedEvent'];
 export type EventProgress = Schemas['EventProgress'];
 export type SignupItem = Schemas['SignupItem'];
-export type RankCount = Schemas['RankCount'];
+export type RoleCount = Schemas['RoleCount'];
 export type ComparedRecord = Schemas['ComparedRecord'];
 export type RelationResult = Schemas['RelationResult'];
 export type RelationEvaluation = Schemas['RelationEvaluation'];
@@ -115,11 +115,18 @@ export function teamLine(t: Registration['teams'][number]): string {
 }
 
 /** "2026, Nacional: Projeto (confirmado)", and what came of it when it was not the usual. */
-export function historyLine(h: Omit<Registration['history'][number], 'is_own' | 'mistake'>): string {
+export function historyLine(h: HistoryFact): string {
 	const where = [h.event ?? 'evento não informado', h.day === null ? null : brDay(h.day)].filter(Boolean).join(', ');
-	const result = h.result === null || h.result === 'presente' || h.result === 'entregue' ? '' : `, ${PART_STATE[h.result].toLowerCase()}`;
-	return `${h.year}, ${where}: ${h.activity} (${CERTAINTY[h.certainty]}${result})`;
+	return `${h.year}, ${where}: ${h.activity} (${howWeKnow(h)})`;
 }
+/** Under the name of the event: "Projeto, 05/03/2026 (confirmado)". */
+export const factLine = (h: Omit<HistoryFact, 'event' | 'year'>) => `${h.activity}${h.day === null ? '' : `, ${brDay(h.day)}`} (${howWeKnow(h)})`;
+type HistoryFact = Pick<Registration['history'][number], 'year' | 'day' | 'event' | 'activity' | 'certainty' | 'result'>;
+const howWeKnow = ({ certainty, result }: Pick<HistoryFact, 'certainty' | 'result'>) =>
+	`${CERTAINTY[certainty]}${result === null || result === 'presente' || result === 'entregue' ? '' : `, ${PART_STATE[result].toLowerCase()}`}`;
+
+/** "Comitê nacional (Coordenador), desde 01/01/2026" */
+export const seatLine = (seat: Registration['committees'][number]) => `${seat.name} (${seat.position}), desde ${brDay(seat.from)}${seat.to === null ? '' : `, até ${brDay(seat.to)}`}`;
 
 export function standingLine(s: Registration['standing']): string {
 	const since = s.since === null ? '' : `, desde ${brDay(s.since)}`;
@@ -162,8 +169,8 @@ export function periodLine({ from, to, note }: SignupItem['rounds'][number]['ava
 	return note === null || note === '' ? when : `${when} (${note})`;
 }
 
-/** The ranks of a round, in order, with "Sem cargo" for who has none yet. */
-export const rankName = (rank: RankCount) => rank.name ?? 'Sem cargo';
+/** What people are at an event, in order: the ranks, "Comitê", and "Sem cargo" for who has neither. */
+export const roleName = (role: RoleCount) => role.name ?? 'Sem cargo';
 
 /**
  * The command that sends runs every few minutes, 20 messages a minute. After a

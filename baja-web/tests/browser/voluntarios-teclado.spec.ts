@@ -158,10 +158,9 @@ test('"Meu perfil", with the keyboard only', async ({ page }, info) => {
 	await page.keyboard.type('Regional de Antes');
 	await tabTo(page, 'textbox', 'Ano');
 	await page.keyboard.type('2015');
-	await tabTo(page, 'combobox', 'O que você fez');
-	await page.keyboard.press('ArrowDown');
-	await page.keyboard.press('Enter');
+	await tabTo(page, 'checkbox', 'Projeto');
+	await page.keyboard.press('Space');
 	await tabTo(page, 'button', 'Salvar');
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('listitem').filter({ hasText: 'Regional de Antes 2015' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Regional de Antes 2015' })).toBeVisible();
 });
