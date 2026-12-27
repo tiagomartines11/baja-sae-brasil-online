@@ -35,6 +35,29 @@ test('with nothing open, a visitor can still register', async ({ page }) => {
 	await expect(page.getByRole('link', { name: 'Quero ser voluntário' })).toBeVisible();
 });
 
+test('before registration opens, the page says so and has nothing to press', async ({ page }, info) => {
+	// HR is still preparing the program. The answer is changed on its way,
+	// because the other tests need it ready. That the server really answers
+	// this, and refuses a name sent anyway, is in ArrivalTest.php.
+	await page.route('**/api/app/volunteer', async (route) => {
+		const answer = await (await route.fetch()).json();
+		await route.fulfill({ json: { ...answer, registration_open: false, open_events: [], me: null } });
+	});
+	const saysSo = async () => {
+		await expect(page.getByText('O cadastro de voluntários ainda não abriu')).toBeVisible();
+		await expect(page.getByText('Volte em breve.')).toBeVisible();
+		await expect(page.locator('main')).not.toContainText('Você já pode fazer o seu cadastro');
+		await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+		await expect(page.locator('main').getByRole('textbox')).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Quero ser voluntário' })).toHaveCount(0);
+	};
+	await page.goto('/voluntarios');
+	await saysSo();
+	// The same once logged in, with an account nobody knows: it is not asked who it is.
+	await openAs(page, accountOf('cedo', info));
+	await saysSo();
+});
+
 test('somebody new registers and signs up in one visit', async ({ page }, info) => {
 	test.slow(); // the longest path there is
 	await page.goto('/voluntarios');

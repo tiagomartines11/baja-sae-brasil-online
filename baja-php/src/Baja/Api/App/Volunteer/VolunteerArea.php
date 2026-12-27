@@ -84,6 +84,17 @@ final class VolunteerArea
             ?? throw new ApiError(409, ApiError::UNKNOWN_PERSON, 'Antes, diga se já temos um cadastro seu.');
     }
 
+    public function isRegistrationOpen(): bool
+    {
+        return $this->services->programas->cadastroAberto($this->program);
+    }
+
+    /** Before the program is ready there is no profile and no registration, for anybody. */
+    public function requireOpenRegistration(): void
+    {
+        $this->isRegistrationOpen() || throw new ApiError(409, ApiError::REGISTRATION_CLOSED, 'O cadastro de voluntários ainda não abriu. Volte em breve.');
+    }
+
     /** "Ana", or the nickname she chose. */
     public function firstName(int $personId): string
     {

@@ -59,6 +59,7 @@ final class RegistrationEndpoints
 
     private static function open(VolunteerArea $area, Request $request): array
     {
+        $area->requireOpenRegistration();
         $personId = $area->person($request);
         $s = $area->services->voluntariado->situacao($personId, $area->program);
         return [

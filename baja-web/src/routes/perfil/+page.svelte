@@ -12,6 +12,7 @@
 	import MoreEmails from '#lib/screens/perfil/components/MoreEmails.svelte';
 	import ProfileCard from '#lib/screens/perfil/components/ProfileCard.svelte';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
+	import RegistrationClosed from '#lib/screens/voluntarios/components/RegistrationClosed.svelte';
 	import WhoAreYou from '#lib/screens/voluntarios/components/WhoAreYou.svelte';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
@@ -19,6 +20,7 @@
 
 	const screen = loadScreen<Profile>(() => '/profile');
 	const isUnknown = $derived(screen.error instanceof ApiError && screen.error.code === 'unknown_person');
+	const isClosed = $derived(screen.error instanceof ApiError && screen.error.code === 'registration_closed');
 
 	/** The saved card takes the place of the old one. The others are not touched, nor loaded again. */
 	function put(saved: Card, sawPrivacy = privacyIsRecordedWith(saved)) {
@@ -51,7 +53,10 @@
 <svelte:head><title>Meu perfil - Baja SAE BRASIL</title></svelte:head>
 
 <div class="page">
-	{#if isUnknown}
+	{#if isClosed}
+		<h1>Meu perfil</h1>
+		<RegistrationClosed />
+	{:else if isUnknown}
 		<h1>Meu perfil</h1>
 		<WhoAreYou onfound={() => screen.reload()} onstarted={() => screen.reload()} />
 	{:else}
@@ -102,6 +107,10 @@
 	h1 {
 		font: 700 28px/32px var(--font-display);
 		overflow-wrap: anywhere;
+	}
+	/* Without the person's name, the title stands right above what the page says. */
+	.page > h1 + :global(*) {
+		margin-top: var(--space-3);
 	}
 	.top {
 		display: flex;

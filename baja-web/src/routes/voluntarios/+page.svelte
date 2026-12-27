@@ -8,6 +8,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import EventInvitation from '#lib/screens/voluntarios/components/EventInvitation.svelte';
 	import PartList from '#lib/screens/voluntarios/components/PartList.svelte';
+	import RegistrationClosed from '#lib/screens/voluntarios/components/RegistrationClosed.svelte';
 	import WhoAreYou from '#lib/screens/voluntarios/components/WhoAreYou.svelte';
 	import { nextStep, nothingToDo, registrationText, signupLinkText, signupPath, REGISTRATION_PATH, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
 	import { PROFILE_PATH } from '#lib/screens/perfil/cards.ts';
@@ -47,7 +48,11 @@
 	<h1>Voluntários</h1>
 	<LoadedPage {screen} visitorText="">
 		{#snippet children(overview: Overview)}
-			{#if session.status !== 'loggedIn'}
+			{#if !overview.registration_open}
+				{@render whatVolunteersDo()}
+				<RegistrationClosed />
+				{@render contact(overview)}
+			{:else if session.status !== 'loggedIn'}
 				{@render visitor(overview)}
 			{:else if overview.me !== null}
 				<!-- Once their education is known, the page is another one. -->
@@ -59,12 +64,16 @@
 	</LoadedPage>
 </div>
 
-{#snippet visitor(overview: Overview)}
+{#snippet whatVolunteersDo()}
 	<p class="lead">O Baja SAE BRASIL acontece graças a quem é voluntário. São eles que avaliam os projetos, cuidam das provas e fazem o evento andar.</p>
 	<ul class="what">
 		<li><strong>No evento:</strong> você ajuda nas provas e avaliações, nos dias em que puder.</li>
 		<li><strong>De casa:</strong> você lê e avalia os relatórios das equipes.</li>
 	</ul>
+{/snippet}
+
+{#snippet visitor(overview: Overview)}
+	{@render whatVolunteersDo()}
 	{#if overview.open_events.length > 0}
 		<div class="events">
 			{#each overview.open_events as event (event.code)}<EventInvitation {event} />{/each}

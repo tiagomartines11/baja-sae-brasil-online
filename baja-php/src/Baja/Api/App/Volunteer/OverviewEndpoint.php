@@ -15,6 +15,9 @@ use Baja\Voluntario\Publico;
  * open now. For somebody logged in, only the ones that are for them, and
  * where they stand.
  *
+ * Before the program is ready (Programas::cadastro()) nobody may register, and
+ * the page says so to everybody alike: "me" is null then.
+ *
  * Only reads. Connecting an account to a person already on file, which is
  * what may happen on a first visit, is ArrivalEndpoints' job.
  */
@@ -33,7 +36,8 @@ final class OverviewEndpoint
     /** @return array<string, mixed> */
     private static function answer(VolunteerArea $area, Request $request): array
     {
-        $personId = $area->personOf($request->caller);
+        $isRegistrationOpen = $area->isRegistrationOpen();
+        $personId = $isRegistrationOpen ? $area->personOf($request->caller) : null;
         $registration = $personId === null ? null : RegistrationEndpoints::status($area, $personId);
         $theirs = $personId === null ? null : $area->services->campanhas->paraPessoa($area->program, $personId);
         $isVolunteer = in_array($registration['state'] ?? null, [EstadoCadastro::EM_ANALISE->value, EstadoCadastro::APROVADO->value], true);
@@ -46,6 +50,7 @@ final class OverviewEndpoint
         // result comes. Only this site's events: another one's page is there.
         $signups = $personId === null ? [] : array_filter($area->services->inscricoes->minhas($personId), static fn(array $c): bool => $area->isOurs($c['programa_id']));
         return [
+            'registration_open' => $isRegistrationOpen,
             'open_events' => array_map(static fn(array $c): array => [
                 'code' => $c['codigo'], 'name' => $c['nome'], 'audience' => $c['publico'] === Publico::TODOS->value ? null : $c['publico_rotulo'], 'opens_at' => VolunteerArea::moment($c['abre_em']), 'closes_at' => VolunteerArea::moment($c['fecha_em']),
                 'parts' => array_map(static fn(array $r): array => [
@@ -53,7 +58,7 @@ final class OverviewEndpoint
                 ], $c['rodadas']),
             ], $open),
             'contact' => $area->contact(),
-            // Null for a visitor, and for an account that is not connected to anybody yet.
+            // Null for a visitor, for an account that is not connected to anybody yet, and for all before registration opens.
             'me' => $personId === null ? null : [
                 'first_name' => $area->firstName($personId),
                 'registration' => $registration,

@@ -218,7 +218,7 @@ $fakeCpf = static function () use (&$nextCpf): string {
 $told = ['firstDay' => $firstDay, 'lastDay' => $lastDay];
 foreach (['celular', 'computador'] as $device) {
     $u = static fn(string $who): string => "vol-$who-$device";
-    foreach (['novo', 'teclado', 'pedelink', 'errada', 'conectada', 'perfilnovo'] as $who) {
+    foreach (['novo', 'teclado', 'pedelink', 'errada', 'conectada', 'perfilnovo', 'cedo'] as $who) {
         $account($u($who));
     }
     // The same address in the forum and on file: connected by itself.

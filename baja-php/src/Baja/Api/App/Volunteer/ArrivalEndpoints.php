@@ -53,6 +53,7 @@ final class ArrivalEndpoints
 
     private static function start(VolunteerArea $area, Request $request): array
     {
+        $area->requireOpenRegistration();
         $name = trim(self::text($request, 'name', 'Escreva o seu nome completo.'));
         try {
             $personId = $area->services->contas->criar($area->account($request->caller()), $name, $area->program);
