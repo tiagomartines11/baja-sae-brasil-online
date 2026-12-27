@@ -56,15 +56,28 @@ final class ScoreSheet
         $page = $kind === self::ROLLING ? 'rolling_entry.php' : 'dashboard.php';
         $sheet = [
             'name' => (string) $prova->getNome(),
-            'kind' => $kind,
             'old_page_url' => Url::subdomain('juiz', "/$eventId/$page?p=" . rawurlencode($provaId)),
             'form' => ScoreSaver::fieldsMark($fields),
-            'fields' => array_map(static fn(Field $field): array => self::field($field, in_array($field->getCode(), $counted, true)), $fields),
-            'passes' => $kind === self::ROLLING ? ['1', '2'] : EntryValidator::entryPasses($fields),
-            'cars' => $cars,
-        ];
+        ] + self::form($prova, $counted) + ['cars' => $cars];
         // What the app sends back to ask "did anything change?".
         return ['state' => substr(hash('sha256', serialize($sheet)), 0, 16)] + $sheet;
+    }
+
+    /**
+     * The form and its rules, as the app's scoreForm.ts reads them.
+     *
+     * @param list<string> $counted the fields the lap counting writes
+     * @return array{kind: string, fields: list<array<string, mixed>>, passes: list<string>}
+     */
+    public static function form(Prova $prova, array $counted): array
+    {
+        $fields = $prova->getParamsInputs();
+        $kind = ManualScoreFields::isLapsProva($prova) ? self::LAPS : ($prova->isRolling() ? self::ROLLING : self::NORMAL);
+        return [
+            'kind' => $kind,
+            'fields' => array_map(static fn(Field $field): array => self::field($field, in_array($field->getCode(), $counted, true)), $fields),
+            'passes' => $kind === self::ROLLING ? ['1', '2'] : EntryValidator::entryPasses($fields),
+        ];
     }
 
     /** One car's part of the sheet, as it is stored now. @return array<string, mixed> schema StoredScore */
