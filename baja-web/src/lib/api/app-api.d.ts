@@ -1833,6 +1833,8 @@ export interface components {
             resume_url: string | null;
         };
         VolunteerOverview: {
+            /** @description False while HR prepares the program: nobody may register yet, and the page says so */
+            registration_open: boolean;
             open_events: {
                 code: string;
                 name: string;
@@ -1853,7 +1855,7 @@ export interface components {
             }[];
             /** @description The address to write to */
             contact: string | null;
-            /** @description Null for a visitor, and for an account not connected to a person yet */
+            /** @description Null for a visitor, for an account not connected to a person yet, and for everybody while registration_open is false */
             me: null | {
                 first_name: string;
                 /** @description Asked when which event is theirs depends on it, and we do not know it. Null most of the time */
@@ -3269,7 +3271,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
+        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "registration_closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
         /** @description Done. If the person had said that it was wrong, that is answered too */

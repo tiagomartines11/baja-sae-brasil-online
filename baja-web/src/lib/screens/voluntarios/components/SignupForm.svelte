@@ -4,6 +4,7 @@
 	last the commitment.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { tick } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -111,7 +112,7 @@
 <div bind:this={box}>
 	{#if history !== null}
 		<div class="history" data-wrong={historyError !== ''}>
-			<p>Você já participou de algum evento Baja, em qualquer papel? Perguntamos uma vez só.</p>
+			<p>Você já participou de algum evento {site.shortName}, em qualquer papel? Perguntamos uma vez só.</p>
 			<HistoryCard
 				card={history}
 				onsaved={(saved) => {

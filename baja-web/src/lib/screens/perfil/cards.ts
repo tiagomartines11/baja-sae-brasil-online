@@ -4,6 +4,7 @@
  * Which cards and which fields somebody sees is the server's to decide
  * (`card.fields`): nothing here may assume that the person is a volunteer.
  */
+import { site } from '#site';
 import type { components } from '#lib/api/app-api.d.ts';
 import { showPhone } from '#lib/validation/phone.ts';
 
@@ -20,7 +21,7 @@ export const CARD_TEXTS: Record<CardCode, { title: string; /** In an empty card:
 	identity: { title: 'Identificação', invitation: 'Para sabermos quem é você.' },
 	education: { title: 'Formação', invitation: 'O que você estuda ou estudou.' },
 	work: { title: 'Trabalho', invitation: 'Onde você trabalha e as áreas em que tem experiência.' },
-	history: { title: 'Histórico no Baja', invitation: 'Os eventos em que você já esteve, em qualquer papel.' },
+	history: { title: `Histórico no ${site.shortName}`, invitation: 'Os eventos em que você já esteve, em qualquer papel.' },
 	teams: { title: 'Vínculo com equipes', invitation: 'Para ninguém avaliar uma equipe com que tem ligação.' },
 	preferences: { title: 'Preferências', invitation: 'Convites por e-mail e tamanho de camiseta.' }
 };

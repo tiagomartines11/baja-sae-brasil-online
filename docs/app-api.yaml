@@ -3144,8 +3144,9 @@ components:
     VolunteerOverview:
       type: object
       additionalProperties: false
-      required: [open_events, contact, me]
+      required: [registration_open, open_events, contact, me]
       properties:
+        registration_open: { type: boolean, description: 'False while HR prepares the program: nobody may register yet, and the page says so' }
         open_events:
           type: array
           items:
@@ -3173,7 +3174,7 @@ components:
                     on_site: { type: boolean, description: 'False for reports, which are read at home' }
         contact: { type: [string, 'null'], description: The address to write to }
         me:
-          description: Null for a visitor, and for an account not connected to a person yet
+          description: 'Null for a visitor, for an account not connected to a person yet, and for everybody while registration_open is false'
           oneOf:
             - { type: 'null' }
             - type: object
@@ -5078,6 +5079,7 @@ components:
         - too_large             # 413, over 1 MB (nginx answers)
         - json_required         # 415
         - closed                # 409, sign-up for the event is not open
+        - registration_closed   # 409, nobody may register yet: /voluntarios says so
         - unknown_person        # 409, go to /voluntarios, which asks who they are
         - account_in_use        # 409
         - out_of_date           # 409, something newer was saved on another device

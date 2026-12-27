@@ -6,6 +6,7 @@ use Baja\Fila\Fila;
 use Baja\Model\EventoQuery;
 use Baja\Model\FilaQuery;
 use Baja\Model\UserQuery;
+use Baja\Model\UsernameTaken;
 use Baja\Session;
 use Baja\Site\Html;
 use Baja\Rbac\Authorization;
@@ -88,7 +89,12 @@ if (@$_REQUEST['act'] == 'grant') {
                     $results[] = ['user' => $parsed['user'], 'team' => $team, 'status' => "sem acesso (fila $fid)"];
                     continue;
                 }
-                $ok = Fila::addPermissaoFila($ev, $fid, $team, $parsed['user']);
+                try {
+                    $ok = Fila::addPermissaoFila($ev, $fid, $team, $parsed['user']);
+                } catch (UsernameTaken $nomeEmUso) {
+                    $results[] = ['user' => $parsed['user'], 'team' => $team, 'status' => 'erro: ' . $nomeEmUso->getMessage()];
+                    continue;
+                }
                 $results[] = [
                     'user' => $parsed['user'],
                     'team' => $team,

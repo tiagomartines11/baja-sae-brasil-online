@@ -17,6 +17,8 @@ import {
 	fetchTournament
 } from '#lib/api/client.ts';
 import type { EventAnswer, EventListEntry, RaceCar, TournamentAnswer } from '#lib/api/types.ts';
+import { site } from '#site';
+import { eventNotLoaded, eventOfAnotherProgram, unknownEvent, type EventProblem } from './eventProblems';
 import { isOrderOutOfDate, keepShownOrder } from './heldOrder';
 import type { Selection } from './menu';
 import type { ClockReading } from './raceClock';
@@ -44,8 +46,8 @@ export class ResultsScreen {
 	eventListFailed = $state(false);
 
 	event = $state<EventAnswer | null>(null);
-	/** Set when the event itself could not be loaded. */
-	eventError = $state<string | null>(null);
+	/** Set when the event cannot be shown: it did not load, or belongs to another site. */
+	eventError = $state<EventProblem | null>(null);
 
 	view = $state<LoadedView | null>(null);
 	/** Set when the first load of a view failed (there is nothing to show). */
@@ -107,13 +109,13 @@ export class ResultsScreen {
 		this.eventError = null;
 		this.clearView();
 		try {
-			this.event = await fetchEvent(eventId, abortSignal);
+			const event = await fetchEvent(eventId, abortSignal);
+			this.eventError = eventOfAnotherProgram(event, site);
+			if (this.eventError === null) this.event = event;
 		} catch (cause) {
 			if (isCancelled(cause)) return;
 			const eventDoesNotExist = cause instanceof ApiError && cause.httpStatus === 404;
-			this.eventError = eventDoesNotExist
-				? 'Este evento não existe. Confira o código, por exemplo 26BR.'
-				: messageOf(cause);
+			this.eventError = eventDoesNotExist ? unknownEvent(eventId, site) : eventNotLoaded(eventId, messageOf(cause));
 		}
 	}
 

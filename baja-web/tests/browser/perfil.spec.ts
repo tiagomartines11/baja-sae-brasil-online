@@ -31,6 +31,18 @@ test('an account nobody knows says who it is, right there', async ({ page }, inf
 	await expect(page).toHaveURL(/\/perfil$/);
 });
 
+test('before registration opens, the profile says so and asks nothing', async ({ page }, info) => {
+	// As the server answers while HR prepares the program (ArrivalTest.php).
+	// Changed on its way, because the other tests need the program ready.
+	await page.route('**/api/app/profile', (route) =>
+		route.fulfill({ status: 409, json: { success: false, error: 'O cadastro de voluntários ainda não abriu. Volte em breve.', code: 'registration_closed' } })
+	);
+	await openAs(page, accountOf('cedo', info), '/perfil');
+	await expect(page.getByText('O cadastro de voluntários ainda não abriu')).toBeVisible();
+	await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+	await expect(page.locator('main').getByRole('textbox')).toHaveCount(0);
+});
+
 test('the name in the bar and the old address lead there', async ({ page }, info) => {
 	const username = accountOf('dados', info);
 	// Not openAs(): it waits for the address asked for, and this one is left at once.

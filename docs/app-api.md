@@ -165,6 +165,10 @@ account may call them; none needs a permission.
   result, the state is `inscrito`, and nothing hints at another one.
 - 409 `unknown_person` means we do not know yet who the account is: the app goes
   to `/voluntarios`, which asks.
+- **Before the program is ready nobody may register.** `GET volunteer` has
+  `registration_open: false`, and `POST volunteer/start`, `GET volunteer/registration`
+  and `GET profile` answer 409 `registration_closed`. The pages say that
+  registration has not opened, with nothing to press or fill in.
 - **An event may have two sign-ups**, one for people with a finished degree and
   one for people without. `GET volunteer` gives each person only theirs. When we
   do not know their education, `me.education` has the card to ask it with. By its

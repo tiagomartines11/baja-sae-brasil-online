@@ -24,6 +24,8 @@ final class ApiError extends \RuntimeException
     public const INVALID_FIELDS = 'invalid_fields';
     /** Sign-up for this event is not open. */
     public const CLOSED = 'closed';
+    /** Nobody may register yet: HR is still preparing the program. */
+    public const REGISTRATION_CLOSED = 'registration_closed';
     /** The account is not connected to a person yet: /voluntarios asks who they are. */
     public const UNKNOWN_PERSON = 'unknown_person';
     /** Expired, cancelled, used by another account or never existed: the same for all. */

@@ -4,16 +4,17 @@
 # Content-Security-Policy: what the page may load and where it may send things.
 # Everything not listed is forbidden.
 #   script-src      our own files, and the inline scripts whose fingerprint the
-#                   build wrote down (baja-web/tools/write-csp-hashes.mjs)
+#                   build wrote down (baja-web/tools/write-server-config.mjs)
 #   style-src-attr  style="..." attributes, which set sizes known only at run
 #                   time (a column's width). <style> blocks stay forbidden.
 #   connect-src     our API, and the forum, asked to keep the session alive
 #   form-action     the login form posts to the forum. The redirect that
 #                   follows comes back here ('self') or stays on the forum.
 #   frame-ancestors nobody may show the app inside a page of theirs
+# The forum is there ($csp_forum) only for a site with login; see app.conf.template.
 # "forum.<domain>" without http:// or https:// means the page's own scheme,
 # or https.
-add_header Content-Security-Policy "default-src 'none'; script-src 'self' $csp_script_hashes; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' forum.${BAJA_DOMAIN}; form-action 'self' forum.${BAJA_DOMAIN}; base-uri 'none'; frame-ancestors 'none'" always;
+add_header Content-Security-Policy "default-src 'none'; script-src 'self' $csp_script_hashes; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'$csp_forum; form-action 'self'$csp_forum; base-uri 'none'; frame-ancestors 'none'" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header X-Frame-Options "DENY" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;

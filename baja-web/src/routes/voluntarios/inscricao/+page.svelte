@@ -4,6 +4,7 @@
 	Once it was sent, the page shows it; with ?mudar it is being changed.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { tick } from 'svelte';
 	import { browser } from '$app/env';
 	import { goto } from '$app/navigation';
@@ -95,7 +96,7 @@
 	}
 </script>
 
-<svelte:head><title>Minha inscrição - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Minha inscrição - {site.name}</title></svelte:head>
 
 <div class="page">
 	<h1>Minha inscrição</h1>

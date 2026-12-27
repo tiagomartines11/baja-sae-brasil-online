@@ -3,6 +3,7 @@
 	with a place still has to answer, such as what they eat.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { browser } from '$app/env';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -26,7 +27,7 @@
 	goWhenUnknown(screen);
 </script>
 
-<svelte:head><title>O que falta responder - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>O que falta responder - {site.name}</title></svelte:head>
 
 <div class="page">
 	<h1>O que falta responder</h1>

@@ -78,7 +78,14 @@ final class Contas
         }, concorrida: true);
     }
 
-    /** "I am new": a person for this account, or the one it already has. */
+    /**
+     * "I am new": a person for this account, or the one it already has.
+     *
+     * Nobody new before the program is ready. HR imports the old spreadsheets
+     * first: somebody who registered before would be there twice.
+     *
+     * @throws Recusado ESTADO when the program has no "cadastro" yet
+     */
     public function criar(ContaForum $conta, #[\SensitiveParameter] string $nome, string $programaId): int
     {
         try {
@@ -87,6 +94,7 @@ final class Contas
                 if ($jaTem !== null) {
                     return $jaTem;
                 }
+                $this->programas->cadastro($programaId);
                 // Who they may be a duplicate of: for HR to decide. The visitor is not told.
                 $parecidas = array_fill_keys($this->pessoas->comNome($nome), ['nome']);
                 foreach ($this->pessoas->porEmail($conta->email) as $id) {

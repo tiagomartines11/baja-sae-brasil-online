@@ -3,19 +3,20 @@
  * the addresses the bar links to.
  */
 
+import { site } from '#site';
+import type { SiteSection } from '#lib/sites/settings.ts';
+import { siblingSite, type PageLocation } from './siblingSites.ts';
+
 export interface SiteLink {
 	label: string;
 	/** A path of this site ("/resultados") or a full address of another one. */
 	address: string;
-	/** True when the address belongs to another site (the forum). */
+	/** True when it leads to another site (the forum). */
 	isAnotherSite: boolean;
 }
 
 /** Where the results page lives. */
-export const RESULTS_PATH = '/resultados';
-
-/** What volunteers do, and each one's own page. */
-export const VOLUNTEERS_PATH = '/voluntarios';
+export const RESULTS_PATH = site.resultsPath;
 
 /** HR's pages about the volunteers. In no menu but that of who may open it. */
 export const MANAGE_VOLUNTEERS_PATH = '/gestao/voluntarios';
@@ -26,18 +27,20 @@ export const LEADING_PATH = '/voluntarios/lideranca';
 /** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 
+/** The addresses nginx sends on to another site begin like this. */
+const ELSEWHERE_PREFIX = '/ir/';
+
 /**
- * The sections, in the order the bar shows them.
+ * The links of the bar, from the site's settings (src/lib/sites/).
  *
- * @param forumSite the forum's address on this domain (see siblingSites.ts)
+ * @param location `window.location`, or null while the page is being built
  */
-export function siteLinks(forumSite: string): SiteLink[] {
-	return [
-		{ label: 'Início', address: FRONT_PAGE_PATH, isAnotherSite: false },
-		{ label: 'Resultados', address: RESULTS_PATH, isAnotherSite: false },
-		{ label: 'Voluntários', address: VOLUNTEERS_PATH, isAnotherSite: false },
-		{ label: 'Fórum', address: forumSite, isAnotherSite: true }
-	];
+export function siteLinks(sections: SiteSection[], location: PageLocation | null): SiteLink[] {
+	return sections.map(({ label, address }) =>
+		typeof address === 'string'
+			? { label, address, isAnotherSite: address.startsWith(ELSEWHERE_PREFIX) }
+			: { label, address: siblingSite(address.siblingSite, location), isAnotherSite: true }
+	);
 }
 
 /** Removes a "/" at the end, so "/resultados/" and "/resultados" compare equal. The front page stays "/". */

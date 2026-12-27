@@ -37,6 +37,7 @@ final class ProfileEndpoints
 
     private static function read(VolunteerArea $area, Request $request): array
     {
+        $area->requireOpenRegistration();
         $profile = $area->services->perfil->ler($area->person($request), $area->program);
         $top = $profile['topo'];
         return [

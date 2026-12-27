@@ -330,6 +330,11 @@ written down in `pessoa_conta_mudanca`:
 | "I am new" | a new person. If the name or the address looks like somebody's, HR gets the pair in `pessoa_duplicata` |
 | HR, by hand | with a reason, and `voluntario.approve`. Connecting and disconnecting delete the diet the person had kept for the next event, so that a mistake shows it to nobody |
 
+**Nobody new before the program is ready.** While it has no `"cadastro"` in its
+JSON file, "I am new" is refused, and the pages say that registration has not
+opened yet. So **import the old spreadsheets first, and load `"cadastro"`
+last:** somebody who registered before the import would be there twice.
+
 Never by a name or a CPF they typed. When the system cannot tell, the page
 says the same thing whatever the reason, so nobody learns who is on file.
 
@@ -1104,7 +1109,8 @@ and sends it **in the body** of a POST. Do not put it in an address.
    session. Null: no active account.
 2. `$s->contas->entrar($conta, $programa)` says who it is, or null. On null,
    offer both ways, always with the same words: "I am new" (`contas->criar`) and
-   "I volunteered before" (`contas->pedirLink`). When `conectada_agora` is true,
+   "I volunteered before" (`contas->pedirLink`). `criar` is refused (`ESTADO`)
+   while `programas->cadastroAberto($programa)` is false: say so before they type. When `conectada_agora` is true,
    tell them that the account was connected to an existing record.
    **An invitation somebody forwarded.** Before `usarLink`, show
    `contas->lerLink(secret, $conta)`: "Este convite foi enviado para Ana", with

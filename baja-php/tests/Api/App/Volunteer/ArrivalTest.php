@@ -72,6 +72,43 @@ final class ArrivalTest extends VolunteerApiTestCase
         $this->assertSame($logins, $this->quantas('user'));
     }
 
+    /**
+     * Before HR has prepared the program, nobody may register, and the page
+     * has to know it before anybody types: "registration_open" is false.
+     *
+     * Bia looks as a visitor, then logged in, and finally goes around the page
+     * and sends her name anyway. She is refused, and no person was created.
+     * Ana registered in time. Her pages have nothing to show either: every
+     * profile is shown with the program's privacy notice, and there is none.
+     *
+     * Then HR finishes, and the same request of Bia's works.
+     */
+    public function testNobodyRegistersBeforeTheProgramIsReady(): void
+    {
+        [$bia, $ana] = [$this->account('bia'), $this->newcomer('Ana Teste')];
+        $ready = $this->banco->linha("SELECT * FROM voluntario_programa WHERE programa_id = 'ZZEXEMPLO'");
+        $this->banco->executar("DELETE FROM voluntario_programa WHERE programa_id = 'ZZEXEMPLO'");
+        $people = $this->quantas('pessoa');
+
+        foreach ([null, $bia, $ana] as $who) {
+            $page = $this->get($who)->body;
+            $this->assertSame([false, null], [$page['registration_open'], $page['me']]);
+        }
+        $this->assertRefused(409, 'registration_closed', $this->post($bia, 'start', ['name' => 'Bia Teste']));
+        foreach ([$bia, $ana] as $who) {
+            $this->assertRefused(409, 'registration_closed', $this->ask('GET', $who, 'profile', null));
+            $this->assertRefused(409, 'registration_closed', $this->get($who, 'registration'));
+        }
+        $this->assertSame($people, $this->quantas('pessoa'), 'nobody was created');
+
+        $this->banco->inserir('voluntario_programa', $ready);
+        $this->assertTrue($this->get(null)->body['registration_open']);
+        $this->assertSame('Bia', $this->post($bia, 'start', ['name' => 'Bia Teste'])->body['first_name']);
+        $this->assertSame($people + 1, $this->quantas('pessoa'));
+        $this->assertSame('Ana', $this->get($ana)->body['me']['first_name'], 'and Ana is where she was');
+        $this->assertSame(200, $this->ask('GET', $ana, 'profile', null)->status);
+    }
+
     /** Without a name there is nothing to register. The page marks the field. */
     public function testTheNameIsNeeded(): void
     {

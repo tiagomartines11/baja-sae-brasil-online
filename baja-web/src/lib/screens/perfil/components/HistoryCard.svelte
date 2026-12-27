@@ -6,6 +6,7 @@
 	wrong, and HR looks at it.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount, tick } from 'svelte';
 	import type { components } from '#lib/api/app-api.d.ts';
 	import { ApiError } from '#lib/api/client.ts';
@@ -122,7 +123,7 @@
 	</header>
 
 	{#if facts.length === 0 && editing === null}
-		<p class="invitation">{card.data.never_took_part ? 'Você disse que nunca participou de um evento Baja.' : texts.invitation}</p>
+		<p class="invitation">{card.data.never_took_part ? `Você disse que nunca participou de um evento ${site.shortName}.` : texts.invitation}</p>
 		<button type="button" class="button never" disabled={isBusy} onclick={() => setNever(!card.data.never_took_part)}>
 			{card.data.never_took_part ? 'Já participei' : 'Nunca participei'}
 		</button>
