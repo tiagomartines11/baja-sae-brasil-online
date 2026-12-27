@@ -77,6 +77,7 @@ final class Servicos
     public readonly Perfil $perfil;
     public readonly EmailsPessoa $emailsPessoa;
     public readonly HistoricoProprio $historicoProprio;
+    public readonly HistoricoRh $historicoRh;
     public readonly Voluntariado $voluntariado;
 
     public function __construct(public readonly Banco $banco, public readonly Clock $relogio, public readonly ContasForum $forum = new PhpbbContas())
@@ -118,6 +119,7 @@ final class Servicos
         $this->retencao = new Retencao($banco, $relogio);
         $this->emailsPessoa = new EmailsPessoa($banco, $relogio, $this->pessoas, $this->fila);
         $this->historicoProprio = new HistoricoProprio($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->registroCadastro, $this->modelos);
+        $this->historicoRh = new HistoricoRh($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->historicoProprio);
         $equipes = new CartaoEquipes($banco, $this->pessoas, $this->relacoes, $this->programas);
         $voluntarios = new ParteVoluntarios($relogio, $this->registroCadastro, $this->ficha, [
             new CartaoHistorico($this->historicoProprio), $equipes, new CartaoPreferencias($banco, $this->pessoas, $this->convites, $this->guardadas),
