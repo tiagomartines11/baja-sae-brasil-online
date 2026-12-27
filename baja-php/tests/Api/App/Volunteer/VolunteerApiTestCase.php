@@ -175,7 +175,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         $filled = [
             'contact' => $a['phone'] === null ? [] : ['phone' => $a['phone']],
             'identity' => array_intersect_key($a, ['name' => 0, 'cpf' => 0]) + $noCpf,
-            'education' => $a['year'] === null ? [] : ['items' => [['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => $a['finished'], 'year' => $a['year']]]],
+            'education' => $a['year'] === null ? [] : ['items' => [['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => $a['finished'], 'year' => $a['year']]]],
             'teams' => $a['teams'] === null ? [] : ['text' => $a['teams']],
         ];
         $sent = [];

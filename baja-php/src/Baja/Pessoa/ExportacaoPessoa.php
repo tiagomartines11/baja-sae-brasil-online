@@ -59,9 +59,9 @@ final class ExportacaoPessoa
         'Áreas de atuação' => 'SELECT a.nome AS "Área" FROM pessoa_area p JOIN area_atuacao a USING (area_id) WHERE p.pessoa_id IN ({em}) ORDER BY a.nome',
         'Vínculos com equipes' => 'SELECT t.nome AS "Tipo", v.equipe AS "Equipe", v.escola AS "Escola", g.nome AS "Programa", v.inicio AS "Início", v.fim AS "Fim", v.origem AS "#Origem", v.criado_em AS "Guardado em"
             FROM pessoa_vinculo v JOIN tipo_vinculo t USING (tipo_vinculo_id) LEFT JOIN programa g USING (programa_id) WHERE v.pessoa_id IN ({em}) ORDER BY v.vinculo_id',
-        'Vínculo com equipes: o que você respondeu' => 'SELECT r.texto AS "Resposta", g.nome AS "Programa", r.criado_em AS "Respondido em", r.substituida_em AS "Trocada por outra em"
+        'Vínculo com equipes: o que você respondeu' => 'SELECT r.tem_vinculo AS "?Você escolheu", r.texto AS "Resposta", g.nome AS "Programa", r.criado_em AS "Respondido em", r.substituida_em AS "Trocada por outra em"
             FROM pessoa_relacao_equipe r JOIN programa g USING (programa_id) WHERE r.pessoa_id IN ({em}) ORDER BY r.relacao_id',
-        'Vínculo com equipes: como avaliamos' => 'SELECT r.texto AS "Resposta", a.resultado AS "#Resultado", a.motivo AS "!Motivo", a.criado_em AS "Avaliado em",
+        'Vínculo com equipes: como avaliamos' => 'SELECT COALESCE(r.texto, "Não") AS "Resposta", a.resultado AS "#Resultado", a.motivo AS "!Motivo", a.criado_em AS "Avaliado em",
             (SELECT GROUP_CONCAT(COALESCE(x.equipe, k.nome) ORDER BY x.restricao_id SEPARATOR ", ") FROM pessoa_relacao_restricao x LEFT JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE x.avaliacao_id = a.avaliacao_id) AS "Fica fora de"
             FROM pessoa_relacao_avaliacao a JOIN pessoa_relacao_equipe r USING (relacao_id) WHERE r.pessoa_id IN ({em}) ORDER BY a.avaliacao_id',
         'Participações que você informou' => 'SELECT g.nome AS "Programa", p.quantidade AS "Quantas", p.declarado_em AS "Informado em" FROM pessoa_participacoes p JOIN programa g USING (programa_id) WHERE p.pessoa_id IN ({em}) ORDER BY g.nome',

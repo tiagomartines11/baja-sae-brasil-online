@@ -26,7 +26,7 @@ final class InscreverTest extends InscricaoDbTestCase
     {
         $ana = $this->pronta('Ana Teste');
         $tela = $this->s->inscricoes->formulario($this->campanha, $ana);
-        $this->assertSame([[], 'Não'], [$tela['faltas'], $tela['equipes']['texto']]);
+        $this->assertSame([[], false], [$tela['faltas'], $tela['equipes']['tem_vinculo']]);
 
         $candidatura = $this->inscreverPelaPagina($ana);
 
@@ -66,6 +66,33 @@ final class InscreverTest extends InscricaoDbTestCase
         $this->inscreverPelaPagina($ana);
         $outra = $this->outraCampanha('exemplo-b', 'todos', [], '2099-05-01', '2099-05-03');
         $this->assertSame([], $this->s->inscricoes->formulario($outra, $ana)['faltas']);
+    }
+
+    /**
+     * A program may have rules for its volunteers: a title, a text and a link,
+     * shown at sign-up. Without them in the file there is nothing to show, and
+     * people sign up all the same. A text without a link, or a link without a
+     * text, is refused when the file is loaded.
+     */
+    public function testTheRulesForVolunteers(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        $regras = fn(): ?array => $this->s->inscricoes->formulario($this->campanha, $ana)['regras'];
+        $this->assertSame(
+            ['regras-voluntarios', '1', 'Regras para voluntários', 'https://exemplo.invalid/regras', 'Leia as regras antes de se inscrever. (Texto de exemplo.)'],
+            array_map(static fn(string $c) => $regras()[$c], ['codigo', 'versao', 'titulo', 'endereco', 'corpo'])
+        );
+        $arquivo = static fn(?string $codigo, array $texto = []): array => ['programa' => 'ZZEXEMPLO', 'cadastro' => ['privacidade' => 'privacidade'] + ($codigo === null ? [] : ['regras' => $codigo])]
+            + ($texto === [] ? [] : ['textos' => [$texto + ['codigo' => $codigo, 'versao' => '1', 'titulo' => 'Regras']]]);
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->carregar($arquivo('so-corpo', ['corpo' => 'Texto'])));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->carregar($arquivo('privacidade')));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->carregar($arquivo('sem-https', ['corpo' => 'Texto', 'endereco' => 'http://exemplo.invalid/'])));
+        $this->recusa(Recusado::NAO_EXISTE, fn() => $this->carregar($arquivo('nao-existe')));
+        $this->assertSame('regras-voluntarios', $regras()['codigo'], 'A refused file changes nothing.');
+
+        $this->carregar($arquivo(null));
+        $this->assertNull($regras());
+        $this->inscreverPelaPagina($ana);
     }
 
     /** "Mudou": the new words go to HR. An empty answer is told together with what else is wrong. */

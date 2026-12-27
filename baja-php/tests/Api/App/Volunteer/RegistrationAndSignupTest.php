@@ -231,8 +231,9 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $this->assertSame([self::EVENT], $codes($graduate));
         $this->assertSame(['exemplo-n'], $codes($student));
         // Davi finished school and stopped there: no degree, and not studying. He is with the students.
+        // Nobody can choose that level any more, so his is from before.
         $davi = $this->registered('Davi Teste');
-        $this->assertSame(200, $this->saveCard($davi, 'education', ['items' => [['level' => 'medio', 'course' => null, 'school' => null, 'finished' => true, 'year' => 2090]]])->status);
+        $this->banco->executar("UPDATE pessoa_formacao SET nivel = 'medio', curso = NULL, escola = NULL WHERE pessoa_id = (SELECT pessoa_id FROM pessoa WHERE nome = 'Davi Teste')");
         $this->assertSame(['exemplo-n'], $codes($davi));
         $this->assertCount(2, $codes(null), 'a visitor sees both...');
         $this->assertCount(2, $codes($this->newcomer('Caio Teste')), '...and so does somebody who has not told us their education');
@@ -262,7 +263,7 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
 
         $first = $this->get($ana)->body;
         $this->assertSame([[], 'education'], [$first['open_events'], $first['me']['education']['card']['code']]);
-        $this->assertSame(200, $this->saveCard($ana, 'education', ['items' => [['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => false, 'year' => 2101]]])->status);
+        $this->assertSame(200, $this->saveCard($ana, 'education', ['items' => [['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => false, 'year' => 2101]]])->status);
         $then = $this->get($ana)->body;
         $this->assertSame([['exemplo-n'], null], [array_column($then['open_events'], 'code'), $then['me']['education']]);
         // Approved long ago, she does not ask to be a volunteer again.

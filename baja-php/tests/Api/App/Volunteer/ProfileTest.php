@@ -47,7 +47,7 @@ final class ProfileTest extends VolunteerApiTestCase
         $this->assertSame(self::CARDS, array_keys($cards));
         $this->assertSame('Fui da Equipe Inventada.', $cards['teams']['data']['text']);
         $this->assertSame(['bia@exemplo.invalid', true], [$cards['contact']['data']['emails'][0]['email'], $cards['contact']['data']['emails'][0]['is_main']]);
-        $this->assertSame([['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => true, 'year' => 2090]], $cards['education']['data']['items']);
+        $this->assertSame([['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => true, 'year' => 2090]], $cards['education']['data']['items']);
         $this->assertTrue($cards['work']['is_empty']);
         foreach ($cards as $code => $card) {
             $this->assertEquals($card, $this->card($bia, $code), 'one card alone is the same as in the whole page');
@@ -114,7 +114,7 @@ final class ProfileTest extends VolunteerApiTestCase
         $wrong = fn(string $card, array $data): array => $this->saveCard($bia, $card, $data)->body['fields'];
         $this->assertSame(['phone'], array_keys($wrong('contact', ['phone' => '11 9111'])));
         $this->assertSame(['cpf'], array_keys($wrong('identity', ['cpf' => '123.456.789-00'])));
-        $course = ['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => true, 'year' => 2090];
+        $course = ['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => true, 'year' => 2090];
         $this->assertSame(['items.1.year'], array_keys($wrong('education', ['items' => [$course, ['year' => 20] + $course]])));
         $this->assertSame(['text'], array_keys($wrong('teams', ['text' => ''])));
         $this->assertSame(['telefone'], array_keys($wrong('contact', ['telefone' => '11 91111-1111'])), 'one that is not a field is refused, not ignored');

@@ -57,6 +57,7 @@ final class Inscricoes
         private CartaoEquipes $equipes,
         private RelacoesEquipe $relacoes,
         private RegistroCadastro $registro,
+        private Programas $programas,
     ) {
     }
 
@@ -67,14 +68,15 @@ final class Inscricoes
      * "faltas" is what the profile still needs before they can sign up, as in
      * Voluntariado::situacao(). Here their history is needed once: an event,
      * or "Nunca participei". "equipes" is their answer about teams, to say
-     * "Continua igual" or "Mudou".
+     * "Continua igual" or "Mudou". "regras" are the program's rules for
+     * volunteers, as in Textos::ler(), or null.
      *
      * "salvo" is the last form saved or sent: give its envio_id to
      * salvarRascunho(). "guardadas" are the questions with a saved answer
      * that is not in "valores", because it never goes back to a page. See
      * Rascunhos.
      *
-     * @return array{formulario: array, privacidade: array<string, mixed>, valores: array<string, mixed>, salvo: array{envio_id: int, estado: string, em: string}|null, guardadas: string[], faltas: list<array{cartao: string, campo: string, motivo: string, mensagem: string, porque: string}>, equipes: array{texto: ?string, respondida_em: ?string}}
+     * @return array{formulario: array, privacidade: array<string, mixed>, valores: array<string, mixed>, salvo: array{envio_id: int, estado: string, em: string}|null, guardadas: string[], faltas: list<array{cartao: string, campo: string, motivo: string, mensagem: string, porque: string}>, equipes: array{tem_vinculo: ?bool, texto: ?string, respondida_em: ?string}, regras: array<string, mixed>|null}
      * @throws Recusado FECHADA; ESTADO when it is for others
      */
     public function formulario(int $campanhaId, int $pessoaId): array
@@ -87,6 +89,7 @@ final class Inscricoes
         return [
             'formulario' => $formulario,
             'privacidade' => $this->textos->ler((int) $c['privacidade_texto_id']),
+            'regras' => $this->programas->regras((string) $c['programa_id']),
             'faltas' => $this->faltas($pessoaId, (string) $c['programa_id']),
             'equipes' => $this->equipes->ler($pessoaId, (string) $c['programa_id']),
             'valores' => $this->conhecidos->para(Formularios::perguntas($formulario), $pessoaId, $campanhaId, $envio),
@@ -113,12 +116,12 @@ final class Inscricoes
      *
      * @param int $versaoId        the version of the form the person had on screen
      * @param int $privacidadeId   the version of the privacy notice they were shown
-     * @param string|null $equipes null: "Continua igual". A text: "Mudou", and HR reads it again
+     * @param array{tem_vinculo?: ?bool, texto?: ?string}|string|null $equipes null: "Continua igual". Else "Mudou", as in the card "equipes". Only a text: from a page without the choice
      * @return array{inscricao_id: int, avisos: string[]} avisos: warnings to show, in words; none for now
      * @throws Recusado FECHADA; ESTADO when something is in "faltas" of formulario(), when the campaign is not for them, when they are in another event on the same days, when the form or the notice changed, or when they never asked to be a volunteer, or were refused
-     * @throws RespostasInvalidas the key is the code of the question, or "equipes"
+     * @throws RespostasInvalidas the key is the code of the question; or "equipes.tem_vinculo" or "equipes.texto" ("equipes", when only a text was sent)
      */
-    public function inscrever(int $campanhaId, int $pessoaId, int $versaoId, int $privacidadeId, #[\SensitiveParameter] array $entrada, #[\SensitiveParameter] ?string $equipes): array
+    public function inscrever(int $campanhaId, int $pessoaId, int $versaoId, int $privacidadeId, #[\SensitiveParameter] array $entrada, #[\SensitiveParameter] array|string|null $equipes): array
     {
         $campanha = $this->aberta($campanhaId);
         $programa = (string) $campanha['programa_id'];
@@ -128,14 +131,17 @@ final class Inscricoes
             throw new Recusado(Recusado::ESTADO, 'Antes de se inscrever, peça para ser voluntário.');
         }
         $erros = [];
+        $resposta = null;
         try {
-            $equipes = $equipes === null ? null : CartaoEquipes::conferir($equipes, 'equipes');
+            $resposta = $equipes === null ? null : CartaoEquipes::conferir(is_array($equipes) ? $equipes + ['tem_vinculo' => null] : ['texto' => $equipes]);
         } catch (RespostasInvalidas $e) {
-            $erros = $e->erros;
+            foreach ($e->erros as $campo => $mensagem) {
+                $erros[is_array($equipes) ? "equipes.$campo" : 'equipes'] = $mensagem;
+            }
         }
-        return $this->gravar($campanha, $pessoaId, $versaoId, $privacidadeId, $entrada, $erros, function (int $pessoaId, int $inscricaoId, string $agora) use ($programa, $equipes, $cadastro): void {
-            if ($equipes !== null) {
-                $this->relacoes->declarar($pessoaId, $programa, $equipes);
+        return $this->gravar($campanha, $pessoaId, $versaoId, $privacidadeId, $entrada, $erros, function (int $pessoaId, int $inscricaoId, string $agora) use ($programa, $resposta, $cadastro): void {
+            if ($resposta !== null) {
+                $this->relacoes->declarar($pessoaId, $programa, ...$resposta);
             }
             if ($this->faltas($pessoaId, $programa) !== []) {
                 throw new Recusado(Recusado::ESTADO, 'Antes de se inscrever, complete o seu perfil. Recarregue a página para ver o que falta.');

@@ -132,11 +132,11 @@ $loader->carregar($base, null);
 $loader->carregar($signup, null);
 $campaign = $s->campanhas->id(EVENT);
 // Nobody can be selected for a round without an event of the system.
-$s->rodadas->vincularEvento($s->rodadas->idDaRodada(EVENT, 'presencial'), '26BR');
+$s->rodadas->gravarEvento($s->rodadas->idDaRodada(EVENT, 'presencial'), '26BR');
 $closedEvent = $s->campanhas->id(CLOSED);
 $closedRounds = [];
 foreach (['presencial', 'relatorios'] as $code) {
-    $s->rodadas->vincularEvento($closedRounds[$code] = $s->rodadas->idDaRodada(CLOSED, $code), '26BR');
+    $s->rodadas->gravarEvento($closedRounds[$code] = $s->rodadas->idDaRodada(CLOSED, $code), '26BR');
 }
 $hr = UserQuery::create()->findOneByUsername('superadmin');
 
@@ -163,7 +163,7 @@ $register = static function (int $person, array $change = []) use ($s): void {
     $cards = [];
     foreach ([
         'contato' => ['telefone' => '11 90000-0000'], 'identificacao' => isset($change['cpf']) ? ['cpf' => $change['cpf']] : ['sem_cpf' => true],
-        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => null, 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
+        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => 'Universidade de Teste', 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
     ] as $card => $data) {
         $cards[$card] = ['versao' => $versions[$card], 'dados' => $data];
     }
