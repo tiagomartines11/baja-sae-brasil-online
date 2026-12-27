@@ -28,7 +28,7 @@
 		{@const all = sumOf(Object.values(data.total))}
 		<h2>{data.name}</h2>
 		<p>Soma: {data.rounds.map(({ name }) => name).join('; ')}.{#if !data.sees_all}&nbsp;Só as linhas com as atividades que você lidera.{/if}</p>
-		{#if columns.length === 0}
+		{#if all.needed === 0}
 			<p>Nenhuma linha ainda.</p>
 		{:else}
 			<DayButtons

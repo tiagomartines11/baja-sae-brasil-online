@@ -112,6 +112,7 @@ test('a line with everything, closing it, and every day side by side', async ({ 
 	// A rank means that rank only. Here the ones above are welcome too.
 	const only = dialog.getByRole('checkbox', { name: /^Só este cargo/ });
 	await expect(only).toBeDisabled();
+	await expect(only).not.toBeChecked();
 	await dialog.getByRole('combobox', { name: 'Cargo', exact: true }).selectOption({ label: 'Juiz' });
 	await expect(only).toBeChecked();
 	await only.uncheck();
@@ -252,16 +253,16 @@ test('the whole event: every round together, by rank', async ({ page }, info) =>
 
 	const table = page.getByRole('region', { name: 'Lugares por atividade e cargo' });
 	const row = (name: string) => table.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) }).getByRole('cell');
-	// Nobody asked for an Assessor, so there is no such column.
-	await expect(table.getByRole('columnheader')).toHaveText(['Atividade', 'Comitê', 'Juiz', 'Total']);
-	await expect(row('Projeto')).toHaveText([/^\s*2\s*completo\s*$/, /^\s*4\s*falta 1\s*$/, /^\s*6\s*falta 1\s*$/]);
+	// A column for each rank, also Assessor, which nobody asked for.
+	await expect(table.getByRole('columnheader')).toHaveText(['Atividade', 'Comitê', 'Juiz', 'Assessor', 'Total']);
+	await expect(row('Projeto')).toHaveText([/^\s*2\s*completo\s*$/, /^\s*4\s*falta 1\s*$/, '0', /^\s*6\s*falta 1\s*$/]);
 	// 11 and not 15: the four who do both activities are the same people.
-	await expect(row('Total')).toHaveText([/^\s*2\s*completo/, /^\s*9\s*faltam 6\s*5 ou acima/, /^\s*11\s*faltam 6/]);
+	await expect(row('Total')).toHaveText([/^\s*2\s*completo/, /^\s*9\s*faltam 6\s*5 ou acima/, '0', /^\s*11\s*faltam 6/]);
 
 	// One day: the same rows and columns, so nothing moves.
 	await dayButton(page, 2).click();
-	await expect(table.getByRole('columnheader')).toHaveCount(4);
-	await expect(row('Projeto')).toHaveText(['0', '0', '0']);
+	await expect(table.getByRole('columnheader')).toHaveCount(5);
+	await expect(row('Projeto')).toHaveText(['0', '0', '0', '0']);
 	await expect(row('Total').last()).toContainText('5');
 
 	await page.getByRole('link', { name: /^Voltar para a demanda/ }).click();
@@ -291,6 +292,8 @@ async function appoint(page: Page, name: string, info: TestInfo) {
 }
 
 test('who leads an activity writes only what is theirs', async ({ page }, info) => {
+	// Two people, one after the other: a long way for the usual 30 seconds.
+	test.slow();
 	const lara = `Lara Liderança de ${info.project.name}`;
 	// HR needs people for Projeto, for Segurança, and four who do both.
 	await openStep(page, 'rh', info, 'Provas', 'Demanda');

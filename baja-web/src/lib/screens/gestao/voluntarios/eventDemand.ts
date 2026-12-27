@@ -18,6 +18,10 @@ export const sumOf = (all: Places[]): Places =>
 	all.reduce((sum, one) => ({ needed: sum.needed + one.needed, filled: sum.filled === null || one.filled === null ? null : sum.filled + one.filled, or_above: sum.or_above + one.or_above }), NOBODY);
 
 /**
+ * A column for the committee and for each rank, also one that no line asks for:
+ * that nobody asked for it is worth seeing. The last, for lines that ask for
+ * nothing, is there only when there are some.
+ *
  * @param day null: the whole event. The same columns and rows on every day, so
  *        that nothing moves from one to the other.
  *
@@ -25,7 +29,7 @@ export const sumOf = (all: Places[]): Places =>
  * two activities is in both rows, and is the same people.
  */
 export function eventTable(data: EventDemand, day: string | null): EventTable {
-	const columns = data.roles.filter(({ key }) => (data.total[key]?.needed ?? 0) > 0).map(({ key, name }) => ({ key, name: name ?? 'Qualquer pessoa' }));
+	const columns = data.roles.filter(({ key, name }) => name !== null || (data.total[key]?.needed ?? 0) > 0).map(({ key, name }) => ({ key, name: name ?? 'Qualquer pessoa' }));
 	const cells = (of: Record<string, Places> | undefined) => {
 		const each = columns.map(({ key }) => of?.[key] ?? NOBODY);
 		return [...each, sumOf(each)];

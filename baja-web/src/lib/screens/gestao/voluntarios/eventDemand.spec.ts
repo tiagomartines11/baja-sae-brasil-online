@@ -24,26 +24,26 @@ const event: EventDemand = {
 const needed = (cells: { needed: number }[]) => cells.map((cell) => cell.needed);
 
 describe('the table of an event', () => {
-	// Nobody asked for an Assessor, or for "anybody": those two columns would be empty.
-	it('has a column for each thing that is asked for, and their sum at the end', () => {
+	// Nobody asked for an Assessor, and the column says so. No line is for "anybody", which gets no column.
+	it('has a column for the committee and each rank, and their sum at the end', () => {
 		const { columns, rows, total } = eventTable(event, null);
-		expect(columns.map(({ name }) => name)).toEqual(['Comitê', 'Juiz']);
-		expect(rows.map(({ name, cells }) => [name, ...needed(cells)])).toEqual([['Projeto', 2, 4, 6], ['Final', 0, 9, 9]]);
+		expect(columns.map(({ name }) => name)).toEqual(['Comitê', 'Juiz', 'Assessor']);
+		expect(rows.map(({ name, cells }) => [name, ...needed(cells)])).toEqual([['Projeto', 2, 4, 0, 6], ['Final', 0, 9, 0, 9]]);
 		// Not 6 + 9 = 15: the four who do Projeto and then Final are the same people.
-		expect(needed(total)).toEqual([2, 9, 11]);
+		expect(needed(total)).toEqual([2, 9, 0, 11]);
 	});
 
 	// Otherwise the table would jump when going from one day to the other.
 	it('keeps its rows and columns on a day with less', () => {
 		const { columns, rows, total } = eventTable(event, SAT);
-		expect(columns).toHaveLength(2);
-		expect(rows.map(({ name, cells }) => [name, ...needed(cells)])).toEqual([['Projeto', 0, 0, 0], ['Final', 0, 5, 5]]);
-		expect(needed(total)).toEqual([0, 5, 5]);
+		expect(columns).toHaveLength(3);
+		expect(rows.map(({ name, cells }) => [name, ...needed(cells)])).toEqual([['Projeto', 0, 0, 0, 0], ['Final', 0, 5, 0, 5]]);
+		expect(needed(total)).toEqual([0, 5, 0, 5]);
 	});
 
 	it('gives lines that ask for nothing a name', () => {
 		const anybody = { ...event, total: { nada: two } };
-		expect(eventTable(anybody, null).columns).toEqual([{ key: 'nada', name: 'Qualquer pessoa' }]);
+		expect(eventTable(anybody, null).columns.at(-1)).toEqual({ key: 'nada', name: 'Qualquer pessoa' });
 	});
 });
 
