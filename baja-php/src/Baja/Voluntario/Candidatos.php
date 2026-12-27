@@ -69,7 +69,7 @@ final class Candidatos
     /**
      * Who on the waitlist fits this place: they can work then, and have the rank and the credential. In the order of the selection.
      *
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, ordem (null: signed up after the selection), cargo (name), experiencia (events in these activities),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, ordem (null: signed up after the selection), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), experiencia (events in these activities),
      *         preferencia (their place for it, or null), outros_lugares (other open lines they fit: demanda_id, dia, atividades), avisos (in words: registration not approved, answer about teams not evaluated, teams they stay away from, and what confirmar is about),
      *         confirmar (true: they do not meet a rule of eligibility, a fact is missing to know, or their CPF is on another record. chamar() then asks for a confirmation)
      */
@@ -89,11 +89,13 @@ final class Candidatos
         ), null, 'candidatura_id');
         $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
         $cargos = array_column($this->banco->linhas('SELECT codigo, nome FROM cargo WHERE programa_id IN (' . Banco::marcas($programas) . ')', $programas), 'nome', 'codigo');
+        $comites = Papel::comites($this->banco, (int) $r['rodada_id']);
         foreach ($daPagina as $id => $p) {
+            $cargo = $cargos[$p['fatos']['cargo']] ?? null;
             $outros = array_filter($abertas, static fn(array $l) => $l['demanda_id'] !== $demandaId && $l['dia'] !== $linha['dia'] && Motor::podeFazer($l, $p));
             $preferencia = Motor::preferencia($linha, $p);
             $itens[] = ['candidatura_id' => $id, 'pessoa_id' => (int) $pessoas[$id]['pessoa_id'], 'nome' => $pessoas[$id]['nome'], 'apelido' => $pessoas[$id]['apelido'], 'telefone' => $pessoas[$id]['telefone'],
-                'ordem' => $p['ordem'], 'cargo' => $cargos[$p['fatos']['cargo']] ?? null, 'experiencia' => Motor::experiencia($linha, $p), 'preferencia' => $preferencia === PHP_INT_MAX ? null : $preferencia,
+                'ordem' => $p['ordem'], 'papel' => Papel::de(isset($comites[$pessoas[$id]['pessoa_id']]), $cargo === null ? null : ['codigo' => $p['fatos']['cargo'], 'nome' => $cargo]), 'cargo' => $cargo, 'experiencia' => Motor::experiencia($linha, $p), 'preferencia' => $preferencia === PHP_INT_MAX ? null : $preferencia,
                 'outros_lugares' => array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($outros)),
                 'confirmar' => $p['confirmar'] !== [],
                 'avisos' => [...array_keys(array_filter([
@@ -188,7 +190,7 @@ final class Candidatos
     /**
      * Who is counted on an activity and on those below it. For HR, and for who leads it (voluntario.demand there). Empty until the result is published.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, telefone, estado, cargo (name), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities
+     * @return Pagina each item: candidatura_id, nome, apelido, telefone, estado, papel (codigo and nome, or null), cargo (name of the rank), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities
      */
     public function daAtividade(int $atividadeId, User $leitor, int $pagina = 1): Pagina
     {
@@ -210,15 +212,16 @@ final class Candidatos
         $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
         $total = (int) $this->banco->valor("SELECT COUNT(DISTINCT candidatura_id) FROM voluntario_alocacao WHERE encerrada_em IS NULL AND demanda_id IN ($em)", array_keys($linhas));
         $pessoas = $this->banco->linhas(
-            Pessoas::DONO . ', cargos AS (' . \Baja\Pessoa\FichaPessoa::cargosSql(Banco::marcas($programas)) . ") SELECT c.candidatura_id, p.nome, p.apelido, p.telefone, c.estado, k.nome AS cargo, JSON_ARRAYAGG(a.demanda_id) AS lugares
+            Pessoas::DONO . ', cargos AS (' . \Baja\Pessoa\FichaPessoa::cargosSql(Banco::marcas($programas)) . ") SELECT c.candidatura_id, p.pessoa_id, p.nome, p.apelido, p.telefone, c.estado, k.nome AS cargo, k.codigo AS cargo_codigo, JSON_ARRAYAGG(a.demanda_id) AS lugares
              FROM voluntario_alocacao a JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id) JOIN pessoa p ON p.pessoa_id = d.raiz
              LEFT JOIN cargos k ON k.raiz = d.raiz AND k.lugar = 1 WHERE a.encerrada_em IS NULL AND a.demanda_id IN ($em)
-             GROUP BY c.candidatura_id, p.nome, p.apelido, p.telefone, c.estado, k.nome ORDER BY p.nome, c.candidatura_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA,
+             GROUP BY c.candidatura_id, p.pessoa_id, p.nome, p.apelido, p.telefone, c.estado, k.nome, k.codigo ORDER BY p.nome, c.candidatura_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA,
             [...$programas, $r['inicio'], $r['inicio'], ...array_keys($linhas)]
         );
-        return new Pagina(array_map(static function (array $p) use ($linhas): array {
+        $comites = Papel::comites($this->banco, (int) $r['rodada_id']);
+        return new Pagina(array_map(static function (array $p) use ($linhas, $comites): array {
             $lugares = array_intersect_key($linhas, array_flip(json_decode($p['lugares'], true))); // In the order of the lines: day and hour.
-            return ['candidatura_id' => (int) $p['candidatura_id'], 'lugares' => array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($lugares))] + $p;
+            return ['candidatura_id' => (int) $p['candidatura_id'], 'papel' => Papel::de(isset($comites[$p['pessoa_id']]), $p['cargo'] === null ? null : ['codigo' => $p['cargo_codigo'], 'nome' => $p['cargo']]), 'lugares' => array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($lugares))] + array_diff_key($p, ['pessoa_id' => 0, 'cargo_codigo' => 0]);
         }, $pessoas), $total, $pagina);
     }
 

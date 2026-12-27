@@ -437,6 +437,36 @@ final class SelecaoTest extends SelecaoDbTestCase
     // ----------------------------------------------------- the stored copies
 
     /**
+     * Bia sits in the national committee, and her rank is Assessor Técnico.
+     * The lists show "Comitê". But the line asks for a Juiz, and the
+     * committee is not a rank: the place goes to Ana, who is one. HR may still
+     * write a rule about the committee, with comite_nacional.
+     */
+    public function testComiteNeverCountsAsARank(): void
+    {
+        [$ana, $bia] = [$this->aprovada('Ana Teste', cargo: 'juiz'), $this->aprovada('Bia Teste')];
+        $c = $this->s->cadastros;
+        $this->s->ficha->darAssento($this->pessoaDe($bia), $c->idDoCodigo('comite', 'ZZEXEMPLO', 'nacional'), $c->idDoCodigo('comite_funcao', null, 'membro'), '2099-01-01', null, null);
+        $this->preparar();
+        $deJuiz = $this->linha('final', self::QUI, 2, ['cargo_id' => $this->cargo('juiz')]);
+        $selecao = $this->rodar();
+        $lista = array_column($this->s->selecoes->candidatos($selecao, [], $this->rh)->itens, null, 'candidatura_id');
+        $this->assertSame([['codigo' => 'juiz', 'nome' => 'Juiz'], 'Juiz', 'selecionado'], [$lista[$ana]['papel'], $lista[$ana]['cargo'], $lista[$ana]['resultado']]);
+        $this->assertSame([['codigo' => 'comite', 'nome' => 'Comitê'], 'Assessor Técnico', 'lista_de_espera'], [$lista[$bia]['papel'], $lista[$bia]['cargo'], $lista[$bia]['resultado']]);
+        $this->assertSame(1, array_column($this->s->selecoes->candidato($selecao, $bia, $this->rh)['fatos'], 'valor', 'codigo')['comite_nacional']);
+
+        $this->selecionarEPublicar();
+        $this->assertSame(0, $this->s->candidatos->quemCabe($deJuiz, $this->rh)->total);
+        $livre = $this->linha('projeto', self::SEX);
+        [$cabe] = $this->s->candidatos->quemCabe($livre, $this->rh)->itens;
+        $this->assertSame([$bia, 'comite', 'Assessor Técnico'], [$cabe['candidatura_id'], $cabe['papel']['codigo'], $cabe['cargo']]);
+        $this->s->candidatos->chamar($bia, [$livre], 'Teste', $this->rh);
+        [$la] = $this->s->candidatos->daAtividade($this->local('projeto'), $this->rh)->itens;
+        $this->assertSame(['comite', 'Assessor Técnico'], [$la['papel']['codigo'], $la['cargo']]);
+        $this->assertArrayNotHasKey('pessoa_id', $la, 'Who leads an activity gets no more than before.');
+    }
+
+    /**
      * Ten people for three places, everything else equal: the draw decides.
      * The same seed gives the same three. The run can be done again later,
      * after people changed their answers, because it kept copies.

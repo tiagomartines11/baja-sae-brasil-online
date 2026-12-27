@@ -1364,6 +1364,11 @@ that somebody corrected meanwhile is `DESATUALIZADO`: load the page again.
 
 On pages about an event, and in its spreadsheets, show `papel`.
 
+In the selection, `selecoes->candidatos`, `candidatos->quemCabe` and
+`candidatos->daAtividade` also have `papel` (`codigo` and `nome`) beside `cargo`,
+which there is only the name of the rank. The facts of the rules did not change:
+`cargo` is the rank, and `comite_nacional` and `comite_regional` are about seats.
+
 They need `voluntario.manage`; `conferirNome` needs `voluntario.approve`. The
 e-mail texts of one campaign are in the JSON file, as `"emails"` inside the
 campaign: `convite`, `inscricao_recebida` and `lembrete`. One that is not there

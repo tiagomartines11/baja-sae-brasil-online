@@ -15,6 +15,7 @@ use Baja\Voluntario\Datas;
 use Baja\Voluntario\EstadoCadastro;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Pagina;
+use Baja\Voluntario\Papel;
 use Baja\Voluntario\RelacoesEquipe;
 use Baja\Voluntario\Rodadas;
 
@@ -157,7 +158,7 @@ final class Selecoes
      * @param array{resultado?: string, texto?: string, faixa?: string, dia?: string, atividade?: string, alterado?: string, reservado?: string} $filtros
      *        resultado: selecionado, lista_de_espera, nao_elegivel or decidir; texto: part of a name, nickname or e-mail; faixa: number of the priority, or "sem";
      *        dia: AAAA-MM-DD, counted on a line of that day; atividade: atividade_id, counted there or below; alterado, reservado: "sim"
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, cargo (name),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
      *         equipes_vedadas (names: HR keeps them away from these teams, and no line says which team it is about), lugares (demanda_id, dia, atividades), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
      */
     public function candidatos(int $selecaoId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -217,14 +218,16 @@ final class Selecoes
         );
         $demanda = array_column($s['configuracao']['demanda'], null, 'demanda_id');
         $cargos = array_column($this->banco->linhas('SELECT codigo, nome FROM cargo'), 'nome', 'codigo');
-        return new Pagina(array_map(static function (array $l) use ($s, $demanda, $cargos): array {
+        $comites = Papel::comites($this->banco, (int) $s['rodada_id']);
+        return new Pagina(array_map(static function (array $l) use ($s, $demanda, $cargos, $comites): array {
             $dados = json_decode($l['dados'], true);
             $cargo = $dados['fatos']['cargo'];
             return [
                 'candidatura_id' => (int) $l['candidatura_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'resultado' => $l['resultado'],
                 'ordem' => $l['ordem'] === null ? null : (int) $l['ordem'],
                 'faixa' => $l['faixa'] === null ? null : ['numero' => (int) $l['faixa'], 'nome' => $s['configuracao']['regras']['prioridades'][$l['faixa'] - 1]['nome']],
-                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo, 'equipes_vedadas' => $dados['relacao']['equipes'] ?? [],
+                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'],
+                'papel' => Papel::de(isset($comites[$l['pessoa_id']]), $cargo === null ? null : ['codigo' => $cargo, 'nome' => $cargos[$cargo] ?? $cargo]), 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo, 'equipes_vedadas' => $dados['relacao']['equipes'] ?? [],
                 'lugares' => array_map(static fn(int $d) => ['demanda_id' => $d, 'dia' => $demanda[$d]['dia'], 'atividades' => array_column($demanda[$d]['atividades'], 'nome')], json_decode((string) $l['lugares'], true) ?? []),
                 'alteracao' => $l['alteracao_id'] === null ? null : ['alteracao_id' => (int) $l['alteracao_id'], 'decisao' => $l['decisao'], 'motivo' => $l['porque'], 'quem' => $l['quem'], 'quando' => $l['quando']],
             ];
