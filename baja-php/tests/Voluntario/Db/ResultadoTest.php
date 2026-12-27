@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Voluntario\Db;
 
+use Baja\Model\User;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\Email\Modelos;
@@ -422,7 +423,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $s->daRodada($this->rodada, [], $leo));
     }
 
-    /** Who leads Projeto sees who is counted there and below, with a telephone, once the result is out. Not the waitlist, and not other activities. */
+    /** Who leads Projeto sees who is counted there and below, once the result is out. Not the waitlist, and not other activities. */
     public function testWhoLeadsSeesTheirPeople(): void
     {
         [$ana, $bia] = [$this->aprovada('Ana Teste', [self::QUA]), $this->aprovada('Bia Teste', [self::QUI])];
@@ -435,12 +436,42 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->assertSame(0, $ver('projeto')->total, 'not published yet');
         $this->s->publicacao->publicar($this->rodada, $this->rh);
         [$linha] = $ver('projeto')->itens;
-        $this->assertSame([1, $ana, 'Ana Teste', '+5511911111111', 'selecionado', 'Assessor Técnico', [$abaixo]], [$ver('projeto')->total, $linha['candidatura_id'], $linha['nome'], $linha['telefone'], $linha['estado'], $linha['cargo'], array_column($linha['lugares'], 'demanda_id')]);
+        $this->assertSame([1, $ana, 'Ana Teste', null, 'selecionado', 'Assessor Técnico', [$abaixo]], [$ver('projeto')->total, $linha['candidatura_id'], $linha['nome'], $linha['telefone'], $linha['estado'], $linha['cargo'], array_column($linha['lugares'], 'demanda_id')]);
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $ver('final'));
         foreach ([fn() => $this->s->candidatos->vagas($this->rodada, $leo), fn() => $this->s->candidatos->quemCabe($abaixo, $leo), fn() => $this->s->candidatos->mudancas($bia, $leo)] as $tentar) {
             $this->recusa(Recusado::SEM_PERMISSAO, $tentar);
         }
         $this->assertSame([$bia], array_column($this->s->candidatos->daAtividade($this->local('final'), $this->rh)->itens, 'candidatura_id'));
+    }
+
+    /**
+     * Leo leads Projeto. Ana and Bia are both on it, and only Ana confirmed
+     * her place. Leo gets Ana's telephone, and not Bia's. HR gets both. If Ana
+     * goes back to not confirmed, Leo no longer gets hers. Once the event
+     * happened, whoever was there had confirmed.
+     */
+    public function testWhoLeadsSeesThePhoneOfWhoConfirmed(): void
+    {
+        [$ana, $bia] = [$this->aprovada('Ana Teste', [self::QUA]), $this->aprovada('Bia Teste', [self::QUA])];
+        $this->preparar();
+        $this->linha('projeto', self::QUA, 2);
+        $this->selecionarEPublicar();
+        $leo = $this->usuarioCom('leo', 'activity_leader', ScopeNode::atividade($this->local('projeto')));
+        $telefones = fn(User $quem) => array_column($this->s->candidatos->daAtividade($this->local('projeto'), $quem)->itens, 'telefone', 'candidatura_id');
+        $numero = '+5511911111111';
+        $this->assertSame([$ana => null, $bia => null], $telefones($leo));
+
+        $this->s->candidatos->decidir($ana, EstadoCandidatura::CONFIRMADO, 'Confirmou por telefone', $this->rh);
+        $this->assertSame([$ana => $numero, $bia => null], $telefones($leo));
+        foreach ([$this->rh, $this->gerente] as $doRh) {
+            $this->assertSame([$ana => $numero, $bia => $numero], $telefones($doRh));
+        }
+
+        $this->s->candidaturas->mudar($ana, EstadoCandidatura::PRESENTE, 'rh', 'Esteve no evento', null);
+        $this->assertSame([$ana => $numero, $bia => null], $telefones($leo));
+        $this->s->candidaturas->mudar($ana, EstadoCandidatura::CONFIRMADO, 'rh', 'Engano', null);
+        $this->s->candidaturas->mudar($ana, EstadoCandidatura::SELECIONADO, 'rh', 'Não confirmou', null);
+        $this->assertSame([$ana => null, $bia => null], $telefones($leo));
     }
 
     /** The number of days for who is called is from 1 to 90, and only makes sense with a deadline. */
