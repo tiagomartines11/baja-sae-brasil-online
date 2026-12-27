@@ -31,3 +31,5 @@ vite.config.ts.timestamp-*
 # Playwright
 /test-results
 /playwright-report
+# Made by stack.sh browser: the secrets of made-up links
+/tests/browser/.volunteers.json

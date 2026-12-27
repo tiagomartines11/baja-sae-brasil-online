@@ -14,6 +14,7 @@ const SITE_LINKS = siteLinks(
 	[
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
+		{ label: 'Voluntários', address: '/voluntarios' },
 		{ label: 'Fórum', address: { siblingSite: 'forum' } }
 	],
 	{ protocol: 'https:', hostname: 'app.example.test' }
@@ -28,7 +29,7 @@ function linkNamed(label: string): SiteLink {
 
 describe('siteLinks (the sections in the bar)', () => {
 	it('lists the sections of the site\'s settings, in the same order', () => {
-		expect(SITE_LINKS.map((link) => link.label)).toEqual(['Início', 'Resultados', 'Fórum']);
+		expect(SITE_LINKS.map((link) => link.label)).toEqual(['Início', 'Resultados', 'Voluntários', 'Fórum']);
 	});
 
 	it('sends the forum link to the forum site', () => {

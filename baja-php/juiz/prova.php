@@ -9,6 +9,7 @@ use Baja\Model\Prova;
 use Baja\Posicoes\EventGraph;
 use Baja\Posicoes\PosicoesRules;
 use Baja\Posicoes\Recalculation;
+use Baja\Pessoa\Recusado;
 use Baja\Repeat\InputGroups;
 use Baja\Site\OneSignalClient;
 use Baja\Session;
@@ -41,6 +42,8 @@ $nova = false;
 // Set when the submitted parameters are not valid JSON: nothing is saved and
 // the form is shown again with the text as typed and this message.
 $erroJson = null;
+/** Why a delete was refused, shown on top of the form (BAJAAPP-119). */
+$erroExclusao = null;
 // The same for valid JSON whose repeated input groups are wrong (BAJAAPP-103,
 // Baja\Repeat\InputGroups): one message per problem.
 $errosConfig = [];
@@ -163,9 +166,14 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
     if (@$_REQUEST['act'] == 'Deletar Prova') {
         // Deleted with every grant on it revoked, and its audit rows, in one
         // transaction (BAJAAPP-115).
-        NodeLifecycle::forRequest()->deleteProva((int) $usuario->getUserId(), (string) $currentEventId, (string) $prova->getProvaId(), fn() => $prova->delete());
-        Recalculation::afterProvaDeleted($currentEventId, $_page);
-        header("Location: admin_provas.php"); exit;
+        try {
+            NodeLifecycle::forRequest()->deleteProva((int) $usuario->getUserId(), (string) $currentEventId, (string) $prova->getProvaId(), fn() => $prova->delete());
+            Recalculation::afterProvaDeleted($currentEventId, $_page);
+            header("Location: admin_provas.php"); exit;
+        } catch (Recusado $e) {
+            // The volunteers use it (BAJAAPP-119): the page opens again and says why.
+            $erroExclusao = $e->getMessage();
+        }
     }
 }
 
@@ -195,6 +203,11 @@ Template::printHeader("Detalhes de Prova", false);
                 </tr>
             </thead>
             <tbody>
+                <?php if ($erroExclusao !== null) { ?>
+                <tr>
+                    <td colspan="2" id="exclusao-recusada" style="color: red; font-weight: bold;"><?= Html::e($erroExclusao) ?></td>
+                </tr>
+                <?php } ?>
                 <?php if ($erroJson !== null) { ?>
                 <tr>
                     <td colspan="2" style="color: red; font-weight: bold;">Parâmetros não salvos: o JSON é inválido (<?= htmlspecialchars($erroJson) ?>). Corrija o texto abaixo e salve de novo.</td>

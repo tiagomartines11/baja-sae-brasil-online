@@ -22,7 +22,8 @@ use Baja\Url;
  *   2. ceiling per address       429
  *   3. session                   401 when the endpoint needs login; 403 when
  *                                the page loads with another login's token
- *   4. limit per person          429
+ *   4. limit per person, and the
+ *      endpoint's own, if any   429
  *   5. place, from the address   400 (its shape)
  *   6. permission there          403, the same whether the place exists or not
  *   7. rules for saving          403, 415
@@ -110,12 +111,16 @@ final class Dispatcher
         $address = (string) ($server['REMOTE_ADDR'] ?? 'unknown');
         $this->limits->countAddress($address);
 
-        $caller = ($this->findCaller)();
+        // An endpoint that saves without login never learns who is logged in.
+        $caller = $endpoint->savesWithoutLogin ? null : ($this->findCaller)();
         Session::useForApi($caller?->user);
         ApiLogger::setUser($caller?->user);
         $this->limits->countCaller($caller, $address, $endpoint->saves());
         if ($caller === null && $endpoint->access->needsLogin()) {
             throw ApiError::notLoggedIn();
+        }
+        if ($endpoint->limit !== null) {
+            $this->limits->countStricter($endpoint->limit, $caller, $address);
         }
         if (!$endpoint->saves()) {
             SessionToken::checkLoading($server);
@@ -127,7 +132,8 @@ final class Dispatcher
 
         $body = [];
         if ($endpoint->saves()) {
-            SavingRules::check($server, rtrim(Url::subdomain('app'), '/'));
+            $app = rtrim(Url::subdomain('app'), '/');
+            $endpoint->savesWithoutLogin ? SavingRules::checkWithoutLogin($server, $app) : SavingRules::check($server, $app);
             $body = SavingRules::body($rawBody);
         }
 

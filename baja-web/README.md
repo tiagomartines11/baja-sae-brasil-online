@@ -181,6 +181,78 @@ await session.send('PUT', '/some/address', { score: 10 }); // save
   nothing typed in it yet may leave for that: it says so in its `+page.ts`, with
   `mayLeaveToResume: true` (see `src/routes/+page.ts`).
 
+A new screen does not repeat any of that: `loadScreen()` loads its data and
+`LoadedPage.svelte` shows the waiting, the "Entre" and the errors
+(`src/lib/session/`). `routes/voluntarios/cadastro/+page.svelte` is an example.
+
+## Meu perfil
+
+`/perfil`, for everybody who logs in (`src/lib/screens/perfil/`). `/meus-dados`,
+its old address, leads there. Nothing in it may assume that the person is a
+volunteer: the server says which cards and which fields somebody has.
+
+- **One card, one save.** `cardDraft.svelte.ts` is a card being edited: it checks a
+  field when the person leaves it, sends only what changed, and when another device
+  saved the same card, keeps what was typed and lets the person choose.
+- **The same fields elsewhere.** A page that needs something from the profile asks
+  only for what is missing, with `missingData.svelte.ts` and `MissingFields.svelte`.
+- **Another e-mail** counts only after its link was opened, on `/perfil/email#…`.
+  The main one is the forum's, and is changed there.
+- **What is valid** is decided here (`src/lib/validation/`) and again by the server.
+  Both are tested with one list, `docs/validation-cases.json`.
+
+## The volunteers' pages
+
+| Address | What it is |
+|---|---|
+| `/voluntarios` | for a visitor, what is open; for a volunteer, where they stand and the one next thing |
+| `/voluntarios/cadastro` | becoming a volunteer, once for all years: only what is missing from the profile |
+| `/voluntarios/inscricao?evento=…` | the sign-up for one event |
+| `/voluntarios/entrar#…`, `/voluntarios/parar#…` | links from e-mails |
+
+- **The sign-up form is data.** HR writes it ([docs/voluntarios.md](../docs/voluntarios.md));
+  `SignupForm.svelte` shows any of them in one page, with what does not come from
+  the form: the history (asked once) and the answer about teams. `Field.svelte`
+  shows any type of question. A new type needs a case there and in `answers.ts`.
+- **What the profile needs comes first** (`MissingFirst.svelte`), and is saved in
+  the profile. Most people have nothing missing, and see only the form.
+- **Which questions are shown** is decided here (`conditions.ts`) and again by the
+  server. Both are tested with one list, `baja-php/tests/fixtures/so-se.json`.
+- **Drafts are on the server**, never in the browser (`formDraft.svelte.ts`).
+- **The secret of a link** comes after `#`, which browsers do not send. The page
+  takes it out of the address bar at once and sends it in a body.
+- Never "campanha", "rodada" or "candidatura" on screen: "inscrição", and the
+  event's name.
+
+To try them, `stack.sh volunteers` fills the test stack with made-up people. They
+are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
+`vol-novo-computador`, password `123456`.
+
+## HR's pages about the volunteers
+
+| Address | What it is |
+|---|---|
+| `/gestao/voluntarios?prog=BAJA` | the registrations, first those waiting; approving several |
+| `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, everything on file, what is missing or wrong in the profile, and what the person changed or says is wrong |
+| `/gestao/voluntarios/inscricoes?prog=BAJA&evento=…` | who signed up for an event, how many per day and rank, the spreadsheet |
+| `/gestao/voluntarios/evento?prog=BAJA&evento=…` | dates, who the event is for and who was let in anyway, how many were invited and signed up, the e-mails |
+| `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
+
+- `ManagedPage.svelte` is the frame of each: it finds out which programs the
+  person manages, and links the pages to each other. `WithEvent.svelte` adds the
+  choice of an event. Buttons they may not use are not shown; the API refuses anyway.
+- **What is searched is never in the address.** The list is kept in memory
+  (`pagedList.svelte.ts`), so coming back from a record finds it as it was.
+- **Restricted things are not on the page.** A CPF, a diet or the reason of a
+  standing is asked for with a purpose, shown in a dialog, and forgotten when it
+  closes.
+- Every word of the API becomes Portuguese in one file, `words.ts`.
+- **Beside a phone goes `WhatsAppButton.svelte`.** It shows nothing when the phone
+  is missing or does not work. The number goes only to WhatsApp's address.
+
+In the test stack, log in as `vol-rh-computador` (decides and reads everything)
+or `vol-gerente-computador` (sees, does not decide), password `123456`.
+
 ## Início, the front page
 
 The pages each person's roles open, in one event (`?evt=26BR`; without it, the
