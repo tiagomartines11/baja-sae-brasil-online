@@ -61,6 +61,7 @@ final class Servicos
     public readonly Formularios $formularios;
     public readonly Envios $envios;
     public readonly Itens $itens;
+    public readonly ItensRh $itensRh;
     public readonly Modelos $modelos;
     public readonly Fila $fila;
     public readonly Campanhas $campanhas;
@@ -115,6 +116,7 @@ final class Servicos
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->envios);
         $cpfInformado = new CpfInformado($banco, $this->pessoas, $this->cpf);
         $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $conhecidos, $this->guardadas);
+        $this->itensRh = new ItensRh($banco, $relogio, $this->itens);
         $publicos = new Publicos($banco, $relogio, $this->pessoas);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros);
         $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos));

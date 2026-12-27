@@ -669,7 +669,7 @@ given (`itens`):
 
 `prazo` is the deadline and `lembretes` the days before it, as in `"7,3,1"`.
 **A deadline never cancels anybody.** Whoever is late goes on HR's list
-(`itens->atrasados()`), and can still answer. One person can have a deadline of
+(`itensRh->pendentes()`), and can still answer. One person can have a deadline of
 their own. `dias_para_chamados` is how many days somebody called from the
 waitlist gets.
 
@@ -1505,6 +1505,8 @@ the contract. In the order HR uses them:
 | after publishing: everybody, in any state | `candidatos->daRodada($rodadaId, $filtros, $user, $pagina)`. Filters `estado` and `texto`. With `estado` `lista_de_espera`, in the order of the waitlist |
 | open places and who fits | `candidatos->vagas`, `quemCabe` |
 | call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` |
+| what is still to do: how each item is going, who is missing what | `itensRh->daRodada`, `pendentes` (filters `item` and `atrasado`), `dePessoa` |
+| a signed document, a shirt handed over, a deadline for one person | `itensRh->documento`, `marcar`, `mudarPrazo`. Do not call `itens->...` from HR's pages: it does not ask who is asking |
 | for who leads an activity | `demandas->listar`, `candidatos->daAtividade` |
 
 What a definition of rules looks like is in [Rules](#rules).
