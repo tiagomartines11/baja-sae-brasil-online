@@ -17,18 +17,20 @@ final class RegistrationView
     /**
      * One line of the list.
      *
-     * @param array<string, mixed> $item AnaliseCadastros::listar()
-     * @param array{id: int, code: string, name: string}|null $suggested the rank for somebody new
+     * @param array<string, mixed> $item AnaliseCadastros::listar(), or ler()
      */
-    public static function item(array $item, ?array $suggested): array
+    public static function item(array $item): array
     {
+        $suggested = $item['cargo_sugerido'];
         return [
             'id' => $item['cadastro_id'], 'name' => $item['nome'], 'nickname' => $item['apelido'], 'state' => $item['estado'], 'sent_at' => VolunteerArea::moment($item['enviado_em']),
             'cpf' => $item['cpf'], 'identity_checked' => $item['identidade_conferida'], 'graduated' => $item['formado'],
-            'rank' => $item['cargo'] === null ? null : ['code' => $item['cargo']['codigo'], 'name' => $item['cargo']['nome']], 'suggested_rank' => $suggested,
+            'rank' => $item['cargo'] === null ? null : ['code' => $item['cargo']['codigo'], 'name' => $item['cargo']['nome']], 
+            // For somebody without one: by their education, or what an old spreadsheet says.
+            'suggested_rank' => $suggested === null ? null : ['id' => (int) $suggested['cargo_id'], 'code' => $suggested['codigo'], 'name' => $suggested['nome']],
             // Their own words about teams, and what HR decided about them: null while it waits.
             'relation' => $item['relacao'] === null ? null : ['id' => $item['relacao']['relacao_id'], 'text' => $item['relacao']['texto'], 'result' => self::result($item['relacao'])],
-            'to_check' => self::toCheck(['cargo_sugerido' => $suggested] + $item),
+            'to_check' => self::toCheck($item),
             // "This is wrong", about their history, waiting for an answer. It does not stop an approval.
             'mistakes' => $item['apontamentos'],
         ];
@@ -38,7 +40,7 @@ final class RegistrationView
      * What somebody has to look at before approving. With an empty list, the
      * registration can be approved together with others.
      *
-     * @param array<string, mixed> $item listar()'s with "cargo_sugerido", or ler()'s
+     * @param array<string, mixed> $item listar()'s, or ler()'s
      * @return string[]
      */
     public static function toCheck(array $item): array
@@ -86,10 +88,11 @@ final class RegistrationView
         [$program, $user] = [HrArea::program($request), HrArea::user($request)];
         $services = $area->services;
         $person = $record['pessoa_id'];
-        $suggested = $record['cargo_sugerido'];
         $standing = $services->analiseCadastros->situacao($person, $program, $user);
         $data = $record['dados'];
-        return self::item($record, $suggested === null ? null : ['id' => (int) $suggested['cargo_id'], 'code' => $suggested['codigo'], 'name' => $suggested['nome']]) + [
+        return self::item($record) + [
+            // Seats, and not ranks: somebody may have both.
+            'committees' => array_map(static fn(array $c): array => ['name' => $c['comite'], 'position' => $c['funcao'], 'from' => $c['inicio'], 'to' => $c['fim']], $record['comites']),
             // What the profile needs before they can sign up, and whatever looks wrong in it, needed or not.
             'missing' => VolunteerRegistration::missing($record['faltas']),
             'wrong' => array_map(static fn(string $field, string $message): array => ['field' => CardView::withCard($field), 'message' => $message], array_keys($record['corrigir']), array_values($record['corrigir'])),
@@ -105,8 +108,8 @@ final class RegistrationView
             'teams' => array_map(static fn(array $v): array => ['kind' => $v['tipo'], 'team' => $v['equipe'], 'school' => $v['escola'], 'from' => $v['inicio'], 'to' => $v['fim']], $record['vinculos']),
             'areas' => $record['areas'],
             'history' => array_map(static fn(array $h): array => [
-                'is_own' => $h['da_pessoa'], 'mistake' => $h['apontamento'] === null ? null : ['id' => $h['apontamento']['apontamento_id'], 'text' => $h['apontamento']['texto'], 'at' => VolunteerArea::moment($h['apontamento']['quando'])],
-                'year' => (int) $h['ano'], 'day' => $h['dia'], 'event' => $h['evento'], 'activity' => $h['atividade'], 'certainty' => $h['certeza'], 'result' => $h['resultado'],
+                'id' => $h['historico_id'], 'is_own' => $h['da_pessoa'], 'mistake' => $h['apontamento'] === null ? null : ['id' => $h['apontamento']['apontamento_id'], 'text' => $h['apontamento']['texto'], 'at' => VolunteerArea::moment($h['apontamento']['quando'])],
+                'year' => (int) $h['ano'], 'day' => $h['dia'], 'event' => $h['evento'], 'event_code' => $h['evento_codigo'], 'activity' => $h['atividade'], 'activity_id' => (int) $h['atividade_catalogo_id'], 'certainty' => $h['certeza'], 'result' => $h['resultado'],
             ], $record['historico']),
             'identity' => $record['identidade'] === null ? null : ['means' => $record['identidade']['meio'], 'at' => VolunteerArea::moment($record['identidade']['em']), 'by' => $record['identidade']['por']],
             'account' => self::account($area, $person),

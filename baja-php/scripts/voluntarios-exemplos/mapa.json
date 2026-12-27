@@ -11,7 +11,7 @@
     "sae_associado": "Sócio SAE"
   },
   "ignorar_se": {"coluna": "Tipo", "valores": ["Imprensa", "Patrocinador", "Organização"]},
-  "cargo": {"coluna": "Cargo 2026", "inicio": "2026-01-01", "valores": {"Comissário": "comissario", "Assessor Técnico": "assessor", "Juiz": "juiz", "-": null}},
+  "cargo": {"coluna": "Cargo 2026", "inicio": "2026-01-01", "valores": {"Comissário": "comissario", "Assessor Técnico": "assessor", "Juiz": "juiz", "Comitê": {"sugerir": "juiz"}, "-": null}},
   "formacao": [{"nivel": "graduacao", "curso": "Curso", "escola": "Escola", "ano": "Ano de formatura"}],
   "areas": {"coluna": "Áreas", "separador": ",", "valores": {"Projeto mecânico": "Projeto mecânico", "Eletrônica": "Eletrônica"}},
   "vinculos": [{"tipo": "ex-membro", "escola": "Escola", "equipe": "Equipe"}],

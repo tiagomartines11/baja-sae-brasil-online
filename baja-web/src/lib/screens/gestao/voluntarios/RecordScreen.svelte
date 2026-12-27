@@ -21,24 +21,31 @@
 	import EvaluateDialog from './components/EvaluateDialog.svelte';
 	import ExceptionDialog from './components/ExceptionDialog.svelte';
 	import IdentityDialog from './components/IdentityDialog.svelte';
+	import HistoryBlocks from './components/HistoryBlocks.svelte';
+	import HistoryDialog from './components/HistoryDialog.svelte';
 	import MistakeDialog from './components/MistakeDialog.svelte';
 	import NameDialog from './components/NameDialog.svelte';
 	import RelationEvaluation from './components/RelationEvaluation.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
-	import { API, CPF, educationLine, historyLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems } from './words.ts';
+	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems, seatLine } from './words.ts';
 
 	let { program, id }: { program: ManagedProgram; id: string } = $props();
 	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
 
 	type Reveal = { title: string; read: (purpose: string) => Promise<string[]> };
-	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | 'name' | 'mistake' | 'exception' | null>(null);
-	let mistake = $state.raw<Registration['history'][number] | null>(null);
+	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | null>(null);
+	/** The line of the history that a dialog is about. */
+	let line = $state.raw<Registration['history'][number] | null>(null);
 	/** The event somebody was just let into. */
 	let news = $state('');
 	let reveal = $state.raw<Reveal | null>(null);
 	let heading = $state<HTMLElement>();
 
 	const ask = <Answer,>(path: string, body: object) => session.send<Answer>('POST', `${API}/registration/${path}?prog=${program.id}`, { id: Number(id), ...body });
+	function openLine(what: 'mistake' | 'correction', fact: Registration['history'][number]) {
+		line = fact;
+		open = what;
+	}
 	const readCpf = (): Reveal => ({ title: 'CPF completo', read: async (purpose) => [(await ask<{ cpf: string | null }>('read-cpf', { purpose })).cpf ?? 'Não há CPF neste cadastro.'] });
 	const readReason = (): Reveal => ({ title: 'Motivo da situação', read: async (purpose) => [(await ask<{ reason: string }>('read-standing-reason', { purpose })).reason] });
 	const readAnswers = (signup: number): Reveal => ({
@@ -125,10 +132,8 @@
 						record={data}
 						mayApprove={program.may_approve}
 						onname={() => (open = 'name')}
-						onmistake={(fact) => {
-							mistake = fact;
-							open = 'mistake';
-						}}
+						oncorrect={(fact) => openLine('correction', fact)}
+						onright={(fact) => openLine('mistake', fact)}
 					/>
 					<section>
 						<h2>Para decidir</h2>
@@ -138,8 +143,8 @@
 								row('Formação', data.education.map(educationLine), problemOf(problems, 'education.items')),
 								...(data.teams.length === 0 ? [] : [row('Equipes no histórico', data.teams.map(teamLine))]),
 								row('Cargo', [data.rank !== null ? data.rank.name : data.suggested_rank !== null ? `Ainda sem cargo. Sugerido: ${data.suggested_rank.name}` : 'Ainda sem cargo']),
+								...(data.committees.length === 0 ? [] : [row('Comitês', data.committees.map(seatLine))]),
 								row('Situação', [standingLine(data.standing)]),
-								row('Já trabalhou em', data.history.map(historyLine)),
 								row('Áreas de experiência', data.areas),
 								...(data.motivation === null ? [] : [row('Por que quer participar', [data.motivation])])
 							]}
@@ -147,6 +152,12 @@
 						{#if data.standing.has_reason && program.may_read_sensitive}
 							<div class="buttons"><button type="button" class="button" onclick={() => (reveal = readReason())}>Ver o motivo da situação</button></div>
 						{/if}
+					</section>
+
+					<section aria-labelledby="history">
+						<h2 id="history">Já trabalhou em</h2>
+						<HistoryBlocks history={data.history} oncorrect={(fact) => openLine('correction', fact)} />
+						{#if data.history.some((fact) => fact.is_own)}<p class="muted">O que a própria pessoa contou, só ela pode mudar.</p>{/if}
 					</section>
 
 					<section aria-label="Vínculo com equipes">
@@ -243,7 +254,9 @@
 			{:else if open === 'name'}
 				<NameDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'mistake'}
-				{#if mistake !== null}<MistakeDialog {program} record={data} fact={mistake} ondone={() => screen.reload()} onclose={closed} />{/if}
+				{#if line !== null}<MistakeDialog {program} record={data} fact={line} ondone={() => screen.reload()} onclose={closed} />{/if}
+			{:else if open === 'correction'}
+				{#if line !== null}<HistoryDialog {program} record={data} fact={line} ondone={() => screen.reload()} onclose={closed} />{/if}
 			{:else if open === 'exception'}
 				<ExceptionDialog {program} record={data} ondone={(event) => (news = `Agora esta pessoa pode se inscrever em: ${event}.`)} onclose={closed} />
 			{:else if open !== null}

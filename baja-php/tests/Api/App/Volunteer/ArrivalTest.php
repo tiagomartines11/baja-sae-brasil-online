@@ -95,6 +95,12 @@ final class ArrivalTest extends VolunteerApiTestCase
 
         $this->enviarFila();
         $this->assertCount(1, $this->carteiro->enviados, 'only the known address gets an e-mail');
+
+        // Copied from a message with a space in the middle: it is still an address. "ana" is not.
+        $this->assertEquals($known, $this->post($someone, 'ask-link', ['email' => ' outra @exemplo.invalid ']));
+        $wrong = $this->post($someone, 'ask-link', ['email' => 'ana']);
+        $this->assertRefused(422, 'invalid_fields', $wrong);
+        $this->assertSame(['email'], array_keys($wrong->body['fields']));
     }
 
     /** An invitation connects the account, whatever its own address is. */

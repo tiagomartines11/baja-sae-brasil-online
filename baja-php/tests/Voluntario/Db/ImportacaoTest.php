@@ -482,6 +482,64 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         ));
     }
 
+    /**
+     * The old spreadsheets have "Comitê" in the column of the rank. It is not
+     * one, so nobody gets a rank from it, and HR chooses. The example's
+     * mapping says to suggest Juiz.
+     *
+     *     Bia    worked, and says Comitê    waits for HR although she worked
+     *     Caio   was Juiz before            keeps his rank, and nobody waits
+     */
+    public function testComiteInTheColumnOfTheRank(): void
+    {
+        $bia = ['nome' => 'Bia Teste', 'email' => 'bia@exemplo.invalid', 'a26_5' => 'SEG'];
+        $caio = ['nome' => 'Caio Teste', 'email' => 'caio@exemplo.invalid', 'a26_5' => 'SEG'];
+        $this->gravar($this->planilha([['cargo' => 'Juiz'] + $caio]));
+        for ($vez = 1; $vez <= 2; $vez++) {
+            $this->assertSame(Comando::OK, $this->gravar($this->planilha([['cargo' => 'Comitê'] + $bia, ['cargo' => 'comite'] + $caio])), $this->saida);
+            $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
+            $lista = array_column($this->s->analiseCadastros->listar('ZZEXEMPLO', [], $rh)->itens, null, 'nome');
+            $this->assertSame(['em_analise', null, 'juiz'], [$lista['Bia Teste']['estado'], $lista['Bia Teste']['cargo'], $lista['Bia Teste']['cargo_sugerido']['codigo']]);
+            $this->assertSame(['aprovado', 'juiz', null], [$lista['Caio Teste']['estado'], $lista['Caio Teste']['cargo']['codigo'], $lista['Caio Teste']['cargo_sugerido']]);
+            $this->assertSame(2, $this->quantas('voluntario_cadastro_mudanca'), 'Importing again changes nothing.');
+        }
+    }
+
+    /**
+     * The order of the spreadsheets does not matter. An older one, with no
+     * column to say Comitê, had approved Bia because she worked. Then comes
+     * one that says Comitê, and she waits for HR. After HR has decided, no
+     * import changes it.
+     */
+    public function testComiteInALaterSpreadsheet(): void
+    {
+        $bia = ['nome' => 'Bia Teste', 'email' => 'bia@exemplo.invalid', 'a26_5' => 'SEG'];
+        $estado = fn() => $this->banco->linha("SELECT c.cadastro_id, c.estado, k.codigo FROM voluntario_cadastro c LEFT JOIN cargo k ON k.cargo_id = c.cargo_sugerido_id WHERE c.pessoa_id = ?", [$this->quem('bia@exemplo.invalid')]);
+        $this->gravar($this->planilha([$bia]));
+        $this->assertSame(['aprovado', null], array_slice(array_values($estado()), 1));
+        $this->gravar($this->planilha([['cargo' => 'Comitê'] + $bia]));
+        $this->assertStringContainsString('cargos sugeridos ao RH', $this->saida);
+        $this->assertSame(['em_analise', 'juiz'], array_slice(array_values($estado()), 1));
+        $this->gravar($this->planilha([$bia]));
+        $this->assertSame('em_analise', $estado()['estado'], 'The older one again: she still waits.');
+
+        $this->s->registroCadastro->mudar((int) $estado()['cadastro_id'], \Baja\Voluntario\EstadoCadastro::APROVADO, 'rh', 'teste');
+        $this->gravar($this->planilha([['cargo' => 'Comitê'] + $bia]));
+        $this->assertSame('aprovado', $estado()['estado']);
+    }
+
+    /** A mapping that makes Comitê a rank stops before anything is written, and says how to do it. */
+    public function testAMappingThatMakesComiteARank(): void
+    {
+        $mapa = $this->pasta . '/mapa-antigo.json';
+        file_put_contents($mapa, str_replace('{"sugerir": "juiz"}', '"juiz"', (string) file_get_contents($this->exemplo('mapa.json')), $trocas));
+        $this->assertSame(1, $trocas);
+        $codigo = (new ImportarComando($this->s, $this->dizer(), dirname(self::EXEMPLOS, 2)))->rodar(["--mapa=$mapa", '--arquivo=' . $this->planilha(), '--detalhes=' . $this->novosDetalhes(), '--gravar', '--autor=zzrbac_admin']);
+        $this->assertSame(Comando::FALHOU, $codigo);
+        $this->assertStringContainsString('sugerir', $this->saida);
+        $this->assertSame(0, $this->quantas('pessoa', "criado_em >= '2099-01-01'"));
+    }
+
     /** The base data: a simulation leaves nothing; the 2027 round got last year's activities, and has no event yet. */
     public function testTheBaseData(): void
     {

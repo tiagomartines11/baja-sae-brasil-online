@@ -26,7 +26,7 @@ final class HistoryTest extends VolunteerApiTestCase
     {
         parent::setUp();
         // The event of the tests happened last year, so it can be chosen.
-        $this->con->exec("UPDATE evento SET ano = 2098, nome = 'Competição Nacional 2098' WHERE evento_id = '96ZX'");
+        $this->con->exec("UPDATE evento SET ano = 2098, titulo = 'Competição Nacional 2098' WHERE evento_id = '96ZX'");
         [$this->project, $this->final] = array_map(fn(string $code): int => (int) $this->banco->valor("SELECT atividade_catalogo_id FROM atividade_catalogo WHERE programa_id = 'ZZEXEMPLO' AND codigo = ?", [$code]), ['projeto', 'final']);
         $this->ana = $this->registered('Ana Teste');
     }
@@ -34,7 +34,7 @@ final class HistoryTest extends VolunteerApiTestCase
     /** @param array<string, mixed> $change */
     private function add(Caller $caller, array $change = []): Answer
     {
-        return $this->post($caller, self::HISTORY, $change + ['event' => '96ZX', 'event_text' => null, 'year' => null, 'activity' => $this->project]);
+        return $this->post($caller, self::HISTORY, $change + ['event' => '96ZX', 'event_text' => null, 'year' => null, 'activities' => [$this->project]]);
     }
 
     /** @return list<array<string, mixed>> */
@@ -70,6 +70,25 @@ final class HistoryTest extends VolunteerApiTestCase
         $this->assertSame([], $this->ask('DELETE', $this->ana, self::HISTORY, ['id' => $corrected['id']])->body['card']['data']['facts']);
     }
 
+    /**
+     * She did two things at one event, and says so once. Then she sends one of
+     * them again, with a third: nothing is saved, not even the third, and the
+     * message says which one is already there.
+     */
+    public function testEverythingDoneAtOneEventAtOnce(): void
+    {
+        $third = (int) $this->banco->valor("SELECT atividade_catalogo_id FROM atividade_catalogo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'relatorio'");
+        $facts = $this->add($this->ana, ['activities' => [$this->project, $this->final]])->body['card']['data']['facts'];
+        $this->assertEqualsCanonicalizing([$this->project, $this->final], array_column($facts, 'activity_id'));
+        $this->assertSame(['96ZX'], array_values(array_unique(array_column($facts, 'event_code'))));
+
+        $again = $this->add($this->ana, ['activities' => [$this->final, $third]]);
+        $this->assertRefused(422, 'invalid_fields', $again);
+        $this->assertSame(['activities'], array_keys($again->body['fields']));
+        $this->assertStringContainsString('Já está no seu histórico', $again->body['fields']['activities']);
+        $this->assertCount(2, $this->facts($this->ana));
+    }
+
     /** What is wrong is said beside its field, with the page's names. */
     public function testTheErrorsHaveThePagesNames(): void
     {
@@ -77,7 +96,7 @@ final class HistoryTest extends VolunteerApiTestCase
             'year' => ['event' => null, 'event_text' => 'Regional', 'year' => 2100],
             'event_text' => ['event' => null, 'year' => 2097],
             'event' => ['event' => 'nao-existe'],
-            'activity' => ['activity' => null],
+            'activities' => ['activities' => []],
         ] as $field => $change) {
             $answer = $this->add($this->ana, $change);
             $this->assertRefused(422, 'invalid_fields', $answer);

@@ -75,23 +75,10 @@ final class RegistrationEndpoints
         }
         $program = HrArea::program($request);
         $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)));
-        $suggested = self::suggestedRanks($area, $program);
         return [
-            'items' => array_map(static fn(array $item): array => RegistrationView::item($item, $item['formado'] === null ? null : $suggested[(int) $item['formado']]), $page->itens),
+            'items' => array_map(RegistrationView::item(...), $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
-    }
-
-    /** The first rank of a student (0) and of a graduate (1); without it there is nothing to suggest. @return array<int, ?array{id: int, code: string, name: string}> */
-    private static function suggestedRanks(HrArea $area, string $program): array
-    {
-        $ranks = [];
-        foreach ([0, 1] as $graduated) {
-            $id = $area->services->ficha->cargoSugerido($area->services->programas->doCadastro($program), (bool) $graduated);
-            $row = $id === null ? null : $area->services->banco->linha('SELECT codigo, nome FROM cargo WHERE cargo_id = ?', [$id]);
-            $ranks[$graduated] = $row === null ? null : ['id' => $id, 'code' => $row['codigo'], 'name' => $row['nome']];
-        }
-        return $ranks;
     }
 
     private static function read(HrArea $area, Request $request): array

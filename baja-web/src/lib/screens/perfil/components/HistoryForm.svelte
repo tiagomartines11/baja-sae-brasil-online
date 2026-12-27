@@ -1,24 +1,30 @@
-<!-- One event somebody took part in: to add, or to correct one they added. -->
+<!--
+	What somebody did at an event. A new one: the event once, and everything
+	they did there ticked at once. Correcting one they added is about that one.
+-->
 <script lang="ts">
 	import type { components } from '#lib/api/app-api.d.ts';
 	import { ApiError } from '#lib/api/client.ts';
 	import { checkEventYear } from '#lib/validation/year.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import type { CardOf } from '../cards.ts';
+	import type { Fact } from '../history.ts';
 
-	type Fact = CardOf<'history'>['data']['facts'][number];
-	type Entry = components['schemas']['HistoryEntry'];
+	type Schemas = components['schemas'];
 
 	let {
 		fact,
+		facts,
 		options,
 		onsaved,
 		oncancel
 	}: {
-		/** The one to correct, or null for a new one. */
+		/** The one to correct, or null for a new event. */
 		fact: Fact | null;
+		/** What is in the history already: at the same event, it cannot be ticked again. */
+		facts: Fact[];
 		/** Null while they are on their way. */
-		options: components['schemas']['HistoryOptions'] | null;
+		options: Schemas['HistoryOptions'] | null;
 		onsaved: (card: CardOf<'history'>) => void;
 		oncancel: () => void;
 	} = $props();
@@ -32,11 +38,14 @@
 	let eventText = $state(start !== null && start.event_code === null ? start.event : '');
 	let year = $state(start?.year?.toString() ?? '');
 	let activity = $state<number | null>(start?.activity_id ?? null);
+	let ticked = $state<number[]>([]);
 	let errors = $state<Record<string, string>>({});
 	let failure = $state('');
 	let isSaving = $state(false);
 
 	const isOther = $derived(event === OTHER);
+	const already = $derived(facts.filter(({ event_code }) => event_code !== null && event_code === event).map(({ activity_id }) => activity_id));
+	const toAdd = $derived(ticked.filter((id) => !already.includes(id)));
 
 	function check(): Record<string, string> {
 		const wrong: Record<string, string> = {};
@@ -44,7 +53,8 @@
 		if (isOther && eventText.trim() === '') wrong.event_text = 'Escreva o nome do evento.';
 		const yearError = isOther ? checkEventYear(year).error : null;
 		if (yearError !== null) wrong.year = yearError;
-		if (activity === null) wrong.activity = 'Escolha o que você fez.';
+		if (fact !== null && activity === null) wrong.activity = 'Escolha o que você fez.';
+		if (fact === null && toAdd.length === 0) wrong.activities = 'Marque pelo menos uma atividade.';
 		return wrong;
 	}
 
@@ -57,19 +67,17 @@
 
 	async function save(submitted: SubmitEvent) {
 		submitted.preventDefault();
+		if (isSaving) return;
 		errors = check();
 		failure = '';
-		if (Object.keys(errors).length > 0 || activity === null || isSaving) return;
+		if (Object.keys(errors).length > 0) return;
 		isSaving = true;
-		const entry: Entry = {
-			...(fact === null ? {} : { id: fact.id }),
-			event: isOther ? null : event,
-			event_text: isOther ? eventText.trim() : null,
-			year: isOther ? Number(year) : null,
-			activity
-		};
+		const where = { event: isOther ? null : event, event_text: isOther ? eventText.trim() : null, year: isOther ? Number(year) : null };
 		try {
-			onsaved((await session.send<{ card: CardOf<'history'> }>(fact === null ? 'POST' : 'PUT', '/profile/history', entry)).card);
+			const answer = await (fact === null
+				? session.send<{ card: CardOf<'history'> }>('POST', '/profile/history', { ...where, activities: toAdd } satisfies Schemas['HistoryAddition'])
+				: session.send<{ card: CardOf<'history'> }>('PUT', '/profile/history', { ...where, id: fact.id, activity } satisfies Schemas['HistoryEntry']));
+			onsaved(answer.card);
 		} catch (cause) {
 			if (cause instanceof ApiError && Object.keys(cause.fields).length > 0) errors = cause.fields;
 			else failure = cause instanceof ApiError ? cause.message : 'Tente de novo em instantes.';
@@ -99,13 +107,30 @@
 		{@render message('year')}
 	{/if}
 
-	<label for="history-activity">O que você fez</label>
-	<select id="history-activity" class="input" aria-describedby="history-activity-message" aria-invalid={'activity' in errors} bind:value={activity}>
-		<option value={null} disabled>{options === null ? 'Carregando…' : 'Escolha'}</option>
-		<!-- The spaces show what is part of what: a <select> has no other way. -->
-		{#each options?.activities ?? [] as { id, name, level } (id)}<option value={id}>{'\u00a0\u00a0\u00a0'.repeat(level)}{name}</option>{/each}
-	</select>
-	{@render message('activity')}
+	{#if fact === null}
+		<!-- Above the list, and not below: the list is long, and the message has to be seen. -->
+		<fieldset aria-describedby="history-activities-message">
+			<legend>Marque tudo o que você fez neste evento</legend>
+			{@render message('activities')}
+			{#each options?.activities ?? [] as { id, name, level } (id)}
+				{@const isThere = already.includes(id)}
+				<label class="choice" style:margin-left="{level * 20}px">
+					{#if isThere}<input type="checkbox" checked disabled />{:else}<input type="checkbox" value={id} bind:group={ticked} />{/if}
+					<span>{name}{#if isThere}<small>Já está no seu histórico</small>{/if}</span>
+				</label>
+			{:else}
+				<p>Carregando…</p>
+			{/each}
+		</fieldset>
+	{:else}
+		<label for="history-activity">O que você fez</label>
+		<select id="history-activity" class="input" aria-describedby="history-activity-message" aria-invalid={'activity' in errors} bind:value={activity}>
+			<option value={null} disabled>{options === null ? 'Carregando…' : 'Escolha'}</option>
+			<!-- The spaces show what is part of what: a <select> has no other way. -->
+			{#each options?.activities ?? [] as { id, name, level } (id)}<option value={id}>{'\u00a0\u00a0\u00a0'.repeat(level)}{name}</option>{/each}
+		</select>
+		{@render message('activity')}
+	{/if}
 
 	<p class="message" role="alert">{failure}</p>
 	<div class="actions">
@@ -119,15 +144,32 @@
 		display: grid;
 		margin-top: var(--space-3);
 	}
-	label {
+	label:not(.choice),
+	legend {
 		margin-bottom: var(--space-1);
 		font: 600 16px/24px var(--font-data);
 	}
+	legend {
+		padding: 0;
+	}
+	fieldset {
+		display: grid;
+		gap: var(--space-1);
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	small {
+		display: block;
+		color: var(--ink-muted);
+		font-size: 14px;
+		line-height: 20px;
+	}
 	.message {
 		/* Two lines, whatever it holds. */
-		height: 44px;
+		min-height: 44px;
 		padding-top: var(--space-1);
-		overflow: hidden;
 		color: var(--danger);
 		font-size: 15px;
 		line-height: 20px;

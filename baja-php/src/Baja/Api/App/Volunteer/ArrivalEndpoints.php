@@ -65,9 +65,7 @@ final class ArrivalEndpoints
     private static function askLink(VolunteerArea $area, Request $request): array
     {
         $email = trim(self::text($request, 'email', 'Escreva o seu e-mail.'));
-        if (filter_var($email, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
-            throw ApiError::invalidFields(['email' => 'Confira o e-mail: ele parece incompleto.']);
-        }
+        // The service reads the address as the profile does: a space in the middle is fine.
         $area->services->contas->pedirLink($email, $area->program);
         // Nothing about what happened: the page always says the same.
         return ['asked' => true];
