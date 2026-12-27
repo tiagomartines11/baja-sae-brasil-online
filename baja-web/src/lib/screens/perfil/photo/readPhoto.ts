@@ -40,25 +40,22 @@ export function draw(canvas: HTMLCanvasElement, picture: ImageBitmap, crop: Crop
 	context.drawImage(picture, crop.x - side / 2, crop.y - side / 2, side, side, 0, 0, canvas.width, canvas.height);
 }
 
-/** As text, which is how a file goes inside JSON. */
-export function asBase64(file: Blob): Promise<string> {
-	return new Promise((done, failed) => {
-		const reader = new FileReader();
-		// "data:image/jpeg;base64,/9j/4AAQ...": the text is after the comma.
-		reader.onload = () => done(String(reader.result).split(',')[1] ?? '');
-		reader.onerror = () => failed(new PhotoProblem('Não conseguimos preparar esta foto. Escolha outra.'));
-		reader.readAsDataURL(file);
-	});
-}
-
-/** The file to send. */
-export async function toSend(picture: ImageBitmap, crop: Crop): Promise<Blob> {
+/**
+ * The file to send, as text (base64): that is how a file goes inside JSON.
+ *
+ * toDataURL and not toBlob, which looks like the better one: Chrome's toBlob
+ * waits until the page has nothing else to do, for up to 5 seconds, with the
+ * person looking at a button that seems to do nothing.
+ */
+export function toSend(picture: ImageBitmap, crop: Crop): string {
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = sentSide(picture, crop);
 	draw(canvas, picture, crop);
 	for (const quality of [0.88, 0.75, 0.5]) {
-		const file = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', quality));
-		if (file !== null && file.size <= MOST_BYTES) return file;
+		// "data:image/jpeg;base64,/9j/4AAQ...": the text is after the comma.
+		const text = canvas.toDataURL('image/jpeg', quality).split(',')[1] ?? '';
+		// Four letters for every three bytes.
+		if (text !== '' && (text.length * 3) / 4 <= MOST_BYTES) return text;
 	}
 	throw new PhotoProblem('Não conseguimos preparar esta foto. Escolha outra.');
 }

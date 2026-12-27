@@ -17,7 +17,7 @@
 	}: {
 		picture: ImageBitmap;
 		/** Throws when it was not saved. */
-		save: (photo: Blob) => Promise<void>;
+		save: (photo: string) => Promise<void>;
 		onclose: () => void;
 		/** Something to read before the button. */
 		children?: Snippet;
@@ -59,7 +59,7 @@
 
 	async function confirm() {
 		try {
-			await save(await toSend(picture, crop));
+			await save(toSend(picture, crop));
 		} catch (cause) {
 			// The dialog shows what an ApiError says, and nothing else.
 			throw cause instanceof PhotoProblem ? new ApiError(cause.message, 0, null) : cause;

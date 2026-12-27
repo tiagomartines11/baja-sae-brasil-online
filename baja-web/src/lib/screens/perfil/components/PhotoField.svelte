@@ -13,7 +13,7 @@
 	import { photoAddress, type CardOf, type Profile } from '../cards.ts';
 	import { HeldHeight } from '../heldHeight.svelte.ts';
 	import PhotoCrop from '../photo/PhotoCrop.svelte';
-	import { ACCEPTED, asBase64, PhotoProblem, readPhoto } from '../photo/readPhoto.ts';
+	import { ACCEPTED, PhotoProblem, readPhoto } from '../photo/readPhoto.ts';
 	import FieldFrame from './FieldFrame.svelte';
 	import PrivacyLine from './PrivacyLine.svelte';
 
@@ -51,8 +51,8 @@
 		picture = null;
 	}
 
-	async function save(photo: Blob) {
-		const body = { photo: await asBase64(photo), privacy_id: privacy.id };
+	async function save(photo: string) {
+		const body = { photo, privacy_id: privacy.id };
 		take((await session.send<{ card: CardOf<'photo'> }>('PUT', '/profile/photo', body)).card);
 	}
 	async function remove() {
