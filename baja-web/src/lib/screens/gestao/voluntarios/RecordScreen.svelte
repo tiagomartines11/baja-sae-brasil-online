@@ -52,7 +52,10 @@
 	const readReason = (): Reveal => ({ title: 'Motivo da situação', read: async (purpose) => [(await ask<{ reason: string }>('read-standing-reason', { purpose })).reason] });
 	const readAnswers = (signup: number): Reveal => ({
 		title: 'Respostas reservadas',
-		read: async (purpose) => (await ask<{ answers: { question: string; answer: string | null }[] }>('read-answers', { signup, purpose })).answers.map((a) => `${a.question} ${a.answer ?? 'Sem resposta'}`)
+		read: async (purpose) => {
+			const { answers } = await ask<{ answers: { question: string; answer: string | null; is_confirmed: boolean }[] }>('read-answers', { signup, purpose });
+			return answers.map((a) => `${a.question} ${a.answer === null ? 'Sem resposta' : a.is_confirmed ? a.answer : `${a.answer} (ainda não confirmada)`}`);
+		}
 	});
 
 	// On a phone the rest of the record is below the decision. A decided

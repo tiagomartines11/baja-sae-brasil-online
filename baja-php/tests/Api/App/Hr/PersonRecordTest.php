@@ -108,6 +108,47 @@ final class PersonRecordTest extends HrApiTestCase
     }
 
     /**
+     * Ana and Bia said at the sign-up what they cannot eat, and Ana gets a
+     * place. Only hers can be read, and only once the result is out. Before
+     * she confirms it for the event the page says so; after it, the answer is
+     * read from where she confirmed it. Each reading is written down.
+     */
+    public function testWhatSomebodyWithAPlaceCannotEat(): void
+    {
+        $data = self::exemplo('inscricao.json');
+        $forms = array_column($data['formularios'], null, 'codigo');
+        $forms['inscricao']['secoes'][] = $forms['alimentacao']['secoes'][0]; // The same questions, with the same codes.
+        $this->carregar(['formularios' => array_values($forms)] + $data);
+        [$ana, $bia] = [$this->registered('Ana Teste'), $this->registered('Bia Teste')];
+        $gluten = ['restricao' => ['valor' => ['gluten'], 'consentimento' => true]];
+        foreach ([$ana, $bia] as $caller) {
+            $this->assertSame(200, $this->sendForm($caller, 'signup?event=' . self::EVENT, $gluten + self::respostas())->status);
+        }
+        $candidacy = $this->decideInside($ana, EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO);
+        $this->decideInside($bia, EstadoCandidatura::ELEGIVEL, EstadoCandidatura::LISTA_DE_ESPERA);
+        [$hr, $reader] = [$this->hr(), $this->sensitiveReader()];
+        $read = function (Caller $volunteer) use ($hr, $reader): Answer {
+            $id = $this->registrationOf($volunteer);
+            [$signup] = $this->record($hr, $id)->body['signups'];
+            $answer = $this->manage($reader, 'registration/read-answers', ['id' => $id, 'signup' => $signup['id'], 'purpose' => 'Cozinha']);
+            $this->assertSame($signup['has_sensitive_answers'], $answer->status === 200, 'The page shows the button only when there is something to read.');
+            return $answer;
+        };
+        $this->assertRefused(403, 'forbidden', $read($ana));
+
+        $this->publicar();
+        [$first] = $read($ana)->body['answers'];
+        $this->assertStringContainsStringIgnoringCase('glúten', (string) $first['answer']);
+        $this->assertFalse($first['is_confirmed']);
+        $this->assertRefused(403, 'forbidden', $read($bia));
+
+        $item = $this->item('alimentacao');
+        $this->s->itens->responder($item, $candidacy, $this->s->itens->formulario($item, $candidacy)['versao_id'], $gluten);
+        $this->assertSame([$first['answer'], true], array_values(array_slice($read($ana)->body['answers'][0], 1)));
+        $this->assertSame(2, $this->quantas('pessoa_acesso_restrito', "tipo = 'resposta_sigilosa'"));
+    }
+
+    /**
      * Ana shows her driving licence. HR types the CPF printed on it. The
      * check only counts when it is the CPF on her record; what is wrong is
      * said next to the field, and never whose the other number is.

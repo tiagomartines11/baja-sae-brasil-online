@@ -631,7 +631,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The sensitive answers of one sign-up of this person */
+        /** The sensitive answers of one sign-up of this person, who has a place */
         post: operations["readSensitiveAnswers"];
         delete?: never;
         options?: never;
@@ -3304,6 +3304,8 @@ export interface operations {
                             question: string;
                             /** @description Null when it was left blank */
                             answer: string | null;
+                            /** @description False: they said it when they signed up, and did not confirm it yet for the event */
+                            is_confirmed: boolean;
                         }[];
                     };
                 };

@@ -343,7 +343,13 @@ foreach (['celular', 'computador'] as $device) {
     }
     $waiting('ultimodia', 'Eva Escalada');
     $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
-    $signUp($known, ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);
+    $signUp($known, $eats = ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);
+    // What she eats may only be read where she has a place, and the result is out: in the closed event.
+    // Its competition is on the same days as this one, so there she only does reports.
+    $reports = (int) $signUpFor($closedEvent, $known, ['rodadas' => ['relatorios']] + $eats)['relatorios'];
+    foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
+        $s->candidaturas->mudar($reports, $state, 'selecao');
+    }
 }
 // One part of the closed event has its result out, and the other not yet. Then it closes.
 $s->publicacao->publicar($closedRounds['relatorios'], $hr);

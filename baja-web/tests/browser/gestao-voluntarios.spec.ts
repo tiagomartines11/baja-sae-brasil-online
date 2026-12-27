@@ -245,8 +245,10 @@ test('a record: what is there, and what has to be asked for', async ({ page }, i
 	// None of the three restricted things came with the page.
 	for (const secret of [cpf, 'Motivo que poucos podem ler', 'Vegana']) await expect(page.locator('main')).not.toContainText(secret);
 
+	// She signed up for two events, and has a place in one: only there can somebody read what she eats.
+	await expect(page.getByRole('button', { name: 'Ver respostas reservadas' })).toHaveCount(1);
 	const dialog = page.getByRole('dialog');
-	for (const [button, secret] of [['Ver o CPF completo', cpf], ['Ver o motivo da situação', 'Motivo que poucos podem ler'], ['Ver respostas reservadas', 'Vegana']]) {
+	for (const [button, secret] of [['Ver o CPF completo', cpf], ['Ver o motivo da situação', 'Motivo que poucos podem ler'], ['Ver respostas reservadas', 'Vegana (ainda não confirmada)']]) {
 		await page.getByRole('button', { name: button }).click();
 		await dialog.getByRole('button', { name: 'Ver' }).click();
 		await expect(dialog.getByRole('alert')).toHaveText('Diga para que você precisa ver isto.');

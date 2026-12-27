@@ -1158,7 +1158,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/registration/read-answers:
     post:
-      summary: 'The sensitive answers of one sign-up of this person'
+      summary: 'The sensitive answers of one sign-up of this person, who has a place'
       operationId: readSensitiveAnswers
       x-access: permission:voluntario.read_sensitive
       parameters:
@@ -1191,10 +1191,11 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [question, answer]
+                      required: [question, answer, is_confirmed]
                       properties:
                         question: { type: string }
                         answer: { type: [string, 'null'], description: Null when it was left blank }
+                        is_confirmed: { type: boolean, description: 'False: they said it when they signed up, and did not confirm it yet for the event' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/registration/read-standing-reason:
     post:

@@ -15,7 +15,6 @@ use Baja\Pessoa\MesmaPessoa;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Permission\Permission;
-use Baja\Voluntario\Formulario\Dono;
 
 /**
  * What HR does on a person's record, besides deciding about the registration.
@@ -83,25 +82,24 @@ final class PersonEndpoints
         return ['cpf' => $area->services->cpf->ler($registration['person'], HrArea::user($request), $purpose)];
     }
 
-    /** The sign-up has to be one of this person's: any other answers like one that does not exist. */
+    /**
+     * What they cannot eat, for example. Only of somebody with a place, once
+     * the result is out: the service refuses the rest. The sign-up has to be
+     * one of this person's: any other answers like one that does not exist.
+     */
     private static function readAnswers(HrArea $area, Request $request): array
     {
         $purpose = self::purpose($request);
         $registration = $area->registration($request, Permission::VOLUNTARIO_READ_SENSITIVE);
         $signup = $request->body['signup'] ?? null;
         $theirs = array_column($area->services->analiseInscricoes->daPessoa($registration['person'], HrArea::program($request), HrArea::user($request)), 'inscricao_id');
-        $form = in_array($signup, $theirs, true) ? $area->services->envios->ultimo(Dono::inscricao($signup)) : null;
-        if ($form === null) {
+        if (!in_array($signup, $theirs, true)) {
             throw ApiError::forbidden();
         }
-        $values = $area->services->envios->lerSigilosas((int) $form['envio_id'], HrArea::user($request), $purpose);
-        $answers = [];
-        foreach ($area->services->envios->ler((int) $form['envio_id']) as $question) {
-            if ($question['sensivel']) {
-                $answers[] = ['question' => $question['enunciado'], 'answer' => self::inWords($values[$question['codigo']] ?? null)];
-            }
-        }
-        return ['answers' => $answers];
+        return ['answers' => array_map(
+            static fn(array $a): array => ['question' => $a['enunciado'], 'answer' => self::inWords($a['valor']), 'is_confirmed' => $a['confirmada']],
+            $area->services->envios->lerSigilosasDaInscricao($signup, HrArea::user($request), $purpose)
+        )];
     }
 
     /** Sensitive questions are texts or choices; a choice comes as its options. */
