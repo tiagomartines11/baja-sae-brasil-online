@@ -12,7 +12,7 @@
  *
  * Tests run at the same time, so each uses cars no other test uses.
  */
-import { type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { expect } from './fixtures';
 
 const EVENT = '13SE';
@@ -36,6 +36,14 @@ export function address(prova: string, car?: number): string {
 }
 
 export const statusBar = (page: Page) => page.locator('.status');
+
+/** Where something is in the page. Not on the screen: a browser may scroll to the field it goes to, and that moves nothing. */
+export function placeOf(thing: Locator) {
+	return thing.evaluate((element) => {
+		const { left, top, width, height } = element.getBoundingClientRect();
+		return { left: left + scrollX, top: top + scrollY, width, height };
+	});
+}
 
 /** The sheet as the server has it now, asked with the page's own login. */
 export async function onServer(page: Page, prova: string, car: number) {

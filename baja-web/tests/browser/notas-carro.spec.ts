@@ -6,7 +6,7 @@
  * sees and does.
  */
 import { expect, logIn, test } from './fixtures';
-import { address, carFor, fillNormal, judges, onServer, saveAs, statusBar } from './notas';
+import { address, carFor, fillNormal, judges, onServer, placeOf, saveAs, statusBar } from './notas';
 
 test('save and go on to the next present car', async ({ page }, info) => {
 	// Car 9 did not come: after 8 comes 10. (The computer's run has its own cars.)
@@ -34,13 +34,13 @@ test('a problem shows when the field is left, in room that was already there', a
 	await logIn(page, judges(info).me);
 	await page.goto(address('NOR', carFor(info, 11)));
 	const penalty = page.getByLabel('Penalidade', { exact: true });
-	const before = await penalty.boundingBox();
+	const before = await placeOf(penalty);
 	await page.getByLabel('Tempo [s]').fill('4,355');
 	const time = page.locator('.field', { hasText: 'Tempo [s]' });
 	await expect(time).not.toContainText('casas decimais'); // not while still typing
 	await penalty.focus();
 	await expect(time).toContainText('No máximo 2 casas decimais.');
-	expect(await penalty.boundingBox()).toEqual(before);
+	expect(await placeOf(penalty)).toEqual(before);
 
 	// Saving points at everything that is missing, and saves nothing.
 	await page.getByRole('button', { name: 'Salvar', exact: true }).click();
