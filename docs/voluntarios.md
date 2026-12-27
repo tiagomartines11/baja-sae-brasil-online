@@ -1472,7 +1472,9 @@ the contract. In the order HR uses them:
 | Page | Service |
 |---|---|
 | settings of a round: hours of a normal day, limit of people, approvals | `ajustes->ler`, `mudarHoras`, `mudarLimite`, `mudarAprovacoes` |
-| demand: the lines, one line, its changes | `demandas->listar`, `salvar`, `fechar`, `reabrir`, `mudancas` |
+| the rounds where this user may write the demand | `demandas->minhas($user)`: HR, or who leads an activity |
+| what a line may have: days, activities, ranks, credentials | `demandas->opcoes($rodadaId, $user)`: HR, or who leads an activity of the round |
+| demand: the lines, one line, its changes | `demandas->listar`, `salvar`, `fechar`, `reabrir`, `mudancas`. Before publishing, a line may change or be closed also when an approved selection put people on it: the approval stops counting. After that it is `EM_USO` |
 | who leads each activity | `lideres->daRodada`, `nomear`, `tirar` |
 | rules: write, try, publish | `regras->fatos`, `ler`, `salvar`, `publicar`. `RegrasInvalidas::$erros` has a message for each block |
 | the public rules, on the sign-up page | `regras->publicas($rodadaId)`, no login |
