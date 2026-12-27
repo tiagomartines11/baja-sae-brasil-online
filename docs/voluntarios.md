@@ -411,8 +411,10 @@ login in the judge area, if they have none, from the forum account they
 connected. It is the only place where a volunteer gets a login. The access ends
 by itself with the round.
 
-Once people are counted on a line, only its note and a bigger quantity may
-change.
+Before the result is published, a line may always change or be closed, also when
+an approved selection already put people on it. The approval then stops counting,
+and the next run places everybody again. After publishing, a line with people on
+it only takes another note and a bigger quantity.
 
 ### Rules
 
