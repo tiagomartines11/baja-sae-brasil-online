@@ -16,6 +16,10 @@ use Baja\Voluntario\Selecao\Entrada;
  * "Tenda 1" and "Tenda 2" are for HR only (mostrar_ao_voluntario off), so the
  * person reads the activity above them, and once.
  *
+ * What is stored also has, in "onde", which activities it really was: the
+ * people of Tenda 1 may have a WhatsApp group of their own. It is never shown,
+ * and does not count as a change.
+ *
  * Nothing here reads the database.
  */
 final class Conteudo
@@ -43,7 +47,7 @@ final class Conteudo
     /**
      * @param array<array{dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{atividade_id: int}>}> $linhas the ones the person is on
      * @param array<int, array{id: int, nome: string}> $mostradas see mostradas()
-     * @return list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{id: int, nome: string}>}> in order; this is what is stored
+     * @return list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{id: int, nome: string, onde: int[]}>}> in order; this is what is stored. onde: the atividade_id behind what they read
      */
     public static function de(array $linhas, array $mostradas): array
     {
@@ -53,8 +57,9 @@ final class Conteudo
             foreach ($l['atividades'] as $a) {
                 $mostrada = $mostradas[$a['atividade_id']];
                 if ($atividades === [] || $atividades[count($atividades) - 1]['id'] !== $mostrada['id']) {
-                    $atividades[] = $mostrada;
+                    $atividades[] = $mostrada + ['onde' => []];
                 }
+                $atividades[count($atividades) - 1]['onde'][] = $a['atividade_id'];
             }
             return ['dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => $atividades];
         }, $linhas);

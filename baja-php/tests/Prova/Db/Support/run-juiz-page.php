@@ -1,6 +1,6 @@
 <?php
 /**
- * Runs ONE juiz page for a database test, the way php-fpm runs it behind
+ * Runs ONE page for a database test, the way php-fpm runs it behind
  * nginx, minus the web server and the forum login (JuizPages starts it).
  *
  * Why not a real HTTP request: CI has MySQL but no nginx, no forum and no
@@ -23,7 +23,14 @@
  * own). That is how the test reads where a page redirects to.
  *
  * Argument: a JSON object {page, username, event, get, post}, and
- * optionally dir: "juiz" (the default) or "fila", for a queue page.
+ * optionally:
+ *   dir   "juiz" (the default), "fila" for a queue page, or "resultados"
+ *         for a public results page (its redirects are not recorded: it is
+ *         in no namespace, so header() there is PHP's own);
+ *   site  the program nginx says the address is about (SITE_PROGRAMA);
+ *         left out, nothing is passed, as in any script.
+ * An empty event stands for an address that names none (/index.php), and an
+ * empty username for a visitor who is not logged in.
  * Output: one JSON object {status, location, body, logged} on the standard
  * output, written when the page ends, however it ends (normally, exit or
  * die). "logged" is what the page wrote with error_log(), its own log
@@ -53,7 +60,7 @@ namespace {
     $request = json_decode($argv[1] ?? '', true);
     $projectRoot = dirname(__DIR__, 4);
     $dir = (string)($request['dir'] ?? 'juiz');
-    if (!in_array($dir, ['juiz', 'fila'], true)) {
+    if (!in_array($dir, ['juiz', 'fila', 'resultados'], true)) {
         fwrite(STDERR, "Pasta desconhecida: $dir\n");
         exit(2);
     }
@@ -75,9 +82,12 @@ namespace {
     $_REQUEST = array_merge($_GET, $_POST);
     $query = http_build_query($_GET);
     $_SERVER['REDIRECT_EVENT'] = (string)$request['event'];
+    if (isset($request['site'])) {
+        $_SERVER['SITE_PROGRAMA'] = (string)$request['site'];
+    }
     $_SERVER['SCRIPT_NAME'] = '/' . $page;
     $_SERVER['QUERY_STRING'] = $query;
-    $_SERVER['REQUEST_URI'] = '/' . $request['event'] . '/' . $page . ($query === '' ? '' : '?' . $query);
+    $_SERVER['REQUEST_URI'] = '/' . ($request['event'] === '' ? '' : $request['event'] . '/') . $page . ($query === '' ? '' : '?' . $query);
     $_SERVER['REQUEST_METHOD'] = $_POST === [] ? 'GET' : 'POST';
     $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';
 
@@ -96,7 +106,13 @@ namespace {
     date_default_timezone_set('America/Sao_Paulo');
     define('Pos', 'Pos'); define('EquipeNum', 'EquipeNum'); define('Equipe', 'Equipe');
 
-    \Baja\Session::setForcedSession((string)$request['username']);
+    if ((string)$request['username'] !== '') {
+        \Baja\Session::setForcedSession((string)$request['username']);
+    }
+    if ($dir === 'resultados') {
+        // The public path: no forum session (baja-app-resultados.conf.template).
+        putenv('SKIP_AUTH=1');
+    }
 
     // The page's own error_log() lines, kept apart from PHP's warnings.
     $GLOBALS['__juizPageLog'] = (string) tempnam(sys_get_temp_dir(), 'juizpage');
@@ -126,6 +142,10 @@ namespace {
             'logged' => $logged,
         ], JSON_INVALID_UTF8_SUBSTITUTE);
     });
+
+    // The last step of src/bootstrap.php. An event that does not exist ends
+    // the request here, with a 404.
+    \Baja\Evento\EventoDoPedido::definir();
 
     // php-fpm runs a script from its own folder; the pages count on it.
     chdir($juiz);

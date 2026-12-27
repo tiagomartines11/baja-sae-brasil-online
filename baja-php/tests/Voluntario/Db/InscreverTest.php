@@ -121,11 +121,11 @@ final class InscreverTest extends InscricaoDbTestCase
     public function testAnExceptionDoesNotOpenTheSameDays(): void
     {
         $ana = $this->pronta('Ana Teste');
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
-        $this->s->campanhas->abrirExcecao($graduandos, $ana, 'Combinado.', $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO')));
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
+        $this->s->campanhas->abrirExcecao($naoFormados, $ana, 'Combinado.', $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO')));
         $this->inscreverPelaPagina($ana);
 
-        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana, $graduandos));
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana, $naoFormados));
     }
 
     /**

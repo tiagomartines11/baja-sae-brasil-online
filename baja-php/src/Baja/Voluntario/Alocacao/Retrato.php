@@ -22,8 +22,9 @@ use Closure;
  *
  *     impede()   nobody may do it: the activity is one they are kept away from
  *     avisos()   somebody of HR may, saying why: outside their days, hours
- *                that overlap, no rank, no credential, answer about teams
- *                not evaluated, registration not approved
+ *                that overlap, not what the line asks for (Comitê, a rank, a
+ *                credential), answer about teams not evaluated, registration
+ *                not approved
  *
  * The words never have personal data: they end up in messages and records.
  */
@@ -150,8 +151,8 @@ final class Retrato
             'A pessoa não disse em que dias pode ir.' => $l['dia'] !== null && $p['periodos'] === [],
             'Fora dos dias ou horários que a pessoa informou.' => $l['dia'] !== null && $p['periodos'] !== []
                 && !Disponibilidade::de(array_map(static fn(array $q) => ['inicio' => $q[0], 'fim' => $q[1]], $p['periodos']))->cobre($l['inicio'], $l['fim']),
-            'Não tem o cargo que o lugar pede.' => !Motor::aceita(['credencial' => null] + $l, $p['fatos']),
-            'Não tem a credencial que o lugar pede.' => !Motor::aceita(['cargo' => null] + $l, $p['fatos']),
+            self::porqueNaoServe($l, $p) => !Motor::aceita(['credencial' => null] + $l, $p),
+            'Não tem a credencial que o lugar pede.' => !Motor::aceita(['comite' => false, 'cargo' => null] + $l, $p),
             'Falta avaliar o que a pessoa respondeu sobre vínculo com equipes.' => ($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA,
             'O cadastro de voluntário não está aprovado.' => $p['cadastro'] !== EstadoCadastro::APROVADO->value,
         ];
@@ -162,5 +163,15 @@ final class Retrato
             }
         }
         return array_keys(array_filter($avisos));
+    }
+
+    /** In words, for somebody who is not what the line asks for: Comitê, or a rank. */
+    private static function porqueNaoServe(array $linha, array $p): string
+    {
+        return match (true) {
+            $linha['comite'] => 'O lugar pede alguém do Comitê, e a pessoa não é Comitê neste evento.',
+            Motor::aceita(['credencial' => null] + $linha, ['comite' => false] + $p) => 'A pessoa é Comitê neste evento, e conta como Comitê, não como o cargo que o lugar pede.',
+            default => 'Não tem o cargo que o lugar pede.',
+        };
     }
 }

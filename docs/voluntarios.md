@@ -52,8 +52,8 @@ event only, and a seat in a regional one only at that regional's events. For
 example, a Juiz of the national committee is "Comitê" at the national event
 and "Juiz" at a regional one. A round with no event yet goes by the program of
 its campaign. The rule is in one class, `Papel`. It never counts as a rank: a
-place that asks for a Juiz asks for the rank. The list of ranks refuses one
-called "Comitê".
+line of the demand asks for Comitê, or for a rank ("Demand", below). The list of
+ranks refuses one called "Comitê".
 
 **Activities** come in two layers:
 
@@ -208,7 +208,7 @@ Two keys of a campaign are optional:
 
 | Key | What it says |
 |---|---|
-| `publico` | who it is for: `todos` (everybody, and the default), `graduandos` or `demais`. See [Who a campaign is for](#who-a-campaign-is-for) |
+| `publico` | who it is for: `todos` (everybody, and the default), `nao_formados` or `formados`. See [Who a campaign is for](#who-a-campaign-is-for) |
 | `emails` | texts for this campaign only: `convite`, `inscricao_recebida` or `lembrete`. One that is not here is the program's |
 
 `cadastro` says how the program registers its volunteers, for all its
@@ -333,6 +333,11 @@ written down in `pessoa_conta_mudanca`:
 | "I am new" | a new person. If the name or the address looks like somebody's, HR gets the pair in `pessoa_duplicata` |
 | HR, by hand | with a reason, and `voluntario.approve`. Connecting and disconnecting delete the diet the person had kept for the next event, so that a mistake shows it to nobody |
 
+**Nobody new before the program is ready.** While it has no `"cadastro"` in its
+JSON file, "I am new" is refused, and the pages say that registration has not
+opened yet. So **import the old spreadsheets first, and load `"cadastro"`
+last:** somebody who registered before the import would be there twice.
+
 Never by a name or a CPF they typed. When the system cannot tell, the page
 says the same thing whatever the reason, so nobody learns who is on file.
 
@@ -346,14 +351,15 @@ that day use the link. For Baja it is 2017-03-17. Without it, everybody does.
 
 ### Who a campaign is for
 
-An event may have two campaigns, one for undergraduates and one for everybody
-else. `publico` says which, from the education in the person's profile:
+An event may have two campaigns, one for people without a finished degree and
+one for people with one. SAE calls the first group "Comissários". `publico`
+says which, from the education in the person's profile:
 
 | `publico` | Who |
 |---|---|
 | `todos` | everybody |
-| `graduandos` | a degree in progress, and none finished |
-| `demais` | everybody else, also who never went to a university |
+| `nao_formados` | no finished degree: students, and also who neither graduated nor studies |
+| `formados` | a finished degree, also when they study for another one |
 
 - **Somebody it is not for** does not see it, is not invited and cannot sign up.
   HR can open an exception for one person, with a reason.
@@ -404,9 +410,23 @@ change moves all of those lines, and no line that has its own hours.
 ### Demand
 
 A line is one person's job on one day, times how many people. The job may be
-several activities in order: Finanças, then Dinâmico. It may ask for a rank ("at
-least Assessor", or exactly that one) and for a credential. An end before the
-start is on the next day. In a round of reports, a line has no day.
+several activities in order: Finanças, then Dinâmico. It may ask for Comitê or
+for a rank, and for a credential. An end before the start is on the next day. In
+a round of reports, a line has no day.
+
+HR plans each rank separately, and Comitê as if it were one more:
+
+| The line asks for | Takes |
+| --- | --- |
+| Comitê | whoever is Comitê at that event (`Papel`), whatever their rank |
+| exactly one rank (the default) | who has that rank and is **not** Comitê there |
+| a rank or above | who has that rank or a higher one, Comitê or not |
+| nothing | anybody |
+
+So a member of the committee never takes, without HR noticing, one of the places
+planned for a Juiz. `demandas->doEvento` adds up what a whole event needs and
+has, from all of its rounds that people go to, by activity and day. A place
+counts under what its line asks for, whoever is on it.
 
 Who leads an activity (`lideres->nomear`) edits the lines that are only theirs,
 and sees those shared with another activity. Appointing somebody creates their
@@ -583,7 +603,7 @@ people around freely. One person has at most one line a day.
 | | |
 |---|---|
 | **Always refused** | the line is full or closed; the person already has a line that day; HR keeps them away from that activity because of a team |
-| **Refused until HR says why** | outside the days they gave; hours that overlap; without the rank or the credential; an answer about teams that nobody evaluated; a registration not approved; they answered that they cannot on that day |
+| **Refused until HR says why** | outside the days they gave; hours that overlap; not what the line asks for (Comitê, a rank, a credential); an answer about teams that nobody evaluated; a registration not approved; they answered that they cannot on that day |
 
 The board (`quadro`) goes on showing what is not right about each person, also
 when it became so later. `sugerir` proposes people for the empty places, only
@@ -614,6 +634,26 @@ exactly as they read it.
 - Somebody who loses their place and gets one again starts afresh: the old
   versions stay on record and no longer count.
 
+### The WhatsApp group and a note
+
+Each activity of a round may have the link of its WhatsApp group and a short
+note, such as "Organizar com o chefe de prova" (`orientacoes`).
+
+- **Whoever has the link can enter the group** and see everybody's phone. So only
+  the people who work there, or below, read it, on their own page, and only after
+  HR sent them their allocation. It is not in the e-mails.
+- **An activity without its own uses the one above.** The link and the note do
+  so each by itself.
+- **HR and who leads the activity write them,** the leader also for the activities
+  below. Only a link that starts with `https://chat.whatsapp.com/` is accepted.
+- **They are read as they are now.** A corrected link reaches everybody at once,
+  with no new version to send, and nobody has to confirm again.
+- **Copying a round copies the notes and not the links:** the people in those
+  groups are the ones of last time.
+
+There is no history of these changes, so put nothing here that must be proved
+later.
+
 ### Changing the plan with people in it
 
 | Change | What happens |
@@ -621,7 +661,7 @@ exactly as they read it.
 | hours of a normal day | HR is told how many people would have to confirm again, and says yes |
 | hours or activities of a line | the same checks for everybody on it. HR sees who no longer fits, and says why they stay |
 | to an activity that somebody on the line is kept away from | refused, until they are moved |
-| day, rank or credential of a line | never. Make another line |
+| day of a line, or what it asks for (Comitê, rank, credential) | never. Make another line |
 
 Who leads an activity sees the people on it, and from which teams each must be
 kept away (`longe_de`): only the names of the teams, not why.
@@ -916,7 +956,7 @@ nobody twice.
 
 `de outro público` are the people this campaign is not for.
 `sem formação cadastrada` are those whose education we don't know: when the
-campaign is for `graduandos` or `demais`, they are not invited. To include them, add
+campaign is for `nao_formados` or `formados`, they are not invited. To include them, add
 `--com-formacao-desconhecida`. The page then asks for their education and shows
 the right sign-up.
 
@@ -1185,7 +1225,8 @@ and sends it **in the body** of a POST. Do not put it in an address.
    session. Null: no active account.
 2. `$s->contas->entrar($conta, $programa)` says who it is, or null. On null,
    offer both ways, always with the same words: "I am new" (`contas->criar`) and
-   "I volunteered before" (`contas->pedirLink`). When `conectada_agora` is true,
+   "I volunteered before" (`contas->pedirLink`). `criar` is refused (`ESTADO`)
+   while `programas->cadastroAberto($programa)` is false: say so before they type. When `conectada_agora` is true,
    tell them that the account was connected to an existing record.
    **An invitation somebody forwarded.** Before `usarLink`, show
    `contas->lerLink(secret, $conta)`: "Este convite foi enviado para Ana", with
@@ -1243,8 +1284,10 @@ and sends it **in the body** of a POST. Do not put it in an address.
 
 9. **What they will do at the event:** `minhaAlocacao->ler($candidaturaId, $pessoaId)`
    has the days, hours and activities that HR last sent, and what changed since
-   the version before; null while nothing was sent. An item of the kind
-   `alocacao` in `itens->da()` means: show this, with two buttons. "Confirmar"
+   the version before; null while nothing was sent. Each day has `orientacoes`:
+   under the name of the activity, the link of its WhatsApp group (`whatsapp`)
+   and a short text (`nota`). Either may be null, and the list may be empty. An
+   item of the kind `alocacao` in `itens->da()` means: show this, with two buttons. "Confirmar"
    is `minhaAlocacao->confirmar`, and also confirms the place at the event.
    "Não posso em alguns dias" is `naoPosso`, with the days: they keep their
    place, and HR decides. Leaving the event is another button, apart from
@@ -1425,7 +1468,7 @@ changed answer about teams waits for HR again.
 #### Signing up: `campanhas`, `inscricoes`
 
 ```php
-campanhas->abertas($programa)                  // as before, + publico (todos | graduandos | demais), publico_rotulo
+campanhas->abertas($programa)                  // as before, + publico (todos | nao_formados | formados), publico_rotulo
 campanhas->paraPessoa($programa, $pessoaId)    // campanhas: only the ones for them; falta_formacao: bool
 inscricoes->formulario($campanhaId, $pessoaId) // as before, + faltas, equipes { texto, respondida_em }
 inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrada, $equipes): array
@@ -1487,8 +1530,9 @@ e-mail texts of one campaign are in the JSON file, as `"emails"` inside the
 campaign: `convite`, `inscricao_recebida` and `lembrete`. One that is not there
 is the program's. `"publico"`, also there, says who the campaign is for.
 
-**Undergraduates** (`graduandos`) have a degree in progress and none finished.
-**Everybody else** (`demais`) includes who never went to a university. When what
+**Without a finished degree** (`nao_formados`, the "Comissários") are students,
+and also who neither graduated nor studies. **With one** (`formados`) includes
+who studies for another one. A technical course is not a degree. When what
 is on file does not say, we ask, and `voluntarios-convidar.php` does not invite
 them: it shows how many they are, and `--com-formacao-desconhecida` includes them.
 
@@ -1614,6 +1658,7 @@ What a definition of rules looks like is in [Rules](#rules).
 | the people: their days, and who has a free one | `alocacoes->pessoas` |
 | who could go on a line | `alocacoes->quemPode` |
 | put, move, take off | `alocacoes->colocar`, `mover`, `tirar`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` and a reason |
+| the WhatsApp group and the note of each activity, for HR and who leads it | `orientacoes->listar($rodadaId, $user)`: only the activities they may write in, with their own `whatsapp` and `nota`, and in `vale` what the people there read. `orientacoes->salvar($atividadeId, $whatsapp, $nota, $user)` writes both; null: none of its own |
 | suggestions for the empty places | `alocacoes->sugerir`, then `aceitar` with the ones HR ticked |
 | before sending: who would read what, and what changed | `enviosAlocacao->resumo`, `previa` |
 | send, and write down an answer that came by telephone | `enviosAlocacao->enviar`, `registrar`, `versoes` |
@@ -1628,6 +1673,17 @@ person's page.
 
 `motivo` is what HR writes for itself, and `mensagem` is what the person reads.
 Label the two fields so that nobody mixes them up.
+
+#### Demand by rank, with Comitê
+
+| Service | What it does with it |
+| --- | --- |
+| `demandas->salvar(...)` | `comite` (bool, false when left out): the line asks for whoever is Comitê at the event. With it, `cargo_id` must be null, or it is refused (`VALOR_INVALIDO`). As the whole line is sent every time, send `comite` back when saving a line that has it |
+| the same | `cargo_exato` left out, with a `cargo_id`, means **true**: that rank only. For "this rank or above", send `false` |
+| `demandas->listar(...)` | each line has `comite` (bool). When it is true, `cargo` is null, and that does **not** mean "any" |
+| `demandas->opcoes(...)` | `comite`: `codigo` and `nome`, for the choice next to `cargos`. It is not in `cargos`, because it has no `cargo_id` |
+| `demandas->mudancas(...)` | `antes` and `depois` have `comite` (bool), also in changes written before a line could ask for it |
+| `demandas->doEvento($eventoId, $user)` | places needed and filled in one event, by activity and day, split by Comitê, each rank and "any". The exact shape is on the function |
 
 ### For both
 

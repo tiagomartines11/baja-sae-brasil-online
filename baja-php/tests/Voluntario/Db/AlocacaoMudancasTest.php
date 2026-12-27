@@ -106,13 +106,13 @@ final class AlocacaoMudancasTest extends AlocacaoDbTestCase
         $this->assertSame([$linha], $this->lugares($bia));
     }
 
-    /** The day, the rank and the credential stay as they are, and there is never less room than people. Whoever leads the activity changes only the note and the quantity. */
+    /** The day, whom it asks for (Comitê or a rank) and the credential stay as they are, and there is never less room than people. Whoever leads the activity changes only the note and the quantity. */
     public function testWhatNeverChanges(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
         $this->por($ana, $linha = $this->linha('projeto', self::QUA));
         $credencial = $this->s->cadastros->idDoCodigo('tipo_credencial', 'ZZEXEMPLO', 'local');
-        foreach ([['dia' => self::QUI], ['cargo_id' => $this->cargo('assessor')], ['tipo_credencial_id' => $credencial]] as $mudanca) {
+        foreach ([['dia' => self::QUI], ['cargo_id' => $this->cargo('assessor')], ['comite' => true], ['tipo_credencial_id' => $credencial]] as $mudanca) {
             $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->salvar($this->rodada, $linha, $this->dados('projeto', self::QUA, $mudanca), $this->rh, 'porque sim', mesmoAssim: true));
             $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->previa($linha, $this->dados('projeto', self::QUA, $mudanca), $this->rh));
         }

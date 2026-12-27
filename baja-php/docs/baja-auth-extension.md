@@ -339,8 +339,9 @@ user now has a way back in rather than a dead end. Closing that would need
 
 ## Operating notes
 
-- **Updating the extension code** requires `docker compose down -v &&
-  docker compose up -d` because the `phpbb_baja_html` volume retains its
+- **Updating the extension code** in dev requires `docker compose down -v &&
+  docker compose up -d` (never on a server: there it arrives with a phpBB
+  upgrade, see [phpbb-upgrade.md](../../docs/phpbb-upgrade.md)) because the `phpbb_baja_html` volume retains its
   initial content; subsequent image rebuilds don't propagate into an
   existing volume. (This is a known docker volume gotcha, not specific
   to this extension.)

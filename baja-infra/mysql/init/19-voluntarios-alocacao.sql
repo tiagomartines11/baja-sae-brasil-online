@@ -1,7 +1,8 @@
 -- Volunteers, stage 4 (BAJAAPP-119), for the dev database.
 --
 -- Runs once, on the first boot of the mysql container, after 18. The same SQL
--- as PropelMigration_1798800000, which explains it, and records it as applied.
+-- as PropelMigration_1798750000 and _1798750100, which explain it, and records
+-- them as applied.
 
 SET NAMES utf8mb4;
 
@@ -76,5 +77,11 @@ ALTER TABLE `voluntario_item`
 ALTER TABLE `voluntario_item`
     MODIFY `dias_para_chamados` SMALLINT NULL COMMENT 'somebody called from the waitlist, or sent another allocation, has at least this many days, even after the deadline';
 
+ALTER TABLE `voluntario_atividade`
+    ADD COLUMN `grupo_whatsapp` VARCHAR(120) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT 'invitation link of its group. Whoever has it can enter: only for who works there. Empty: the one of the activity above',
+    ADD COLUMN `orientacao` VARCHAR(300) NULL COMMENT 'a short note for who works there. Empty: the one of the activity above',
+    ADD CONSTRAINT `voluntario_atividade_check_3` CHECK (`grupo_whatsapp` LIKE 'https://chat.whatsapp.com/_%');
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
-  (NULL, 1798800000);
+  (NULL, 1798750000),
+  (NULL, 1798750100);

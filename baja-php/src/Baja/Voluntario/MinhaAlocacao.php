@@ -7,6 +7,7 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use Baja\Voluntario\Alocacao\Conteudo;
+use Baja\Voluntario\Alocacao\Retratos;
 use Baja\Voluntario\Alocacao\Versoes;
 
 /**
@@ -22,14 +23,15 @@ use Baja\Voluntario\Alocacao\Versoes;
  */
 final class MinhaAlocacao
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Inscricoes $inscricoes, private Candidaturas $candidaturas, private Versoes $versoes)
+    public function __construct(private Banco $banco, private Clock $relogio, private Inscricoes $inscricoes, private Candidaturas $candidaturas, private Versoes $versoes, private Retratos $retratos, private OrientacoesAtividade $orientacoes)
     {
     }
 
     /**
-     * @return array{numero: int, enviada_em: string, dias: list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: string[]}>, mudancas: list<array{dia: ?string, antes: ?array, agora: ?array}>,
+     * @return array{numero: int, enviada_em: string, dias: list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: string[], orientacoes: list<array{atividade: string, whatsapp: ?string, nota: ?string}>}>, mudancas: list<array{dia: ?string, antes: ?array, agora: ?array}>,
      *         resposta: ?string, dias_que_nao_pode: string[], comentario: ?string, respondida_em: ?string, pode_responder: bool}|null null: nothing was sent yet, or they have no place in this part of the event.
      *         dias: one entry a day, the activities in order; dia is null where there are no days (reports); inicio and fim: AAAA-MM-DD HH:MM:SS, null where there are no hours. Empty: they have no activity for now.
+     *         orientacoes: the WhatsApp group and the note for who works there that day, as they are now, under the name the person reads; empty when there is neither (see OrientacoesAtividade)
      *         mudancas: against the version before; empty in the first one. resposta: confirmada, nao_posso or null. pode_responder: false once it is over, or when there is nothing to answer
      */
     public function ler(int $candidaturaId, int $pessoaId): ?array
@@ -41,9 +43,9 @@ final class MinhaAlocacao
         }
         $versao = $versoes[0];
         $resposta = $versao['respostas'][0] ?? null;
-        $c = $this->banco->linha('SELECT c.estado, r.fim FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
+        $c = $this->banco->linha('SELECT c.estado, c.rodada_id, r.fim FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
         return [
-            'numero' => $versao['numero'], 'enviada_em' => $versao['criado_em'], 'dias' => Conteudo::paraLer($versao['conteudo']),
+            'numero' => $versao['numero'], 'enviada_em' => $versao['criado_em'], 'dias' => $this->comOrientacoes($candidaturaId, (int) $c['rodada_id'], $versao['conteudo']),
             'mudancas' => isset($versoes[1]) ? Conteudo::mudancas($versoes[1]['conteudo'], $versao['conteudo']) : [],
             'resposta' => $resposta['resposta'] ?? null, 'dias_que_nao_pode' => $resposta['dias'] ?? [], 'comentario' => $resposta['comentario'] ?? null, 'respondida_em' => $resposta['quando'] ?? null,
             'pode_responder' => Versoes::esperaResposta($versao, $c, $this->agora()),
@@ -69,6 +71,39 @@ final class MinhaAlocacao
     public function naoPosso(int $candidaturaId, int $pessoaId, int $numero, array $dias, ?string $comentario = null): void
     {
         $this->responder($candidaturaId, $pessoaId, $numero, Versoes::NAO_POSSO, $dias, $comentario);
+    }
+
+    /**
+     * The days as they read them, each with the group and the note of what they do.
+     *
+     * Where they really are comes from what was sent. The exception: HR moved them from Tenda 1 to Tenda 2, which they read as "Segurança" all the same. That changes nothing for
+     * them, so nothing new is ever sent, and the group they need is the one of Tenda 2. So a day that reads the same as it would now is taken from now.
+     *
+     * @param list<array<string, mixed>> $enviado the content of the version they read
+     */
+    private function comOrientacoes(int $candidaturaId, int $rodadaId, array $enviado): array
+    {
+        $valem = $this->orientacoes->queValem($rodadaId);
+        if (array_filter($valem, static fn(array $v) => $v['whatsapp'] !== null || $v['nota'] !== null) === []) {
+            return array_map(static fn(array $d) => $d + ['orientacoes' => []], Conteudo::paraLer($enviado));
+        }
+        $agora = array_column($this->retratos->de((array) AcessoRodada::ler($this->banco, $rodadaId))->conteudo($candidaturaId), null, 'dia');
+        $dias = [];
+        foreach (Conteudo::paraLer($enviado) as $i => $dia) {
+            $hoje = $agora[$dia['dia']] ?? null;
+            $certo = $hoje !== null && Conteudo::impressao([$hoje]) === Conteudo::impressao([$enviado[$i]]) ? $hoje : $enviado[$i];
+            $orientacoes = [];
+            foreach ($certo['atividades'] as $a) {
+                foreach ($a['onde'] ?? [$a['id']] as $id) { // Versions sent before this existed only have what they read.
+                    $o = ['atividade' => $a['nome']] + ($valem[$id] ?? ['whatsapp' => null, 'nota' => null]);
+                    if (($o['whatsapp'] !== null || $o['nota'] !== null) && !in_array($o, $orientacoes, true)) {
+                        $orientacoes[] = $o;
+                    }
+                }
+            }
+            $dias[] = $dia + ['orientacoes' => $orientacoes];
+        }
+        return $dias;
     }
 
     private function responder(int $candidaturaId, int $pessoaId, int $numero, string $resposta, array $dias, ?string $comentario): void

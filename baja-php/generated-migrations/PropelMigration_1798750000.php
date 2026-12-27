@@ -17,7 +17,7 @@ use Propel\Generator\Manager\MigrationManager;
  * Going down deletes what was sent and answered, and switches off the items
  * about it. Roles that were given stay.
  */
-class PropelMigration_1798800000
+class PropelMigration_1798750000
 {
     public $comment = 'Volunteers, stage 4: allocation (BAJAAPP-119)';
 

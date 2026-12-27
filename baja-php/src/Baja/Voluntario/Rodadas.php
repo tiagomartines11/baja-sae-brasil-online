@@ -97,11 +97,12 @@ final class Rodadas
      * is already there. Its place in the round's tree follows the catalogue:
      * under the nearest activity above it that is also in the round.
      *
-     * @param array<string, mixed> $dados nome, ordem, mostrar_ao_voluntario, avalia_equipes, prova_id, fila_id; papel_id only when copying another round (PapeisAlocacao::definir checks it)
+     * @param array<string, mixed> $dados nome, ordem, mostrar_ao_voluntario, avalia_equipes, prova_id, fila_id; papel_id and orientacao only when copying another round (PapeisAlocacao::definir and OrientacoesAtividade::salvar check them)
      */
     public function salvarAtividade(int $rodadaId, int $catalogoId, array $dados = []): int
     {
-        $dados = array_intersect_key($dados, array_flip(['nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'prova_id', 'fila_id', 'papel_id']));
+        // Not grupo_whatsapp: a copy must not bring it along (clonarAtividades).
+        $dados = array_intersect_key($dados, array_flip(['nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'prova_id', 'fila_id', 'papel_id', 'orientacao']));
         return $this->banco->transacao(function () use ($rodadaId, $catalogoId, $dados): int {
             $rodada = $this->rodada($rodadaId, travar: true);
             $programa = $this->banco->valor('SELECT programa_id FROM atividade_catalogo WHERE atividade_catalogo_id = ?', [$catalogoId]);
@@ -127,7 +128,8 @@ final class Rodadas
     /**
      * Copies the activities of an earlier round: names, order and settings.
      * Not the provas and queues, which belong to the other event, nor who
-     * leads each one.
+     * leads each one, nor the WhatsApp groups: the people in them are the ones
+     * of last time.
      *
      * @return int how many were copied; activities the round already had are left as they are
      */

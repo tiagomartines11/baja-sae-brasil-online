@@ -200,6 +200,21 @@ final class AlocacoesTest extends AlocacaoDbTestCase
         }
         $this->assertSame(['Não tem o cargo que o lugar pede.'], array_column($pode->itens, 'avisos', 'candidatura_id')[$ana]);
         $this->assertArrayNotHasKey('papel', $this->s->enviosAlocacao->previa($this->rodada, null, $this->gerente)->itens[0]);
+
+        // A line for Comitê is for Ana and not for Bia. One for exactly their rank is for Bia, and for "this rank or above" both are right.
+        $avisos = function (array $pede) use ($ana, $bia): array {
+            $por = array_column($this->s->alocacoes->quemPode($this->linha('final', self::SEX, 1, $pede), $this->gerente)->itens, 'avisos', 'candidatura_id');
+            return [$por[$ana], $por[$bia]];
+        };
+        $this->assertSame([[], ['O lugar pede alguém do Comitê, e a pessoa não é Comitê neste evento.']], $avisos(['comite' => true]));
+        $this->assertSame([['A pessoa é Comitê neste evento, e conta como Comitê, não como o cargo que o lugar pede.'], []], $avisos(['cargo_id' => $this->cargo('assessor')]));
+        $this->assertSame([[], []], $avisos(['cargo_id' => $this->cargo('assessor'), 'cargo_exato' => false]));
+
+        // HR may put her there all the same, saying why. The board goes on showing it.
+        $exata = $this->linha('final', self::SAB, 1, ['cargo_id' => $this->cargo('assessor')]);
+        $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($ana, $exata, $this->rh));
+        $this->s->alocacoes->colocar($ana, $exata, $this->rh, 'Combinado com o comitê', mesmoAssim: true);
+        $this->assertSame([$exata], $this->lugares($ana));
     }
 
     /** For a line on Thursday: Bia fits and did Projeto before, Ana fits, Caio cannot come that day, Davi is already busy. */

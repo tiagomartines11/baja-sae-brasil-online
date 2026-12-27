@@ -38,7 +38,7 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->assertSame('sem_resposta', $this->situacao($ana));
         $dia = ['atividades' => ['Projeto'], 'dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00'];
         $minha = $this->minha($ana);
-        $this->assertEquals([1, [$dia], [], null, true], [$minha['numero'], $minha['dias'], $minha['mudancas'], $minha['resposta'], $minha['pode_responder']]);
+        $this->assertEquals([1, [$dia + ['orientacoes' => []]], [], null, true], [$minha['numero'], $minha['dias'], $minha['mudancas'], $minha['resposta'], $minha['pode_responder']]);
 
         $this->confirmar($ana);
         $this->assertSame(['confirmada', 'confirmada'], [$this->situacao($ana), $this->minha($ana)['resposta']]);

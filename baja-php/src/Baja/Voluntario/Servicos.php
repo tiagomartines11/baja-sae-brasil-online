@@ -86,6 +86,7 @@ final class Servicos
     public readonly Alocacoes $alocacoes;
     public readonly EnviosAlocacao $enviosAlocacao;
     public readonly MinhaAlocacao $minhaAlocacao;
+    public readonly OrientacoesAtividade $orientacoes;
     public readonly PapeisAlocacao $papeisAlocacao;
     public readonly HistoricoAlocacao $historicoAlocacao;
     public readonly SigilosasGuardadas $guardadas;
@@ -163,7 +164,8 @@ final class Servicos
         ], [$voluntarios]);
         $this->voluntariado = new Voluntariado($banco, $relogio, $this->pessoas, $this->perfil, $voluntarios, $this->registroCadastro, $this->historicoProprio, $cpfInformado, $this->modelos);
         $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro);
-        $this->minhaAlocacao = new MinhaAlocacao($banco, $relogio, $this->inscricoes, $this->candidaturas, $versoes);
+        $this->orientacoes = new OrientacoesAtividade($banco, $this->demandas);
+        $this->minhaAlocacao = new MinhaAlocacao($banco, $relogio, $this->inscricoes, $this->candidaturas, $versoes, $retratos, $this->orientacoes);
         $this->analiseCadastros = new AnaliseCadastros(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->fila, $this->relacoes, $this->perfil, $voluntarios
         );

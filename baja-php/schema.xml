@@ -1214,7 +1214,7 @@
 
        Times are DATETIME in the application's time zone. Created by
        PropelMigration_1798400000, _1798500000, _1798600000, _1798600200, _1798650000,
-       _1798650100, _1798700000 and _1798800000, and for
+       _1798650100, _1798700000 and _1798750000, and for
        fresh dev databases by baja-infra/mysql/init/15-voluntarios.sql,
        16-voluntarios-inscricao.sql, 17-voluntarios-cadastro.sql, 17-z-perfil.sql,
        18-voluntarios-selecao.sql and 19-voluntarios-alocacao.sql.
@@ -1907,7 +1907,7 @@
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="formulario_id" phpName="FormularioId" type="INTEGER" description="the sign-up form"/>
     <column name="privacidade_texto_id" phpName="PrivacidadeTextoId" type="INTEGER" description="the privacy notice people are shown when they sign up"/>
-    <column name="publico" phpName="Publico" type="VARCHAR" size="12" required="true" defaultValue="todos" description="who it is for: todos, graduandos (a degree in progress and none finished) or demais (everybody else)"/>
+    <column name="publico" phpName="Publico" type="VARCHAR" size="12" required="true" defaultValue="todos" description="who it is for: todos, nao_formados (no finished degree, studying or not) or formados (a finished degree)"/>
     <foreign-key foreignTable="programa" name="voluntario_campanha_programa_id" phpName="ProgramaIdRef" refPhpName="VoluntarioCampanhaProgramaId" onDelete="RESTRICT">
       <reference local="programa_id" foreign="programa_id"/>
     </foreign-key>
@@ -2007,6 +2007,13 @@
     <column name="prova_id" phpName="ProvaId" type="CHAR" size="3"/>
     <column name="fila_id" phpName="FilaId" type="INTEGER"/>
     <column name="papel_id" phpName="PapelId" type="INTEGER" description="the role people need for this activity, on its prova or queue, or else on the event. It gives nothing by itself: a person does"/>
+    <column name="grupo_whatsapp" phpName="GrupoWhatsapp" type="VARCHAR" size="120" description="invitation link of its group. Whoever has it can enter: only for who works there. Empty: the one of the activity above">
+      <vendor type="mysql">
+        <parameter name="Charset" value="ascii"/>
+        <parameter name="Collate" value="ascii_bin"/>
+      </vendor>
+    </column>
+    <column name="orientacao" phpName="Orientacao" type="VARCHAR" size="300" description="a short note for who works there. Empty: the one of the activity above"/>
     <foreign-key foreignTable="voluntario_atividade" name="voluntario_atividade_parent_id" phpName="ParentIdRef" refPhpName="VoluntarioAtividadeParentId" onDelete="RESTRICT">
       <reference local="parent_id" foreign="atividade_id"/>
     </foreign-key>
@@ -3170,6 +3177,7 @@
     <column name="quantidade" phpName="Quantidade" type="SMALLINT" required="true"/>
     <column name="cargo_id" phpName="CargoId" type="INTEGER" description="the rank needed. Empty: any"/>
     <column name="cargo_exato" phpName="CargoExato" type="BOOLEAN" required="true" defaultValue="false" description="1: that rank only. 0: that one or higher"/>
+    <column name="pede_comite" phpName="PedeComite" type="BOOLEAN" required="true" defaultValue="false" description="1: asks for whoever is Comite at the event. Never together with a rank"/>
     <column name="tipo_credencial_id" phpName="TipoCredencialId" type="INTEGER" description="the credential needed. Empty: none"/>
     <column name="nota" phpName="Nota" type="VARCHAR" size="200"/>
     <column name="estado" phpName="Estado" type="VARCHAR" size="10" required="true" defaultValue="aberta" description="aberta or fechada (no longer needed)"/>

@@ -3,7 +3,10 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Voluntario\Db;
 
+use Baja\Pessoa\ContaForum;
+use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\CadastroBase;
 use Baja\Voluntario\Cli\CadastroBaseComando;
 use Baja\Voluntario\Cli\Comando;
 use Baja\Voluntario\Cli\ImportarComando;
@@ -94,6 +97,52 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $this->gravar($planilha);
         $this->importar($this->planilha([['nome' => 'Ana Clara Exemplo', 'email' => 'ana@exemplo.invalid']]));
         $this->assertStringNotContainsString('exclusão', $this->saida);
+    }
+
+    /**
+     * Why nobody may register before the program is ready.
+     *
+     * WHAT WOULD GO WRONG. Ana volunteered for years, and is in the old
+     * spreadsheet. She finds the page before João has imported it, says "É
+     * minha primeira vez", and the import then creates her again: two Anas.
+     *
+     * WHAT HAPPENS INSTEAD, in the order of the real thing:
+     *
+     *     1. before    the program has its activities and nothing about
+     *                  registering (setUp). Ana is refused, and no person is
+     *                  created: not even half of one.
+     *     2. import    João imports the spreadsheet. Ana is there, once. The
+     *                  import alone does not open anything: Bia, who is new,
+     *                  is still refused.
+     *     3. after     João loads the file with "cadastro". Ana logs in and is
+     *                  found by her address, without registering. Bia registers.
+     */
+    public function testNobodyRegistersBeforeTheImport(): void
+    {
+        $conta = static fn(int $id, string $usuario): ContaForum => new ContaForum($id, $usuario, "$usuario@exemplo.invalid", true, '2099-01-02');
+        [$ana, $bia] = [$conta(900101, 'ana'), $conta(900102, 'bia')];
+        $criar = fn(ContaForum $quem, string $nome): int => $this->s->contas->criar($quem, $nome, 'ZZEXEMPLO');
+        $pessoas = $this->quantas('pessoa');
+
+        // 1. Before.
+        $this->assertFalse($this->s->programas->cadastroAberto('ZZEXEMPLO'));
+        $this->recusa(Recusado::ESTADO, fn() => $criar($ana, 'Ana Clara Exemplo'));
+        $this->assertSame([$pessoas, 0], [$this->quantas('pessoa'), $this->quantas('pessoa_conta_mudanca', 'forum_user_id = 900101')]);
+
+        // 2. The import: Ana and José.
+        $this->assertSame(Comando::OK, $this->gravar($this->planilha()), $this->saida);
+        $this->assertSame($pessoas + 2, $this->quantas('pessoa'));
+        $this->recusa(Recusado::ESTADO, fn() => $criar($bia, 'Bia Teste'));
+        $this->assertSame($pessoas + 2, $this->quantas('pessoa'));
+
+        // 3. After.
+        $arquivo = json_decode((string) file_get_contents($this->exemplo('inscricao.json')), true, 32, JSON_THROW_ON_ERROR);
+        (new CadastroBase($this->s))->carregar($arquivo, null);
+        $this->assertTrue($this->s->programas->cadastroAberto('ZZEXEMPLO'));
+        $this->assertSame(['pessoa_id' => $this->quem('ana@exemplo.invalid'), 'conectada_agora' => true], $this->s->contas->entrar($ana, 'ZZEXEMPLO'));
+        $this->assertNull($this->s->contas->entrar($bia, 'ZZEXEMPLO'), 'nobody on file has this address, so the page asks');
+        $criar($bia, 'Bia Teste');
+        $this->assertSame($pessoas + 3, $this->quantas('pessoa'), 'Ana, José and Bia, each of them once');
     }
 
     /** A copy of the example file, for the tests' own program: a developer may have loaded the example into a program called EXEMPLO. */

@@ -52,6 +52,12 @@ final class Programas
         return $this->linha($programaId) ?? throw new Recusado(Recusado::ESTADO, 'O cadastro de voluntários deste programa ainda não está pronto.');
     }
 
+    /** May people register? Not before the program has its "cadastro". */
+    public function cadastroAberto(string $programaId): bool
+    {
+        return $this->linha($programaId) !== null;
+    }
+
     /** Did an account created on this day have to prove its address? phpBB did not always ask. */
     public function contaConfirma(string $programaId, ?string $criadaEm): bool
     {

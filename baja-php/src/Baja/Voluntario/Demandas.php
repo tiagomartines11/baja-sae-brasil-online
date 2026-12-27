@@ -22,6 +22,11 @@ use DateTimeImmutable;
  * several activities, one after the other: FIN, then DIN, then SPP. Nobody has
  * two lines on one day. In a round of reports a line has no day.
  *
+ * WHOM IT ASKS FOR. "Comitê", which is whoever has a seat at that event (see
+ * Papel, the only place with that rule), or one rank, or a rank or any above
+ * it, or nobody in particular. Somebody who is Comitê does not count for a
+ * line that asks for exactly one rank (Motor::aceita).
+ *
  * WHO. Needs voluntario.demand on EVERY activity of the line, to change it. HR
  * has it on the program. Who leads an activity has it there and below: they
  * edit the lines that are only theirs, and only see a line shared with another
@@ -49,9 +54,10 @@ final class Demandas
      * The lines this user may see, by day and hour. Not in pages: they are the round's timetable.
      *
      * @return list<array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, horas_proprias: bool, quantidade: int, ocupadas: int, estado: string,
-     *         cargo: array{cargo_id: int, codigo: string, nome: string, exato: bool}|null, credencial: array{tipo_credencial_id: int, codigo: string, nome: string}|null,
+     *         comite: bool, cargo: array{cargo_id: int, codigo: string, nome: string, exato: bool}|null, credencial: array{tipo_credencial_id: int, codigo: string, nome: string}|null,
      *         atividades: list<array{atividade_id: int, codigo: string, nome: string}>, nota: ?string, pode_editar: bool}>
-     *         inicio and fim: AAAA-MM-DD HH:MM:SS, the round's normal day when horas_proprias is false. ocupadas: people counted on it now
+     *         inicio and fim: AAAA-MM-DD HH:MM:SS, the round's normal day when horas_proprias is false. ocupadas: people counted on it now.
+     *         comite: it asks for whoever is Comitê at the event. cargo is null then, which does not mean "any"
      * @throws Recusado SEM_PERMISSAO when they may see no activity of the round
      */
     public function listar(int $rodadaId, User $leitor): array
@@ -124,8 +130,8 @@ final class Demandas
      * What a line of this round may have, for the page where it is written. For whoever may write one: HR, and who leads an activity of the round.
      *
      * @return array{rodada_id: int, nome: string, campanha: string, evento: ?string, conclusao: string, inicio: string, fim: string, dias: string[], horas: array{inicio: string, fim: string}|null, publicada: bool,
-     *         atividades: list<array{atividade_id: int, nome: string, parent_id: ?int, nivel: int, pode_usar: bool}>, cargos: list<array{cargo_id: int, codigo: string, nome: string}>, credenciais: list<array{tipo_credencial_id: int, codigo: string, nome: string}>}
-     *         conclusao: presenca, or entrega (reports, whose lines have no day). dias: empty for reports. horas: of a normal day, "HH:MM"; null while HR has not set them. atividades: a tree in order. cargos: the lowest first
+     *         atividades: list<array{atividade_id: int, nome: string, parent_id: ?int, nivel: int, pode_usar: bool}>, comite: array{codigo: string, nome: string}, cargos: list<array{cargo_id: int, codigo: string, nome: string}>, credenciais: list<array{tipo_credencial_id: int, codigo: string, nome: string}>}
+     *         conclusao: presenca, or entrega (reports, whose lines have no day). dias: empty for reports. horas: of a normal day, "HH:MM"; null while HR has not set them. atividades: a tree in order. cargos: the lowest first. comite: the choice that is not a rank, sent as comite in salvar()
      * @throws Recusado SEM_PERMISSAO, also when there is no such round
      */
     public function opcoes(int $rodadaId, User $leitor): array
@@ -137,24 +143,127 @@ final class Demandas
         }
         $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
         $lista = fn(string $sql): array => $this->banco->linhas(sprintf($sql, Banco::marcas($programas)), $programas);
-        $abaixo = [];
-        foreach ($this->banco->linhas('SELECT a.atividade_id, COALESCE(a.nome, k.nome) AS nome, a.parent_id FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ? ORDER BY a.ordem, a.atividade_id', [$rodadaId]) as $a) {
-            $abaixo[(int) $a['parent_id']][] = $a;
-        }
-        $arvore = static function (int $de, int $nivel) use (&$arvore, $abaixo, $suas): array {
-            return array_merge(...array_map(static fn(array $a) => [
-                ['atividade_id' => (int) $a['atividade_id'], 'nome' => $a['nome'], 'parent_id' => $de === 0 ? null : $de, 'nivel' => $nivel, 'pode_usar' => $suas === null || in_array((int) $a['atividade_id'], $suas, true)],
-                ...$arvore((int) $a['atividade_id'], $nivel + 1),
-            ], $abaixo[$de] ?? []));
-        };
         return [
             'rodada_id' => $rodadaId, 'nome' => $r['nome'], 'campanha' => $r['campanha_nome'], 'evento' => self::evento($this->banco->linha('SELECT titulo, nome AS evento_nome FROM evento WHERE evento_id = ?', [$r['evento_id']]) ?? []),
             'conclusao' => $r['conclusao'], 'inicio' => $r['inicio'], 'fim' => $r['fim'], 'dias' => $r['conclusao'] === 'entrega' ? [] : LinhasDemanda::dias($r),
             'horas' => $r['dia_comeca'] === null ? null : ['inicio' => substr($r['dia_comeca'], 0, 5), 'fim' => substr($r['dia_termina'], 0, 5)], 'publicada' => $r['resultado_publicado_em'] !== null,
-            'atividades' => $arvore(0, 0),
+            'atividades' => array_map(static fn(array $a) => array_diff_key($a, ['atividade_catalogo_id' => 0]) + ['pode_usar' => $suas === null || in_array($a['atividade_id'], $suas, true)], $this->arvore($rodadaId)),
+            'comite' => Papel::de(true, null),
             'cargos' => $lista('SELECT cargo_id, codigo, nome FROM cargo WHERE ativo = 1 AND programa_id IN (%s) ORDER BY ordem, cargo_id'),
             'credenciais' => $lista('SELECT tipo_credencial_id, codigo, nome FROM tipo_credencial WHERE ativo = 1 AND programa_id IN (%s) ORDER BY nome, tipo_credencial_id'),
         ];
+    }
+
+    /**
+     * How many people one event needs and has, by activity, day and what the line asks for. It adds up every round of the event that people go to
+     * (graduates and comissários are two rounds), and leaves out the rounds of reports and the closed lines.
+     *
+     * A place is counted under what its LINE asks for, not under what the person on it is: a Comitê whom HR put on a line for Juiz fills a place of Juiz.
+     * "Juiz or above" is under Juiz, and ou_acima says how many of those places it is.
+     *
+     * A line with several activities is counted in each of them, because each needs the person. In "dias" and "total" it is counted once. So the activities may add up to more than the total.
+     *
+     * HR sees everything. Who leads an activity sees only the lines of theirs, under their activities only, and tudo is false.
+     *
+     * @return array{evento_id: string, nome: string, tudo: bool, rodadas: list<array{rodada_id: int, nome: string, publicada: bool}>,
+     *         papeis: list<array{chave: string, codigo: ?string, nome: ?string}>,
+     *         atividades: list<array{atividade_catalogo_id: int, nome: string, dias: array<string, array<string, array{precisa: int, ocupadas: int, ou_acima: int}>>, total: array<string, array{precisa: int, ocupadas: int, ou_acima: int}>}>,
+     *         dias: array<string, array<string, array{precisa: int, ocupadas: int, ou_acima: int}>>, total: array<string, array{precisa: int, ocupadas: int, ou_acima: int}>}
+     *         papeis: the columns, in order: Comitê, the ranks from the highest to the lowest, and last the lines that ask for nothing (codigo and nome null). From the ranks on file, and a rank no longer used is here only if a line asks for it.
+     *         atividades: those with a line, in the order of the rounds' trees. Everywhere else, the numbers are by the "chave" of papeis, and one with no line is left out. dias: by AAAA-MM-DD, every day of the rounds, also one with no line
+     * @throws Recusado SEM_PERMISSAO, also when there is no such event, or it has no round people go to
+     */
+    public function doEvento(string $eventoId, User $leitor): array
+    {
+        $rodadas = $dias = $papeis = $programas = $atividades = $porDia = $total = [];
+        $tudo = true;
+        foreach ($this->banco->coluna("SELECT rodada_id FROM voluntario_rodada WHERE evento_id = ? AND conclusao = 'presenca' ORDER BY inicio, rodada_id", [$eventoId]) as $id) {
+            $r = AcessoRodada::ler($this->banco, (int) $id);
+            $suas = $r === null ? [] : $this->suas($r, $leitor);
+            $tudo = $tudo && $suas === null;
+            if ($suas === []) {
+                continue;
+            }
+            $rodadas[] = ['rodada_id' => (int) $id, 'nome' => $r['nome'], 'publicada' => $r['resultado_publicado_em'] !== null];
+            $dias = [...$dias, ...LinhasDemanda::dias($r)];
+            $programas = [...$programas, ...$this->cadastros->programaEAcima((string) $r['programa_id'])];
+            foreach ($this->arvore((int) $id) as $a) {
+                $atividades[$a['atividade_catalogo_id']] ??= ['atividade_catalogo_id' => $a['atividade_catalogo_id'], 'nome' => $a['nome'], 'dias' => [], 'total' => []];
+            }
+            foreach ($this->linhas->daRodada($r, soAbertas: true) as $l) {
+                $delas = $suas === null ? $l['atividades'] : array_filter($l['atividades'], static fn(array $a) => in_array($a['atividade_id'], $suas, true));
+                if ($delas === []) {
+                    continue;
+                }
+                $chave = self::chave($l);
+                $papeis[$chave] = $l['cargo'];
+                self::somar($porDia[$l['dia']][$chave], $l);
+                self::somar($total[$chave], $l);
+                foreach ($delas as $a) {
+                    self::somar($atividades[$a['atividade_catalogo_id']]['dias'][$l['dia']][$chave], $l);
+                    self::somar($atividades[$a['atividade_catalogo_id']]['total'][$chave], $l);
+                }
+            }
+        }
+        if ($rodadas === []) {
+            throw AcessoRodada::recusar();
+        }
+        $dias = array_fill_keys(array_unique($dias), []);
+        ksort($dias);
+        return [
+            'evento_id' => $eventoId, 'nome' => (string) self::evento($this->banco->linha('SELECT titulo, nome AS evento_nome FROM evento WHERE evento_id = ?', [$eventoId]) ?? []), 'tudo' => $tudo, 'rodadas' => $rodadas,
+            'papeis' => $this->papeis(array_values(array_unique($programas)), $papeis),
+            'atividades' => array_values(array_map(static fn(array $a) => ['dias' => array_replace($dias, $a['dias'])] + $a, array_filter($atividades, static fn(array $a) => $a['total'] !== []))),
+            'dias' => array_replace($dias, $porDia), 'total' => $total,
+        ];
+    }
+
+    /** What doEvento() counts a line under. Not a rank's code, which could be the same in two programs, or be one of these words. */
+    private static function chave(array $linha): string
+    {
+        return $linha['comite'] ? Papel::COMITE : ($linha['cargo'] === null ? 'qualquer' : "cargo-{$linha['cargo']['cargo_id']}");
+    }
+
+    /** Adds the places of this line. @param array{precisa: int, ocupadas: int, ou_acima: int}|null $conta */
+    private static function somar(?array &$conta, array $linha): void
+    {
+        $conta ??= ['precisa' => 0, 'ocupadas' => 0, 'ou_acima' => 0];
+        $conta['precisa'] += $linha['quantidade'];
+        $conta['ocupadas'] += $linha['ocupadas'];
+        $conta['ou_acima'] += $linha['cargo'] !== null && !$linha['cargo']['exato'] ? $linha['quantidade'] : 0;
+    }
+
+    /**
+     * The columns of doEvento(): Comitê, the ranks in use and those a line asks for, from the highest down, and the lines that ask for nothing.
+     *
+     * @param array<string, ?array> $usados by chave, what the lines ask for
+     * @return list<array{chave: string, codigo: ?string, nome: ?string}>
+     */
+    private function papeis(array $programas, array $usados): array
+    {
+        $cargos = [];
+        foreach ($this->banco->linhas('SELECT cargo_id, codigo, nome, ativo FROM cargo WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY ordem DESC, cargo_id DESC', $programas) as $c) {
+            if ($c['ativo'] || isset($usados["cargo-{$c['cargo_id']}"])) {
+                $cargos[] = ['chave' => "cargo-{$c['cargo_id']}", 'codigo' => $c['codigo'], 'nome' => $c['nome']];
+            }
+        }
+        return [['chave' => Papel::COMITE] + Papel::de(true, null), ...$cargos, ['chave' => 'qualquer', 'codigo' => null, 'nome' => null]];
+    }
+
+    /** @return list<array{atividade_id: int, atividade_catalogo_id: int, nome: string, parent_id: ?int, nivel: int}> the activities of a round, each one followed by those under it */
+    private function arvore(int $rodadaId): array
+    {
+        $abaixo = [];
+        foreach ($this->banco->linhas('SELECT a.atividade_id, a.atividade_catalogo_id, COALESCE(a.nome, k.nome) AS nome, a.parent_id FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ? ORDER BY a.ordem, a.atividade_id', [$rodadaId]) as $a) {
+            $abaixo[(int) $a['parent_id']][] = $a;
+        }
+        $arvore = static function (int $de, int $nivel) use (&$arvore, $abaixo): array {
+            return array_merge(...array_map(static fn(array $a) => [
+                ['atividade_id' => (int) $a['atividade_id'], 'atividade_catalogo_id' => (int) $a['atividade_catalogo_id'], 'nome' => $a['nome'], 'parent_id' => $de === 0 ? null : $de, 'nivel' => $nivel],
+                ...$arvore((int) $a['atividade_id'], $nivel + 1),
+            ], $abaixo[$de] ?? []));
+        };
+        return $arvore(0, 0);
     }
 
     /** The name of a round's event; null while it has none. */
@@ -166,9 +275,10 @@ final class Demandas
     /**
      * Creates a line, or changes one ($demandaId).
      *
-     * @param array{atividades: int[], quantidade: int, dia?: ?string, inicio?: ?string, fim?: ?string, cargo_id?: ?int, cargo_exato?: bool, tipo_credencial_id?: ?int, nota?: ?string} $dados
+     * @param array{atividades: int[], quantidade: int, dia?: ?string, inicio?: ?string, fim?: ?string, comite?: bool, cargo_id?: ?int, cargo_exato?: bool, tipo_credencial_id?: ?int, nota?: ?string} $dados
      *        the whole line, also when changing it. atividades: atividade_id of this round, in order. dia: AAAA-MM-DD, required in a round people go to.
-     *        inicio and fim: "HH:MM", or neither, for the round's normal day. An end before the start is on the next day
+     *        inicio and fim: "HH:MM", or neither, for the round's normal day. An end before the start is on the next day.
+     *        comite: asks for whoever is Comitê at the event, and then cargo_id is null. cargo_exato: that rank only, also when left out; false: that rank or any above it
      * @param string $motivo     why, when the change no longer suits somebody on the line
      * @param bool   $mesmoAssim HR saw previa(), or the refusal CONFIRMAR, and changes it all the same
      * @return int demanda_id
@@ -236,7 +346,7 @@ final class Demandas
 
     /**
      * @return list<array{antes: ?array, depois: array, motivo: ?string, quem: ?string, quando: string}> the newest first. antes and depois: atividades (names), dia, horas ("HH:MM-HH:MM", null for
-     *         the normal day), quantidade, cargo, cargo_exato, credencial, nota, estado. motivo: why it was changed although somebody no longer fitted; only for HR, null for who leads the activity
+     *         the normal day), quantidade, comite, cargo, cargo_exato, credencial, nota, estado. motivo: why it was changed although somebody no longer fitted; only for HR, null for who leads the activity
      */
     public function mudancas(int $demandaId, User $leitor): array
     {
@@ -245,7 +355,8 @@ final class Demandas
         if ($suas !== null && array_intersect(array_column($linha['atividades'], 'atividade_id'), $suas) === []) {
             throw AcessoRodada::recusar();
         }
-        return array_map(static fn(array $m) => ['motivo' => $suas === null ? $m['motivo'] : null, 'antes' => $m['antes'] === null ? null : json_decode($m['antes'], true), 'depois' => json_decode($m['depois'], true), 'quem' => $m['quem'], 'quando' => $m['quando']], $this->banco->linhas(
+        $ler = static fn(string $json): array => json_decode($json, true) + ['comite' => false]; // Written before a line could ask for Comitê.
+        return array_map(static fn(array $m) => ['motivo' => $suas === null ? $m['motivo'] : null, 'antes' => $m['antes'] === null ? null : $ler($m['antes']), 'depois' => $ler($m['depois']), 'quem' => $m['quem'], 'quando' => $m['quando']], $this->banco->linhas(
             'SELECT m.antes, m.depois, m.motivo, u.username AS quem, m.criado_em AS quando FROM voluntario_demanda_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.demanda_id = ? ORDER BY m.mudanca_id DESC',
             [$demandaId]
         ));
@@ -284,8 +395,8 @@ final class Demandas
     private function conferir(array $r, array $d): array
     {
         $erro = static fn(string $m) => new Recusado(Recusado::VALOR_INVALIDO, $m);
-        $d += ['atividades' => [], 'quantidade' => null, 'dia' => null, 'inicio' => null, 'fim' => null, 'cargo_id' => null, 'cargo_exato' => false, 'tipo_credencial_id' => null, 'nota' => null];
-        if (array_diff_key($d, array_flip(['atividades', 'quantidade', 'dia', 'inicio', 'fim', 'cargo_id', 'cargo_exato', 'tipo_credencial_id', 'nota'])) !== []) {
+        $d += ['atividades' => [], 'quantidade' => null, 'dia' => null, 'inicio' => null, 'fim' => null, 'comite' => false, 'cargo_id' => null, 'cargo_exato' => true, 'tipo_credencial_id' => null, 'nota' => null];
+        if (array_diff_key($d, array_flip(['atividades', 'quantidade', 'dia', 'inicio', 'fim', 'comite', 'cargo_id', 'cargo_exato', 'tipo_credencial_id', 'nota'])) !== []) {
             throw $erro('Há um campo desconhecido na linha da demanda.');
         }
         $atividades = is_array($d['atividades']) ? array_values($d['atividades']) : [];
@@ -300,6 +411,12 @@ final class Demandas
         if (mb_strlen((string) $nota) > 200) {
             throw $erro('A nota tem até 200 caracteres.');
         }
+        if (!is_bool($d['comite']) || !is_bool($d['cargo_exato'])) {
+            throw $erro('Diga com sim ou não se a linha pede Comitê, e se pede só este cargo.');
+        }
+        if ($d['comite'] && $d['cargo_id'] !== null) {
+            throw $erro('Uma linha pede Comitê ou um cargo, não os dois.');
+        }
         $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
         foreach (['cargo_id' => ['cargo', 'Este cargo'], 'tipo_credencial_id' => ['tipo_credencial', 'Esta credencial']] as $campo => [$tabela, $qual]) {
             if ($d[$campo] !== null && $this->banco->valor("SELECT 1 FROM $tabela WHERE $campo = ? AND programa_id IN (" . Banco::marcas($programas) . ')', [$d[$campo], ...$programas]) === null) {
@@ -308,7 +425,7 @@ final class Demandas
         }
         [$inicio, $fim] = $this->horas($r, $d);
         return [[
-            'dia' => $d['dia'], 'inicio' => $inicio, 'fim' => $fim, 'quantidade' => $d['quantidade'], 'cargo_id' => $d['cargo_id'], 'cargo_exato' => (int) ($d['cargo_id'] !== null && $d['cargo_exato']),
+            'dia' => $d['dia'], 'inicio' => $inicio, 'fim' => $fim, 'quantidade' => $d['quantidade'], 'cargo_id' => $d['cargo_id'], 'cargo_exato' => (int) ($d['cargo_id'] !== null && $d['cargo_exato']), 'pede_comite' => (int) $d['comite'],
             'tipo_credencial_id' => $d['tipo_credencial_id'], 'nota' => $nota,
         ], $atividades];
     }
@@ -351,7 +468,7 @@ final class Demandas
      */
     private function mudaOcupada(array $r, array $antes, array $valores, array $atividades, User $autor): bool
     {
-        $fixo = $antes['dia'] === $valores['dia'] && ($antes['cargo']['cargo_id'] ?? null) === $valores['cargo_id'] && (int) ($antes['cargo']['exato'] ?? false) === $valores['cargo_exato']
+        $fixo = $antes['dia'] === $valores['dia'] && ($antes['cargo']['cargo_id'] ?? null) === $valores['cargo_id'] && (int) ($antes['cargo']['exato'] ?? false) === $valores['cargo_exato'] && (int) $antes['comite'] === $valores['pede_comite']
             && ($antes['credencial']['tipo_credencial_id'] ?? null) === $valores['tipo_credencial_id'];
         $igual = ($antes['horas_proprias'] ? [$antes['inicio'], $antes['fim']] : [null, null]) === [$valores['inicio'], $valores['fim']] && array_column($antes['atividades'], 'atividade_id') === $atividades;
         $rh = AcessoRodada::pode($r, $autor, Permission::VOLUNTARIO_MANAGE);
@@ -423,7 +540,7 @@ final class Demandas
     {
         return [
             'atividades' => array_column($l['atividades'], 'nome'), 'dia' => $l['dia'], 'horas' => $l['horas_proprias'] ? substr($l['inicio'], 11, 5) . '-' . substr($l['fim'], 11, 5) : null, 'quantidade' => $l['quantidade'],
-            'cargo' => $l['cargo']['nome'] ?? null, 'cargo_exato' => $l['cargo']['exato'] ?? false, 'credencial' => $l['credencial']['nome'] ?? null, 'nota' => $l['nota'], 'estado' => $l['estado'],
+            'comite' => $l['comite'], 'cargo' => $l['cargo']['nome'] ?? null, 'cargo_exato' => $l['cargo']['exato'] ?? false, 'credencial' => $l['credencial']['nome'] ?? null, 'nota' => $l['nota'], 'estado' => $l['estado'],
         ];
     }
 
