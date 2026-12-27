@@ -2148,6 +2148,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Demand'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/demand/event:
+    get:
+      summary: 'What the whole event of a round needs: every round of it together'
+      operationId: getEventDemand
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - { name: round, in: query, required: true, description: 'Any round of the event', schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'For who leads an activity: only the lines with one of theirs'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDemand'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/demand/changes:
     get:
       summary: 'Who changed a line, and what'
@@ -3963,7 +3980,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, name, event_name, program, from, to, is_published, activities]
+            required: [id, name, event_name, program, from, to, is_published, has_event, activities]
             properties:
               id: { type: integer }
               name: { type: string }
@@ -3972,6 +3989,7 @@ components:
               from: { type: string }
               to: { type: string }
               is_published: { type: boolean, description: 'The result is out: who works there can be read' }
+              has_event: { type: boolean, description: 'What its whole event needs can be read' }
               activities: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'The highest ones. What is below them is included' }
     OpenPlaces:
       unevaluatedProperties: false
@@ -4424,7 +4442,7 @@ components:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RoundHead' }]
-      required: [sees_all, limit, has_approval, hours, days, activities, ranks, credentials, lines]
+      required: [sees_all, limit, has_approval, hours, days, activities, committee_name, ranks, credentials, lines]
       properties:
         sees_all: { type: boolean, description: 'False for who leads an activity: the totals are then only of their lines' }
         limit: { type: [integer, 'null'], description: 'How many people the round takes. Null: not set, or a leader is reading' }
@@ -4444,13 +4462,14 @@ components:
               parent: { type: [integer, 'null'] }
               level: { type: integer }
               may_use: { type: boolean }
+        committee_name: { type: [string, 'null'], description: 'What asking for the committee is called. It is a choice next to the ranks. Null: a line may not ask for it' }
         ranks: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'The lowest first' }
         credentials: { type: array, items: { $ref: '#/components/schemas/IdAndName' } }
         lines: { type: array, items: { $ref: '#/components/schemas/DemandLine' } }
     DemandLine:
       type: object
       additionalProperties: false
-      required: [id, mark, day, hours, activities, people, placed, is_closed, rank, credential, note, may_change]
+      required: [id, mark, day, hours, activities, people, placed, is_closed, committee, rank, credential, note, may_change]
       properties:
         id: { type: integer }
         mark: { type: string, description: 'Another one whenever the line changes. A change sends it back as "seen"' }
@@ -4460,6 +4479,7 @@ components:
         people: { type: integer }
         placed: { type: [integer, 'null'], description: 'How many are counted on it. Null for a leader until the result is published' }
         is_closed: { type: boolean }
+        committee: { type: boolean, description: 'For whoever is in a committee of the event, whatever their rank. "rank" is then null, and does not mean "any"' }
         rank:
           oneOf:
             - type: object
@@ -4482,8 +4502,9 @@ components:
         people: { type: integer }
         day: { type: [string, 'null'] }
         hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
+        committee: { type: boolean, description: 'With it, no rank' }
         rank: { type: [integer, 'null'] }
-        rank_only: { type: boolean }
+        rank_only: { type: boolean, description: 'That rank, and not the ones above it. Left out: true' }
         credential: { type: [integer, 'null'] }
         note: { type: [string, 'null'], maxLength: 200 }
     DemandLines:
@@ -4496,12 +4517,13 @@ components:
     DemandLineThen:
       type: object
       additionalProperties: false
-      required: [activities, day, hours, people, rank, rank_only, credential, note, is_closed]
+      required: [activities, day, hours, people, committee, rank, rank_only, credential, note, is_closed]
       properties:
         activities: { type: array, items: { type: string } }
         day: { type: [string, 'null'] }
         hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
         people: { type: integer }
+        committee: { type: boolean }
         rank: { type: [string, 'null'] }
         rank_only: { type: boolean }
         credential: { type: [string, 'null'] }
@@ -4523,6 +4545,64 @@ components:
               after: { $ref: '#/components/schemas/DemandLineThen' }
               by: { type: [string, 'null'] }
               at: { type: string }
+    EventPlaces:
+      type: object
+      additionalProperties: false
+      required: [needed, filled, or_above]
+      properties:
+        needed: { type: integer, description: 'Places. One person on three days takes three' }
+        filled: { type: [integer, 'null'], description: 'Null for who leads an activity, until every round of the event has its result out' }
+        or_above: { type: integer, description: 'How many of the needed ones also take a higher rank' }
+    EventPlacesByRole:
+      type: object
+      description: 'By the "key" of a role. One that no line asks for is left out'
+      additionalProperties: { $ref: '#/components/schemas/EventPlaces' }
+    EventDemand:
+      type: object
+      additionalProperties: false
+      required: [name, sees_all, rounds, roles, activities, by_day, total]
+      properties:
+        name: { type: string }
+        sees_all: { type: boolean, description: 'False for who leads an activity: only their lines are counted' }
+        rounds:
+          type: array
+          description: 'The ones added up. Rounds of reports are not among them'
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, is_published]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              is_published: { type: boolean }
+        roles:
+          type: array
+          description: 'What lines may ask for, in order: the committee, the ranks from the highest to the lowest, and last nothing at all, with no name'
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, name]
+            properties:
+              key: { type: string }
+              name: { type: [string, 'null'] }
+        activities:
+          type: array
+          description: 'A line with several activities is counted in each. So do not add them up: the event has its own totals'
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, by_day, total]
+            properties:
+              id: { type: integer, description: 'In the catalog: the same in every round' }
+              name: { type: string }
+              by_day: { $ref: '#/components/schemas/EventPlacesByDay' }
+              total: { $ref: '#/components/schemas/EventPlacesByRole' }
+        by_day: { $ref: '#/components/schemas/EventPlacesByDay' }
+        total: { $ref: '#/components/schemas/EventPlacesByRole' }
+    EventPlacesByDay:
+      type: object
+      description: 'By day, YYYY-MM-DD. Every day of the rounds, in order, also one with no line'
+      additionalProperties: { $ref: '#/components/schemas/EventPlacesByRole' }
     Leaders:
       type: object
       unevaluatedProperties: false

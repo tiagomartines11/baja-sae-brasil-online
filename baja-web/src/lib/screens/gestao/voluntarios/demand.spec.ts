@@ -1,10 +1,10 @@
 /** The numbers HR decides with: how many people each day takes, and what a copy or a change did. */
 import { describe, expect, it } from 'vitest';
-import { askedFor, changeLines, copyOutcome, dayTotal, everyDay, placesOn, type DemandLine } from './demand.ts';
+import { askedFor, changeLines, copyOutcome, dataOf, dataOfRole, dayTotal, everyDay, lineName, placesOn, roleChoices, roleOf, type DemandLine } from './demand.ts';
 
 const [PROJETO, FINAL] = [{ id: 1, name: 'Projeto' }, { id: 2, name: 'Final' }];
 const line = (day: string, people: number, activities = [PROJETO], change: Partial<DemandLine> = {}): DemandLine => ({
-	id: 1, mark: 'x', day, hours: null, activities, people, placed: 0, is_closed: false, rank: null, credential: null, note: null, may_change: true, ...change
+	id: 1, mark: 'x', day, hours: null, activities, people, placed: 0, is_closed: false, committee: false, rank: null, credential: null, note: null, may_change: true, ...change
 });
 const [FRI, SAT] = ['2099-03-20', '2099-03-21'];
 
@@ -37,6 +37,35 @@ it('who may be on a line', () => {
 	expect(askedFor(line(FRI, 1, [PROJETO], { rank: juiz, credential: { id: 1, name: 'CNH' } }))).toBe('Juiz ou acima, com CNH');
 	expect(askedFor(line(FRI, 1, [PROJETO], { rank: { ...juiz, only: true } }))).toBe('Só Juiz');
 	expect(askedFor(line(FRI, 1, [PROJETO], { credential: { id: 1, name: 'CNH' } }))).toBe('Com CNH');
+	// "Comitê" is not a rank: the line's rank is empty, and that must not read as "anybody".
+	expect(askedFor(line(FRI, 1, [PROJETO], { committee: true }))).toBe('Comitê');
+	expect(askedFor(line(FRI, 1, [PROJETO], { committee: true, credential: { id: 1, name: 'CNH' } }))).toBe('Comitê, com CNH');
+});
+
+// Projeto may have one line for Juiz and another for the committee. By the activity alone nobody could tell them apart.
+it('which line it is', () => {
+	expect(lineName(line(FRI, 1, [PROJETO, FINAL]))).toBe('Projeto → Final');
+	expect(lineName(line(FRI, 1, [PROJETO], { committee: true }))).toBe('Projeto (Comitê)');
+});
+
+describe('who a line asks for, as one choice', () => {
+	const ranks = [{ id: 1, name: 'Assessor' }, { id: 2, name: 'Juiz' }];
+	it('offers the committee and then the highest rank first', () => {
+		expect(roleChoices({ committee_name: 'Comitê', ranks }).map(({ name }) => name)).toEqual(['Qualquer', 'Comitê', 'Juiz', 'Assessor']);
+		expect(roleChoices({ committee_name: null, ranks }).map(({ name }) => name)).toEqual(['Qualquer', 'Juiz', 'Assessor']);
+	});
+	it('means that rank only, unless somebody says otherwise', () => {
+		expect(dataOfRole(2)).toEqual({ committee: false, rank: 2, rank_only: true });
+		expect(dataOfRole(2, false)).toEqual({ committee: false, rank: 2, rank_only: false });
+		expect(dataOfRole('committee')).toEqual({ committee: true, rank: null, rank_only: false });
+		expect(dataOfRole(null)).toEqual({ committee: false, rank: null, rank_only: false });
+	});
+	// Changing only the number of people writes the whole line again. The committee must not get lost on the way.
+	it('comes back the same from a line on file', () => {
+		const data = dataOf(line(FRI, 1, [PROJETO], { committee: true }));
+		expect([data.committee, data.rank, roleOf(data)]).toEqual([true, null, 'committee']);
+		expect(roleOf(dataOf(line(FRI, 1, [PROJETO], { rank: { id: 2, name: 'Juiz', only: true } })))).toBe(2);
+	});
 });
 
 it('what a copy did, also when somebody pressed twice', () => {
@@ -46,9 +75,10 @@ it('what a copy did, also when somebody pressed twice', () => {
 });
 
 it('the history says only what changed', () => {
-	const then = { activities: ['Projeto'], day: FRI, hours: null, people: 6, rank: null, rank_only: false, credential: null, note: null, is_closed: false };
+	const then = { activities: ['Projeto'], day: FRI, hours: null, people: 6, committee: false, rank: null, rank_only: false, credential: null, note: null, is_closed: false };
 	const said = (before: typeof then | null, after: object) => changeLines({ before, after: { ...then, ...after }, by: null, at: '' });
 	expect(said(null, {})).toEqual(['Criada, com 6 pessoas']);
 	expect(said(then, { people: 8, hours: { from: '06:00', to: '19:00' } })).toEqual(['Pessoas: de 6 para 8', 'Horas: de dia normal para das 06:00 às 19:00']);
+	expect(said(then, { committee: true })).toEqual(['Cargo: de qualquer para Comitê']);
 	expect(said(then, { is_closed: true })).toEqual(['Fechada']);
 });

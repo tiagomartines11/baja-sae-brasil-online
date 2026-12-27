@@ -14,7 +14,7 @@
 	import { chooseRound, roundAddress, roundName, type RoundHead } from './rounds.ts';
 	import { API, type ManagedProgram } from './words.ts';
 
-	let { title, program, isStep = true, children }: { title: string; program: ManagedProgram; isStep?: boolean; children: Snippet<[RoundHead]> } = $props();
+	let { title, program, isStep = true, hasChoice = true, children }: { title: string; program: ManagedProgram; isStep?: boolean; /** False: the page is not about one round only. */ hasChoice?: boolean; children: Snippet<[RoundHead]> } = $props();
 
 	type Answer = { rounds: RoundHead[] };
 	const screen = loadScreen<Answer>(() => `${API}/rounds?prog=${program.id}`);
@@ -32,7 +32,7 @@
 <LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 	{#snippet children({ rounds }: Answer)}
 		{@const round = chooseRound(rounds, asked)}
-		{#if rounds.length > 0}
+		{#if hasChoice && rounds.length > 0}
 			<div class="top">
 				<label>
 					<span>Rodada</span>

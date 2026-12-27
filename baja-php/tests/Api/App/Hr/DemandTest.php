@@ -160,6 +160,46 @@ final class DemandTest extends HrApiTestCase
         $this->assertCount(6, $this->read($hr)['lines']);
     }
 
+    /**
+     * "Projeto, for a Juiz" means a Juiz, and not also whoever is above. Whoever
+     * wants both says so ("rank_only": false). A copy to another day asks for the
+     * same people as the first line.
+     */
+    public function testALineIsForThatRankOnlyUnlessItSaysOtherwise(): void
+    {
+        $hr = $this->with('volunteer_manager');
+        $this->normalHours($hr);
+        $rank = ['rank' => $this->rank('juiz')];
+        $only = $this->write($hr, $this->data(['projeto'], 6, $rank));
+        $orAbove = $this->write($hr, $this->data(['projeto'], 2, $rank + ['rank_only' => false]));
+        $this->assertSame([true, false], [$only['rank']['only'], $orAbove['rank']['only']]);
+        $copied = $this->change($hr, 'copy', ['lines' => [$only['id'], $orAbove['id']], 'days' => ['2099-03-21']])->body['lines'];
+        $this->assertSame([[6, true], [2, false]], array_map(static fn(array $l): array => [$l['people'], $l['rank']['only']], $copied));
+        foreach (['rank_only', 'committee'] as $field) {
+            $this->assertRefused(422, 'invalid_fields', $this->change($hr, 'save', ['line' => null, 'data' => $this->data(['projeto'], 1, [$field => 'sim'])]));
+        }
+    }
+
+    /**
+     * NOT BUILT YET in the services (docs/voluntarios.md, "Demand by rank, with
+     * Comitê"): a line for the committee, and the total of a whole event. Until
+     * then the page does not offer the first, and nobody can save it by hand.
+     *
+     * When this test fails because they are built, that is good news: replace it
+     * with one that writes a line for the committee, copies it and reads its
+     * history, and one that reads the event as HR and as a leader.
+     */
+    public function testWhatTheServicesDoNotDoYet(): void
+    {
+        $hr = $this->with('volunteer_manager');
+        $this->normalHours($hr);
+        $this->assertSame(422, $this->change($hr, 'save', ['line' => null, 'data' => $this->data(['projeto'], 2, ['committee' => true])])->status);
+        $page = $this->read($hr);
+        $this->assertSame([null, []], [$page['committee_name'], $page['lines']]);
+        $this->expectException(\LogicException::class);
+        $this->s->demandas->doEvento('99BR', $hr->user);
+    }
+
     /** What the person typed is wrong: a sentence says what to correct, and nothing is written. */
     public function testValuesThatMakeNoSense(): void
     {

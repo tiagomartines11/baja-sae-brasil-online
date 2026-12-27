@@ -9,6 +9,7 @@ use Baja\Api\App\Endpoint;
 use Baja\Api\App\Place;
 use Baja\Api\App\Request;
 use Baja\Api\App\Volunteer\VolunteerArea;
+use Baja\Pessoa\Banco;
 use Baja\Rbac\Permission\Permission;
 use Baja\Voluntario\AcessoRodada;
 
@@ -18,6 +19,7 @@ use Baja\Voluntario\AcessoRodada;
  *
  *     GET  demand/mine                    the rounds where I may write it: for who leads an activity
  *     GET  round/demand?round=12          the lines, and what a line may have
+ *     GET  round/demand/event?round=12    every round of that round's event together, by activity, day and rank
  *     GET  round/demand/changes?round=12&line=34
  *     POST round/demand/save              a new line, or a change of one
  *     POST round/demand/close             no longer needed. It stays on file
@@ -29,8 +31,8 @@ use Baja\Voluntario\AcessoRodada;
  * of every line. A leader reads only the lines with an activity of theirs, and
  * changes only the ones where all of them are.
  *
- * NOT FOR LEADERS, before the result is published: how many people are already
- * counted on a line, and whether the selection was approved. Both say something
+ * NOT FOR LEADERS, before the result is published (for the whole event: every
+ * result of it): how many people are already counted on a line, and whether the selection was approved. Both say something
  * about a result nobody may know yet.
  *
  * A change says what the page had on the screen: the line's "mark".
@@ -49,6 +51,7 @@ final class DemandEndpoints
         return [
             new Endpoint('GET', RegistrationEndpoints::PATH . '/demand/mine', Access::forumAccount(), HrArea::handler(self::mine(...))),
             $endpoint('GET', '/round/demand', self::demand(...), RoundArea::QUERY),
+            $endpoint('GET', '/round/demand/event', self::event(...), RoundArea::QUERY),
             $endpoint('GET', '/round/demand/changes', self::changes(...), RoundArea::QUERY + ['line' => ['/^\d{1,9}$/', true]]),
             $endpoint('POST', '/round/demand/save', self::save(...)),
             $endpoint('POST', '/round/demand/close', self::close(...)),
@@ -65,8 +68,9 @@ final class DemandEndpoints
         $user = $request->caller()->user;
         $today = $area->services->relogio->now()->format('Y-m-d');
         $rounds = $user === null ? [] : array_filter($area->services->demandas->minhas($user), static fn(array $r): bool => $r['fim'] >= $today);
+        $withEvent = $rounds === [] ? [] : array_map('intval', $area->services->banco->coluna("SELECT rodada_id FROM voluntario_rodada WHERE evento_id IS NOT NULL AND conclusao = 'presenca' AND rodada_id IN (" . Banco::marcas($rounds) . ')', array_column($rounds, 'rodada_id')));
         return ['rounds' => array_values(array_map(static fn(array $r): array => [
-            'id' => $r['rodada_id'], 'name' => $r['nome'], 'event_name' => $r['campanha'], 'program' => $r['programa_id'], 'from' => $r['inicio'], 'to' => $r['fim'], 'is_published' => $r['publicada'],
+            'id' => $r['rodada_id'], 'name' => $r['nome'], 'event_name' => $r['campanha'], 'program' => $r['programa_id'], 'from' => $r['inicio'], 'to' => $r['fim'], 'is_published' => $r['publicada'], 'has_event' => in_array($r['rodada_id'], $withEvent, true),
             'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome']], $r['atividades']),
         ], $rounds))];
     }
@@ -83,8 +87,34 @@ final class DemandEndpoints
             'has_approval' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_MANAGE) && RoundArea::hasApproval($area, $request, $round),
             'hours' => $options['horas'] === null ? null : ['from' => $options['horas']['inicio'], 'to' => $options['horas']['fim']], 'days' => $options['dias'],
             'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'parent' => $a['parent_id'], 'level' => $a['nivel'], 'may_use' => $a['pode_usar']], $options['atividades']),
-            'ranks' => array_map($named('cargo_id'), $options['cargos']), 'credentials' => array_map($named('tipo_credencial_id'), $options['credenciais']),
+            'committee_name' => $options['comite']['nome'] ?? null, 'ranks' => array_map($named('cargo_id'), $options['cargos']), 'credentials' => array_map($named('tipo_credencial_id'), $options['credenciais']),
             'lines' => self::lines($area, $request, $round),
+        ];
+    }
+
+    /** The round only says which event: an activity's own round is one its leader may name. */
+    private static function event(HrArea $area, Request $request): array
+    {
+        $round = self::round($area, $request);
+        return self::eventAnswer($area->services->demandas->doEvento((string) ($round['evento_id'] ?? throw ApiError::forbidden()), HrArea::user($request)));
+    }
+
+    /**
+     * @param array<string, mixed> $event from Demandas::doEvento()
+     * @return array<string, mixed>
+     */
+    public static function eventAnswer(array $event): array
+    {
+        $showsFilled = $event['tudo'] || !in_array(false, array_column($event['rodadas'], 'publicada'), true);
+        // Objects, also when empty: in JSON an empty PHP array is a list.
+        $byRole = static fn(array $places): object => (object) array_map(static fn(array $p): array => ['needed' => $p['precisa'], 'filled' => $showsFilled ? $p['ocupadas'] : null, 'or_above' => $p['ou_acima']], $places);
+        $byDay = static fn(array $days): object => (object) array_map($byRole, $days);
+        return [
+            'name' => $event['nome'], 'sees_all' => $event['tudo'],
+            'rounds' => array_map(static fn(array $r): array => ['id' => $r['rodada_id'], 'name' => $r['nome'], 'is_published' => $r['publicada']], $event['rodadas']),
+            'roles' => array_map(static fn(array $r): array => ['key' => $r['chave'], 'name' => $r['nome']], $event['papeis']),
+            'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_catalogo_id'], 'name' => $a['nome'], 'by_day' => $byDay($a['dias']), 'total' => $byRole($a['total'])], $event['atividades']),
+            'by_day' => $byDay($event['dias']), 'total' => $byRole($event['total']),
         ];
     }
 
@@ -93,7 +123,8 @@ final class DemandEndpoints
         $line = self::lineOf($area, $request, self::round($area, $request), $request->query['line']);
         $said = static fn(?array $v): ?array => $v === null ? null : [
             'activities' => $v['atividades'], 'day' => $v['dia'], 'hours' => $v['horas'] === null ? null : array_combine(['from', 'to'], explode('-', $v['horas'])), 'people' => $v['quantidade'],
-            'rank' => $v['cargo'], 'rank_only' => $v['cargo_exato'], 'credential' => $v['credencial'], 'note' => $v['nota'], 'is_closed' => $v['estado'] === 'fechada',
+            // One written before lines could ask for the committee does not say it.
+            'committee' => $v['comite'] ?? false, 'rank' => $v['cargo'], 'rank_only' => $v['cargo_exato'], 'credential' => $v['credencial'], 'note' => $v['nota'], 'is_closed' => $v['estado'] === 'fechada',
         ];
         return ['changes' => array_map(
             static fn(array $c): array => ['before' => $said($c['antes']), 'after' => $said($c['depois']), 'by' => $c['quem'], 'at' => VolunteerArea::moment($c['quando'])],
@@ -219,7 +250,7 @@ final class DemandEndpoints
                 'id' => $l['demanda_id'], 'mark' => self::mark($l), 'day' => $l['dia'], 'hours' => $data['inicio'] === null ? null : ['from' => $data['inicio'], 'to' => $data['fim']],
                 'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome']], $l['atividades']),
                 'people' => $l['quantidade'], 'placed' => $showsPlaced ? $l['ocupadas'] : null, 'is_closed' => $l['estado'] === 'fechada',
-                'rank' => $l['cargo'] === null ? null : ['id' => $l['cargo']['cargo_id'], 'name' => $l['cargo']['nome'], 'only' => $l['cargo']['exato']],
+                'committee' => $l['comite'] ?? false, 'rank' => $l['cargo'] === null ? null : ['id' => $l['cargo']['cargo_id'], 'name' => $l['cargo']['nome'], 'only' => $l['cargo']['exato']],
                 'credential' => $l['credencial'] === null ? null : ['id' => $l['credencial']['tipo_credencial_id'], 'name' => $l['credencial']['nome']],
                 'note' => $l['nota'], 'may_change' => $l['pode_editar'],
             ];
@@ -233,7 +264,13 @@ final class DemandEndpoints
             'atividades' => array_column($line['atividades'], 'atividade_id'), 'quantidade' => $line['quantidade'], 'dia' => $line['dia'],
             'inicio' => $line['horas_proprias'] ? substr($line['inicio'], 11, 5) : null, 'fim' => $line['horas_proprias'] ? substr($line['fim'], 11, 5) : null,
             'cargo_id' => $line['cargo']['cargo_id'] ?? null, 'cargo_exato' => $line['cargo']['exato'] ?? false, 'tipo_credencial_id' => $line['credencial']['tipo_credencial_id'] ?? null, 'nota' => $line['nota'],
-        ];
+        ] + self::committee($line['comite'] ?? false);
+    }
+
+    /** Said only when it is so: left out means no. */
+    private static function committee(bool $asked): array
+    {
+        return $asked ? ['comite' => true] : [];
     }
 
     private static function fingerprint(array $data): string
@@ -251,7 +288,7 @@ final class DemandEndpoints
     /** From the page's names to the service's, which checks the values. */
     private static function data(mixed $data): array
     {
-        $fields = ['activities', 'people', 'day', 'hours', 'rank', 'rank_only', 'credential', 'note'];
+        $fields = ['activities', 'people', 'day', 'hours', 'committee', 'rank', 'rank_only', 'credential', 'note'];
         if (!is_array($data) || array_diff_key($data, array_flip($fields)) !== []) {
             throw ApiError::invalidFields(['data' => 'Não entendemos esta linha. Recarregue a página.']);
         }
@@ -263,9 +300,14 @@ final class DemandEndpoints
         if (!is_string($data['note'] ?? '')) {
             throw ApiError::invalidFields(['note' => 'Escreva um texto.']);
         }
+        foreach (['committee', 'rank_only'] as $field) {
+            if (!is_bool($data[$field] ?? true)) {
+                throw ApiError::invalidFields([$field => 'Marque ou desmarque.']);
+            }
+        }
         return [
             'atividades' => $data['activities'] ?? [], 'quantidade' => $data['people'] ?? null, 'dia' => $data['day'] ?? null, 'inicio' => $hours['from'] ?? null, 'fim' => $hours['to'] ?? null,
-            'cargo_id' => $number('rank'), 'cargo_exato' => ($data['rank_only'] ?? false) === true, 'tipo_credencial_id' => $number('credential'), 'nota' => $data['note'] ?? null,
-        ];
+            'cargo_id' => $number('rank'), 'cargo_exato' => $data['rank_only'] ?? true, 'tipo_credencial_id' => $number('credential'), 'nota' => $data['note'] ?? null,
+        ] + self::committee($data['committee'] ?? false);
     }
 }

@@ -4,7 +4,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { dayLabel, momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { changeLines, dataOf, type Demand, type DemandChanges, type DemandLine } from '../demand.ts';
+	import { changeLines, dataOf, dataOfRole, roleChoices, roleOf, type Demand, type DemandChanges, type DemandLine, type Role } from '../demand.ts';
 	import type { DemandBoard } from '../demandBoard.svelte.ts';
 	import { hoursLine } from '../rounds.ts';
 	import { API } from '../words.ts';
@@ -20,8 +20,9 @@
 	let hasHours = $state((before?.hours ?? null) !== null);
 	let from = $state(before?.hours?.from ?? '');
 	let to = $state(before?.hours?.to ?? '');
-	let rank = $state<number | null>(before?.rank ?? null);
-	let rankOnly = $state(before?.rank_only ?? false);
+	let role = $state<Role>(before === null ? null : roleOf(before));
+	/** A line is for one rank, unless somebody says otherwise. */
+	let rankOnly = $state(before === null || before.rank === null || before.rank_only);
 	let credential = $state<number | null>(before?.credential ?? null);
 	let note = $state(before?.note ?? '');
 
@@ -48,7 +49,7 @@
 		if (activities.length === 0) throw new ApiError('Escolha pelo menos uma atividade.', 0, null);
 		if (!Number.isInteger(people)) throw new ApiError('Escreva quantas pessoas.', 0, null);
 		if (hasHours && (from === '' || to === '')) throw new ApiError('Informe as duas horas, ou desmarque as horas próprias.', 0, null);
-		await board.save(line, { activities, people: people ?? 0, day, hours: hasHours ? { from, to } : null, rank, rank_only: rank !== null && rankOnly, credential, note: note.trim() === '' ? null : note.trim() });
+		await board.save(line, { activities, people: people ?? 0, day, hours: hasHours ? { from, to } : null, ...dataOfRole(role, rankOnly), credential, note: note.trim() === '' ? null : note.trim() });
 	}
 </script>
 
@@ -82,9 +83,9 @@
 	{/if}
 	<label>
 		<span>Cargo</span>
-		<select class="input" bind:value={rank}><option value={null}>Qualquer</option>{#each demand.ranks as { id, name } (id)}<option value={id}>{name} ou acima</option>{/each}</select>
+		<select class="input" bind:value={role}>{#each roleChoices(demand) as { value, name } (value)}<option {value}>{name}</option>{/each}</select>
 	</label>
-	<label class="choice"><input type="checkbox" disabled={rank === null} bind:checked={rankOnly} /> Só este cargo, e não os acima</label>
+	<label class="choice"><input type="checkbox" disabled={typeof role !== 'number'} bind:checked={rankOnly} /> <span>Só este cargo, e não os acima{#if demand.committee_name !== null}<small>Quem é do Comitê no evento também fica de fora</small>{/if}</span></label>
 	{#if demand.credentials.length > 0}
 		<label>
 			<span>Credencial</span>

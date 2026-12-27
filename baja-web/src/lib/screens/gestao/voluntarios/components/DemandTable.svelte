@@ -1,6 +1,6 @@
 <!-- The lines of a day. The number of people is changed right here. On a phone, a small card each. -->
 <script lang="ts">
-	import { activitiesLine, askedFor, lineHours, type DemandLine } from '../demand.ts';
+	import { activitiesLine, askedFor, lineHours, lineName, type DemandLine } from '../demand.ts';
 	import type { DemandBoard, Row } from '../demandBoard.svelte.ts';
 	import { ApiError } from '#lib/api/client.ts';
 
@@ -30,10 +30,10 @@
 		<tbody>
 			{#each rows as row (row.key)}
 				{@const { line, isSaving } = row}
-				{@const name = activitiesLine(line)}
+				{@const name = lineName(line)}
 				<tr class:closed={line.is_closed}>
 					{#if canMark}<td class="mark"><input type="checkbox" aria-label="Marcar {name}" value={line.id} disabled={!line.may_change || line.is_closed || isSaving} bind:group={marked} /></td>{/if}
-					<td class="activities"><strong>{name}</strong></td>
+					<td class="activities"><strong>{activitiesLine(line)}</strong></td>
 					<td class="people">
 						<!-- The same field while it is saved and when it is closed, so that no line changes height. -->
 						{#if line.may_change || isSaving}

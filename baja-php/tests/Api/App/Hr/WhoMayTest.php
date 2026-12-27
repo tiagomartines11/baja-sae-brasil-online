@@ -84,6 +84,7 @@ final class WhoMayTest extends HrApiTestCase
             'POST /round/rules' => ['round' => $round, 'seen' => null, 'rules' => ['newcomers_percent' => 10]],
             '/round/rules/publish' => ['round' => $round, 'seen' => null],
             '/round/demand' => "&round=$round",
+            '/round/demand/event' => "&round=$round",
             '/round/demand/changes' => "&round=$round&line=1",
             '/round/demand/save' => ['round' => $round, 'line' => null, 'data' => ['activities' => [1], 'people' => 1, 'day' => '2099-03-20']],
             '/round/demand/close' => ['round' => $round, 'line' => 1, 'seen' => 'x'],

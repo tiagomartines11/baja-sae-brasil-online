@@ -9,13 +9,18 @@
 	import { dayRange } from '#lib/screens/voluntarios/dates.ts';
 	import ActivityPeople from './components/ActivityPeople.svelte';
 	import DemandScreen from './DemandScreen.svelte';
+	import EventDemandScreen from './EventDemandScreen.svelte';
 	import { type MyDemand } from './demand.ts';
 	import { API } from './words.ts';
+
+	type Shown = 'people' | 'demand' | 'event';
+	const NAMES: Record<Shown, string> = { people: 'Quem vai trabalhar', demand: 'Demanda', event: 'O evento inteiro' };
+	const shownIn = ({ is_published, has_event }: MyDemand['rounds'][number]): Shown[] => [...(is_published ? ['people' as const] : []), 'demand', ...(has_event ? ['event' as const] : [])];
 
 	const screen = loadScreen<MyDemand>(() => `${API}/demand/mine`);
 	let chosen = $state<number | null>(null);
 	/** Once the result is out, who comes matters more than how many were asked for. */
-	let shows = $state<'people' | 'demand'>('people');
+	let asked = $state<Shown>('people');
 	let activity = $state<number | null>(null);
 </script>
 
@@ -36,13 +41,16 @@
 				<p class="which">{round.event_name}: {round.name}</p>
 			{/if}
 			<p>{dayRange(round.from, round.to)}. Você lidera: {round.activities.map(({ name }) => name).join(', ')}.</p>
-			{#if round.is_published}
+			{@const all = shownIn(round)}
+			{@const shows = all.includes(asked) ? asked : all[0]}
+			{#if all.length > 1}
 				<div class="shows" role="group" aria-label="O que ver">
-					<button type="button" class="button" aria-pressed={shows === 'people'} onclick={() => (shows = 'people')}>Quem vai trabalhar</button>
-					<button type="button" class="button" aria-pressed={shows === 'demand'} onclick={() => (shows = 'demand')}>Demanda</button>
+					{#each all as one (one)}<button type="button" class="button" aria-pressed={shows === one} onclick={() => (asked = one)}>{NAMES[one]}</button>{/each}
 				</div>
 			{/if}
-			{#if round.is_published && shows === 'people'}
+			{#if shows === 'event'}
+				{#key round.id}<EventDemandScreen program={round.program} round={round.id} activity={round.activities[0].id} />{/key}
+			{:else if shows === 'people'}
 				{@const led = round.activities.find(({ id }) => id === activity) ?? round.activities[0]}
 				{#if round.activities.length > 1}
 					<label>

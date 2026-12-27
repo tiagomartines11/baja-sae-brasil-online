@@ -1235,6 +1235,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/demand/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the whole event of a round needs: every round of it together */
+        get: operations["getEventDemand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/demand/changes": {
         parameters: {
             query?: never;
@@ -2464,6 +2481,8 @@ export interface components {
                 to: string;
                 /** @description The result is out: who works there can be read */
                 is_published: boolean;
+                /** @description What its whole event needs can be read */
+                has_event: boolean;
                 /** @description The highest ones. What is below them is included */
                 activities: components["schemas"]["IdAndName"][];
             }[];
@@ -2817,6 +2836,8 @@ export interface components {
                 level: number;
                 may_use: boolean;
             }[];
+            /** @description What asking for the committee is called. It is a choice next to the ranks. Null: a line may not ask for it */
+            committee_name: string | null;
             /** @description The lowest first */
             ranks: components["schemas"]["IdAndName"][];
             credentials: components["schemas"]["IdAndName"][];
@@ -2836,6 +2857,8 @@ export interface components {
             /** @description How many are counted on it. Null for a leader until the result is published */
             placed: number | null;
             is_closed: boolean;
+            /** @description For whoever is in a committee of the event, whatever their rank. "rank" is then null, and does not mean "any" */
+            committee: boolean;
             rank: {
                 id: number;
                 name: string;
@@ -2852,7 +2875,10 @@ export interface components {
             people: number;
             day: string | null;
             hours?: components["schemas"]["DayHours"] | null;
+            /** @description With it, no rank */
+            committee?: boolean;
             rank?: number | null;
+            /** @description That rank, and not the ones above it. Left out: true */
             rank_only?: boolean;
             credential?: number | null;
             note?: string | null;
@@ -2867,6 +2893,7 @@ export interface components {
             day: string | null;
             hours: components["schemas"]["DayHours"] | null;
             people: number;
+            committee: boolean;
             rank: string | null;
             rank_only: boolean;
             credential: string | null;
@@ -2880,6 +2907,48 @@ export interface components {
                 by: string | null;
                 at: string;
             }[];
+        };
+        EventPlaces: {
+            /** @description Places. One person on three days takes three */
+            needed: number;
+            /** @description Null for who leads an activity, until every round of the event has its result out */
+            filled: number | null;
+            /** @description How many of the needed ones also take a higher rank */
+            or_above: number;
+        };
+        /** @description By the "key" of a role. One that no line asks for is left out */
+        EventPlacesByRole: {
+            [key: string]: components["schemas"]["EventPlaces"];
+        };
+        EventDemand: {
+            name: string;
+            /** @description False for who leads an activity: only their lines are counted */
+            sees_all: boolean;
+            /** @description The ones added up. Rounds of reports are not among them */
+            rounds: {
+                id: number;
+                name: string;
+                is_published: boolean;
+            }[];
+            /** @description What lines may ask for, in order: the committee, the ranks from the highest to the lowest, and last nothing at all, with no name */
+            roles: {
+                key: string;
+                name: string | null;
+            }[];
+            /** @description A line with several activities is counted in each. So do not add them up: the event has its own totals */
+            activities: {
+                /** @description In the catalog: the same in every round */
+                id: number;
+                name: string;
+                by_day: components["schemas"]["EventPlacesByDay"];
+                total: components["schemas"]["EventPlacesByRole"];
+            }[];
+            by_day: components["schemas"]["EventPlacesByDay"];
+            total: components["schemas"]["EventPlacesByRole"];
+        };
+        /** @description By day, YYYY-MM-DD. Every day of the rounds, in order, also one with no line */
+        EventPlacesByDay: {
+            [key: string]: components["schemas"]["EventPlacesByRole"];
         };
         Leaders: {
             may_change: boolean;
@@ -5982,6 +6051,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Demand"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventDemand: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+                /** @description Any round of the event */
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For who leads an activity: only the lines with one of theirs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDemand"];
                 };
             };
             default: components["responses"]["Error"];

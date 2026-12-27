@@ -8,7 +8,7 @@
  */
 import { ApiError } from '#lib/api/client.ts';
 import { session } from '#lib/session/session.svelte.ts';
-import { copyOutcome, dataOf, placesOn, activitiesLine, type Demand, type DemandLine, type DemandLineData, type DemandLines } from './demand.ts';
+import { copyOutcome, dataOf, lineName, placesOn, type Demand, type DemandLine, type DemandLineData, type DemandLines } from './demand.ts';
 import { API } from './words.ts';
 
 /** "&activity=12" for who leads that activity: their permission is only there. */
@@ -66,16 +66,17 @@ export class DemandBoard {
 	/** The fast way. Shown at once; taken away again, with the reason, when it was refused. @returns whether it was saved */
 	async add(data: DemandLineData): Promise<boolean> {
 		const named = (id: number) => ({ id, name: this.demand.activities.find((one) => one.id === id)?.name ?? '' });
+		const rank = this.demand.ranks.find(({ id }) => id === data.rank);
 		const row = this.#row({
 			id: -1, mark: '', day: data.day, hours: null, activities: data.activities.map(named), people: data.people,
-			placed: null, is_closed: false, rank: null, credential: null, note: null, may_change: false
+			placed: null, is_closed: false, committee: data.committee ?? false, rank: rank === undefined ? null : { ...rank, only: data.rank_only ?? true }, credential: null, note: null, may_change: false
 		}, true);
 		this.rows = [...this.rows, row];
 		this.say('');
 		try {
 			const { lines } = await this.#send('save', { line: null, data });
 			this.rows = this.rows.map((one) => (one.key === row.key ? { key: row.key, line: lines[0], isSaving: false } : one));
-			this.say(`Adicionada: ${activitiesLine(lines[0])}, ${lines[0].people}.`);
+			this.say(`Adicionada: ${lineName(lines[0])}, ${lines[0].people}.`);
 			return true;
 		} catch (cause) {
 			this.rows = this.rows.filter(({ key }) => key !== row.key);
@@ -93,7 +94,7 @@ export class DemandBoard {
 		try {
 			const { lines } = await this.#send('save', { line: row.line.id, seen: row.line.mark, data: { ...dataOf(row.line), people } });
 			set({ line: lines[0], isSaving: false });
-			this.say(`Salvo: ${activitiesLine(lines[0])}, ${lines[0].people}.`);
+			this.say(`Salvo: ${lineName(lines[0])}, ${lines[0].people}.`);
 		} catch (cause) {
 			set({ isSaving: false });
 			this.#failed(cause);
@@ -104,12 +105,12 @@ export class DemandBoard {
 	async save(line: DemandLine | null, data: DemandLineData): Promise<void> {
 		const { lines } = await this.#send('save', line === null ? { line: null, data } : { line: line.id, seen: line.mark, data });
 		this.#put(lines);
-		this.say(`Salvo: ${activitiesLine(lines[0])}, ${lines[0].people}.`);
+		this.say(`Salvo: ${lineName(lines[0])}, ${lines[0].people}.`);
 	}
 	async setClosed(line: DemandLine, isClosed: boolean): Promise<void> {
 		const { lines } = await this.#send(isClosed ? 'close' : 'reopen', { line: line.id, seen: line.mark });
 		this.#put(lines);
-		this.say(`${isClosed ? 'Fechada' : 'Aberta de novo'}: ${activitiesLine(lines[0])}.`);
+		this.say(`${isClosed ? 'Fechada' : 'Aberta de novo'}: ${lineName(lines[0])}.`);
 	}
 	async copy(lines: DemandLine[], days: string[]): Promise<void> {
 		const answer = await this.#send('copy', { lines: lines.map(({ id }) => id), days });

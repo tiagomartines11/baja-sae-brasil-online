@@ -12,7 +12,12 @@
 		<WithRound title="Demanda" {program}>
 			{#snippet children(round: RoundHead)}
 				<DemandScreen program={program.id} round={round.id}>
-					{#snippet links()}<p><a href={roundAddress(program.id, round.id, 'lideres')}>Quem lidera cada atividade</a></p>{/snippet}
+					{#snippet links()}
+						<p class="links">
+							<a href={roundAddress(program.id, round.id, 'lideres')}>Quem lidera cada atividade</a>
+							{#if round.linked_event !== null && round.kind === 'presenca'}<a href={roundAddress(program.id, round.id, 'demanda/evento')}>O evento inteiro, por cargo</a>{/if}
+						</p>
+					{/snippet}
 				</DemandScreen>
 			{/snippet}
 		</WithRound>
@@ -20,6 +25,11 @@
 </ManagedPage>
 
 <style>
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-6);
+	}
 	a {
 		display: inline-block;
 		padding: 10px 0;

@@ -19,17 +19,39 @@ type Then = Schemas['DemandLineThen'];
 export const activitiesLine = (line: Pick<DemandLine, 'activities'>) => line.activities.map(({ name }) => name).join(' → ');
 export const lineHours = ({ hours }: Pick<DemandLine, 'hours'>) => (hours === null ? 'Dia normal' : `${hours.from} às ${hours.to}`);
 
-/** Who may be on the line: "Assessor Técnico ou acima, com CNH". Empty when anybody may. */
-export function askedFor({ rank, credential }: Pick<DemandLine, 'rank' | 'credential'>): string {
-	const parts = [rank === null ? null : rank.only ? `Só ${rank.name}` : `${rank.name} ou acima`, credential === null ? null : `${rank === null ? 'Com' : 'com'} ${credential.name}`];
-	return parts.filter((part) => part !== null).join(', ');
+const COMMITTEE = 'Comitê';
+/** Who may be on the line: "Assessor Técnico ou acima, com CNH", "Comitê". Empty when anybody may. */
+export function askedFor({ committee, rank, credential }: Pick<DemandLine, 'committee' | 'rank' | 'credential'>): string {
+	const role = committee ? COMMITTEE : rank === null ? null : rank.only ? `Só ${rank.name}` : `${rank.name} ou acima`;
+	return [role, credential === null ? null : `${role === null ? 'Com' : 'com'} ${credential.name}`].filter((part) => part !== null).join(', ');
+}
+/** Which line it is. The same activity may have one line for each rank: "Projeto (Só Juiz)". */
+export function lineName(line: Pick<DemandLine, 'activities' | 'committee' | 'rank' | 'credential'>): string {
+	const asked = askedFor(line);
+	return asked === '' ? activitiesLine(line) : `${activitiesLine(line)} (${asked})`;
+}
+
+/** What a line may ask people to be: a rank, by its number, whoever is in the event's committee, or nothing. */
+export type Role = number | 'committee' | null;
+/** The choices, in the order of the event's table: the committee, and then the highest rank first. */
+export function roleChoices({ committee_name, ranks }: Pick<Demand, 'committee_name' | 'ranks'>): { value: Role; name: string }[] {
+	return [
+		{ value: null, name: 'Qualquer' },
+		...(committee_name === null ? [] : [{ value: 'committee' as const, name: committee_name }]),
+		...ranks.map(({ id, name }) => ({ value: id, name })).reverse()
+	];
+}
+export const roleOf = ({ committee, rank }: Pick<Required<DemandLineData>, 'committee' | 'rank'>): Role => (committee ? 'committee' : rank);
+/** @param only this rank, and not the ones above it */
+export function dataOfRole(role: Role, only = true): Pick<Required<DemandLineData>, 'committee' | 'rank' | 'rank_only'> {
+	return role === 'committee' ? { committee: true, rank: null, rank_only: false } : { committee: false, rank: role, rank_only: role !== null && only };
 }
 
 /** What is sent to write this line again. */
 export function dataOf(line: DemandLine): Required<DemandLineData> {
 	return {
 		activities: line.activities.map(({ id }) => id), people: line.people, day: line.day, hours: line.hours,
-		rank: line.rank?.id ?? null, rank_only: line.rank?.only ?? false, credential: line.credential?.id ?? null, note: line.note
+		committee: line.committee, rank: line.rank?.id ?? null, rank_only: line.rank?.only ?? false, credential: line.credential?.id ?? null, note: line.note
 	};
 }
 
@@ -66,7 +88,7 @@ const SAID: [string, (line: Then) => string][] = [
 	['Dia', (line) => (line.day === null ? 'nenhum' : dayLabel(line.day))],
 	['Pessoas', (line) => String(line.people)],
 	['Horas', (line) => (line.hours === null ? 'dia normal' : hoursLine(line.hours))],
-	['Cargo', (line) => (line.rank === null ? 'qualquer' : line.rank_only ? `só ${line.rank}` : `${line.rank} ou acima`)],
+	['Cargo', (line) => (line.committee ? COMMITTEE : line.rank === null ? 'qualquer' : line.rank_only ? `só ${line.rank}` : `${line.rank} ou acima`)],
 	['Credencial', (line) => line.credential ?? 'nenhuma'],
 	['Nota', (line) => line.note ?? 'nenhuma']
 ];

@@ -10,6 +10,7 @@
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import CopyDialog from './components/CopyDialog.svelte';
+	import DayButtons from './components/DayButtons.svelte';
 	import DemandAdd from './components/DemandAdd.svelte';
 	import DemandEveryDay from './components/DemandEveryDay.svelte';
 	import DemandTable from './components/DemandTable.svelte';
@@ -71,17 +72,14 @@
 			{@render links?.()}
 
 			{#if demand.days.length > 0}
-				<div class="days" role="group" aria-label="Dia">
-					{#each demand.days as one (one)}
-						{@const places = board.places(one)}
-						{@const isOver = demand.limit !== null && places > demand.limit}
-						<button type="button" aria-pressed={tab === one} onclick={() => show(one)}>
-							{dayLabel(one)}
-							<span class="places" class:over={isOver}>{places}{#if isOver}&nbsp;<span aria-hidden="true">▲</span><span class="visually-hidden">, acima do limite</span>{/if}</span>
-						</button>
-					{/each}
-					<button type="button" aria-pressed={tab === EVERY_DAY} onclick={() => show(EVERY_DAY)}>Todos os dias<span class="places">resumo</span></button>
-				</div>
+				<DayButtons
+					chosen={tab}
+					onchoose={show}
+					days={[
+						...demand.days.map((one) => ({ value: one, name: dayLabel(one), text: String(board.places(one)), isOver: demand.limit !== null && board.places(one) > demand.limit })),
+						{ value: EVERY_DAY, name: 'Todos os dias', text: 'resumo' }
+					]}
+				/>
 			{/if}
 
 			{#if tab === EVERY_DAY}
@@ -119,41 +117,6 @@
 </LoadedPage>
 
 <style>
-	.days {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		margin: var(--space-4) 0 var(--space-6);
-	}
-	.days button {
-		display: grid;
-		min-width: 104px;
-		min-height: var(--size-touch);
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		background: var(--surface);
-		color: var(--ink);
-		font: 600 15px/20px var(--font-data);
-		text-align: left;
-		cursor: pointer;
-	}
-	.days button:hover {
-		border-color: var(--action);
-	}
-	.days button[aria-pressed='true'] {
-		border-color: var(--action);
-		background: var(--action-soft);
-		box-shadow: inset 0 0 0 1px var(--action);
-	}
-	.places {
-		color: var(--ink-muted);
-		font-weight: 400;
-	}
-	.over {
-		color: var(--danger);
-		font-weight: 600;
-	}
 	h2 {
 		font: 600 18px/28px var(--font-data);
 	}
