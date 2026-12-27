@@ -35,6 +35,15 @@ function brazilianProblem(digits: string): string | null {
 	return digits[2] === '9' ? null : 'Depois do DDD, o celular começa com 9. Confira os números.';
 }
 
+/**
+ * Where a conversation with this phone opens, or null when there is none or it
+ * is not one that works. The number goes only there: never in an address of ours.
+ */
+export function whatsappAddress(phone: string | null): string | null {
+	const stored = phone === null ? null : checkPhone(phone).stored;
+	return stored === null ? null : `https://api.whatsapp.com/send?phone=${stored.slice(1)}`;
+}
+
 /** "+5519999999999" to "(19) 99999-9999". Anything else stays as it is. */
 export function showPhone(stored: string): string {
 	return stored.replace(/^\+55(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3');

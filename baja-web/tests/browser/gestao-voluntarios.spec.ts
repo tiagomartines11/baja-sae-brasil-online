@@ -199,6 +199,11 @@ test('a record: what is there, and what has to be asked for', async ({ page }, i
 	await expect(history.getByRole('heading', { level: 3 })).toHaveText('Nacional de Antes 2020');
 	await expect(history.getByRole('listitem')).toContainText('Projeto (confirmado)');
 	await expect(page.getByText(/^Em observação, desde/)).toBeVisible();
+	// The phone opens a conversation, in another tab that does not learn where it came from.
+	const whatsapp = page.getByRole('link', { name: /^WhatsApp/ });
+	await expect(whatsapp).toHaveAttribute('href', 'https://api.whatsapp.com/send?phone=5511900000000');
+	await expect(whatsapp).toHaveAttribute('target', '_blank');
+	await expect(whatsapp).toHaveAttribute('rel', 'noopener noreferrer');
 	// None of the three restricted things came with the page.
 	for (const secret of [cpf, 'Motivo que poucos podem ler', 'Vegana']) await expect(page.locator('main')).not.toContainText(secret);
 
@@ -331,6 +336,7 @@ test('what a person changed or told us: a new name after the check, a mistake, a
 	const concerns = page.getByRole('region', { name: 'A pessoa mudou ou avisou' });
 	await expect(concerns).toContainText(`Antes: Nara Nomeada de ${info.project.name}`);
 	await expect(page.getByText('Faltam números no telefone.')).toBeVisible();
+	await expect(page.getByRole('link', { name: /^WhatsApp/ })).toHaveCount(0); // it would call nobody
 
 	const dialog = page.getByRole('dialog');
 	await concerns.getByRole('button', { name: 'Conferir o nome' }).click();

@@ -12,6 +12,7 @@
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
+	import WhatsAppButton from '#lib/components/WhatsAppButton.svelte';
 	import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
 	import { API, comparedLine, registrationAddress, signsLine, type ComparedRecord, type ManagedProgram } from './words.ts';
 
@@ -72,7 +73,7 @@
 						<tr class:equal={areEqual(pair.records, field)}>
 							<th scope="row">{areEqual(pair.records, field) ? `${label} (igual)` : label}</th>
 							{#each pair.records as record (record.code)}
-								<td>{#each record.says[field] as line, index (index)}<div>{comparedLine(field, line)}</div>{:else}<span class="blank">Não informado</span>{/each}</td>
+								<td>{#each record.says[field] as line, index (index)}<div>{comparedLine(field, line)}</div>{#if field === 'phone'}<WhatsAppButton phone={line} name={nameOf(record)} />{/if}{:else}<span class="blank">Não informado</span>{/each}</td>
 							{/each}
 						</tr>
 					{/each}
