@@ -94,7 +94,7 @@
 
 	{#if education !== null && askedEducation !== null}
 		<section class="next">
-			<p>Há inscrições diferentes para quem está na graduação e para as outras pessoas. Conte a sua formação, e mostramos a sua.</p>
+			<p>Há inscrições diferentes para quem já é formado e para quem ainda não é. Conte a sua formação, e mostramos a sua.</p>
 			<MissingFirst asked={askedEducation} privacy={education.privacy} onsaved={showTheirs} />
 		</section>
 	{:else if step !== null}

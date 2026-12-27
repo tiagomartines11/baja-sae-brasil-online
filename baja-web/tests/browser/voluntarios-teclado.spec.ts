@@ -13,7 +13,7 @@ async function tabTo(page: Page, role: Parameters<Page['getByRole']>[0], name: s
 	await pressUntil(page, 'Tab', scope.getByRole(role, { name }).first());
 }
 
-async function pressUntil(page: Page, key: 'Tab' | 'Shift+Tab', target: Locator) {
+async function pressUntil(page: Page, key: 'Tab' | 'Shift+Tab' | 'ArrowRight', target: Locator) {
 	for (let i = 0; i < 80; i++) {
 		if ((await target.count()) > 0 && (await target.evaluate((element) => element === document.activeElement))) return;
 		await page.keyboard.press(key);
@@ -50,7 +50,11 @@ test('becoming a volunteer and signing up, with the keyboard only', async ({ pag
 	await page.keyboard.press('Enter');
 	await tabTo(page, 'radio', /./, 'Nível');
 	await page.keyboard.press('Space');
-	// Between radio buttons the arrows move, as everywhere.
+	// Between radio buttons the arrows move, as everywhere. The sign-up below is
+	// for people with a finished degree: "Ensino médio", the first one, is not.
+	const degree = page.getByRole('group', { name: 'Nível' }).getByLabel('Graduação');
+	await pressUntil(page, 'ArrowRight', degree);
+	await expect(degree).toBeChecked();
 	await tabTo(page, 'radio', 'Sim', 'Já concluiu?');
 	await page.keyboard.press('ArrowRight');
 	await expect(page.getByRole('group', { name: 'Já concluiu?' }).getByLabel('Ainda não')).toBeChecked();

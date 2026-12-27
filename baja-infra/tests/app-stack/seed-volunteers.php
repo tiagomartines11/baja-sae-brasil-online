@@ -38,8 +38,8 @@ date_default_timezone_set('America/Sao_Paulo');
 const PROGRAM = 'BAJA';
 const EVENT = 'teste-aberto';
 const CLOSED = 'teste-encerrado';
-/** The same event as EVENT, for undergraduates. EVENT is for everybody else. */
-const STUDENTS = 'teste-estudantes';
+/** The same event as EVENT, for people without a finished degree. EVENT is for people with one. */
+const COMISSARIOS = 'teste-comissarios';
 /** Forum accounts from this number on are ours. */
 const FIRST_ACCOUNT = 900000;
 
@@ -95,7 +95,7 @@ $base['campanhas'][1]['rodadas'][] = ['codigo' => 'relatorios', 'nome' => 'Relat
 // the open one in the file, because HR's pages open on the newest.
 array_splice($base['campanhas'], 1, 0, [
     ['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $base['campanhas'][1],
-    ['codigo' => STUDENTS, 'nome' => 'Nacional para Estudantes'] + $base['campanhas'][1],
+    ['codigo' => COMISSARIOS, 'nome' => 'Nacional para Comissários'] + $base['campanhas'][1],
 ]);
 
 $signup = $example('inscricao.json');
@@ -105,14 +105,14 @@ $signup['campanhas'][0]['rodadas'] = [
     ['codigo' => 'relatorios', 'nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => $day('+35 days'), 'fim' => $day('+45 days'), 'estado' => 'aberta'],
 ];
 $signup['campanhas'][] = ['codigo' => CLOSED, 'nome' => 'Regional de Teste'] + $signup['campanhas'][0];
-$signup['campanhas'][] = ['codigo' => STUDENTS, 'nome' => 'Nacional para Estudantes', 'publico' => 'graduandos'] + $signup['campanhas'][0];
+$signup['campanhas'][] = ['codigo' => COMISSARIOS, 'nome' => 'Nacional para Comissários', 'publico' => 'nao_formados'] + $signup['campanhas'][0];
 // Nobody sees these but HR: one for each device, whose audience the tests change.
 foreach (['celular', 'computador'] as $device) {
     $prepared = ['codigo' => "teste-publico-$device", 'nome' => "Evento em Preparação de $device"];
     array_splice($base['campanhas'], 1, 0, [$prepared + $base['campanhas'][1]]);
-    $signup['campanhas'][] = $prepared + ['estado' => 'rascunho', 'publico' => 'graduandos'] + $signup['campanhas'][0];
+    $signup['campanhas'][] = $prepared + ['estado' => 'rascunho', 'publico' => 'nao_formados'] + $signup['campanhas'][0];
 }
-$signup['campanhas'][0]['publico'] = 'demais';
+$signup['campanhas'][0]['publico'] = 'formados';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
 // Between them, the two forms have every type of question there is.
@@ -239,7 +239,7 @@ foreach (['celular', 'computador'] as $device) {
     $register($newcomer($u('formada'), 'Frida de Teste'));
     $register($both = $newcomer($u('doiseventos'), 'Dino de Teste'));
     $signUp($both);
-    $s->campanhas->abrirExcecao($s->campanhas->id(STUDENTS), $both, 'Combinado com o RH.', $hr);
+    $s->campanhas->abrirExcecao($s->campanhas->id(COMISSARIOS), $both, 'Combinado com o RH.', $hr);
 
     // For "Meu perfil".
     foreach (['perfildois' => 'Duna de Teste', 'perfilteclas' => 'Teca de Teste'] as $who => $name) {

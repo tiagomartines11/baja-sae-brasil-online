@@ -24,7 +24,7 @@ final class Publicos
     {
     }
 
-    /** GRADUANDOS or DEMAIS; null when we don't know. */
+    /** NAO_FORMADOS or FORMADOS; null when we don't know. */
     public function da(int $pessoaId): ?Publico
     {
         $registros = $this->pessoas->registros($pessoaId);
@@ -47,14 +47,16 @@ final class Publicos
     }
 
     /**
-     * For a query over pessoa_formacao f, grouped by person: "graduandos",
-     * "demais", or NULL when we don't know.
+     * For a query over pessoa_formacao f, grouped by person: "formados",
+     * "nao_formados", or NULL when we don't know. With no
+     * finished degree, a "graduação" that does not say whether it was finished
+     * is "we don't know", also beside a technical course.
      */
     public static function sql(int $esteAno): string
     {
-        return 'CASE WHEN ' . FichaPessoa::formadoSql($esteAno) . " = 1 THEN 'demais'
+        return 'CASE WHEN ' . FichaPessoa::formadoSql($esteAno) . " = 1 THEN 'formados'
             WHEN SUM(f.nivel = 'graduacao' AND f.concluida IS NULL AND f.ano_conclusao IS NULL) > 0 THEN NULL
-            WHEN SUM(f.nivel = 'graduacao') > 0 THEN 'graduandos' WHEN COUNT(f.formacao_id) > 0 THEN 'demais' END";
+            WHEN COUNT(f.formacao_id) > 0 THEN 'nao_formados' END";
     }
 
     private function temExcecao(int $campanhaId, int $pessoaId): bool

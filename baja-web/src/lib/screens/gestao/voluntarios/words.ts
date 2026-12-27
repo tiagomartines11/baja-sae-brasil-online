@@ -65,8 +65,8 @@ export const ATTENTION = {
 /** Who an event is for. */
 export const AUDIENCE: Record<Audience, string> = {
 	todos: 'Todas as pessoas',
-	graduandos: 'Quem está na graduação',
-	demais: 'Quem não está na graduação, ou já se formou'
+	nao_formados: 'Quem ainda não é formado',
+	formados: 'Quem já é formado'
 };
 
 /**

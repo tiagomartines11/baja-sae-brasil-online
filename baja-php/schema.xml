@@ -1906,7 +1906,7 @@
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="formulario_id" phpName="FormularioId" type="INTEGER" description="the sign-up form"/>
     <column name="privacidade_texto_id" phpName="PrivacidadeTextoId" type="INTEGER" description="the privacy notice people are shown when they sign up"/>
-    <column name="publico" phpName="Publico" type="VARCHAR" size="12" required="true" defaultValue="todos" description="who it is for: todos, graduandos (a degree in progress and none finished) or demais (everybody else)"/>
+    <column name="publico" phpName="Publico" type="VARCHAR" size="12" required="true" defaultValue="todos" description="who it is for: todos, nao_formados (no finished degree, studying or not) or formados (a finished degree)"/>
     <foreign-key foreignTable="programa" name="voluntario_campanha_programa_id" phpName="ProgramaIdRef" refPhpName="VoluntarioCampanhaProgramaId" onDelete="RESTRICT">
       <reference local="programa_id" foreign="programa_id"/>
     </foreign-key>

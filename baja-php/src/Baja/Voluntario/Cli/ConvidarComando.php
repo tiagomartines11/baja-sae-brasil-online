@@ -18,7 +18,7 @@ final class ConvidarComando extends Comando
               Convida quem já foi voluntário do programa para uma campanha aberta.
               Sem --gravar é uma simulação. Ninguém é convidado duas vezes para a mesma campanha.
 
-              Uma campanha pode ser só para quem está na graduação, ou só para os demais. Quem
+              Uma campanha pode ser só para quem ainda não é formado, ou só para quem já é. Quem
               não tem a formação cadastrada não é convidado, a não ser com
               --com-formacao-desconhecida: a página pergunta a formação e mostra a inscrição certa.
 
