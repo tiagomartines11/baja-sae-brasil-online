@@ -61,9 +61,10 @@ final class MigrationDataTest extends RbacDbTestCase
         // meals has no reason to read CPFs. They are system roles so that
         // only a platform admin gives them: see
         // testOnlyThePlatformAdminHandsOutTheVolunteerReaders.
-        'volunteer_manager' => [false, ['programa', 'evento'], ['voluntario.manage']],
-        // HR: sees and prepares like volunteer_manager, and decides.
-        'volunteer_hr' => [false, ['programa'], ['voluntario.approve', 'voluntario.manage']],
+        'volunteer_manager' => [false, ['programa', 'evento'], ['voluntario.demand', 'voluntario.manage']],
+        // HR: sees and prepares like volunteer_manager, and decides. role.grant is for appointing who leads an activity.
+        'volunteer_hr' => [false, ['programa'], ['role.grant', 'voluntario.approve', 'voluntario.demand', 'voluntario.manage']],
+        'activity_leader' => [false, ['atividade'], ['voluntario.demand']],
         'volunteer_cpf_reader' => [true, ['programa', 'evento'], ['voluntario.read_cpf']],
         'volunteer_sensitive_reader' => [true, ['programa', 'evento'], ['voluntario.read_sensitive']],
     ];
@@ -118,6 +119,7 @@ final class MigrationDataTest extends RbacDbTestCase
             'program_manager' => ['event_manager', 'timer_manager', 'certificate_manager', 'head_judge', 'judge', 'queue_manager', 'volunteer_manager'],
             'event_manager' => ['timer_manager', 'head_judge', 'judge', 'queue_manager', 'lap_counter', 'pit_logger'],
             'head_judge' => ['judge', 'lap_counter', 'pit_logger'],
+            'volunteer_hr' => ['volunteer_manager', 'activity_leader'],
         ];
         foreach ($below as $upperCode => $lowerCodes) {
             $upper = $this->rbac->roles->byCode($upperCode);

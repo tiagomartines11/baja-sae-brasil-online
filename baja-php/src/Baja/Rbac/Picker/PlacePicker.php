@@ -300,6 +300,9 @@ final class PlacePicker
                 case ScopeType::PLATFORM:
                     $parts[] = ['texto', 'plataforma (tudo)'];
                     break;
+                case ScopeType::ATIVIDADE:
+                    $parts[] = ['texto', GrantableNodes::describe($node)];
+                    break;
             }
         }
 
@@ -333,6 +336,7 @@ final class PlacePicker
                 ? $evento . ' · prova ' . strtoupper((string) $local) . ' — ' . $nome : GrantableNodes::describe($node),
             ScopeType::FILA => ($nome = $this->filaName((string) $evento, (string) $local)) !== null
                 ? $evento . ' · fila ' . $local . ' — ' . $nome : GrantableNodes::describe($node),
+            ScopeType::ATIVIDADE => GrantableNodes::describe($node),
         };
     }
 

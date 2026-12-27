@@ -89,7 +89,20 @@ final class ExportacaoPessoa
             WHERE i.pessoa_id IN ({em}) AND (r.resultado_publicado_em IS NOT NULL OR m.origem IN ("pessoa", "importacao") OR m.para = "desistiu") ORDER BY m.mudanca_id',
         'Resultados que ainda não saíram' => 'SELECT DISTINCT k.nome AS "Evento", r.nome AS "Etapa", "O resultado ainda não foi publicado. Depois dele, peça outra cópia." AS "Aviso"
             FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
-            WHERE i.pessoa_id IN ({em}) AND r.resultado_publicado_em IS NULL AND EXISTS (SELECT 1 FROM voluntario_candidatura_mudanca m WHERE m.candidatura_id = c.candidatura_id AND m.origem NOT IN ("pessoa", "importacao")) ORDER BY k.nome, r.nome',
+            WHERE i.pessoa_id IN ({em}) AND r.resultado_publicado_em IS NULL AND EXISTS (SELECT 1 FROM voluntario_candidatura_mudanca m WHERE m.candidatura_id = c.candidatura_id AND m.origem NOT IN ("pessoa", "importacao")
+                UNION ALL SELECT 1 FROM voluntario_selecao_candidato x WHERE x.candidatura_id = c.candidatura_id) ORDER BY k.nome, r.nome',
+        // Only the run that took effect: the others are drafts, with the same facts.
+        'Como a seleção decidiu' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", s.aprovada_em AS "Aprovada em", x.resultado AS "#Resultado", x.ordem AS "Lugar na ordem", x.faixa AS "Prioridade", IF(x.reservado = 1, 1, NULL) AS "?Vaga reservada para novatos",
+            x.explicacao AS "Explicação", x.motivo AS "!Motivo"
+            FROM voluntario_selecao_candidato x JOIN voluntario_selecao s USING (selecao_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_candidatura c USING (candidatura_id)
+            JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) AND s.estado = "aprovada" AND r.resultado_publicado_em IS NOT NULL ORDER BY s.selecao_id',
+        'Decisões da equipe na seleção' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", a.criado_em AS "Quando", a.decisao AS "#Decisão", a.regra AS "Regra número", a.motivo AS "!Motivo", a.desfeita_em AS "Desfeita em"
+            FROM voluntario_selecao_alteracao a JOIN voluntario_selecao s USING (selecao_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_candidatura c USING (candidatura_id)
+            JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) AND s.estado = "aprovada" AND r.resultado_publicado_em IS NOT NULL ORDER BY a.alteracao_id',
+        'Pedidos de juízes chefes por você' => 'SELECT r.nome AS "Etapa", p.criado_em AS "Quando", p.motivo AS "!Motivo", p.retirado_em AS "Retirado em" FROM voluntario_pedido_chefe p JOIN voluntario_rodada r USING (rodada_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.pedido_id',
+        'Suas atividades no evento' => 'SELECT DISTINCT k.nome AS "Evento", r.nome AS "Etapa", "A equipe ainda está preparando as suas atividades. Depois que elas forem enviadas, peça outra cópia." AS "Aviso"
+            FROM voluntario_alocacao a JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
+            WHERE i.pessoa_id IN ({em}) AND r.resultado_publicado_em IS NOT NULL ORDER BY k.nome, r.nome',
         'Disponibilidade' => 'SELECT r.nome AS "Etapa", d.inicio AS "De", d.fim AS "Até", d.nota AS "Observação"
             FROM voluntario_disponibilidade d JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) ORDER BY d.inicio',
         'Preferências' => 'SELECT r.nome AS "Etapa", p.ordem AS "Ordem", COALESCE(a.nome, k.nome) AS "Atividade" FROM voluntario_preferencia p JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id)
@@ -112,7 +125,7 @@ final class ExportacaoPessoa
         'alocado' => 'Alocação nos nossos registros, sem conferência', 'aceite' => 'Aceitou', 'anulacao' => 'Anulação', 'ciencia' => 'Viu', 'consentimento' => 'Consentiu', 'convite' => 'Convite', 'conta' => 'Ligar a conta',
         'cpf' => 'CPF', 'declarado' => 'Você informou', 'e-cpf' => 'e-CPF', 'elegivel' => 'Elegível', 'email' => 'Pelo e-mail', 'especializacao' => 'Especialização', 'gov.br' => 'gov.br', 'graduacao' => 'Graduação',
         'importacao' => 'Planilha de anos anteriores', 'inscricao' => 'Inscrição', 'motivo_situacao' => 'Motivo de uma situação', 'nao_elegivel' => 'Não elegível', 'nao_entregue' => 'Não entregue', 'nao_selecionado' => 'Não selecionado',
-        'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'medio' => 'Ensino médio', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
+        'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'medio' => 'Ensino médio', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'concorrer' => 'Concorrer com os outros', 'espera' => 'Fim da lista de espera', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
     ];
 
     /** In the place of what HR wrote for itself, when the copy goes without it. */

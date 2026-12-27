@@ -1,0 +1,174 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Voluntario;
+
+use Baja\Model\User;
+use Baja\Pessoa\Banco;
+use Baja\Pessoa\Recusado;
+use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+
+/**
+ * What HR sets in a round before the selection (BAJAAPP-119): the hours of a
+ * normal day, the limit of people, how many must approve. Each change is
+ * written down in voluntario_rodada_mudanca, with who and when.
+ *
+ * THE NORMAL DAY is what a demand line without hours means. It is always read
+ * as it is now, so changing it changes all those lines at once. A line with
+ * hours of its own keeps them. There is no default anywhere: until HR sets
+ * it, a line without hours is refused.
+ *
+ * Changing the hours or the limit changes what the selection reads: an
+ * approval given before it no longer counts (Selecoes).
+ *
+ * Seeing and changing needs voluntario.manage. After the result is
+ * published, changing needs voluntario.approve. Changing how many must
+ * approve always does.
+ */
+final class AjustesRodada
+{
+    private const CAMPOS = ['horas', 'limite_pessoas', 'aprovacoes_necessarias'];
+
+    public function __construct(private Banco $banco, private Clock $relogio)
+    {
+    }
+
+    /**
+     * @return array{rodada_id: int, codigo: string, nome: string, conclusao: string, inicio: string, fim: string, evento_id: ?string, publicada_em: ?string,
+     *         horas: array{inicio: string, fim: string}|null, limite_pessoas: ?int, aprovacoes_necessarias: int, linhas_sem_horas: int, pode_mudar_horas: bool,
+     *         mudancas: list<array{campo: string, de: ?string, para: ?string, quem: ?string, quando: string}>}
+     *         horas: "HH:MM", null while HR has not set them. linhas_sem_horas: demand lines that use them. mudancas: the newest first
+     */
+    public function ler(int $rodadaId, User $leitor): array
+    {
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        return [
+            'rodada_id' => $rodadaId, 'codigo' => $r['codigo'], 'nome' => $r['nome'], 'conclusao' => $r['conclusao'], 'inicio' => $r['inicio'], 'fim' => $r['fim'], 'evento_id' => $r['evento_id'],
+            'publicada_em' => $r['resultado_publicado_em'],
+            'horas' => $r['dia_comeca'] === null ? null : ['inicio' => substr($r['dia_comeca'], 0, 5), 'fim' => substr($r['dia_termina'], 0, 5)],
+            'limite_pessoas' => $r['limite_pessoas'] === null ? null : (int) $r['limite_pessoas'], 'aprovacoes_necessarias' => (int) $r['aprovacoes_necessarias'],
+            'linhas_sem_horas' => count($this->semHoras($rodadaId)), 'pode_mudar_horas' => $r['resultado_publicado_em'] === null || AcessoRodada::pode($r, $leitor, Permission::VOLUNTARIO_APPROVE),
+            'mudancas' => $this->banco->linhas(
+                'SELECT m.campo, m.de, m.para, u.username AS quem, m.criado_em AS quando FROM voluntario_rodada_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.rodada_id = ? ORDER BY m.mudanca_id DESC',
+                [$rodadaId]
+            ),
+        ];
+    }
+
+    /**
+     * Sets the hours of a normal day, or clears them (both null).
+     *
+     * @param string|null $inicio "HH:MM"
+     * @param string|null $fim    "HH:MM", after the start, on the same day
+     * @return array{linhas: int, pessoas_fora: int} how many demand lines this changed, and how many people already counted on them cannot work all of the new hours
+     * @throws Recusado EM_USO: cleared while a line depends on them. SEM_PERMISSAO: published, and without voluntario.approve
+     */
+    public function mudarHoras(int $rodadaId, ?string $inicio, ?string $fim, User $autor): array
+    {
+        $limpar = $inicio === null && $fim === null;
+        if (!$limpar && (!self::hora($inicio) || !self::hora($fim) || $fim <= $inicio)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'As horas de um dia normal são HH:MM, e o fim vem depois do início, no mesmo dia.');
+        }
+        return $this->banco->transacao(function () use ($rodadaId, $inicio, $fim, $autor, $limpar): array {
+            $r = $this->travar($rodadaId, $autor);
+            $de = $r['dia_comeca'] === null ? null : substr($r['dia_comeca'], 0, 5) . '-' . substr($r['dia_termina'], 0, 5);
+            $para = $limpar ? null : "$inicio-$fim";
+            $linhas = $this->semHoras($rodadaId);
+            if ($de === $para) {
+                return ['linhas' => 0, 'pessoas_fora' => 0];
+            }
+            if ($limpar && $linhas !== []) {
+                throw new Recusado(Recusado::EM_USO, count($linhas) . ' linha(s) da demanda usam as horas do dia normal. Dê horas próprias a elas antes de apagar.');
+            }
+            $this->banco->executar('UPDATE voluntario_rodada SET dia_comeca = ?, dia_termina = ? WHERE rodada_id = ?', [$inicio, $fim, $rodadaId]);
+            $this->registrar($rodadaId, 'horas', $de, $para, $autor);
+            return ['linhas' => count($linhas), 'pessoas_fora' => $this->pessoasFora($rodadaId)];
+        });
+    }
+
+    /**
+     * How many people the round takes. The places kept for newcomers are a share of it, so a selection needs it.
+     *
+     * @throws Recusado EM_USO: more people than that already have a place
+     */
+    public function mudarLimite(int $rodadaId, int $pessoas, User $autor): void
+    {
+        if ($pessoas < 1 || $pessoas > 5000) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'O limite de pessoas precisa ser de 1 a 5000.');
+        }
+        $this->banco->transacao(function () use ($rodadaId, $pessoas, $autor): void {
+            $r = $this->travar($rodadaId, $autor);
+            $comLugar = array_column(EstadoCandidatura::COM_LUGAR, 'value');
+            // Before publishing, a new selection may still take places back.
+            $quantas = $r['resultado_publicado_em'] === null ? 0 : (int) $this->banco->valor('SELECT COUNT(*) FROM voluntario_candidatura WHERE rodada_id = ? AND estado IN (' . Banco::marcas($comLugar) . ')', [$rodadaId, ...$comLugar]);
+            if ($quantas > $pessoas) {
+                throw new Recusado(Recusado::EM_USO, "Já há $quantas pessoas com lugar nesta rodada.");
+            }
+            $this->mudar($r, 'limite_pessoas', $pessoas, $autor);
+        });
+    }
+
+    /** How many different people must approve a selection. Needs voluntario.approve. */
+    public function mudarAprovacoes(int $rodadaId, int $quantas, User $autor): void
+    {
+        if ($quantas < 1 || $quantas > 9) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'O número de aprovações precisa ser de 1 a 9.');
+        }
+        $this->banco->transacao(fn() => $this->mudar(AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true), 'aprovacoes_necessarias', $quantas, $autor));
+    }
+
+    /** The round, locked, for whoever may change its settings now. */
+    private function travar(int $rodadaId, User $autor): array
+    {
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true);
+        if ($r['resultado_publicado_em'] !== null && !AcessoRodada::pode($r, $autor, Permission::VOLUNTARIO_APPROVE)) {
+            throw new Recusado(Recusado::SEM_PERMISSAO, 'O resultado desta rodada já foi publicado: agora só quem aprova a seleção pode mudar isto.');
+        }
+        return $r;
+    }
+
+    private function mudar(array $rodada, string $campo, int $para, User $autor): void
+    {
+        $de = $rodada[$campo] === null ? null : (int) $rodada[$campo];
+        if ($de !== $para) {
+            $this->banco->executar("UPDATE voluntario_rodada SET `$campo` = ? WHERE rodada_id = ?", [$para, $rodada['rodada_id']]);
+            $this->registrar((int) $rodada['rodada_id'], $campo, $de === null ? null : (string) $de, (string) $para, $autor);
+        }
+    }
+
+    private function registrar(int $rodadaId, string $campo, ?string $de, ?string $para, User $autor): void
+    {
+        assert(in_array($campo, self::CAMPOS, true));
+        $this->banco->inserir('voluntario_rodada_mudanca', [
+            'rodada_id' => $rodadaId, 'campo' => $campo, 'de' => $de, 'para' => $para, 'autor_id' => $autor->getUserId(), 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /** @return int[] the lines that use the normal day, closed ones too: they may be opened again */
+    private function semHoras(int $rodadaId): array
+    {
+        return $this->banco->coluna('SELECT demanda_id FROM voluntario_demanda WHERE rodada_id = ? AND dia IS NOT NULL AND inicio IS NULL', [$rodadaId]);
+    }
+
+    /** How many people counted on a line without hours of its own cannot work all of the normal day. */
+    private function pessoasFora(int $rodadaId): int
+    {
+        $linhas = (new LinhasDemanda($this->banco))->daRodada((array) AcessoRodada::ler($this->banco, $rodadaId));
+        $lugares = $this->banco->linhas('SELECT a.candidatura_id, a.demanda_id FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) WHERE d.rodada_id = ? AND a.encerrada_em IS NULL AND d.dia IS NOT NULL AND d.inicio IS NULL', [$rodadaId]);
+        if ($lugares === []) {
+            return 0;
+        }
+        $quando = [];
+        foreach ($this->banco->linhas('SELECT candidatura_id, inicio, fim, nota FROM voluntario_disponibilidade WHERE candidatura_id IN (' . Banco::marcas($lugares) . ')', array_column($lugares, 'candidatura_id')) as $p) {
+            $quando[$p['candidatura_id']][] = $p;
+        }
+        $fora = array_filter($lugares, static fn(array $l) => !Disponibilidade::de($quando[$l['candidatura_id']] ?? [])->cobre($linhas[$l['demanda_id']]['inicio'], $linhas[$l['demanda_id']]['fim']));
+        return count(array_unique(array_column($fora, 'candidatura_id')));
+    }
+
+    private static function hora(?string $hora): bool
+    {
+        return $hora !== null && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $hora) === 1;
+    }
+}

@@ -135,6 +135,7 @@ about:
 | programa.manage | platform only | (new, BAJAAPP-90) create and edit programs on `admin_programas.php` |
 | voluntario.manage | programa, evento | (new, BAJAAPP-119) volunteers: see [`voluntarios.md`](voluntarios.md) |
 | voluntario.approve | programa, evento | (new, BAJAAPP-119) approve registrations, decide about candidates, publish a selection |
+| voluntario.demand | programa, evento, atividade | (new, BAJAAPP-119) how many volunteers an activity needs, and who is allocated there |
 | voluntario.read_cpf | programa, evento | (new, BAJAAPP-119) read a volunteer's CPF, logged |
 | voluntario.read_sensitive | programa, evento | (new, BAJAAPP-119) read a volunteer's sensitive texts, logged |
 
@@ -171,8 +172,9 @@ phase 3's (one legacy code each), the volunteer ones from BAJAAPP-119:
 | pit_logger | prova | contagem.pit_log |
 | timer_operator | evento | timer.operate |
 | awards_viewer | evento | premiacao.view |
-| volunteer_manager | programa, evento | voluntario.manage |
-| volunteer_hr | programa | voluntario.manage, voluntario.approve |
+| volunteer_manager | programa, evento | voluntario.manage, voluntario.demand |
+| volunteer_hr | programa | voluntario.manage, voluntario.approve, voluntario.demand, role.grant (to appoint activity leaders) |
+| activity_leader | atividade | voluntario.demand |
 | volunteer_cpf_reader (system) | programa, evento | voluntario.read_cpf |
 | volunteer_sensitive_reader (system) | programa, evento | voluntario.read_sensitive |
 
@@ -180,7 +182,14 @@ The two volunteer readers are system roles so that only a platform admin gives
 access to CPFs and sensitive answers. A program manager who was given one of
 them holds its permission, and could otherwise pass it on.
 `volunteer_hr` is not one: a program manager does not have `voluntario.approve`,
-and nobody can give a role that has more than they have.
+and nobody can give a role that has more than they have. For the same reason the
+`role.grant` of `volunteer_hr` only reaches `volunteer_manager`,
+`activity_leader` and itself.
+
+`atividade` is one volunteer activity of a round. It hangs from the activity
+above it, and the top ones from the round's event, or from the program while
+the round has no event. The users' page does not offer these places:
+`activity_leader` is given by `Baja\Voluntario\Lideres`, and ends with the round.
 
 Phase 3 also added `premiacao.view` to platform_admin, program_manager and
 event_manager, which carried `premiacao.manage`, so they still see what

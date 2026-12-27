@@ -32,6 +32,9 @@ use Baja\Voluntario\Formulario\Envios;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
+use Baja\Voluntario\Selecao\Entrada;
+use Baja\Voluntario\Selecao\Regras;
+use Baja\Voluntario\Selecao\Selecoes;
 
 /**
  * The volunteer classes, already wired to each other (BAJAAPP-119). A page,
@@ -58,6 +61,7 @@ final class Servicos
     public readonly Formularios $formularios;
     public readonly Envios $envios;
     public readonly Itens $itens;
+    public readonly ItensRh $itensRh;
     public readonly Modelos $modelos;
     public readonly Fila $fila;
     public readonly Campanhas $campanhas;
@@ -70,6 +74,13 @@ final class Servicos
     public readonly AnaliseInscricoes $analiseInscricoes;
     public readonly Inscricoes $inscricoes;
     public readonly Publicacao $publicacao;
+    public readonly AjustesRodada $ajustes;
+    public readonly Demandas $demandas;
+    public readonly Lideres $lideres;
+    public readonly Regras $regras;
+    public readonly PedidosChefe $pedidosChefe;
+    public readonly Selecoes $selecoes;
+    public readonly Candidatos $candidatos;
     public readonly SigilosasGuardadas $guardadas;
     public readonly Lembretes $lembretes;
     public readonly Convites $convites;
@@ -105,6 +116,7 @@ final class Servicos
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->envios);
         $cpfInformado = new CpfInformado($banco, $this->pessoas, $this->cpf);
         $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $conhecidos, $this->guardadas);
+        $this->itensRh = new ItensRh($banco, $relogio, $this->itens);
         $publicos = new Publicos($banco, $relogio, $this->pessoas);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros);
         $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos));
@@ -113,10 +125,18 @@ final class Servicos
         $this->contas = new Contas($banco, $relogio, $this->pessoas, $this->links, $this->fila, $this->programas, $this->acesso, $this->guardadas);
         $this->duplicatas = new Duplicatas($banco, $relogio, $this->pessoas, $this->cpf, $this->acesso, $this->contas, $this->candidaturas);
         $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->pessoas, $this->acesso, $this->cadastros, $this->programas, $this->fila);
-        $this->publicacao = new Publicacao($banco, $relogio);
+        $this->ajustes = new AjustesRodada($banco, $relogio);
+        $this->demandas = new Demandas($banco, $relogio, $this->cadastros);
+        $this->lideres = new Lideres($banco, $relogio, $this->pessoas, $this->acesso, $forum);
+        $this->regras = new Regras($banco, $relogio, $this->cadastros);
+        $this->pedidosChefe = new PedidosChefe($banco, $relogio, $this->pessoas, $this->regras);
+        $entrada = new Entrada($banco, $relogio, $this->cadastros, $this->programas);
+        $this->selecoes = new Selecoes($banco, $relogio, $entrada, $this->regras, $this->rodadas, $this->candidaturas);
+        $this->publicacao = new Publicacao($banco, $relogio, $this->selecoes, $this->candidaturas, $this->fila);
+        $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila, $publicos);
-        $this->retencao = new Retencao($banco, $relogio);
+        $this->retencao = new Retencao($banco, $relogio, $this->exclusao);
         $this->emailsPessoa = new EmailsPessoa($banco, $relogio, $this->pessoas, $this->fila);
         $this->historicoProprio = new HistoricoProprio($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->registroCadastro, $this->modelos);
         $this->historicoRh = new HistoricoRh($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->historicoProprio);
