@@ -8,6 +8,7 @@ use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Publicacao;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -140,7 +141,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $fila = $this->quantas('voluntario_email');
         $ligar(0);
         $impede = $this->s->publicacao->previa($this->rodada, $this->rh)['impede'];
-        $this->assertStringContainsString('confirmar presença', $impede);
+        $this->assertSame(Publicacao::FALTA_CONFIRMACAO, $impede);
         $this->assertSame($impede, $this->recusa(Recusado::ESTADO, fn() => $this->s->publicacao->publicar($this->rodada, $this->rh))->getMessage());
         $this->assertSame([null, $fila], [$this->s->publicacao->quando($this->rodada), $this->quantas('voluntario_email')]);
 
