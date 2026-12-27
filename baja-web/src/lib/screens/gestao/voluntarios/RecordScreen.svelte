@@ -180,10 +180,16 @@
 									<RelationEvaluation evaluation={data.relation_record.evaluation} />
 								{/if}
 							</div>
-							{#if data.relation_record.previous !== null}
+							<!-- They took back what they had said: whoever decides needs to know what it was. -->
+							{#if data.relation_record.replaced !== null && data.relation_record.replaced.text !== data.relation_record.previous?.text}
 								<h3>Antes a pessoa tinha respondido</h3>
-								<blockquote>{teamsAnswer(data.relation_record.previous)}</blockquote>
-								{#if data.relation_record.previous.evaluation !== null}<RelationEvaluation evaluation={data.relation_record.previous.evaluation} />{/if}
+								<blockquote>{data.relation_record.replaced.text}</blockquote>
+								<p class="muted">Em {momentLabel(data.relation_record.replaced.at)}. Ninguém avaliou essa resposta.</p>
+							{/if}
+							{#if data.relation_record.previous !== null}
+								<h3>Última resposta avaliada</h3>
+								<blockquote>{data.relation_record.previous.text}</blockquote>
+								<RelationEvaluation evaluation={data.relation_record.previous.evaluation} />
 							{/if}
 						{/if}
 					</section>

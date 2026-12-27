@@ -1762,11 +1762,15 @@ export interface components {
             relation_record: null | {
                 answered_at: string;
                 evaluation: null | components["schemas"]["RelationEvaluation"];
-                /** @description The answer before, when HR had decided about it, or when this one is a no */
+                /** @description Only for a no that waits: what they had said before it, also when HR never read that */
+                replaced: null | {
+                    text: string;
+                    at: string;
+                };
+                /** @description The last answer HR decided about, when it was not this one */
                 previous: null | {
-                    has_tie: boolean | null;
-                    text: string | null;
-                    evaluation: null | components["schemas"]["RelationEvaluation"];
+                    text: string;
+                    evaluation: components["schemas"]["RelationEvaluation"];
                 };
             };
             changes: {

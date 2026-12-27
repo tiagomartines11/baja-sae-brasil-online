@@ -215,6 +215,17 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $this->assertSame('Agora oriento a Equipe Inventada.', $this->card($bia, 'teams')['data']['text']);
     }
 
+    /** The rules for volunteers come from the program's JSON file, on the page of the sign-up. A program without them has nothing there. */
+    public function testTheRulesOfTheProgram(): void
+    {
+        $bia = $this->registered('Bia Teste');
+        $rules = $this->get($bia, self::SIGNUP)->body['rules'];
+        $this->assertSame(['Regras para voluntários', 'https://exemplo.invalid/regras'], [$rules['title'], $rules['url']]);
+        $this->assertStringContainsString('Leia as regras', $rules['body']);
+        $this->banco->executar('UPDATE voluntario_programa SET regras_texto_id = NULL WHERE programa_id = ?', ['ZZEXEMPLO']);
+        $this->assertNull($this->get($bia, self::SIGNUP)->body['rules']);
+    }
+
     /**
      * The same event has two sign-ups, one for people without a finished
      * degree and one for people with one. Each person sees theirs, on the first

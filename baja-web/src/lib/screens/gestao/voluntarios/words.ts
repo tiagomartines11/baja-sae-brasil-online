@@ -90,6 +90,8 @@ export const RELATION: Record<RelationResult, { text: string; flag: FlagKind }> 
 	nao_elegivel: { text: 'Não elegível enquanto durar', flag: 'danger' }
 };
 type Relation = NonNullable<RegistrationItem['relation']>;
+/** A "Não" waits for HR only when it took the place of another answer. Where the page has only the "Não", this says so. */
+export const tookItBack = ({ has_tie, is_waiting }: Pick<Relation, 'has_tie' | 'is_waiting'>): string | null => (has_tie === false && is_waiting ? 'Antes a pessoa tinha respondido outra coisa. Veja na ficha.' : null);
 /** A plain "Não" needs nobody: it never waited, and has no result. */
 export function relationState({ is_waiting, result }: Pick<Relation, 'is_waiting' | 'result'>): { text: string; flag: FlagKind } {
 	if (is_waiting) return { text: 'Por avaliar', flag: 'info' };

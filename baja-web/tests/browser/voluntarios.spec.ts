@@ -191,20 +191,53 @@ test('the history in the sign-up: filled in once, then one line that can be open
 	await expect(page.getByText('Perguntamos uma vez só')).toHaveCount(0);
 });
 
+test('names to choose from while typing, and words about a team only for "Sim"', async ({ page }, info) => {
+	// Nothing is saved here: other tests read the same profile.
+	await openAs(page, accountOf('formada', info), '/perfil');
+	const education = cardOf(page, 'Formação');
+	await education.getByRole('button', { name: 'Editar' }).click();
+	const course = education.getByLabel('Nome do curso');
+	const year = education.getByLabel('Ano em que concluiu');
+	const before = await year.boundingBox();
+	await course.pressSequentially('automacao'); // without the accents
+	const names = page.getByRole('listbox', { name: 'Sugestões' });
+	await expect(names.getByRole('option')).toHaveText(['Engenharia de Controle e Automação']);
+	expect(await year.boundingBox()).toEqual(before); // the list lies over the page
+	await names.getByRole('option').click();
+	await expect(course).toHaveValue('Engenharia de Controle e Automação');
+	await expect(names).toHaveCount(0);
+	await education.getByLabel('Escola ou universidade').fill('');
+	await education.getByRole('button', { name: 'Salvar' }).click();
+	await expect(education.getByLabel('Escola ou universidade')).toHaveAttribute('aria-invalid', 'true');
+	await education.getByRole('button', { name: 'Cancelar' }).click();
+
+	const teams = cardOf(page, 'Vínculo com equipes');
+	await expect(teams).toContainText('Não');
+	await teams.getByRole('button', { name: 'Editar' }).click();
+	await expect(teamAnswer(page, 'Não')).toBeChecked();
+	await expect(page.getByLabel(TEAM_TEXT)).toHaveCount(0);
+	await answerTeams(page, 'Sim');
+	await expect(page.getByLabel(TEAM_TEXT)).toHaveValue('');
+	await teams.getByRole('button', { name: 'Salvar' }).click();
+	await expect(page.getByLabel(TEAM_TEXT)).toHaveAttribute('aria-invalid', 'true');
+});
+
 test('the rules for volunteers: only where the program has them', async ({ page }, info) => {
-	// The test program has none. The answer is changed on its way, as if its
-	// JSON file had them. That they really come from the file is in RulesTest.php.
+	// They come from the JSON file of the program.
 	await openAs(page, accountOf('formada', info), SIGNUP);
-	await expect(page.getByRole('button', { name: 'Enviar minha inscrição' })).toBeVisible();
-	await expect(page.getByRole('link', { name: /^Ler as regras/ })).toHaveCount(0);
+	const rules = page.getByRole('heading', { name: 'Regras para voluntários' });
+	const link = page.getByRole('link', { name: /^Ler as regras/ });
+	await expect(rules).toBeVisible();
+	await expect(page.getByText('Leia as regras antes de se inscrever.')).toBeVisible();
+	await expect(link).toHaveAttribute('href', 'https://exemplo.invalid/regras');
+	// A program without them: the answer is changed on its way to the page.
 	await page.route('**/api/app/volunteer/signup?*', async (route) => {
-		const answer = await (await route.fetch()).json();
-		await route.fulfill({ json: { ...answer, rules: { id: 1, version: '1', title: 'Regras de exemplo', body: 'Chegue 15 minutos antes.', url: 'https://exemplo.invalid/regras' } } });
+		await route.fulfill({ json: { ...(await (await route.fetch()).json()), rules: null } });
 	});
 	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Regras de exemplo' })).toBeVisible();
-	await expect(page.getByText('Chegue 15 minutos antes.')).toBeVisible();
-	await expect(page.getByRole('link', { name: /^Ler as regras/ })).toHaveAttribute('href', 'https://exemplo.invalid/regras');
+	await expect(page.getByRole('button', { name: 'Enviar minha inscrição' })).toBeVisible();
+	await expect(rules).toHaveCount(0);
+	await expect(link).toHaveCount(0);
 });
 
 test('two events on the same days: which one, and how to leave it', async ({ page }, info) => {

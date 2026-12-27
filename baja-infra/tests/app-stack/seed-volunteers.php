@@ -156,14 +156,19 @@ $account = static function (string $username) use ($db, &$nextAccount, $columns)
 };
 /** Somebody with an account who already said "É minha primeira vez". */
 $newcomer = static fn(string $username, string $name): int => $s->contas->criar($s->forum->buscar($account($username)), $name, PROGRAM);
-/** They asked to be a volunteer. @param array{teams?: string, cpf?: string, studying?: bool} $change */
+/**
+ * They asked to be a volunteer. teams: a text is a "Sim" with it, and without it a plain "Não".
+ *
+ * @param array{teams?: string|array<string, mixed>, cpf?: string, studying?: bool} $change
+ */
 $register = static function (int $person, array $change = []) use ($s): void {
     $screen = $s->voluntariado->situacao($person, PROGRAM);
     $versions = array_column($screen['cartoes'], 'versao', 'codigo');
     $cards = [];
     foreach ([
         'contato' => ['telefone' => '11 90000-0000'], 'identificacao' => isset($change['cpf']) ? ['cpf' => $change['cpf']] : ['sem_cpf' => true],
-        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => 'Universidade de Teste', 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : 2020]]], 'equipes' => ['texto' => $change['teams'] ?? 'Não'],
+        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => 'Universidade de Teste', 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : 2020]]],
+        'equipes' => is_string($change['teams'] ?? null) ? ['tem_vinculo' => true, 'texto' => $change['teams']] : $change['teams'] ?? ['tem_vinculo' => false],
     ] as $card => $data) {
         $cards[$card] = ['versao' => $versions[$card], 'dados' => $data];
     }
@@ -306,8 +311,8 @@ foreach (['celular', 'computador'] as $device) {
         $person = $waiting($who, $name);
         str_starts_with($who, 'lote') && $clear($person);
     }
-    // Answers about teams that HR has to read.
-    foreach (['vinculo1' => ['Vera Vinculada', "Meu irmão é da Equipe Inventada.\nEle entrou em 2024."], 'vinculo2' => ['Vilma Vinculada', 'Oriento a Equipe Inventada.'], 'vinculo3' => ['Vânia Vinculada', 'Não']] as $who => [$name, $text]) {
+    // Answers about teams that HR has to read. Vânia's is from before there was a "Não" to choose: only a word.
+    foreach (['vinculo1' => ['Vera Vinculada', "Meu irmão é da Equipe Inventada.\nEle entrou em 2024."], 'vinculo2' => ['Vilma Vinculada', 'Oriento a Equipe Inventada.'], 'vinculo3' => ['Vânia Vinculada', ['texto' => 'Não']]] as $who => [$name, $text]) {
         $waiting($who, $name, ['teams' => $text]);
     }
     $register($newcomer($u('lote3'), "Luz Lotada de $device"));

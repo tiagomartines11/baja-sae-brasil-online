@@ -79,6 +79,7 @@ test('the list sorted by a column, whose width stays the same', async ({ page },
 	}
 	const header = (name: string) => page.getByRole('columnheader', { name });
 	const widths = () => page.locator('thead th').evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+	await expect(header('Nome')).toBeVisible();
 	const before = await widths();
 	const button = header('Nome').getByRole('button');
 	for (const [sorted, direction] of [['ascending', 1], ['descending', -1]] as const) {

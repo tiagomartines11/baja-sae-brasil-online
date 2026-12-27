@@ -2902,21 +2902,30 @@ components:
             - { type: 'null' }
             - type: object
               additionalProperties: false
-              required: [answered_at, evaluation, previous]
+              required: [answered_at, evaluation, replaced, previous]
               properties:
                 answered_at: { type: string }
                 evaluation: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/RelationEvaluation' }] }
-                previous:
-                  description: 'The answer before, when HR had decided about it, or when this one is a no'
+                replaced:
+                  description: 'Only for a no that waits: what they had said before it, also when HR never read that'
                   oneOf:
                     - { type: 'null' }
                     - type: object
                       additionalProperties: false
-                      required: [has_tie, text, evaluation]
+                      required: [text, at]
                       properties:
-                        has_tie: { type: [boolean, 'null'] }
-                        text: { type: [string, 'null'] }
-                        evaluation: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/RelationEvaluation' }] }
+                        text: { type: string }
+                        at: { type: string }
+                previous:
+                  description: 'The last answer HR decided about, when it was not this one'
+                  oneOf:
+                    - { type: 'null' }
+                    - type: object
+                      additionalProperties: false
+                      required: [text, evaluation]
+                      properties:
+                        text: { type: string }
+                        evaluation: { $ref: '#/components/schemas/RelationEvaluation' }
         changes:
           type: array
           items:

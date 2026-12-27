@@ -56,13 +56,16 @@ test('becoming a volunteer and signing up, with the keyboard only', async ({ pag
 	await pressUntil(page, 'ArrowRight', degree);
 	await expect(degree).toBeChecked();
 	// The names to choose from come while she types. The arrows go through them.
-	await tabTo(page, 'combobox', 'Escola ou universidade');
-	await page.keyboard.type('ufsc');
-	await expect(page.getByRole('option').first()).toBeVisible();
+	await tabTo(page, 'combobox', 'Nome do curso');
+	await page.keyboard.type('mecatronica');
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Engenharia Mecatrônica']);
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
-	await expect(page.getByLabel('Escola ou universidade')).toHaveValue('Universidade Federal de Santa Catarina');
-	await expect(page.getByRole('option')).toHaveCount(0);
+	await expect(page.getByLabel('Nome do curso')).toHaveValue('Engenharia Mecatrônica');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	// Or a name that is in no list.
+	await tabTo(page, 'combobox', 'Escola ou universidade');
+	await page.keyboard.type('Escola Inventada');
 	await tabTo(page, 'radio', 'Sim', 'Já concluiu?');
 	await page.keyboard.press('ArrowRight');
 	await expect(page.getByRole('group', { name: 'Já concluiu?' }).getByLabel('Ainda não')).toBeChecked();

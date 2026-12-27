@@ -126,8 +126,10 @@ final class RegistrationView
             ], $services->analiseInscricoes->daPessoa($person, $program, $user)),
             'relation_record' => $record['relacao'] === null ? null : [
                 'answered_at' => VolunteerArea::moment($record['relacao']['quando']), 'evaluation' => self::evaluation($record['relacao']['avaliacao']),
-                // The answer before this one, when it matters: HR had decided about it, or they now say "Não".
-                'previous' => $record['relacao']['anterior'] === null ? null : ['has_tie' => $record['relacao']['anterior']['tem_vinculo'], 'text' => $record['relacao']['anterior']['texto'], 'evaluation' => self::evaluation($record['relacao']['anterior']['avaliacao'])],
+                // For a "Não" that waits: what they had said before it, whether or not HR ever read that.
+                'replaced' => $record['relacao']['trocada'] === null ? null : ['text' => $record['relacao']['trocada']['texto'], 'at' => VolunteerArea::moment($record['relacao']['trocada']['quando'])],
+                // The last answer HR decided about, when it was not this one.
+                'previous' => $record['relacao']['anterior'] === null ? null : ['text' => $record['relacao']['anterior']['texto'], 'evaluation' => self::evaluation($record['relacao']['anterior']['avaliacao'])],
             ],
             'changes' => array_map(static fn(array $m): array => [
                 'from' => $m['de'], 'to' => $m['para'], 'origin' => $m['origem'], 'note' => $m['motivo'], 'message' => $m['mensagem'], 'by' => $m['quem'], 'at' => VolunteerArea::moment($m['quando']),

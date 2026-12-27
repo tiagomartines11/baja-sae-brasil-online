@@ -13,22 +13,23 @@
 		{ code: 'name', label: 'Nome' }, { code: 'sent', label: 'Enviado em' }, { code: 'state', label: 'Situação' }, { code: 'rank', label: 'Cargo' }, { code: 'check', label: 'Para conferir' }
 	];
 
+	const id = $props.id();
 	let { list, mayApprove }: { list: RegistrationList; mayApprove: boolean } = $props();
 	const items = $derived(list.current?.items ?? []);
 	const areAllMarked = $derived(list.canBeMarked.length > 0 && list.markedItems.length === list.canBeMarked.length);
 </script>
 
 <!-- On a phone the lines are cards, and there is no header to press. -->
-<label class="order">
-	<span>Ordem</span>
-	<select class="input" value={list.sort} onchange={(event) => list.sortBy(event.currentTarget.value)}>
+<div class="order">
+	<label for="{id}-order">Ordem</label>
+	<select id="{id}-order" class="input" value={list.sort} onchange={(event) => list.sortBy(event.currentTarget.value)}>
 		<option value="">Quem espera há mais tempo</option>
 		{#each COLUMNS as { code, label } (code)}
 			<option value={code}>{label}</option>
 			<option value="-{code}">{label}, ao contrário</option>
 		{/each}
 	</select>
-</label>
+</div>
 <table class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	<thead>
 		<tr>

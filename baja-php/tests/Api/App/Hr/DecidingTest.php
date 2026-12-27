@@ -27,7 +27,7 @@ final class DecidingTest extends HrApiTestCase
         $id = $this->registrationOf($ana);
         $hr = $this->hr();
         [$line] = $this->listed($hr, ['state' => 'em_analise']);
-        $this->assertSame(['Ana Teste', 'informado', true, null, 'assessor', ['relation']], [$line['name'], $line['cpf'], $line['graduated'], $line['rank'], $line['suggested_rank']['code'], $line['to_check']]);
+        $this->assertSame(['Ana Teste', 'informado', true, null, 'assessor', []], [$line['name'], $line['cpf'], $line['graduated'], $line['rank'], $line['suggested_rank']['code'], $line['to_check']]);
 
         $answer = $this->approve($hr, $id, $this->seen($hr, $id), ['rank_id' => $line['suggested_rank']['id'], 'note' => 'Só para o RH']);
         $this->assertSame([200, 'aprovado'], [$answer->status, $answer->body['state']]);
@@ -116,7 +116,7 @@ final class DecidingTest extends HrApiTestCase
     {
         $id = $this->registrationOf($this->registered('Ana Teste'));
         $hr = $this->hr();
-        $this->assertSame(['no_cpf', 'relation'], $this->record($hr, $id)->body['to_check']);
+        $this->assertSame(['no_cpf'], $this->record($hr, $id)->body['to_check']);
         $refused = $this->approve($hr, $id, $this->seen($hr, $id));
         $this->assertRefused(422, 'not_possible_now', $refused);
         $this->assertStringContainsString('CPF', $refused->body['error']);
@@ -146,8 +146,7 @@ final class DecidingTest extends HrApiTestCase
         $caio = $this->registrationOf($this->registered('Caio Teste'));
         $this->pessoa('Davi Teste');
         $davi = $this->waiting('Davi Teste', '333444555');
-        $eva = $this->waiting('Eva Teste', '444555666');
-        $this->clearRelation($ana, $bia, $caio, $davi);
+        $eva = $this->waiting('Eva Teste', '444555666', ['teams' => 'Oriento uma equipe.']);
         $hr = $this->hr();
         $lines = $this->listed($hr);
         $this->assertSame([$ana => [], $bia => [], $caio => ['no_cpf'], $davi => ['duplicates'], $eva => ['relation']], array_column($lines, 'to_check', 'id'));
@@ -189,15 +188,19 @@ final class DecidingTest extends HrApiTestCase
     /** A press on the header of a column. Everybody is on one page here; on several, sorting in the browser would mix only what it has. */
     public function testSortingByAColumn(): void
     {
-        [$caio, $ana, $bia] = [$this->waiting('Caio Teste', '111222333'), $this->waiting('Ana Teste', '222333444'), $this->waiting('Bia Teste', '333444555')];
-        $this->clearRelation($ana);
+        $ids = [];
+        foreach (['Caio Teste' => '111222333', 'Ana Teste' => '222333444', 'Bia Teste' => '333444555'] as $name => $digits) {
+            // Each an hour after the one before. Only Ana has nothing for HR to look at.
+            $this->clock->moveTo(sprintf('2099-01-10 1%d:00:00', count($ids)));
+            $ids[] = $this->waiting($name, $digits, $name === 'Ana Teste' ? [] : ['teams' => 'Oriento uma equipe.']);
+        }
+        [$caio, $ana, $bia] = $ids;
         $hr = $this->hr();
         $names = fn(array $sort): array => array_column($this->manage($hr, 'registrations', ['filters' => new \stdClass(), 'page' => 1] + $sort)->body['items'], 'id');
         // Without it, who has waited longest comes first.
         $this->assertSame([$caio, $ana, $bia], $names([]));
         $this->assertSame([$ana, $bia, $caio], $names(['sort' => 'name']));
         $this->assertSame([$caio, $bia, $ana], $names(['sort' => '-name']));
-        // Nothing to check in hers, any more.
         $this->assertSame($ana, $names(['sort' => 'check'])[0]);
         foreach (['idade', '--name', '-', 'nome', 7, ['name']] as $unknown) {
             $this->assertRefused(422, 'invalid_fields', $this->manage($hr, 'registrations', ['filters' => new \stdClass(), 'page' => 1, 'sort' => $unknown]));
