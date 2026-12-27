@@ -88,6 +88,10 @@ test('HR writes a day, and a colleague changes a line at the same time', async (
 	await expect(dialog.getByText('Criada, com 6 pessoas')).toBeVisible();
 	await expect(dialog.getByText(`por ${accountOf('gerente', info)}`)).toBeVisible();
 	await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+	// For a rank, the choice itself says whether the higher ones may come too. Then it goes back to anybody.
+	await addFor(page, 'Final', 'Assessor Técnico ou acima', 2);
+	await expect(form(page).getByRole('combobox', { name: 'Cargo' }).locator('option:checked')).toHaveText('Qualquer');
 });
 
 test('a line with everything, closing it, and every day side by side', async ({ page }, info) => {
@@ -148,7 +152,7 @@ test('a whole event with the keyboard alone', async ({ page }, info) => {
 	await openStep(page, 'gerente', info, 'Encerramento', 'Demanda');
 	await form(page).getByLabel('Atividade').focus();
 	// Three for Segurança, whoever they are, and six for Projeto, who must be Juiz.
-	for (const [activity, role, number] of [['Seg', '', '3'], ['Proj', 'Jui', '6']]) {
+	for (const [activity, role, number] of [['Seg', '', '3'], ['Proj', 'Só Jui', '6']]) {
 		await page.keyboard.type(activity);
 		await page.keyboard.press('Tab');
 		if (role !== '') await page.keyboard.type(role);
@@ -218,7 +222,7 @@ test('a line for the committee stays for the committee', async ({ page }, info) 
 async function addFor(page: Page, activity: string, role: string, number: number) {
 	await form(page).getByLabel('Cargo').selectOption({ label: role });
 	await add(page, activity, number);
-	await expect(outcome(page)).toHaveText(`Adicionada: ${activity} (${role === 'Comitê' ? role : `Só ${role}`}), ${number}.`);
+	await expect(outcome(page)).toHaveText(`Adicionada: ${activity} (${role}), ${number}.`);
 }
 
 /*
@@ -242,7 +246,7 @@ test('the whole event: every round together, by rank', async ({ page }, info) =>
 	await roundPicker(page).selectOption({ label: `Nacional da Seleção de ${info.project.name}: Comissários` });
 	await expect(page.getByText('Nenhuma linha ainda.')).toBeVisible();
 	await dayButton(page, 1).click();
-	await addFor(page, 'Final', 'Comissário', 5);
+	await addFor(page, 'Final', 'Só Comissário', 5);
 
 	await page.getByRole('link', { name: 'O evento inteiro, por cargo' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Demanda do evento inteiro');

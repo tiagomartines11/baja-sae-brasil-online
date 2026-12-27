@@ -1,11 +1,13 @@
 <!-- The fast way to write a day: an activity, who for, a number, Enter, and the next one. Everything else is in "Com mais detalhes". -->
 <script lang="ts">
-	import { dataOfRole, roleChoices, type Demand, type Role } from '../demand.ts';
+	import { quickChoices, type Demand } from '../demand.ts';
 	import type { DemandBoard } from '../demandBoard.svelte.ts';
 
 	let { demand, board, day, onmore }: { demand: Demand; board: DemandBoard; day: string | null; onmore: () => void } = $props();
 	let activity = $state<number | null>(null);
-	let role = $state<Role>(null);
+	const choices = $derived(quickChoices(demand));
+	/** Its place in the list. The first one is anybody. */
+	let role = $state(0);
 	let people = $state<number | null>(null);
 	let select = $state<HTMLSelectElement>();
 	let number = $state<HTMLInputElement>();
@@ -21,11 +23,12 @@
 			return number?.focus();
 		}
 		const typed = { activity, role, people };
-		const saving = board.add({ activities: [activity], people: people ?? 0, day, ...dataOfRole(role) });
-		activity = role = people = null;
+		const saving = board.add({ activities: [activity], people: people ?? 0, day, ...choices[role].data });
+		activity = people = null;
+		role = 0;
 		select?.focus();
 		// Refused: what was typed comes back, unless the next one is already being typed.
-		if (!(await saving) && activity === null && role === null && people === null) ({ activity, role, people } = typed);
+		if (!(await saving) && activity === null && role === 0 && people === null) ({ activity, role, people } = typed);
 	}
 </script>
 
@@ -39,7 +42,7 @@
 	</label>
 	<label class="role">
 		<span>Cargo</span>
-		<select class="input" bind:value={role}>{#each roleChoices(demand) as { value, name } (value)}<option {value}>{name}</option>{/each}</select>
+		<select class="input" bind:value={role}>{#each choices as { name }, index (name)}<option value={index}>{name}</option>{/each}</select>
 	</label>
 	<label class="people"><span>Pessoas</span><input class="input" type="number" inputmode="numeric" min="1" max="1000" bind:this={number} bind:value={people} /></label>
 	<button type="submit" class="button primary">Adicionar</button>

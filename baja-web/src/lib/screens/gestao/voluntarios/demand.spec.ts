@@ -1,6 +1,6 @@
 /** The numbers HR decides with: how many people each day takes, and what a copy or a change did. */
 import { describe, expect, it } from 'vitest';
-import { askedFor, changeLines, copyOutcome, dataOf, dataOfRole, dayTotal, everyDay, lineName, placesOn, roleChoices, roleOf, type DemandLine } from './demand.ts';
+import { askedFor, changeLines, copyOutcome, dataOf, dataOfRole, dayTotal, everyDay, lineName, placesOn, quickChoices, roleChoices, roleOf, type DemandLine } from './demand.ts';
 
 const [PROJETO, FINAL] = [{ id: 1, name: 'Projeto' }, { id: 2, name: 'Final' }];
 const line = (day: string, people: number, activities = [PROJETO], change: Partial<DemandLine> = {}): DemandLine => ({
@@ -52,6 +52,12 @@ describe('who a line asks for, as one choice', () => {
 	const ranks = [{ id: 1, name: 'Assessor' }, { id: 2, name: 'Juiz' }];
 	it('offers the committee and then the highest rank first', () => {
 		expect(roleChoices({ committee_name: 'Comitê', ranks }).map(({ name }) => name)).toEqual(['Qualquer', 'Comitê', 'Juiz', 'Assessor']);
+	});
+	// HR wrote lines for only one rank without knowing: the quick form said just "Juiz".
+	it('says in the quick form whether the higher ranks may come too', () => {
+		const choices = quickChoices({ committee_name: 'Comitê', ranks });
+		expect(choices.map(({ name }) => name)).toEqual(['Qualquer', 'Comitê', 'Só Juiz', 'Só Assessor', 'Assessor ou acima']);
+		expect(choices.slice(-2).map(({ data }) => data)).toEqual([{ committee: false, rank: 1, rank_only: true }, { committee: false, rank: 1, rank_only: false }]);
 	});
 	it('means that rank only, unless somebody says otherwise', () => {
 		expect(dataOfRole(2)).toEqual({ committee: false, rank: 2, rank_only: true });

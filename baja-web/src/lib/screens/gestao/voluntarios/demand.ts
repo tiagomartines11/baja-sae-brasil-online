@@ -47,6 +47,17 @@ export function dataOfRole(role: Role, only = true): Pick<Required<DemandLineDat
 	return role === 'committee' ? { committee: true, rank: null, rank_only: false } : { committee: false, rank: role, rank_only: role !== null && only };
 }
 
+/** The same in one list, for the quick form: what each choice says is what the line will ask for. */
+export function quickChoices(demand: Pick<Demand, 'committee_name' | 'ranks'>): { name: string; data: ReturnType<typeof dataOfRole> }[] {
+	const roles = roleChoices(demand);
+	const ranks = roles.filter(({ value }) => typeof value === 'number');
+	return [
+		...roles.map(({ value, name }) => ({ name: typeof value === 'number' ? `Só ${name}` : name, data: dataOfRole(value) })),
+		// Nobody is above the highest one.
+		...ranks.slice(1).map(({ value, name }) => ({ name: `${name} ou acima`, data: dataOfRole(value, false) }))
+	];
+}
+
 /** What is sent to write this line again. */
 export function dataOf(line: DemandLine): Required<DemandLineData> {
 	return {
