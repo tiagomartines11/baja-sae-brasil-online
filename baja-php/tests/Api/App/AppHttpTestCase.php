@@ -44,6 +44,24 @@ abstract class AppHttpTestCase extends ForumSessionTestCase
         }
     }
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::forgetRequestCounts();
+    }
+
+    /**
+     * Everybody's minute starts again. The tests make far more requests as
+     * juiz1 than a person would, and the limits are counted for real: one
+     * test would use up the minute of the next.
+     */
+    protected static function forgetRequestCounts(): void
+    {
+        $redis = new \Redis();
+        $redis->connect((string) getenv('REDIS_HOST'), (int) getenv('REDIS_PORT'));
+        $redis->del($redis->keys('rate_limit:*'));
+    }
+
     protected function forumUserId(string $username): int
     {
         $statement = $this->forumDb()->prepare('SELECT user_id FROM phpbb_users WHERE username_clean = ?');

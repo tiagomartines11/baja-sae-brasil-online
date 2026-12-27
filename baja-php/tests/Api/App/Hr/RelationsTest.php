@@ -46,9 +46,9 @@ final class RelationsTest extends HrApiTestCase
     public function testClearingSeveralAndWhoWasSkipped(): void
     {
         $ana = $this->waiting('Ana Teste', '111222333', ['teams' => self::BROTHER]);
-        $biaCaller = $this->registered('Bia Teste');
+        $biaCaller = $this->registered('Bia Teste', ['teams' => 'Fui de uma equipe.']);
         $bia = $this->registrationOf($biaCaller);
-        $caio = $this->waiting('Caio Teste', '333444555');
+        $caio = $this->waiting('Caio Teste', '333444555', ['teams' => 'Conheço uma equipe.']);
         $davi = $this->waiting('Davi Teste', '444555666', ['teams' => 'Oriento uma equipe.']);
         $hr = $this->hr();
         $this->assertSame(['Ana Teste', 'Bia Teste', 'Caio Teste', 'Davi Teste'], $this->names($hr, 'aguarda'));
@@ -74,7 +74,7 @@ final class RelationsTest extends HrApiTestCase
     /** One of another program among them, or somebody else's answer: nothing is marked for them. */
     public function testOnlyTheAnswerOfThatPerson(): void
     {
-        [$ana, $caio] = [$this->waiting('Ana Teste', '111222333', ['teams' => self::BROTHER]), $this->waiting('Caio Teste', '333444555')];
+        [$ana, $caio] = [$this->waiting('Ana Teste', '111222333', ['teams' => self::BROTHER]), $this->waiting('Caio Teste', '333444555', ['teams' => 'Conheço uma equipe.'])];
         $hr = $this->hr();
         $read = $this->relations($hr);
         $this->assertRefused(403, 'forbidden', $this->manage($hr, 'relations/clear', ['items' => [['id' => $ana, 'relation' => $read[$ana]], ['id' => 999999999, 'relation' => 1]]]));
@@ -113,7 +113,7 @@ final class RelationsTest extends HrApiTestCase
         $this->assertSame([
             'answered_at' => '2099-01-10T10:00:00-03:00',
             'evaluation' => ['result' => 'restrito', 'reason' => 'Irmão na equipe', 'teams' => ['Equipe Inventada'], 'activities' => ['Projeto de teste'], 'by' => $hr->username, 'at' => '2099-01-10T10:00:00-03:00'],
-            'previous' => null,
+            'replaced' => null, 'previous' => null,
         ], $record['relation_record']);
         $this->assertNotContains('relation', $record['to_check']);
         $this->assertEquals($before, [$this->get($caller)->body, $this->get($caller, 'registration')->body, $this->get($caller, 'profile')->body], 'she learns nothing');
@@ -163,7 +163,7 @@ final class RelationsTest extends HrApiTestCase
     /** Ana answers something else: it waits again, and HR still sees what was decided about the one before. */
     public function testANewAnswerWaitsAgain(): void
     {
-        $caller = $this->registered('Ana Teste');
+        $caller = $this->registered('Ana Teste', ['teams' => 'Fui de uma equipe.']);
         $ana = $this->registrationOf($caller);
         $hr = $this->hr();
         $this->evaluate($hr, $ana, ['result' => 'sem_impedimento']);
@@ -172,8 +172,39 @@ final class RelationsTest extends HrApiTestCase
         $record = $this->record($hr, $ana)->body;
         $this->assertContains('relation', $record['to_check']);
         $this->assertSame([self::BROTHER, null], [$record['relation']['text'], $record['relation']['result']]);
-        $this->assertSame(['Não', 'sem_impedimento'], [$record['relation_record']['previous']['text'], $record['relation_record']['previous']['evaluation']['result']]);
+        $this->assertSame(['Fui de uma equipe.', 'sem_impedimento'], [$record['relation_record']['previous']['text'], $record['relation_record']['previous']['evaluation']['result']]);
         $this->assertSame(['Ana Teste'], $this->names($hr, 'aguarda'));
+    }
+
+    /** Most people have no tie and say so. Nobody has to read that: it waits for nothing, and has its own place in the filter. */
+    public function testAPlainNoNeedsNobody(): void
+    {
+        $ana = $this->waiting('Ana Teste');
+        $hr = $this->hr();
+        $record = $this->record($hr, $ana)->body;
+        $this->assertSame([false, null, false, null], [$record['relation']['has_tie'], $record['relation']['text'], $record['relation']['is_waiting'], $record['relation']['result']]);
+        $this->assertSame([], $record['to_check']);
+        $this->assertSame([[], ['Ana Teste']], [$this->names($hr, 'aguarda'), $this->names($hr, 'sem_vinculo')]);
+    }
+
+    /**
+     * Ana wrote about her brother and, before anybody read it, changed it to
+     * "Não". If that waited for nobody, people could take back a tie by
+     * themselves. So it waits, and HR sees what she had written.
+     */
+    public function testANoInThePlaceOfAYesWaits(): void
+    {
+        $caller = $this->registered('Ana Teste', ['teams' => self::BROTHER, 'cpf' => self::cpf('111222333')]);
+        $ana = $this->registrationOf($caller);
+        $hr = $this->hr();
+        $this->assertNull($this->record($hr, $ana)->body['relation_record']['replaced']);
+        $this->assertSame(200, $this->saveCard($caller, 'teams', ['has_tie' => false])->status);
+        $record = $this->record($hr, $ana)->body;
+        $this->assertSame([false, true, ['relation']], [$record['relation']['has_tie'], $record['relation']['is_waiting'], $record['to_check']]);
+        $this->assertSame([self::BROTHER, null], [$record['relation_record']['replaced']['text'], $record['relation_record']['previous']]);
+        // Once HR has decided, there is nothing to compare any more.
+        $this->assertSame(200, $this->evaluate($hr, $ana, ['result' => 'sem_impedimento'])->status);
+        $this->assertNull($this->record($hr, $ana)->body['relation_record']['replaced']);
     }
 
     /** She was on a team years ago, by the old spreadsheets. That alone is nothing to evaluate. */
@@ -181,14 +212,13 @@ final class RelationsTest extends HrApiTestCase
     {
         $ana = $this->waiting('Ana Teste');
         $this->s->ficha->registrarVinculo($this->personOf($ana), $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro'], null), self::PROGRAM, ['equipe' => 'Equipe Inventada'], 'importacao');
-        $this->clearRelation($ana);
         $this->assertSame([], $this->record($this->hr(), $ana)->body['to_check']);
     }
 
     /** One by one, HR may approve somebody who still waits: the warning is there, and it is HR's decision. */
     public function testApprovingOneWhoStillWaits(): void
     {
-        $ana = $this->waiting('Ana Teste');
+        $ana = $this->waiting('Ana Teste', change: ['teams' => self::BROTHER]);
         $hr = $this->hr();
         $this->assertSame(['relation'], $this->record($hr, $ana)->body['to_check']);
         $this->assertSame(200, $this->manage($hr, 'registration/approve', ['id' => $ana, 'seen' => $this->seen($hr, $ana), 'rank_id' => $this->rank('assessor'), 'without_cpf' => false])->status);

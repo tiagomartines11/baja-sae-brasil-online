@@ -17,6 +17,7 @@ use Baja\Api\App\Volunteer\VolunteerArea;
  *     GET    profile                who they are, and the cards they have
  *     GET    profile/card?card=     one card, as it is now
  *     PUT    profile/card?card=     saves that card, and nothing else
+ *     POST   profile/suggestions    courses or schools, while they type one
  *     DELETE profile/kept-answers   the diet kept for the next event
  */
 final class ProfileEndpoints
@@ -31,6 +32,8 @@ final class ProfileEndpoints
             new Endpoint('GET', self::PATH, Access::forumAccount(), VolunteerArea::handler(self::read(...))),
             new Endpoint('GET', self::PATH . '/card', Access::forumAccount(), VolunteerArea::handler(self::readCard(...)), query: self::CARD),
             new Endpoint('PUT', self::PATH . '/card', Access::forumAccount(), VolunteerArea::handler(self::saveCard(...)), query: self::CARD),
+            // Not a change. What somebody types about themselves does not belong in an address.
+            new Endpoint('POST', self::PATH . '/suggestions', Access::forumAccount(), VolunteerArea::handler(self::suggest(...))),
             new Endpoint('DELETE', self::PATH . '/kept-answers', Access::forumAccount(), VolunteerArea::handler(self::deleteKept(...))),
         ];
     }
@@ -50,6 +53,17 @@ final class ProfileEndpoints
     private static function readCard(VolunteerArea $area, Request $request): array
     {
         return CardView::card($area->services->perfil->cartao($area->person($request), $area->program, CardView::service($request->query['card'] ?? '')));
+    }
+
+    private static function suggest(VolunteerArea $area, Request $request): array
+    {
+        $area->person($request);
+        [$field, $text] = [$request->body['field'] ?? null, $request->body['text'] ?? null];
+        if (!in_array($field, ['course', 'school'], true) || !is_string($text)) {
+            throw ApiError::invalidFields(['field' => 'Diga se é um curso ou uma escola.']);
+        }
+        $education = $area->services->formacao;
+        return ['names' => array_column($field === 'course' ? $education->cursos($area->program, $text) : $education->escolas($text), 'nome')];
     }
 
     private static function saveCard(VolunteerArea $area, Request $request): array

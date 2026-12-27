@@ -29,7 +29,7 @@ const AT_FIRST: Filters = { state: 'em_analise', text: '', rank: '', identity: '
 
 export const canApproveWithOthers = (item: RegistrationItem) => item.state === 'em_analise' && item.to_check.length === 0;
 
-export const isWaitingForEvaluation = (item: RegistrationItem) => item.relation !== null && item.relation.result === null;
+export const isWaitingForEvaluation = (item: RegistrationItem) => item.relation?.is_waiting === true;
 
 export class RegistrationList extends PagedList<RegistrationItem, Filters> {
 	readonly program: string;
@@ -45,7 +45,7 @@ export class RegistrationList extends PagedList<RegistrationItem, Filters> {
 
 	protected override arrived(): void {
 		this.marked = [];
-		this.isAboutRelations = this.filters.relation !== '' && this.filters.relation !== 'nenhuma';
+		this.isAboutRelations = !['', 'nenhuma', 'sem_vinculo'].includes(this.filters.relation);
 	}
 
 	/** Somebody already approved may have answered something else since, so these are looked for in every state. */

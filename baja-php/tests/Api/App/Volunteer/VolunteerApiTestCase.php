@@ -150,12 +150,18 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
      * Opens the form, as the page does, and sends it.
      *
      * @param array<string, mixed> $answers
-     * @param string|null $teams null: "Continua igual"
+     * @param string|false|null $teams null: "Continua igual"; the others: teams()
      */
-    protected function sendForm(Caller $caller, string $form, array $answers, ?string $teams = null): Answer
+    protected function sendForm(Caller $caller, string $form, array $answers, string|false|null $teams = null): Answer
     {
         $screen = $this->get($caller, $form)->body;
-        return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers, 'teams' => $teams]);
+        return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers, 'teams' => $teams === null ? null : self::teams($teams), 'rules_id' => $screen['rules']['id'] ?? null]);
+    }
+
+    /** The question about teams: false is a "Não", and a text is a "Sim" with it. @return array<string, mixed> */
+    protected static function teams(string|false $answer): array
+    {
+        return $answer === false ? ['has_tie' => false] : ['has_tie' => true, 'text' => $answer];
     }
 
     /**
@@ -163,26 +169,26 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
      * sends them. Whoever has no CPF yet says so, and only the tests about
      * CPFs have one. $change replaces answers; null leaves one out.
      *
-     * @param array{name?: string, cpf?: string, phone?: ?string, teams?: ?string, year?: ?int, finished?: bool, motivation?: string} $change
+     * @param array{name?: string, cpf?: string, phone?: ?string, teams?: string|false|null, year?: ?int, finished?: bool, motivation?: string} $change
      */
     protected function askToVolunteer(Caller $caller, array $change = []): Answer
     {
         $screen = $this->get($caller, 'registration')->body;
         $cards = array_column($screen['cards'], null, 'code');
-        $a = $change + ['phone' => '11 91111-1111', 'teams' => 'Não', 'year' => 2090, 'finished' => true];
+        $a = $change + ['phone' => '11 91111-1111', 'teams' => false, 'year' => 2090, 'finished' => true];
         $onFile = $cards['identity']['data'];
         $noCpf = isset($a['cpf']) || $onFile['cpf'] !== null || $onFile['has_no_cpf'] ? [] : ['has_no_cpf' => true];
         $filled = [
             'contact' => $a['phone'] === null ? [] : ['phone' => $a['phone']],
             'identity' => array_intersect_key($a, ['name' => 0, 'cpf' => 0]) + $noCpf,
             'education' => $a['year'] === null ? [] : ['items' => [['level' => 'graduacao', 'course' => null, 'school' => 'Universidade Exemplo', 'finished' => $a['finished'], 'year' => $a['year']]]],
-            'teams' => $a['teams'] === null ? [] : ['text' => $a['teams']],
+            'teams' => $a['teams'] === null ? [] : self::teams($a['teams']),
         ];
         $sent = [];
         foreach (array_filter($filled) as $code => $data) {
             $sent[$code] = ['version' => $cards[$code]['version'], 'data' => $data];
         }
-        return $this->post($caller, 'registration', ['privacy_id' => $screen['privacy']['id'], 'cards' => (object) $sent, 'motivation' => $a['motivation'] ?? null]);
+        return $this->post($caller, 'registration', ['privacy_id' => $screen['privacy']['id'], 'cards' => (object) $sent, 'motivation' => $a['motivation'] ?? null, 'rules_id' => $screen['rules']['id'] ?? null]);
     }
 
     /** One card of the profile, as this person reads it now. @return array<string, mixed> */
@@ -226,13 +232,17 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null));
         $this->newRequest();
         Authorization::useServices($this->rbac);
-        $uri = rtrim(preg_match('#^(profile|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
+        $uri = rtrim(preg_match('#^(profile|photo|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
         [$path, $query] = explode('?', $uri, 2) + [1 => ''];
         $dispatcher = new Dispatcher(Endpoints::all(), static fn(): ?Caller => $caller, new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
         $answer = $dispatcher->respond([
             'REQUEST_METHOD' => $method, 'REQUEST_URI' => $uri, 'QUERY_STRING' => $query, 'HTTP_ORIGIN' => 'http://app.baja.local', 'CONTENT_TYPE' => 'application/json',
             'HTTP_X_CSRF_TOKEN' => SessionToken::current(),
         ], $body === null ? '' : (string) json_encode($body === [] ? new \stdClass() : $body));
+        if ($answer->content !== null) {
+            AppContract::assertFile($method, $path, $answer->content->type);
+            return $answer;
+        }
         $json = (string) json_encode($answer->body);
         AppContract::assertAnswer($method, $path, $answer->status, $json);
         // As the page gets it: objects and lists included.

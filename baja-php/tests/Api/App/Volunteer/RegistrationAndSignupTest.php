@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Api\App\Volunteer;
 
+use Baja\Api\App\Answer;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Publico;
@@ -33,9 +34,12 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $screen = $this->get($bia, self::SIGNUP)->body;
         $this->assertSame([['history', 'facts', 'missing']], array_map(static fn(array $m) => [$m['card'], $m['field'], $m['reason']], $screen['missing']));
         $this->assertSame(['history'], array_column($screen['cards'], 'code'));
+        $this->assertTrue($screen['history']['is_empty']);
         $this->assertRefused(409, 'not_possible_now', $this->sendForm($bia, self::SIGNUP, self::respostas()));
         $this->neverTookPart($bia);
         $this->assertSame([[], []], [$this->get($bia, self::SIGNUP)->body['missing'], $this->get($bia, self::SIGNUP)->body['cards']]);
+        // Not missing any more. The page still shows it, in one line, for her to change.
+        $this->assertTrue($this->get($bia, self::SIGNUP)->body['history']['data']['never_took_part']);
 
         $signup = $this->sendForm($bia, self::SIGNUP, self::respostas())->body['signup'];
         $this->assertSame('sent', $signup['state']);
@@ -210,6 +214,43 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
 
         $this->assertSame(200, $this->sendForm($bia, self::SIGNUP, self::respostas(), 'Agora oriento a Equipe Inventada.')->status);
         $this->assertSame('Agora oriento a Equipe Inventada.', $this->card($bia, 'teams')['data']['text']);
+    }
+
+    /**
+     * The rules for volunteers come from the program's JSON file. Bia ticks
+     * them once, when she registers. Then a new version comes: her next
+     * sign-up says that they changed and needs the tick again, and meanwhile
+     * nothing happens to her registration.
+     */
+    public function testTheRulesOfTheProgramAreAcceptedOnceForEachVersion(): void
+    {
+        $caio = $this->newcomer('Caio Teste');
+        $rules = $this->get($caio, 'registration')->body['rules'];
+        $this->assertSame(['Regras para voluntários', 'https://exemplo.invalid/regras', false, false], [$rules['title'], $rules['url'], $rules['is_accepted'], $rules['have_changed']]);
+        $this->assertStringContainsString('Leia as regras', $rules['body']);
+        $empty = ['privacy_id' => $this->get($caio, 'registration')->body['privacy']['id'], 'cards' => new \stdClass(), 'motivation' => null];
+        $this->assertContains('rules', array_keys($this->post($caio, 'registration', $empty + ['rules_id' => null])->body['fields']));
+
+        $bia = $this->registered('Bia Teste');
+        $this->neverTookPart($bia);
+        $screen = $this->get($bia, self::SIGNUP)->body;
+        $this->assertSame([true, false], [$screen['rules']['is_accepted'], $screen['rules']['have_changed']]);
+        $send = fn(?int $ticked): Answer => $this->post($bia, self::SIGNUP, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => self::respostas(), 'teams' => null, 'rules_id' => $ticked]);
+        $this->assertSame(200, $send(null)->status, 'she agreed when she registered');
+
+        $old = $screen['rules']['id'];
+        $new = $this->banco->inserir('voluntario_texto', ['versao' => '2'] + array_diff_key($this->banco->linha('SELECT * FROM voluntario_texto WHERE texto_id = ?', [$old]), ['texto_id' => 0]));
+        $this->banco->executar('UPDATE voluntario_programa SET regras_texto_id = ? WHERE regras_texto_id = ?', [$new, $old]);
+        $rules = $this->get($bia, self::SIGNUP)->body['rules'];
+        $this->assertSame([$new, '2', false, true], [$rules['id'], $rules['version'], $rules['is_accepted'], $rules['have_changed']]);
+        $this->assertSame('em_analise', $this->get($bia, 'registration')->body['status']['state']);
+        $this->assertSame(['rules'], array_keys($send(null)->body['fields']));
+        $this->assertRefused(409, 'not_possible_now', $send($old));
+        $this->assertSame(200, $send($new)->status);
+        $this->assertTrue($this->get($bia, self::SIGNUP)->body['rules']['is_accepted']);
+
+        $this->banco->executar('UPDATE voluntario_programa SET regras_texto_id = NULL WHERE regras_texto_id = ?', [$new]);
+        $this->assertSame([null, 200], [$this->get($bia, self::SIGNUP)->body['rules'], $send(null)->status], 'a program without rules asks nothing');
     }
 
     /**

@@ -52,4 +52,10 @@ final class Drafts
         $number = $request->body[$field] ?? null;
         return is_int($number) ? $number : throw ApiError::invalidFields([$field => 'Falta um número.']);
     }
+
+    /** The version of the rules for volunteers they ticked. Null: nothing was ticked, and the service says when that is wrong. */
+    public static function rulesId(Request $request): ?int
+    {
+        return ($request->body['rules_id'] ?? null) === null ? null : self::number($request, 'rules_id');
+    }
 }
