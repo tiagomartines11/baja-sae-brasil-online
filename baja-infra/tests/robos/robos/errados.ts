@@ -30,7 +30,6 @@ export const TELEFONE_ERRADO = {
 export const EMAIL_ERRADO = {
   'sem arroba': (email) => email.replace('@', ''),
   'duas arrobas': (email) => email.replace('@', '@@'),
-  'espaço no meio': (email) => email.replace('-', ' '),
   'vírgula no lugar do ponto': (email) => email.replace('.invalid', ',invalid'),
   'parou na arroba': (email) => email.slice(0, email.indexOf('@') + 1),
 } satisfies Erros
@@ -43,6 +42,12 @@ export type ErroEmail = keyof typeof EMAIL_ERRADO
 export function cpfDoSeuJeito(cpf: string, jeito: number): string {
   const partes = [cpf.slice(0, 3), cpf.slice(3, 6), cpf.slice(6, 9), cpf.slice(9)]
   const jeitos = [cpf, `${partes[0]}.${partes[1]}.${partes[2]}-${partes[3]}`, partes.join(' '), ` ${cpf} `]
+  return jeitos[jeito % jeitos.length]!
+}
+
+/** The system takes the spaces out by itself, as a phone's keyboard often puts one there. */
+export function emailDoSeuJeito(email: string, jeito: number): string {
+  const jeitos = [email, ` ${email} `, email.replace('@', ' @')]
   return jeitos[jeito % jeitos.length]!
 }
 

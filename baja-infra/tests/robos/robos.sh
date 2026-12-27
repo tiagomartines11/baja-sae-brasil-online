@@ -10,7 +10,7 @@
 #   <comando>    conferir   may the robots run here? Changes nothing
 #                popular    fills the site up to a point and stops there, for you to look at
 #                abertura   opening day: everybody arrives in a few minutes. Says how long each step took and how the server was
-#                temporada  also what comes after: HR decides everything, people come back (only teste)
+#                temporada  also what comes after: HR decides everything, people come back, the selection, its result, the waitlist (only teste)
 #                limpar     shows what the robots left; with --apagar, deletes it
 #                pilha up|down   starts or deletes the test stack (only teste)
 #
@@ -78,7 +78,8 @@ exec < /dev/null
 
 TMP="$(mktemp -d -t robos.XXXXXX)" # Only this user can read it: it holds the password of the run.
 REMOTE="/tmp/robos-$$"
-MAIL_PID='' HR_IN=no ROBOTS='' EYES=''
+ROBOTS="robos-$$"
+MAIL_PID='' HR_IN=no EYES=''
 
 # Whatever happens, also Ctrl-C: nobody keeps sending e-mails, HR robots stop
 # being HR, and nothing of ours stays in the containers. The people stay, for
@@ -86,7 +87,7 @@ MAIL_PID='' HR_IN=no ROBOTS='' EYES=''
 finish() {
     local status=$?
     trap - EXIT INT TERM
-    [[ -z "$ROBOTS" ]] || docker rm -f "$ROBOTS" > /dev/null 2>&1 || true
+    docker rm -f "$ROBOTS" > /dev/null 2>&1 || true
     stop_measuring
     stop_mail || true
     if [[ "$HR_IN" == yes ]]; then
@@ -146,12 +147,26 @@ stop_measuring() {
 
 # The robots stand where Caddy stands (EDGE), and can also open their mailbox (INSIDE).
 with_network() {
-    ROBOTS="robos-$$"
     docker create -i --name "$ROBOTS" --label "robos=$PLACE" --network "$EDGE" -v "${HERE}/robos:/robos:ro" "$NODE" node "$@" > /dev/null
     docker network connect "$INSIDE" "$ROBOTS"
     docker start -a -i "$ROBOTS"
     docker rm -f "$ROBOTS" > /dev/null # -f: after a Ctrl-C it may still be stopping.
-    ROBOTS=''
+}
+
+# The robots of a season also ask for what has no page yet: the selection.
+# Each line they print goes to `robos.php selecao`, and its answer is their
+# next line of input. The one that is not a request is the result.
+#
+#     request, then answers -> robots -> lines -> selecao -> answers (again)
+#
+# If selecao dies, the robots notice (their input ends) and write it down.
+season() {
+    mkfifo "$TMP/asked"
+    # shellcheck disable=SC2094  # "asked" is a pipe, not a file: reading and writing it at once is the idea.
+    { cat "$TMP/request" || true; backstage selecao < "$TMP/asked" || true; } \
+        | with_network /robos/rodar.ts \
+        | tee -p "$TMP/said" > "$TMP/asked" # -p: goes on writing down even if selecao is gone.
+    grep '"regras":' "$TMP/said" > "$TMP/result" || die "Os robôs pararam no meio e não disseram o resultado."
 }
 
 # ---- Is it here? -------------------------------------------------------------
@@ -235,7 +250,11 @@ run() {
         start_measuring
         sleep 8 # To know how the server is when nobody is arriving.
     fi
-    with_network /robos/rodar.ts < "$TMP/request" > "$TMP/result"
+    if [[ "$mode" == temporada ]]; then
+        season
+    else
+        with_network /robos/rodar.ts < "$TMP/request" > "$TMP/result"
+    fi
     : > "$TMP/measures"
     if [[ "$mode" == abertura ]]; then
         stop_measuring

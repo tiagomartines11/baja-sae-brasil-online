@@ -16,6 +16,7 @@ export interface RegraConferida {
   frase: string
   vezes: number
   falhas: Caso[]
+  da_selecao?: boolean
 }
 export interface Tudo {
   semente: number
@@ -37,7 +38,11 @@ const LENTO_MS = 2000
 export function relatorio(t: Tudo): string {
   const regras = [...t.robos.regras, ...t.banco]
   const quebradas = regras.filter((r) => r.falhas.length > 0)
-  const semTeste = regras.filter((r) => r.vezes === 0)
+  // Without a season there is no selection, and saying it once is enough.
+  const naoChega = (r: RegraConferida): boolean => t.modo !== 'temporada' && r.da_selecao === true
+  const semTeste = regras.filter((r) => r.vezes === 0 && !naoChega(r)).map((r) => r.frase)
+  const daSelecao = regras.filter((r) => r.vezes === 0 && naoChega(r)).length
+  if (daSelecao > 0) semTeste.push(`As ${daSelecao} sobre a seleção, a que o modo "${t.modo}" não chega`)
   const valeram = regras.filter((r) => r.vezes > 0 && r.falhas.length === 0)
   return [
     `# Robôs voluntários: ${t.lugar}`,
@@ -50,7 +55,7 @@ export function relatorio(t: Tudo): string {
     ...(t.robos.surpresas.length === 0 ? [] : ['## Surpresas', 'Coisas que os robôs não esperavam. Podem ser defeito do sistema ou dos robôs.', casos(t.robos.surpresas)]),
     '## Regras que valeram',
     lista(valeram.map((r) => `${r.frase} (${r.vezes})`)),
-    ...(semTeste.length === 0 ? [] : ['## Regras que ninguém chegou a testar', lista(semTeste.map((r) => r.frase))]),
+    ...(semTeste.length === 0 ? [] : ['## Regras que ninguém chegou a testar', lista(semTeste)]),
     '## Tempos',
     `${t.modo === 'abertura' ? 'Cada passo, do mais lento ao mais rápido.' : 'Os passos mais lentos.'} "Típico" é o do meio: metade foi mais rápida.`,
     lista(t.robos.tempos.slice(0, t.modo === 'abertura' ? undefined : 8).map((p) => `${p.passo}: ${tempos(p)} (${p.vezes} vezes)`)),

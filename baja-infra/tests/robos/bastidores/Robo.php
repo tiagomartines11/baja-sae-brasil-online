@@ -19,6 +19,8 @@ final class Robo
     public const PROGRAMA = 'BAJA';
     /** The only event the robots may touch. */
     public const EVENTO = 'teste-robos';
+    /** The two people of HR, as in robos/pessoas.ts. */
+    public const RH = ['robo-901', 'robo-902'];
 
     public static function ehConta(string $nome, string $email): bool
     {

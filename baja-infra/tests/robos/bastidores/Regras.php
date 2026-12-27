@@ -12,20 +12,20 @@ use Baja\Pessoa\Banco;
  * Only about robots: every question starts from "robos", which has nobody
  * else. The answer is a robot's account and never a name.
  *
- * The rules seen from outside are in robos/diario.ts.
+ * The rules about places are in RegrasDaSelecao.php, and those seen from
+ * outside in robos/diario.ts.
  */
 final class Regras
 {
     /** Every person who is a robot, with the account they are: robo-017. */
-    private const ROBOS = "WITH robos AS (SELECT pessoa_id, MIN(REGEXP_SUBSTR(email, 'robo-[0-9]{3}')) AS robo FROM pessoa_email WHERE email LIKE '%@robos.invalid' GROUP BY pessoa_id),
+    private const ROBOS = "WITH RECURSIVE robos AS (SELECT pessoa_id, MIN(REGEXP_SUBSTR(email, 'robo-[0-9]{3}')) AS robo FROM pessoa_email WHERE email LIKE '%@robos.invalid' GROUP BY pessoa_id),
         cadastros AS (SELECT r.robo, c.* FROM robos r JOIN voluntario_cadastro c USING (pessoa_id)),
         mudancas AS (SELECT c.robo, m.* FROM cadastros c JOIN voluntario_cadastro_mudanca m USING (cadastro_id) WHERE m.origem = 'rh'),
         candidaturas AS (SELECT r.robo, r.pessoa_id, i.campanha_id, i.enviada_em, k.* FROM robos r JOIN voluntario_inscricao i USING (pessoa_id) JOIN voluntario_candidatura k USING (inscricao_id)),
-        com_vaga AS (SELECT * FROM candidaturas WHERE estado IN ('selecionado', 'lista_de_espera', 'confirmado', 'presente', 'ausente', 'entregue', 'entregue_atrasado', 'nao_entregue')),
+        com_vaga AS (SELECT * FROM candidaturas WHERE estado IN ('selecionado', 'confirmado', 'presente', 'ausente', 'entregue', 'entregue_atrasado', 'nao_entregue')),
         equipes AS (SELECT r.robo, e.*, (SELECT a.resultado FROM pessoa_relacao_avaliacao a WHERE a.relacao_id = e.relacao_id ORDER BY a.avaliacao_id DESC LIMIT 1) AS resultado
                     FROM robos r JOIN pessoa_relacao_equipe e USING (pessoa_id) WHERE e.substituida_em IS NULL),
-        mensagens AS (SELECT r.robo, m.codigo, e.* FROM robos r JOIN voluntario_email e USING (pessoa_id) JOIN voluntario_email_modelo m USING (modelo_id))
-        ";
+        mensagens AS (SELECT r.robo, m.codigo, e.* FROM robos r JOIN voluntario_email e USING (pessoa_id) JOIN voluntario_email_modelo m USING (modelo_id))" . RegrasDaSelecao::LISTAS;
 
     /** @var array<string, array{0: string, 1: string, 2: string}> the rule => what is looked at, who breaks it (column "robo"), what is wrong */
     private const LISTA = [
@@ -85,7 +85,7 @@ final class Regras
         ],
         'Cada e-mail entrou na fila uma vez só' => [
             'SELECT COUNT(*) FROM mensagens',
-            "SELECT robo FROM mensagens WHERE codigo IN ('convite', 'inscricao_recebida') GROUP BY robo, codigo, campanha_id HAVING COUNT(*) > 1
+            "SELECT robo FROM mensagens WHERE codigo IN ('convite', 'inscricao_recebida', 'resultado_selecionado', 'resultado_publicado') GROUP BY robo, codigo, campanha_id HAVING COUNT(*) > 1
              UNION SELECT robo FROM mensagens m WHERE codigo = 'cadastro_novidade' GROUP BY robo HAVING COUNT(*) > (SELECT COUNT(*) FROM mudancas d WHERE d.robo = m.robo)",
             'tem um e-mail repetido na fila',
         ],
@@ -100,16 +100,17 @@ final class Regras
     {
     }
 
-    /** @return list<array{frase: string, vezes: int, falhas: list<array{robo: string, passo: string, detalhe: string}>}> as robos/relatorio.ts reads it */
+    /** @return list<array{frase: string, vezes: int, da_selecao?: bool, falhas: list<array{robo: string, passo: string, detalhe: string}>}> as robos/relatorio.ts reads it */
     public function conferir(): array
     {
         $regras = [];
-        foreach (self::LISTA as $frase => [$quantas, $quem, $detalhe]) {
+        foreach (self::LISTA + RegrasDaSelecao::LISTA as $frase => [$quantas, $quem, $detalhe]) {
             $robos = array_unique($this->banco->coluna(self::ROBOS . $quem));
             sort($robos);
             $regras[] = [
                 'frase' => $frase,
                 'vezes' => (int) $this->banco->valor(self::ROBOS . $quantas),
+                'da_selecao' => isset(RegrasDaSelecao::LISTA[$frase]) || str_starts_with($frase, 'Ninguém tem vaga'),
                 'falhas' => array_map(static fn(string $robo): array => ['robo' => $robo, 'passo' => 'no banco, no fim', 'detalhe' => $detalhe], $robos),
             ];
         }

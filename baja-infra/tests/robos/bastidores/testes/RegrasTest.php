@@ -33,15 +33,17 @@ final class RegrasTest extends ComBanco
     {
         $de = static fn(int $n): string => "(SELECT pessoa_id FROM pessoa_email WHERE email = 'robo-00$n@robos.invalid')";
         $cadastro = "(SELECT cadastro_id FROM (SELECT cadastro_id FROM voluntario_cadastro WHERE pessoa_id = {$de(1)}) x)";
+        // As the system does it: the state, and who changed it and when.
+        $vira = static fn(string $estado): string => "UPDATE voluntario_candidatura SET estado = '$estado'; INSERT INTO voluntario_candidatura_mudanca (candidatura_id, para, origem, autor_id, criado_em) SELECT candidatura_id, '$estado', 'selecao', (SELECT user_id FROM user WHERE username = 'robo-901'), NOW() FROM voluntario_candidatura";
         $umaMudanca = "UPDATE voluntario_cadastro_mudanca SET %s WHERE para = 'aprovado' AND origem = 'rh' AND cadastro_id = $cadastro";
         return [
             'two presses made two people' => ["INSERT INTO pessoa_email (pessoa_id, email, principal, criado_em) SELECT pessoa_id, 'robo-001@robos.invalid', 0, NOW() FROM pessoa WHERE nome = 'Pessoa Extra'", 'um só cadastro', 'robo-001'],
             'a sign-up without a registration' => ["UPDATE voluntario_cadastro SET enviado_em = NULL WHERE pessoa_id = {$de(1)}", 'Só quem mandou o cadastro', 'robo-001'],
             'a sign-up with a phone that cannot be right' => ["UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = {$de(1)}", 'no perfil', 'robo-001'],
             'a sign-up without education' => ["DELETE FROM pessoa_formacao WHERE pessoa_id = {$de(1)}", 'no perfil', 'robo-001'],
-            'a place without approval' => ["UPDATE voluntario_candidatura SET estado = 'selecionado'; UPDATE voluntario_cadastro SET estado = 'em_analise' WHERE pessoa_id = {$de(1)}; INSERT INTO voluntario_cadastro_mudanca (cadastro_id, de, para, origem, criado_em) VALUES ($cadastro, 'aprovado', 'em_analise', 'pessoa', NOW())", 'vaga sem cadastro aprovado', 'robo-001'],
-            'a place while the answer about teams waits' => ["UPDATE voluntario_candidatura SET estado = 'confirmado'; DELETE FROM pessoa_relacao_avaliacao", 'não leu a resposta sobre equipes', 'robo-001'],
-            'a place for somebody not eligible' => ["UPDATE voluntario_candidatura SET estado = 'confirmado'; UPDATE pessoa_relacao_avaliacao SET resultado = 'nao_elegivel', motivo = 'x'", 'não leu a resposta sobre equipes', 'robo-001'],
+            'a place without approval' => ["{$vira('selecionado')}; UPDATE voluntario_cadastro SET estado = 'em_analise' WHERE pessoa_id = {$de(1)}; INSERT INTO voluntario_cadastro_mudanca (cadastro_id, de, para, origem, criado_em) VALUES ($cadastro, 'aprovado', 'em_analise', 'pessoa', NOW())", 'vaga sem cadastro aprovado', 'robo-001'],
+            'a place while the answer about teams waits' => ["{$vira('confirmado')}; DELETE FROM pessoa_relacao_avaliacao", 'não leu a resposta sobre equipes', 'robo-001'],
+            'a place for somebody not eligible' => ["{$vira('confirmado')}; UPDATE pessoa_relacao_avaliacao SET resultado = 'nao_elegivel', motivo = 'x'", 'não leu a resposta sobre equipes', 'robo-001'],
             'hours outside the event' => ['UPDATE voluntario_disponibilidade SET inicio = inicio - INTERVAL 9 DAY', 'cai nos dias do evento', 'robo-001'],
             'a decision without an author' => [sprintf($umaMudanca, 'autor_id = NULL'), 'tem autor', 'robo-001'],
             'a refusal without a reason' => ["UPDATE pessoa_relacao_avaliacao SET resultado = 'restrito', motivo = NULL", 'motivo ou o recado', 'robo-001'],

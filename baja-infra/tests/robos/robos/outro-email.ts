@@ -3,7 +3,7 @@
  * opens the link we send to it. Called by cadastro.ts.
  */
 import type { Cena } from './cena.ts'
-import { EMAIL_ERRADO, type ErroEmail } from './errados.ts'
+import { EMAIL_ERRADO, emailDoSeuJeito, type ErroEmail } from './errados.ts'
 import type { Cartao } from './perfil.ts'
 import type { Pessoa } from './pessoas.ts'
 import type { Resposta, Sessao } from './sessao.ts'
@@ -15,8 +15,7 @@ interface Endereco {
   is_waiting: boolean
 }
 type Resultado = Resposta<{ card: Cartao; fields?: Record<string, string> }>
-// Spaces are not a mistake here: the system takes them out by itself.
-const ERROS = (Object.keys(EMAIL_ERRADO) as ErroEmail[]).filter((erro) => erro !== 'espaço no meio')
+const ERROS = Object.keys(EMAIL_ERRADO) as ErroEmail[]
 
 /** One in five adds an address of their own, and one in five types somebody else's. */
 export async function mexerNosEmails(cena: Cena, pessoa: Pessoa, sessao: Sessao): Promise<void> {
@@ -30,7 +29,7 @@ async function adicionarOSeu(cena: Cena, { conta, numero }: Pessoa, sessao: Sess
   const errado = await pedir(sessao, 'POST', EMAIL_ERRADO[erro](email), [200, 422])
   cena.diario.conferir('recusa_explicada', conta, `outro e-mail: ${erro}`, errado.codigo === 'invalid_fields' && Boolean(errado.dados.fields?.email), errado.codigo === null ? 'foi aceito' : 'foi recusado sem dizer qual campo')
 
-  const antes = achar(await pedir(sessao, 'POST', email, [200]), email)
+  const antes = achar(await pedir(sessao, 'POST', emailDoSeuJeito(email, numero), [200]), email)
   cena.diario.conferir('email_confirmado', conta, 'adicionar outro e-mail', antes?.is_waiting === true && !antes.is_confirmed, 'valeu antes de a pessoa abrir o link')
   const secret = await cena.correio.segredo(email, '/perfil/email')
   if (secret === null) sessao.parar('esperar o e-mail do outro endereço', 'o e-mail não chegou em 2 minutos')

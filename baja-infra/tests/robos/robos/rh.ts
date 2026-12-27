@@ -123,7 +123,9 @@ export class Rh {
     const atividades = (await this.#duas[0]!.pedir<{ activities: { id: number }[] }>('RH: ver as atividades', 'GET', this.#url('relations/activities'))).dados.activities
     await this.#dividir(faltam.filter((c) => c.pessoa.rh.equipe !== 'sem_impedimento'), async (s, { pessoa, linha }) => {
       const result = pessoa.rh.equipe!
-      const restricoes = result === 'restrito' ? { teams: ['Equipe Inventada'], activities: atividades.length > 0 ? [atividades[pessoa.numero % atividades.length]!.id] : [] } : {}
+      // Half of the activities: barred from only one, the selection would hardly ever try to put them there, and the rule would prove nothing.
+      const fora = atividades.filter((_, i) => i % 2 === pessoa.numero % 2).map((a) => a.id)
+      const restricoes = result === 'restrito' ? { teams: ['Equipe Inventada'], activities: fora } : {}
       await s.pedir('RH: avaliar a resposta sobre equipes', 'POST', this.#url('registration/evaluate-relation'), { id: linha.id, relation: linha.relation!.id, seen: null, result, reason: `${NOTA_INTERNA}: motivo inventado (${result})`, ...restricoes })
       this.#cena.diario.feito(`equipes: ${result}`)
     })

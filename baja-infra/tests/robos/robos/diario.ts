@@ -7,6 +7,23 @@
  * about a real person.
  */
 
+/** Only a whole season gets as far as the selection. */
+const DA_SELECAO = {
+  selecao_escondida: 'Antes de sair o resultado, todos leram "Inscrito", e nada na página mudou por causa da seleção',
+  resultado_certo: 'Depois de sair o resultado, cada pessoa leu o seu, na hora',
+  lider_no_seu: 'Quem lidera uma atividade escreveu a demanda dela, e não conseguiu escrever a de outra',
+  limite_de_pedidos: 'Pedidos de chefes foram aceitos só até o limite das regras',
+  decidir_antes: 'Com alguém por decidir, não deu para aprovar a seleção',
+  sem_atalho: 'Nem o RH conseguiu dar vaga a quem não tem cadastro aprovado ou resposta sobre equipes avaliada',
+  aprovacao_a_dois: 'A seleção só valeu depois que duas pessoas do RH aprovaram',
+  aprovacao_cai: 'A demanda mudou depois da aprovação, e não deu para publicar sem selecionar de novo',
+  sorteio_repete: 'Refazer uma seleção com os mesmos dados deu o mesmo resultado',
+  publica_uma_vez: 'O resultado não pôde ser publicado duas vezes',
+  previa_certa: 'A prévia da publicação dizia os números certos',
+  ultimo_lugar: 'Quando dois do RH chamaram pessoas para a última vaga ao mesmo tempo, só uma entrou',
+  rodada_cheia: 'Com o evento cheio, ninguém mais pôde ser chamado',
+} as const
+
 /** The rules seen from outside, by the robots. The others are in bastidores/Regras.php, which looks at the database. */
 export const REGRAS = {
   sem_erro_500: 'Nenhuma resposta foi um erro do sistema (500)',
@@ -30,6 +47,7 @@ export const REGRAS = {
   continua_aprovado: 'Mudar o perfil não mudou a situação do cadastro',
   cpf_de_outro: 'O RH não conseguiu aprovar quem usou o CPF de outra pessoa',
   recado_do_rh: 'Quem teve o cadastro devolvido ou recusado viu o recado do RH',
+  ...DA_SELECAO,
 } as const
 export type Regra = keyof typeof REGRAS
 
@@ -46,7 +64,7 @@ export interface Tempo {
   pior_ms: number
 }
 export interface Resultado {
-  regras: { codigo: string; frase: string; vezes: number; falhas: Caso[] }[]
+  regras: { codigo: string; frase: string; vezes: number; falhas: Caso[]; da_selecao: boolean }[]
   tempos: (Tempo & { passo: string })[]
   /** Opening day: from arriving to signed up, for who does not have to wait for an e-mail. */
   jornada: Tempo | null
@@ -128,8 +146,8 @@ export class Diario {
     }))
   }
 
-  feito(oQue: string): void {
-    this.#feitos.set(oQue, (this.#feitos.get(oQue) ?? 0) + 1)
+  feito(oQue: string, vezes = 1): void {
+    this.#feitos.set(oQue, (this.#feitos.get(oQue) ?? 0) + vezes)
   }
 
   surpresa(robo: string, passo: string, detalhe: string): void {
@@ -141,7 +159,7 @@ export class Diario {
     return {
       robos,
       // Every rule, also the ones nobody checked: "0 times" must be seen, not hidden.
-      regras: (Object.keys(REGRAS) as Regra[]).map((codigo) => ({ codigo, frase: REGRAS[codigo], ...(this.#regras.get(codigo) ?? { vezes: 0, falhas: [] }) })),
+      regras: (Object.keys(REGRAS) as Regra[]).map((codigo) => ({ codigo, frase: REGRAS[codigo], da_selecao: codigo in DA_SELECAO, ...(this.#regras.get(codigo) ?? { vezes: 0, falhas: [] }) })),
       tempos: [...this.#tempos]
         .map(([passo, ms]) => ({ passo, ...medir(ms) }))
         .sort((a, b) => b.pior_ms - a.pior_ms),

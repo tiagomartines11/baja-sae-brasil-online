@@ -48,10 +48,13 @@ final class Limpeza
             $apagarDe = fn(string $tabela): int => $this->banco->executar("DELETE FROM `$tabela` WHERE " . $nossas->nossas($tabela));
             // The conditions of the event's parts look at the event, so it goes last of its own.
             $apagarDe('pessoa');
-            $apagarDe('voluntario_item');
+            foreach (['voluntario_selecao_aprovacao', 'voluntario_selecao', 'voluntario_regra_versao', 'voluntario_demanda', 'voluntario_item'] as $parte) {
+                $apagarDe($parte);
+            }
             $this->apagarAtividades((string) $nossas->nossas('voluntario_atividade'));
             $apagarDe('voluntario_rodada');
             $apagarDe('voluntario_campanha');
+            $apagarDe('evento');
             $apagarDe('user_role');
             $apagarDe('user');
             return $this->conferir($antes);
@@ -115,6 +118,8 @@ final class Limpeza
             'pessoa' => 'pessoa_id IN ' . self::lista($this->pessoas()),
             'user' => "user_id IN $usuarios",
             'user_role' => "user_id IN $usuarios", // It has no foreign key to user.
+            // The number alone could be somebody else's competition.
+            'evento' => sprintf("evento_id = '%s' AND titulo = '%s'", Selecao::EVENTO, Selecao::TITULO),
             'voluntario_campanha' => 'campanha_id IN ' . self::lista($this->banco->coluna('SELECT campanha_id FROM voluntario_campanha WHERE codigo = ?', [Robo::EVENTO])),
         ]);
     }

@@ -25,11 +25,14 @@ test('a broken rule comes first, with the robot and the step', () => {
 })
 
 test('many robots with the same trouble are one line', () => {
-  const d = new Diario()
-  for (let n = 1; n <= 200; n++) d.surpresa(`robo-${String(n).padStart(3, '0')}`, 'chegar', 'resposta 429 (rate_limited)')
-  const texto = relatorio(tudo(d))
+  const comProblema = (quantos: number): string => {
+    const d = new Diario()
+    for (let n = 1; n <= quantos; n++) d.surpresa(`robo-${String(n).padStart(3, '0')}`, 'chegar', 'resposta 429 (rate_limited)')
+    return relatorio(tudo(d))
+  }
+  const texto = comProblema(200)
   assert.match(texto, /robo-005 e mais 195/)
-  assert.ok(texto.split('\n').length < 60, 'still one page')
+  assert.equal(texto.split('\n').length, comProblema(1).split('\n').length, 'as long as with one robot')
 })
 
 test('the typical time is the one in the middle, not the average', () => {
@@ -48,4 +51,12 @@ test('opening day says what got slow, minute by minute, and that the server was 
   assert.match(texto, /1º: 1 chegaram, 3 pedidos/)
   assert.match(texto, /o servidor não foi medido/)
   assert.doesNotMatch(relatorio(tudo(d)), /Como o site aguentou/, 'only on opening day')
+})
+
+test('a run that has no selection says so in one line, and a season shows each rule nobody tried', () => {
+  const regra = { frase: 'Ninguém está em duas linhas no mesmo dia', vezes: 0, falhas: [], da_selecao: true }
+  const popular = relatorio({ ...tudo(new Diario(), [regra]), modo: 'popular' })
+  assert.match(popular, /As \d+ sobre a seleção, a que o modo "popular" não chega/)
+  assert.doesNotMatch(popular, /duas linhas/)
+  assert.match(relatorio(tudo(new Diario(), [regra])), /duas linhas/)
 })

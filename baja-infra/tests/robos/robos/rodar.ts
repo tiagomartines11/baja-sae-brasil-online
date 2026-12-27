@@ -2,16 +2,18 @@
  * A run, from the first robot to the last: node rodar.ts < pedido.json > resultado.json
  *
  * robos.sh makes the request (see Pedido) and turns the result into the
- * report. What happens meanwhile is told on the screen (stderr).
+ * report: it is the last line printed. What happens meanwhile is told on the
+ * screen (stderr).
  */
-import { text } from 'node:stream/consumers'
 import { abrir, horarios } from './abertura.ts'
+import { lerLinha, pedirAosBastidores } from './bastidores.ts'
 import { emFila, type Cena } from './cena.ts'
 import { compararPaginas, type Vista } from './comparar.ts'
 import { Correio } from './correio.ts'
 import { Diario, Parou } from './diario.ts'
 import type { Pessoa } from './pessoas.ts'
 import { Rh } from './rh.ts'
+import { selecionar, type Passo } from './selecao.ts'
 import { Voluntario } from './voluntario.ts'
 
 interface Pedido {
@@ -24,7 +26,7 @@ interface Pedido {
   cena: Omit<Cena, 'diario' | 'correio'>
 }
 
-const pedido = JSON.parse(await text(process.stdin)) as Pedido
+const pedido = await lerLinha<Pedido>()
 const diario = new Diario()
 const cena: Cena = { ...pedido.cena, diario, correio: new Correio(pedido.mailpit) }
 const { pessoas } = cena.plano
@@ -84,15 +86,28 @@ await semParar('RH', async () => {
 })
 rh.sair()
 
-contar('Todos olhando a própria página...')
-const vistas: Vista[] = []
-await emFila(pessoas, pedido.juntos, (p) => semParar(p.conta, async () => {
-  const pagina = await new Voluntario(cena, p, enviou).oQueVe()
-  const [cadastro, inscricoes] = pagina
-  // Joined with an old record, a person has that one's history; and who stopped
-  // in the middle still has an old phone to correct. Compared only with others like them.
-  const grupo = JSON.stringify([p.chegada === 'repetida', p.faz.desiste_no_meio && [p.telefone_no_cadastro !== null, p.formacao_no_cadastro], cadastro?.state, cadastro?.sent_at, inscricoes.map((i) => [i.state, i.parts.map((parte) => parte.code)])])
-  vistas.push({ conta: p.conta, resultado: p.rh.equipe ?? 'sem decisão', grupo, pagina })
-}))
-compararPaginas(vistas, diario)
+async function olhar(quem: readonly Pessoa[]): Promise<Vista[]> {
+  const vistas: Vista[] = []
+  await emFila(quem, pedido.juntos, (p) => semParar(p.conta, async () => {
+    const pagina = await new Voluntario(cena, p, enviou).oQueVe()
+    const [cadastro, inscricoes] = pagina
+    // Joined with an old record, a person has that one's history; and who stopped
+    // in the middle still has an old phone to correct. Compared only with others like them.
+    const grupo = JSON.stringify([p.chegada === 'repetida', p.faz.desiste_no_meio && [p.telefone_no_cadastro !== null, p.formacao_no_cadastro], cadastro?.state, cadastro?.sent_at, inscricoes.map((i) => [i.state, i.parts.map((parte) => parte.code)])])
+    vistas.push({ conta: p.conta, resultado: p.rh.equipe ?? 'sem decisão', grupo, pagina, inscricoes })
+  }))
+  return vistas
+}
+
+if (pedido.modo === 'popular') {
+  contar('Todos olhando a própria página...')
+  compararPaginas(await olhar(pessoas), diario)
+} else {
+  await semParar('(seleção)', () => selecionar({
+    diario, semente: cena.plano.semente, pessoas, contar, olhar,
+    rh: (passo) => pedirAosBastidores<Passo | { erro: string }>({ passo }),
+    desistir: (quem, parte) => emFila(quem, pedido.juntos, (p) => semParar(p.conta, () => new Voluntario(cena, p, enviou).desistirDe(parte))),
+  }))
+}
 console.log(JSON.stringify(diario.resultado(pessoas.length)))
+process.exit(0) // The input is still open: in a season, the backstage program is at the other end.

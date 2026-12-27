@@ -18,7 +18,7 @@
  */
 import type { Cena } from './cena.ts'
 import { cpfInventado } from './cpf.ts'
-import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO } from './errados.ts'
+import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO, emailDoSeuJeito } from './errados.ts'
 import { mexerNosEmails } from './outro-email.ts'
 import { comVersao, cpfEstaEscondido, diferentesNoPerfil, oQueEscreve, oQueFalta, type Cartao, type Escrito, type Falta } from './perfil.ts'
 import type { Pessoa } from './pessoas.ts'
@@ -197,7 +197,7 @@ export class Cadastro {
         const r = await this.#sessao.pedir<{ fields?: Record<string, string> }>('pedir o link', 'POST', 'volunteer/ask-link', { email: EMAIL_ERRADO[erra.email](email_no_cadastro!) }, [200, 422])
         this.#foiRecusado(`e-mail: ${erra.email}`, r, 'email')
       }
-      await this.#sessao.pedir('pedir o link', 'POST', 'volunteer/ask-link', { email: email_no_cadastro })
+      await this.#sessao.pedir('pedir o link', 'POST', 'volunteer/ask-link', { email: emailDoSeuJeito(email_no_cadastro!, this.#pessoa.numero) })
     }
     const secret = await this.#cena.correio.segredo(email_no_cadastro!, '/voluntarios/entrar')
     if (secret === null) this.#sessao.parar('esperar o e-mail com o link', 'o e-mail não chegou em 2 minutos')
@@ -217,7 +217,7 @@ export class Cadastro {
     const { dados } = await this.#sessao.pedir<{ events: { code: string }[]; activities: { id: number }[] }>('abrir a lista de eventos', 'GET', 'profile/history/options')
     const evento = this.#pessoa.historico === 'da_lista' ? dados.events[0] : undefined
     const fato = evento !== undefined ? { event: evento.code, event_text: null, year: null } : { event: null, event_text: 'Evento Inventado', year: 2019 }
-    await this.#sessao.pedir('adicionar ao histórico', 'POST', 'profile/history', { ...fato, activity: dados.activities[0]?.id ?? null })
+    await this.#sessao.pedir('adicionar ao histórico', 'POST', 'profile/history', { ...fato, activities: dados.activities.slice(0, 2).map((atividade) => atividade.id) })
     this.#cena.diario.feito('eventos adicionados ao próprio histórico')
   }
 

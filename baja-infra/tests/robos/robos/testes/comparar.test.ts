@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { compararPaginas, type Vista } from '../comparar.ts'
 import { Diario } from '../diario.ts'
 
-const vista = (conta: string, resultado: string, label: string): Vista => ({ conta, resultado, grupo: 'aprovado', pagina: { registration: { label } } })
+const vista = (conta: string, resultado: string, label: string): Vista => ({ conta, resultado, grupo: 'aprovado', pagina: { registration: { label } }, inscricoes: [] })
 const regra = (vistas: Vista[]) => {
   const d = new Diario()
   compararPaginas(vistas, d)

@@ -80,6 +80,16 @@ export class Voluntario {
     return this.#entrarE(() => this.#cadastro.oQueVe())
   }
 
+  /** Leaves one part of the event, after the result. */
+  desistirDe(parte: string): Promise<void> {
+    return this.#entrarE(async () => {
+      const { dados } = await this.#sessao.pedir<{ signup: Inscricao }>('desistir da vaga', 'POST', `volunteer/signup/withdraw?event=${this.#cena.evento}`, { part: parte })
+      const agora = dados.signup.parts.find((p) => p.code === parte)?.state
+      if (agora !== 'desistiu') this.#sessao.parar('desistir da vaga', `ficou "${agora}"`)
+      this.#cena.diario.feito('selecionados que desistiram')
+    })
+  }
+
   async #entrarE<T>(fazer: () => Promise<T>): Promise<T> {
     try {
       await this.#sessao.entrar()

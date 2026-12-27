@@ -11,9 +11,11 @@ use Baja\Rbac\SystemClock;
 use Baja\Tests\Support\WritableTestDatabase;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Servicos;
+use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Robos\Preparo;
 use Robos\Robo;
+use Robos\Selecao;
 
 /**
  * Base of the tests that need a database (rodar.sh makes an empty one).
@@ -55,6 +57,7 @@ abstract class ComBanco extends TestCase
             }
         }
         $this->banco->executar('SET FOREIGN_KEY_CHECKS = 1');
+        $this->banco->executar('DELETE FROM evento WHERE evento_id = ?', [Selecao::EVENTO]);
         $this->banco->executar("DELETE FROM user_role WHERE user_id IN (SELECT user_id FROM user WHERE username LIKE 'robo-%')");
         $this->banco->executar("DELETE FROM user WHERE username LIKE 'robo-%'");
         $this->banco->executar('DELETE FROM phpbb_baja.phpbb_users WHERE user_id >= 800000');
@@ -89,15 +92,23 @@ abstract class ComBanco extends TestCase
         return $pessoa;
     }
 
-    /** Signs up for every part of the event. */
-    protected function inscrever(int $pessoa, string $evento): void
+    /**
+     * Signs up for the competition, free at these hours of its first days.
+     *
+     * @param array{string, string} $horas
+     */
+    protected function inscrever(int $pessoa, string $evento, array $horas = ['08:00', '12:00'], int $dias = 1): void
     {
         $id = $this->s->campanhas->id($evento);
-        $dia = $this->banco->valor("SELECT inicio FROM voluntario_rodada WHERE campanha_id = ? AND codigo = 'presencial'", [$id]);
+        $comeca = $this->banco->valor("SELECT inicio FROM voluntario_rodada WHERE campanha_id = ? AND codigo = 'presencial'", [$id]);
         $this->s->historicoProprio->nuncaParticipei($pessoa, Robo::PROGRAMA, true);
         $tela = $this->s->inscricoes->formulario($id, $pessoa);
+        $periodos = array_map(static function (int $n) use ($comeca, $horas): array {
+            $dia = (new DateTimeImmutable($comeca))->modify("+$n days")->format('Y-m-d');
+            return ['inicio' => "$dia $horas[0]", 'fim' => "$dia $horas[1]"];
+        }, range(0, $dias - 1));
         $this->s->inscricoes->inscrever($id, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], [
-            'rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$dia 08:00", 'fim' => "$dia 12:00"]]], 'compromisso' => true,
+            'rodadas' => ['presencial'], 'quando' => ['periodos' => $periodos], 'compromisso' => true,
         ], null);
     }
 
@@ -111,10 +122,10 @@ abstract class ComBanco extends TestCase
         $rh = UserQuery::create()->findOneByUsername('robo-901');
         $nova = $this->voluntario('robo-001', 'robo-001@robos.invalid', 'Robô Um');
         $this->s->relacoes->semImpedimento(Robo::PROGRAMA, [$this->s->relacoes->ler($nova, Robo::PROGRAMA)['relacao_id']], $rh);
-        $this->s->analiseCadastros->aprovar($this->s->cadastroVoluntario->ler(Robo::PROGRAMA, $nova)['cadastro_id'], (int) $this->banco->valor("SELECT cargo_id FROM cargo WHERE codigo = 'assessor'"), $rh, true);
+        $this->s->analiseCadastros->aprovar((int) $this->banco->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE pessoa_id = ?', [$nova]), (int) $this->banco->valor("SELECT cargo_id FROM cargo WHERE codigo = 'assessor'"), $rh, true);
         $this->inscrever($nova, Robo::EVENTO);
         $candidatura = (int) $this->banco->valor('SELECT candidatura_id FROM voluntario_candidatura ORDER BY candidatura_id DESC LIMIT 1');
-        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao', 'Motivo interno');
+        $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao', 'Motivo interno', $rh->getUserId());
         // The same name as somebody on file: HR is shown a pair of possible duplicates.
         $this->voluntario('robo-004', 'robo-004@robos.invalid', 'Robô Quatro', 'Fui da Equipe Inventada.');
         $this->conta('robo-901', 'robo-901@robos.invalid');

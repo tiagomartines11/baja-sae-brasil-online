@@ -23,7 +23,7 @@ final class ComandosTest extends ComBanco
     public function testThereAreCommandsToTest(): void
     {
         self::assertContains(['apagar'], self::comandos());
-        self::assertCount(8, self::comandos());
+        self::assertCount(10, self::comandos());
     }
 
     /** What the containers of each server really have in their environment. */
@@ -56,6 +56,18 @@ final class ComandosTest extends ComBanco
         foreach (['O domínio', 'LISTEN_MODE', 'cookie_domain', 'SMTP_HOST', 'fórum não vão', 'VOLUNTARIO_EMAIL_PERMITIDOS'] as $motivo) {
             self::assertStringContainsString($motivo, $disse);
         }
+    }
+
+    /** Staging has no page for the selection yet, and it would make a competition there. */
+    public function testTheSelectionIsOnlyForTheTestStack(): void
+    {
+        $this->forumDe('bajasaebrasil.com.br', 'mailpit');
+        $this->robos();
+        $antes = $this->fotografia();
+        [$saiu, $disse] = $this->rodar('selecao', self::STAGING);
+        self::assertSame(3, $saiu, $disse);
+        self::assertStringContainsString('só na pilha de teste', $disse);
+        self::assertSame($antes, $this->fotografia());
     }
 
     /** Only in the tests' own database, which is thrown away. */

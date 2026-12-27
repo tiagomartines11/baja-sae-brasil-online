@@ -10,6 +10,8 @@ declare(strict_types=1);
  *     php robos.php entregar                     sends the e-mails until its input closes
  *     php robos.php medir                        how busy the database and PHP are, one line of JSON every 2 seconds, until its input closes
  *     php robos.php regras                       checks the rules, prints JSON
+ *     php robos.php selecao                      one step of the selection for each line it reads ({"passo": "escolher"}), and answers with one line of JSON. Only on the test stack
+ *     php robos.php chamar-uma <conta> <candidatura> <linha>   used by "selecao": gets ready, waits for the signal, calls somebody
  *     php robos.php tirar-papeis --autor=X       HR robots stop being HR
  *     php robos.php olhar                        what cleaning would delete, as JSON
  *     php robos.php apagar                       deletes it
@@ -26,6 +28,7 @@ use Baja\Rbac\RbacServices;
 use Baja\Rbac\SystemClock;
 use Baja\Voluntario\Email\CarteiroSmtp;
 use Baja\Voluntario\Servicos;
+use Robos\AoMesmoTempo;
 use Robos\Ambiente;
 use Robos\Entregador;
 use Robos\Guarda;
@@ -33,6 +36,7 @@ use Robos\Limpeza;
 use Robos\Medidor;
 use Robos\Preparo;
 use Robos\Regras;
+use Robos\Selecao;
 
 if (PHP_SAPI !== 'cli') {
     exit(2);
@@ -67,6 +71,11 @@ $chega = static function (): bool {
     fread(STDIN, 1024);
     return feof(STDIN);
 };
+$selecao = static function () use ($s, $sair): Selecao {
+    // The selection makes a competition, and has no page to look at yet. So it is not for a server that people use.
+    getenv('ROBOS_PERMITIDOS') === 'teste' || $sair('A seleção com robôs é só na pilha de teste.', 3);
+    return new Selecao($s, AoMesmoTempo::chamar(...));
+};
 $preparo = static fn(): Preparo => new Preparo($s, RbacServices::create($banco->con, new SystemClock()));
 
 try {
@@ -90,6 +99,33 @@ try {
             break;
         case 'regras':
             $mostrar((new Regras($banco))->conferir());
+            break;
+        case 'selecao':
+            $passos = $selecao();
+            while (($linha = fgets(STDIN)) !== false) {
+                $passo = json_decode($linha, true)['passo'] ?? null;
+                if ($passo === null) { // The last line is the robots' own result, which is not for us.
+                    continue;
+                }
+                try {
+                    $mostrar($passos->passo($passo));
+                } catch (Throwable $e) {
+                    // The report has to say where it stopped, and not the message: it could quote somebody.
+                    $mostrar(['erro' => sprintf('%s em %s:%d', $e instanceof Recusado ? "recusado ({$e->motivo})" : $e::class, basename($e->getFile()), $e->getLine())]);
+                    throw $e;
+                }
+            }
+            break;
+        case 'chamar-uma':
+            $passos = $selecao();
+            echo "pronto\n";
+            fgets(STDIN);
+            try {
+                $passos->chamarUma($argv[2], (int) $argv[3], (int) $argv[4]);
+                echo "conseguiu\n";
+            } catch (Recusado) {
+                echo "recusado\n";
+            }
             break;
         case 'tirar-papeis':
             $mostrar(['tirados' => $preparo()->tirarPapeis($autor())]);

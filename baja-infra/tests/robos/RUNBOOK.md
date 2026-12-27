@@ -132,9 +132,20 @@ About 4 minutes here. Expected, besides the ✅:
 ```
 
 (only newcomers send a registration; the others are already on file)
-and, under "Regras que ninguém chegou a testar", the two rules about places
-("vaga") and the one about HR's message. They need steps that `popular` does
-not do.
+and this, about steps that `popular` does not do:
+
+```
+## Regras que ninguém chegou a testar
+
+- Quem teve o cadastro devolvido ou recusado viu o recado do RH
+- As 25 sobre a seleção, a que o modo "popular" não chega
+```
+
+With 20 robots there may be one or two more.
+
+**The selection does not run on staging**, and the robots refuse to try it
+there: `temporada` is only for the test stack. If you select robots yourself, on
+their event, the cleaning deletes that too.
 
 Now try HR's pages with your own account. Search for `@robos.invalid` to see
 only robots. There are people waiting for approval, answers about teams to

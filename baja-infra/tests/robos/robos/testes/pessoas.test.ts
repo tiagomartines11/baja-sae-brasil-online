@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cpfInventado } from '../cpf.ts'
-import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO, cpfDoSeuJeito, telefoneDoSeuJeito } from '../errados.ts'
+import { CPF_ERRADO, EMAIL_ERRADO, TELEFONE_ERRADO, cpfDoSeuJeito, emailDoSeuJeito, telefoneDoSeuJeito } from '../errados.ts'
 import { robosCitados } from '../nome.ts'
 import { inventarPlano } from '../pessoas.ts'
 
@@ -105,10 +105,11 @@ test('no wrong e-mail could reach anybody', () => {
   }
 })
 
-test('the same CPF or phone, written in several ways, is still the same number', () => {
+test('the same CPF, phone or e-mail, written in several ways, is still the same', () => {
   const [cpf, telefone] = [cpfInventado(1, 12), '11 90000-0012']
   for (let jeito = 0; jeito < 5; jeito++) {
     assert.equal(cpfDoSeuJeito(cpf, jeito).replace(/\D/g, ''), cpf)
+    assert.equal(emailDoSeuJeito('robo-012@robos.invalid', jeito).replaceAll(' ', ''), 'robo-012@robos.invalid')
     assert.match(telefoneDoSeuJeito(telefone, jeito).replace(/\D/g, ''), /^(55|0)?11900000012$/)
   }
 })

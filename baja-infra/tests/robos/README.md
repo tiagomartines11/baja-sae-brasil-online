@@ -32,7 +32,7 @@ numbers.
 
 | Command | Where | What happens |
 | --- | --- | --- |
-| `temporada` | test stack | Everybody signs up, HR decides about everybody, and those HR sent back return to correct |
+| `temporada` | test stack | Everybody signs up, HR decides about everybody, and those HR sent back return to correct. Then the selection, its result and the waiting list |
 | `popular --ate=inscritos` | test stack, staging | Everybody signs up and HR does half of its work. The rest is left for you to try |
 | `abertura` | test stack, staging | Opening day: everybody arrives in a few minutes. The report also says how long each step took and how the server was |
 | `limpar` | test stack, staging | Shows, and with `--apagar` deletes, everything the robots made. Also after a run that was interrupted |
@@ -41,7 +41,35 @@ On the test stack, three robots also create their forum account on the forum's
 own page. On staging that page asks for a picture to be read, to keep robots
 out, so there all accounts are made by phpBB's own function.
 
-Selection, publishing and the waiting list are not here yet.
+## The selection
+
+After HR has looked at everybody, a season goes on:
+
+1. HR writes how many people each day needs and the rules, and the leader of
+   an activity writes that activity's part. Chiefs ask for people by name.
+2. The selection runs, and two people of HR approve it. Before that, the robots
+   try what must be refused: approving with somebody undecided, approving
+   twice alone, publishing after the demand changed.
+3. **Everybody reads their own page, and nobody may notice anything.**
+4. HR publishes, and everybody reads their own result.
+5. One in five of the selected gives up. HR calls people from the waiting
+   list, also two people of HR for the last place at the same instant.
+
+**HR's side of this does not go through the site.** The site has no addresses
+for it yet (BAJAAPP-131), so [bastidores/Selecao.php](bastidores/Selecao.php)
+calls the system's services directly. It is the only file that does so, and the
+one to replace when BAJAAPP-131 is ready. What volunteers do and read goes
+through the site as always.
+
+What to know:
+
+- Only on the test stack. On staging, `selecao` refuses to run.
+- **The same seed does not select the same people twice.** The system draws lots
+  with a random code that each person gets when they are created. That the draw
+  repeats itself with the same data is checked inside each run.
+- Nobody confirms their place, because the site has no address for that yet.
+- With 20 robots the event may not fill up. The two rules about the last place
+  and the full event are then listed as not tested. From about 100 they are.
 
 ## Opening day
 
@@ -79,7 +107,8 @@ event is `teste-robos`. The robots change nothing outside these names.
 
 `--semente` (seed) chooses the people. The same number gives the same people,
 who take the same decisions, so that a problem can be repeated. What can still
-change from one run to the next is the order in which they arrive.
+change from one run to the next is the order in which they arrive, and who is
+selected.
 
 ## When they refuse
 
@@ -138,7 +167,7 @@ words: `robo-012` is "… Zero Um Dois".
 
 Some robots type a wrong CPF, phone or e-mail before the right one, and some
 have a wrong phone on file from an "old spreadsheet". The right ones are also
-written in different ways, with and without dots, dashes and +55. The list is
+written in different ways, with and without dots, dashes, spaces and +55. The list is
 in [robos/errados.ts](robos/errados.ts). None of the wrong e-mails has a domain
 that could exist, so `gmial.com` is not there.
 
@@ -146,7 +175,8 @@ that could exist, so `gmial.com` is not there.
 
 Good places: [robos/pessoas.ts](robos/pessoas.ts) (who the
 people are), [robos/voluntario.ts](robos/voluntario.ts) (what they do) and
-[bastidores/Regras.php](bastidores/Regras.php) (the rules).
+[bastidores/Regras.php](bastidores/Regras.php) (the rules; those about places
+are in [bastidores/RegrasDaSelecao.php](bastidores/RegrasDaSelecao.php)).
 
 ## The robots' own tests
 
