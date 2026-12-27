@@ -78,7 +78,10 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->assertSame('O CPF que a pessoa informou está em outro cadastro.', $this->motivo($selecao, $ana));
         $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($selecao, $this->rh));
 
+        $codigos = fn() => [array_column($this->s->selecoes->candidatos($selecao, [], $this->rh)->itens, 'bloqueios', 'candidatura_id')[$ana], $this->s->selecoes->candidato($selecao, $ana, $this->rh)['bloqueios']];
+        $this->assertSame([['cpf'], ['cpf']], $codigos());
         $this->s->selecoes->mudar($selecao, [$ana], 'concorrer', 'São irmãs, e a Ana trocou o número', $this->rh);
+        $this->assertSame([[], []], $codigos(), 'HR decided about her');
         $this->assertSame('selecionado', $this->resultados($selecao)[$ana]);
         $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
     }

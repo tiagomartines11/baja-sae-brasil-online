@@ -101,7 +101,7 @@ final class Motor
             $fora = $this->fora($id, $p, $decisao);
             $faltas = $this->preparar($id, $p);
             if ($fora === null && $faltas !== [] && $decisao === null) {
-                $fora = ['decidir', implode(' ', $faltas), null];
+                $fora = ['decidir', implode(' ', array_keys($faltas)), null];
             }
             if ($fora !== null) {
                 $this->resultado[$id] = ['resultado' => $fora[0], 'motivo' => self::cortar($fora[1]), 'explicacao' => $fora[2]] + $this->resultado[$id];
@@ -170,7 +170,7 @@ final class Motor
         if ($p['cpf_em_conflito']) {
             $duvidas[] = self::CPF_EM_CONFLITO;
         }
-        foreach ($this->naoAtendidas($p['fatos']) as [$regra, $duvida]) {
+        foreach ($this->naoAtendidas($p['fatos']) as [$regra, $duvida]) { // A new kind of doubt here also needs a code in bloqueios().
             if ($duvida === null && $regra['texto_publico'] !== null) {
                 return ['nao_elegivel', 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '".', $regra['texto_publico']];
             }
@@ -224,6 +224,52 @@ final class Motor
         }, $pessoas);
     }
 
+    /**
+     * What is in the way of each person's place, as codes: a page links each
+     * one to where it is solved. All of them, while the reason in the result
+     * may name only the first.
+     *
+     *     relacao    their answer about teams: nobody read it, or it keeps them out
+     *     cadastro   the registration was not approved
+     *     cpf        the CPF they typed is on another record
+     *     formatura  the rule about years since graduating is not met or not certain, or their education does not say enough
+     *     regra      they do not meet another rule of eligibility
+     *     dados      another fact is missing, for a rule, a priority or a tie-break
+     *
+     * Once somebody of HR decided about a person, only the first two are left: no decision there gets past those.
+     *
+     * @param array<int, array<string, mixed>> $pessoas by candidatura_id, see Entrada::pessoas()
+     * @param array<int, mixed> $decididos whom HR decided about, by candidatura_id
+     * @return array<int, string[]> by candidatura_id, in the order above
+     */
+    public static function bloqueios(array $configuracao, array $pessoas, array $decididos): array
+    {
+        $motor = new self($configuracao, [], '', []);
+        $lista = [];
+        foreach ($pessoas as $id => $p) {
+            $tem = [
+                'relacao' => self::vinculoExclui($p) || ($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA,
+                'cadastro' => $p['cadastro'] !== EstadoCadastro::APROVADO->value,
+            ];
+            if (!isset($decididos[$id])) {
+                $tem['cpf'] = $p['cpf_em_conflito'];
+                foreach ($motor->naoAtendidas($p['fatos']) as [$regra, $duvida]) {
+                    $tem[$regra['tipo'] !== 'formula' ? 'formatura' : ($duvida === null ? 'regra' : self::ondeFalta($regra['formula'], $p['fatos']))] = true;
+                }
+                foreach ($motor->preparar($id, $p) as $formula) {
+                    $tem[self::ondeFalta($formula, $p['fatos'])] = true;
+                }
+            }
+            $lista[$id] = array_values(array_filter(['relacao', 'cadastro', 'cpf', 'formatura', 'regra', 'dados'], static fn(string $c) => $tem[$c] ?? false));
+        }
+        return $lista;
+    }
+
+    private static function ondeFalta(string $formula, array $fatos): string
+    {
+        return array_intersect(Condicoes::faltam($formula, $fatos), ['formado', 'anos_formado', 'ano_formatura']) === [] ? 'dados' : 'formatura';
+    }
+
     /** @return list<array{0: array<string, mixed>, 1: ?string}> the rules of eligibility this person does not meet (null), and those we cannot tell about (why) */
     private function naoAtendidas(array $fatos): array
     {
@@ -259,7 +305,7 @@ final class Motor
         return $faltam === [] ? "Não deu para calcular $oque." : "Para $oque, falta saber: " . implode(', ', $faltam) . '.';
     }
 
-    /** Step 2: what this person is compared by, and the lines they can do. @return string[] what is missing to compare them */
+    /** Step 2: what this person is compared by, and the lines they can do. @return array<string, string> what is missing to compare them, in words => the formula that needs it */
     private function preparar(int $id, array $p): array
     {
         $faltas = [];
@@ -267,7 +313,7 @@ final class Motor
         foreach ($this->configuracao['regras']['prioridades'] as $i => $b) {
             $sim = $this->condicoes->sim($b['formula'], $p['fatos']);
             if ($sim === null) {
-                $faltas[] = $this->semResposta("a prioridade \"{$b['nome']}\"", $b['formula'], $p['fatos']);
+                $faltas[$this->semResposta("a prioridade \"{$b['nome']}\"", $b['formula'], $p['fatos'])] = $b['formula'];
             } elseif ($sim) {
                 $faixa = $i + 1;
                 break;
@@ -282,14 +328,14 @@ final class Motor
             }
             $valor = $this->valor($b, $p);
             if ($valor === null) {
-                $faltas[] = $this->semResposta("o desempate \"{$b['nome']}\"", $b['formula'], $p['fatos']);
+                $faltas[$this->semResposta("o desempate \"{$b['nome']}\"", $b['formula'], $p['fatos'])] = $b['formula'];
             }
             $partes[$qual][] = -($valor ?? 0); // The smallest goes first, so the biggest value does.
         }
         // Each person's draw depends only on the seed and on them, so erasing somebody changes nobody else's.
         $this->chave[$id] = ['faixa' => $faixa, 'sorteio' => hash('sha256', $this->semente . "\0" . $p['codigo'])] + $partes;
         $this->cabe[$id] = $this->linhasPara($p);
-        return array_values(array_unique($faltas));
+        return $faltas;
     }
 
     private function valor(array $desempate, array $p): int|float|null

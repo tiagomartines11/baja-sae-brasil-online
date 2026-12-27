@@ -492,6 +492,23 @@ activity it is, not which team is judged there. The names go along with the
 person (`equipes_vedadas` in `selecoes->candidatos`, `avisos` in
 `candidatos->quemCabe`), and whoever hands out the work must look at them.
 
+**Where each thing is solved.** `selecoes->candidatos` and `candidato` have
+`bloqueios`, a list of codes, so that a page can link to the right place without
+reading the sentence in `motivo`. It has all of them; `motivo` may say only the
+first.
+
+| Code | What is in the way | Where it is solved |
+|---|---|---|
+| `relacao` | the answer about teams: nobody read it, or it keeps them out | HR evaluates the answer |
+| `cadastro` | the registration was not approved | the person's registration |
+| `cpf` | the CPF is also on another record | the two records are compared |
+| `formatura` | the rule about years since graduating is not met or not certain, or their education does not say enough | the education in their profile, or a decision |
+| `regra` | they do not meet another rule | a decision |
+| `dados` | another fact is missing, for a rule, a priority or a tie-break | the person's record, or a decision |
+
+After somebody of HR decided about the person, only `relacao` and `cadastro` can
+still be there: no decision gets past those two.
+
 What HR can do about somebody (`selecoes->mudar`):
 
 | `decisao` | |

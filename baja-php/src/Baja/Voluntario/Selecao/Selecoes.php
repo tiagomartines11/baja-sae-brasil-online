@@ -158,7 +158,7 @@ final class Selecoes
      * @param array{resultado?: string, texto?: string, faixa?: string, dia?: string, atividade?: string, alterado?: string, reservado?: string} $filtros
      *        resultado: selecionado, lista_de_espera, nao_elegivel or decidir; texto: part of a name, nickname or e-mail; faixa: number of the priority, or "sem";
      *        dia: AAAA-MM-DD, counted on a line of that day; atividade: atividade_id, counted there or below; alterado, reservado: "sim"
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, bloqueios (what is in the way of a place, as codes: see Motor::bloqueios), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
      *         equipes_vedadas (names: HR keeps them away from these teams, and no line says which team it is about), lugares (demanda_id, dia, atividades), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
      */
     public function candidatos(int $selecaoId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -219,14 +219,16 @@ final class Selecoes
         $demanda = array_column($s['configuracao']['demanda'], null, 'demanda_id');
         $cargos = array_column($this->banco->linhas('SELECT codigo, nome FROM cargo'), 'nome', 'codigo');
         $comites = Papel::comites($this->banco, (int) $s['rodada_id']);
-        return new Pagina(array_map(static function (array $l) use ($s, $demanda, $cargos, $comites): array {
-            $dados = json_decode($l['dados'], true);
+        $todos = array_map(static fn(string $json) => json_decode($json, true, 32, JSON_THROW_ON_ERROR), array_column($linhas, 'dados', 'candidatura_id'));
+        $bloqueios = Motor::bloqueios($s['configuracao'], $todos, array_filter(array_column($linhas, 'alteracao_id', 'candidatura_id')));
+        return new Pagina(array_map(static function (array $l) use ($s, $demanda, $cargos, $comites, $todos, $bloqueios): array {
+            $dados = $todos[$l['candidatura_id']];
             $cargo = $dados['fatos']['cargo'];
             return [
                 'candidatura_id' => (int) $l['candidatura_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'resultado' => $l['resultado'],
                 'ordem' => $l['ordem'] === null ? null : (int) $l['ordem'],
                 'faixa' => $l['faixa'] === null ? null : ['numero' => (int) $l['faixa'], 'nome' => $s['configuracao']['regras']['prioridades'][$l['faixa'] - 1]['nome']],
-                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'],
+                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'bloqueios' => $bloqueios[$l['candidatura_id']],
                 'papel' => Papel::de(isset($comites[$l['pessoa_id']]), $cargo === null ? null : ['codigo' => $cargo, 'nome' => $cargos[$cargo] ?? $cargo]), 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo, 'equipes_vedadas' => $dados['relacao']['equipes'] ?? [],
                 'lugares' => array_map(static fn(int $d) => ['demanda_id' => $d, 'dia' => $demanda[$d]['dia'], 'atividades' => array_column($demanda[$d]['atividades'], 'nome')], json_decode((string) $l['lugares'], true) ?? []),
                 'alteracao' => $l['alteracao_id'] === null ? null : ['alteracao_id' => (int) $l['alteracao_id'], 'decisao' => $l['decisao'], 'motivo' => $l['porque'], 'quem' => $l['quem'], 'quando' => $l['quando']],
@@ -234,7 +236,7 @@ final class Selecoes
         }, $linhas), $total, $pagina);
     }
 
-    /** @return array<string, mixed> resultado, ordem, motivo, explicacao (what the person will read), cadastro, relacao (what HR decided about their answer on teams when it ran: resultado, equipes, atividades (atividade_id); null: never asked), and "fatos": what the rules read about the person (codigo, nome, valor; null: not known) */
+    /** @return array<string, mixed> resultado, ordem, motivo, bloqueios (as in candidatos()), explicacao (what the person will read), cadastro, relacao (what HR decided about their answer on teams when it ran: resultado, equipes, atividades (atividade_id); null: never asked), and "fatos": what the rules read about the person (codigo, nome, valor; null: not known) */
     public function candidato(int $selecaoId, int $candidaturaId, User $leitor): array
     {
         $s = $this->selecao($selecaoId);
@@ -243,7 +245,8 @@ final class Selecoes
         $nomes = array_column($this->regras->fatos((int) $r['rodada_id'], $leitor), 'nome', 'codigo');
         $dados = json_decode($c['dados'], true);
         return [
-            'candidatura_id' => $candidaturaId, 'resultado' => $c['resultado'], 'ordem' => $c['ordem'] === null ? null : (int) $c['ordem'], 'motivo' => $c['motivo'], 'explicacao' => $c['explicacao'], 'cadastro' => $dados['cadastro'],
+            'candidatura_id' => $candidaturaId, 'resultado' => $c['resultado'], 'ordem' => $c['ordem'] === null ? null : (int) $c['ordem'], 'motivo' => $c['motivo'],
+            'bloqueios' => Motor::bloqueios($s['configuracao'], [$candidaturaId => $dados], $this->alteracoes($selecaoId))[$candidaturaId], 'explicacao' => $c['explicacao'], 'cadastro' => $dados['cadastro'],
             'relacao' => $dados['relacao'],
             'fatos' => array_map(static fn(string $codigo, mixed $valor) => ['codigo' => $codigo, 'nome' => $nomes[$codigo] ?? $codigo, 'valor' => $valor], array_keys($dados['fatos']), $dados['fatos']),
         ];
