@@ -84,6 +84,23 @@ final class Textos
         }
     }
 
+    /**
+     * Did this person accept this very version? And, if not, an earlier one?
+     *
+     * @param int[] $registros of the person (Pessoas::registros())
+     * @return array{aceita: bool, mudaram: bool}
+     */
+    public function aceitas(array $registros, int $textoId): array
+    {
+        $versoes = $this->banco->coluna(
+            "SELECT DISTINCT a.texto_id FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) JOIN voluntario_texto este ON este.programa_id = t.programa_id AND este.codigo = t.codigo
+             WHERE este.texto_id = ? AND a.tipo = 'aceite' AND a.retirado_em IS NULL AND a.pessoa_id IN (" . Banco::marcas($registros) . ')',
+            [$textoId, ...$registros]
+        );
+        $aceita = in_array($textoId, array_map(intval(...), $versoes), true);
+        return ['aceita' => $aceita, 'mudaram' => !$aceita && $versoes !== []];
+    }
+
     private function agora(): string
     {
         return $this->relogio->now()->format('Y-m-d H:i:s');

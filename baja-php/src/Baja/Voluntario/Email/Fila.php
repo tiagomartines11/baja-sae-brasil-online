@@ -52,6 +52,8 @@ final class Fila
     public function colocar(string $chave, string $modelo, string $programaId, int $pessoaId, array $mais = []): bool
     {
         $agora = $this->relogio->now()->format('Y-m-d H:i:s');
+        // They had left when its turn came, and now they are back: it was never sent.
+        $this->banco->executar("DELETE FROM voluntario_email WHERE chave = ? AND estado = 'cancelado' AND erro = ?", [$chave, Mensagens::DESISTIU]);
         return $this->banco->executar(
             'INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, email_id, campanha_id, candidatura_id, pendente_id, estado, enviar_apos, criado_em)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE chave = chave',

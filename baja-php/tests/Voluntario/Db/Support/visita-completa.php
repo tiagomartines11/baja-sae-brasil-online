@@ -39,13 +39,13 @@ foreach (array_slice($argv, 3) as $conta) {
         $aviso = $s->perfil->privacidade($pessoa, 'ZZEXEMPLO')['texto_id'];
         $versoes = array_column($s->voluntariado->situacao($pessoa, 'ZZEXEMPLO')['cartoes'], 'versao', 'codigo');
         $comVersao = array_map(static fn(string $codigo, array $dados) => ['versao' => $versoes[$codigo], 'dados' => $dados], array_keys($cartoes), $cartoes);
-        $aceitaMaisNovo(static fn() => $s->voluntariado->pedir($pessoa, 'ZZEXEMPLO', $aviso, array_combine(array_keys($cartoes), $comVersao), null));
+        $aceitaMaisNovo(static fn() => $s->voluntariado->pedir($pessoa, 'ZZEXEMPLO', $aviso, array_combine(array_keys($cartoes), $comVersao), null, $s->programas->regras('ZZEXEMPLO')['texto_id'] ?? null));
         $s->historicoProprio->nuncaParticipei($pessoa, 'ZZEXEMPLO', true);
         $passo = 'draft';
         $tela = $s->inscricoes->formulario($campanha, $pessoa);
         $aceitaMaisNovo(static fn() => $s->inscricoes->salvarRascunho($campanha, $pessoa, $daInscricao, $tela['salvo']['envio_id'] ?? null));
         $passo = 'sign-up';
-        $s->inscricoes->inscrever($campanha, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $daInscricao, null);
+        $s->inscricoes->inscrever($campanha, $pessoa, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $daInscricao, null, $tela['regras']['texto_id'] ?? null);
         echo "ok\n";
     } catch (Throwable $e) {
         echo "$passo: ", $e->getMessage(), "\n";

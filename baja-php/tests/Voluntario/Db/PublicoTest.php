@@ -70,7 +70,7 @@ final class PublicoTest extends InscricaoDbTestCase
         $mensagem = $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->formulario($naoFormados, $ana))->getMessage();
         $this->assertStringContainsString('para quem ainda não é formado.', $mensagem);
         $tela = $this->s->inscricoes->formulario($naoFormados, $bruno);
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->inscrever($naoFormados, $ana, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas(), null));
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->inscrever($naoFormados, $ana, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas(), null, (int) $tela['regras']['texto_id']));
         $this->inscreverPelaPagina($bruno, $naoFormados);
     }
 

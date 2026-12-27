@@ -221,7 +221,7 @@ campaigns and for the programs under it:
 |---|---|
 | `privacidade` | the text with the address and version of SAE's policy, shown before somebody saves for the first time |
 | `contas_confirmadas_desde` | forum accounts made before this day use the link: see [below](#sign-up) |
-| `regras` | optional: the rules for volunteers, shown at sign-up. It is the code of one of the `textos`, which needs a `corpo` and an `endereco` |
+| `regras` | optional: the rules for volunteers, which people must accept to send their registration. It is the code of one of the `textos`, which needs a `corpo` and an `endereco` |
 
 A file that opens a campaign is checked as a whole: if one part is refused,
 nothing in it is written.
@@ -1360,8 +1360,31 @@ order of always. Another word is refused (`VALOR_INVALIDO`).
 
 `"regras"` in the `"cadastro"` of the program's JSON file has the code of a text
 of `"textos"`, like `"privacidade"`: a title, `corpo` and `endereco` (https
-only), all three required. `inscricoes->formulario()` gives it in `regras`: `texto_id`, `codigo`,
-`versao`, `titulo`, `endereco`, `corpo`; or null. Nobody has to accept it.
+only), all three required. `voluntariado->situacao()` and
+`inscricoes->formulario()` give it in `regras`: `texto_id`, `codigo`, `versao`,
+`titulo`, `endereco`, `corpo`, `aceita`, `mudaram`; or null.
+
+```php
+voluntariado->pedir(..., $motivacao, $regrasId)   // the texto_id of the rules they ticked, or null
+inscricoes->inscrever(..., $equipes, $regrasId)   // the same
+```
+
+- The tick is required to send the registration, once for each version. `aceita`:
+  this person accepted this version, so show only the link, and send null.
+- Whoever sent their registration before these rules existed is asked at the next
+  thing they send: the registration again, or a sign-up. Nobody loses an
+  approval, a sign-up or a place because of new rules.
+- `mudaram`: they accepted an earlier version, and not this one.
+- Without the tick, when it is needed: `RespostasInvalidas`, with the key
+  `regras`. With the id of a version that is no longer the current one: `ESTADO`,
+  as with the privacy notice. A program without rules asks nothing, and ignores
+  the id.
+- What they accepted, and when, is in the copy of their data.
+
+#### The e-mail about a sign-up
+
+Somebody who left all the rounds before the e-mail went does not get it. If they
+come back, they do.
 
 #### In the database
 
