@@ -1,3 +1,5 @@
+import type { SiblingSite } from '#lib/site/siblingSites.ts';
+
 /**
  * What one site says about itself.
  *
@@ -60,7 +62,7 @@ export interface SiteSection {
 	label: string;
 	/**
 	 * A path of this site; or "/ir/...", which nginx sends on to another one;
-	 * or the forum beside this site (app.<domain> has forum.<domain>).
+	 * or a site beside this one (app.<domain> has forum.<domain>).
 	 */
-	address: string | { siblingSite: 'forum' };
+	address: string | { siblingSite: SiblingSite };
 }

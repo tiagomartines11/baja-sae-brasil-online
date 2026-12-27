@@ -6,15 +6,19 @@
  *
  * Every test here runs on each site, with what sites.ts says about it.
  */
-import { expect, test } from './fixtures';
+import { expect, expectBarFits, resizeWindow, test } from './fixtures';
 import type { SiteUnderTest } from './sites.ts';
 
 const tableAddress = (site: SiteUnderTest) => `${site.results}?evt=${site.event}&r=${site.overall}`;
 
-test('a visitor finds the results from the front page', async ({ page, site }) => {
+test('a visitor finds the results from the front page', async ({ page, site, isMobile }) => {
 	await page.goto('/');
-	// On some sites the results are the front page.
-	if (site.results !== '/') await page.getByRole('link', { name: 'Ver os resultados' }).click();
+	// On some sites the results are the front page. On the others the link is
+	// in the bar; a phone has no room for it there, so it is in the menu.
+	if (site.results !== '/') {
+		if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
+		await page.getByRole('link', { name: 'Resultados', exact: true }).click();
+	}
 	await expect(page).toHaveURL(site.results);
 	await expect(page.getByRole('heading', { level: 1 })).not.toBeEmpty();
 	await expect(page.getByRole('table').first()).toBeVisible();
@@ -73,6 +77,22 @@ test('the links to the other sites stay on this domain', async ({ page, site }) 
 	// the production address in it would take a tester to the real forum.
 	await page.goto(site.results);
 	await expect(page.locator('a', { hasText: 'Fórum' }).first()).toHaveAttribute('href', site.forum);
+	// The certificates are Baja's: no other site may link to them.
+	const certificates = page.locator('a', { hasText: 'Certificados' });
+	if (site.certificates === null) await expect(certificates).toHaveCount(0);
+	else await expect(certificates.first()).toHaveAttribute('href', site.certificates);
+});
+
+test('the bar fits in every window, also the narrowest', async ({ page, site, isMobile }) => {
+	// 320px is the narrowest phone. From 720px up the sections are in the bar,
+	// so that is where it is fullest. The widths after it are where it stops
+	// being tight. A bar that does not fit makes the whole page slide sideways.
+	for (const width of isMobile ? [320, 360, 412] : [720, 768, 788, 1024]) {
+		await resizeWindow(page, width);
+		await page.goto(site.results);
+		await expect(page.getByRole('heading', { level: 1 })).not.toBeEmpty();
+		await expectBarFits(page);
+	}
 });
 
 test('the chosen theme is kept for the next visit', async ({ page, site }) => {

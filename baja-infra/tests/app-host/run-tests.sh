@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for the web server in front of the sites built from baja-web/: Baja's
-# app (app.<domain>) and Fórmula's results (FORMULA_RESULTS_DOMAIN).
+# app (app.<domain>) and Fórmula's results (FORMULA_RESULTS_DOMAIN). And for
+# the base domain (<domain>), which has no site and sends everybody to the app.
 #
 # SOME BACKGROUND FIRST
 #
@@ -307,6 +308,41 @@ test_mode() {
     get /ir/forum
     check "and to Fórmula's forum" "$(status) $(header location)" "302 //formula.test/"
     host="app.${DOMAIN}"
+
+    # --- The base domain, which people type and old links have. It has no page
+    # of its own: every address on it opens the app's front page. The path and
+    # the query are dropped, because the site that was there had one page only,
+    # so there is nothing in the app that they could mean.
+    #
+    # 302 and "no-cache" say "for now, ask again next time". With a 301 a
+    # browser would remember the answer for good, and Cloudflare could keep it:
+    # putting a site back on this address would then not reach those visitors.
+    #
+    # Location starts with "//", which means "the same http or https you are
+    # using". On staging nginx sees http while the visitor is on https, so
+    # writing its own scheme there would send them out of https.
+    host="$DOMAIN"
+    for path in / '/?evt=26BR' /vagas /img/Logo_Branca.png /api/vagas /26BR/prova.php //example.com/; do
+        get "$path"
+        check "the base domain sends ${path} to the app" "$(status) $(header location)" "302 //app.${DOMAIN}/"
+        check "and nobody keeps that answer" "$(header cache-control)" "no-cache"
+    done
+
+    # An address that reaches this server and that nobody configured: a
+    # subdomain with a typing mistake, or a stranger's domain pointed here. It
+    # gets the same answer. The target must be our own name, written in the
+    # configuration: made from the address that came in, a stranger could have
+    # our server send people to a place of theirs.
+    for host in "nada.${DOMAIN}" "www.${DOMAIN}" stranger.invalid; do
+        get '/qualquer?x=1'
+        check "an unknown address (${host}) goes to our app too" "$(status) $(header location) $(header cache-control)" "302 //app.${DOMAIN}/ no-cache"
+    done
+
+    # The app must answer by itself. If it also redirected to the app, the
+    # browser would go round in circles and show an error instead of a page.
+    host="app.${DOMAIN}"
+    get /
+    check "the app does not redirect to itself" "$(status) $(header location)" "200 "
 
     # A program that has an address and no site yet. Any page at all would be
     # another competition's.

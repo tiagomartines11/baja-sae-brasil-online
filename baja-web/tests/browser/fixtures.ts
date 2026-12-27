@@ -123,4 +123,44 @@ export async function expectLoggedInAs(page: Page, username: string) {
 	await expect(page.locator('.account .name')).toHaveText(username);
 }
 
+// ---- The bar at the top ---------------------------------------------------
+
+/**
+ * Where each piece of the bar is, from left to right: the logo, the sections
+ * that are shown, the menu button and the account.
+ */
+export function barPlaces(page: Page) {
+	return page.locator('.bar-inner').evaluate((bar) => {
+		const pieces = bar.querySelectorAll('.brand, :scope > .sections a, .opener, .account');
+		return [...pieces]
+			.map((piece) => piece.getBoundingClientRect())
+			.filter((place) => place.width > 0)
+			.map(({ left, right }) => ({ left, right }));
+	});
+}
+
+/**
+ * Gives the window another width. The page is left first: a page rearranges
+ * itself for the new width, which would count as something that moved.
+ */
+export async function resizeWindow(page: Page, width: number) {
+	await page.goto('about:blank');
+	await page.setViewportSize({ width, height: 700 });
+}
+
+/**
+ * Fails when the bar does not fit in the window: a piece over the one beside
+ * it, or past the right end, where the page would slide sideways.
+ */
+export async function expectBarFits(page: Page) {
+	const places = await barPlaces(page);
+	const width = page.viewportSize()!.width;
+	expect(places.length).toBeGreaterThanOrEqual(2);
+	for (let i = 1; i < places.length; i++) {
+		expect(places[i].left, `piece ${i + 1} of the bar starts after the one before it, ${width}px wide`).toBeGreaterThanOrEqual(places[i - 1].right);
+	}
+	const end = await page.locator('.bar-inner').evaluate((bar) => bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight));
+	expect(places.at(-1)!.right, `the bar ends inside a window ${width}px wide`).toBeLessThanOrEqual(end + 0.5);
+}
+
 export { expect };

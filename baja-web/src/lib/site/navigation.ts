@@ -11,7 +11,7 @@ export interface SiteLink {
 	label: string;
 	/** A path of this site ("/resultados") or a full address of another one. */
 	address: string;
-	/** True when it leads to another site (the forum). */
+	/** True when it leads to another site (the forum, the certificates). */
 	isAnotherSite: boolean;
 }
 

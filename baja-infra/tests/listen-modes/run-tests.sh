@@ -232,12 +232,12 @@ make_certs() {
 # it or after it, depending on how busy the machine is.
 #
 # --network none: nothing can reach it, and it reaches nothing. The
-# upstreams (baja-app, phpbb-*, baja-js) are named in --add-host only
+# upstreams (baja-app, phpbb-*) are named in --add-host only
 # because nginx looks them up once when it loads the configuration.
 render() {
     local templates="$1" mode="$2"
     docker run --rm --network none \
-        --add-host baja-app:127.0.0.1 --add-host baja-js:127.0.0.1 \
+        --add-host baja-app:127.0.0.1 \
         --add-host phpbb-baja:127.0.0.1 --add-host phpbb-formula:127.0.0.1 \
         -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local \
         -e LISTEN_MODE="$mode" -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
@@ -349,7 +349,7 @@ test_proxied_redirects_stay_on_https() {
     # wget, from inside the throwaway container: no port is published.
     local out
     out="$(docker run --rm --network none \
-        --add-host baja-app:127.0.0.1 --add-host baja-js:127.0.0.1 \
+        --add-host baja-app:127.0.0.1 \
         --add-host phpbb-baja:127.0.0.1 --add-host phpbb-formula:127.0.0.1 \
         -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local \
         -e LISTEN_MODE=listen-proxied -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
