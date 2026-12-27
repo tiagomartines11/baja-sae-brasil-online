@@ -15,6 +15,7 @@
 	import { browser } from '$app/env';
 	import AccountArea from '#lib/components/AccountArea.svelte';
 	import SiteMenu from '#lib/components/SiteMenu.svelte';
+	import PendingSaves from '#lib/screens/notas/PendingSaves.svelte';
 	import SessionDialog from '#lib/session/SessionDialog.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 	import { FRONT_PAGE_PATH, isCurrentSection, siteLinks } from '#lib/site/navigation.ts';
@@ -75,6 +76,7 @@
 </main>
 
 <SessionDialog />
+<PendingSaves />
 
 <style>
 	.bar {
