@@ -230,10 +230,11 @@ foreach (['celular', 'computador'] as $device) {
     $told[$device]['forwarded'] = $link($onFile('Davi de Teste', "davi-$device@exemplo.invalid"), 'convite');
     $told[$device]['stop'] = $link($onFile('Paulo de Teste', "paulo-$device@exemplo.invalid"), 'convite');
 
-    foreach (['sessao' => 'Sônia de Teste', 'aparelhos' => 'Dora de Teste', 'erra' => 'Eli de Teste', 'visita' => 'Vito de Teste'] as $who => $name) {
+    foreach (['sessao' => 'Sônia de Teste', 'aparelhos' => 'Dora de Teste', 'erra' => 'Eli de Teste', 'visita' => 'Vito de Teste', 'telefone' => 'Tito de Teste'] as $who => $name) {
         $newcomer($u($who), $name);
     }
     $register($newcomer($u('inscreve'), 'Igor de Teste'));
+    $register($newcomer($u('resumo'), 'Raul de Teste'));
     // One for each of the two sign-ups of the event. HR let the third into both.
     $register($newcomer($u('estudante'), 'Estela de Teste'), ['studying' => true]);
     $register($newcomer($u('formada'), 'Frida de Teste'));

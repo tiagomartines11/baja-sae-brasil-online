@@ -9,6 +9,7 @@
 	import ChoiceField from './ChoiceField.svelte';
 	import CourseFields from './CourseFields.svelte';
 	import FieldFrame from './FieldFrame.svelte';
+	import PhoneField from './PhoneField.svelte';
 	import TextField from './TextField.svelte';
 
 	let { draft, only }: { draft: CardDraft; only?: string[] } = $props();
@@ -25,7 +26,7 @@
 </script>
 
 {#if card.code === 'contact'}
-	{#if has('phone')}<TextField {draft} path="phone" label="Celular, com DDD" maxlength={30} type="tel" autocomplete="tel" />{/if}
+	{#if has('phone')}<PhoneField {draft} path="phone" />{/if}
 {:else if card.code === 'identity'}
 	{#if has('name')}<TextField {draft} path="name" label="Nome completo" maxlength={200} autocomplete="name" />{/if}
 	{#if has('nickname')}<TextField {draft} path="nickname" label="Como prefere ser chamado" maxlength={60} autocomplete="nickname" />{/if}
