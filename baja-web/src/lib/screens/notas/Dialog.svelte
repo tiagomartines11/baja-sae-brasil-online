@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	let { isOpen, title, onclose, children }: { isOpen: boolean; title: string; onclose: () => void; children: Snippet } = $props();
+	let { isOpen, title, onclose, children, wide = false }: { isOpen: boolean; title: string; onclose: () => void; children: Snippet; /** For tables and code. */ wide?: boolean } = $props();
 
 	let dialog = $state<HTMLDialogElement>();
 	const id = $props.id();
@@ -16,7 +16,7 @@
 	});
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={id} onclose={() => isOpen && onclose()}>
+<dialog bind:this={dialog} class:wide aria-labelledby={id} onclose={() => isOpen && onclose()}>
 	{#if isOpen}
 		<h2 {id}>{title}</h2>
 		{@render children()}
@@ -37,6 +37,9 @@
 		background: var(--surface-raised);
 		color: var(--ink);
 		box-shadow: var(--shadow-overlay);
+	}
+	dialog.wide {
+		width: min(960px, calc(100vw - 2 * var(--space-4)));
 	}
 	dialog::backdrop {
 		background: rgba(5, 10, 18, 0.55);
