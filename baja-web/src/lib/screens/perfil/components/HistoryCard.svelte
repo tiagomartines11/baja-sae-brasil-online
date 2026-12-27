@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { site } from '#site';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import type { components } from '#lib/api/app-api.d.ts';
 	import { ApiError } from '#lib/api/client.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -34,6 +34,22 @@
 	let adder = $state<HTMLButtonElement>();
 	$effect(() => ondirty(editing !== null));
 
+	// Asked for with the card, and the form can be opened once it is here: a list
+	// that arrives in an open form pushes "Salvar" away from the finger. Until
+	// then the buttons are off, but not `disabled`: the sign-up may send the
+	// focus here, and a disabled button cannot have it.
+	const readOptions = () => session.get<components['schemas']['HistoryOptions']>('/profile/history/options');
+	let isLoading = $state(true);
+	onMount(async () => {
+		try {
+			options = await readOptions();
+		} catch {
+			// Opening the form asks again, and says what is wrong.
+		} finally {
+			isLoading = false;
+		}
+	});
+
 	const facts = $derived(card.data.facts);
 	const isLocked = $derived(isBusy || editing !== null);
 	/** For the buttons, which are many and alike. */
@@ -45,14 +61,14 @@
 	}
 
 	async function edit(what: Fact | 'new') {
+		if (isLoading) return;
 		box.press();
 		failure = '';
-		// The form opens at once, and what there is to choose from arrives in it.
 		editing = what;
 		await tick();
 		box.element?.querySelector<HTMLElement>('select')?.focus();
 		try {
-			options ??= await session.get<components['schemas']['HistoryOptions']>('/profile/history/options');
+			options ??= await readOptions();
 		} catch (cause) {
 			box.beforeChange();
 			editing = null;
@@ -102,7 +118,7 @@
 	<header>
 		<h2 id="card-history">{texts.title}</h2>
 		{#if editing === null}
-			<button type="button" class="button" bind:this={adder} disabled={isBusy} onclick={() => edit('new')}>Adicionar<span class="visually-hidden"> ao histórico</span></button>
+			<button type="button" class="button" bind:this={adder} disabled={isBusy} aria-disabled={isLoading} onclick={() => edit('new')}>Adicionar<span class="visually-hidden"> ao histórico</span></button>
 		{/if}
 	</header>
 
@@ -127,7 +143,7 @@
 								<!-- While the form is open their room stays, so that no line changes height. -->
 								<div class="own" class:away={editing !== null}>
 									{#if fact.is_own}
-										<button type="button" class="as-link" disabled={isLocked} onclick={() => edit(fact)}>Corrigir<span class="visually-hidden"> {nameOf(fact)}</span></button>
+										<button type="button" class="as-link" disabled={isLocked} aria-disabled={isLoading} onclick={() => edit(fact)}>Corrigir<span class="visually-hidden"> {nameOf(fact)}</span></button>
 										<button type="button" class="as-link" disabled={isLocked} onclick={() => ask('remove', fact)}>Remover<span class="visually-hidden"> {nameOf(fact)}</span></button>
 									{:else if !fact.is_disputed}
 										<button type="button" class="as-link" disabled={isLocked} onclick={() => ask('mistake', fact)}>Está errado<span class="visually-hidden">: {nameOf(fact)}</span></button>
