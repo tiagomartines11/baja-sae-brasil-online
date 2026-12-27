@@ -146,6 +146,15 @@
 		align-items: center;
 		gap: var(--space-2);
 		margin-left: auto;
+		/* The menu button, the gap and the account area. Said here because the
+		   browser may paint the bar before the account area has arrived, and
+		   the button would then jump to the left. */
+		width: 156px;
+	}
+	@media (min-width: 720px) {
+		.bar-end {
+			width: 292px;
+		}
 	}
 
 	.brand-stripe {
