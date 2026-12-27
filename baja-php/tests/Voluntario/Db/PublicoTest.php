@@ -15,8 +15,8 @@ use PHPUnit\Framework\Attributes\Group;
  *
  * WHY IT MATTERS
  *
- * One competition may have two sign-ups: one for people still at university,
- * and one for everybody else, with other dates and other texts. Each person
+ * One competition may have two sign-ups: one for people without a finished
+ * degree, and one for people with one, with other dates and texts. Each person
  * must see and be invited to the right one. When we don't know somebody's
  * education, we ask, and never guess.
  */
@@ -28,14 +28,16 @@ final class PublicoTest extends InscricaoDbTestCase
     {
         return [
             'nothing on file' => [null, []],
-            'at university' => ['graduandos', [['graduacao', false, 2101]]],
-            'graduated' => ['demais', [['graduacao', true, 2090]]],
-            'graduated, and studying for a second degree' => ['demais', [['graduacao', true, 2090], ['graduacao', false, 2101]]],
-            'never went to a university' => ['demais', [['medio', true, 2090]]],
-            'a technical course, and now at university' => ['graduandos', [['tecnico', true, 2090], ['graduacao', false, 2101]]],
-            'studying for a master, so already graduated' => ['demais', [['mestrado', false, 2101]]],
-            'an import that says a year in the past' => ['demais', [['graduacao', null, 2098]]],
-            'an import that says a year to come' => ['graduandos', [['graduacao', null, 2101]]],
+            'at university' => ['nao_formados', [['graduacao', false, 2101]]],
+            'graduated' => ['formados', [['graduacao', true, 2090]]],
+            'graduated, and studying for a second degree' => ['formados', [['graduacao', true, 2090], ['graduacao', false, 2101]]],
+            'never went to a university' => ['nao_formados', [['medio', true, 2090]]],
+            'a technical course, which is not a degree' => ['nao_formados', [['tecnico', true, 2090]]],
+            'left the university without finishing' => ['nao_formados', [['graduacao', false, 2090]]],
+            'a technical course, and now at university' => ['nao_formados', [['tecnico', true, 2090], ['graduacao', false, 2101]]],
+            'studying for a master, so already graduated' => ['formados', [['mestrado', false, 2101]]],
+            'an import that says a year in the past' => ['formados', [['graduacao', null, 2098]]],
+            'an import that says a year to come' => ['nao_formados', [['graduacao', null, 2101]]],
             'an import that says only "graduação"' => [null, [['graduacao', null, null]]],
             'the same, and a technical course' => [null, [['tecnico', true, 2090], ['graduacao', null, null]]],
         ];
@@ -48,107 +50,107 @@ final class PublicoTest extends InscricaoDbTestCase
         foreach ($formacoes as [$nivel, $concluida, $ano]) {
             $this->s->ficha->registrarFormacao($pessoa, $nivel, null, null, $ano, $concluida);
         }
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
-        $demais = $this->outraCampanha('exemplo-d', 'demais');
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
+        $formados = $this->outraCampanha('exemplo-f', 'formados');
 
         $tela = $this->s->campanhas->paraPessoa('ZZEXEMPLO', $pessoa);
 
-        $esperado = [$this->campanha, ...array_filter([$publico === 'graduandos' ? $graduandos : null, $publico === 'demais' ? $demais : null])];
+        $esperado = [$this->campanha, ...array_filter([$publico === 'nao_formados' ? $naoFormados : null, $publico === 'formados' ? $formados : null])];
         $this->assertSame($esperado, array_column($tela['campanhas'], 'campanha_id'), 'The one for everybody, and theirs.');
         $this->assertSame($publico === null, $tela['falta_formacao']);
     }
 
-    /** Ana graduated. The page of the undergraduates' sign-up says who it is for, and does not take her. */
+    /** Ana graduated. The page of the sign-up for people without a degree says who it is for, and does not take her. */
     public function testACampaignThatIsForOthers(): void
     {
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
         $ana = $this->pronta('Ana Teste');
         $bruno = $this->pronta('Bruno Teste', self::naGraduacao());
 
-        $mensagem = $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->formulario($graduandos, $ana))->getMessage();
-        $this->assertStringContainsString('para quem está na graduação.', $mensagem);
-        $tela = $this->s->inscricoes->formulario($graduandos, $bruno);
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->inscrever($graduandos, $ana, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas(), null));
-        $this->inscreverPelaPagina($bruno, $graduandos);
+        $mensagem = $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->formulario($naoFormados, $ana))->getMessage();
+        $this->assertStringContainsString('para quem ainda não é formado.', $mensagem);
+        $tela = $this->s->inscricoes->formulario($naoFormados, $bruno);
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->inscrever($naoFormados, $ana, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas(), null));
+        $this->inscreverPelaPagina($bruno, $naoFormados);
     }
 
     /** We don't know Ana's education. She may open the page, which asks for it. */
     public function testAnUnknownEducationIsAsked(): void
     {
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
         $ana = $this->novata('Ana Teste');
 
-        $faltas = $this->s->inscricoes->formulario($graduandos, $ana)['faltas'];
+        $faltas = $this->s->inscricoes->formulario($naoFormados, $ana)['faltas'];
         $this->assertContains('formacao', array_column($faltas, 'cartao'));
     }
 
     /** Bruno signed up while he was a student, and graduated in the meantime. His place stays his: he can still see it and change his answers. */
     public function testASignUpAlreadySentStays(): void
     {
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
         $bruno = $this->pronta('Bruno Teste', self::naGraduacao());
-        $this->inscreverPelaPagina($bruno, $graduandos);
+        $this->inscreverPelaPagina($bruno, $naoFormados);
 
         $this->salvarCartao($bruno, 'formacao', self::cartoes()['formacao']);
 
-        $this->assertContains($graduandos, array_column($this->s->campanhas->paraPessoa('ZZEXEMPLO', $bruno)['campanhas'], 'campanha_id'));
-        $this->inscreverPelaPagina($bruno, $graduandos);
-        $this->s->inscricoes->cancelar($graduandos, $bruno);
-        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($bruno, $graduandos)); // He gave it up himself.
+        $this->assertContains($naoFormados, array_column($this->s->campanhas->paraPessoa('ZZEXEMPLO', $bruno)['campanhas'], 'campanha_id'));
+        $this->inscreverPelaPagina($bruno, $naoFormados);
+        $this->s->inscricoes->cancelar($naoFormados, $bruno);
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($bruno, $naoFormados)); // He gave it up himself.
     }
 
     /** An import put Ana in the campaign, because she evaluated reports. She never filled in the form, so the audience still counts for her. */
     public function testAnImportedRoundIsNotASignUp(): void
     {
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
         $ana = $this->pronta('Ana Teste');
-        $relatorio = $this->s->rodadas->salvarRodada($graduandos, 'relatorio', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
+        $relatorio = $this->s->rodadas->salvarRodada($naoFormados, 'relatorio', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
         $this->s->candidaturas->importar($ana, $relatorio, EstadoCandidatura::ENTREGUE, null);
 
-        $this->assertNotContains($graduandos, array_column($this->s->campanhas->paraPessoa('ZZEXEMPLO', $ana)['campanhas'], 'campanha_id'));
-        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana, $graduandos));
+        $this->assertNotContains($naoFormados, array_column($this->s->campanhas->paraPessoa('ZZEXEMPLO', $ana)['campanhas'], 'campanha_id'));
+        $this->recusa(Recusado::ESTADO, fn() => $this->inscreverPelaPagina($ana, $naoFormados));
     }
 
     /** HR lets one person in, says why, and may take it back. Only HR of that program. */
     public function testAnException(): void
     {
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
         $ana = $this->pronta('Ana Teste');
         $deOutro = $this->usuarioCom('de-outro', 'volunteer_hr', ScopeNode::programa('AERO'));
         $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
 
         foreach ([
-            fn() => $this->s->campanhas->abrirExcecao($graduandos, $ana, 'Combinado.', $deOutro),
-            fn() => $this->s->campanhas->tirarExcecao($graduandos, $ana, $deOutro),
-            fn() => $this->s->campanhas->excecoes($graduandos, $deOutro),
-            fn() => $this->s->campanhas->definirPublico($graduandos, Publico::TODOS, $deOutro),
+            fn() => $this->s->campanhas->abrirExcecao($naoFormados, $ana, 'Combinado.', $deOutro),
+            fn() => $this->s->campanhas->tirarExcecao($naoFormados, $ana, $deOutro),
+            fn() => $this->s->campanhas->excecoes($naoFormados, $deOutro),
+            fn() => $this->s->campanhas->definirPublico($naoFormados, Publico::TODOS, $deOutro),
         ] as $acao) {
             $this->recusa(Recusado::SEM_PERMISSAO, $acao);
         }
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->campanhas->abrirExcecao($graduandos, $ana, ' ', $rh));
-        $this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->campanhas->abrirExcecao($graduandos, 999999999, 'Combinado.', $rh));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->campanhas->abrirExcecao($naoFormados, $ana, ' ', $rh));
+        $this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->campanhas->abrirExcecao($naoFormados, 999999999, 'Combinado.', $rh));
 
-        $this->s->campanhas->abrirExcecao($graduandos, $ana, 'Combinado.', $rh);
-        $this->s->campanhas->abrirExcecao($graduandos, $ana, 'Combinado com o comitê.', $rh);
-        $this->assertSame([['pessoa_id' => $ana, 'nome' => 'Ana Teste', 'motivo' => 'Combinado com o comitê.', 'criado_em' => self::ABERTA]], $this->s->campanhas->excecoes($graduandos, $rh));
+        $this->s->campanhas->abrirExcecao($naoFormados, $ana, 'Combinado.', $rh);
+        $this->s->campanhas->abrirExcecao($naoFormados, $ana, 'Combinado com o comitê.', $rh);
+        $this->assertSame([['pessoa_id' => $ana, 'nome' => 'Ana Teste', 'motivo' => 'Combinado com o comitê.', 'criado_em' => self::ABERTA]], $this->s->campanhas->excecoes($naoFormados, $rh));
         $this->assertCount(2, $this->s->campanhas->paraPessoa('ZZEXEMPLO', $ana)['campanhas']);
 
-        $this->s->campanhas->tirarExcecao($graduandos, $ana, $rh);
+        $this->s->campanhas->tirarExcecao($naoFormados, $ana, $rh);
         $this->assertCount(1, $this->s->campanhas->paraPessoa('ZZEXEMPLO', $ana)['campanhas']);
-        $this->s->campanhas->definirPublico($graduandos, Publico::DEMAIS, $rh);
+        $this->s->campanhas->definirPublico($naoFormados, Publico::FORMADOS, $rh);
         $this->assertCount(2, $this->s->campanhas->paraPessoa('ZZEXEMPLO', $ana)['campanhas']);
     }
 
     /** Invitations go to the right audience. HR sees how many people have no education on file, and may include them. */
     public function testInvitationsGoToTheRightPeople(): void
     {
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
         $pessoas = ['ana' => $this->pronta('Ana Teste'), 'bruno' => $this->pronta('Bruno Teste', self::naGraduacao()), 'carla' => $this->novata('Carla Teste')];
         $atividade = $this->s->cadastros->idDoCodigo('atividade_catalogo', 'ZZEXEMPLO', 'projeto');
         foreach ($pessoas as $id) {
             $this->s->historico->registrar($id, ['atividade_catalogo_id' => $atividade, 'certeza' => 'alocado', 'evento_texto' => 'Nacional', 'ano' => 2098], null);
         }
-        $convidar = fn(bool $gravar, bool $desconhecida) => array_filter($this->s->convites->convidar($graduandos, $gravar, $desconhecida));
+        $convidar = fn(bool $gravar, bool $desconhecida) => array_filter($this->s->convites->convidar($naoFormados, $gravar, $desconhecida));
 
         $this->assertSame(['convidar' => 1, 'fora_do_publico' => 1, 'formacao_desconhecida' => 1], $convidar(false, false));
         $this->assertSame(['convidar' => 2, 'fora_do_publico' => 1], $convidar(true, true));
@@ -193,6 +195,6 @@ final class PublicoTest extends InscricaoDbTestCase
     public function testAnAudienceThatDoesNotExist(): void
     {
         $e = $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->outraCampanha('exemplo-b', 'alunos'));
-        $this->assertStringContainsString('graduandos', $e->getMessage());
+        $this->assertStringContainsString('nao_formados', $e->getMessage());
     }
 }

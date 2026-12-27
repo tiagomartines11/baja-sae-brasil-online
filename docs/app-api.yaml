@@ -3809,8 +3809,8 @@ components:
         closes_at: { type: [string, 'null'] }
         audience: { $ref: '#/components/schemas/Audience' }
     Audience:
-      description: 'graduandos: a degree in progress, and none finished. demais: everybody else'
-      enum: [todos, graduandos, demais]
+      description: 'nao_formados: no finished degree, studying or not. formados: a finished degree'
+      enum: [todos, nao_formados, formados]
     RoundHead:
       type: object
       required: [id, name, event, event_name, kind, from, to, linked_event, published_at]

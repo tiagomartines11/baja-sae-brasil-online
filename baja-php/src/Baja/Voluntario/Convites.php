@@ -22,7 +22,7 @@ use Baja\Voluntario\Email\Modelos;
  * is suspended today, or already sent the form of this one. Somebody who is
  * in it only because a report round was imported is invited.
  *
- * A campaign may be only for undergraduates, or for everybody else (Publico).
+ * A campaign may be only for people with a finished degree, or without (Publico).
  * Somebody whose education we don't know is not invited unless HR asks for
  * it: then the page asks for their education, and shows the right sign-up.
  *

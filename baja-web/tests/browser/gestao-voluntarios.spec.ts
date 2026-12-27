@@ -390,7 +390,7 @@ test('one person let into an event for others, and taken out again', async ({ pa
 	await openRecord(page, name);
 	await page.getByRole('button', { name: 'Abrir uma exceção de público' }).click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Evento').selectOption(`${event}: quem está na graduação`);
+	await dialog.getByLabel('Evento').selectOption(`${event}: quem ainda não é formado`);
 	await dialog.getByRole('button', { name: 'Abrir a exceção' }).click();
 	await expect(dialog.getByRole('alert')).toHaveText('Escreva o motivo.');
 	await dialog.getByLabel(/^Motivo/).fill('Combinado com o comitê');
@@ -407,10 +407,10 @@ test('one person let into an event for others, and taken out again', async ({ pa
 	await expect(exceptions).toContainText('Ninguém.');
 
 	// And who the event is for.
-	await expect(page.getByText('Quem está na graduação', { exact: true })).toBeVisible();
+	await expect(page.getByText('Quem ainda não é formado', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Mudar para quem é' }).click();
-	await dialog.getByLabel('Quem não está na graduação, ou já se formou').check();
+	await dialog.getByLabel('Quem já é formado').check();
 	await dialog.getByRole('button', { name: 'Guardar' }).click();
 	await expect(dialog).toHaveCount(0);
-	await expect(page.getByText('Quem não está na graduação, ou já se formou')).toBeVisible();
+	await expect(page.getByText('Quem já é formado')).toBeVisible();
 });

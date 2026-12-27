@@ -28,7 +28,7 @@ ALTER TABLE `voluntario_cadastro`
     ADD COLUMN `nunca_participou_em` DATETIME NULL COMMENT 'when they ticked "Nunca participei". Counts only while there is nothing on record';
 
 ALTER TABLE `voluntario_campanha`
-    ADD COLUMN `publico` VARCHAR(12) NOT NULL DEFAULT 'todos' COMMENT 'who it is for: todos, graduandos (a degree in progress and none finished) or demais (everybody else)';
+    ADD COLUMN `publico` VARCHAR(12) NOT NULL DEFAULT 'todos' COMMENT 'who it is for: todos, nao_formados (no finished degree, studying or not) or formados (a finished degree)';
 
 ALTER TABLE `voluntario_inscricao`
     ADD COLUMN `equipes_confirmada_em` DATETIME NULL COMMENT 'when they looked at their answer about teams in this sign-up, and kept or changed it';

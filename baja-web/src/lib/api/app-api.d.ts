@@ -2341,10 +2341,10 @@ export interface components {
             audience: components["schemas"]["Audience"];
         };
         /**
-         * @description graduandos: a degree in progress, and none finished. demais: everybody else
+         * @description nao_formados: no finished degree, studying or not. formados: a finished degree
          * @enum {unknown}
          */
-        Audience: "todos" | "graduandos" | "demais";
+        Audience: "todos" | "nao_formados" | "formados";
         RoundHead: {
             id: number;
             name: string;

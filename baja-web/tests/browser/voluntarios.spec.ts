@@ -9,7 +9,7 @@
 import { expect, fillLogin, test } from './fixtures';
 import {
 	accountOf, addCourse, askToVolunteer, cardOf, CLOSED_EVENT, draftSaved, EVENT_NAME, fillSignup, neverTookPart, openAs, sendSignup, SIGNUP, slowAnswers,
-	STUDENTS_EVENT_NAME, STUDENTS_SIGNUP, TEAM_QUESTION
+	COMISSARIOS_EVENT_NAME, COMISSARIOS_SIGNUP, TEAM_QUESTION
 } from './volunteers';
 
 test.beforeEach(({ page }) => slowAnswers(page));
@@ -78,7 +78,7 @@ test('somebody new registers and signs up in one visit', async ({ page }, info) 
 test('somebody from an old spreadsheet signs up without asking to be a volunteer again', async ({ page }, info) => {
 	// Antônia volunteered years ago. HR approved her then, and the forum
 	// confirmed the same address we have. Nobody knows what she studied, and
-	// the event has one sign-up for undergraduates and one for the others.
+	// the event has one sign-up for who has a degree and one for who has not.
 	await openAs(page, accountOf('antiga', info));
 	await expect(page.getByText('Olá, Antônia. Encontramos o seu cadastro.')).toBeVisible();
 	await expect(page.getByText(EVENT_NAME)).toHaveCount(0); // nobody guesses which one is hers
@@ -120,9 +120,9 @@ test('a wrong phone and an old course are put right on the way to the sign-up', 
 	await expect(cardOf(page, 'Contato')).toContainText('(11) 96666-0001');
 });
 
-test('undergraduates and everybody else each see their own sign-up', async ({ page }, info) => {
+test('who has no finished degree sees only the sign-up for them', async ({ page }, info) => {
 	await openAs(page, accountOf('estudante', info));
-	await expect(page.getByRole('link', { name: `Fazer minha inscrição: ${STUDENTS_EVENT_NAME}` })).toBeVisible();
+	await expect(page.getByRole('link', { name: `Fazer minha inscrição: ${COMISSARIOS_EVENT_NAME}` })).toBeVisible();
 	await expect(page.locator('main')).not.toContainText(EVENT_NAME);
 	// A friend sent her the address of the other one.
 	await page.goto(SIGNUP);
@@ -130,15 +130,15 @@ test('undergraduates and everybody else each see their own sign-up', async ({ pa
 	await expect(page.getByRole('button', { name: 'Enviar minha inscrição' })).toHaveCount(0);
 });
 
-test('who is not an undergraduate sees the other sign-up', async ({ page }, info) => {
+test('who has a finished degree sees the other sign-up', async ({ page }, info) => {
 	await openAs(page, accountOf('formada', info));
 	await expect(page.getByRole('link', { name: `Fazer minha inscrição: ${EVENT_NAME}` })).toBeVisible();
-	await expect(page.locator('main')).not.toContainText(STUDENTS_EVENT_NAME);
+	await expect(page.locator('main')).not.toContainText(COMISSARIOS_EVENT_NAME);
 });
 
 test('two events on the same days: which one, and how to leave it', async ({ page }, info) => {
 	// HR let Dino into both. Even so, nobody is in two places at once.
-	await openAs(page, accountOf('doiseventos', info), STUDENTS_SIGNUP);
+	await openAs(page, accountOf('doiseventos', info), COMISSARIOS_SIGNUP);
 	await fillSignup(page);
 	await page.getByLabel('Continua igual').check();
 	await page.getByRole('button', { name: 'Enviar minha inscrição' }).click();
@@ -148,7 +148,7 @@ test('two events on the same days: which one, and how to leave it', async ({ pag
 	await expect(page.getByRole('heading', { name: 'Minhas inscrições' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: EVENT_NAME })).toBeVisible();
 	// What he typed there is still there.
-	await page.goto(STUDENTS_SIGNUP);
+	await page.goto(COMISSARIOS_SIGNUP);
 	await expect(page.getByLabel('Competição')).toBeChecked();
 });
 

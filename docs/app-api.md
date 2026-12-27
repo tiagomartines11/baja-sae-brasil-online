@@ -165,10 +165,11 @@ account may call them; none needs a permission.
   result, the state is `inscrito`, and nothing hints at another one.
 - 409 `unknown_person` means we do not know yet who the account is: the app goes
   to `/voluntarios`, which asks.
-- **An event may have two sign-ups**, one for undergraduates and one for everybody
-  else. `GET volunteer` gives each person only theirs. When we do not know their
-  education, `me.education` has the card to ask it with. By its address, a sign-up
-  for others answers with `not_for_them`, in words, and no `form`.
+- **An event may have two sign-ups**, one for people with a finished degree and
+  one for people without. `GET volunteer` gives each person only theirs. When we
+  do not know their education, `me.education` has the card to ask it with. By its
+  address, a sign-up for others answers with `not_for_them`, in words, and no
+  `form`.
 - **`teams` in `POST volunteer/signup`** is `null` for "Continua igual". Leaving it
   out is an error: nobody may assume that nothing changed.
 - **Drafts:** each save sends the `revision` it started from. When another device

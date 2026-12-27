@@ -13,9 +13,9 @@ import { expect, expectLoggedInAs, fillLogin } from './fixtures';
 export const EVENT = 'teste-aberto';
 export const EVENT_NAME = 'Nacional de Teste';
 export const CLOSED_EVENT = 'teste-encerrado';
-/** The same event, for undergraduates. The first one is for everybody else. */
-export const STUDENTS_EVENT_NAME = 'Nacional para Estudantes';
-export const STUDENTS_SIGNUP = '/voluntarios/inscricao?evento=teste-estudantes';
+/** The same event, for people without a finished degree. The first one is for people with one. */
+export const COMISSARIOS_EVENT_NAME = 'Nacional para Comissários';
+export const COMISSARIOS_SIGNUP = '/voluntarios/inscricao?evento=teste-comissarios';
 export const TEAM_QUESTION = 'Qual é a sua ligação com equipes?';
 export const SIGNUP = `/voluntarios/inscricao?evento=${EVENT}`;
 

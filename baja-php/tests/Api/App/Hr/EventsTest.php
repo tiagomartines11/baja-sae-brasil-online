@@ -229,9 +229,10 @@ final class EventsTest extends HrApiTestCase
     }
 
     /**
-     * The event is for everybody. HR says that it is for undergraduates, and
-     * Ana, who has a degree, had already signed up: she stays, and HR sees
-     * that she is not in the audience. Bia, another graduate, is not offered it.
+     * The event is for everybody. HR says that it is for people without
+     * a finished degree. Ana, who has one, had already signed up: she stays,
+     * and HR sees that she is not in the audience. Bia, another graduate, is
+     * not offered it.
      */
     public function testChangingWhoTheEventIsFor(): void
     {
@@ -241,9 +242,9 @@ final class EventsTest extends HrApiTestCase
         $event = fn(): array => $this->get($hr, "manage/volunteers/event?prog=ZZEXEMPLO&event={$this->campanha}")->body;
         $this->assertSame(['todos', 0], [$event()['audience'], $event()['out_of_audience']]);
         $this->assertRefused(422, 'invalid_fields', $this->manage($hr, 'event/audience', ['event' => $this->campanha, 'audience' => 'professores']));
-        $this->assertSame('graduandos', $this->manage($hr, 'event/audience', ['event' => $this->campanha, 'audience' => 'graduandos'])->body['audience']);
+        $this->assertSame('nao_formados', $this->manage($hr, 'event/audience', ['event' => $this->campanha, 'audience' => 'nao_formados'])->body['audience']);
 
-        $this->assertSame(['graduandos', 1, 1], [$event()['audience'], $event()['signed_up'], $event()['out_of_audience']]);
+        $this->assertSame(['nao_formados', 1, 1], [$event()['audience'], $event()['signed_up'], $event()['out_of_audience']]);
         [$line] = $this->signups($hr, ['out_of_audience' => 'sim']);
         $this->assertSame(['Ana Teste', true], [$line['name'], $line['is_out_of_audience']]);
         $this->assertSame('Sim', self::cells($this->export($hr))[1][12]);
@@ -256,7 +257,7 @@ final class EventsTest extends HrApiTestCase
         $bia = $this->registered('Bia Teste');
         $id = $this->registrationOf($bia);
         $hr = $this->with('volunteer_manager');
-        $this->manage($hr, 'event/audience', ['event' => $this->campanha, 'audience' => 'graduandos']);
+        $this->manage($hr, 'event/audience', ['event' => $this->campanha, 'audience' => 'nao_formados']);
         $this->assertRefused(422, 'invalid_fields', $this->manage($hr, 'event/exceptions/add', ['event' => $this->campanha, 'id' => $id, 'reason' => ' ']));
         $added = $this->manage($hr, 'event/exceptions/add', ['event' => $this->campanha, 'id' => $id, 'reason' => 'Combinado com o comitê'])->body['exceptions'];
         $this->assertSame([['Bia Teste', $id, 'Combinado com o comitê']], array_map(static fn(array $e): array => [$e['name'], $e['registration_id'], $e['reason']], $added));

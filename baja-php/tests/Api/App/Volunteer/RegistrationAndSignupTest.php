@@ -213,28 +213,32 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
     }
 
     /**
-     * The same event has two sign-ups, one for undergraduates and one for
-     * everybody else. Each person sees theirs, on the first page and by the
-     * address, which somebody may have sent them.
+     * The same event has two sign-ups, one for people without a finished
+     * degree and one for people with one. Each person sees theirs, on the first
+     * page and by the address, which somebody may have sent them.
      */
     public function testEachAudienceSeesItsOwn(): void
     {
-        $this->s->campanhas->gravarPublico($this->campanha, Publico::DEMAIS);
-        $this->outraCampanha('exemplo-g', 'graduandos');
+        $this->s->campanhas->gravarPublico($this->campanha, Publico::FORMADOS);
+        $this->outraCampanha('exemplo-n', 'nao_formados');
         $codes = fn($caller): array => array_column($this->get($caller)->body['open_events'], 'code');
         $graduate = $this->registered('Ana Teste');
         $student = $this->registered('Bia Teste', ['finished' => false, 'year' => 2101]);
 
         $this->assertSame([self::EVENT], $codes($graduate));
-        $this->assertSame(['exemplo-g'], $codes($student));
+        $this->assertSame(['exemplo-n'], $codes($student));
+        // Davi finished school and stopped there: no degree, and not studying. He is with the students.
+        $davi = $this->registered('Davi Teste');
+        $this->assertSame(200, $this->saveCard($davi, 'education', ['items' => [['level' => 'medio', 'course' => null, 'school' => null, 'finished' => true, 'year' => 2090]]])->status);
+        $this->assertSame(['exemplo-n'], $codes($davi));
         $this->assertCount(2, $codes(null), 'a visitor sees both...');
         $this->assertCount(2, $codes($this->newcomer('Caio Teste')), '...and so does somebody who has not told us their education');
-        $this->assertSame('Quem está na graduação', $this->get($student)->body['open_events'][0]['audience']);
+        $this->assertSame('Quem ainda não é formado', $this->get($student)->body['open_events'][0]['audience']);
 
         $screen = $this->get($student, self::SIGNUP)->body;
         $this->assertNull($screen['form']);
-        $this->assertStringContainsString('não está na graduação', $screen['not_for_them']);
-        $this->assertSame(200, $this->sendForm($student, 'signup?event=exemplo-g', self::respostas())->status);
+        $this->assertStringContainsString('quem já é formado', $screen['not_for_them']);
+        $this->assertSame(200, $this->sendForm($student, 'signup?event=exemplo-n', self::respostas())->status);
         // Whoever goes around the page is refused by the service.
         $form = $this->get($graduate, self::SIGNUP)->body;
         $this->assertRefused(409, 'not_possible_now', $this->post($student, self::SIGNUP, ['version_id' => $form['form']['version_id'], 'privacy_id' => $form['privacy']['id'], 'answers' => self::respostas(), 'teams' => null]));
@@ -247,8 +251,8 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
      */
     public function testAnUnknownEducationIsAsked(): void
     {
-        $this->s->campanhas->gravarPublico($this->campanha, Publico::DEMAIS);
-        $this->outraCampanha('exemplo-g', 'graduandos');
+        $this->s->campanhas->gravarPublico($this->campanha, Publico::FORMADOS);
+        $this->outraCampanha('exemplo-n', 'nao_formados');
         $ana = $this->registered('Ana Teste');
         $this->banco->executar('DELETE FROM pessoa_formacao');
         $this->banco->executar("UPDATE voluntario_cadastro SET estado = 'aprovado', enviado_em = NULL");
@@ -257,9 +261,9 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
         $this->assertSame([[], 'education'], [$first['open_events'], $first['me']['education']['card']['code']]);
         $this->assertSame(200, $this->saveCard($ana, 'education', ['items' => [['level' => 'graduacao', 'course' => null, 'school' => null, 'finished' => false, 'year' => 2101]]])->status);
         $then = $this->get($ana)->body;
-        $this->assertSame([['exemplo-g'], null], [array_column($then['open_events'], 'code'), $then['me']['education']]);
+        $this->assertSame([['exemplo-n'], null], [array_column($then['open_events'], 'code'), $then['me']['education']]);
         // Approved long ago, she does not ask to be a volunteer again.
-        $this->assertSame(200, $this->sendForm($ana, 'signup?event=exemplo-g', self::respostas())->status);
+        $this->assertSame(200, $this->sendForm($ana, 'signup?event=exemplo-n', self::respostas())->status);
         $this->assertSame('aprovado', $this->get($ana)->body['me']['registration']['state']);
     }
 
