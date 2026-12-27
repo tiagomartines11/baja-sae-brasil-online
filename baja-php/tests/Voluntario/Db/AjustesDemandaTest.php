@@ -238,7 +238,7 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
         $this->preparar();
         [$linha, $outra] = [$this->linha('projeto', self::QUA, 2), $this->linha('final', self::QUI)];
         $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh, 'semente');
-        $this->s->selecoes->aprovar($selecao, $this->rh);
+        $this->aprovarSelecao($selecao, $this->rh);
         $this->assertSame([[$linha], [$linha]], [$this->lugares($ana), $this->lugares($bia)]);
 
         $dados = ['atividades' => [$this->local('seguranca')], 'dia' => self::QUA, 'quantidade' => 1];
@@ -261,7 +261,7 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
         $this->preparar();
         [$linha, $outra] = [$this->linha('projeto', self::QUA), $this->linha('final', self::QUI)];
         $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh, 'semente');
-        $this->s->selecoes->aprovar($selecao, $this->rh);
+        $this->aprovarSelecao($selecao, $this->rh);
         $this->s->demandas->fechar($linha, $this->rh);
         $this->recusa(Recusado::ESTADO, fn() => $this->s->publicacao->publicar($this->rodada, $this->rh));
         $this->selecionarEPublicar();

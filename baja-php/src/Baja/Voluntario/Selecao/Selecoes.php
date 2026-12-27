@@ -110,12 +110,12 @@ final class Selecoes
     /**
      * The head of a run: everything but the people.
      *
-     * @return array{selecao_id: int, rodada_id: int, estado: string, criado_em: string, por: ?string, semente: string, regra_versao: int, regra_publicada: bool,
+     * @return array{selecao_id: int, rodada_id: int, estado: string, impressao: string, criado_em: string, por: ?string, semente: string, regra_versao: int, regra_publicada: bool,
      *         contagem: array{selecionado: int, lista_de_espera: int, nao_elegivel: int, decidir: int}, limite: int, reservadas: array{lugares: int, ocupadas: int},
      *         faltas: list<array{demanda_id: int, dia: ?string, atividades: string[], quantidade: int, faltam: int}>,
      *         aprovacoes: list<array{quem: ?string, quando: string, vale: bool}>, aprovacoes_necessarias: int, aprovada_em: ?string,
      *         desatualizada: string[]}
-     *         faltas: lines with places nobody fills. desatualizada: what changed since the run, in words; not empty: it cannot be approved, run again
+     *         impressao: which result this is, for aprovar(). faltas: lines with places nobody fills. desatualizada: what changed since the run, in words; not empty: it cannot be approved, run again
      */
     public function ler(int $selecaoId, User $leitor): array
     {
@@ -141,7 +141,7 @@ final class Selecoes
         }
         $mudou = $this->mudou($s, $r);
         return [
-            'selecao_id' => $selecaoId, 'rodada_id' => (int) $s['rodada_id'], 'estado' => $s['estado'], 'criado_em' => $s['criado_em'], 'por' => $s['por'], 'semente' => $s['semente'],
+            'selecao_id' => $selecaoId, 'rodada_id' => (int) $s['rodada_id'], 'estado' => $s['estado'], 'impressao' => $s['resultado_sha256'], 'criado_em' => $s['criado_em'], 'por' => $s['por'], 'semente' => $s['semente'],
             'regra_versao' => (int) $versao['numero'], 'regra_publicada' => $versao['publicada_em'] !== null, 'contagem' => $contagem, 'limite' => $s['configuracao']['rodada']['limite'],
             'reservadas' => ['lugares' => Motor::reserva($s['configuracao']), 'ocupadas' => $reservadas], 'faltas' => $faltas,
             'aprovacoes' => array_map(static fn(array $a) => ['quem' => $a['quem'], 'quando' => $a['quando'], 'vale' => $a['resultado_sha256'] === $s['resultado_sha256'] && $mudou === [] && $s['estado'] !== 'substituida'], $this->banco->linhas(
@@ -312,14 +312,18 @@ final class Selecoes
     }
 
     /**
+     * @param string $impressao what ler() gave to the page this user is looking at. So nobody approves a result that a colleague changed a second earlier
      * @return bool true: it had enough approvals and took effect. False: waiting for others
-     * @throws Recusado ESTADO: somebody still needs a decision, the rules are a draft, or something changed since the run. EM_USO: this user already approved it
+     * @throws Recusado DESATUALIZADO: the result is another one now, show it again. ESTADO: somebody still needs a decision, the rules are a draft, or something changed since the run. EM_USO: this user already approved it
      */
-    public function aprovar(int $selecaoId, User $autor): bool
+    public function aprovar(int $selecaoId, User $autor, string $impressao): bool
     {
         $rodadaId = (int) $this->selecao($selecaoId)['rodada_id'];
-        return $this->banco->transacao(function () use ($rodadaId, $selecaoId, $autor): bool {
+        return $this->banco->transacao(function () use ($rodadaId, $selecaoId, $autor, $impressao): bool {
             $s = $this->proposta($rodadaId, $selecaoId, $autor);
+            if ($impressao !== $s['resultado_sha256']) {
+                throw new Recusado(Recusado::DESATUALIZADO, 'O resultado mudou depois que você abriu a página. Confira de novo antes de aprovar.');
+            }
             $r = (array) AcessoRodada::ler($this->banco, (int) $s['rodada_id']);
             $indecisos = (int) $this->banco->valor("SELECT COUNT(*) FROM voluntario_selecao_candidato WHERE selecao_id = ? AND resultado = 'decidir'", [$selecaoId]);
             $impede = $indecisos > 0 ? ["$indecisos pessoa(s) ainda precisam de uma decisão."] : [];

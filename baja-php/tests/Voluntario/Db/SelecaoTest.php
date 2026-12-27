@@ -76,11 +76,11 @@ final class SelecaoTest extends SelecaoDbTestCase
         $selecao = $this->rodar();
         $this->assertSame(['decidir', 'selecionado'], $this->de($selecao, [$ana, $bia]));
         $this->assertSame('O CPF que a pessoa informou está em outro cadastro.', $this->motivo($selecao, $ana));
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($selecao, $this->rh));
 
         $this->s->selecoes->mudar($selecao, [$ana], 'concorrer', 'São irmãs, e a Ana trocou o número', $this->rh);
         $this->assertSame('selecionado', $this->resultados($selecao)[$ana]);
-        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
     }
 
     /** Nobody looked at Ana's registration yet. She needs a decision, may only be sent to the waitlist, and is in once HR approves her. */
@@ -133,7 +133,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         foreach (['selecionar', 'concorrer'] as $decisao) {
             $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->mudar($selecao, [$ana], $decisao, 'Conheço', $this->rh));
         }
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($selecao, $this->rh));
 
         $this->s->relacoes->naoElegivel($this->relacao($ana), 'O irmão é o capitão', $this->rh);
         $this->assertSame(['O que sabemos de 1 pessoa(s) mudou.'], $this->desatualizada($selecao));
@@ -149,7 +149,7 @@ final class SelecaoTest extends SelecaoDbTestCase
 
         $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$this->relacao($ana)], $this->rh, 'Ele saiu da equipe');
         $this->assertSame(['selecionado', 'selecionado'], $this->de($selecao = $this->rodar(), [$ana, $bia]));
-        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
     }
 
     /**
@@ -249,7 +249,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         [$ana, $bia] = [$this->aprovada('Ana Teste', [self::QUA]), $this->aprovada('Bia Teste', [self::QUI])];
         $this->preparar();
         $this->linha('projeto', self::QUA);
-        $this->assertTrue($this->s->selecoes->aprovar($this->rodar(), $this->rh));
+        $this->assertTrue($this->aprovarSelecao($this->rodar(), $this->rh));
         $impede = fn() => $this->s->publicacao->previa($this->rodada, $this->gerente)['impede'];
 
         $this->responderEquipes($bia, 'Oriento uma equipe');
@@ -575,7 +575,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->preparar();
         $quarta = $this->linha('projeto', self::QUA);
         $selecao = $this->rodar();
-        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
         $this->assertSame(['selecionado', 'lista_de_espera', [$quarta], []], [$this->estado($ana), $this->estado($bia), $this->lugares($ana), $this->lugares($bia)]);
         $this->assertSame('inscrito', $this->s->inscricoes->ler($this->campanha, $this->pessoaDe($ana))['candidaturas'][0]['estado'], 'she reads nothing yet');
         $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->mudar($selecao, [$bia], 'selecionar', 'x', $this->rh), 'approved: run another');
@@ -583,7 +583,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->s->demandas->salvar($this->rodada, null, ['atividades' => [$this->local('final')], 'dia' => self::QUI, 'quantidade' => 1], $this->rh);
         $segunda = $this->rodar();
         $this->s->selecoes->mudar($segunda, [$ana], 'espera', 'Machucou o pé', $this->rh);
-        $this->assertTrue($this->s->selecoes->aprovar($segunda, $this->rh));
+        $this->assertTrue($this->aprovarSelecao($segunda, $this->rh));
         $this->assertSame(['lista_de_espera', 'selecionado', []], [$this->estado($ana), $this->estado($bia), $this->lugares($ana)]);
         $this->assertCount(1, $this->lugares($bia));
         $this->assertSame(['aprovada', 'substituida'], array_column($this->s->selecoes->daRodada($this->rodada, $this->rh), 'estado'));
@@ -600,15 +600,36 @@ final class SelecaoTest extends SelecaoDbTestCase
         $selecao = $this->rodar();
         $vale = fn() => array_column($this->s->selecoes->ler($selecao, $this->rh)['aprovacoes'], 'vale', 'quem');
 
-        $this->assertFalse($this->s->selecoes->aprovar($selecao, $this->rh));
-        $this->recusa(Recusado::EM_USO, fn() => $this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertFalse($this->aprovarSelecao($selecao, $this->rh));
+        $this->recusa(Recusado::EM_USO, fn() => $this->aprovarSelecao($selecao, $this->rh));
         $this->assertSame(['zzrbac_rh' => true], $vale());
         $this->s->selecoes->mudar($selecao, [$ana], 'espera', 'Mudei de ideia', $outra);
         $this->assertSame(['zzrbac_rh' => false], $vale());
-        $this->assertFalse($this->s->selecoes->aprovar($selecao, $outra), 'only this one counts');
+        $this->assertFalse($this->aprovarSelecao($selecao, $outra), 'only this one counts');
         $this->assertSame('inscrito', $this->estado($ana));
-        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
         $this->assertSame('lista_de_espera', $this->estado($ana));
+    }
+
+    /**
+     * Two people of HR have the same page open. One puts Ana on the waitlist,
+     * and a second later the other clicks "Aprovar", still seeing Ana with a
+     * place. It is refused: the page sends which result it was showing.
+     */
+    public function testApprovingWhatAColleagueJustChanged(): void
+    {
+        $ana = $this->aprovada('Ana Teste');
+        $this->preparar();
+        $this->linha('projeto', self::QUA);
+        $selecao = $this->rodar();
+        $naTela = $this->s->selecoes->ler($selecao, $this->rh)['impressao'];
+        $this->s->selecoes->mudar($selecao, [$ana], 'espera', 'Machucou o pé', $this->rh);
+        foreach ([$naTela, ''] as $velha) {
+            $this->recusa(Recusado::DESATUALIZADO, fn() => $this->s->selecoes->aprovar($selecao, $this->rh, $velha));
+        }
+        $this->assertSame([0, 'inscrito'], [$this->quantas('voluntario_selecao_aprovacao'), $this->estado($ana)]);
+        $this->s->selecoes->desfazer($selecao, $ana, $this->rh);
+        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh, $naTela), 'taken back: it is the same result again');
     }
 
     /**
@@ -625,15 +646,15 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->s->ajustes->mudarAprovacoes($this->rodada, 2, $this->rh);
         $outra = $this->usuarioCom('rh2', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
         $selecao = $this->rodar();
-        $this->assertFalse($this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertFalse($this->aprovarSelecao($selecao, $this->rh));
 
         $this->s->ajustes->mudarHoras($this->rodada, '07:00', '18:00', $this->gerente);
 
-        $this->assertStringContainsString('As horas do dia normal mudaram.', $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->aprovar($selecao, $outra))->getMessage());
+        $this->assertStringContainsString('As horas do dia normal mudaram.', $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($selecao, $outra))->getMessage());
         $lida = $this->s->selecoes->ler($selecao, $this->rh);
         $this->assertSame([[false], 'As horas do dia normal mudaram.'], [array_column($lida['aprovacoes'], 'vale'), $lida['desatualizada'][0]]);
         $this->s->ajustes->mudarHoras($this->rodada, '08:00', '18:00', $this->gerente);
-        $this->assertTrue($this->s->selecoes->aprovar($selecao, $outra), 'back to what the first person approved');
+        $this->assertTrue($this->aprovarSelecao($selecao, $outra), 'back to what the first person approved');
     }
 
     /** THE HOURS CHANGE AFTER THE APPROVAL, BEFORE PUBLISHING. The round cannot be published until a new selection is approved. */
@@ -646,7 +667,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         $selecao = $this->rodar();
         $this->s->selecoes->mudar($selecao, [$ana], 'selecionar', 'Combinado', $this->rh);
         $this->s->selecoes->desfazer($selecao, $ana, $this->rh);
-        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
 
         $this->s->ajustes->mudarHoras($this->rodada, '07:00', '18:00', $this->gerente);
 
@@ -675,7 +696,7 @@ final class SelecaoTest extends SelecaoDbTestCase
             $this->assertSame([], $this->desatualizada($selecao));
             $mudar();
             $this->assertSame([$dito], $this->desatualizada($selecao));
-            $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->aprovar($selecao, $this->rh));
+            $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($selecao, $this->rh));
         }
         $selecao = $this->rodar();
         $this->s->demandas->salvar($this->rodada, $linha, ['quantidade' => 2, 'nota' => 'só um lembrete'] + $dados, $this->rh);
@@ -683,7 +704,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->assertSame([], $this->desatualizada($selecao), 'a note and a name decide nothing');
         $velha = $selecao;
         $this->rodar();
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->aprovar($velha, $this->rh), 'another run took its place');
+        $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($velha, $this->rh), 'another run took its place');
     }
 
     /** Rules still in draft may be tried, not approved. */
@@ -694,9 +715,9 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->linha('projeto', self::QUA);
         $selecao = $this->rodar();
         $this->assertFalse($this->s->selecoes->ler($selecao, $this->rh)['regra_publicada']);
-        $this->assertStringContainsString('rascunho', $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->aprovar($selecao, $this->rh))->getMessage());
+        $this->assertStringContainsString('rascunho', $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($selecao, $this->rh))->getMessage());
         $this->s->regras->publicar($this->s->regras->maisNova($this->rodada)['versao_id'], $this->rh);
-        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
     }
 
     /** Managing is enough to run and look. Deciding and approving is for who has voluntario.approve. Others do not know that the run exists. */
@@ -714,7 +735,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         foreach ([$this->gerente, $lider, $outro] as $usuario) {
             $this->recusa(Recusado::SEM_PERMISSAO, fn() => $s->mudar($selecao, [$ana], 'espera', 'x', $usuario));
             $this->recusa(Recusado::SEM_PERMISSAO, fn() => $s->desfazer($selecao, $ana, $usuario));
-            $this->recusa(Recusado::SEM_PERMISSAO, fn() => $s->aprovar($selecao, $usuario));
+            $this->recusa(Recusado::SEM_PERMISSAO, fn() => $s->aprovar($selecao, $usuario, ''));
         }
         foreach ([$lider, $outro] as $usuario) {
             $naoExiste = $this->recusa(Recusado::SEM_PERMISSAO, fn() => $s->ler(999999999, $usuario))->getMessage();

@@ -61,7 +61,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->preparar(10, ['elegibilidade' => [self::REGRA]]);
         $this->linha('projeto', self::QUA);
         $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh);
-        $this->s->selecoes->aprovar($selecao, $this->rh);
+        $this->aprovarSelecao($selecao, $this->rh);
         $this->enviados();
         $this->assertSame(['estado' => 'inscrito', 'explicacao' => null], $this->pagina($caio));
         $this->assertSame(['selecionados' => 1, 'lista_de_espera' => 1, 'nao_elegiveis' => 1, 'recusados' => 1, 'sem_resultado' => 0, 'impede' => null], $this->s->publicacao->previa($this->rodada, $this->gerente));
@@ -115,7 +115,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->aprovada('Ana Teste');
         $this->preparar();
         $this->linha('projeto', self::QUA);
-        $this->s->selecoes->aprovar($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
+        $this->aprovarSelecao($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
         $this->banco->executar("DELETE FROM voluntario_email_modelo WHERE programa_id = 'ZZEXEMPLO' AND codigo = ?", [Modelos::RESULTADO_PUBLICADO]);
         $fila = $this->quantas('voluntario_email');
         $this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->publicacao->publicar($this->rodada, $this->rh));
@@ -140,7 +140,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->aprovada('Ana Teste');
         $this->preparar();
         $this->linha('projeto', self::QUA);
-        $this->s->selecoes->aprovar($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
+        $this->aprovarSelecao($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
         $bia = $this->inscrita('Bia Teste');
         $this->assertSame(1, $this->s->publicacao->previa($this->rodada, $this->rh)['sem_resultado']);
         $this->s->publicacao->publicar($this->rodada, $this->rh);
@@ -388,7 +388,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->linha('final', self::QUI);
         $leo = $this->usuarioCom('leo', 'activity_leader', ScopeNode::atividade($this->local('projeto')));
         $ver = fn(string $atividade) => $this->s->candidatos->daAtividade($this->local($atividade), $leo);
-        $this->s->selecoes->aprovar($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
+        $this->aprovarSelecao($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
         $this->assertSame(0, $ver('projeto')->total, 'not published yet');
         $this->s->publicacao->publicar($this->rodada, $this->rh);
         [$linha] = $ver('projeto')->itens;
