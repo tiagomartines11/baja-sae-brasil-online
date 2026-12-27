@@ -379,7 +379,7 @@ final class Demandas
         }
         $nota = $d['nota'] === null || trim((string) $d['nota']) === '' ? null : trim((string) $d['nota']);
         if (mb_strlen((string) $nota) > 200) {
-            throw $erro('A nota tem até 200 caracteres.');
+            throw $erro('A observação tem até 200 caracteres.');
         }
         if (!is_bool($d['comite']) || !is_bool($d['cargo_exato'])) {
             throw $erro('Diga com sim ou não se a linha pede Comitê, e se pede só este cargo.');
@@ -437,7 +437,7 @@ final class Demandas
             && ($antes['cargo']['cargo_id'] ?? null) === $valores['cargo_id'] && (int) ($antes['cargo']['exato'] ?? false) === $valores['cargo_exato'] && (int) $antes['comite'] === $valores['pede_comite']
             && ($antes['credencial']['tipo_credencial_id'] ?? null) === $valores['tipo_credencial_id'] && array_column($antes['atividades'], 'atividade_id') === $atividades;
         if (!$igual || $valores['quantidade'] < $antes['ocupadas']) {
-            throw new Recusado(Recusado::EM_USO, "Há {$antes['ocupadas']} pessoa(s) contada(s) nesta linha: só dá para mudar a nota e a quantidade, que não pode ser menor. Para o resto, crie outra linha.");
+            throw new Recusado(Recusado::EM_USO, "Há {$antes['ocupadas']} pessoa(s) contada(s) nesta linha: só dá para mudar a observação e a quantidade, que não pode ser menor. Para o resto, crie outra linha.");
         }
     }
 
