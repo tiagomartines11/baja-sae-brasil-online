@@ -47,6 +47,12 @@ final class AppTestEndpoints
             new Endpoint('PATCH', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('DELETE', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('POST', '/api/app/test/scores', Access::permission(Permission::PROVA_ENTER_SCORES), $save, Place::prova()),
+            new Endpoint('POST', '/api/app/test/later', Access::forumAccount(), static function (Request $request): array {
+                $request->afterAnswer(static function (): void {
+                    self::$saved++;
+                });
+                return ['ok' => true];
+            }),
             new Endpoint('POST', '/api/app/test/form', Access::forumAccount(), static function (Request $request): array {
                 throw ApiError::invalidFields(['name' => 'Informe o nome.']);
             }),

@@ -167,6 +167,10 @@ if ($wrong !== []) {
 }
 ```
 
+Slow work nobody needs to wait for goes in `$request->afterAnswer(fn() => ...)`:
+it runs once the app has its answer, and only if the handler did not throw.
+`SaveScoreEndpoint` works the points out there.
+
 **2. The list:** add `ProvaEndpoint::endpoint(),` to `Endpoints.php`.
 
 **3. The contract**, under `paths:` in [app-api.yaml](app-api.yaml):
