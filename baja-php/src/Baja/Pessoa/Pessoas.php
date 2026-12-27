@@ -26,10 +26,23 @@ final class Pessoas
     ];
 
     /** Start of a query: "dono" says who each record belongs to (raiz: the surviving record). For lists, where registros() would be one query per person. */
-    public const DONO = 'WITH RECURSIVE dono AS (
-                SELECT pessoa_id, pessoa_id AS raiz FROM pessoa WHERE unida_a_id IS NULL
+    public const DONO = self::RAIZES . self::UNIDOS;
+    private const RAIZES = 'WITH RECURSIVE dono AS (
+                SELECT pessoa_id, pessoa_id AS raiz FROM pessoa WHERE unida_a_id IS NULL';
+    private const UNIDOS = '
                 UNION ALL SELECT p.pessoa_id, d.raiz FROM pessoa p JOIN dono d ON p.unida_a_id = d.pessoa_id
             )';
+
+    /**
+     * DONO with only these people in it. What a list says about one person can
+     * then be read with the list's own SQL, without going through everybody.
+     *
+     * @param int[] $pessoaIds their surviving records
+     */
+    public static function donoDe(array $pessoaIds): string
+    {
+        return self::RAIZES . ' AND pessoa_id IN (' . implode(', ', array_map(intval(...), $pessoaIds)) . ')' . self::UNIDOS;
+    }
 
     /**
      * The filter "part of a name, nickname or e-mail" of a list that starts
