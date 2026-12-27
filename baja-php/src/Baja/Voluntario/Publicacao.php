@@ -24,6 +24,9 @@ use Baja\Voluntario\Selecao\Selecoes;
  * reads a refusal in an e-mail. Whoever left gets nothing. A round that is
  * already over (an imported one) sends none.
  *
+ * The selected are asked to confirm on their page. The button there is the
+ * round's item of type "confirmacao": without one, nothing is published.
+ *
  * If the round ever had a run of the selection, it needs an approved one, and
  * nothing it read may have changed since (Selecoes::paraPublicar).
  */
@@ -34,7 +37,7 @@ final class Publicacao
     }
 
     /**
-     * @throws Recusado SEM_PERMISSAO without voluntario.approve; ESTADO when it was already published, when nobody has a place yet, or when the approval of the
+     * @throws Recusado SEM_PERMISSAO without voluntario.approve; ESTADO when it was already published, when nobody has a place yet, when they would have nowhere to confirm it, or when the approval of the
      *         selection no longer counts; NAO_EXISTE when the text of an e-mail is missing
      */
     public function publicar(int $rodadaId, User $autor): void
@@ -49,7 +52,7 @@ final class Publicacao
             $sem = array_filter($this->pessoasDa($rodadaId), static fn(array $p) => self::semResultado($p['estado']));
             $this->candidaturas->aplicarSelecao(array_fill_keys(array_column($sem, 'candidatura_id'), EstadoCandidatura::LISTA_DE_ESPERA), 'Publicação do resultado, sem ter passado por uma seleção', $autor->getUserId());
             $this->banco->executar('UPDATE voluntario_rodada SET resultado_publicado_em = ?, resultado_publicado_por = ? WHERE rodada_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $rodadaId]);
-            if ($r['fim'] >= $this->relogio->now()->format('Y-m-d')) {
+            if ($this->mandaEmails($r)) {
                 $this->avisar($r);
             }
         });
@@ -97,7 +100,17 @@ final class Publicacao
         }
         $comLugar = array_filter($this->pessoasDa((int) $r['rodada_id']), static fn(array $p) => in_array($p['estado'], EstadoCandidatura::COM_LUGAR, true));
         // By mistake, this would tell everybody that they are on the waitlist.
-        return $comLugar === [] ? 'Ninguém foi selecionado nesta rodada ainda, então não há resultado para publicar.' : null;
+        if ($comLugar === []) {
+            return 'Ninguém foi selecionado nesta rodada ainda, então não há resultado para publicar.';
+        }
+        $confirma = $this->banco->valor("SELECT 1 FROM voluntario_item WHERE rodada_id = ? AND tipo = 'confirmacao' AND ativo = 1 LIMIT 1", [$r['rodada_id']]) !== null;
+        return $confirma || !$this->mandaEmails($r) ? null : 'Falta o item de confirmar presença na lista desta rodada. O e-mail do resultado pede para a pessoa confirmar na página dela, e sem o item a página não tem o botão.';
+    }
+
+    /** Not of a round that is already over. */
+    private function mandaEmails(array $r): bool
+    {
+        return $r['fim'] >= $this->relogio->now()->format('Y-m-d');
     }
 
     private static function semResultado(EstadoCandidatura $estado): bool

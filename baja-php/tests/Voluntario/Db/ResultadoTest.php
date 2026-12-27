@@ -124,6 +124,45 @@ final class ResultadoTest extends SelecaoDbTestCase
         $this->assertSame([], $this->s->campanhas->oQueFalta($this->campanha));
     }
 
+    /**
+     * The e-mail asks Ana to confirm on her page. The button there is the
+     * item "Confirmar presença", and HR forgot it, or turned it off. She
+     * would look for a button that does not exist, so nothing is published
+     * until it is back. The selection stays approved meanwhile.
+     */
+    public function testNowhereToConfirm(): void
+    {
+        $this->aprovada('Ana Teste');
+        $this->preparar();
+        $this->linha('projeto', self::QUA);
+        $this->aprovarSelecao($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
+        $ligar = fn(int $ativo) => $this->banco->executar("UPDATE voluntario_item SET ativo = ? WHERE rodada_id = ? AND tipo = 'confirmacao'", [$ativo, $this->rodada]);
+        $fila = $this->quantas('voluntario_email');
+        $ligar(0);
+        $impede = $this->s->publicacao->previa($this->rodada, $this->rh)['impede'];
+        $this->assertStringContainsString('confirmar presença', $impede);
+        $this->assertSame($impede, $this->recusa(Recusado::ESTADO, fn() => $this->s->publicacao->publicar($this->rodada, $this->rh))->getMessage());
+        $this->assertSame([null, $fila], [$this->s->publicacao->quando($this->rodada), $this->quantas('voluntario_email')]);
+
+        $ligar(1);
+        $this->assertNull($this->s->publicacao->previa($this->rodada, $this->rh)['impede']);
+        $this->s->publicacao->publicar($this->rodada, $this->rh);
+        $this->assertNotNull($this->s->publicacao->quando($this->rodada));
+    }
+
+    /** A round that is already over, as an imported one, sends no e-mail and asks nobody to confirm: it needs no such item. */
+    public function testARoundThatIsOverNeedsNowhereToConfirm(): void
+    {
+        $ana = $this->aprovada('Ana Teste');
+        $this->banco->executar("UPDATE voluntario_candidatura SET estado = 'selecionado' WHERE candidatura_id = ?", [$ana]);
+        $this->banco->executar("UPDATE voluntario_item SET ativo = 0 WHERE rodada_id = ? AND tipo = 'confirmacao'", [$this->rodada]);
+        $this->assertNotNull($this->s->publicacao->previa($this->rodada, $this->rh)['impede']);
+        $fila = $this->quantas('voluntario_email');
+        $this->clock->moveTo('2099-04-01 10:00:00');
+        $this->s->publicacao->publicar($this->rodada, $this->rh);
+        $this->assertSame($fila, $this->quantas('voluntario_email'));
+    }
+
     /** Somebody ran a selection, so its result must be approved before anything is published, whatever state people were put in by hand. */
     public function testARunNobodyApproved(): void
     {

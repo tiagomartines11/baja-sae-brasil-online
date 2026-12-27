@@ -1596,7 +1596,7 @@ the contract. In the order HR uses them:
 | run the selection | `selecoes->falta` (what is missing), then `rodar` |
 | a proposal: its head, its people, one person | `selecoes->ler`, `candidatos`, `candidato` |
 | disagree, go back, approve | `selecoes->mudar`, `desfazer`, `aprovar`. Both of the first two answer with everybody whose result changed: show it. `aprovar` takes the `impressao` that `ler` gave to the page. `Recusado::DESATUALIZADO`: a colleague changed the result meanwhile, so show it again |
-| before publishing | `publicacao->previa($rodadaId, $user)` |
+| before publishing | `publicacao->previa($rodadaId, $user)`. `impede` says why it cannot be published, and `publicar` refuses for the same reason. One of them: the round has no active item of type `confirmacao`, so the selected would have no button to confirm. Not asked of a round that is already over |
 | after publishing: everybody, in any state | `candidatos->daRodada($rodadaId, $filtros, $user, $pagina)`. Filters `estado` and `texto`. With `estado` `lista_de_espera`, in the order of the waitlist |
 | open places and who fits | `candidatos->vagas`, `quemCabe` |
 | call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` |
