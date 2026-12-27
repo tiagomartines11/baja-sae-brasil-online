@@ -135,6 +135,9 @@ test('the history: adding, correcting and removing their own, and pointing out a
 	await expect(ours.getByRole('button', { name: 'Remover' })).toHaveCount(0);
 
 	await history.getByRole('button', { name: 'Adicionar' }).click();
+	// The form opens complete: a list that arrives later would push "Salvar" away.
+	await expect(history.getByLabel('Evento', { exact: true })).toBeVisible();
+	expect(await history.getByText('Carregando…').count()).toBe(0);
 	await history.getByLabel('Evento', { exact: true }).selectOption('Outro evento');
 	await history.getByLabel('Nome do evento').fill('Regional Inventado');
 	await history.getByLabel('Ano').fill('2999');
