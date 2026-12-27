@@ -16,6 +16,8 @@ export interface SiteUnderTest {
 	overall: string;
 	/** Where the "Fórum" of the bar points to. */
 	forum: string;
+	/** Where the "Certificados" of the bar points to. Null on a site without that link. */
+	certificates: string | null;
 	/** The theme that is not the one it opens in: the name of its button, and what the page then says. */
 	otherTheme: { button: string; value: string };
 	/** Another competition's event: what the page says, and where it sends the visitor. */
@@ -34,6 +36,7 @@ export const sites = {
 		event: '26BR',
 		overall: '26BR_GER',
 		forum: 'http://forum.baja.local',
+		certificates: 'http://certificado.baja.local',
 		otherTheme: { button: 'Claro', value: 'light' },
 		foreign: {
 			event: '98FO',
@@ -50,6 +53,7 @@ export const sites = {
 		event: '98FO',
 		overall: '98FO_GEC',
 		forum: '/ir/forum',
+		certificates: null,
 		otherTheme: { button: 'Escuro', value: 'dark' },
 		foreign: {
 			event: '26BR',

@@ -41,6 +41,7 @@ services:
       baja:
         aliases:
           - baja.local
+          - certificado.baja.local
           - app.baja.local
           - api.baja.local
           - forum.baja.local

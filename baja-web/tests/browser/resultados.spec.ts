@@ -6,7 +6,7 @@
  *
  * Every test here runs on each site, with what sites.ts says about it.
  */
-import { expect, test } from './fixtures';
+import { expect, expectBarFits, resizeWindow, test } from './fixtures';
 import type { SiteUnderTest } from './sites.ts';
 
 const tableAddress = (site: SiteUnderTest) => `${site.results}?evt=${site.event}&r=${site.overall}`;
@@ -77,6 +77,22 @@ test('the links to the other sites stay on this domain', async ({ page, site }) 
 	// the production address in it would take a tester to the real forum.
 	await page.goto(site.results);
 	await expect(page.locator('a', { hasText: 'Fórum' }).first()).toHaveAttribute('href', site.forum);
+	// The certificates are Baja's: no other site may link to them.
+	const certificates = page.locator('a', { hasText: 'Certificados' });
+	if (site.certificates === null) await expect(certificates).toHaveCount(0);
+	else await expect(certificates.first()).toHaveAttribute('href', site.certificates);
+});
+
+test('the bar fits in every window, also the narrowest', async ({ page, site, isMobile }) => {
+	// 320px is the narrowest phone. From 720px up the sections are in the bar,
+	// so that is where it is fullest. The widths after it are where it stops
+	// being tight. A bar that does not fit makes the whole page slide sideways.
+	for (const width of isMobile ? [320, 360, 412] : [720, 768, 788, 1024]) {
+		await resizeWindow(page, width);
+		await page.goto(site.results);
+		await expect(page.getByRole('heading', { level: 1 })).not.toBeEmpty();
+		await expectBarFits(page);
+	}
 });
 
 test('the chosen theme is kept for the next visit', async ({ page, site }) => {

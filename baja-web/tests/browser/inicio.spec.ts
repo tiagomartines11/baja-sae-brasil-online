@@ -6,7 +6,7 @@
  * says when there is nothing to show.
  */
 import type { Locator, Page } from '@playwright/test';
-import { expect, expectLoggedInAs, fillLogin, logIn, test } from './fixtures';
+import { barPlaces, expect, expectBarFits, expectLoggedInAs, fillLogin, logIn, resizeWindow, test } from './fixtures';
 
 /*
  * Somebody who is not logged in.
@@ -163,6 +163,38 @@ test('with the server down, the page says so, and "Tentar de novo" works', async
 	await page.getByRole('button', { name: 'Tentar de novo' }).click();
 	await expect(page.locator('main li a').first()).toBeVisible();
 	await expectLoggedInAs(page, 'juiz1');
+});
+
+test('the certificates open from the menu, on this domain', async ({ page, isMobile }) => {
+	// People who took part in an event look for their certificate here, most of
+	// them on a phone and without an account. It is another site, like the
+	// forum, so the press must really leave the app and arrive there.
+	await page.goto('/');
+	if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
+	await page.getByRole('link', { name: 'Certificados', exact: true }).click();
+	await expect(page).toHaveURL(/^http:\/\/certificado\.baja\.local\//);
+	await expect(page).toHaveTitle(/Certificados/);
+});
+
+test('in the narrowest window, the bar fits and does not move when the name arrives', async ({ page, isMobile }) => {
+	// The bar is drawn before the server says who is logged in. The name, long
+	// here, then needs room beside links that already fill the bar. It must be
+	// cut short instead of pushing them: somebody may be about to press one.
+	await logIn(page, 'orientador1');
+	await resizeWindow(page, isMobile ? 320 : 720);
+	await page.route('**/api/app/**', async (route) => {
+		await new Promise((done) => setTimeout(done, 700));
+		await route.continue();
+	});
+	await page.goto('/');
+	await expect(page.getByRole('status', { name: 'Carregando' })).toBeVisible();
+	const before = await barPlaces(page);
+	await expectLoggedInAs(page, 'orientador1');
+	await expectBarFits(page);
+	expect(await barPlaces(page)).toEqual(before);
+	// "Sair" is in the bar on a computer; it must not be pushed out of its box.
+	const cutOff = await page.locator('.bar .bar-end > .account').evaluate((box) => box.scrollWidth - box.clientWidth);
+	expect(cutOff).toBe(0);
 });
 
 for (const username of ['juiz1', 'orientador1']) {
