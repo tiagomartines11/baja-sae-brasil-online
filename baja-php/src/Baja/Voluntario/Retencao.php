@@ -19,6 +19,12 @@ use Baja\Rbac\Clock;
  *                 draft, after it was last saved
  *     mensagens   the record of e-mails sent and one-time links, after they were made
  *
+ *     fotos       the photo, after the last thing the person did here (Fotos::tirarVencidas())
+ *
+ *     sem_lugar   sensitive answers of people without a place, from the day after
+ *                 the round's last day, when nobody can call them any more. This one has
+ *                 no period to set (SigilosasPorLugar)
+ *
  * HOW LONG is SAE's decision, so there is no number in the code. A kind with
  * no number is kept, and the command says so.
  *
@@ -28,9 +34,11 @@ use Baja\Rbac\Clock;
  */
 final class Retencao
 {
-    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'mensagens'];
+    /** Always applied. */
+    public const SEM_LUGAR = 'sem_lugar';
+    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'mensagens', 'fotos'];
 
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private Fotos $fotos)
     {
     }
 
@@ -48,32 +56,37 @@ final class Retencao
 
     /**
      * @param bool $gravar false only counts
-     * @return array<string, array{dias: int|null, linhas: int}> by kind; dias null: no period set, nothing deleted
+     * @return array<string, array{dias: int|null, linhas: int}> by kind; dias null: no period set, nothing deleted; except SEM_LUGAR, which has none and is always deleted
      */
     public function aplicar(bool $gravar): array
     {
         $dias = array_column($this->banco->linhas('SELECT tipo, dias FROM voluntario_retencao'), 'dias', 'tipo');
         $resultado = [];
-        foreach (self::TIPOS as $tipo) {
+        foreach ([self::SEM_LUGAR, ...self::TIPOS] as $tipo) {
             $resultado[$tipo] = ['dias' => null, 'linhas' => 0];
-            if (isset($dias[$tipo])) {
-                $limite = $this->relogio->now()->modify('-' . (int) $dias[$tipo] . ' days');
+            $arquivos = [];
+            if (isset($dias[$tipo]) || $tipo === self::SEM_LUGAR) {
+                $limite = $this->relogio->now()->modify('-' . (int) ($dias[$tipo] ?? 0) . ' days');
                 // Counting is doing it and going back, so the two can never disagree.
                 $this->banco->con->beginTransaction();
                 try {
                     $linhas = match ($tipo) {
-                        'sigilosas' => $this->sigilosas($limite->format('Y-m-d')),
+                        self::SEM_LUGAR => $this->sigilosas->doDia(),
+                        'sigilosas' => $this->sigilosasDoEvento($limite->format('Y-m-d')),
                         SigilosasGuardadas::RETENCAO => $this->banco->executar('DELETE FROM voluntario_sigilosa_guardada WHERE criado_em < ?', [$limite->format('Y-m-d H:i:s')]),
                         'logistica' => $this->logistica($limite->format('Y-m-d')),
                         'inscricao' => $this->inscricao($limite->format('Y-m-d')),
                         'mensagens' => $this->mensagens($limite->format('Y-m-d H:i:s')),
+                        'fotos' => count($arquivos = $this->fotos->tirarVencidas($limite->format('Y-m-d H:i:s'))),
                     };
                     $gravar ? $this->banco->con->commit() : $this->banco->con->rollBack();
                 } catch (\Throwable $e) {
                     $this->banco->con->rollBack();
                     throw $e;
                 }
-                $resultado[$tipo] = ['dias' => (int) $dias[$tipo], 'linhas' => $linhas];
+                $this->fotos->apagarArquivos($gravar ? $arquivos : []); // A file does not come back with a rollback, so only now.
+                $resultado[$tipo]['linhas'] = $linhas;
+                $resultado[$tipo]['dias'] = isset($dias[$tipo]) ? (int) $dias[$tipo] : null;
             }
         }
         return $resultado;
@@ -83,7 +96,7 @@ final class Retencao
     private const FIM = 'COALESCE((SELECT r.fim FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = e.candidatura_id),
         (SELECT MAX(r.fim) FROM voluntario_inscricao i JOIN voluntario_rodada r USING (campanha_id) WHERE i.inscricao_id = e.inscricao_id))';
 
-    private function sigilosas(string $antesDe): int
+    private function sigilosasDoEvento(string $antesDe): int
     {
         // Written down in the form, so that "deleted on purpose" is not mistaken for "lost" (Envios).
         $this->banco->executar(

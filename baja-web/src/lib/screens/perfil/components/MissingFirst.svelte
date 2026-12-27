@@ -32,7 +32,7 @@
 </script>
 
 <form novalidate bind:this={box} onsubmit={save}>
-	<MissingFields {asked} />
+	<MissingFields {asked} {privacy} />
 	<PrivacyLine {privacy} action="continuar" />
 	<p class="failure" role="alert">{asked.failure}</p>
 	<button type="submit" class="button primary" disabled={isBusy}>Continuar</button>

@@ -12,7 +12,6 @@
 	import type { components } from '#lib/api/app-api.d.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import type { CardOf } from '#lib/screens/perfil/cards.ts';
 	import MissingFirst from '#lib/screens/perfil/components/MissingFirst.svelte';
 	import { MissingData } from '#lib/screens/perfil/missingData.svelte.ts';
 	import { describe } from '#lib/screens/voluntarios/answers.ts';
@@ -48,20 +47,21 @@
 	/** Their history and what they answered about teams are asked in the form itself. */
 	const ASKED_IN_THE_FORM = ['history', 'teams'];
 	const asked = $derived(screen.data === null ? null : new MissingData(screen.data.cards, screen.data.missing.filter(({ card }) => !ASKED_IN_THE_FORM.includes(card))));
-	const historyToAsk = $derived(screen.data?.missing.some(({ card }) => card === 'history') ? (screen.data.cards.find((card): card is CardOf<'history'> => card.code === 'history') ?? null) : null);
+	const history = $derived(screen.data?.history?.code === 'history' ? screen.data.history : null);
 
 	let sent = $state.raw<Sent | null>(null);
 	/** What the open dialog is about: a part of the event, everything, or nothing (closed). */
 	let leaving = $state.raw<SignupPart | 'everything' | null>(null);
 
-	// After leaving, there is less to say. The heading and what is under it
-	// keep the height they had, so that the buttons below do not jump when the
-	// answer comes.
+	// After leaving, there is less to say, and what they cannot eat is deleted
+	// from their answers. The heading, what is under it and the answers keep
+	// the height they had, so that the buttons below do not jump.
 	let heading = $state<HTMLElement>();
 	let status = $state<HTMLElement>();
-	let held = $state.raw({ heading: 0, status: 0 });
+	let answers = $state<HTMLElement>();
+	let held = $state.raw({ heading: 0, status: 0, answers: 0 });
 	$effect(() => {
-		if (leaving !== null) held = { heading: heading?.offsetHeight ?? 0, status: status?.offsetHeight ?? 0 };
+		if (leaving !== null) held = { heading: heading?.offsetHeight ?? 0, status: status?.offsetHeight ?? 0, answers: answers?.offsetHeight ?? 0 };
 	});
 
 	async function onsent(answer: Sent) {
@@ -106,7 +106,7 @@
 					<p class="first">Antes, o que falta no seu perfil. Pedimos uma vez, e vale para os próximos anos.</p>
 					<MissingFirst {asked} privacy={data.profile_privacy} onsaved={goOn} />
 				{:else}
-					{#key draft}<SignupForm {draft} teams={data.teams.text} history={historyToAsk} {onsent} />{/key}
+					{#key draft}<SignupForm {draft} teams={data.teams} rules={data.rules} load={() => session.get<SignupScreen>(`/volunteer/signup${query}`)} {history} {onsent} />{/key}
 				{/if}
 			{:else if !wasSent && data.not_for_them !== null}
 				<Notice title="Esta inscrição não é para você">{data.not_for_them}</Notice>
@@ -150,7 +150,9 @@
 
 				{#if signup.state !== 'withdrawn'}
 					<h3>O que você respondeu</h3>
-					<AnswerList rows={data.sent_answers.map((answer, index) => ({ key: String(index), question: answer.text, lines: describe(answer.type, answer.value) }))} />
+					<div bind:this={answers} style:min-height="{held.answers}px">
+						<AnswerList rows={data.sent_answers.map((answer, index) => ({ key: String(index), question: answer.text, lines: describe(answer.type, answer.value) }))} />
+					</div>
 					<button type="button" class="as-link" onclick={() => (leaving = 'everything')}>Desistir de toda a inscrição</button>
 				{/if}
 			{/if}

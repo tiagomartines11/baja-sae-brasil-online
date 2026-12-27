@@ -279,6 +279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/profile/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Names of courses or of schools, while somebody types one. A search, not a change */
+        post: operations["suggestEducation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/profile/history/options": {
         parameters: {
             query?: never;
@@ -344,6 +361,44 @@ export interface paths {
         put: operations["setNeverTookPart"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A photo of a volunteer. No photo has another address
+         * @description For the person, for HR, and for whoever has a place in the same event between its result and its last day. For anybody else it is a 404, the same as a code that does not exist: show the initials then.
+         */
+        get: operations["getPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the photo, in the place of the one before */
+        put: operations["savePhoto"];
+        post?: never;
+        /** Deletes the photo */
+        delete: operations["deletePhoto"];
         options?: never;
         head?: never;
         patch?: never;
@@ -614,7 +669,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The sensitive answers of one sign-up of this person */
+        /** The sensitive answers of one sign-up of this person, who has a place */
         post: operations["readSensitiveAnswers"];
         delete?: never;
         options?: never;
@@ -633,6 +688,23 @@ export interface paths {
         put?: never;
         /** Why the standing changed */
         post: operations["readStandingReason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/remove-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes a photo that is not suitable. Nothing else of the person changes */
+        post: operations["removePhoto"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1073,6 +1145,8 @@ export interface components {
             contact: string | null;
             /** @description Null for a visitor, for an account not connected to a person yet, and for everybody while registration_open is false */
             me: null | {
+                /** @description Why HR removed their photo, until they send another */
+                photo_removed: string | null;
                 first_name: string;
                 /** @description Asked when which event is theirs depends on it, and we do not know it. Null most of the time */
                 education: null | {
@@ -1123,6 +1197,8 @@ export interface components {
             /** @description Nothing is known of what they did at Baja: the page may ask why they want to take part */
             asks_motivation: boolean;
             missing: components["schemas"]["MissingField"][];
+            /** @description Null: the program has none */
+            rules: components["schemas"]["VolunteerRules"] | null;
             privacy: components["schemas"]["PrivacyShown"];
             cards: components["schemas"]["ProfileCard"][];
         };
@@ -1153,11 +1229,16 @@ export interface components {
             missing: components["schemas"]["MissingField"][];
             /** @description Only those named in "missing" */
             cards: components["schemas"]["ProfileCard"][];
+            /** @description What they did in other years: asked in the form when it is missing, and shown there in short. Null when there is no form */
+            history: components["schemas"]["ProfileCard"] | null;
             profile_privacy: components["schemas"]["PrivacyShown"];
+            /** @description What they answered about teams, as in TeamsCard. Both null: never */
             teams: {
-                /** @description What they answered about teams, in their own words. Null: never */
+                has_tie: boolean | null;
                 text: string | null;
             };
+            /** @description Null: the program has none */
+            rules: components["schemas"]["VolunteerRules"] | null;
             form: components["schemas"]["Form"] | null;
             privacy: components["schemas"]["Agreement"] | null;
             answers: components["schemas"]["Answers"];
@@ -1184,8 +1265,8 @@ export interface components {
             was_seen: boolean;
         };
         /** @enum {unknown} */
-        ProfileCardCode: "contact" | "identity" | "education" | "work" | "history" | "teams" | "preferences";
-        ProfileCard: components["schemas"]["ContactCard"] | components["schemas"]["IdentityCard"] | components["schemas"]["EducationCard"] | components["schemas"]["WorkCard"] | components["schemas"]["HistoryCard"] | components["schemas"]["TeamsCard"] | components["schemas"]["PreferencesCard"];
+        ProfileCardCode: "contact" | "identity" | "photo" | "education" | "work" | "history" | "teams" | "preferences";
+        ProfileCard: components["schemas"]["ContactCard"] | components["schemas"]["IdentityCard"] | components["schemas"]["PhotoCard"] | components["schemas"]["EducationCard"] | components["schemas"]["WorkCard"] | components["schemas"]["HistoryCard"] | components["schemas"]["TeamsCard"] | components["schemas"]["PreferencesCard"];
         /** @description What this person is asked in this card. A field that is not here is not shown */
         CardFields: {
             [key: string]: {
@@ -1193,6 +1274,27 @@ export interface components {
                 /** @description Why we ask, in one line */
                 why: string;
             };
+        };
+        Photo: {
+            /** @description The code to ask for it with, in /api/app/photo. Null: there is none */
+            photo: string | null;
+            sent_at: string | null;
+            /** @description HR removed it, and they have not sent another */
+            removed: null | {
+                at: string;
+                /** @description The person reads this */
+                reason: string;
+            };
+        };
+        /** @description Only where the program asks for a photo */
+        PhotoCard: {
+            /** @constant */
+            code: "photo";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: components["schemas"]["Photo"];
         };
         /** @description Field to what is wrong with what is on file, missing from it, or waiting for "Continua igual". A field of a list: "items.0.year" */
         CardProblems: {
@@ -1252,7 +1354,10 @@ export interface components {
                 items: components["schemas"]["Education"][];
                 /** @description False: from an old spreadsheet, or a graduation year that passed. Saving the same list confirms it */
                 is_confirmed: boolean;
+                /** @description The ones to choose from */
                 levels: components["schemas"]["CodeAndLabel"][];
+                /** @description Of courses saved long ago. They can stay, and need no school */
+                old_levels: components["schemas"]["CodeAndLabel"][];
             };
         };
         WorkCard: {
@@ -1340,6 +1445,11 @@ export interface components {
             /** @description They said it is wrong, and HR answered that it is right */
             is_settled: boolean;
         };
+        TeamsAnswer: {
+            has_tie: boolean;
+            /** @description With yes. Which team and what tie */
+            text?: string;
+        };
         TeamsCard: {
             /** @constant */
             code: "teams";
@@ -1348,6 +1458,8 @@ export interface components {
             fields: components["schemas"]["CardFields"];
             problems: components["schemas"]["CardProblems"];
             data: {
+                /** @description "Você tem ligação ativa com alguma equipe?" Null: never answered, or answered before there was a yes and a no, and then "text" says it */
+                has_tie: boolean | null;
                 /** @description In their own words. Not what HR decided about it */
                 text: string | null;
                 answered_at: string | null;
@@ -1372,7 +1484,7 @@ export interface components {
                 }[];
             };
         };
-        /** @description What changed in the card; a field that is not here stays as it is. contact: phone. identity: name, nickname, and cpf or has_no_cpf (true). education: items, always the whole list. work: company, city, areas. teams: text. preferences: shirt, receives_invitations. history is saved a fact at a time, in its own addresses. */
+        /** @description What changed in the card; a field that is not here stays as it is. contact: phone. identity: name, nickname, and cpf or has_no_cpf (true). education: items, always the whole list. work: company, city, areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations. history is saved a fact at a time, in its own addresses. */
         ProfileCardData: {
             phone?: string | null;
             name?: string | null;
@@ -1463,6 +1575,18 @@ export interface components {
             version: string;
             url: string | null;
             body: string | null;
+        };
+        /** @description The rules for the volunteers of a program. Everybody agrees once with each version, to register or to sign up */
+        VolunteerRules: {
+            id: number;
+            title: string;
+            version: string;
+            url: string;
+            body: string;
+            /** @description This person agreed with this version. Nothing to ask */
+            is_accepted: boolean;
+            /** @description They agreed with an earlier version and not with this one */
+            have_changed: boolean;
         };
         /** @description What the page showed. If the registration changed since, nothing is done and the answer is out_of_date */
         RegistrationSeen: {
@@ -1618,9 +1742,13 @@ export interface components {
             relation: null | {
                 /** @description Of this answer: another answer has another number */
                 id: number;
-                /** @description Their own words, whole */
-                text: string;
-                /** @description Null while HR did not decide */
+                /** @description Null: answered in words only, before there was a yes and a no */
+                has_tie: boolean | null;
+                /** @description Their own words, whole. Null: they said no */
+                text: string | null;
+                /** @description HR has to read it. A no waits only when they said something else before */
+                is_waiting: boolean;
+                /** @description Null when HR did not decide */
                 result: components["schemas"]["RelationResult"] | null;
             };
             /** @description What to look at before approving. Empty, and it can be approved together with others */
@@ -1629,6 +1757,8 @@ export interface components {
             mistakes: number;
         };
         Registration: {
+            /** @description Null: the program asks for none */
+            photo: null | components["schemas"]["Photo"];
             /** @description The seats they have today. A seat is not a rank: somebody may have both */
             committees: {
                 name: string;
@@ -1726,7 +1856,12 @@ export interface components {
             relation_record: null | {
                 answered_at: string;
                 evaluation: null | components["schemas"]["RelationEvaluation"];
-                /** @description The last other answer HR had decided about */
+                /** @description Only for a no that waits: what they had said before it, also when HR never read that */
+                replaced: null | {
+                    text: string;
+                    at: string;
+                };
+                /** @description The last answer HR decided about, when it was not this one */
                 previous: null | {
                     text: string;
                     evaluation: components["schemas"]["RelationEvaluation"];
@@ -1816,6 +1951,17 @@ export interface components {
             content: {
                 "application/json": {
                     card: components["schemas"]["HistoryCard"];
+                };
+            };
+        };
+        /** @description The card as it is now */
+        PhotoCard: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    card: components["schemas"]["PhotoCard"];
                 };
             };
         };
@@ -2183,6 +2329,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Of the rules they ticked. Null: nothing was ticked, because they agreed with this version before or the program has none */
+                    rules_id: number | null;
                     /** @description Of the privacy notice that was shown */
                     privacy_id: number;
                     /** @description Card code to what was filled in. The errors have the card first: "contact.phone" */
@@ -2253,13 +2401,15 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description As when they register */
+                    rules_id: number | null;
                     /** @description Of the form that was on the screen */
                     version_id: number;
                     /** @description Of the privacy notice that was shown */
                     privacy_id: number;
                     answers: components["schemas"]["Answers"];
-                    /** @description What changed in what they answered about teams. Null: it is still the same */
-                    teams: string | null;
+                    /** @description What they answer now about teams. Null: it is still the same */
+                    teams: components["schemas"]["TeamsAnswer"] | null;
                 };
             };
         };
@@ -2436,6 +2586,41 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    suggestEducation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {unknown} */
+                    field: "course" | "school";
+                    /** @description With fewer than two letters, nothing is found */
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The best first. A name that is not here may be saved too */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        names: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getHistoryOptions: {
         parameters: {
             query?: never;
@@ -2561,6 +2746,80 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getPhoto: {
+        parameters: {
+            query: {
+                /** @description Random, and another one for each photo */
+                code: string;
+                /** @description A square: "small" has up to 256 px, for lists, and "large" up to 1200 px */
+                size: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. Only their own browser may keep it, for 5 minutes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    savePhoto: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: byte
+                     * @description A JPEG, PNG or WebP in base64, already square and at most 1200 px. The whole request must have less than 1 MB
+                     */
+                    photo: string;
+                    /** @description The policy the page showed */
+                    privacy_id: number;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["PhotoCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deletePhoto: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            200: components["responses"]["PhotoCard"];
             default: components["responses"]["Error"];
         };
     };
@@ -2746,17 +3005,22 @@ export interface operations {
                          */
                         attention?: "phone" | "email" | "name" | "history";
                         /**
-                         * @description What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked
+                         * @description What HR decided about their answer on teams. aguarda: nobody read it yet. sem_vinculo: they said no, and it needs nobody. nenhuma: they were never asked
                          * @enum {unknown}
                          */
-                        relation?: "aguarda" | "sem_impedimento" | "restrito" | "nao_elegivel" | "nenhuma";
+                        relation?: "aguarda" | "sem_impedimento" | "restrito" | "nao_elegivel" | "sem_vinculo" | "nenhuma";
                     };
+                    /**
+                     * @description The column to sort by, "-" for the other way round. check: how many things HR has to look at. Without it: who has waited longest comes first; those only imported, last
+                     * @enum {unknown}
+                     */
+                    sort?: "name" | "-name" | "sent" | "-sent" | "state" | "-state" | "rank" | "-rank" | "check" | "-check";
                     page: number;
                 };
             };
         };
         responses: {
-            /** @description Who has waited longest comes first; those only imported, last */
+            /** @description One page of the list */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3205,6 +3469,8 @@ export interface operations {
                             question: string;
                             /** @description Null when it was left blank */
                             answer: string | null;
+                            /** @description False: they said it when they signed up, and did not confirm it yet for the event */
+                            is_confirmed: boolean;
                         }[];
                     };
                 };
@@ -3244,6 +3510,46 @@ export interface operations {
                 content: {
                     "application/json": {
                         reason: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removePhoto: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description The code of the one on the screen. Refused when they sent another meanwhile */
+                    photo: string;
+                    /** @description The person reads this */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description As it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        photo: components["schemas"]["Photo"];
                     };
                 };
             };

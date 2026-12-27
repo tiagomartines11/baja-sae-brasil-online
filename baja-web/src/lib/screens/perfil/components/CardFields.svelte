@@ -7,11 +7,15 @@
 <script lang="ts">
 	import type { CardDraft } from '../cardDraft.svelte.ts';
 	import ChoiceField from './ChoiceField.svelte';
+	import type { Profile } from '../cards.ts';
 	import CourseFields from './CourseFields.svelte';
 	import FieldFrame from './FieldFrame.svelte';
+	import PhoneField from './PhoneField.svelte';
+	import PhotoField from './PhotoField.svelte';
+	import TeamsFields from './TeamsFields.svelte';
 	import TextField from './TextField.svelte';
 
-	let { draft, only }: { draft: CardDraft; only?: string[] } = $props();
+	let { draft, only, privacy }: { draft: CardDraft; only?: string[]; privacy: Profile['privacy'] } = $props();
 
 	const card = $derived(draft.card);
 	const has = (field: string) => field in card.fields && (only === undefined || only.includes(field));
@@ -25,7 +29,7 @@
 </script>
 
 {#if card.code === 'contact'}
-	{#if has('phone')}<TextField {draft} path="phone" label="Celular, com DDD" maxlength={30} type="tel" autocomplete="tel" />{/if}
+	{#if has('phone')}<PhoneField {draft} path="phone" />{/if}
 {:else if card.code === 'identity'}
 	{#if has('name')}<TextField {draft} path="name" label="Nome completo" maxlength={200} autocomplete="name" />{/if}
 	{#if has('nickname')}<TextField {draft} path="nickname" label="Como prefere ser chamado" maxlength={60} autocomplete="nickname" />{/if}
@@ -37,8 +41,10 @@
 			Sou estrangeiro e não tenho CPF
 		</label>
 	{/if}
+{:else if card.code === 'photo'}
+	{#if has('photo')}<PhotoField {draft} {privacy} />{/if}
 {:else if card.code === 'education'}
-	{#if has('items')}<CourseFields {draft} levels={card.data.levels} />{/if}
+	{#if has('items')}<CourseFields {draft} levels={card.data.levels} oldLevels={card.data.old_levels} />{/if}
 {:else if card.code === 'work'}
 	{#if has('company')}<TextField {draft} path="company" label="Empresa" maxlength={120} autocomplete="organization" />{/if}
 	{#if has('city')}<TextField {draft} path="city" label="Cidade" maxlength={100} autocomplete="address-level2" />{/if}
@@ -62,7 +68,7 @@
 		</FieldFrame>
 	{/if}
 {:else if card.code === 'teams'}
-	{#if has('text')}<TextField {draft} path="text" label="Qual é a sua ligação com equipes?" maxlength={2000} rows={4} />{/if}
+	{#if has('text')}<TeamsFields {draft} />{/if}
 {:else if card.code === 'preferences'}
 	{#if has('receives_invitations')}
 		<ChoiceField {draft} path="receives_invitations" label="Convites por e-mail" options={[{ value: true, label: 'Quero receber' }, { value: false, label: 'Não quero' }]} />

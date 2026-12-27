@@ -10,7 +10,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, logIn, test } from './fixtures';
-import { accountOf, linksOf, openAs, slowAnswers } from './volunteers';
+import { accountOf, cardOf, expectPhoto, linksOf, openAs, sendPhoto, slowAnswers } from './volunteers';
 
 const LIST = '/gestao/voluntarios?prog=BAJA';
 const record = (info: TestInfo) => `/gestao/voluntarios/cadastro?prog=BAJA&id=${linksOf(info).record}`;
@@ -58,6 +58,44 @@ test('HR approves somebody with the suggested rank, and the person reads it', as
 	await expect(hers.getByText('Aprovado', { exact: true })).toBeVisible();
 	await expect(hers.getByText('Só o RH pode ler isto')).toHaveCount(0);
 	await hers.close();
+});
+
+test('the list sorted by a column, whose width stays the same', async ({ page }, info) => {
+	await openAs(page, accountOf('rh', info), LIST);
+	await search(page, `de ${info.project.name}`);
+	const names = async () => (await page.locator('tbody .name a').allTextContents()).map((name) => name.trim());
+	const inOrder = async (direction: 1 | -1) => {
+		await expect(page.locator('table')).toHaveAttribute('aria-busy', 'false');
+		const shown = await names();
+		expect(shown.length).toBeGreaterThan(5);
+		expect(shown).toEqual([...shown].sort((one, other) => direction * one.localeCompare(other, 'pt-BR')));
+	};
+	if (info.project.name === 'celular') {
+		// On a phone each person is a card: there is no header to press.
+		await page.getByLabel('Ordem').selectOption('Nome');
+		await expect(page.locator('table')).toHaveAttribute('aria-busy', 'true');
+		await inOrder(1);
+		return;
+	}
+	const header = (name: string) => page.getByRole('columnheader', { name });
+	const widths = () => page.locator('thead th').evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+	await expect(header('Nome')).toBeVisible();
+	const before = await widths();
+	const button = header('Nome').getByRole('button');
+	for (const [sorted, direction] of [['ascending', 1], ['descending', -1]] as const) {
+		await button.click();
+		await expect(header('Nome')).toHaveAttribute('aria-sort', sorted);
+		await inOrder(direction);
+		expect(await widths()).toEqual(before);
+	}
+	// Another column, and a third press on it: the list's own order again.
+	for (const sorted of ['ascending', 'descending', 'none']) {
+		await header('Cargo').getByRole('button').click();
+		await expect(header('Cargo')).toHaveAttribute('aria-sort', sorted);
+		await expect(header('Nome')).toHaveAttribute('aria-sort', 'none');
+		await expect(page.locator('table')).toHaveAttribute('aria-busy', 'false');
+		expect(await widths()).toEqual(before);
+	}
 });
 
 test('two people of HR: the second one is told that it was already decided', async ({ page, browser }, info) => {
@@ -207,8 +245,10 @@ test('a record: what is there, and what has to be asked for', async ({ page }, i
 	// None of the three restricted things came with the page.
 	for (const secret of [cpf, 'Motivo que poucos podem ler', 'Vegana']) await expect(page.locator('main')).not.toContainText(secret);
 
+	// She signed up for two events, and has a place in one: only there can somebody read what she eats.
+	await expect(page.getByRole('button', { name: 'Ver respostas reservadas' })).toHaveCount(1);
 	const dialog = page.getByRole('dialog');
-	for (const [button, secret] of [['Ver o CPF completo', cpf], ['Ver o motivo da situação', 'Motivo que poucos podem ler'], ['Ver respostas reservadas', 'Vegana']]) {
+	for (const [button, secret] of [['Ver o CPF completo', cpf], ['Ver o motivo da situação', 'Motivo que poucos podem ler'], ['Ver respostas reservadas', 'Vegana (ainda não confirmada)']]) {
 		await page.getByRole('button', { name: button }).click();
 		await dialog.getByRole('button', { name: 'Ver' }).click();
 		await expect(dialog.getByRole('alert')).toHaveText('Diga para que você precisa ver isto.');
@@ -413,4 +453,38 @@ test('one person let into an event for others, and taken out again', async ({ pa
 	await dialog.getByRole('button', { name: 'Guardar' }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByText('Quem já é formado')).toBeVisible();
+});
+
+test('HR removes a photo that is not suitable: the person reads why, sends another, and loses nothing', async ({ page, browser }, info) => {
+	const name = `Flávia Fotografada de ${info.project.name}`;
+	const hers = await (await browser.newContext()).newPage();
+	await openAs(hers, accountOf('foto', info), '/perfil');
+	await sendPhoto(hers);
+
+	await openAs(page, accountOf('rh', info), LIST);
+	await openRecord(page, name);
+	await expectPhoto(page, `Foto de ${name}`);
+	const section = page.getByRole('region', { name: 'Foto', exact: true });
+	await section.getByRole('button', { name: 'Retirar a foto' }).click();
+	const dialog = page.getByRole('dialog', { name: `Retirar a foto de ${name}?` });
+	await dialog.getByRole('button', { name: 'Retirar a foto' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escreva o motivo. A pessoa vai ler.');
+	await dialog.getByLabel(/^Motivo/).fill('Não dá para ver o seu rosto.');
+	await dialog.getByRole('button', { name: 'Retirar a foto' }).click();
+	await expect(section).toContainText('A pessoa ainda não enviou outra.');
+	await expect(section.getByRole('img')).toHaveCount(0);
+	await expect(decision(page).getByText('Em análise')).toBeVisible(); // nothing else changed
+
+	await hers.goto('/voluntarios');
+	await expect(hers.getByText('Motivo: Não dá para ver o seu rosto.')).toBeVisible();
+	await hers.getByRole('link', { name: 'Enviar outra foto' }).click();
+	await expect(cardOf(hers, 'Foto')).toContainText('Não dá para ver o seu rosto.');
+	await sendPhoto(hers);
+	await expect(cardOf(hers, 'Foto')).not.toContainText('O RH retirou');
+	await hers.goto('/voluntarios');
+	await expect(hers.getByText('Olá, Flávia.')).toBeVisible();
+	await expect(hers.getByText('O RH retirou a sua foto')).toHaveCount(0);
+	await page.reload();
+	await expectPhoto(page, `Foto de ${name}`);
+	await hers.context().close();
 });

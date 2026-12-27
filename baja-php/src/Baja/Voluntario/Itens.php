@@ -47,6 +47,7 @@ final class Itens
         private Textos $textos,
         private ValoresConhecidos $conhecidos,
         private SigilosasGuardadas $guardadas,
+        private SigilosasPorLugar $porLugar,
     ) {
     }
 
@@ -158,12 +159,13 @@ final class Itens
      * has checked that the candidacy is theirs (Inscricoes::exigirDona).
      *
      * "sigilosas" has the diet, which nobody else may be shown: what they
-     * answered for this event, or else what they kept from another one. Both
-     * count only once they send them, with the consent given again.
+     * answered here, or else when they signed up, or else what they kept from
+     * another event. The last two count as confirmed only once they send them
+     * here, with the consent given again.
      *
      * @return array{valores: array<string, mixed>, sigilosas: array<string, mixed>, sigilosas_de: ?string, pode_guardar: bool}
      *         valores: by question code, as responder() takes them;
-     *         sigilosas: by question code, what goes in "valor"; sigilosas_de: "este_evento", "guardadas" or null;
+     *         sigilosas: by question code, what goes in "valor"; sigilosas_de: "este_evento", "inscricao", "guardadas" or null;
      *         pode_guardar: offer "Guardar para o próximo evento", always unticked
      */
     public function preenchimento(int $itemId, int $candidaturaId): array
@@ -180,6 +182,14 @@ final class Itens
             $sigilosas += $valor === null ? [] : [$p['codigo'] => $valor];
         }
         $de = $dadas !== [] ? 'este_evento' : null; // Also when they left it blank for this event: that is their answer.
+        if ($de === null && $sensiveis !== []) {
+            $daInscricao = $this->envios->daInscricao((int) $c['campanha_id'], [$pessoaId], array_column($sensiveis, 'codigo'))[$pessoaId]['valores'] ?? [];
+            foreach ($sensiveis as $p) {
+                $valor = isset($daInscricao[$p['codigo']]) ? ValoresConhecidos::inteira($p, $daInscricao[$p['codigo']]) : null; // An option that is not there any more: asked again.
+                $sigilosas += $valor === null ? [] : [$p['codigo'] => $valor];
+            }
+            $de = $sigilosas === [] ? null : 'inscricao';
+        }
         if ($de === null && $sensiveis !== []) {
             $sigilosas = $this->guardadas->daPropriaPessoa($pessoaId, (string) $c['programa_id'], $perguntas);
             $de = $sigilosas === [] ? null : 'guardadas';
@@ -210,6 +220,7 @@ final class Itens
         $respostas = Respostas::conferir($perguntas, $entrada);
         $this->banco->transacao(function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId, $guardar): void {
             $this->envios->gravar(Dono::item((int) $c['inscricao_id'], $itemId, $candidaturaId), $versaoId, $perguntas, $respostas, rascunho: false);
+            $this->porLugar->respondeu((int) $c['inscricao_id']);
             $this->guardadas->trocar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas, $guardar);
             $fatos = Fatos::em($perguntas, $respostas);
             if ($fatos['camiseta'] !== null) {
@@ -307,13 +318,28 @@ final class Itens
         return !$item['feito'] && !$item['atrasado'] && $item['prazo'] !== null && $item['lembretes'] !== null && $item['tipo'] !== 'equipe';
     }
 
-    /** Totals with no names, of everybody with a place in the round. See Envios::totais(). */
+    /**
+     * Totals with no names, of everybody with a place in the round.
+     *
+     * @return array{responderam: int, sem_resposta: int, nao_confirmadas: int, perguntas: array<string, mixed>}
+     *         nao_confirmadas: people who answered a sensitive question when they signed up, and have not confirmed it here. They are counted in "perguntas" (see Envios::totais());
+     *         sem_resposta: people who said nothing at all, in either place
+     */
     public function totais(int $itemId): array
     {
         $item = $this->item($itemId);
-        $pessoas = array_column($this->comLugar((int) $item['rodada_id']), 'candidatura_id');
-        $envios = array_values(array_filter(array_map(static fn(array $porItem) => $porItem[$itemId] ?? null, $this->envios->respondidos($pessoas))));
-        return ['responderam' => count($envios), 'sem_resposta' => count($pessoas) - count($envios), 'perguntas' => $this->envios->totais($envios)];
+        $comLugar = $this->comLugar((int) $item['rodada_id']);
+        $pessoas = array_column($comLugar, 'candidatura_id');
+        $envios = array_filter(array_map(static fn(array $porItem) => $porItem[$itemId] ?? null, $this->envios->respondidos($pessoas)));
+        $faltam = array_filter($comLugar, static fn(array $c) => !isset($envios[$c['candidatura_id']]));
+        $sensiveis = $item['formulario_id'] === null ? [] : array_column($this->banco->linhas(
+            'SELECT codigo, enunciado FROM voluntario_pergunta WHERE sensivel = 1 AND versao_id = ?', [$this->formularios->versaoAtual((int) $item['formulario_id'])]
+        ), 'enunciado', 'codigo');
+        $naoConfirmadas = $this->envios->daInscricao((int) $this->rodada((int) $item['rodada_id'])['campanha_id'], array_map(intval(...), array_values(array_column($faltam, 'pessoa_id'))), array_map(strval(...), array_keys($sensiveis)));
+        return [
+            'responderam' => count($envios), 'sem_resposta' => count($faltam) - count($naoConfirmadas), 'nao_confirmadas' => count($naoConfirmadas),
+            'perguntas' => $this->envios->totais(array_values($envios), array_column($naoConfirmadas, 'valores'), $sensiveis),
+        ];
     }
 
     /**

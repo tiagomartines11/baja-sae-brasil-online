@@ -11,6 +11,7 @@ RUN apk add --no-cache \
         unzip \
         libpng-dev \
         libjpeg-turbo-dev \
+        libwebp-dev \
         freetype-dev \
         libxml2-dev \
         oniguruma-dev \
@@ -23,9 +24,10 @@ RUN apk add --no-cache \
         make \
         pkgconf \
         linux-headers \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j$(nproc) \
         gd \
+        exif \
         mysqli \
         pdo_mysql \
         mbstring \

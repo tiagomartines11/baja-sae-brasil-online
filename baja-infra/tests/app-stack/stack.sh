@@ -5,6 +5,7 @@
 #     baja-infra/tests/app-stack/stack.sh up         build and start; waits until it answers
 #     baja-infra/tests/app-stack/stack.sh browser    the browser tests (needs `up` first)
 #     baja-infra/tests/app-stack/stack.sh volunteers made-up volunteers, to try their pages by hand
+#     baja-infra/tests/app-stack/stack.sh emails     sends the volunteers' e-mails that wait in the queue, and shows them
 #     baja-infra/tests/app-stack/stack.sh php        the logged-in API's tests (needs `up` first)
 #     baja-infra/tests/app-stack/stack.sh compose …  any docker compose command, e.g. `logs nginx`
 #     baja-infra/tests/app-stack/stack.sh down       stop it and delete ITS data
@@ -120,6 +121,13 @@ case "${1:-}" in
     volunteers)
         as_db_root php /var/www/app-stack/seed-volunteers.php
         ;;
+    emails)
+        # In production a scheduled command sends them, slowly. Here nothing
+        # leaves the stack, so there is no reason to wait between two.
+        compose exec -T baja-app php scripts/voluntarios-emails.php --enviar --maximo=1000 --por-minuto=60000 < /dev/null || sent=$?
+        compose exec -T baja-app php /var/www/app-stack/show-emails.php < /dev/null
+        exit "${sent:-0}"
+        ;;
     compose)
         shift
         compose "$@"
@@ -128,7 +136,7 @@ case "${1:-}" in
         compose --profile browser --profile dev --profile tools down -v --remove-orphans
         ;;
     *)
-        sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

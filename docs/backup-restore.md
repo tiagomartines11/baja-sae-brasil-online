@@ -6,7 +6,7 @@ reading this at 2am during an event, start at
 
 What is backed up: the three databases (`baja_resultados`, `phpbb_baja`,
 `phpbb_formula`), each forum's attachments and uploaded avatars, the timer
-sounds generated on the server, the LGPD erasure log, and, once an event
+sounds generated on the server, volunteers' photos, the LGPD erasure log, and, once an event
 is finished, a frozen copy of its published results. What is not, and
 why, is in [What is not in the backups](#what-is-not-in-the-backups).
 
@@ -67,6 +67,7 @@ daily/20261025T070000Z/
     phpbb_baja-files.tar.gz.age       phpbb_baja-files.tar.gz.age.sha256
     phpbb_formula-files.tar.gz.age    phpbb_formula-files.tar.gz.age.sha256
     baja-app-sons.tar.gz.age          baja-app-sons.tar.gz.age.sha256
+    baja-arquivos.tar.gz.age          baja-arquivos.tar.gz.age.sha256
     erasure-log.jsonl.age             erasure-log.jsonl.age.sha256
     manifest.json
 
@@ -84,6 +85,7 @@ one; every night's manifest names the copy that matches that night's
 |---|---|---|
 | `phpbb_baja-files`, `phpbb_formula-files` | `files/` (attachments) and `images/avatars/upload/` (avatars) | `/srv/baja/phpbb-<forum>/files`, `/srv/baja/phpbb-<forum>/avatars` |
 | `baja-app-sons` | `gerados/`, the timer sounds made by text to speech | `baja-php/juiz/sons/gerados/` in the checkout |
+| `baja-arquivos` | `fotos/`, volunteers' photos. Personal data | `/srv/baja/arquivos/fotos` |
 
 The run id is UTC (`T070000Z` is 04:00 in São Paulo).
 
@@ -589,6 +591,26 @@ age -d -i /path/to/escrow.key baja-app-sons.tar.gz.age \
 (`gerados/` must stay writable by php-fpm; the baja-app entrypoint makes it
 so on its next start.)
 
+Volunteers' photos belong with `baja_resultados`, whose rows say which file is
+whose. Restore the database first, **from the same run**, and replay the
+erasures. Then:
+
+```
+sudo mkdir -p /srv/baja/arquivos
+age -d -i /path/to/escrow.key baja-arquivos.tar.gz.age \
+    | sudo tar -xzf - -C /srv/baja/arquivos --numeric-owner
+docker compose -f docker-compose.yml -f docker-compose.prod.yml restart baja-app
+docker compose -f docker-compose.yml -f docker-compose.prod.yml restart nginx
+docker compose exec baja-app php scripts/voluntarios-retencao.php
+```
+
+The last command only counts. `fotos_sem_dono` are files that no row points to:
+those of the people whose erasure you replayed, and of whoever changed their
+photo that night. **Expected: about as many as those.** With `--gravar` they are
+deleted, except the ones written in the last 24 hours, which wait for the next
+day. If it says `ATENÇÃO`, read
+[Photos](voluntarios.md#photos) before anything else.
+
 ## Restore the erasure log
 
 ```
@@ -923,6 +945,7 @@ the whole round trip this way; see [Acceptance tests](#acceptance-tests).
 | `baja_resultados` | 35 days | 24 months | indefinite |
 | `phpbb_baja`, `phpbb_formula` and their `-files` | 35 days | 6 months | not written |
 | `baja-app-sons`, `erasure-log` | 35 days | 24 months | not written |
+| `baja-arquivos` (photos) | 35 days | not written | not written |
 | `events/` | — | — | — (kept indefinitely, never pruned) |
 | `secrets/` (the `.env` copies) | — | — | — (kept indefinitely, never pruned) |
 

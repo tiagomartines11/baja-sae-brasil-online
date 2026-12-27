@@ -4,19 +4,21 @@
 	last the commitment.
 -->
 <script lang="ts">
-	import { site } from '#site';
 	import { tick } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import type { CardOf } from '#lib/screens/perfil/cards.ts';
-	import HistoryCard from '#lib/screens/perfil/components/HistoryCard.svelte';
+	import { isFilledIn } from '#lib/screens/perfil/history.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import { isSettled, type Question } from '../answers.ts';
 	import type { FormDraft } from '../formDraft.svelte.ts';
 	import { VOLUNTEER_PATH, type Signup } from '../nextStep.ts';
-	import { TeamsReply } from '../teamsReply.svelte.ts';
+	import { RulesReply, type VolunteerRules } from '../rulesReply.svelte.ts';
+	import { TeamsReply, type TeamsBefore } from '../teamsReply.svelte.ts';
 	import AgreementText from './AgreementText.svelte';
 	import Field from './Field.svelte';
+	import Rules from './Rules.svelte';
+	import SignupHistory from './SignupHistory.svelte';
 	import TeamsAnswer from './TeamsAnswer.svelte';
 
 	export interface Sent {
@@ -26,13 +28,19 @@
 	let {
 		draft,
 		teams,
-		history: historyToAsk,
+		rules,
+		load,
+		history: historyAtFirst,
 		onsent
 	}: {
 		draft: FormDraft;
-		/** What they answered before, in their own words. */
-		teams: string | null;
-		/** The card, when they never said what they did at Baja. Null: it is not asked. */
+		/** What they answered before. */
+		teams: TeamsBefore;
+		/** Of the program. Null: it has none. */
+		rules: VolunteerRules | null;
+		/** Asks the API again for this sign-up. */
+		load: () => Promise<{ rules: VolunteerRules | null }>;
+		/** What they did at Baja. Asked when they never said it. Null: this person has no such card. */
 		history: CardOf<'history'> | null;
 		onsent: (answer: Sent) => void;
 	} = $props();
@@ -41,10 +49,14 @@
 	// svelte-ignore state_referenced_locally
 	const reply = new TeamsReply(teams);
 	// svelte-ignore state_referenced_locally
-	let history = $state.raw(historyToAsk);
+	const rulesReply = new RulesReply(rules, load);
+	/** Refused, and the page does not know yet whether it was because of new rules. */
+	let isAskingWhy = $state(false);
+	// svelte-ignore state_referenced_locally
+	let history = $state.raw(historyAtFirst);
 	let historyError = $state('');
 	let isAddingHistory = $state(false);
-	const hasHistory = $derived(history === null || history.data.never_took_part || history.data.facts.length > 0);
+	const hasHistory = $derived(history === null || isFilledIn(history));
 
 	let box = $state<HTMLElement>();
 	let isSent = false;
@@ -62,15 +74,18 @@
 		event.preventDefault();
 		historyError = hasHistory ? '' : 'Adicione um evento, ou marque "Nunca participei".';
 		// All of them, so that everything wrong is said at once.
-		const isRight = [draft.checkAll(), reply.check(), hasHistory].every(Boolean);
+		const isRight = [draft.checkAll(), reply.check(), hasHistory, rulesReply.check()].every(Boolean);
 		if (!isRight) return showWrong();
-		const answer = await draft.send<Sent>({ teams: reply.toSend });
+		isAskingWhy = true;
+		const answer = await draft.send<Sent>({ teams: reply.toSend, rules_id: rulesReply.toSend });
+		if (answer === null && (draft.refusal !== '' || 'rules' in draft.errors) && (await rulesReply.isOutdated())) draft.refusal = '';
+		isAskingWhy = false;
 		if (answer !== null) {
 			isSent = true;
 			return onsent(answer);
 		}
 		if ('teams' in draft.errors) reply.error = draft.errors.teams;
-		if (Object.keys(draft.errors).length > 0) await showWrong();
+		if (Object.keys(draft.errors).length > 0 || rulesReply.error !== '') await showWrong();
 	}
 	async function showWrong() {
 		await tick();
@@ -112,8 +127,7 @@
 <div bind:this={box}>
 	{#if history !== null}
 		<div class="history" data-wrong={historyError !== ''}>
-			<p>Você já participou de algum evento {site.shortName}, em qualquer papel? Perguntamos uma vez só.</p>
-			<HistoryCard
+			<SignupHistory
 				card={history}
 				onsaved={(saved) => {
 					history = saved;
@@ -136,6 +150,7 @@
 			</section>
 		{/each}
 		<section><TeamsAnswer {reply} /></section>
+		<Rules reply={rulesReply} />
 		{#each commitments as question (question.code)}<Field {question} {draft} />{/each}
 
 		<AgreementText agreement={draft.privacy} />
@@ -151,7 +166,7 @@
 	</form>
 </div>
 
-{#if draft.refusal !== ''}
+{#if draft.refusal !== '' && !isAskingWhy}
 	<ConfirmDialog
 		title="A inscrição não foi enviada"
 		confirmLabel="Ver minhas inscrições"
@@ -174,8 +189,8 @@
 	.questions {
 		margin-top: var(--space-3);
 	}
-	.history > p:first-child {
-		margin: var(--space-3) 0;
+	.history {
+		margin-top: var(--space-3);
 	}
 	.message {
 		min-height: 32px;

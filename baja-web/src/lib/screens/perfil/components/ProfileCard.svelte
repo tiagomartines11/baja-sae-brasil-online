@@ -143,7 +143,7 @@
 				void save();
 			}}
 		>
-			<CardFields {draft} />
+			<CardFields {draft} {privacy} />
 			{#if !privacy.was_seen}<PrivacyLine {privacy} />{/if}
 			<p class="failure" role="alert">{draft.failure}</p>
 			<div class="actions">

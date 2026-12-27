@@ -24,7 +24,7 @@ final class CadastroBase
     /** @return array<string, int> what the file has => how many */
     public function carregar(array $dados, ?int $autorId): array
     {
-        Json::bloco($dados, 'cadastro', ['programa'], ['cargos', 'credenciais', 'tipos_vinculo', 'funcoes_comite', 'comites', 'areas', 'atividades', 'textos', 'formularios', 'emails', 'remetente', 'retencao', 'cadastro', 'campanhas']);
+        Json::bloco($dados, 'cadastro', ['programa'], ['cargos', 'credenciais', 'tipos_vinculo', 'funcoes_comite', 'comites', 'areas', 'cursos', 'atividades', 'textos', 'formularios', 'emails', 'remetente', 'retencao', 'cadastro', 'campanhas']);
         $programa = (string) $dados['programa'];
         if ($this->s->banco->valor('SELECT 1 FROM programa WHERE programa_id = ?', [$programa]) === null) {
             throw new Recusado(Recusado::NAO_EXISTE, "Não existe o programa $programa.");
@@ -37,6 +37,7 @@ final class CadastroBase
                 'funcoes_comite' => $this->lista('comite_funcao', null, $dados['funcoes_comite'] ?? [], ['ordem', 'ativo']),
                 'comites' => $this->lista('comite', $programa, $dados['comites'] ?? [], ['abrangencia', 'ativo'], ['abrangencia']),
                 'areas' => 0,
+                'cursos' => $this->lista('curso', $programa, array_map(self::comSiglas(...), $dados['cursos'] ?? []), ['siglas', 'ordem', 'ativo']),
                 'atividades' => $this->lista('atividade_catalogo', $programa, $dados['atividades'] ?? [], ['ordem', 'ativo']),
                 'textos' => 0, 'formularios' => 0, 'emails' => 0, 'retencao' => 0, 'campanhas' => 0, 'rodadas' => 0, 'itens' => 0,
             ];
@@ -73,15 +74,15 @@ final class CadastroBase
                 $contagem['retencao']++;
             }
             if (isset($dados['cadastro'])) {
-                Json::bloco($dados['cadastro'], 'cadastro', ['privacidade'], ['contas_confirmadas_desde']);
-                $this->s->programas->configurar($programa, $dados['cadastro']['privacidade'], $dados['cadastro']['contas_confirmadas_desde'] ?? null, $autorId);
+                Json::bloco($dados['cadastro'], 'cadastro', ['privacidade'], ['contas_confirmadas_desde', 'regras', 'foto']);
+                $this->s->programas->configurar($programa, $dados['cadastro']['privacidade'], $dados['cadastro']['contas_confirmadas_desde'] ?? null, $autorId, $dados['cadastro']['regras'] ?? null, $dados['cadastro']['foto'] ?? null);
             }
             foreach ($dados['campanhas'] ?? [] as $c) {
                 Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['abre_em', 'fecha_em', 'formulario', 'privacidade', 'estado', 'publico', 'emails']);
                 $campanhaId = $this->s->rodadas->salvarCampanha($programa, $c['codigo'], $c['nome'], $c['abre_em'] ?? null, $c['fecha_em'] ?? null, $autorId);
                 $contagem['campanhas']++;
                 foreach ($c['rodadas'] as $r) {
-                    $contagem['itens'] += $this->rodada($programa, $campanhaId, $r);
+                    $contagem['itens'] += $this->rodada($programa, $campanhaId, $r, $autorId);
                     $contagem['rodadas']++;
                 }
                 foreach ($c['emails'] ?? [] as $e) {
@@ -111,6 +112,19 @@ final class CadastroBase
         return $quantos;
     }
 
+    /** ["ADS", "TADS"] in the file, "ADS,TADS" in the table. Taking the key out of the file takes them away. */
+    private static function comSiglas(mixed $curso): mixed
+    {
+        if (!is_array($curso)) {
+            return $curso;
+        }
+        $siglas = $curso['siglas'] ?? [];
+        if (!is_array($siglas) || array_filter($siglas, static fn(mixed $s) => !is_string($s) || str_contains($s, ',')) !== [] || mb_strlen(implode(',', $siglas)) > 200) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'As "siglas" de um curso são uma lista, como ["ADS"], com até 200 letras ao todo.');
+        }
+        return ['siglas' => $siglas === [] ? null : implode(',', $siglas)] + $curso;
+    }
+
     /** The form, the notice, the audience and the state. What is not in the file stays as it was. */
     private function campanha(int $campanhaId, array $c): void
     {
@@ -131,12 +145,12 @@ final class CadastroBase
     }
 
     /** @return int how many items it has */
-    private function rodada(string $programa, int $campanhaId, array $r): int
+    private function rodada(string $programa, int $campanhaId, array $r, ?int $autorId): int
     {
         Json::bloco($r, 'rodadas', ['codigo', 'nome', 'conclusao', 'inicio', 'fim'], ['ordem', 'limite_pessoas', 'aprovacoes_necessarias', 'evento', 'clonar_de', 'atividades', 'estado', 'itens']);
         $rodadaId = $this->s->rodadas->salvarRodada($campanhaId, $r['codigo'], $r);
         if (isset($r['evento'])) {
-            $this->s->rodadas->vincularEvento($rodadaId, $r['evento']);
+            $this->s->rodadas->gravarEvento($rodadaId, $r['evento'], $autorId);
         }
         if (isset($r['clonar_de'])) {
             [$campanha, $rodada] = explode('/', $r['clonar_de'], 2) + [1 => ''];

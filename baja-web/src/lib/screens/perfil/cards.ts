@@ -6,6 +6,7 @@
  */
 import { site } from '#site';
 import type { components } from '#lib/api/app-api.d.ts';
+import { API_BASE } from '#lib/config.ts';
 import { showPhone } from '#lib/validation/phone.ts';
 
 export type Profile = components['schemas']['Profile'];
@@ -19,12 +20,31 @@ export const PROFILE_PATH = '/perfil';
 export const CARD_TEXTS: Record<CardCode, { title: string; /** In an empty card: what it is good for. */ invitation: string }> = {
 	contact: { title: 'Contato', invitation: 'Para falarmos com você quando for preciso.' },
 	identity: { title: 'Identificação', invitation: 'Para sabermos quem é você.' },
+	photo: { title: 'Foto', invitation: 'Para os outros voluntários reconhecerem você.' },
 	education: { title: 'Formação', invitation: 'O que você estuda ou estudou.' },
 	work: { title: 'Trabalho', invitation: 'Onde você trabalha e as áreas em que tem experiência.' },
 	history: { title: `Histórico no ${site.shortName}`, invitation: 'Os eventos em que você já esteve, em qualquer papel.' },
 	teams: { title: 'Vínculo com equipes', invitation: 'Para ninguém avaliar uma equipe com que tem ligação.' },
 	preferences: { title: 'Preferências', invitation: 'Convites por e-mail e tamanho de camiseta.' }
 };
+
+/**
+ * The only address a photo has: our API, which checks who is asking.
+ *
+ * @param size small: 256 pixels, for lists. large: up to 1200
+ */
+export const photoAddress = (code: string, size: 'small' | 'large'): string => `${API_BASE}/app/photo?code=${code}&size=${size}`;
+
+/** The question about teams, the same in the profile and in the sign-up. HR wrote it. */
+export const TEAMS_QUESTION = {
+	title: 'Você tem ligação ativa com alguma equipe? Se sim, por favor descreva.',
+	help: 'Sua resposta será avaliada pelo nosso time de RH. Essa verificação é importante para mantermos a isonomia e imparcialidade da atuação dos voluntários. A omissão de um vínculo levará ao banimento como voluntário.',
+	text: 'Descreva a sua ligação',
+	/** What to say when something is left blank. */
+	missing: { has_tie: 'Escolha "Não" ou "Sim".', text: 'Conte com qual equipe e qual é a ligação.' }
+};
+/** What they answered, to read. Null: they never did. */
+export const teamsAnswer = ({ has_tie, text }: { has_tie: boolean | null; text: string | null }): string | null => (has_tie === false ? 'Não' : text);
 
 export interface Row {
 	key: string;
@@ -51,7 +71,7 @@ export function cardRows(card: Card): Row[] {
 			add('cpf', 'CPF', card.data.has_no_cpf ? 'Sem CPF (estrangeiro)' : card.data.cpf);
 			break;
 		case 'education':
-			add('items', 'Cursos', ...card.data.items.map((item) => describeCourse(item, card.data.levels)));
+			add('items', 'Cursos', ...card.data.items.map((item) => describeCourse(item, [...card.data.levels, ...card.data.old_levels])));
 			break;
 		case 'work':
 			add('company', 'Empresa', card.data.company);
@@ -59,12 +79,14 @@ export function cardRows(card: Card): Row[] {
 			add('areas', 'Áreas de experiência', ...card.data.areas);
 			break;
 		case 'teams':
-			add('text', 'Sua ligação com equipes', card.data.text);
+			add('text', 'Sua ligação com equipes', teamsAnswer(card.data));
 			break;
 		case 'preferences':
 			add('receives_invitations', 'Convites por e-mail', card.data.receives_invitations ? 'Quero receber' : 'Não quero receber');
 			add('shirt', 'Camiseta', card.data.shirt);
 			break;
+		case 'photo':
+			break; // a picture: PhotoField.svelte
 		case 'history':
 			break; // a list with its own buttons: HistoryCard.svelte
 	}

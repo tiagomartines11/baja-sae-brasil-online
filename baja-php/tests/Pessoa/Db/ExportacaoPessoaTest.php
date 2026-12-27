@@ -73,6 +73,10 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $this->assertSame(['Pergunta' => 'B?', 'Resposta' => 'guardado', 'Guardado em' => '01/03/2099 10:00'], $copia['Guardado para o próximo evento, a seu pedido'][0]);
         $this->assertSame(['Resposta' => 'Fui da Equipe Inventada', 'Resultado' => 'Restrito', 'Motivo' => 'teste', 'Avaliado em' => '01/03/2099 10:00', 'Fica fora de' => 'Equipe Inventada'], $copia['Vínculo com equipes: como avaliamos'][0]);
         $this->assertSame(0, ExportacaoPessoa::anotacoesDeFora($copia));
+        // Her photo is inside the page itself, so she can open it anywhere.
+        $this->assertSame([300, 300], array_slice(getimagesizefromstring(base64_decode(explode(',', $copia['Foto'][0]['Foto'])[1])), 0, 2));
+        $this->assertStringContainsString('<img src="data:image/jpeg;base64,', ExportacaoPessoa::pagina($copia, ''));
+        $this->assertSame('A foto era de um carro', $copia['Fotos que o RH retirou'][0]['Motivo']);
         // The wrong fact and its correction, both: nothing is hidden from her.
         $this->assertSame(['2099', '2098'], array_column($copia['Histórico de atividades'], 'Ano'));
         $this->assertSame(['De' => '10/03/2099 00:00', 'Até' => '11/03/2099 00:00'], array_intersect_key($copia['Disponibilidade'][0], ['De' => 0, 'Até' => 0]));
@@ -170,6 +174,12 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
             'voluntario_email' => 'chave',
             // The state today is where the last change went to.
             'voluntario_candidatura' => 'estado criado_em',
+            // The code of the name the person reads next to it, for the system to count by.
+            'pessoa_formacao' => 'curso_codigo escola_codigo',
+            // Where the picture is. The picture itself is in the copy.
+            'pessoa_foto' => 'armazem codigo bytes',
+            // Only whether HR still has to read the answer. The answer and HR's decision are in the copy.
+            'pessoa_relacao_equipe' => 'precisa_avaliar',
             // Read by FichaPessoa, which writes down that it was read. In the test above.
             'pessoa_situacao' => 'motivo',
         ];

@@ -5,6 +5,7 @@ namespace Baja\Api\App\Profile;
 
 use Baja\Api\App\ApiError;
 use Baja\Api\App\Volunteer\VolunteerArea;
+use Baja\Voluntario\AceiteRegras;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
@@ -17,16 +18,17 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
 final class CardView
 {
     private const CARDS = [
-        'contact' => 'contato', 'identity' => 'identificacao', 'education' => 'formacao', 'work' => 'trabalho',
+        'contact' => 'contato', 'identity' => 'identificacao', 'photo' => 'foto', 'education' => 'formacao', 'work' => 'trabalho',
         'history' => 'historico', 'teams' => 'equipes', 'preferences' => 'preferencias',
     ];
     private const FIELDS = [
         'contact' => ['phone' => 'telefone', 'emails' => 'emails'],
         'identity' => ['name' => 'nome', 'nickname' => 'apelido', 'cpf' => 'cpf', 'has_no_cpf' => 'sem_cpf'],
+        'photo' => ['photo' => 'foto'],
         'education' => ['items' => 'formacoes'],
         'work' => ['company' => 'empresa', 'city' => 'cidade', 'areas' => 'areas'],
         'history' => ['facts' => 'fatos'],
-        'teams' => ['text' => 'texto'],
+        'teams' => ['has_tie' => 'tem_vinculo', 'text' => 'texto'],
         'preferences' => ['shirt' => 'camiseta', 'receives_invitations' => 'recebe_convites', 'kept_answers' => 'guardadas'],
     ];
     /** Of one course, in the list of the card "education". */
@@ -65,10 +67,13 @@ final class CardView
                 'name' => $d['nome'], 'nickname' => $d['apelido'] ?? null, 'cpf' => $d['cpf'] ?? null,
                 'has_no_cpf' => $d['sem_cpf'] ?? false, 'is_checked' => $d['identidade_conferida'] ?? false,
             ],
+            'photo' => self::photo($d),
             'education' => [
                 'items' => array_map(static fn(array $f): array => array_map(static fn(string $name) => $f[$name], self::COURSE), $d['formacoes']),
                 'is_confirmed' => $d['confirmada'],
-                'levels' => array_map(static fn(array $l): array => ['code' => $l['codigo'], 'label' => $l['rotulo']], $d['niveis']),
+                'levels' => self::levels($d['niveis']),
+                // Not offered any more, and somebody still has it.
+                'old_levels' => self::levels($d['niveis_antigos']),
             ],
             'work' => ['company' => $d['empresa'] ?? null, 'city' => $d['cidade'] ?? null, 'areas' => $d['areas'] ?? [], 'area_options' => $d['opcoes_areas']],
             'history' => [
@@ -80,7 +85,7 @@ final class CardView
                 'never_took_part' => $d['nunca_participou'],
             ],
             // In their own words. What HR decided about it is never here.
-            'teams' => ['text' => $d['texto'], 'answered_at' => VolunteerArea::moment($d['respondida_em'])],
+            'teams' => ['has_tie' => $d['tem_vinculo'], 'text' => $d['texto'], 'answered_at' => VolunteerArea::moment($d['respondida_em'])],
             'preferences' => [
                 'shirt' => $d['camiseta'] ?? null, 'shirt_options' => $d['tamanhos'], 'receives_invitations' => $d['recebe_convites'] ?? false,
                 'kept_answers' => array_map(static fn(array $k): array => [
@@ -88,6 +93,25 @@ final class CardView
                 ], $d['guardadas'] ?? []),
             ],
         };
+    }
+
+    /**
+     * The code goes in the address of the picture. Null: there is none.
+     *
+     * @param array<string, mixed> $d Fotos::ler()
+     */
+    public static function photo(array $d): array
+    {
+        return [
+            'photo' => $d['codigo'], 'sent_at' => VolunteerArea::moment($d['enviada_em']),
+            'removed' => $d['removida'] === null ? null : ['at' => VolunteerArea::moment($d['removida']['em']), 'reason' => $d['removida']['motivo']],
+        ];
+    }
+
+    /** @param list<array<string, mixed>> $levels @return list<array{code: string, label: string}> */
+    private static function levels(array $levels): array
+    {
+        return array_map(static fn(array $l): array => ['code' => $l['codigo'], 'label' => $l['rotulo']], $levels);
     }
 
     /** @param array<string, mixed> $notice "privacidade" of Perfil::ler() */
@@ -171,6 +195,9 @@ final class CardView
     {
         if ($field === 'motivacao') {
             return 'motivation';
+        }
+        if ($field === AceiteRegras::CAMPO) {
+            return 'rules';
         }
         [$card, $rest] = explode('.', $field, 2) + [1 => ''];
         $code = self::code($card);

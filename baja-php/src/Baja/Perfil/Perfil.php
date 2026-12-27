@@ -34,7 +34,7 @@ final class Perfil
         'identificacao.nome' => ['obrigatorio' => true, 'porque' => 'Sai assim nos certificados.'],
         'identificacao.apelido' => ['obrigatorio' => false, 'porque' => 'Como você prefere que chamem você.'],
     ];
-    private const ORDEM = ['contato', 'identificacao', 'formacao', 'trabalho', 'historico', 'equipes', 'preferencias'];
+    private const ORDEM = ['contato', 'identificacao', 'foto', 'formacao', 'trabalho', 'historico', 'equipes', 'preferencias'];
 
     /** @var array<string, Cartao> */
     private array $cartoes = [];
@@ -144,7 +144,7 @@ final class Perfil
      */
     public function todos(int $pessoaId, string $programaId, array $partes): array
     {
-        $codigos = array_unique(array_map(static fn(string $c) => explode('.', $c)[0], array_keys(self::campos($partes))));
+        $codigos = array_unique(array_map(static fn(string $c) => explode('.', $c)[0], array_keys(self::campos($partes, $programaId))));
         return array_map(fn(string $c) => $this->montar($pessoaId, $programaId, $c, $partes), array_values(array_intersect(array_keys($this->cartoes), $codigos)));
     }
 
@@ -158,7 +158,7 @@ final class Perfil
      */
     public function faltas(int $pessoaId, string $programaId, array $partes, array $tambem = []): array
     {
-        $campos = array_filter(self::campos($partes), static fn(array $c) => $c['obrigatorio']);
+        $campos = array_filter(self::campos($partes, $programaId), static fn(array $c) => $c['obrigatorio']);
         foreach ($tambem as $campo => $porque) {
             $campos[$campo] = ['obrigatorio' => true, 'porque' => $porque];
         }
@@ -208,7 +208,7 @@ final class Perfil
     private function montar(int $pessoaId, string $programaId, string $codigo, array $partes): array
     {
         $campos = [];
-        foreach (self::campos($partes) as $nome => $campo) {
+        foreach (self::campos($partes, $programaId) as $nome => $campo) {
             [$doCartao, $so] = explode('.', $nome);
             $campos += $doCartao === $codigo ? [$so => $campo] : [];
         }
@@ -246,11 +246,11 @@ final class Perfil
     }
 
     /** @return array<string, array{obrigatorio: bool, porque: string}> "card.field" => required if anybody needs it, with the reason of whoever does */
-    private static function campos(array $partes): array
+    private static function campos(array $partes, string $programaId): array
     {
         $campos = self::DE_TODOS;
         foreach ($partes as $parte) {
-            foreach ($parte->campos() as $nome => $campo) {
+            foreach ($parte->campos($programaId) as $nome => $campo) {
                 $campos[$nome] = isset($campos[$nome]) && $campos[$nome]['obrigatorio'] && !$campo['obrigatorio'] ? $campos[$nome] : $campo;
             }
         }

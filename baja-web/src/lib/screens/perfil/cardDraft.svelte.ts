@@ -20,7 +20,7 @@ import { checkCpf } from '#lib/validation/cpf.ts';
 import { checkPersonName } from '#lib/validation/personName.ts';
 import { checkPhone, showPhone } from '#lib/validation/phone.ts';
 import { checkGraduationYear } from '#lib/validation/year.ts';
-import { toConfirm, type Card, type CardCode, type Education } from './cards.ts';
+import { TEAMS_QUESTION, toConfirm, type Card, type CardCode, type Education } from './cards.ts';
 
 /** A course as it is being typed. */
 export interface CourseRow {
@@ -39,12 +39,12 @@ export const newCourse = (): CourseRow => ({ level: '', course: '', school: '', 
 const MISSING: Record<string, string> = {
 	level: 'Escolha o nível.',
 	finished: 'Diga se você já concluiu.',
+	school: 'Escreva o nome da escola.',
 	year: 'Escreva o ano.',
-	text: 'Escreva a sua ligação com equipes. Se não tem nenhuma, escreva "nenhuma".',
-	shirt: 'Escolha um tamanho.'
+	...TEAMS_QUESTION.missing,
+	shirt: 'Escolha um tamanho.',
+	photo: 'Envie uma foto sua.'
 };
-
-const OPTIONAL_IN_A_COURSE = ['course', 'school'];
 
 export class CardDraft {
 	card = $state.raw() as Card;
@@ -76,6 +76,11 @@ export class CardDraft {
 		this.suggestions = {};
 		this.newer = null;
 		this.failure = '';
+	}
+
+	/** The card was saved in another way, as a photo is (PhotoField.svelte). */
+	replace(card: Card): void {
+		this.#open(card);
 	}
 
 	// ---- Fields --------------------------------------------------------------
@@ -174,13 +179,28 @@ export class CardDraft {
 
 	/** Every field of the card, in the order of the screen. */
 	#paths(): string[] {
+		if (this.card.code === 'teams') {
+			// Answered before there was a "Não" and a "Sim": their words are enough.
+			if (this.changed.length === 0 && this.card.data.text !== null) return [];
+			return this.#values.has_tie === true ? ['has_tie', 'text'] : ['has_tie'];
+		}
 		const paths = Object.keys(this.#values).filter((field) => field in this.card.fields && field !== 'items');
 		const courses = (this.#values.items ?? []) as CourseRow[];
 		return [...paths, ...courses.flatMap((_, index) => ['level', 'course', 'school', 'finished', 'year'].map((part) => `items.${index}.${part}`))];
 	}
 
+	/** A course with a level that is not offered any more. It can stay, and needs no school. */
+	isOldLevel(index: number): boolean {
+		const level = this.read(`items.${index}.level`);
+		return this.card.code === 'education' && this.card.data.old_levels.some(({ code }) => code === level);
+	}
+
 	#isRequired(path: string): boolean {
-		if (path.startsWith('items.')) return !OPTIONAL_IN_A_COURSE.includes(path.split('.')[2]);
+		if (this.card.code === 'teams') return true;
+		if (path.startsWith('items.')) {
+			const [, index, part] = path.split('.');
+			return part === 'school' ? !this.isOldLevel(Number(index)) : part !== 'course';
+		}
 		// The CPF on file is masked and does not come back: blank means "keep it".
 		if (path === 'cpf') return this.card.fields.cpf.is_required && this.#values.has_no_cpf !== true && (this.card.code !== 'identity' || this.card.data.cpf === null);
 		return this.card.fields[path]?.is_required ?? false;
@@ -198,6 +218,10 @@ export class CardDraft {
 			if (field === 'has_no_cpf' && value !== true) continue;
 			data[field] = typeof value === 'string' ? (field === 'phone' ? (checkPhone(value).stored ?? value) : value.trim()) || null : value;
 		}
+		if (this.card.code === 'teams' && this.changed.length > 0) {
+			const { has_tie, text } = this.#values;
+			return has_tie === true ? { has_tie, text: String(text).trim() } : { has_tie };
+		}
 		// Always the whole list. The same one again means "it is still right".
 		if (this.card.code === 'education') data.items = (this.#values.items as CourseRow[]).map(toEducation);
 		return data;
@@ -211,6 +235,7 @@ export class CardDraft {
 	/** Saves the card. Returns it as it is now, or null when it was not saved: the draft then says why. */
 	async save(privacyId: number): Promise<Card | null> {
 		if (this.isSaving || this.checkAll() !== null) return null;
+		if (this.card.code === 'photo') return this.card; // saved when it was chosen
 		this.isSaving = true;
 		this.failure = '';
 		try {
@@ -263,9 +288,11 @@ function startValues(card: Card): Values {
 		case 'work':
 			return { company: card.data.company ?? '', city: card.data.city ?? '', areas: [...card.data.areas] };
 		case 'teams':
-			return { text: card.data.text ?? '' };
+			return { has_tie: card.data.has_tie, text: card.data.text ?? '' };
 		case 'preferences':
 			return { receives_invitations: card.data.receives_invitations, shirt: card.data.shirt ?? '' };
+		case 'photo':
+			return { photo: card.data.photo };
 		case 'history':
 			return {};
 	}

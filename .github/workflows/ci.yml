@@ -143,7 +143,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, xml, intl, mysqli, gd, zip
+          extensions: mbstring, xml, intl, mysqli, gd, exif, zip
           coverage: none
           tools: composer:v2
 
@@ -307,6 +307,7 @@ jobs:
           mysql -uroot -proot < 16-voluntarios-inscricao.sql
           mysql -uroot -proot < 17-voluntarios-cadastro.sql
           mysql -uroot -proot < 17-z-perfil.sql
+          mysql -uroot -proot < 20-voluntarios-ajustes.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition
@@ -581,8 +582,8 @@ jobs:
         run: |
           # docker-compose.staging.yml needs 2.24.4+ (!reset, !override).
           docker compose version
-          git fetch --no-tags --depth=1 origin 4c1c008761e694611e5595b2c6ace369055f17a2
-          BASELINE_REF=4c1c008761e694611e5595b2c6ace369055f17a2 baja-infra/tests/listen-modes/run-tests.sh
+          git fetch --no-tags --depth=1 origin 03ba43814f3b4bf74b5b708a74925c7381bf0ae6
+          BASELINE_REF=03ba43814f3b4bf74b5b708a74925c7381bf0ae6 baja-infra/tests/listen-modes/run-tests.sh
 
       # nginx must look its backends up per request, not once at start
       # (BAJAAPP-98, the 11/11 forum swap). In throwaway containers: every

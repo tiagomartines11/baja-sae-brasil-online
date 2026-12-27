@@ -30,7 +30,8 @@ use Baja\Url;
  *   8. body                      400
  *   9. the endpoint's handler
  *
- * The answer is always JSON and never cached. A page of HTML or a redirect,
+ * The answer is JSON and never cached, except for a file that a handler gives
+ * on purpose (Content). A page of HTML or a redirect,
  * which older code called by a handler might produce, becomes a 500
  * (serve() and Session::useForApi()).
  */
@@ -80,7 +81,8 @@ final class Dispatcher
     {
         ob_start();
         try {
-            return new Answer(200, $this->run($server, $rawBody));
+            $result = $this->run($server, $rawBody);
+            return $result instanceof Content ? new Answer(200, [], content: $result) : new Answer(200, $result);
         } catch (ApiError $error) {
             return new Answer($error->status, $error->body(), $error->headers);
         } catch (ResultadosApiError $error) {
@@ -100,9 +102,9 @@ final class Dispatcher
 
     /**
      * @param array<string, mixed> $server
-     * @return array<string, mixed>
+     * @return array<string, mixed>|Content
      */
-    private function run(array $server, string $rawBody): array
+    private function run(array $server, string $rawBody): array|Content
     {
         $endpoint = $this->find((string) ($server['REQUEST_URI'] ?? ''), (string) ($server['REQUEST_METHOD'] ?? ''));
 
@@ -186,11 +188,11 @@ final class Dispatcher
         }
         header_remove('Location');
         http_response_code($answer->status);
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: private, no-store');
+        header('Content-Type: ' . ($answer->content->type ?? 'application/json; charset=utf-8'));
+        header('Cache-Control: private, ' . ($answer->content === null ? 'no-store' : 'max-age=' . $answer->content->keptFor));
         foreach ($answer->headers as $name => $value) {
             header($name . ': ' . $value);
         }
-        echo ResultadosEndpoint::encode($answer->body);
+        echo $answer->content->bytes ?? ResultadosEndpoint::encode($answer->body);
     }
 }

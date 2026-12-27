@@ -33,6 +33,8 @@ use Baja\Voluntario\Servicos;
  * here, before the base class removes its events. The tests' rows are
  * recognised by their date, 2099, and by codes starting with "zz".
  *
+ * PHOTOS go to an empty folder made for each test, and never to the real one.
+ *
  * HOW TO RUN
  *
  *     docker compose exec -e BAJA_TEST_DB=1 baja-app vendor/bin/phpunit --testsuite db --group voluntarios
@@ -47,6 +49,8 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
     /** The key called "a": a made-up one, or the environment's own when this database already has real CPFs, which only that one opens. */
     private static ?string $chaveA = null;
     private ?string $chaveDeAntes = null;
+    protected string $pastaDeFotos;
+    private string|false $pastaDeAntes = false;
 
     protected function setUp(): void
     {
@@ -61,6 +65,11 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
         $this->chaveDeAntes = Env::get('STORAGE_ENCRYPTION_KEY');
         self::$chaveA = $this->quantas('pessoa_documento') > 0 && $this->chaveDeAntes !== null ? $this->chaveDeAntes : base64_encode(str_repeat('a', 32));
         self::usarChave('a');
+        $this->pastaDeFotos = sys_get_temp_dir() . '/fotos-' . bin2hex(random_bytes(6));
+        mkdir($this->pastaDeFotos, 0700);
+        $this->pastaDeAntes = getenv('ARMAZEM_LOCAL_PASTA');
+        unset($_ENV['ARMAZEM_LOCAL_PASTA']);
+        putenv("ARMAZEM_LOCAL_PASTA=$this->pastaDeFotos");
         $this->con->exec("INSERT INTO programa (programa_id, nome) VALUES ('ZZEXEMPLO', 'Programa de teste')");
         $this->s = new Servicos($this->banco, $this->clock);
         Authorization::useServices($this->rbac);
@@ -72,6 +81,10 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
             Authorization::useServices(null);
             $this->limpar();
             self::porNoAmbiente($this->chaveDeAntes);
+        }
+        if (isset($this->pastaDeFotos)) {
+            putenv($this->pastaDeAntes === false ? 'ARMAZEM_LOCAL_PASTA' : "ARMAZEM_LOCAL_PASTA=$this->pastaDeAntes");
+            exec('rm -rf ' . escapeshellarg($this->pastaDeFotos));
         }
         parent::tearDown();
     }
@@ -175,7 +188,7 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
         foreach (['atividade_catalogo', 'comite'] as $arvore) {
             $this->banco->executar("UPDATE $arvore SET parent_id = NULL WHERE $doPrograma");
         }
-        foreach (['atividade_catalogo', 'comite', 'cargo', 'tipo_credencial'] as $lista) {
+        foreach (['atividade_catalogo', 'comite', 'cargo', 'tipo_credencial', 'curso'] as $lista) {
             $this->banco->executar("DELETE FROM $lista WHERE $doPrograma");
         }
         // Shared lists: what the test added goes, and what it renamed gets its name back.

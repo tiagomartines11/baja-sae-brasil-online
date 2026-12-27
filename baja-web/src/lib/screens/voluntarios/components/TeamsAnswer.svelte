@@ -1,19 +1,20 @@
 <!--
 	What they answered about teams, once a year: "Continua igual" or "Mudou".
-	Who never answered writes it.
+	Who never answered chooses "Não" or "Sim", and with "Sim" writes which tie.
 -->
 <script lang="ts">
-	import { CARD_TEXTS } from '#lib/screens/perfil/cards.ts';
+	import { TEAMS_QUESTION, teamsAnswer } from '#lib/screens/perfil/cards.ts';
+	import TeamsChoice from '#lib/screens/perfil/components/TeamsChoice.svelte';
 	import type { TeamsReply } from '../teamsReply.svelte.ts';
 
 	let { reply }: { reply: TeamsReply } = $props();
 	const isWrong = $derived(reply.error !== '');
 </script>
 
-<h3>{CARD_TEXTS.teams.title}</h3>
-<p class="why">{CARD_TEXTS.teams.invitation}</p>
+<h3 id="teams-title">{TEAMS_QUESTION.title}</h3>
+<p class="why">{TEAMS_QUESTION.help}</p>
 {#if reply.before !== null}
-	<blockquote>{reply.before}</blockquote>
+	<blockquote>{teamsAnswer(reply.before)}</blockquote>
 	<fieldset data-wrong={isWrong && reply.isSame === null}>
 		<legend class="visually-hidden">A sua ligação com equipes</legend>
 		{#each [{ isSame: true, label: 'Continua igual' }, { isSame: false, label: 'Mudou' }] as { isSame, label } (label)}
@@ -25,8 +26,13 @@
 	</fieldset>
 {/if}
 {#if reply.isSame === false}
+	<div class="new" role="group" aria-labelledby="teams-title" data-wrong={isWrong && reply.hasTie === null}>
+		<TeamsChoice name="teams-tie" describedBy="teams-message" hasTie={reply.hasTie} onanswer={(hasTie) => reply.choose(hasTie)} />
+	</div>
+{/if}
+{#if reply.isSame === false && reply.hasTie === true}
 	<div class="text" data-wrong={isWrong}>
-		<label for="teams-text">Qual é a sua ligação com equipes?</label>
+		<label for="teams-text">{TEAMS_QUESTION.text}</label>
 		<textarea id="teams-text" class="input" rows="3" maxlength="1000" aria-describedby="teams-message" aria-invalid={isWrong} bind:value={reply.text} oninput={() => (reply.error = '')}></textarea>
 	</div>
 {/if}
@@ -56,6 +62,7 @@
 		padding: 0;
 		border: 0;
 	}
+	.new,
 	.text {
 		margin-top: var(--space-3);
 	}

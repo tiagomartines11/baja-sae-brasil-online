@@ -7,7 +7,7 @@
  * connection.
  */
 import { expect, fillLogin, test } from './fixtures';
-import { accountOf, cardOf, linksOf, openAs, slowAnswers } from './volunteers';
+import { accountOf, cardOf, expectPhoto, linksOf, openAs, picture, sendPhoto, slowAnswers } from './volunteers';
 
 test.beforeEach(({ page }) => slowAnswers(page));
 
@@ -128,6 +128,58 @@ test('a phone that was never right: shown, explained, and in nobody\'s way', asy
 	await contact.getByRole('button', { name: 'Salvar' }).click();
 	await expect(contact).toContainText('(11) 91111-1111');
 	await expect(contact).not.toContainText('Faltam números');
+});
+
+test('a phone gets its marks while it is typed, and may be of another country', async ({ page }, info) => {
+	// The countries and their ways of writing are a big file, for the pages
+	// with a phone to fill in and for no other. Its own words tell which it is.
+	const withPhones: string[] = [];
+	page.on('response', async (response) => {
+		if (response.request().resourceType() === 'script' && (await response.text().catch(() => '')).includes('country_calling_codes')) withPhones.push(response.url());
+	});
+	await openAs(page, accountOf('telefone', info), '/perfil');
+	const contact = cardOf(page, 'Contato');
+	await expect(contact.getByRole('button', { name: 'Adicionar Contato' })).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	expect(withPhones).toEqual([]);
+
+	await contact.getByRole('button', { name: 'Adicionar Contato' }).click();
+	const country = contact.getByLabel('País do celular');
+	const phone = contact.getByRole('textbox');
+	await expect(country.getByRole('option')).not.toHaveCount(1); // the list has come
+	await expect.poll(() => withPhones.length).toBe(1);
+	await expect(country.getByRole('option').first()).toHaveText('Brasil (+55)');
+	await expect(country).toHaveValue('BR');
+
+	await phone.pressSequentially('1198888');
+	await expect(phone).toHaveValue('(11) 98888');
+	for (let key = 0; key < 7; key++) await phone.press('Backspace');
+	await expect(phone).toHaveValue('');
+	// A digit forgotten in the middle: the place where they type does not go to the end.
+	await phone.pressSequentially('1198887777');
+	await phone.press('Home');
+	for (let key = 0; key < 6; key++) await phone.press('ArrowRight');
+	await phone.pressSequentially('88');
+	await expect(phone).toHaveValue(/^\(11\) 988/);
+	await phone.press('Backspace');
+	await phone.blur();
+	await expect(phone).toHaveValue('(11) 98888-7777');
+
+	await phone.fill('');
+	await country.selectOption('Portugal (+351)');
+	await phone.pressSequentially('912345678');
+	await expect(phone).toHaveValue('912 345 678');
+	await contact.getByRole('button', { name: 'Salvar' }).click();
+	await expect(contact).toContainText('Salvo');
+	await expect(contact).toContainText('+351912345678');
+
+	await contact.getByRole('button', { name: 'Editar' }).click();
+	await expect(country).toHaveValue('PT');
+	await expect(phone).toHaveValue('912 345 678');
+	// Pasted whole, the number says which country it is.
+	await phone.fill('+55 (11) 97777-6666');
+	await expect(country).toHaveValue('BR');
+	await expect(phone).toHaveValue('(11) 97777-6666');
 });
 
 test('courses from an old spreadsheet: one touch says that they are still right', async ({ page }, info) => {
@@ -265,4 +317,35 @@ test('that link, opened with another account, changes nothing and says why', asy
 	await page.getByRole('link', { name: 'Ir para o meu perfil' }).click();
 	await expect(cardOf(page, 'Contato')).toBeVisible();
 	await expect(cardOf(page, 'Contato')).not.toContainText('emailoutra-');
+});
+
+test('the photo: one that is no good is refused, and a good one can be changed and deleted', async ({ page }, info) => {
+	await openAs(page, accountOf('fotoperfil', info), '/perfil');
+	const card = cardOf(page, 'Foto');
+	await expect(card).toContainText('Use uma foto nítida do seu rosto');
+	const field = card.getByLabel('Escolher foto');
+	await field.setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') });
+	await expect(card).toContainText('Não conseguimos abrir este arquivo.');
+	await field.setInputFiles(picture(200, 900));
+	await expect(card).toContainText('Esta foto é pequena demais.');
+
+	// "Cancelar" sends nothing.
+	await field.setInputFiles(picture());
+	const cut = page.getByRole('dialog', { name: 'Ajuste a sua foto' });
+	await cut.getByRole('button', { name: 'Cancelar' }).click();
+	await expect(cut).toHaveCount(0);
+	await expect(card).toContainText('Sem foto');
+
+	await sendPhoto(page);
+	const first = await page.getByRole('img', { name: 'A sua foto' }).getAttribute('src');
+	await sendPhoto(page);
+	await expect(page.getByRole('img', { name: 'A sua foto' })).not.toHaveAttribute('src', first!);
+	expect((await page.request.get(first!)).status(), 'the old one is nowhere').toBe(404);
+	await page.reload();
+	await expectPhoto(page, 'A sua foto');
+
+	await card.getByRole('button', { name: 'Apagar a foto' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click();
+	await expect(card).toContainText('Sem foto');
+	await expect(card.getByLabel('Escolher foto')).toBeFocused();
 });

@@ -142,8 +142,8 @@ the CPFs are lost**: people have to give them again.
 
 3. Run the migrations as usual. `1798500000` is the one for sign-up,
    `1798600000` to `1798600200` the ones for registration and approval, and
-   `1798650000` to `1798650200` the ones for the profile. Those three have no
-   trigger: a server that has all the others does not need steps 2 and 4.
+   `1798650000` to `1798650200` the ones for the profile, and `1798770000` and
+   `1798770100` the ones for the fixes after the first test. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
@@ -188,8 +188,16 @@ This only simulates. Add `--gravar` to write. Loading a file again changes
 nothing. Changing a name in it and loading again changes the name. The `codigo` of
 each item never changes, and nothing is ever deleted: use `"ativo": false`.
 
-To link a round to its event once it exists, add `"evento": "27BR"` to the
-round and load the file again.
+To link a round to its event once it exists, HR chooses it on the page of the
+selection. It can also be in the file: add `"evento": "27BR"` to the round and
+load it again. Once the result is published, only the file can change it.
+
+`cursos` are the courses suggested to whoever writes their education. Each has
+`codigo` and `nome`, and may have `siglas`, short names nobody could guess from the
+name: `["ADS"]`. The initials and the beginnings of the words are found without
+them. A course that is not in the list is accepted. There is no list of schools to
+write: the schools of the teams of every event are suggested, as they were
+written there, with the short name (`Escola Curto`) of the team's page.
 
 Forms, texts, e-mails and items go in the same way, in the same file or in
 another one: copy
@@ -213,9 +221,73 @@ campaigns and for the programs under it:
 |---|---|
 | `privacidade` | the text with the address and version of SAE's policy, shown before somebody saves for the first time |
 | `contas_confirmadas_desde` | forum accounts made before this day use the link: see [below](#sign-up) |
+| `regras` | optional: the rules for volunteers, which people must accept to send their registration. It is the code of one of the `textos`, which needs a `corpo` and an `endereco` |
+| `foto` | optional: `obrigatoria` (nobody sends their registration without a photo) or `opcional`. Without this key no photo is asked for. See [Photos](#photos) |
 
 A file that opens a campaign is checked as a whole: if one part is refused,
 nothing in it is written.
+
+## Photos
+
+A volunteer sends one photo, in the profile. We keep it square, in two sizes: up
+to 1200 px, about 250 KB, and 256 px for lists, about 20 KB. The file they sent
+is not kept, and neither is what the phone had written in it, such as the place.
+
+**Who sees it:** the person; HR; and, once the result is published and until the
+event's last day, whoever has a place in the same event now. The browser always
+asks the API, which checks this every time. nginx does not see the folder.
+
+**When it is required.** Nobody sends their registration without one. It does not
+stop a sign-up, and whoever was approved before stays approved.
+
+**HR may remove one,** with a reason that the person reads. The page then asks for
+another. No e-mail is sent, and nothing else changes.
+
+### Where the files are
+
+In a **store**. The `.env` names the stores and says which one new photos go to:
+
+```
+ARMAZENS=local
+ARMAZEM_LOCAL_TIPO=pasta
+ARMAZEM_LOCAL_PASTA=/var/lib/baja-arquivos
+ARMAZEM_DE_FOTO_VOLUNTARIO=local
+```
+
+These are the defaults, so nothing has to be written. In production the folder is
+the server's `/srv/baja/arquivos`, and it is in the
+[nightly backup](backup-restore.md). A folder is the only type there is for now.
+
+To change the store, add the new one and keep the old one in `ARMAZENS`. New photos
+go to the new one. The old ones are still read from theirs, because the row of
+each photo says which store it is in. A store may leave `ARMAZENS` when this
+does not list it any more:
+
+```sql
+SELECT armazem, COUNT(*) FROM pessoa_foto GROUP BY armazem;
+```
+
+### When the retention command warns
+
+`voluntarios-retencao.php` also compares the files with the database, every
+night. A few files that are nobody's are normal, and it deletes them.
+
+| Message | What happened | What to do |
+|---|---|---|
+| `são muitas, e nenhuma foi apagada` | more than 20 photos, and more than one in ten, are in the folder and not in the database | the database is probably older than the folder. **Restore the two from the same run.** |
+| `N foto(s) sem o arquivo` | they are in the database and not in the folder | restore the folder from the newest backup that has them |
+| `não deu para conferir os arquivos` | the folder is not there, or cannot be read | check the volume of `baja-app`: `docker compose exec baja-app ls -la /var/lib/baja-arquivos` |
+
+Only when there is nothing to restore:
+
+```
+docker compose exec baja-app php scripts/voluntarios-retencao.php --conferi-as-fotos
+```
+
+It counts. With `--gravar` too, it deletes the files that are nobody's, however
+many, and forgets the photos whose files are lost, so that those people are
+asked for another. **With the wrong folder this forgets every photo**: read the
+numbers first.
 
 ## Registration and approval
 
@@ -281,10 +353,10 @@ digits are shown.
 
 ### Relations with teams
 
-The profile asks every volunteer one question, required, answered in their
-own words: "Você tem algum vínculo com alguma equipe de baja". **The system
-never interprets the answer, not even a "Não".** Every one waits until somebody
-with `voluntario.approve` reads it and decides:
+The profile asks every volunteer one question, and it is required: "Você tem
+algum vínculo com alguma equipe de baja". They choose "não", or "sim" and write
+which. **A "não" needs nobody.** A "sim" waits until somebody with
+`voluntario.approve` reads it and decides. The system never interprets the text.
 
 | Result | What it means | What it needs |
 |---|---|---|
@@ -297,6 +369,12 @@ A waiting answer does not stop the approval of the registration.
 
 - **A changed answer waits again**, whatever changed in it. HR still sees what
   was decided about the earlier one.
+- **From "sim" to "não" it waits too.** Otherwise people could get rid of a
+  restriction by themselves. HR sees what the person had written before, also when
+  nobody had read it yet.
+- **Answers from before there was a choice** have only a text. They stay as they
+  are and wait like a "sim", also when the text is "Não". Whoever changes one to
+  "não" waits for HR.
 - **The same answer keeps its result**, also when it is saved again. Each
   sign-up asks if it is still the same.
 - Marking many at once skips two kinds, and says which: an answer that changed
@@ -455,6 +533,23 @@ reading is written down. The totals for the kitchen have no names, and an
 answer given by fewer than 5 people is only counted under "outros". Do not ask
 about health in a free text question: that is an ordinary answer.
 
+**Asking the diet already at the sign-up.** Put the question in the sign-up form
+too, with the same `codigo`, `tipo`, `opcoes` and `texto` as in the item's form,
+and without `obrigatoria`. The item then comes filled in, and the person only
+confirms it. The code is what connects the two.
+
+- **HR and the kitchen can read it only for people with a place**, in a round
+  that asks this question in an item, and after its result is published. No
+  permission opens the others. A place in the round of reports, where nobody
+  eats, does not count. If no round asks it in an item, all of them count.
+- **For everybody else it is deleted**: at once when they leave or are refused,
+  and for all the others on the day after the round's last day, by the daily
+  command. A refusal from before the result is published deletes it only at the
+  publishing. Otherwise the person would see their answer disappear, and know.
+- It does not need the period of `sigilosas_guardadas`.
+- The `texto` must say all this: that it is read only if they get a place, and
+  deleted if they do not.
+
 ## After selection: the items
 
 They appear when the round's result is published.
@@ -524,19 +619,21 @@ command says so. The days go in the JSON file, and are the same for every
 program:
 
 ```json
-"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0}
+"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0, "fotos": 0}
 ```
 
 (The zeros are to be replaced: 0 is refused.)
 
 | Kind | What it deletes | Counted from |
 |---|---|---|
+| `sem_lugar` | dietary restrictions of people without a place | the day after the round's last day. **It has no period to set, and always runs** |
 | `sigilosas` | dietary restrictions | the end of the round |
 | `sigilosas_guardadas` | the diet a person asked to keep for the next event | their last answer |
 | `logistica` | answers to the items: shirt, hotel | the end of the round |
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
 | | a registration that was begun and never sent | the last save |
 | `mensagens` | the record of e-mails sent, and old links | when they were made |
+| `fotos` | the photo | the last of these: it was sent, they sent their registration, a round they signed up to ended |
 
 Always kept: that the person signed up and how it ended, their history, and
 what they accepted and when. The periods for a person's record and for the
@@ -636,7 +733,7 @@ the right sign-up.
 |---|---|---|
 | `voluntarios-emails.php --enviar` | `Nada para enviar.` or `enviado` and a number | something failed, is uncertain, or the relay refused everything |
 | `voluntarios-lembretes.php --gravar` | `GRAVADO.`, e-mails and items | nothing was queued; it runs again the next day |
-| `voluntarios-retencao.php --gravar` | `APAGADO.` and one line for each kind | the kinds not listed were not treated |
+| `voluntarios-retencao.php --gravar` | `APAGADO.` and one line for each kind | the kinds not listed were not treated, or there is a line with `ATENÇÃO`: see [Photos](#when-the-retention-command-warns) |
 
 `voluntarios-emails.php --situacao` counts the whole queue:
 
@@ -829,8 +926,8 @@ then `PRONTO: o arquivo tem N partes.`
 3. Delete it, on your computer and in the container.
 
 **The copy is complete, or there is none.** It has the CPF and the sensitive
-answers. If one cannot be read, no file is left. Every one of these reads is
-written down.
+answers, and the photo inside the page itself. If one cannot be read, no file is
+left. Every read of a CPF or a sensitive answer is written down.
 
 Two things are not handed over by accident. The copy says that they exist:
 
@@ -855,7 +952,8 @@ docker compose exec baja-app php scripts/pessoa-excluir.php \
 
 It asks who on the terminal (CPF, e-mail or code), so that nothing personal
 stays in the shell's history. It shows what would be erased. `--gravar` erases
-the person, every duplicate record of theirs, and everything tied to them.
+the person, every duplicate record of theirs, and everything tied to them, the
+photo's files too.
 
 **Then run the lines it prints.** They add the erasure to the erasure log
 ([`backup-restore.md`](backup-restore.md)), which repeats it after a backup is
@@ -943,9 +1041,10 @@ and sends it **in the body** of a POST. Do not put it in an address.
    before `itens->...`: those functions trust the number they are given.
    `itens->preenchimento($itemId, $candidaturaId)` has what to fill in
    beforehand. Its `sigilosas` are the person's diet: only for their own page,
-   never for HR's. When `sigilosas_de` is `guardadas`, say that they come from
-   the last time and ask them to check. They count only after the person sends
-   them, and the consent box always starts unticked.
+   never for HR's. When `sigilosas_de` is `inscricao`, say that they come from
+   their sign-up; when it is `guardadas`, from the last time. In both cases ask
+   them to check. They are confirmed only after the person sends them, and the
+   consent box always starts unticked.
 8. When `pode_guardar` is true, show "Guardar para o próximo evento". It must
    **start unticked every time**, and goes in the last argument of
    `itens->responder(...)`. Sent unticked, it deletes what was kept. Say that
@@ -1004,7 +1103,7 @@ salvar($pessoaId, $programa, $cartao, $versao, $privacidadeId, $dados): array
 topo         nome, chamar (nickname or first name), iniciais, papeis (list of words)
 privacidade  texto_id, titulo, endereco, corpo, vista      vista false: show it before the first save
 cartoes      only the ones this person should see, in order. Each one:
-    codigo     contato | identificacao | formacao | trabalho | historico | equipes | preferencias
+    codigo     contato | identificacao | foto | formacao | trabalho | historico | equipes | preferencias
     versao     give it back to salvar(). It changes when the content does
     vazio      bool
     dados      see below
@@ -1022,16 +1121,17 @@ field is required.
 |---|---|---|
 | contato | `telefone` (+5519999999999), `telefone_mostrado`, `emails`: list of `email`, `principal`, `confirmado`, `esperando` (its link was not opened yet) | `telefone`. E-mails: `emailsPessoa` |
 | identificacao | `nome`, `apelido`, `cpf` (masked, or null), `sem_cpf`, `identidade_conferida` | `nome`, `apelido`, and `cpf` or `sem_cpf: true`. Leave `cpf` out to keep the one on file |
-| formacao | `formacoes`: list of `nivel`, `curso`, `escola`, `concluida`, `ano`; `confirmada`; `niveis`: the options | `formacoes`, whole. The same list again means "Continua igual" |
+| foto | `codigo` (null: no photo), `enviada_em`, `removida` | never with `salvar()`: see [The photo](#the-photo) |
+| formacao | `formacoes`: list of `nivel`, `curso`, `escola`, `concluida`, `ano`; `confirmada`; `niveis`: the options; `niveis_antigos`: names of levels nobody can choose any more | `formacoes`, whole. The same list again means "Continua igual" |
 | trabalho | `empresa`, `cidade`, `areas`, `opcoes_areas` | `empresa`, `cidade`, `areas` |
 | historico | what `historicoProprio->ler()` gives | never with `salvar()` |
-| equipes | `texto`, `respondida_em` | `texto` |
+| equipes | `tem_vinculo`, `texto`, `respondida_em` | `tem_vinculo`, and `texto` for a "sim" |
 | preferencias | `camiseta`, `tamanhos`, `recebe_convites`, `guardadas` (the diet they asked to keep) | `camiseta`, `recebe_convites`. The diet: `guardadas->apagar()` |
 
 - `ano` is the year of graduation, or the one they expect when the course is
-  not finished. It is required, with `nivel` and `concluida`. `curso` and
-  `escola` are not.
-- `nivel` has `medio` (Ensino médio), for whoever never went further.
+  not finished. It is required, with `nivel`, `escola` and `concluida`. `curso`
+  is not.
+- `medio` (Ensino médio) is a `nivel` only for whoever already has it.
 - A CPF that is on another record is saved like any other. Nothing in the
   answer tells the difference: not the mask, not a warning.
 - `guardadas` is empty until SAE sets how long the diet may be kept.
@@ -1128,12 +1228,12 @@ changed answer about teams waits for HR again.
 ```php
 campanhas->abertas($programa)                  // as before, + publico (todos | nao_formados | formados), publico_rotulo
 campanhas->paraPessoa($programa, $pessoaId)    // campanhas: only the ones for them; falta_formacao: bool
-inscricoes->formulario($campanhaId, $pessoaId) // as before, + faltas, equipes { texto, respondida_em }
+inscricoes->formulario($campanhaId, $pessoaId) // as before, + faltas, regras, equipes { tem_vinculo, texto, respondida_em }
 inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrada, $equipes): array
 ```
 
 - In `inscrever()`, `$equipes` null means "Continua
-  igual". A text means "Mudou", and HR reads it again.
+  igual". `['tem_vinculo' => ..., 'texto' => ...]` means "Mudou".
 - Whoever never asked to be a volunteer cannot sign up (`ESTADO`): take them to
   `voluntariado` first. HR does not have to have approved it.
 - With something in `faltas` it refuses (`ESTADO`). Here `faltas` also asks for
@@ -1246,6 +1346,213 @@ the question is no longer shown, and an answer to it is refused. To take it out
 for good, load the file again without it. The new `inscricao.json` has it out.
 The migration's `down` brings the columns back, but not the forms.
 
+### Fixes after the first test of the pages (BAJAAPP-141)
+
+What changed in the services. The rest of this document says why, where each
+thing is explained.
+
+#### Relations with teams
+
+The answer is "não", or "sim" with a text.
+
+```php
+perfil->salvar(..., 'equipes', ..., ['tem_vinculo' => false])
+perfil->salvar(..., 'equipes', ..., ['tem_vinculo' => true, 'texto' => '...'])
+inscricoes->inscrever(..., $equipes)   // null: "Continua igual"; or the same array
+```
+
+- The card, and `equipes` of `inscricoes->formulario()`, have `tem_vinculo`,
+  `texto` and `respondida_em`. `tem_vinculo` is null when nobody answered
+  (`texto` is null too), and for an answer from before this change, which only
+  has words. An old answer is not asked again.
+- Errors: `tem_vinculo` when neither was chosen, `texto` when "sim" has no text.
+  In `inscrever()` they are `equipes.tem_vinculo` and `equipes.texto`. In `campos`
+  and `faltas` the field is still `texto`.
+- A text without `tem_vinculo` is taken as before, in words only, and waits.
+  This is only for the pages that do not have the choice yet.
+
+For HR, `relacao` (in `analiseCadastros->listar()`, `item()` and `ler()`) has
+`tem_vinculo` too, and:
+
+| `tem_vinculo` | `aguarda` | What it is |
+|---|---|---|
+| false | false | "não". Nothing to do, and `resultado` is null |
+| false | true | they said "sim" (or wrote something) before, and now say "não". `ler()` has what they said before in `trocada`: `texto`, `quando`. What HR last decided is in `anterior`, as always |
+| true, or null | true | HR has to read `texto` |
+| any | false | with a `resultado`: HR decided |
+
+**`texto` is null for a "não"**. Use `aguarda`, and never "there is no
+`resultado`", to know whether it waits. `listar()` has one more value for the
+filter `relacao`: `sem_vinculo`, a "não" that needs nobody.
+
+#### Education
+
+```php
+formacao->cursos($programa, $texto): array    // list of { codigo, nome }, the best first, at most 10
+formacao->escolas($texto): array              // the same
+```
+
+- Call them as the person types, from two letters on (with fewer, the list is
+  empty). They ignore accents, dots and capitals, and know short forms: `eng mec`
+  finds Engenharia Mecânica, and `ufsc` or `u.f.s.c.` finds Universidade Federal
+  de Santa Catarina.
+- Save the card with the `nome` in `curso` or `escola`, as before. A text that
+  is in no list is accepted. The codes are not sent back: the service finds them.
+- `escola` is required: `formacoes.0.escola`, in the errors and in `corrigir`.
+- `niveis` no longer has `medio`. A row that already has it can be kept, and
+  corrected; its name is in `niveis_antigos`, a list like `niveis`. It does not
+  need a school.
+- The courses are `"cursos"` in the program's JSON file: `codigo`, `nome`,
+  and optional `siglas` (`["ADS"]`), `ordem` and `ativo`.
+
+#### The event of a round
+
+```php
+rodadas->eventosPossiveis($rodadaId, $user): array   // list of { evento_id, nome, ano, atual }
+rodadas->vincularEvento($rodadaId, $eventoId, $user): void
+```
+
+- Both need `voluntario.manage` on the campaign's program (`SEM_PERMISSAO`).
+- The list has the events of the campaign's program and of those under it: first
+  the one that is linked now (`atual`), then those of the year of the round, then
+  the others, the newest first.
+- `vincularEvento()` refuses with `EM_USO` when activities of the round point at
+  provas or queues of another event, and with `ESTADO` when the result was
+  published with another event. Who did it, and when, is on record.
+- `rodadas->gravarEvento()` is the one without a user, for the JSON file.
+
+When something is refused because the round has no event, the `Recusado` has
+`$codigo === Recusado::SEM_EVENTO`. The `motivo` and the message are the same as
+before.
+
+#### The order of the registrations
+
+```php
+analiseCadastros->listar($programa, $filtros, $user, $pagina, $ordem = '')
+```
+
+`$ordem` is one of `AnaliseCadastros::ORDENS`, with a `-` before it for the
+other way round: `nome`, `enviado`, `estado`, `cargo`, `a_conferir`. Empty: the
+order of always. Another word is refused (`VALOR_INVALIDO`).
+
+- `estado`: waiting for HR, waiting for the person, approved, refused.
+- `cargo`: the lowest rank first. Without a rank: at the end, both ways.
+- `enviado`: those only imported are at the end, both ways.
+- `a_conferir`: how many things HR has to look at before approving. The number is
+  in each item, as `a_conferir`, and is always the length of `to_check` in the API.
+
+#### The rules for volunteers
+
+`"regras"` in the `"cadastro"` of the program's JSON file has the code of a text
+of `"textos"`, like `"privacidade"`: a title, `corpo` and `endereco` (https
+only), all three required. `voluntariado->situacao()` and
+`inscricoes->formulario()` give it in `regras`: `texto_id`, `codigo`, `versao`,
+`titulo`, `endereco`, `corpo`, `aceita`, `mudaram`; or null.
+
+```php
+voluntariado->pedir(..., $motivacao, $regrasId)   // the texto_id of the rules they ticked, or null
+inscricoes->inscrever(..., $equipes, $regrasId)   // the same
+```
+
+- The tick is required to send the registration, once for each version. `aceita`:
+  this person accepted this version, so show only the link, and send null.
+- Whoever sent their registration before these rules existed is asked at the next
+  thing they send: the registration again, or a sign-up. Nobody loses an
+  approval, a sign-up or a place because of new rules.
+- `mudaram`: they accepted an earlier version, and not this one.
+- Without the tick, when it is needed: `RespostasInvalidas`, with the key
+  `regras`. With the id of a version that is no longer the current one: `ESTADO`,
+  as with the privacy notice. A program without rules asks nothing, and ignores
+  the id.
+- What they accepted, and when, is in the copy of their data.
+
+#### The diet, already at the sign-up
+
+It is a question of the sign-up form like the others: see
+[Writing a form](#writing-a-form). Saving, drafts and `guardadas` work as before.
+
+```php
+itens->preenchimento(...)['sigilosas_de']      // new value: 'inscricao'
+itens->totais($itemId): array                  // + nao_confirmadas
+envios->lerSigilosasDaInscricao($inscricaoId, $user, $finalidade): array   // new, for HR
+```
+
+- `totais()`: `responderam` (confirmed in the item), `nao_confirmadas` (said it
+  at the sign-up, and did not confirm yet) and `sem_resposta` (said nothing in
+  either place). The three together are everybody with a place.
+- In `perguntas`, the answers not confirmed yet are already counted, so that no
+  allergy is missed. Each question has its own `nao_confirmadas`: show it as
+  "ainda não confirmada". It is not given for each answer, because one
+  unconfirmed "sem glúten" could point at somebody.
+- `lerSigilosasDaInscricao()` gives a list of `codigo`, `enunciado`, `valor` and
+  `confirmada`, from wherever the answer is now. **Use it on the person's page
+  instead of `ultimo()` and `lerSigilosas()`**: once the person confirms, the
+  answer is in the item and no longer in the sign-up. First check that the
+  sign-up is of the person on the page.
+- `tem_sigilosas`, in `analiseInscricoes->daPessoa()`, is true only when there is
+  something that may be read. Without a place, reading is refused
+  (`SEM_PERMISSAO`), also with `lerSigilosas()`.
+
+#### The photo
+
+A card of the profile, `foto`, after `identificacao`. It is there only when the
+program asks for a photo, and `campos.foto.obrigatorio` says whether it must be
+sent. When it is missing, it is in `faltas` like any other field, with the card and
+the field `foto`, and `pedir()` refuses with the key `foto.foto`.
+
+```php
+fotos->salvar($pessoaId, $bytes): array                       // the person sends one. Returns the card's dados
+fotos->apagar($pessoaId): void                                // the person deletes theirs
+fotos->remover($pessoaId, $motivo, $user): void               // HR, with voluntario.approve
+fotos->ler($pessoaId): array                                  // the card's dados
+fotos->codigos($pessoaIds): array                             // for a list: person => code. Without a photo, not there
+fotos->abrir($codigo, $tamanho, $leitorPessoaId, $user): array   // { tipo, conteudo }
+```
+
+```
+dados    codigo      null: no photo
+         enviada_em
+         removida    null, or { em, motivo }: HR removed it, and they have not sent another
+```
+
+- `salvar()` takes the content of the file, not its name or type. JPEG, PNG or WebP,
+  up to 2 MB and 12 million pixels, and at least 256 px on each side. Phones make larger ones, so
+  **the page should make it smaller, and cut the square, before sending it**: 1200 px is
+  enough. The server cuts the middle of what is not square, and turns a photo that
+  the phone kept on its side. What is refused: `RespostasInvalidas`, key `foto`.
+- `$tamanho` is `grande` or `pequena`.
+- `abrir()` is the only way to a photo. `$leitorPessoaId` is the person who is signed
+  in, and `$user` their login in the judge area. Either may be null. It refuses with
+  `NAO_EXISTE` and the same words when there is no such photo and when this person may not
+  see it: answer 404 to both.
+- **Send `Cache-Control: private, max-age=300`**, `X-Content-Type-Options: nosniff` and
+  the `tipo` it gives. Another photo has another code, so the page never shows the old one.
+  Never put the photo at an address that works without signing in.
+- `codigos()` checks nothing: call it for people whom the page already shows.
+  `abrir()` still decides, so a photo of the list may answer 404: show the initials.
+- `remover()`: the key of a missing reason is `motivo`. It is what the person reads. When there is no photo
+  any more: `ESTADO`.
+
+#### The e-mail about a sign-up
+
+Somebody who left all the rounds before the e-mail went does not get it. If they
+come back, they do.
+
+#### In the database
+
+`PropelMigration_1798770000` and `1798770100` only add.
+
+| Table | Change |
+|---|---|
+| `pessoa_relacao_equipe` | + `tem_vinculo` (empty for an answer from before) and `precisa_avaliar`; `texto` is empty for a "não" |
+| `curso` | new: the courses to suggest |
+| `pessoa_formacao` | + `curso_codigo` and `escola_codigo`: the code of the list next to the text, empty for a text that is in no list. When there is a registry of schools, its codes go here |
+| `voluntario_rodada` | + `evento_vinculado_em` and `evento_vinculado_por` |
+| `voluntario_programa` | + `regras_texto_id` and `foto` |
+| `pessoa_foto` | new: which photo a person has, and in which store. The picture itself is not in the database |
+| `pessoa_foto_remocao` | new: the photos HR removed: who, when and the reason |
+| `voluntario_texto` | may have `corpo` and `endereco` at the same time |
+
 ### For HR's pages (BAJAAPP-120)
 
 All of these take the signed-in `User` and refuse with `SEM_PERMISSAO`. Seeing
@@ -1299,8 +1606,8 @@ which keeps them from stopping each other. `BancoTest` and
 `EnviosSimultaneosTest` show both.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*`, `17985000*`, `17986000*` and `17986500*`, and
-`baja-infra/mysql/init/15-*.sql` to `17-*.sql`.
+migrations `17984000*`, `17985000*`, `17986000*`, `17986500*` and `17987700*`, and
+`baja-infra/mysql/init/15-*.sql` to `20-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 
