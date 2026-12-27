@@ -38,10 +38,22 @@ about teams, and what HR decided about it, is
 - **Rank** (`cargo`) belongs to a program: Comissário, Assessor Técnico, Juiz.
   Each program has its own list. Two of them may be marked as the first rank
   of a student and of a graduate. The system suggests it, HR decides.
+- **Committee** (`comite`) is not a rank: it is an appointment, a seat with a
+  first and a last day. Somebody may have a rank and a seat.
 - **Standing** is one of `probatorio`, `regular`, `observacao`, `suspenso`,
   per program, always with a reason. Somebody nobody ever wrote about is
   regular. Nothing is overwritten: the one that counts on a day is the newest
   that had started and not expired.
+
+**"Comitê" at an event.** Whoever has a seat, on the first day of the round, in
+a committee of the event's own program is shown and counted as "Comitê" in the
+place of their rank. A seat in the national committee counts at the national
+event only, and a seat in a regional one only at that regional's events. For
+example, a Juiz of the national committee is "Comitê" at the national event
+and "Juiz" at a regional one. A round with no event yet goes by the program of
+its campaign. The rule is in one class, `Papel`. It never counts as a rank: a
+place that asks for a Juiz asks for the rank. The list of ranks refuses one
+called "Comitê".
 
 **Activities** come in two layers:
 
@@ -132,7 +144,7 @@ the CPFs are lost**: people have to give them again.
 
 3. Run the migrations as usual. `1798500000` is the one for sign-up,
    `1798600000` to `1798600200` the ones for registration and approval, and
-   `1798650000` and `1798650100` the ones for the profile. Those two have no
+   `1798650000` to `1798650200` the ones for the profile. Those three have no
    trigger: a server that has all the others does not need steps 2 and 4.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
@@ -260,6 +272,8 @@ wrong: ask the person for it, with `falta_informacao`.
 
 **People from the old spreadsheets** get a registration from the import:
 approved if they have worked or have a rank, `em_analise` if they only applied.
+Whoever the spreadsheet calls "Comitê", and who has no rank, is `em_analise`
+even if they worked: HR chooses the rank, and the import suggests one.
 They ask once before signing up, and complete what is missing. Education that
 came from a spreadsheet, or a graduation year that has passed, needs one tap on
 "Continua igual".
@@ -595,13 +609,19 @@ Types: `texto_curto`, `texto_longo`, `escolha` (one), `varias`, `ordem`
 
 **Facts.** The system does not understand a free question. If an answer has to
 count for something (the round, the days, the allocation), give the question a
-`fato`: `rodadas`, `disponibilidade` or `preferencia`. The rules only read facts
-and the profile.
+`fato`: `rodadas`, `disponibilidade`, `preferencia` or `pessoa.camiseta`. The
+rules only read facts and the profile.
 
 What is about the person and not about the event (name, phone, CPF, education,
 teams, work) belongs to [the profile](#the-profile-for-every-person-bajaapp-135).
 A form that asks for it with a `fato` is refused, with a message that says to
 take the question out.
+
+**The shirt size is the exception**, because it has to be right for each event.
+A question of type `escolha` with the fact `pessoa.camiseta` comes filled in
+from the profile, and another answer changes the profile. No answer changes
+nothing. Its options may only have the codes of the profile: PP, P, M, G, GG and
+XGG. It does not have to offer all of them.
 
 **Versions.** `"publicar": true` publishes the form. From then on it never
 changes: different questions make a new version, and an old answer keeps the
@@ -840,7 +860,8 @@ what the spreadsheet has.
 | `historico` | one block per event: the certainty, the year **of the event**, `evento` (code) or `evento_texto`, and `dias` (column: date). Use `colunas` when the day is not known |
 | `resultados` | a report round already done: the column, the round, the activity, and what each value means. `ano` and `evento_texto` are those of the event the reports are for, so that it counts as one event |
 | `candidatura` | the state of each person in a round, and their availability and order of preference |
-| `cargo`, `formacao`, `areas`, `vinculos`, `participacoes`, `comite` | as in the example. `comite` has the columns of the committee seats file: `comite`, `funcao`, `inicio`, `fim` |
+| `cargo` | the column, since when, and what each value means. "Comitê" is not a rank: say which one to suggest to HR, `"Comitê": {"sugerir": "juiz"}`. Whoever already has a rank keeps it |
+| `formacao`, `areas`, `vinculos`, `participacoes`, `comite` | as in the example. `comite` has the columns of the committee seats file: `comite`, `funcao`, `inicio`, `fim` |
 
 A column is written by its name, or as `"Alocação 2026 > 5ª"` when there are
 two header rows. Capitals and accents do not matter.
@@ -1122,6 +1143,10 @@ and sends it **in the body** of a POST. Do not put it in an address.
 What to say to somebody whose CPF is already on another record: nothing. The
 page shows it like any other CPF, and only HR sees that it is on two records.
 
+`pedirLink` reads the address as the profile does, so a space in the middle does
+not matter. **Do not check it before**: what is not an address is refused with
+`RespostasInvalidas` (`email`), which says nothing about who is on file.
+
 `pedirLink` sends at most one e-mail to a person every 15 minutes. **Limiting
 how often one visitor may ask is up to the endpoint.** Cross-site request
 protection is too.
@@ -1231,13 +1256,21 @@ name, because it may reach a stranger. Until HR writes it, `pedir()` refuses
 ```php
 ler($pessoaId, $programa): array               // fatos, eventos, novato, nunca_participou
 opcoes($programa): array                       // eventos (codigo, nome, ano), atividades (a tree in order, with nivel)
-adicionar($pessoaId, $programa, $fato): int    // evento, or evento_texto and ano; and atividade
+adicionar($pessoaId, $programa, $fato): int[]  // evento, or evento_texto and ano; and atividades (a list), or atividade (one)
 corrigir($pessoaId, $programa, $historicoId, $fato): int
 remover($pessoaId, $historicoId): void
 nuncaParticipei($pessoaId, $programa, $nunca): void
 apontarErro($pessoaId, $historicoId, $texto): void
 responder($apontamentoId, $corrigido, $user): void     // HR
 ```
+
+With `atividades`, everything they did at one event is saved at once, or
+nothing is: when one of them is already there, the message under `atividades`
+says which.
+
+The name of an event is its `titulo` ("Baja SAE BRASIL - 2026"), with no HTML in
+it (`NomeEvento`). Somebody who types that name, or the long one, gets the event
+of the list.
 
 Each fact has `historico_id`, `evento`, `evento_codigo`, `atividade_catalogo_id`, `ano`, `dia`, `atividade`, `certeza`,
 `certeza_rotulo`, `resultado`, `minha` (they wrote it, so they may correct or
@@ -1311,7 +1344,25 @@ inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrad
 | `analiseCadastros->conferirNome($pessoaId, $manterConferida, $user)` | a name changed after the identity was checked: the check stays or falls |
 | `analiseCadastros->listar(...)` | + `nome_mudou` and `apontamentos` (a number) in each item; + filters `contato`: `telefone_errado` (none, or one that cannot be right) or `email_errado` (none, or our last message to it was refused); `nome`: `mudou`; `historico`: `apontado` |
 | `analiseInscricoes->listar(...)` | + `fora_do_publico` in each item, and as a filter (`sim`). `resumo()` has how many, and `campanhas()` has `publico` and `publico_rotulo` |
-| `historicoProprio->responder(...)` | answers "this is wrong" |
+| `historicoProprio->responder(...)` | answers "this is wrong". For "it is right as it is": correcting the line answers by itself |
+| `historicoRh->opcoes($programa, $user)` | what to choose from: `eventos`, `atividades`, `certezas`, `resultados` |
+| `historicoRh->corrigir($historicoId, $dados, $motivo, $user): int` | corrects a line of ours. `$dados` has only what changes: `evento`, or `evento_texto` and `ano`; `atividade`; `dia`; `certeza`; `resultado`. `RespostasInvalidas` by field, or `motivo` |
+| `historicoRh->anular($historicoId, $motivo, $user)` | it did not happen |
+
+A line the person wrote (`da_pessoa`) is refused with `ESTADO`: it is theirs. One
+that somebody corrected meanwhile is `DESATUALIZADO`: load the page again.
+
+**Rank and "Comitê"** ([what each one is](#the-model)):
+
+| Where | What there is |
+|---|---|
+| `analiseInscricoes->listar()` | each item has `papel` (what they are at the event: `codigo` and `nome`, or null) and `cargo` (the rank). Each of its `rodadas` has its own `papel`. Filters: `papel` (`comite`, the code of a rank, or `sem`) and `cargo` (the rank) |
+| `analiseInscricoes->totais()` | `por_papel` beside `por_cargo`, for the round and for each day. In `por_papel` everybody counts once, as they are at the event |
+| `analiseCadastros->ler()` | `cargo`, and `comites`: the seats they have today (`comite`, `funcao`, `programa_id`, `abrangencia`, `inicio`, `fim`) |
+| `analiseCadastros->listar()` and `ler()` | `cargo_sugerido`: `cargo_id`, `codigo`, `nome`, or null. Offer it when approving. Do not work it out from the education: it may come from an import |
+| the profile, `topo.papeis` | the rank and the seats, as text: `["Juiz", "Comitê nacional (Coordenador)"]` |
+
+On pages about an event, and in its spreadsheets, show `papel`.
 
 They need `voluntario.manage`; `conferirNome` needs `voluntario.approve`. The
 e-mail texts of one campaign are in the JSON file, as `"emails"` inside the
@@ -1345,7 +1396,8 @@ they are skipped, unless you copy it:
 #### In the database
 
 `PropelMigration_1798650000` only adds. `PropelMigration_1798650100` removes
-what is [no longer used](#what-went-away).
+what is [no longer used](#what-went-away). `PropelMigration_1798650200` adds one
+column, for the rank an import suggests.
 
 | Table | Change |
 |---|---|
@@ -1355,7 +1407,7 @@ what is [no longer used](#what-went-away).
 | `pessoa_nome_mudanca` | new: a name changed after the identity was checked, for HR |
 | `voluntario_historico` | + `da_pessoa`: the person wrote it |
 | `voluntario_historico_apontamento` | new: "this is wrong", and what HR did |
-| `voluntario_cadastro` | + `motivacao`, `nunca_participou_em` |
+| `voluntario_cadastro` | + `motivacao`, `nunca_participou_em`; + `cargo_sugerido_id`, the rank an import suggests to HR |
 | `voluntario_campanha` | + `publico` |
 | `voluntario_campanha_excecao` | new: campaign, person, who, why |
 | `voluntario_email_modelo` | + `campanha_id`, empty for the program's |
@@ -1406,7 +1458,7 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 | who signed up: list and filters | `analiseInscricoes->listar($campanhaId, $filtros, $user, $pagina)` |
 | their e-mails and phones, for a spreadsheet | `analiseInscricoes->contatos($campanhaId, $filtros, $user, $finalidade)`: the whole filtered list, not one page. Each person read is written down, so call it only when the file is made |
 | where one person signed up | `analiseInscricoes->daPessoa($pessoaId, $programa, $user)` |
-| how many people for each day and rank | `analiseInscricoes->totais($campanhaId, $user)` |
+| how many people for each day, and what they are | `analiseInscricoes->totais($campanhaId, $user)` |
 | publish the result of a round | `publicacao->publicar($rodadaId, $user)`; `quando($rodadaId)` says when and who |
 
 **Demand, rules and selection (BAJAAPP-131).** The descriptions in the classes are
