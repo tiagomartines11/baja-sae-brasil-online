@@ -1,6 +1,6 @@
 /* The sentences whose wording depends on numbers. */
 import { expect, it } from 'vitest';
-import { contactText, count, dayAndHourOf, problemText, problemTitle } from './texts.ts';
+import { carsText, contactText, count, dayAndHourOf, problemText, problemTitle } from './texts.ts';
 import type { SaveProblem } from './outbox.ts';
 
 it('a phone is called silent by how long it has not called', () => {
@@ -16,6 +16,15 @@ it('a phone is called silent by how long it has not called', () => {
 it('one and many', () => {
 	expect(count(1, 'nota', 'notas')).toBe('1 nota');
 	expect(count(3, 'nota', 'notas')).toBe('3 notas');
+});
+
+it('names the cars, and counts them when they are many', () => {
+	expect([[14], [14, 22], [14, 22, 31, 40], [14, 22, 31, 40, 41]].map(carsText)).toEqual([
+		'Carro 14',
+		'Carros 14 e 22',
+		'Carros 14, 22, 31 e 40',
+		'Carros 14, 22, 31 e mais 2'
+	]);
 });
 
 it('a conflict says who, when and what to do', () => {

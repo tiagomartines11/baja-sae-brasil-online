@@ -11,7 +11,7 @@ import { ApiError } from '#lib/api/client.ts';
 import type { components, paths } from '#lib/api/app-api.d.ts';
 import { session } from '#lib/session/session.svelte.ts';
 import { newSaveId, phoneId } from './device.ts';
-import { countSaves, FORMAT, type Save, type SaveAction } from './outbox.ts';
+import { countSaves, FORMAT, isStuck, type Save, type SaveAction } from './outbox.ts';
 import { outbox, savesOfCar } from './outbox.svelte.ts';
 import { chosenOptions, displayValue, typedFields, type ScoreSheet, type Sent, type StoredScore, type Typed } from './scoreForm.ts';
 import { sheetKey, type Draft } from './store.ts';
@@ -97,6 +97,11 @@ export class ProvaModel {
 	/** The last thing this person saved of the whole car, when the server does not have it yet. */
 	pending(car: number): Save | undefined {
 		return savesOfCar(this.saves, { ...this.#place(), car }).findLast((save) => save.action === 'save' || save.action === 'clear');
+	}
+
+	/** Whether the server keeps failing on a save of this car. */
+	isStuck(car: number): boolean {
+		return this.saves.some((save) => save.car === car && isStuck(save));
 	}
 
 	// ---- Loading -------------------------------------------------------------------
@@ -228,6 +233,7 @@ export class ProvaModel {
 				}),
 			createdAt: Date.now(),
 			tries: 0,
+			failures: 0,
 			status: 'waiting',
 			problem: null
 		};

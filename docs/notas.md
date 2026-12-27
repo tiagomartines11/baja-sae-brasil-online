@@ -125,11 +125,14 @@ has judged it:
 |---|---|
 | saved, or nothing to change | leaves the device |
 | somebody else saved the car, a field is wrong, or the prova's fields changed | stays as "precisa de você", with everything typed, until the person decides |
-| nothing, or an error that may pass | is sent again: after 2 s, then 4, 8, 16 and every 30 s |
+| that it could not save this one (error 500), or that the prova is busy | is sent again. After 3 failures the other cars go first, and it is tried after them, for as long as it takes. The bar names the car |
+| nothing, or that the login ended or the server is down (502, 503, 504) | stops them all, until there is an answer again: tried after 2 s, then 4, 8, 16 and every 30 s |
 
 - Each save has an id made by the device. Table `nota_envio` remembers the
   answer to each id for **30 days**, so a save whose answer was lost counts
   once when it comes again. `scripts/notas-recalculo.php` deletes older lines.
+- Saves go oldest first. **Within a car the order never changes:** a later save
+  of the same car waits for the earlier one, also when that one keeps failing.
 - Several saves of one car while there is no signal become one, the last.
 - Only its owner's login sends a save. "Sair" asks first when some wait; the
   next person to log in sees how many wait, and whose.

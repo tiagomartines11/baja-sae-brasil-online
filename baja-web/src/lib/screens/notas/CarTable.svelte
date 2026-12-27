@@ -31,7 +31,7 @@
 			// What this person saved is shown at once, marked as not sent.
 			const own: Record<string, string> = pending ? Object.fromEntries(Object.entries(pending.action === 'clear' ? {} : pending.values).map(([code, value]) => [code, String(value)])) : {};
 			const values = pending ? { ...Object.fromEntries(fields.filter((field) => field.counted).map((field) => [field.code, car?.values[field.code] ?? ''])), ...own } : (car?.values ?? {});
-			return { number, team: car?.team ?? '', values, entries: car?.entries.length ?? 0, isGone: !model.isPresent(number), status: carStatus(layout, values, pending, number in model.drafts) };
+			return { number, team: car?.team ?? '', values, entries: car?.entries.length ?? 0, isGone: !model.isPresent(number), status: carStatus(layout, values, pending, model.isStuck(number), number in model.drafts) };
 		})
 	);
 

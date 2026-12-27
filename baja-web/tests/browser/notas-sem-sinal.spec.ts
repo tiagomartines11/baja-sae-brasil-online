@@ -9,9 +9,9 @@
  * `context.setOffline(true)` cuts the whole browser from the network, as when
  * the phone has no signal.
  */
-import { type Page } from '@playwright/test';
+import { type Page, type Route } from '@playwright/test';
 import { expect, fillLogin, logIn, test } from './fixtures';
-import { address, carFor, fillNormal, judges, onServer, saveAs, statusBar } from './notas';
+import { address, carFor, fillNormal, judges, onServer, placeOf, saveAs, statusBar } from './notas';
 
 const save = (page: Page) => page.getByRole('button', { name: 'Salvar', exact: true }).click();
 
@@ -21,6 +21,29 @@ async function openCar(page: Page, car: number, prova = 'NOR') {
 	await expect(page.getByRole('heading', { name: `Carro ${car}` })).toBeVisible();
 	await expect(statusBar(page)).not.toContainText('sem conexão');
 }
+
+/** Saves the car in the lap counting prova, which has only one field to fill in. */
+async function saveLap(page: Page, car: number, value: 'SIM' | 'NÃO') {
+	if (!page.url().endsWith(`p=LAP&carro=${car}`)) await page.goto(address('LAP', car));
+	await expect(page.getByRole('heading', { name: `Carro ${car}` })).toBeVisible();
+	await page.getByLabel('Desclassificado').selectOption(value);
+	await save(page);
+	await expect(page.locator('.bar p')).toContainText(/guardada neste aparelho|nota salva às/);
+}
+
+/** Every save this page tries to send, answered by `answer`. Returns the list, which goes on growing. */
+async function onEachSave(page: Page, answer: (route: Route, sent: { car: number; values: Record<string, string> }) => Promise<void>) {
+	const all: { car: number; value: string }[] = [];
+	await page.route('**/api/app/scores?*', async (route) => {
+		if (route.request().method() !== 'POST') return route.continue();
+		const sent = route.request().postDataJSON();
+		all.push({ car: sent.car, value: sent.values.DESCLAS });
+		return answer(route, sent);
+	});
+	return all;
+}
+const failure = (status: number, code: string) => ({ status, json: { error: 'Erro no servidor. A nota não foi salva.', code } });
+const busy = { status: 200, json: { result: 'busy', now: '2026-03-20 10:00:00', version: null, errors: {}, conflict: null, stored: { version: 0, exists: false, values: {}, entries: [] } } };
 
 /** What the phone holds, straight from its database. */
 const onDevice = (page: Page) =>
@@ -91,6 +114,104 @@ test('the server saved, but its answer never arrived: sent again, it counts once
 	await expect(statusBar(page)).toContainText('Tudo enviado', { timeout: 15_000 });
 	expect(sent).toBe(2);
 	expect((await onServer(page, 'ROL', car)).entries).toHaveLength(1);
+});
+
+// The server is there and saves other cars, but one save always fails: a
+// defect on that car, or a prova that is always busy. The others behind it
+// must not wait for ever, and the judge must see which car is the problem.
+for (const [name, first, answer] of [
+	['an error', 1, failure(500, 'internal_error')],
+	['"busy"', 4, busy]
+] as const) {
+	test(`one car always gets ${name}: the cars behind it go on, and the page says which one is stuck`, async ({ page }, info) => {
+		const [stuck, second, third] = [carFor(info, first), carFor(info, first + 1), carFor(info, first + 2)];
+		page.on('dialog', (dialog) => dialog.accept());
+		await logIn(page, judges(info).me);
+		let isBroken = true;
+		await onEachSave(page, (route, { car }) => (car === stuck && isBroken ? route.fulfill(answer) : route.continue()));
+		await saveLap(page, stuck, 'SIM');
+		await saveLap(page, second, 'SIM');
+		await saveLap(page, third, 'SIM');
+
+		await expect(statusBar(page)).toContainText('1 nota não enviada', { timeout: 20_000 });
+		await expect(statusBar(page)).toContainText(`Carro ${stuck}: o servidor não está conseguindo salvar.`);
+		await expect(statusBar(page)).not.toContainText('sem conexão');
+		for (const car of [second, third]) expect((await onServer(page, 'LAP', car)).values.DESCLAS).toBe('SIM');
+		expect((await onServer(page, 'LAP', stuck)).exists).toBe(false);
+
+		// The same in the list behind the bar and in the list of cars.
+		await statusBar(page).getByRole('button').click();
+		await expect(page.getByRole('dialog')).toContainText(`Carro ${stuck}: envio parado`);
+		await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+		await page.getByRole('link', { name: 'Todos os carros' }).click();
+		await expect(page.locator('tbody tr').filter({ has: page.getByRole('link', { name: String(stuck), exact: true }) })).toContainText('envio parado');
+
+		// It was never given up: when the server can, it goes by itself.
+		isBroken = false;
+		await expect(statusBar(page)).toContainText('Tudo enviado às', { timeout: 20_000 });
+		expect(await onServer(page, 'LAP', stuck)).toMatchObject({ version: 1, values: { DESCLAS: 'SIM' } });
+	});
+}
+
+test('two saves of the car that is stuck stay in order, while another car passes them', async ({ page }, info) => {
+	// The judge saved SIM, then corrected it to NÃO. If NÃO went first, SIM
+	// would arrive after it and be what stays.
+	const [stuck, other] = [carFor(info, 7), carFor(info, 8)];
+	page.on('dialog', (dialog) => dialog.accept());
+	await logIn(page, judges(info).me);
+	let isBroken = true;
+	const sent = await onEachSave(page, (route, { car }) => (car === stuck && isBroken ? route.fulfill(failure(500, 'internal_error')) : route.continue()));
+	await saveLap(page, stuck, 'SIM');
+	await expect.poll(() => sent.length).toBeGreaterThan(0); // tried: from here on the server may have it
+	await saveLap(page, stuck, 'NÃO');
+	await saveLap(page, other, 'SIM');
+
+	await expect(statusBar(page)).toContainText('2 notas não enviadas', { timeout: 20_000 });
+	expect((await onServer(page, 'LAP', other)).values.DESCLAS).toBe('SIM');
+	expect(sent.filter(({ car }) => car === stuck).map(({ value }) => value)).not.toContain('NÃO');
+	await statusBar(page).getByRole('button').click();
+	await expect(page.getByRole('dialog')).toContainText(`Carro ${stuck}: envio parado`);
+	await expect(page.getByRole('dialog')).toContainText(`Carro ${stuck}: espera a anterior`);
+
+	isBroken = false;
+	const list = page.getByRole('dialog');
+	const closing = list.getByRole('button', { name: 'Fechar' });
+	const before = await placeOf(closing);
+	await list.getByRole('button', { name: 'Enviar agora' }).click();
+	await expect(statusBar(page)).toContainText('Tudo enviado às', { timeout: 20_000 });
+	// The open list stays still, says what happened, and is made anew when asked.
+	await expect(list.getByRole('listitem').filter({ hasText: `Carro ${stuck}: não está mais esperando` })).toHaveCount(2);
+	expect(await placeOf(closing)).toEqual(before);
+	await list.getByRole('button', { name: 'Atualizar a lista' }).click();
+	await expect(list).toContainText('já está no servidor');
+	expect(sent.filter(({ car }) => car === stuck).slice(-2).map(({ value }) => value)).toEqual(['SIM', 'NÃO']);
+	expect(await onServer(page, 'LAP', stuck)).toMatchObject({ version: 2, values: { DESCLAS: 'NÃO' } });
+});
+
+test('a server that is down stops every car, and none is called stuck', async ({ page }, info) => {
+	// Trying the others would be of no use, and would call each one a problem.
+	const [first, second] = [carFor(info, 10), carFor(info, 11)];
+	page.on('dialog', (dialog) => dialog.accept());
+	await logIn(page, judges(info).me);
+	let isDown = true;
+	const sent = await onEachSave(page, (route) => (isDown ? route.fulfill(failure(503, 'unavailable')) : route.continue()));
+	await saveLap(page, first, 'SIM');
+	await saveLap(page, second, 'SIM');
+	await statusBar(page).getByRole('button').click();
+	const tries = sent.length + 4;
+	await expect
+		.poll(async () => {
+			await page.getByRole('button', { name: 'Enviar agora' }).click();
+			return sent.length;
+		})
+		.toBeGreaterThan(tries);
+	expect(new Set(sent.map(({ car }) => car))).toEqual(new Set([first]));
+	await expect(statusBar(page)).toContainText('2 notas não enviadas');
+	await expect(statusBar(page)).not.toContainText('não está conseguindo salvar');
+
+	isDown = false;
+	await expect(statusBar(page)).toContainText('Tudo enviado às', { timeout: 20_000 });
+	expect(sent.slice(-2).map(({ car }) => car)).toEqual([first, second]);
 });
 
 test('somebody else saved the car meanwhile: nothing is replaced, and it waits for the judge', async ({ page, context, browser }, info) => {

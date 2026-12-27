@@ -8,9 +8,9 @@ export interface CarStatus {
 }
 
 /** The most urgent thing about the car: what is only on this device comes first. */
-export function carStatus(form: Form, values: Record<string, string>, pending: Save | undefined, hasDraft: boolean): CarStatus {
+export function carStatus(form: Form, values: Record<string, string>, pending: Save | undefined, isStuck: boolean, hasDraft: boolean): CarStatus {
 	if (pending?.status === 'attention') return { kind: 'attention', text: 'precisa de você' };
-	if (pending) return { kind: 'waiting', text: 'não enviada' };
+	if (pending) return { kind: 'waiting', text: isStuck ? 'envio parado' : 'não enviada' };
 	if (hasDraft) return { kind: 'draft', text: 'digitada, não salva' };
 	if (isComplete(form, values)) return { kind: 'complete', text: 'completa' };
 	return typedFields(form).some((field) => (values[field.code] ?? '') !== '') ? { kind: 'partial', text: 'falta preencher' } : { kind: 'empty', text: 'sem nota' };

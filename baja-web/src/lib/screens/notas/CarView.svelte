@@ -18,7 +18,7 @@
 	import { outbox } from './outbox.svelte.ts';
 	import type { ProvaModel } from './prova.svelte.ts';
 	import { typedFromSent, typedFromStored } from './scoreForm.ts';
-	import { hourOf, problemText, problemTitle } from './texts.ts';
+	import { hourOf, laterText, problemText, problemTitle } from './texts.ts';
 
 	let {
 		model,
@@ -154,7 +154,7 @@
 		}
 		if (!form.isChanged && (pending?.status === 'waiting' || (!pending && car.exists))) {
 			if (goOn) return leave('');
-			message = { text: pending ? 'Já está guardada neste aparelho, esperando a conexão.' : 'Nada mudou desde a última vez que foi salva.', kind: 'info' };
+			message = { text: pending ? `Já está guardada neste aparelho. ${laterText(outbox.isConnected)}` : 'Nada mudou desde a última vez que foi salva.', kind: 'info' };
 			return;
 		}
 		await send(model.newSave({ car: number, action: 'save', version: form.version, values: form.sent }), goOn);
@@ -189,7 +189,7 @@
 		const what = isClear ? 'nota apagada' : 'nota salva';
 		const text = judged?.answer
 			? `Carro ${number}: ${what} às ${hourOf(judged.answer.now)}.`
-			: `Carro ${number}: guardada neste aparelho. Vai para o servidor assim que houver conexão.`;
+			: `Carro ${number}: guardada neste aparelho. ${laterText(outbox.isConnected)}`;
 		if (goOn) leave(text);
 		else message = { text, kind: judged ? 'ok' : 'info' };
 	}

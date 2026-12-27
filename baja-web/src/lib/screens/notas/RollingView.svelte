@@ -100,7 +100,7 @@
 		rows.map((row) => {
 			if (row.kind === 'save') {
 				const save = model.saves.find((one) => one.id === row.save.id);
-				const tag = save === undefined ? 'descartado' : save.status === 'attention' ? 'precisa de você' : 'não enviado';
+				const tag = save === undefined ? 'descartado' : save.status === 'attention' ? 'precisa de você' : model.isStuck(save.car) ? 'envio parado' : 'não enviado';
 				return { key: row.save.id, car: row.save.car, at: hourOnDevice(row.save.createdAt), values: row.save.values, entry: null, save, tag };
 			}
 			const { place } = row;

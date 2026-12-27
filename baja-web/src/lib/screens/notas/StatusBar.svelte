@@ -6,20 +6,22 @@
 	such as saves of somebody else who used this device.
 -->
 <script lang="ts">
-	import { countSaves, othersText } from './outbox.ts';
+	import { countSaves, isStuck, othersText } from './outbox.ts';
 	import { outbox } from './outbox.svelte.ts';
-	import { count, hourOf } from './texts.ts';
+	import { carsText, count, hourOf } from './texts.ts';
 	import WaitingSaves from './WaitingSaves.svelte';
 
 	let { user, problem = null }: { user: string | null; /** Something the page wants to say here. */ problem?: string | null } = $props();
 
 	let isListOpen = $state(false);
 	const counts = $derived(countSaves(outbox.savesOf(user)));
+	const stuckCars = $derived([...new Set(outbox.savesOf(user).filter(isStuck).map((save) => save.car))]);
 	const others = $derived(othersText(outbox.saves, user));
 
 	const second = $derived.by(() => {
 		if (outbox.storage === 'memory') return 'Este aparelho não consegue guardar notas. Não feche a página com notas não enviadas.';
 		if (problem !== null) return problem;
+		if (stuckCars.length > 0) return `${carsText(stuckCars)}: o servidor não está conseguindo salvar. O app continua tentando.`;
 		if (others !== '') return `Neste aparelho também há notas não enviadas: ${others}. Só vão quando a pessoa entrar.`;
 		if (outbox.unreadable > 0) return `${count(outbox.unreadable, 'nota guardada', 'notas guardadas')} por outra versão do app. Não limpe os dados do navegador e avise a organização.`;
 		return '';

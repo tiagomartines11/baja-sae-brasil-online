@@ -29,7 +29,7 @@
 	import { outbox } from './outbox.svelte.ts';
 	import type { ProvaModel } from './prova.svelte.ts';
 	import { displayValue, typedFields, typedFromSent, typedFromStored } from './scoreForm.ts';
-	import { problemText, problemTitle } from './texts.ts';
+	import { laterText, problemText, problemTitle } from './texts.ts';
 
 	let { model, change, onclose, onrefused }: { model: ProvaModel; change: EntryChange; onclose: (message?: string) => void; onrefused: (save: Save) => void } = $props();
 
@@ -73,7 +73,7 @@
 		const kept = outbox.saves.find((one) => one.id === save.id && one.status === 'attention');
 		if (kept) return onrefused(kept);
 		const done = isRemoving ? 'removido' : 'corrigido';
-		onclose(judged ? `Lançamento do carro ${car} ${done}.` : `Guardado neste aparelho: o lançamento do carro ${car} será ${done} quando houver conexão.`);
+		onclose(judged ? `Lançamento do carro ${car} ${done}.` : `Carro ${car}: guardado neste aparelho, lançamento ainda não ${done}. ${laterText(outbox.isConnected)}`);
 	}
 
 	async function keepStored() {

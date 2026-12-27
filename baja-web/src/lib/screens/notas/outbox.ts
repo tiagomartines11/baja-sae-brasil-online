@@ -6,6 +6,8 @@
  * connection, a closed page or an update of the app.
  *
  *   waiting    not judged by the server yet; sent again until it is
+ *              A save the server keeps failing on lets the other cars go
+ *              first (isStuck). Within a car the order never changes.
  *   attention  the server refused it: "precisa de você". It stays, with
  *              everything that was typed, until the person decides.
  *
@@ -52,6 +54,8 @@ export interface Save {
 	createdAt: number;
 	/** Counted BEFORE each try: above zero, the server may already have it. */
 	tries: number;
+	/** How often the server answered that it could not save this one now. A lost connection does not count. */
+	failures: number;
 	status: 'waiting' | 'attention';
 	problem: SaveProblem | null;
 }
@@ -110,8 +114,33 @@ export function addSave(saves: Save[], save: Save, replacesId: string | null = n
 	return [...kept, { ...save, order }];
 }
 
-export function nextToSend(saves: Save[], user: string): Save | undefined {
-	return saves.find((save) => save.user === user && save.status === 'waiting');
+/** After so many failures of one save, the other cars go first. */
+const GIVES_WAY_AFTER = 3;
+
+/** The server keeps failing on this one save, while it may well save others. */
+export function isStuck(save: Save): boolean {
+	return save.status === 'waiting' && save.failures >= GIVES_WAY_AFTER;
+}
+
+/** Whether an earlier save of the same car has to go first. */
+export function isBehindAnother(saves: Save[], save: Save): boolean {
+	return saves.some((other) => other.order < save.order && other.status === 'waiting' && isSameCar(other, save));
+}
+
+/**
+ * The oldest first, and stuck ones after all the others. Never one with an
+ * earlier save of the same car still waiting: the later one was typed knowing
+ * the earlier, and would be a conflict, or be undone by it.
+ *
+ * @param setAside ids that already failed in this round
+ */
+export function nextToSend(saves: Save[], user: string, setAside: readonly string[] = []): Save | undefined {
+	const ready = saves.filter((save) => save.user === user && save.status === 'waiting' && !setAside.includes(save.id) && !isBehindAnother(saves, save));
+	return ready.find((save) => !isStuck(save)) ?? ready[0];
+}
+
+export function countFailure(saves: Save[], id: string): Save[] {
+	return saves.map((save) => (save.id === id ? { ...save, failures: save.failures + 1 } : save));
 }
 
 export function countTry(saves: Save[], id: string): Save[] {
@@ -123,7 +152,7 @@ export function withoutSave(saves: Save[], id: string): Save[] {
 }
 
 export function sendAgain(saves: Save[], id: string): Save[] {
-	return saves.map((save) => (save.id === id ? { ...save, status: 'waiting', problem: null } : save));
+	return saves.map((save) => (save.id === id ? { ...save, status: 'waiting', problem: null, failures: 0 } : save));
 }
 
 function needsPerson(saves: Save[], refused: Save, problem: SaveProblem): Save[] {
@@ -154,6 +183,15 @@ export function afterAnswer(saves: Save[], id: string, answer: SaveAnswer): Save
 /** Whether trying again may work, without the person doing anything about the score. */
 export function isWorthRetrying(error: ApiError): boolean {
 	return error.httpStatus === 0 || error.httpStatus === 408 || error.httpStatus === 429 || error.httpStatus >= 500 || error.httpStatus === 401 || error.code === 'csrf';
+}
+
+/**
+ * Whether the failure is about this one save. The API answers 500 when saving
+ * it failed; without its database it answers 503, and nginx answers 502 or 504
+ * without the API. Those, like no signal or a lost session, stop every save.
+ */
+export function isAboutOneSave(error: ApiError): boolean {
+	return error.httpStatus === 500;
 }
 
 /** The save was not judged, and trying again would end the same (no permission any more, for example). */

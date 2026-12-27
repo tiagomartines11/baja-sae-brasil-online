@@ -12,8 +12,12 @@ import {
 	addSave,
 	afterAnswer,
 	afterRefusal,
+	countFailure,
 	countSaves,
 	countTry,
+	isAboutOneSave,
+	isBehindAnother,
+	isStuck,
 	isWorthRetrying,
 	nextToSend,
 	othersText,
@@ -29,7 +33,7 @@ import { memoryStore } from './store.ts';
 function save(id: string, more: Partial<Save> = {}): Save {
 	return {
 		format: 1, id, order: 0, user: 'ana', evt: '26BR', p: 'AVF', provaName: 'Aceleração', car: 14, action: 'save', form: 'f', version: 3,
-		entry: null, values: { T: id }, summary: [], createdAt: 0, tries: 0, status: 'waiting', problem: null, ...more
+		entry: null, values: { T: id }, summary: [], createdAt: 0, tries: 0, failures: 0, status: 'waiting', problem: null, ...more
 	};
 }
 function answer(result: SaveAnswer['result'], version: number | null = null): SaveAnswer {
@@ -102,6 +106,56 @@ describe('a refused save', () => {
 		const list = afterRefusal(listOf(save('a')), 'a', 'Você não tem acesso.');
 		expect(list[0].problem?.message).toBe('Você não tem acesso.');
 		expect(sendAgain(list, 'a')[0]).toMatchObject({ status: 'waiting', problem: null });
+	});
+});
+
+describe('the server keeps failing on one save', () => {
+	// An error of the server on car 14 must not hold back cars 15 and 16 for
+	// ever: the judge would go home with scores nobody else has.
+	const fail = (list: Save[], id: string, times: number) => Array.from({ length: times }).reduce<Save[]>((now) => countFailure(now, id), list);
+	const three = listOf(save('a'), save('b', { car: 15 }), save('c', { car: 16 }));
+
+	it('the first failures change nothing: it may be a moment of the server', () => {
+		expect(nextToSend(fail(three, 'a', 2), 'ana')?.id).toBe('a');
+	});
+
+	it('after three, the other cars go first, and it comes after them', () => {
+		const list = fail(three, 'a', 3);
+		expect(isStuck(list[0])).toBe(true);
+		expect(nextToSend(list, 'ana')?.id).toBe('b');
+		expect(nextToSend(list.filter((one) => one.id === 'a'), 'ana')?.id).toBe('a');
+	});
+
+	it('in one round, what failed is not tried again', () => {
+		const list = fail([three[0]], 'a', 3);
+		expect(nextToSend(list, 'ana', ['a'])).toBeUndefined();
+	});
+
+	it('a later save of the same car waits for it, also in a round where the first already failed', () => {
+		const list = fail(addSave(countTry(three, 'a'), save('a2')), 'a', 3);
+		expect(ids(list)).toEqual(['a', 'b', 'c', 'a2']);
+		expect(nextToSend(list, 'ana', ['a'])?.id).toBe('b');
+		expect(nextToSend(list, 'ana', ['a', 'b', 'c'])).toBeUndefined();
+		expect(isBehindAnother(list, list[3])).toBe(true);
+	});
+
+	it('entries of a rolling prova keep their order within the car too', () => {
+		const list = fail(listOf(save('a', { action: 'add' }), save('a2', { action: 'add' }), save('b', { action: 'add', car: 15 })), 'a', 3);
+		expect(nextToSend(list, 'ana', ['a'])?.id).toBe('b');
+		expect(nextToSend(list, 'ana', ['a', 'b'])).toBeUndefined();
+	});
+
+	it('the same car number in another prova is another car', () => {
+		const list = fail(listOf(save('a'), save('b', { p: 'SKD' })), 'a', 3);
+		expect(nextToSend(list, 'ana')?.id).toBe('b');
+	});
+
+	it('only an error while saving is about one save; a server that is down stops them all', () => {
+		// 500: the API could not save it. 503: the API without its database.
+		// 502 and 504: nginx without the API. 0: no signal. 401: no login.
+		const about = (status: number) => isAboutOneSave(new ApiError('', status, null));
+		expect(about(500)).toBe(true);
+		expect([0, 401, 408, 429, 502, 503, 504].map(about)).toEqual([false, false, false, false, false, false, false]);
 	});
 });
 
