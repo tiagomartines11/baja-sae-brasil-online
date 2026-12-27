@@ -355,7 +355,7 @@ final class Motor
             if (self::podeFazer($l, $p)) {
                 $dias[(string) $l['dia']][$id] = [
                     $l['credencial'] === null ? 1 : 0, // A line few people can do goes to one of them.
-                    $l['cargo'] === null ? PHP_INT_MAX : $p['fatos']['cargo_ordem'] - $l['cargo']['ordem'],
+                    self::distancia($l, $p),
                     -self::experiencia($l, $p), self::preferencia($l, $p), $id,
                 ];
             }
@@ -367,19 +367,39 @@ final class Motor
         }, $dias);
     }
 
+    /** How far the person is above what the line asks for: the nearest goes first. A place for Comitê comes before any rank, because nobody else can take it. */
+    private static function distancia(array $linha, array $p): int
+    {
+        return match (true) {
+            $linha['comite'] ?? false => -1,
+            $linha['cargo'] === null => PHP_INT_MAX,
+            default => $p['fatos']['cargo_ordem'] - $linha['cargo']['ordem'],
+        };
+    }
+
     /** Does the person have what the line asks for, does no team keep them out of it, and can they come during all of its hours? */
     public static function podeFazer(array $linha, array $p): bool
     {
-        return self::aceita($linha, $p['fatos']) && !self::vinculoExclui($p) && !self::vedada($linha, $p)
+        return self::aceita($linha, $p) && !self::vinculoExclui($p) && !self::vedada($linha, $p)
             && ($linha['dia'] === null || Disponibilidade::de(array_map(static fn(array $q) => ['inicio' => $q[0], 'fim' => $q[1]], $p['periodos']))->cobre($linha['inicio'], $linha['fim']));
     }
 
-    /** Does the person have the rank and the credential of the line? */
-    public static function aceita(array $linha, array $fatos): bool
+    /**
+     * Is the person what the line asks for, and do they have its credential?
+     *
+     * Somebody who is Comitê at the event counts as Comitê, so a line for exactly one rank does not take them. A line for "this rank or above" only looks at the rank.
+     * Copies frozen before a line could ask for Comitê have no "comite": nobody was, and no line asked.
+     */
+    public static function aceita(array $linha, array $p): bool
     {
-        $cargo = $linha['cargo'];
-        return ($cargo === null || ($cargo['exato'] ? $fatos['cargo'] === $cargo['codigo'] : $fatos['cargo_ordem'] !== null && $fatos['cargo_ordem'] >= $cargo['ordem']))
-            && ($linha['credencial'] === null || ($fatos[Fatos::daCredencial($linha['credencial']['codigo'])] ?? 0) === 1);
+        [$cargo, $fatos, $comite] = [$linha['cargo'], $p['fatos'], $p['comite'] ?? false];
+        $serve = match (true) {
+            $linha['comite'] ?? false => $comite,
+            $cargo === null => true,
+            $cargo['exato'] => !$comite && $fatos['cargo'] === $cargo['codigo'],
+            default => $fatos['cargo_ordem'] !== null && $fatos['cargo_ordem'] >= $cargo['ordem'],
+        };
+        return $serve && ($linha['credencial'] === null || ($fatos[Fatos::daCredencial($linha['credencial']['codigo'])] ?? 0) === 1);
     }
 
     /** In how many events they did any of the activities of the line. */
@@ -555,6 +575,7 @@ final class Motor
         $porque = match (true) {
             ($a['decisao'] ?? null) === 'espera' => self::decisao($a),
             $this->cabe[$id] === [] => $this->semLinha($id),
+            $this->encaixe($id)[0] === 0 && ($this->pessoas[$id]['comite'] ?? false) => 'Os lugares nos dias desta pessoa, que é Comitê neste evento, já estavam ocupados.',
             $this->encaixe($id)[0] === 0 => 'Os lugares nos dias e com o cargo desta pessoa já estavam ocupados.',
             $lotada => "O limite de {$this->configuracao['rodada']['limite']} pessoas foi atingido antes.",
             default => "Só daria para ocupar {$this->encaixe($id)[0]} dia(s), e o mínimo é {$this->configuracao['regras']['ajustes']['dias_minimos']}.",
@@ -568,7 +589,11 @@ final class Motor
         $p = $this->pessoas[$id];
         return match (true) {
             $p['periodos'] === [] && $this->configuracao['rodada']['conclusao'] === 'presenca' => 'A pessoa não informou nenhum dia em que pode trabalhar.',
-            array_filter($this->linhas, static fn(array $l) => self::aceita($l, $p['fatos'])) === [] => 'Nenhuma linha da demanda aceita o cargo e as credenciais desta pessoa.',
+            array_filter($this->linhas, static fn(array $l) => self::aceita($l, $p)) === [] => match (true) {
+                !($p['comite'] ?? false) => 'Nenhuma linha da demanda aceita o cargo e as credenciais desta pessoa.',
+                array_filter($this->linhas, static fn(array $l) => self::aceita($l, ['comite' => false] + $p)) !== [] => 'A pessoa é Comitê neste evento, e as linhas que pedem só o cargo dela não aceitam quem é Comitê.',
+                default => 'Nenhuma linha da demanda aceita o cargo e as credenciais desta pessoa, que é Comitê neste evento.',
+            },
             array_filter($this->linhas, static fn(array $l) => self::podeFazer($l, ['relacao' => null] + $p)) !== [] => 'A pessoa só caberia em atividades de que o RH a deixou fora, pelo vínculo com uma equipe.',
             default => 'Nenhuma linha da demanda que aceita esta pessoa cabe nos dias e horários em que ela pode trabalhar.',
         };

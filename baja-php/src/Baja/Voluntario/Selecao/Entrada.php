@@ -14,6 +14,7 @@ use Baja\Voluntario\Disponibilidade;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Historico;
 use Baja\Voluntario\LinhasDemanda;
+use Baja\Voluntario\Papel;
 use Baja\Voluntario\Programas;
 use Baja\Voluntario\RegistroCadastro;
 use Baja\Voluntario\RelacoesEquipe;
@@ -84,8 +85,8 @@ final class Entrada
     /**
      * What Motor needs to know about each candidate.
      *
-     * @return array<int, array{codigo: string, cadastro: ?string, cpf_em_conflito: bool, relacao: array{resultado: string, equipes: string[], atividades: int[]}|null, fatos: array<string, mixed>, periodos: list<array{0: string, 1: string}>, preferencia: array<int, int>, experiencia: array<int, int>, pedido: int}>
-     *         by candidatura_id. relacao: what HR decided about their answer on teams, see relacoes(). pedido: 1 is the first request of a head judge that was written down, 0: none
+     * @return array<int, array{codigo: string, comite: bool, cadastro: ?string, cpf_em_conflito: bool, relacao: array{resultado: string, equipes: string[], atividades: int[]}|null, fatos: array<string, mixed>, periodos: list<array{0: string, 1: string}>, preferencia: array<int, int>, experiencia: array<int, int>, pedido: int}>
+     *         by candidatura_id. comite: they are Comitê at this round's event, see Papel. relacao: what HR decided about their answer on teams, see relacoes(). pedido: 1 is the first request of a head judge that was written down, 0: none
      */
     public function pessoas(array $rodada, array $configuracao): array
     {
@@ -130,6 +131,7 @@ final class Entrada
         $arvore = $this->cadastros->arvoreDoCatalogo();
         $atividades = $this->mapa('SELECT a.atividade_id AS k, a.atividade_catalogo_id AS v FROM voluntario_atividade a WHERE a.rodada_id = ? ORDER BY a.atividade_id', [$rodada['rodada_id']]);
         $relacoes = $this->relacoes($programa, $atividades, $arvore);
+        $noComite = Papel::comites($this->banco, (int) $rodada['rodada_id']);
 
         $pessoas = [];
         foreach ($candidatos as $raiz => $candidaturaId) {
@@ -162,7 +164,7 @@ final class Entrada
                 $fatos[Fatos::daCredencial((string) $codigo)] = (int) in_array((string) $codigo, $credenciais[$raiz] ?? [], true);
             }
             $pessoas[$candidaturaId] = [
-                'codigo' => (string) $codigos[$raiz], 'cadastro' => $cadastros[$raiz]['estado'] ?? null, 'cpf_em_conflito' => (bool) ($cadastros[$raiz]['em_conflito'] ?? false), 'relacao' => $relacoes[$raiz] ?? null, 'fatos' => $fatos,
+                'codigo' => (string) $codigos[$raiz], 'comite' => isset($noComite[$raiz]), 'cadastro' => $cadastros[$raiz]['estado'] ?? null, 'cpf_em_conflito' => (bool) ($cadastros[$raiz]['em_conflito'] ?? false), 'relacao' => $relacoes[$raiz] ?? null, 'fatos' => $fatos,
                 'periodos' => $quando, 'preferencia' => $preferencias[$candidaturaId] ?? [], 'experiencia' => $experiencia, 'pedido' => $pedidos[$raiz] ?? 0,
             ];
         }

@@ -52,8 +52,8 @@ event only, and a seat in a regional one only at that regional's events. For
 example, a Juiz of the national committee is "Comitê" at the national event
 and "Juiz" at a regional one. A round with no event yet goes by the program of
 its campaign. The rule is in one class, `Papel`. It never counts as a rank: a
-place that asks for a Juiz asks for the rank. The list of ranks refuses one
-called "Comitê".
+line of the demand asks for Comitê, or for a rank ("Demand", below). The list of
+ranks refuses one called "Comitê".
 
 **Activities** come in two layers:
 
@@ -407,9 +407,23 @@ change moves all of those lines, and no line that has its own hours.
 ### Demand
 
 A line is one person's job on one day, times how many people. The job may be
-several activities in order: Finanças, then Dinâmico. It may ask for a rank ("at
-least Assessor", or exactly that one) and for a credential. An end before the
-start is on the next day. In a round of reports, a line has no day.
+several activities in order: Finanças, then Dinâmico. It may ask for Comitê or
+for a rank, and for a credential. An end before the start is on the next day. In
+a round of reports, a line has no day.
+
+HR plans each rank separately, and Comitê as if it were one more:
+
+| The line asks for | Takes |
+| --- | --- |
+| Comitê | whoever is Comitê at that event (`Papel`), whatever their rank |
+| exactly one rank (the default) | who has that rank and is **not** Comitê there |
+| a rank or above | who has that rank or a higher one, Comitê or not |
+| nothing | anybody |
+
+So a member of the committee never takes, without HR noticing, one of the places
+planned for a Juiz. `demandas->doEvento` adds up what a whole event needs and
+has, from all of its rounds that people go to, by activity and day. A place
+counts under what its line asks for, whoever is on it.
 
 Who leads an activity (`lideres->nomear`) edits the lines that are only theirs,
 and sees those shared with another activity. Appointing somebody creates their
@@ -1527,28 +1541,16 @@ person's page.
 `motivo` is what HR writes for itself, and `mensagem` is what the person reads.
 Label the two fields so that nobody mixes them up.
 
-#### Demand by rank, with Comitê (being built)
+#### Demand by rank, with Comitê
 
-The shape of the services, for the pages. Until this title loses "being built",
-the services do not do it yet.
-
-| Service | What changes |
+| Service | What it does with it |
 | --- | --- |
-| `demandas->salvar(...)` | + `comite` (bool, false when left out): the line asks for whoever is Comitê at the event. With it, `cargo_id` must be null, or it is refused (`VALOR_INVALIDO`). As the whole line is sent every time, send `comite` back when saving a line that has it |
-| the same | `cargo_exato` left out, with a `cargo_id`, now means **true**: that rank only. For "this rank or above", send `false` |
-| `demandas->listar(...)` | each line + `comite` (bool). When it is true, `cargo` is null, and that does **not** mean "any" |
-| `demandas->opcoes(...)` | + `comite`: `codigo` and `nome`, for the choice next to `cargos`. It is not in `cargos`, because it has no `cargo_id` |
-| `demandas->mudancas(...)` | `antes` and `depois` + `comite` (bool). A change written before this has no such key: read it as false |
-| `demandas->doEvento($eventoId, $user)` | new: places needed and filled in one event, by activity and day, split by Comitê, each rank and "any". The exact shape is on the function |
-
-Who fits a line:
-
-| The line asks for | Takes |
-| --- | --- |
-| Comitê | whoever is Comitê at that event (`Papel`), whatever their rank |
-| exactly one rank | who has that rank and is **not** Comitê there |
-| a rank or above | who has that rank or a higher one, Comitê or not |
-| nothing | anybody |
+| `demandas->salvar(...)` | `comite` (bool, false when left out): the line asks for whoever is Comitê at the event. With it, `cargo_id` must be null, or it is refused (`VALOR_INVALIDO`). As the whole line is sent every time, send `comite` back when saving a line that has it |
+| the same | `cargo_exato` left out, with a `cargo_id`, means **true**: that rank only. For "this rank or above", send `false` |
+| `demandas->listar(...)` | each line has `comite` (bool). When it is true, `cargo` is null, and that does **not** mean "any" |
+| `demandas->opcoes(...)` | `comite`: `codigo` and `nome`, for the choice next to `cargos`. It is not in `cargos`, because it has no `cargo_id` |
+| `demandas->mudancas(...)` | `antes` and `depois` have `comite` (bool), also in changes written before a line could ask for it |
+| `demandas->doEvento($eventoId, $user)` | places needed and filled in one event, by activity and day, split by Comitê, each rank and "any". The exact shape is on the function |
 
 ### For both
 

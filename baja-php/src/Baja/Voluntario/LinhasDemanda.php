@@ -24,8 +24,8 @@ final class LinhasDemanda
      * @param array<string, mixed> $rodada its row
      * @param bool $soAbertas without the lines that are no longer needed
      * @return array<int, array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, horas_proprias: bool, quantidade: int, ocupadas: int, estado: string,
-     *         cargo: array{cargo_id: int, codigo: string, nome: string, ordem: int, exato: bool}|null, credencial: array{tipo_credencial_id: int, codigo: string, nome: string}|null,
-     *         atividades: list<array{atividade_id: int, atividade_catalogo_id: int, codigo: string, nome: string}>, nota: ?string}> by demanda_id, by day and hour
+     *         comite: bool, cargo: array{cargo_id: int, codigo: string, nome: string, ordem: int, exato: bool}|null, credencial: array{tipo_credencial_id: int, codigo: string, nome: string}|null,
+     *         atividades: list<array{atividade_id: int, atividade_catalogo_id: int, codigo: string, nome: string}>, nota: ?string}> by demanda_id, by day and hour. comite: asks for whoever is Comitê at the event (Papel); cargo is null then, which does not mean "any"
      */
     public function daRodada(array $rodada, bool $soAbertas = false, ?int $soEsta = null): array
     {
@@ -50,6 +50,7 @@ final class LinhasDemanda
             $lidas[(int) $l['demanda_id']] = [
                 'demanda_id' => (int) $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $inicio, 'fim' => $fim, 'horas_proprias' => $l['inicio'] !== null,
                 'quantidade' => (int) $l['quantidade'], 'ocupadas' => (int) $l['ocupadas'], 'estado' => $l['estado'],
+                'comite' => (bool) $l['pede_comite'],
                 'cargo' => $l['cargo_id'] === null ? null : ['cargo_id' => (int) $l['cargo_id'], 'codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome'], 'ordem' => (int) $l['cargo_ordem'], 'exato' => (bool) $l['cargo_exato']],
                 'credencial' => $l['tipo_credencial_id'] === null ? null : ['tipo_credencial_id' => (int) $l['tipo_credencial_id'], 'codigo' => $l['credencial_codigo'], 'nome' => $l['credencial_nome']],
                 'atividades' => $atividades[$l['demanda_id']] ?? [], 'nota' => $l['nota'],
