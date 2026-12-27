@@ -48,6 +48,12 @@ final class AppContract
         self::assertMatches("$response/content/application~1json/schema", $json);
     }
 
+    /** Fails unless the contract says that $method $path answers with a file of this type. */
+    public static function assertFile(string $method, string $path, string $type): void
+    {
+        Assert::assertSame([$type], array_keys(self::document()['paths'][$path][strtolower($method)]['responses']['200']['content'] ?? []), "$method $path");
+    }
+
     /** Fails unless $json is an error in the shape all endpoints share. */
     public static function assertError(string $json): void
     {

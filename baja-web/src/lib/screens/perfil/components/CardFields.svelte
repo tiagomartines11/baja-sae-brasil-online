@@ -7,13 +7,15 @@
 <script lang="ts">
 	import type { CardDraft } from '../cardDraft.svelte.ts';
 	import ChoiceField from './ChoiceField.svelte';
+	import type { Profile } from '../cards.ts';
 	import CourseFields from './CourseFields.svelte';
 	import FieldFrame from './FieldFrame.svelte';
 	import PhoneField from './PhoneField.svelte';
+	import PhotoField from './PhotoField.svelte';
 	import TeamsFields from './TeamsFields.svelte';
 	import TextField from './TextField.svelte';
 
-	let { draft, only }: { draft: CardDraft; only?: string[] } = $props();
+	let { draft, only, privacy }: { draft: CardDraft; only?: string[]; privacy: Profile['privacy'] } = $props();
 
 	const card = $derived(draft.card);
 	const has = (field: string) => field in card.fields && (only === undefined || only.includes(field));
@@ -39,6 +41,8 @@
 			Sou estrangeiro e não tenho CPF
 		</label>
 	{/if}
+{:else if card.code === 'photo'}
+	{#if has('photo')}<PhotoField {draft} {privacy} />{/if}
 {:else if card.code === 'education'}
 	{#if has('items')}<CourseFields {draft} levels={card.data.levels} oldLevels={card.data.old_levels} />{/if}
 {:else if card.code === 'work'}

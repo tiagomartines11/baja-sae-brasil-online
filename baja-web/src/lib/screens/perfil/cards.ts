@@ -6,6 +6,7 @@
  */
 import { site } from '#site';
 import type { components } from '#lib/api/app-api.d.ts';
+import { API_BASE } from '#lib/config.ts';
 import { showPhone } from '#lib/validation/phone.ts';
 
 export type Profile = components['schemas']['Profile'];
@@ -19,12 +20,20 @@ export const PROFILE_PATH = '/perfil';
 export const CARD_TEXTS: Record<CardCode, { title: string; /** In an empty card: what it is good for. */ invitation: string }> = {
 	contact: { title: 'Contato', invitation: 'Para falarmos com você quando for preciso.' },
 	identity: { title: 'Identificação', invitation: 'Para sabermos quem é você.' },
+	photo: { title: 'Foto', invitation: 'Para os outros voluntários reconhecerem você.' },
 	education: { title: 'Formação', invitation: 'O que você estuda ou estudou.' },
 	work: { title: 'Trabalho', invitation: 'Onde você trabalha e as áreas em que tem experiência.' },
 	history: { title: `Histórico no ${site.shortName}`, invitation: 'Os eventos em que você já esteve, em qualquer papel.' },
 	teams: { title: 'Vínculo com equipes', invitation: 'Para ninguém avaliar uma equipe com que tem ligação.' },
 	preferences: { title: 'Preferências', invitation: 'Convites por e-mail e tamanho de camiseta.' }
 };
+
+/**
+ * The only address a photo has: our API, which checks who is asking.
+ *
+ * @param size small: 256 pixels, for lists. large: up to 1200
+ */
+export const photoAddress = (code: string, size: 'small' | 'large'): string => `${API_BASE}/app/photo?code=${code}&size=${size}`;
 
 /** The question about teams, the same in the profile and in the sign-up. HR wrote it. */
 export const TEAMS_QUESTION = {
@@ -76,6 +85,8 @@ export function cardRows(card: Card): Row[] {
 			add('receives_invitations', 'Convites por e-mail', card.data.receives_invitations ? 'Quero receber' : 'Não quero receber');
 			add('shirt', 'Camiseta', card.data.shirt);
 			break;
+		case 'photo':
+			break; // a picture: PhotoField.svelte
 		case 'history':
 			break; // a list with its own buttons: HistoryCard.svelte
 	}

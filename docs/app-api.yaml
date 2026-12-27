@@ -643,6 +643,60 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/HistoryCard' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/photo:
+    get:
+      summary: 'A photo of a volunteer. No photo has another address'
+      description: >-
+        For the person, for HR, and for whoever has a place in the same event
+        between its result and its last day. For anybody else it is a 404, the
+        same as a code that does not exist: show the initials then.
+      operationId: getPhoto
+      x-access: forum_account
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string, pattern: '^[0-9a-f]{32}$' }, description: 'Random, and another one for each photo' }
+        - { name: size, in: query, required: true, schema: { type: string, pattern: '^(small|large)$' }, description: 'A square: "small" has up to 256 px, for lists, and "large" up to 1200 px' }
+      responses:
+        '200':
+          description: 'The picture. Only their own browser may keep it, for 5 minutes'
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/photo:
+    put:
+      summary: Saves the photo, in the place of the one before
+      operationId: savePhoto
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [photo, privacy_id]
+              properties:
+                photo: { type: string, format: byte, description: 'A JPEG, PNG or WebP in base64, already square and at most 1200 px. The whole request must have less than 1 MB' }
+                privacy_id: { type: integer, description: The policy the page showed }
+      responses:
+        '200': { $ref: '#/components/responses/PhotoCard' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Deletes the photo
+      operationId: deletePhoto
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/PhotoCard' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/profile/kept-answers:
     delete:
       summary: Deletes the dietary answer kept for the next event
@@ -1227,6 +1281,38 @@ paths:
                 required: [reason]
                 properties:
                   reason: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/remove-photo:
+    post:
+      summary: 'Removes a photo that is not suitable. Nothing else of the person changes'
+      operationId: removePhoto
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, photo, reason]
+              properties:
+                id: { type: integer, description: The registration }
+                photo: { type: string, description: 'The code of the one on the screen. Refused when they sent another meanwhile' }
+                reason: { type: string, minLength: 1, maxLength: 500, description: The person reads this }
+      responses:
+        '200':
+          description: 'As it is now'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [photo]
+                properties:
+                  photo: { $ref: '#/components/schemas/Photo' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/registration/check-identity:
     post:
@@ -1883,6 +1969,16 @@ components:
             required: [card]
             properties:
               card: { $ref: '#/components/schemas/HistoryCard' }
+    PhotoCard:
+      description: The card as it is now
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [card]
+            properties:
+              card: { $ref: '#/components/schemas/PhotoCard' }
     Error:
       description: Any failure
       content:
@@ -2010,8 +2106,9 @@ components:
             - { type: 'null' }
             - type: object
               additionalProperties: false
-              required: [first_name, registration, education, signups]
+              required: [first_name, registration, photo_removed, education, signups]
               properties:
+                photo_removed: { type: [string, 'null'], description: 'Why HR removed their photo, until they send another' }
                 first_name: { type: string }
                 education:
                   description: Asked when which event is theirs depends on it, and we do not know it. Null most of the time
@@ -2152,11 +2249,12 @@ components:
         url: { type: [string, 'null'] }
         was_seen: { type: boolean, description: 'False: show it before the first save' }
     ProfileCardCode:
-      enum: [contact, identity, education, work, history, teams, preferences]
+      enum: [contact, identity, photo, education, work, history, teams, preferences]
     ProfileCard:
       oneOf:
         - $ref: '#/components/schemas/ContactCard'
         - $ref: '#/components/schemas/IdentityCard'
+        - $ref: '#/components/schemas/PhotoCard'
         - $ref: '#/components/schemas/EducationCard'
         - $ref: '#/components/schemas/WorkCard'
         - $ref: '#/components/schemas/HistoryCard'
@@ -2172,6 +2270,35 @@ components:
         properties:
           is_required: { type: boolean }
           why: { type: string, description: 'Why we ask, in one line' }
+    Photo:
+      type: object
+      additionalProperties: false
+      required: [photo, sent_at, removed]
+      properties:
+        photo: { type: [string, 'null'], description: 'The code to ask for it with, in /api/app/photo. Null: there is none' }
+        sent_at: { type: [string, 'null'] }
+        removed:
+          description: 'HR removed it, and they have not sent another'
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [at, reason]
+              properties:
+                at: { type: string }
+                reason: { type: string, description: The person reads this }
+    PhotoCard:
+      type: object
+      description: 'Only where the program asks for a photo'
+      additionalProperties: false
+      required: [code, version, is_empty, fields, problems, data]
+      properties:
+        code: { const: photo }
+        version: { type: string }
+        is_empty: { type: boolean }
+        fields: { $ref: '#/components/schemas/CardFields' }
+        problems: { $ref: '#/components/schemas/CardProblems' }
+        data: { $ref: '#/components/schemas/Photo' }
     CardProblems:
       type: object
       description: 'Field to what is wrong with what is on file, missing from it, or waiting for "Continua igual". A field of a list: "items.0.year"'
@@ -2781,8 +2908,13 @@ components:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
-      required: [committees, missing, wrong, motivation, name_change, cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
+      required: [committees, missing, wrong, motivation, photo, name_change, cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
       properties:
+        photo:
+          description: 'Null: the program asks for none'
+          oneOf:
+            - { type: 'null' }
+            - $ref: '#/components/schemas/Photo'
         committees:
           type: array
           description: 'The seats they have today. A seat is not a rank: somebody may have both'

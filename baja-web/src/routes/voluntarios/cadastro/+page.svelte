@@ -14,7 +14,7 @@
 	import MissingFields from '#lib/screens/perfil/components/MissingFields.svelte';
 	import PrivacyLine from '#lib/screens/perfil/components/PrivacyLine.svelte';
 	import { MissingData } from '#lib/screens/perfil/missingData.svelte.ts';
-	import { isRegistrationDone, signupPath, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
+	import { isRegistrationDone, notSignedUp, signupPath, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
 	import Rules from '#lib/screens/voluntarios/components/Rules.svelte';
 	import { RulesReply } from '#lib/screens/voluntarios/rulesReply.svelte.ts';
 	import { goWhenUnknown } from '#lib/screens/voluntarios/unknownPerson.svelte.ts';
@@ -40,8 +40,8 @@
 	let isSending = $state(false);
 	let failure = $state('');
 	let sent = $state.raw<Sent | null>(null);
-	/** The event to sign up for next, once the answer arrives. */
-	let nextEvent = $state.raw<Overview['open_events'][number] | null>(null);
+	/** The events to sign up for next, once the answer arrives. */
+	let nextEvents = $state.raw<Overview['open_events']>([]);
 	let box = $state<HTMLElement>();
 	askBeforeLeaving(() => sent === null && ((asked?.isDirty ?? false) || motivation.trim() !== ''));
 
@@ -69,7 +69,7 @@
 			const answer = await session.send<Sent>('POST', ADDRESS, { privacy_id: data.privacy.id, cards: asked.body(), motivation: motivation.trim() || null, rules_id: rules.toSend });
 			// Asked before showing "Recebemos", so that nothing appears there later.
 			const overview = await session.get<Overview>('/volunteer').catch(() => null);
-			nextEvent = overview?.open_events.find((open) => !overview.me?.signups.some((signup) => signup.event.code === open.code && signup.state !== 'draft')) ?? null;
+			nextEvents = overview === null ? [] : notSignedUp(overview.open_events, overview.me?.signups ?? []);
 			sent = answer;
 			scrollTo(0, 0);
 			await goTo('h2');
@@ -108,14 +108,19 @@
 					<h2 tabindex="-1">Recebemos o seu cadastro</h2>
 					<p>{sent.state === 'aprovado' ? 'Ele continua aprovado.' : 'Vamos olhar os seus dados. Avisamos por e-mail quando houver resposta.'}</p>
 					{#each sent.warnings as warning (warning)}<Notice kind="warn" title={warning} />{/each}
-					{#if nextEvent !== null}
+					{#if nextEvents.length > 0}
 						<p>
 							<strong>Falta a inscrição.</strong> Diga do que quer participar e quando pode.
 							{#if sent.state !== 'aprovado'}Você já pode enviar agora; ela só vale depois que o cadastro for aprovado.{/if}
 						</p>
-						<a class="button primary" href={signupPath(nextEvent.code)}>Fazer minha inscrição: {nextEvent.name}</a>
 					{/if}
-					<a class="button" href={VOLUNTEER_PATH}>Voltar para Voluntários</a>
+					{#if nextEvents.length > 1}
+						<!-- They choose there: this page does not say which one is theirs. -->
+						<a class="button primary" href={VOLUNTEER_PATH}>Ver as {nextEvents.length} inscrições abertas</a>
+					{:else}
+						{#if nextEvents.length === 1}<a class="button primary" href={signupPath(nextEvents[0].code)}>Fazer minha inscrição: {nextEvents[0].name}</a>{/if}
+						<a class="button" href={VOLUNTEER_PATH}>Voltar para Voluntários</a>
+					{/if}
 				</div>
 			{:else if data.status?.state === 'recusado'}
 				<Notice title="O seu cadastro não foi aprovado">
@@ -138,7 +143,7 @@
 					<p>Pedimos só o que ainda não temos. Você responde uma vez, e vale para todos os anos.</p>
 				{/if}
 				<form novalidate onsubmit={(event) => send(event, data)}>
-					<MissingFields {asked} />
+					<MissingFields {asked} privacy={data.privacy} />
 					{#if data.asks_motivation}
 						<div class="field motivation">
 							<label for="motivation">Por que você quer participar?&nbsp;<span class="optional">(opcional)</span></label>

@@ -247,6 +247,10 @@ foreach (['celular', 'computador'] as $device) {
     $signUp($both);
     $s->campanhas->abrirExcecao($s->campanhas->id(COMISSARIOS), $both, 'Combinado com o RH.', $hr);
 
+    // The same two, and has not signed up for either.
+    $register($free = $newcomer($u('doisabertos'), 'Dalva de Teste'));
+    $s->campanhas->abrirExcecao($s->campanhas->id(COMISSARIOS), $free, 'Combinado com o RH.', $hr);
+
     // For "Meu perfil".
     foreach (['perfildois' => 'Duna de Teste', 'perfilteclas' => 'Teca de Teste'] as $who => $name) {
         $register($newcomer($u($who), $name));
@@ -341,6 +345,8 @@ foreach (['celular', 'computador'] as $device) {
     foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
         $register($newcomer($u($who), "$name de $device"));
     }
+    $waiting('foto', 'Flávia Fotografada');
+    $waiting('fotoperfil', 'Fausto Fotografado');
     $waiting('ultimodia', 'Eva Escalada');
     $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
     $signUp($known, $eats = ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);
@@ -354,6 +360,9 @@ foreach (['celular', 'computador'] as $device) {
 // One part of the closed event has its result out, and the other not yet. Then it closes.
 $s->publicacao->publicar($closedRounds['relatorios'], $hr);
 $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $closedEvent]);
+// From now on whoever registers has to send a photo, as in the real program.
+// Only now, because the people above registered without one.
+$loader->carregar(['programa' => PROGRAM, 'cadastro' => ['foto' => 'obrigatoria'] + $signup['cadastro']], null);
 // The queue has messages about all of the above. Only what the tests cause is sent.
 $db->executar('DELETE FROM voluntario_email');
 echo json_encode($told, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), "\n";

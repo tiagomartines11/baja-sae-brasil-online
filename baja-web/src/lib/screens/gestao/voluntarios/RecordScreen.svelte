@@ -28,14 +28,15 @@
 	import NameDialog from './components/NameDialog.svelte';
 	import RelationEvaluation from './components/RelationEvaluation.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
-	import { teamsAnswer } from '#lib/screens/perfil/cards.ts';
+	import RemovePhotoDialog from './components/RemovePhotoDialog.svelte';
+	import { photoAddress, teamsAnswer } from '#lib/screens/perfil/cards.ts';
 	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems, relationState, seatLine } from './words.ts';
 
 	let { program, id }: { program: ManagedProgram; id: string } = $props();
 	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
 
 	type Reveal = { title: string; read: (purpose: string) => Promise<string[]> };
-	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | null>(null);
+	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | 'photo' | null>(null);
 	/** The line of the history that a dialog is about. */
 	let line = $state.raw<Registration['history'][number] | null>(null);
 	/** The event somebody was just let into. */
@@ -86,7 +87,7 @@
 
 	const row = (question: string, lines: (string | null)[], problem?: string) => ({ key: question, question, lines: lines.filter((line) => line !== null && line !== '') as string[], problem });
 	/** Each has its own row or section below. What is not one of them goes in a row of its own. */
-	const SHOWN = ['identity.name', 'contact.phone', 'contact.emails', 'identity.cpf', 'education.items', 'teams.text'];
+	const SHOWN = ['identity.name', 'contact.phone', 'contact.emails', 'identity.cpf', 'education.items', 'teams.text', 'photo.photo'];
 	const others = (problems: Map<string, string>) => [...problems].filter(([key]) => !SHOWN.some((field) => key === field || key.startsWith(`${field}.`))).map(([, problem]) => problem);
 	const accountLine = ({ state, username }: Registration['account']) =>
 		state === 'none' ? null : state === 'unknown' ? 'O fórum não respondeu. Recarregue a página.' : state === 'inactive' ? 'Ligada a uma conta que não está ativa' : username;
@@ -198,6 +199,27 @@
 					</section>
 
 					{#snippet whatsapp()}<WhatsAppButton phone={data.phone} name={data.name} />{/snippet}
+					{#if data.photo !== null}
+						<section aria-labelledby="photo">
+							<h2 id="photo">Foto</h2>
+							<div class="photo">
+								<div class="frame">{#if data.photo.photo !== null}<img src={photoAddress(data.photo.photo, 'large')} alt="Foto de {data.name}" width="160" height="160" />{/if}</div>
+								<div>
+									{#if data.photo.photo !== null}
+										<p class="muted">{#if data.photo.sent_at !== null}Enviada em {momentLabel(data.photo.sent_at)}{/if}</p>
+										{#if program.may_approve}<div class="buttons"><button type="button" class="button" onclick={() => (open = 'photo')}>Retirar a foto</button></div>{/if}
+									{:else if data.photo.removed !== null}
+										<p>Retirada pelo RH em {momentLabel(data.photo.removed.at)}. A pessoa ainda não enviou outra.</p>
+										<!-- Closed: a long one would push what is below when the photo goes. -->
+										<details><summary>Ver o motivo</summary><p>{data.photo.removed.reason}</p></details>
+									{:else}
+										<p class="muted">A pessoa ainda não enviou.</p>
+									{/if}
+								</div>
+							</div>
+						</section>
+					{/if}
+
 					<section>
 						<h2>Dados</h2>
 						<AnswerList
@@ -269,6 +291,8 @@
 				{#if line !== null}<MistakeDialog {program} record={data} fact={line} ondone={() => screen.reload()} onclose={closed} />{/if}
 			{:else if open === 'correction'}
 				{#if line !== null}<HistoryDialog {program} record={data} fact={line} ondone={() => screen.reload()} onclose={closed} />{/if}
+			{:else if open === 'photo'}
+				<RemovePhotoDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'exception'}
 				<ExceptionDialog {program} record={data} ondone={(event) => (news = `Agora esta pessoa pode se inscrever em: ${event}.`)} onclose={closed} />
 			{:else if open !== null}
@@ -386,6 +410,34 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 		margin-top: var(--space-3);
+	}
+	.photo {
+		display: grid;
+		grid-template-columns: 160px minmax(0, 1fr);
+		gap: var(--space-4);
+		overflow-wrap: anywhere;
+	}
+	.frame {
+		width: 160px;
+		height: 160px;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-panel);
+		background: var(--surface-sunken);
+	}
+	.frame img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	summary {
+		padding: 10px 0;
+		color: var(--link);
+		cursor: pointer;
+	}
+	details p {
+		white-space: pre-line;
 	}
 	.muted {
 		color: var(--ink-muted);

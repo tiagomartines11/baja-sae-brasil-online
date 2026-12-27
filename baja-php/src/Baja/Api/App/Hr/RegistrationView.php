@@ -99,6 +99,7 @@ final class RegistrationView
             'missing' => VolunteerRegistration::missing($record['faltas']),
             'wrong' => array_map(static fn(string $field, string $message): array => ['field' => CardView::withCard($field), 'message' => $message], array_keys($record['corrigir']), array_values($record['corrigir'])),
             'motivation' => $record['motivacao'],
+            'photo' => self::photo($area, $person, $program),
             'name_change' => $record['nome_mudou'] === null ? null : ['before' => $record['nome_mudou']['antes'], 'after' => $record['nome_mudou']['depois'], 'at' => VolunteerArea::moment($record['nome_mudou']['quando'])],
             'cpf_masked' => $record['cpf_mascarado'],
             'phone' => $data['telefone'] === null ? null : Telefone::mostrar($data['telefone']), 'company' => $data['empresa'], 'company_city' => $data['empresa_cidade'],
@@ -143,6 +144,13 @@ final class RegistrationView
                 'hidden' => $record['duplicatas']['de_outros'],
             ],
         ];
+    }
+
+    /** Null when the program asks for none, and there is none from before. */
+    public static function photo(HrArea $area, int $person, string $program): ?array
+    {
+        $photo = $area->services->fotos->ler($person);
+        return $photo['codigo'] === null && $area->services->programas->foto($program) === null ? null : CardView::photo($photo);
     }
 
     /**

@@ -26,6 +26,7 @@ use Baja\Rbac\Permission\Permission;
  *     POST read-standing-reason   why the standing changed
  *     POST check-identity         a document was compared with the record
  *     POST check-name             the name changed after that: does the check still hold?
+ *     POST remove-photo           the photo is not suitable. The person reads why, and sends another
  *     POST mistake-is-right       they said something in their history is wrong, and it is right
  *     POST find-account           is there a forum account with this username?
  *     POST connect-account
@@ -63,6 +64,7 @@ final class PersonEndpoints
             // It says whether a CPF is this person's: a machine could try them all.
             $one('check-identity', Permission::VOLUNTARIO_MANAGE, self::checkIdentity(...), new StricterLimit('hr-identity', perAccount: 200, perAddress: 1000)),
             $one('check-name', Permission::VOLUNTARIO_APPROVE, self::checkName(...)),
+            $one('remove-photo', Permission::VOLUNTARIO_APPROVE, self::removePhoto(...)),
             $one('mistake-is-right', Permission::VOLUNTARIO_MANAGE, self::mistakeIsRight(...)),
             $one('find-account', Permission::VOLUNTARIO_APPROVE, self::findAccount(...)),
             $one('connect-account', Permission::VOLUNTARIO_APPROVE, self::connectAccount(...)),
@@ -111,6 +113,18 @@ final class PersonEndpoints
             is_array($value) => implode(', ', array_map(static fn(mixed $o): string => is_array($o) ? (string) ($o['rotulo'] ?? '') : (string) $o, array_is_list($value) ? $value : [$value])),
             default => (string) $value,
         };
+    }
+
+    /** The registration, a sign-up and a place stay as they are. "photo" is the one that was on the screen. */
+    private static function removePhoto(HrArea $area, Request $request): array
+    {
+        $reason = HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo. A pessoa vai ler.');
+        $person = $area->registration($request, Permission::VOLUNTARIO_APPROVE)['person'];
+        if ($area->services->fotos->ler($person)['codigo'] !== ($request->body['photo'] ?? null)) {
+            throw new ApiError(409, ApiError::OUT_OF_DATE, 'A foto mudou enquanto a página estava aberta. Nada foi feito. Olhe a de agora.');
+        }
+        $area->services->fotos->remover($person, $reason, HrArea::user($request));
+        return ['photo' => RegistrationView::photo($area, $person, HrArea::program($request))];
     }
 
     private static function readStandingReason(HrArea $area, Request $request): array

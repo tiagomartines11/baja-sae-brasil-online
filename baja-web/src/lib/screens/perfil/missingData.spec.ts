@@ -21,6 +21,7 @@ const OLD_COURSE: Card = {
 	code: 'education', version: 'e1', is_empty: false, fields: { items: required }, problems: { items: 'Continua igual?' },
 	data: { items: [{ level: 'graduacao', course: null, school: 'Escola Exemplo', year: 2020, finished: true }], is_confirmed: false, levels: [{ code: 'graduacao', label: 'Graduação' }], old_levels: [] }
 };
+const PHOTO: Card = { code: 'photo', version: 'p1', is_empty: true, fields: { photo: required }, problems: { photo: 'Envie uma foto sua.' }, data: { photo: null, sent_at: null, removed: null } };
 const CARDS = [CONTACT, IDENTITY, OLD_COURSE, TEAMS];
 
 const missing = (...paths: string[]): Missing[] => paths.map((path) => {
@@ -128,5 +129,18 @@ describe('saving card by card, before a sign-up', () => {
 		expect(await asked.save(7)).toBe(false);
 		expect(asked.groups[0].isOpen).toBe(true);
 		expect(asked.groups[0].draft.errors).toEqual({ 'items.0.year': 'Confira o ano.' });
+	});
+
+	it('waits for the photo, which is saved by itself and not sent again', () => {
+		const asked = new MissingData([PHOTO], missing('photo.photo'));
+		const { draft } = asked.groups[0];
+		expect(draft.errors).toEqual({}); // nobody pressed anything yet
+		expect(asked.checkAll()).toBe(false);
+		expect(draft.errors).toEqual({ photo: 'Envie uma foto sua.' });
+
+		draft.replace({ ...PHOTO, version: 'p2', is_empty: false, problems: {}, data: { photo: 'a'.repeat(32), sent_at: '2099-01-10T10:00:00-03:00', removed: null } });
+		expect(asked.checkAll()).toBe(true);
+		expect(asked.isDirty).toBe(false);
+		expect(asked.body()).toEqual({});
 	});
 });

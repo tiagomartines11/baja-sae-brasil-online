@@ -11,6 +11,7 @@
 	import type { Card, Profile } from '#lib/screens/perfil/cards.ts';
 	import HistoryCard from '#lib/screens/perfil/components/HistoryCard.svelte';
 	import MoreEmails from '#lib/screens/perfil/components/MoreEmails.svelte';
+	import PhotoCard from '#lib/screens/perfil/components/PhotoCard.svelte';
 	import ProfileCard from '#lib/screens/perfil/components/ProfileCard.svelte';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
 	import RegistrationClosed from '#lib/screens/voluntarios/components/RegistrationClosed.svelte';
@@ -75,6 +76,8 @@
 					{#each cards as card (card.code)}
 						{#if card.code === 'history'}
 							<HistoryCard {card} onsaved={(saved) => put(saved)} ondirty={(is) => (dirty[card.code] = is)} />
+						{:else if card.code === 'photo'}
+							<PhotoCard {card} {privacy} onsaved={(saved) => put(saved)} />
 						{:else}
 							<ProfileCard {card} {privacy} isBusyBelow={card.code === 'contact' && isAddingEmail} onsaved={(saved) => put(saved)} onnewer={(newer) => put(newer, false)} ondirty={(is) => (dirty[card.code] = is)}>
 								{#snippet below(box)}

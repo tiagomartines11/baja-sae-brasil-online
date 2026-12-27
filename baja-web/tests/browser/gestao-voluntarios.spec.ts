@@ -10,7 +10,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, logIn, test } from './fixtures';
-import { accountOf, linksOf, openAs, slowAnswers } from './volunteers';
+import { accountOf, cardOf, expectPhoto, linksOf, openAs, sendPhoto, slowAnswers } from './volunteers';
 
 const LIST = '/gestao/voluntarios?prog=BAJA';
 const record = (info: TestInfo) => `/gestao/voluntarios/cadastro?prog=BAJA&id=${linksOf(info).record}`;
@@ -453,4 +453,38 @@ test('one person let into an event for others, and taken out again', async ({ pa
 	await dialog.getByRole('button', { name: 'Guardar' }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByText('Quem já é formado')).toBeVisible();
+});
+
+test('HR removes a photo that is not suitable: the person reads why, sends another, and loses nothing', async ({ page, browser }, info) => {
+	const name = `Flávia Fotografada de ${info.project.name}`;
+	const hers = await (await browser.newContext()).newPage();
+	await openAs(hers, accountOf('foto', info), '/perfil');
+	await sendPhoto(hers);
+
+	await openAs(page, accountOf('rh', info), LIST);
+	await openRecord(page, name);
+	await expectPhoto(page, `Foto de ${name}`);
+	const section = page.getByRole('region', { name: 'Foto', exact: true });
+	await section.getByRole('button', { name: 'Retirar a foto' }).click();
+	const dialog = page.getByRole('dialog', { name: `Retirar a foto de ${name}?` });
+	await dialog.getByRole('button', { name: 'Retirar a foto' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escreva o motivo. A pessoa vai ler.');
+	await dialog.getByLabel(/^Motivo/).fill('Não dá para ver o seu rosto.');
+	await dialog.getByRole('button', { name: 'Retirar a foto' }).click();
+	await expect(section).toContainText('A pessoa ainda não enviou outra.');
+	await expect(section.getByRole('img')).toHaveCount(0);
+	await expect(decision(page).getByText('Em análise')).toBeVisible(); // nothing else changed
+
+	await hers.goto('/voluntarios');
+	await expect(hers.getByText('Motivo: Não dá para ver o seu rosto.')).toBeVisible();
+	await hers.getByRole('link', { name: 'Enviar outra foto' }).click();
+	await expect(cardOf(hers, 'Foto')).toContainText('Não dá para ver o seu rosto.');
+	await sendPhoto(hers);
+	await expect(cardOf(hers, 'Foto')).not.toContainText('O RH retirou');
+	await hers.goto('/voluntarios');
+	await expect(hers.getByText('Olá, Flávia.')).toBeVisible();
+	await expect(hers.getByText('O RH retirou a sua foto')).toHaveCount(0);
+	await page.reload();
+	await expectPhoto(page, `Foto de ${name}`);
+	await hers.context().close();
 });

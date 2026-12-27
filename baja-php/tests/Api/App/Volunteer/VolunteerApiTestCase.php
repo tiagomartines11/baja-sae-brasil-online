@@ -232,13 +232,17 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null));
         $this->newRequest();
         Authorization::useServices($this->rbac);
-        $uri = rtrim(preg_match('#^(profile|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
+        $uri = rtrim(preg_match('#^(profile|photo|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
         [$path, $query] = explode('?', $uri, 2) + [1 => ''];
         $dispatcher = new Dispatcher(Endpoints::all(), static fn(): ?Caller => $caller, new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
         $answer = $dispatcher->respond([
             'REQUEST_METHOD' => $method, 'REQUEST_URI' => $uri, 'QUERY_STRING' => $query, 'HTTP_ORIGIN' => 'http://app.baja.local', 'CONTENT_TYPE' => 'application/json',
             'HTTP_X_CSRF_TOKEN' => SessionToken::current(),
         ], $body === null ? '' : (string) json_encode($body === [] ? new \stdClass() : $body));
+        if ($answer->content !== null) {
+            AppContract::assertFile($method, $path, $answer->content->type);
+            return $answer;
+        }
         $json = (string) json_encode($answer->body);
         AppContract::assertAnswer($method, $path, $answer->status, $json);
         // As the page gets it: objects and lists included.

@@ -1,12 +1,12 @@
 <!-- The fields of MissingData, one block for each subject. Whoever uses it has the <form> and the button. -->
 <script lang="ts">
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
-	import { CARD_TEXTS, cardRows } from '../cards.ts';
+	import { CARD_TEXTS, cardRows, type Profile } from '../cards.ts';
 	import type { MissingData } from '../missingData.svelte.ts';
 	import CardFields from './CardFields.svelte';
 	import NewerVersion from './NewerVersion.svelte';
 
-	let { asked }: { asked: MissingData } = $props();
+	let { asked, privacy }: { asked: MissingData; privacy: Profile['privacy'] } = $props();
 </script>
 
 {#each asked.groups as group (group.code)}
@@ -28,7 +28,7 @@
 				<p id="same-{code}-message" class="message" role="status">{group.questionError}</p>
 			</fieldset>
 		{/if}
-		{#if group.isOpen}<CardFields {draft} only={group.only} />{/if}
+		{#if group.isOpen}<CardFields {draft} {privacy} only={group.only} />{/if}
 		<NewerVersion {draft} mineLabel="Usar o que escrevi aqui" onmine={() => draft.keepMine()} onnewer={() => draft.takeNewer()} />
 	</section>
 {/each}

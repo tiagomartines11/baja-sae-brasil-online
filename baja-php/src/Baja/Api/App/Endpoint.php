@@ -23,7 +23,7 @@ final class Endpoint
     public const SAVING_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
     /**
-     * @param \Closure(Request): array<string, mixed> $handler returns the JSON body, or throws ApiError
+     * @param \Closure(Request): array<string, mixed>|Content $handler returns the JSON body, or a file, or throws ApiError
      * @param ?Place $place required with Access::permission()
      * @param array<string, array{0: string, 1: bool}> $query other parameters of
      *        the address, as in Baja\Api\Resultados\Query::parse(). Never
