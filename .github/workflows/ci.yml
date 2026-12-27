@@ -536,8 +536,8 @@ jobs:
         run: |
           # docker-compose.staging.yml needs 2.24.4+ (!reset, !override).
           docker compose version
-          git fetch --no-tags --depth=1 origin da53c4ccc938a840f1435f999bda44c7a69ac8bb
-          BASELINE_REF=da53c4ccc938a840f1435f999bda44c7a69ac8bb baja-infra/tests/listen-modes/run-tests.sh
+          git fetch --no-tags --depth=1 origin d2e7d4f0b8ea679344007d65177cfa9ae6c4bf95
+          BASELINE_REF=d2e7d4f0b8ea679344007d65177cfa9ae6c4bf95 baja-infra/tests/listen-modes/run-tests.sh
 
       # nginx must look its backends up per request, not once at start
       # (BAJAAPP-98, the 11/11 forum swap). In throwaway containers: every
