@@ -121,18 +121,6 @@ services:
         source: /repo/baja-php
         target: /var/www/html
         bind: {}
-  baja-js:
-    build:
-      context: /repo
-      dockerfile: baja-infra/baja-js/Dockerfile
-    container_name: baja-js
-    environment:
-      NODE_ENV: production
-      TZ: America/Sao_Paulo
-    image: baja-js:latest
-    networks:
-      baja: null
-    restart: unless-stopped
   baja-web:
     build:
       context: /repo
@@ -225,9 +213,6 @@ services:
     container_name: baja-nginx
     depends_on:
       baja-app:
-        condition: service_started
-        required: true
-      baja-js:
         condition: service_started
         required: true
       baja-web:
