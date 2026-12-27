@@ -130,8 +130,9 @@ final class Servicos
         $this->perfil = new Perfil($banco, $this->pessoas, $this->textos, $this->programas, [
             new CartaoContato($banco, $relogio, $this->pessoas), new CartaoIdentificacao($banco, $relogio, $this->pessoas, $this->cpf, $cpfInformado), new CartaoFormacao($banco, $relogio, $this->pessoas, $this->formacao), new CartaoTrabalho($banco, $this->pessoas),
         ], [$voluntarios]);
-        $this->voluntariado = new Voluntariado($banco, $relogio, $this->pessoas, $this->perfil, $voluntarios, $this->registroCadastro, $this->historicoProprio, $cpfInformado, $this->modelos);
-        $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro, $this->programas);
+        $aceite = new AceiteRegras($this->programas, $this->textos, $this->pessoas);
+        $this->voluntariado = new Voluntariado($banco, $relogio, $this->pessoas, $this->perfil, $voluntarios, $this->registroCadastro, $this->historicoProprio, $cpfInformado, $this->modelos, $aceite);
+        $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro, $aceite);
         $this->analiseCadastros = new AnaliseCadastros(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->fila, $this->relacoes, $this->perfil, $voluntarios
         );

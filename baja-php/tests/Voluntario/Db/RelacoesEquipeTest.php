@@ -206,7 +206,7 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
         $tela = fn(): array => $this->s->inscricoes->formulario($this->campanha, $ana);
         $inscrever = function (mixed $equipes) use ($ana, $tela): void {
             $t = $tela();
-            $this->s->inscricoes->inscrever($this->campanha, $ana, $t['formulario']['versao_id'], (int) $t['privacidade']['texto_id'], self::respostas(), $equipes);
+            $this->s->inscricoes->inscrever($this->campanha, $ana, $t['formulario']['versao_id'], (int) $t['privacidade']['texto_id'], self::respostas(), $equipes, (int) $t['regras']['texto_id']);
         };
         $this->assertSame([false, null], [$tela()['equipes']['tem_vinculo'], $tela()['equipes']['texto']]);
         $this->assertSame(['equipes.texto'], array_keys($this->errosDe(fn() => $inscrever(['tem_vinculo' => true]))));
