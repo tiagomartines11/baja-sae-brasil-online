@@ -11,6 +11,7 @@ use Baja\Pessoa\Recusado;
 use Baja\Voluntario\Datas;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Historico;
+use Baja\Voluntario\Papel;
 use Baja\Voluntario\Servicos;
 use Throwable;
 
@@ -32,7 +33,8 @@ use Throwable;
  *
  * EVERYBODY GETS A REGISTRATION as a volunteer of the program: approved for
  * whoever has worked or has a rank, waiting for HR for the others
- * (RegistroCadastro::completarImportados).
+ * (RegistroCadastro::completarImportados). "Comitê" in the column of the rank
+ * is not one: the mapping says which rank to suggest, and HR decides.
  *
  * A DRY RUN IS THE SAME CODE, inside a transaction that is undone at the end.
  * So what it counts is what the real run does.
@@ -60,6 +62,8 @@ final class Importador
     private array $pessoaDaLinha = [];
     /** @var array<int, string> person created by this run => the key of their row */
     private array $criadas = [];
+    /** @var array<int, int> person whose row says "Comitê" => the rank to suggest to HR */
+    private array $sugestoes = [];
     private int $linha = 0;
     private Relatorio $relatorio;
 
@@ -85,7 +89,7 @@ final class Importador
     {
         $banco = $this->s->banco;
         $this->relatorio = new Relatorio();
-        $this->pessoaDaLinha = $this->criadas = [];
+        $this->pessoaDaLinha = $this->criadas = $this->sugestoes = [];
         $chaves = [];
         foreach ($this->tabela->linhas as $celulas) {
             $chaves[$this->chave($celulas)] = true;
@@ -109,8 +113,8 @@ final class Importador
                     $this->umaLinha($numero, $celulas, $importacaoId, $autorId);
                 }
                 $r = $this->relatorio;
-                $cadastros = $this->s->registroCadastro->completarImportados($this->programa, array_values($this->pessoaDaLinha), $autorId);
-                $r->somar(['cadastros aprovados' => $cadastros['aprovados'], 'cadastros em análise' => $cadastros['em_analise']]);
+                $cadastros = $this->s->registroCadastro->completarImportados($this->programa, array_values($this->pessoaDaLinha), $autorId, $this->sugestoes);
+                $r->somar(['cadastros aprovados' => $cadastros['aprovados'], 'cadastros em análise' => $cadastros['em_analise'], 'cargos sugeridos ao RH' => $cadastros['sugeridos']]);
                 $r->gravou = $gravar && !$r->bloqueado() && $r->gravados() > 0;
                 if ($r->gravou) {
                     $banco->executar('UPDATE voluntario_importacao SET importadas = ?, pendentes = ? WHERE importacao_id = ?', [
@@ -156,7 +160,7 @@ final class Importador
         } catch (Recusado $e) {
             $con->exec('ROLLBACK TO SAVEPOINT linha');
             // The row did not happen: not counted, and nobody can be told to look at a person who does not exist. An unknown code still has to be explained.
-            unset($this->pessoaDaLinha[$chave], $this->criadas[$pessoaId ?? 0]);
+            unset($this->pessoaDaLinha[$chave], $this->criadas[$pessoaId ?? 0], $this->sugestoes[$pessoaId ?? 0]);
             $this->notas = array_filter($this->notas, static fn(array $n) => $n[0] === Relatorio::DESCONHECIDO);
             $this->relatorio->anotar(Relatorio::ERRO, $numero, $e->getMessage(), $chave, $nome);
         }
@@ -306,8 +310,12 @@ final class Importador
     private function gravarFicha(int $pessoaId, #[\SensitiveParameter] array $celulas, ?int $autorId): void
     {
         $ficha = $this->s->ficha;
-        if (($p = $this->plano['cargo']) !== null && ($cargoId = $this->traduzir($p, $this->celula($celulas, $p['coluna']))) !== null) {
-            $this->resultado('cargos', $ficha->importarCargo($pessoaId, $cargoId, $p['inicio'], "Importação: {$this->tipo}", $autorId), $pessoaId);
+        if (($p = $this->plano['cargo']) !== null && ($cargo = $this->traduzir($p, $this->celula($celulas, $p['coluna']))) !== null) {
+            if ($cargo['sugerir']) {
+                $this->sugestoes[$pessoaId] = $cargo['cargo_id'];
+            } else {
+                $this->resultado('cargos', $ficha->importarCargo($pessoaId, $cargo['cargo_id'], $p['inicio'], "Importação: {$this->tipo}", $autorId), $pessoaId);
+            }
         }
         foreach ($this->plano['formacao'] as $p) {
             $texto = array_map(fn(?int $c) => $this->celula($celulas, $c), array_intersect_key($p, ['curso' => 0, 'escola' => 0, 'ano' => 0]));
@@ -487,8 +495,13 @@ final class Importador
         }
         if (isset($m['cargo'])) {
             $b = Json::bloco($m['cargo'], 'cargo', ['coluna', 'inicio', 'valores']);
+            foreach ($b['valores'] as $texto => $destino) {
+                if (Papel::ehComite((string) $texto) && !is_array($destino)) {
+                    throw new Recusado(Recusado::VALOR_INVALIDO, "cargo: \"$texto\" não é um cargo. Diga qual cargo sugerir ao RH: \"$texto\": {\"sugerir\": \"<código do cargo>\"}.");
+                }
+            }
             $plano['cargo'] = ['coluna' => $col($b['coluna']), 'inicio' => self::data($b['inicio'], 'cargo')]
-                + self::valores($b['valores'], fn(string $v) => $this->s->cadastros->idDoCodigo('cargo', $this->programa, $v));
+                + self::valores($b['valores'], fn(string|array $v) => ['sugerir' => is_array($v), 'cargo_id' => $this->s->cadastros->idDoCodigo('cargo', $this->programa, is_array($v) ? (string) Json::bloco($v, 'cargo', ['sugerir'])['sugerir'] : $v)]);
         }
         foreach ($m['formacao'] ?? [] as $b) {
             Json::bloco($b, 'formacao', ['nivel'], ['curso', 'escola', 'ano', 'concluida']);

@@ -50,7 +50,7 @@ final class HistoricoProprio
         $programas = $this->programas($programaId);
         [$em, $de] = [Banco::marcas($registros), Banco::marcas($programas)];
         $linhas = $this->banco->linhas(
-            "SELECT h.*, COALESCE(e.nome, h.evento_texto, h.evento_id) AS evento, a.nome AS atividade,
+            "SELECT h.*, e.titulo, e.nome, a.nome AS atividade,
                 (SELECT p.respondido_em IS NULL FROM voluntario_historico_apontamento p WHERE p.historico_id = h.historico_id ORDER BY p.apontamento_id DESC LIMIT 1) AS aberto
              FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id) LEFT JOIN evento e ON e.evento_id = h.evento_id LEFT JOIN voluntario_historico c ON c.substitui_id = h.historico_id
              WHERE c.historico_id IS NULL AND h.tipo = 'fato' AND h.pessoa_id IN ($em) AND a.programa_id IN ($de) ORDER BY h.ano DESC, h.dia DESC, h.historico_id DESC",
@@ -61,7 +61,7 @@ final class HistoricoProprio
         $nunca = $linhas === [] && ($this->registro->vale($programaId, $pessoaId)['nunca_participou_em'] ?? null) !== null;
         return [
             'fatos' => array_map(static fn(array $h) => [
-                'historico_id' => (int) $h['historico_id'], 'evento' => $h['evento'], 'evento_codigo' => $h['evento_id'], 'ano' => (int) $h['ano'], 'dia' => $h['dia'],
+                'historico_id' => (int) $h['historico_id'], 'evento' => NomeEvento::de($h, $h['evento_texto'] ?? $h['evento_id']), 'evento_codigo' => $h['evento_id'], 'ano' => (int) $h['ano'], 'dia' => $h['dia'],
                 'atividade' => $h['atividade'], 'atividade_catalogo_id' => (int) $h['atividade_catalogo_id'], 'certeza' => $h['certeza'], 'certeza_rotulo' => self::ROTULOS[$h['certeza']], 'resultado' => $h['resultado'],
                 'minha' => (bool) $h['da_pessoa'], 'apontada' => (bool) $h['aberto'], 'conferida' => $h['aberto'] !== null && !$h['aberto'],
             ], $linhas),
@@ -78,36 +78,45 @@ final class HistoricoProprio
      */
     public function opcoes(string $programaId): array
     {
-        $programas = $this->programas($programaId);
-        $hoje = $this->relogio->now();
         return [
-            'eventos' => array_map(static fn(array $e) => ['codigo' => $e['codigo'], 'nome' => $e['nome'], 'ano' => (int) $e['ano']], $this->banco->linhas(
-                'SELECT evento_id AS codigo, COALESCE(nome, titulo, evento_id) AS nome, ano FROM evento
-                 WHERE programa_id IN (' . Banco::marcas($programas) . ') AND ano IS NOT NULL AND ano <= ? AND IF(data_inicio IS NULL, ano < ? OR finalizado = 1, data_inicio <= ?) ORDER BY ano DESC, data_inicio DESC, evento_id',
-                [...$programas, (int) $hoje->format('Y'), (int) $hoje->format('Y'), $hoje->format('Y-m-d')]
-            )),
+            'eventos' => array_map(static fn(array $e) => ['codigo' => $e['codigo'], 'nome' => NomeEvento::de($e, $e['codigo']), 'ano' => (int) $e['ano']], $this->eventosPassados($programaId)),
             'atividades' => $this->cadastros->catalogoEmOrdem($programaId),
         ];
     }
 
-    /**
-     * @param array{evento?: ?string, evento_texto?: ?string, ano?: int|string|null, atividade: int} $fato
-     *        evento: a code of opcoes(); or evento_texto and ano, for one that is not there
-     * @return int historico_id
-     * @throws RespostasInvalidas evento, evento_texto, ano or atividade. The same event, year and activity only once
-     */
-    public function adicionar(int $pessoaId, string $programaId, #[\SensitiveParameter] array $fato): int
+    /** @return list<array{codigo: string, titulo: ?string, nome: ?string, ano: int}> */
+    private function eventosPassados(string $programaId): array
     {
-        return $this->banco->transacao(function () use ($pessoaId, $programaId, $fato): int {
+        $programas = $this->programas($programaId);
+        $hoje = $this->relogio->now();
+        return $this->banco->linhas(
+            'SELECT evento_id AS codigo, titulo, nome, ano FROM evento
+             WHERE programa_id IN (' . Banco::marcas($programas) . ') AND ano IS NOT NULL AND ano <= ? AND IF(data_inicio IS NULL, ano < ? OR finalizado = 1, data_inicio <= ?) ORDER BY ano DESC, data_inicio DESC, evento_id',
+            [...$programas, (int) $hoje->format('Y'), (int) $hoje->format('Y'), $hoje->format('Y-m-d')]
+        );
+    }
+
+    /**
+     * One event, with everything they did there: all of it is saved, or nothing.
+     *
+     * @param array{evento?: ?string, evento_texto?: ?string, ano?: int|string|null, atividades?: int[], atividade?: int} $fato
+     *        evento: a code of opcoes(); or evento_texto and ano, for one that is not there;
+     *        atividades: one or more; or atividade, for only one
+     * @return int[] historico_id of each, in the same order
+     * @throws RespostasInvalidas evento, evento_texto, ano, and atividades (or atividade, when that was sent). The same event, year and activity only once
+     */
+    public function adicionar(int $pessoaId, string $programaId, #[\SensitiveParameter] array $fato): array
+    {
+        return $this->banco->transacao(function () use ($pessoaId, $programaId, $fato): array {
             [$pessoaId] = $this->pessoas->travar($pessoaId);
-            $novo = $this->conferir($pessoaId, $programaId, $fato, null);
+            $novos = $this->conferir($pessoaId, $programaId, $fato, null);
             $this->marcarNunca($pessoaId, $programaId, false);
-            return $this->historico->registrar($pessoaId, $novo, null, daPessoa: true);
+            return array_map(fn(array $novo) => $this->historico->registrar($pessoaId, $novo, null, daPessoa: true), $novos);
         }, concorrida: true);
     }
 
     /**
-     * Only what they added. $fato is whole, as in adicionar().
+     * Only what they added. $fato is whole, as in adicionar(), with one atividade.
      *
      * @return int the new historico_id
      * @throws Recusado NAO_EXISTE also when it is ours, or somebody else's
@@ -118,7 +127,7 @@ final class HistoricoProprio
         return $this->banco->transacao(function () use ($pessoaId, $programaId, $historicoId, $fato): int {
             [$pessoaId] = $this->pessoas->travar($pessoaId);
             $this->fato($pessoaId, $historicoId, minha: true);
-            return $this->historico->corrigir($historicoId, $this->conferir($pessoaId, $programaId, $fato, $historicoId), 'A pessoa corrigiu.', null, daPessoa: true);
+            return $this->historico->corrigir($historicoId, $this->conferir($pessoaId, $programaId, array_diff_key($fato, ['atividades' => 0]), $historicoId)[0], 'A pessoa corrigiu.', null, daPessoa: true);
         }, concorrida: true);
     }
 
@@ -171,8 +180,9 @@ final class HistoricoProprio
     }
 
     /**
-     * HR read it. $corrigido: they corrected the fact, with Historico; or it
-     * is right as it is, and the person sees that somebody looked. Needs
+     * HR read it. $corrigido: they corrected it somewhere else. Correcting it
+     * with HistoricoRh answers by itself. False: it is right as it is, and
+     * the person sees that somebody looked. Needs
      * voluntario.manage in the program of the activity.
      *
      * @throws Recusado SEM_PERMISSAO; ESTADO when it was answered already
@@ -188,44 +198,66 @@ final class HistoricoProprio
         }
     }
 
-    /** @return array<string, mixed> for Historico */
+    /** @return non-empty-list<array<string, mixed>> for Historico, one for each activity */
     private function conferir(int $pessoaId, string $programaId, #[\SensitiveParameter] array $fato, ?int $menos): array
     {
-        $opcoes = $this->opcoes($programaId);
-        $eventos = array_column($opcoes['eventos'], null, 'codigo');
-        $codigo = Entrada::texto($fato['evento'] ?? null, 'evento');
-        $leituras = ['atividade' => static fn() => is_int($fato['atividade'] ?? null) && in_array($fato['atividade'], array_column($opcoes['atividades'], 'atividade_catalogo_id'), true)
-            ? $fato['atividade'] : throw Entrada::erro('atividade', 'Escolha a atividade.')];
-        if ($codigo !== '') {
-            $leituras['evento'] = static fn() => isset($eventos[$codigo]) ? $codigo : throw Entrada::erro('evento', 'Escolha um evento da lista.');
-        } else {
-            $leituras['evento_texto'] = static fn() => Entrada::linha($fato['evento_texto'] ?? null, 'evento_texto', self::TEXTO_DO_EVENTO) ?? throw Entrada::erro('evento_texto', 'Escolha o evento, ou escreva o nome dele.');
-            $leituras['ano'] = function () use ($fato): int {
-                $ano = Ano::deEvento(Entrada::texto($fato['ano'] ?? null, 'ano'), (int) $this->relogio->now()->format('Y'));
-                return $ano->erro === null ? (int) $ano->guardado : throw Entrada::erro('ano', $ano->erro);
-            };
-        }
-        $v = Entrada::todas($leituras);
-        if ($codigo === '') {
-            // They wrote the name of one that is in the list.
-            foreach ($eventos as $e) {
-                if ($e['ano'] === $v['ano'] && Historico::nomeSimples($e['nome']) === Historico::nomeSimples($v['evento_texto'])) {
-                    $codigo = $e['codigo'];
+        $nomes = array_column($this->cadastros->catalogoEmOrdem($programaId), 'nome', 'atividade_catalogo_id');
+        $campo = array_key_exists('atividades', $fato) ? 'atividades' : 'atividade';
+        $leituras = ['atividades' => static function () use ($fato, $campo, $nomes): array {
+            $ids = $campo === 'atividade' ? [$fato['atividade'] ?? null] : Entrada::lista($fato['atividades'], $campo, count($nomes));
+            foreach ($ids as $id) {
+                if (!is_int($id) || !isset($nomes[$id])) {
+                    throw Entrada::erro($campo, $campo === 'atividade' ? 'Escolha a atividade.' : 'Escolha as atividades da lista.');
                 }
             }
-        }
-        $novo = ['atividade_catalogo_id' => $v['atividade'], 'certeza' => Historico::DECLARADO, 'ano' => $codigo === '' ? $v['ano'] : $eventos[$codigo]['ano'], 'dia' => null, 'rodada_id' => null, 'resultado' => null]
-            + ($codigo === '' ? ['evento_id' => null, 'evento_texto' => $v['evento_texto']] : ['evento_id' => $codigo, 'evento_texto' => null]);
+            return $ids === [] ? throw Entrada::erro($campo, 'Escolha pelo menos uma atividade.') : array_values(array_unique($ids));
+        }];
+        $leituras['evento'] = fn(): array => $this->lerEvento($programaId, $fato);
+        $v = Entrada::todas($leituras);
+        $novo = $v['evento'] + ['certeza' => Historico::DECLARADO, 'dia' => null, 'rodada_id' => null, 'resultado' => null];
         $atuais = $this->historico->vigentes($pessoaId, Historico::CERTEZAS);
-        foreach ($atuais as $h) {
-            if ((int) $h['historico_id'] !== $menos && (int) $h['atividade_catalogo_id'] === $novo['atividade_catalogo_id'] && Historico::evento($h) === Historico::evento($novo)) {
-                throw Entrada::erro('atividade', 'Esta atividade, neste evento, já está no seu histórico.');
-            }
+        $neste = array_filter($atuais, static fn(array $h) => (int) $h['historico_id'] !== $menos && Historico::evento($h) === Historico::evento($novo));
+        $repetidas = array_intersect($v['atividades'], array_map(intval(...), array_column($neste, 'atividade_catalogo_id')));
+        if ($repetidas !== []) {
+            throw Entrada::erro($campo, $campo === 'atividade' ? 'Esta atividade, neste evento, já está no seu histórico.'
+                : 'Já está no seu histórico, neste evento: ' . implode(', ', array_map(static fn(int $id) => $nomes[$id], $repetidas)) . '. Tire da lista, e salve o resto.');
         }
-        if ($menos === null && count($atuais) >= self::MAXIMO) {
+        if ($menos === null && count($atuais) + count($v['atividades']) > self::MAXIMO) {
             throw Entrada::erro('evento', 'O seu histórico está cheio.' . $this->modelos->escrevaPara($programaId, 'Para incluir mais'));
         }
-        return $novo;
+        return array_map(static fn(int $id) => ['atividade_catalogo_id' => $id] + $novo, $v['atividades']);
+    }
+
+    /**
+     * Which event somebody means: one of the list, by its code; or the name
+     * and the year they typed. A typed name that is in the list becomes that one.
+     *
+     * @param string|null $tambem a code that will do too, although it is not in the list
+     * @return array{evento_id: ?string, evento_texto: ?string, ano: int}
+     * @throws RespostasInvalidas evento, evento_texto or ano
+     */
+    public function lerEvento(string $programaId, #[\SensitiveParameter] array $fato, ?string $tambem = null): array
+    {
+        $eventos = array_column($this->eventosPassados($programaId), null, 'codigo');
+        $codigo = Entrada::texto($fato['evento'] ?? null, 'evento');
+        if ($codigo !== '') {
+            $ano = $eventos[$codigo]['ano'] ?? ($codigo === $tambem ? $this->banco->valor('SELECT ano FROM evento WHERE evento_id = ?', [$codigo]) : null);
+            return $ano === null ? throw Entrada::erro('evento', 'Escolha um evento da lista.') : ['evento_id' => $codigo, 'evento_texto' => null, 'ano' => (int) $ano];
+        }
+        $v = Entrada::todas([
+            'evento_texto' => static fn() => Entrada::linha($fato['evento_texto'] ?? null, 'evento_texto', self::TEXTO_DO_EVENTO) ?? throw Entrada::erro('evento_texto', 'Escolha o evento, ou escreva o nome dele.'),
+            'ano' => function () use ($fato): int {
+                $ano = Ano::deEvento(Entrada::texto($fato['ano'] ?? null, 'ano'), (int) $this->relogio->now()->format('Y'));
+                return $ano->erro === null ? (int) $ano->guardado : throw Entrada::erro('ano', $ano->erro);
+            },
+        ]);
+        foreach ($eventos as $e) {
+            $nomes = array_filter([NomeEvento::limpo($e['titulo']), NomeEvento::limpo($e['nome'])], static fn(?string $n) => $n !== null);
+            if ((int) $e['ano'] === $v['ano'] && in_array(Historico::nomeSimples($v['evento_texto']), array_map(Historico::nomeSimples(...), $nomes), true)) {
+                return ['evento_id' => $e['codigo'], 'evento_texto' => null, 'ano' => $v['ano']];
+            }
+        }
+        return ['evento_id' => null, 'evento_texto' => $v['evento_texto'], 'ano' => $v['ano']];
     }
 
     /** The same words when it does not exist, when it was already corrected and when it is not theirs to do this with. */
