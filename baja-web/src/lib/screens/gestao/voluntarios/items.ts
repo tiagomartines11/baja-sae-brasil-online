@@ -5,6 +5,7 @@ import { dayLabel, momentLabel } from '#lib/screens/voluntarios/dates.ts';
 type Schemas = components['schemas'];
 export type RoundItems = Schemas['RoundItems'];
 export type RoundItem = RoundItems['items'][number];
+export type ItemTotals = Schemas['ItemTotals'];
 export type PersonItem = Schemas['PersonItem'];
 export type PersonItems = Schemas['PersonItems'];
 export type MissingPerson = Schemas['PeopleMissingItems']['items'][number];
@@ -18,6 +19,19 @@ export function goingLine({ done, missing, late, deadline }: RoundItem): string 
 	if (missing === 0) return `${start} ${until}`;
 	return `${start} ${missing === 1 ? 'Falta 1' : `Faltam ${missing}`}${late === 0 ? '' : `, ${late} com atraso`}. ${until}`;
 }
+
+const people = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** Of everybody with a place: who answered, who only did when signing up, and who said nothing. */
+export const totalLines = ({ answered, unconfirmed, silent }: ItemTotals): string[] => [
+	people(answered, 'pessoa respondeu', 'pessoas responderam'),
+	`${people(unconfirmed, 'pessoa disse', 'pessoas disseram')} na inscrição e ainda não ${unconfirmed === 1 ? 'confirmou' : 'confirmaram'}`,
+	`${people(silent, 'pessoa ainda não respondeu', 'pessoas ainda não responderam')} nada`
+];
+
+type Answer = ItemTotals['questions'][number]['answers'][number];
+/** The name of an answer in the totals. Few people: shown one by one, they would point at somebody. */
+export const answerName = ({ kind, label }: Answer): string => ({ option: label, blank: 'Deixou em branco', text: 'Escreveu uma resposta', few: 'Outras, de poucas pessoas' })[kind];
 
 export const DOCUMENT: Record<DocumentState, { text: string; what: string }> = {
 	pendente: { text: 'Falta enviar', what: 'Ainda não foi para a pessoa assinar.' },

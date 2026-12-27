@@ -5,8 +5,8 @@
  *
  * WHO IS WHO (seed-volunteers.php). Alba has the only place in "Relatório de
  * projeto", an event for each device. It asks her to confirm, what she eats,
- * her shirt (its deadline was yesterday) and to sign a document. HR ticks
- * when she gets the shirt.
+ * her shirt (its deadline was yesterday) and to sign a document. She said that
+ * she is vegan when she signed up. HR ticks when she gets the shirt.
  */
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
@@ -28,15 +28,27 @@ test('what is asked of who has a place, on both sides', async ({ page, browser }
 	await expect(alba(hr)).toContainText('Falta confirmar.');
 	await expect(alba(hr).getByRole('link', { name: /WhatsApp/ })).toBeVisible();
 
-	// She answers what she eats. What she kept is not there: this is her first time.
+	// The kitchen counts her already, as not confirmed. One vegan person would be easy to find, so it does not say what she eats.
+	const totals = hr.getByRole('dialog', { name: 'Totais: Restrições alimentares' });
+	await hr.getByRole('button', { name: 'Ver totais: Restrições alimentares' }).click();
+	await expect(totals).toContainText('1 pessoa disse na inscrição e ainda não confirmou.');
+	await expect(totals).toContainText('Já inclui 1 ainda não confirmada.');
+	await expect(totals.getByRole('row', { name: 'Outras, de poucas pessoas 1' })).toBeVisible();
+	await totals.getByRole('button', { name: 'Fechar' }).click();
+
+	// She has a place to confirm, and another event is open. The big button is about her place, and the open event has its own.
 	const her = await (await browser.newContext()).newPage();
-	await openAs(her, accountOf('espera1', info), `/voluntarios/inscricao?evento=teste-espera-${info.project.name}`);
+	await openAs(her, accountOf('espera1', info));
+	await expect(her.getByRole('link', { name: 'Fazer minha inscrição' }).first()).toBeVisible();
+	await her.getByRole('link', { name: `Confirmar minha vaga: Nacional da Espera de ${info.project.name}` }).click();
+	// She confirms what she said about food when she signed up.
 	await expect(part(her)).toContainText('O prazo para responder era');
 	await expect(part(her)).toContainText('Vamos enviar o documento para você assinar.');
 	await expect(part(her)).not.toContainText('Camiseta entregue');
 	await part(her).getByRole('link', { name: /^Responder.*Restrições alimentares/ }).click();
 	await expect(her.getByRole('heading', { name: 'Restrições alimentares' })).toBeVisible();
-	await her.getByLabel('Vegana').check();
+	await expect(her.getByText('Preenchemos com o que você disse na inscrição')).toBeVisible();
+	await expect(her.getByLabel('Vegana')).toBeChecked();
 	await her.getByRole('button', { name: 'Enviar' }).click();
 	await expect(her.getByText('Para guardar esta resposta, marque que você concorda.')).toBeVisible();
 	await her.getByLabel('Concordo com este uso da minha resposta').check();

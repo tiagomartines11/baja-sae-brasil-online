@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { goingLine, standing, updated, type PersonItem, type RoundItem } from './items.ts';
+import { answerName, goingLine, standing, totalLines, updated, type PersonItem, type RoundItem } from './items.ts';
 
 const DEADLINE = '2099-02-20T23:59:59-03:00';
 const item = (change: Partial<PersonItem> = {}): PersonItem => ({ id: 1, name: 'Camiseta e hotel', kind: 'perguntas', deadline: DEADLINE, is_done: false, is_late: false, document: null, mark: 'a', ...change });
@@ -10,6 +10,17 @@ describe('how an item is going', () => {
 		expect(goingLine(round())).toBe('12 de 160 já fizeram. Faltam 148, 3 com atraso. Prazo: 20/02 às 23:59.');
 		expect(goingLine(round({ done: 1, missing: 1, late: 0, deadline: null }))).toBe('1 de 2 já fez. Falta 1. Sem prazo.');
 		expect(goingLine(round({ missing: 0, late: 0 }))).toBe('12 de 12 já fizeram. Prazo: 20/02 às 23:59.');
+	});
+});
+
+describe('the totals of an item', () => {
+	it('keeps who did not confirm apart from who said nothing', () => {
+		expect(totalLines({ name: 'Alimentação', answered: 120, unconfirmed: 25, silent: 1, questions: [] })).toEqual(['120 pessoas responderam', '25 pessoas disseram na inscrição e ainda não confirmaram', '1 pessoa ainda não respondeu nada']);
+		expect(totalLines({ name: 'Alimentação', answered: 1, unconfirmed: 1, silent: 0, questions: [] })).toEqual(['1 pessoa respondeu', '1 pessoa disse na inscrição e ainda não confirmou', '0 pessoas ainda não responderam nada']);
+	});
+	it('names the answers that are not an option of the question', () => {
+		expect(answerName({ kind: 'option', label: 'Sem glúten', people: 9 })).toBe('Sem glúten');
+		expect(answerName({ kind: 'few', label: 'outros', people: 2 })).toBe('Outras, de poucas pessoas');
 	});
 });
 

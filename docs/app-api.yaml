@@ -3005,6 +3005,22 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RoundItems' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/items/totals:
+    get:
+      summary: 'How many people gave each answer to one item, with no names: for ordering food and shirts'
+      operationId: getItemTotals
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+        - { name: item, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemTotals' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/items/people:
     post:
       summary: 'Who is missing what'
@@ -3469,7 +3485,7 @@ components:
     VolunteerItem:
       type: object
       additionalProperties: false
-      required: [event, part, item, form, answers, from_last_time, may_keep, has_kept]
+      required: [event, part, item, form, answers, filled_from, may_keep, has_kept]
       properties:
         event: { type: object, additionalProperties: false, required: [code, name], properties: { code: { type: string }, name: { type: string } } }
         part: { type: object, additionalProperties: false, required: [code, name], properties: { code: { type: string }, name: { type: string } } }
@@ -3486,7 +3502,7 @@ components:
             is_late: { type: boolean }
         form: { $ref: '#/components/schemas/Form' }
         answers: { $ref: '#/components/schemas/Answers' }
-        from_last_time: { type: boolean, description: 'The sensitive answers are the ones they kept from another event: they have to check them' }
+        filled_from: { enum: [last_time, signup, null], description: 'Where the sensitive answers come from while they were not sent here: kept from another event, or said when they signed up. The person has to check them. null: nothing was filled in, or they are the ones sent here' }
         may_keep: { type: boolean, description: 'Offer to keep the sensitive ones for the next event, never ticked beforehand' }
         has_kept: { type: boolean, description: 'Something is kept now, and sending without "keep" deletes it' }
     VolunteerRegistration:
@@ -4333,6 +4349,36 @@ components:
               done: { type: integer }
               missing: { type: integer }
               late: { type: integer, description: 'Among those missing' }
+    ItemTotals:
+      type: object
+      additionalProperties: false
+      required: [name, answered, unconfirmed, silent, questions]
+      description: 'answered, unconfirmed and silent together are everybody with a place'
+      properties:
+        name: { type: string }
+        answered: { type: integer }
+        unconfirmed: { type: integer, description: 'Said it when they signed up, and did not confirm it here yet. Already counted in the answers' }
+        silent: { type: integer, description: 'Said nothing, in either place' }
+        questions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, text, unconfirmed, answers]
+            properties:
+              code: { type: string }
+              text: { type: string }
+              unconfirmed: { type: integer }
+              answers:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [kind, label, people]
+                  properties:
+                    kind: { enum: [option, blank, text, few], description: 'text: wrote something, which is not shown. few: sensitive answers of too few people to show each one, together' }
+                    label: { type: string }
+                    people: { type: integer }
     PersonItem:
       type: object
       additionalProperties: false

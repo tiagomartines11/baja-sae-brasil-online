@@ -1768,6 +1768,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/items/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many people gave each answer to one item, with no names: for ordering food and shirts */
+        get: operations["getItemTotals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/items/people": {
         parameters: {
             query?: never;
@@ -2061,8 +2078,11 @@ export interface components {
             };
             form: components["schemas"]["Form"];
             answers: components["schemas"]["Answers"];
-            /** @description The sensitive answers are the ones they kept from another event: they have to check them */
-            from_last_time: boolean;
+            /**
+             * @description Where the sensitive answers come from while they were not sent here: kept from another event, or said when they signed up. The person has to check them. null: nothing was filled in, or they are the ones sent here
+             * @enum {unknown}
+             */
+            filled_from: "last_time" | "signup" | null;
             /** @description Offer to keep the sensitive ones for the next event, never ticked beforehand */
             may_keep: boolean;
             /** @description Something is kept now, and sending without "keep" deletes it */
@@ -2718,6 +2738,29 @@ export interface components {
                 missing: number;
                 /** @description Among those missing */
                 late: number;
+            }[];
+        };
+        /** @description answered, unconfirmed and silent together are everybody with a place */
+        ItemTotals: {
+            name: string;
+            answered: number;
+            /** @description Said it when they signed up, and did not confirm it here yet. Already counted in the answers */
+            unconfirmed: number;
+            /** @description Said nothing, in either place */
+            silent: number;
+            questions: {
+                code: string;
+                text: string;
+                unconfirmed: number;
+                answers: {
+                    /**
+                     * @description text: wrote something, which is not shown. few: sensitive answers of too few people to show each one, together
+                     * @enum {unknown}
+                     */
+                    kind: "option" | "blank" | "text" | "few";
+                    label: string;
+                    people: number;
+                }[];
             }[];
         };
         PersonItem: {
@@ -7382,6 +7425,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoundItems"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getItemTotals: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+                item: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemTotals"];
                 };
             };
             default: components["responses"]["Error"];

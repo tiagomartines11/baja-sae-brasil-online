@@ -17,6 +17,7 @@ use Baja\Validacao\Telefone;
  * out. Under /api/app/manage/volunteers/:
  *
  *     GET  round/items?round=12                    how each item is going
+ *     GET  round/items/totals?round=12&item=3      how many gave each answer, with no names
  *     POST round/items/people                      who is missing what
  *     GET  round/items/person?round=12&person=34   everything of one person
  *     POST round/items/mark                        "got the shirt", or ticked by mistake
@@ -24,7 +25,7 @@ use Baja\Validacao\Telefone;
  *     POST round/items/deadline                    another deadline for one person
  *
  * "person" is the number of their candidacy in this round. What somebody
- * answered is not here: HR sees only whether they did.
+ * answered is not here: HR sees only whether they did, and totals without names.
  *
  * WHAT WAS ON THE SCREEN. Each item goes out with a "mark", and a change sends
  * it back in "seen". If a colleague changed the item meanwhile, nothing is done.
@@ -41,6 +42,7 @@ final class ItemEndpoints
         );
         return [
             $endpoint('GET', '', self::round(...), RoundArea::QUERY),
+            $endpoint('GET', '/totals', self::totals(...), RoundArea::QUERY + ['item' => ['/^\d{1,9}$/', true]]),
             // A POST, although it saves nothing: like every list of people.
             $endpoint('POST', '/people', self::people(...)),
             $endpoint('GET', '/person', self::person(...), RoundArea::QUERY + ['person' => ['/^\d{1,9}$/', true]]),
@@ -62,6 +64,26 @@ final class ItemEndpoints
                 'id' => $i['item_id'], 'name' => $i['nome'], 'kind' => $i['tipo'], 'deadline' => VolunteerArea::moment($i['prazo']),
                 'done' => $i['feitos'], 'missing' => $i['faltam'], 'late' => $i['atrasados'],
             ], $now['itens']),
+        ];
+    }
+
+    /** For ordering food and shirts. The service leaves out the names, and puts together the sensitive answers of too few people. */
+    private static function totals(HrArea $area, Request $request): array
+    {
+        $round = RoundArea::read($area, $request);
+        // Looked up in this round, so that nobody reads another program's by its number.
+        $item = array_column($area->services->itensRh->daRodada((int) $round['rodada_id'], HrArea::user($request))['itens'], null, 'item_id')[(int) $request->query['item']] ?? null;
+        if (($item['tipo'] ?? null) !== 'perguntas') {
+            throw ApiError::notFound('Este item não tem respostas para somar.');
+        }
+        $totals = $area->services->itens->totais($item['item_id']);
+        $kinds = ['(em branco)' => 'blank', '(texto)' => 'text', 'outros' => 'few'];
+        return [
+            'name' => $item['nome'], 'answered' => $totals['responderam'], 'unconfirmed' => $totals['nao_confirmadas'], 'silent' => $totals['sem_resposta'],
+            'questions' => array_map(static fn(string $code, array $q): array => [
+                'code' => $code, 'text' => $q['enunciado'], 'unconfirmed' => $q['nao_confirmadas'],
+                'answers' => array_map(static fn(string $label, int $people): array => ['kind' => $kinds[$label] ?? 'option', 'label' => $label, 'people' => $people], array_map(strval(...), array_keys($q['respostas'])), $q['respostas']),
+            ], array_map(strval(...), array_keys($totals['perguntas'])), $totals['perguntas']),
         ];
     }
 

@@ -7,8 +7,9 @@
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import ListToolbar from './components/ListToolbar.svelte';
+	import ItemTotalsDialog from './components/ItemTotalsDialog.svelte';
 	import PersonItems from './components/PersonItems.svelte';
-	import { goingLine, type MissingPerson, type PersonItem, type RoundItems } from './items.ts';
+	import { goingLine, type MissingPerson, type PersonItem, type RoundItem, type RoundItems } from './items.ts';
 	import { PagedList } from './pagedList.svelte.ts';
 	import { roundAddress, type RoundHead } from './rounds.ts';
 	import { API, registrationAddress, type ManagedProgram } from './words.ts';
@@ -20,6 +21,7 @@
 	const list = new PagedList<MissingPerson, { item: string; late: string }>(`${API}/round/items/people?prog=${program.id}`, { item: '', late: '' }, { round: round.id });
 	/** Another list: its rows are new ones, and none of them slides to where it is now. */
 	let lists = $state(0);
+	let totalsOf = $state.raw<RoundItem | null>(null);
 
 	onMount(() => void show());
 	async function show(change?: Partial<{ item: string; late: string }>) {
@@ -49,7 +51,9 @@
 			<p>Esta rodada não pede nada a quem tem lugar.</p>
 		{:else}
 			<ul class="going">
-				{#each page.items as item (item.id)}<li><strong>{item.name}</strong>{#key goingLine(item)}<span>{goingLine(item)}</span>{/key}</li>{/each}
+				{#each page.items as item (item.id)}<li><strong>{item.name}</strong>{#key goingLine(item)}<span>{goingLine(item)}</span>{/key}
+						{#if item.kind === 'perguntas'}<button type="button" class="button" aria-label="Ver totais: {item.name}" onclick={() => (totalsOf = item)}>Ver totais</button>{/if}
+					</li>{/each}
 			</ul>
 			<div class="filters">
 				<label>
@@ -86,6 +90,8 @@
 		{/if}
 	{/snippet}
 </LoadedPage>
+
+{#if totalsOf !== null}<ItemTotalsDialog program={program.id} round={round.id} item={totalsOf} onclose={() => (totalsOf = null)} />{/if}
 
 <style>
 	ul {

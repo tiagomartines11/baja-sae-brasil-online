@@ -117,7 +117,7 @@ final class ItemsTest extends HrApiTestCase
         $this->assertSame(200, $sent->status, (string) json_encode($sent->body));
         $this->assertTrue($this->toDo($this->ana)['alimentacao']['is_done']);
         $after = $this->get($this->ana, self::ITEM . 'alimentacao')->body;
-        $this->assertSame([['restricao' => ['vegana']], false], [(array) $after['answers'], $after['from_last_time']], 'this event is not "the last time"');
+        $this->assertSame([['restricao' => ['vegana']], null], [(array) $after['answers'], $after['filled_from']], 'she sent them here, so there is nothing to say about where they come from');
         $this->assertSame($before['may_keep'], $after['has_kept']);
 
         $this->assertTrue($this->ofAna()['Restrições alimentares']['is_done']);
@@ -126,6 +126,51 @@ final class ItemsTest extends HrApiTestCase
             $this->assertSame(200, $read->status);
             $this->assertStringNotContainsStringIgnoringCase('vegan', (string) json_encode($read->body));
         }
+    }
+
+    /**
+     * Ana said that she is vegan when she signed up. Once she has a place, the
+     * page comes filled in, says where that comes from, and she confirms it.
+     * The kitchen orders from the totals, so she counts there from the start,
+     * marked as not confirmed. The totals never have a name in them.
+     */
+    public function testWhatSheSaidWhenSigningUpCountsForTheKitchen(): void
+    {
+        // The sign-up asks the same questions as the item, with the same codes.
+        $example = self::exemplo('inscricao.json');
+        $forms = array_column($example['formularios'], null, 'codigo');
+        $forms['inscricao']['secoes'][] = $forms['alimentacao']['secoes'][0];
+        $this->carregar(['formularios' => array_values($forms)] + $example);
+        $diet = ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]];
+        $this->assertSame(200, $this->sendForm($this->ana, 'signup?event=' . self::EVENT, self::respostas() + $diet)->status);
+        $this->publicar();
+        $item = $this->ofAna()['Restrições alimentares']['id'];
+        $totals = fn(int $item): Answer => $this->get($this->rh, "manage/volunteers/round/items/totals?prog=ZZEXEMPLO&round={$this->rodada}&item=$item");
+        $people = static fn(Answer $read): array => [$read->body['answered'], $read->body['unconfirmed'], $read->body['silent']];
+
+        $page = $this->get($this->ana, self::ITEM . 'alimentacao')->body;
+        $this->assertSame([['restricao' => ['vegana']], 'signup', false], [(array) $page['answers'], $page['filled_from'], $page['item']['is_done']]);
+        $before = $totals($item);
+        $this->assertSame([200, [0, 1, 0]], [$before->status, $people($before)]);
+        // One vegan person would be easy to find, so the answer itself is not said.
+        $this->assertSame([[1, [['kind' => 'few', 'label' => 'outros', 'people' => 1]]]], array_map(static fn(array $q): array => [$q['unconfirmed'], $q['answers']], $before->body['questions']));
+
+        $this->assertSame(200, $this->answer($this->ana, 'alimentacao', $diet)->status);
+        $after = $totals($item);
+        $this->assertSame([[1, 0, 0], 0], [$people($after), $after->body['questions'][0]['unconfirmed']]);
+        $this->assertStringNotContainsStringIgnoringCase('Ana', (string) json_encode($after->body['questions']));
+        $this->assertStringNotContainsStringIgnoringCase('vegan', (string) json_encode($after->body));
+
+        // Shirts are no secret: each size is there. Ana is the only one with a place.
+        $shirt = $this->ofAna()['Camiseta e hotel']['id'];
+        $this->assertSame([[0, 0, 1], []], [$people($totals($shirt)), $totals($shirt)->body['questions']]);
+        $this->assertSame(200, $this->answer($this->ana, 'camiseta', ['tamanho' => 'M'])->status);
+        $sizes = array_column($totals($shirt)->body['questions'], 'answers', 'code')['tamanho'];
+        $this->assertSame([['option', 1]], array_map(static fn(array $a): array => [$a['kind'], $a['people']], $sizes));
+
+        // A document has nothing to add up, and an item of somewhere else is not read by its number.
+        $this->assertRefused(404, 'not_found', $totals($this->ofAna()['Termo de voluntariado']['id']));
+        $this->assertRefused(404, 'not_found', $totals(999999));
     }
 
     /** The questions changed while she had them open: she is told, and nothing is saved. And what is missing is said. */

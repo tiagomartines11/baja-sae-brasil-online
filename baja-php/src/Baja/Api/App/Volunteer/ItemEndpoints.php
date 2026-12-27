@@ -65,8 +65,8 @@ final class ItemEndpoints
             'item' => ['code' => $item['codigo'], 'name' => $item['nome'], 'help' => $item['ajuda'], 'deadline' => VolunteerArea::moment($item['prazo']), 'is_done' => $item['feito'], 'is_late' => $item['atrasado']],
             'form' => FormView::form($area->services->itens->formulario($item['item_id'], $part['candidatura_id'])),
             'answers' => (object) ($known['valores'] + $known['sigilosas']),
-            // They kept these from another event: the page asks them to check.
-            'from_last_time' => $known['sigilosas_de'] === 'guardadas',
+            // Not said here yet: the page tells where they come from, and asks to check.
+            'filled_from' => ['guardadas' => 'last_time', 'inscricao' => 'signup'][$known['sigilosas_de'] ?? ''] ?? null,
             'may_keep' => $known['pode_guardar'],
             'has_kept' => $area->services->guardadas->tem($personId),
         ];

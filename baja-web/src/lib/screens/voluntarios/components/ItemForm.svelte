@@ -45,7 +45,8 @@
 />
 
 <form novalidate onsubmit={send} bind:this={box}>
-	{#if data.from_last_time}<Notice title="Preenchemos com o que você guardou do último evento">Confira antes de enviar.</Notice>{/if}
+	{#if data.filled_from === 'last_time'}<Notice title="Preenchemos com o que você guardou do último evento">Confira antes de enviar.</Notice>
+	{:else if data.filled_from === 'signup'}<Notice title="Preenchemos com o que você disse na inscrição">Confira e envie, para confirmar.</Notice>{/if}
 	{#each draft.sections as section (section.number)}
 		<section>
 			<!-- One section with the name of the page itself says nothing new. -->

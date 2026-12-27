@@ -108,6 +108,7 @@ final class WhoMayTest extends HrApiTestCase
             '/round/people/decide' => ['round' => $round, 'person' => 1, 'seen' => 'inscrito', 'to' => 'recusado', 'reason' => 'Texto'],
             '/round/people/changes' => "&round=$round&person=1",
             '/round/items' => "&round=$round",
+            '/round/items/totals' => "&round=$round&item=1",
             '/round/items/people' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
             '/round/items/person' => "&round=$round&person=1",
             '/round/items/mark' => ['round' => $round, 'person' => 1, 'item' => 1, 'seen' => 'x', 'done' => true],
