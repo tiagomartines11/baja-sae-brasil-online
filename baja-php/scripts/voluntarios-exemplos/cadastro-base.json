@@ -1,0 +1,41 @@
+{
+  "programa": "EXEMPLO",
+  "cargos": [
+    {"codigo": "comissario", "nome": "Comissário", "ordem": 1, "inicial_para": "estudante"},
+    {"codigo": "assessor", "nome": "Assessor Técnico", "ordem": 2, "inicial_para": "formado"},
+    {"codigo": "juiz", "nome": "Juiz", "ordem": 3}
+  ],
+  "credenciais": [{"codigo": "local", "nome": "Equipe local"}],
+  "tipos_vinculo": [{"codigo": "ex-membro", "nome": "Já foi da equipe"}],
+  "funcoes_comite": [{"codigo": "membro", "nome": "Membro", "ordem": 2}, {"codigo": "coordenador", "nome": "Coordenador", "ordem": 1}],
+  "comites": [
+    {"codigo": "nacional", "nome": "Comitê nacional", "abrangencia": "nacional", "filhos": [
+      {"codigo": "nacional-regras", "nome": "Subcomitê de regras", "abrangencia": "nacional"}
+    ]}
+  ],
+  "areas": ["Projeto mecânico", "Eletrônica"],
+  "atividades": [
+    {"codigo": "relatorio", "nome": "Avaliação de relatórios", "ordem": 1},
+    {"codigo": "seguranca", "nome": "Segurança", "ordem": 2, "filhos": [
+      {"codigo": "seguranca-1", "nome": "Tenda 1"},
+      {"codigo": "seguranca-2", "nome": "Tenda 2"}
+    ]},
+    {"codigo": "projeto", "nome": "Projeto", "ordem": 3, "filhos": [
+      {"codigo": "projeto-dinamico", "nome": "Avaliação dinâmica", "filhos": [
+        {"codigo": "projeto-suspensao", "nome": "Suspensão"}
+      ]}
+    ]},
+    {"codigo": "final", "nome": "Final", "ordem": 4}
+  ],
+  "campanhas": [
+    {"codigo": "exemplo-2026", "nome": "Nacional 2026", "rodadas": [
+      {"codigo": "relatorio-1", "nome": "Relatórios, 1ª rodada", "conclusao": "entrega", "inicio": "2025-10-01", "fim": "2025-10-31", "ordem": 1, "atividades": ["relatorio"]},
+      {"codigo": "presencial", "nome": "Competição", "conclusao": "presenca", "inicio": "2026-03-05", "fim": "2026-03-08", "ordem": 2, "atividades": [
+        "seguranca", {"codigo": "seguranca-1", "mostrar_ao_voluntario": false}, "projeto", "projeto-suspensao", "final"
+      ]}
+    ]},
+    {"codigo": "exemplo-2027", "nome": "Nacional 2027", "abre_em": "2027-01-08 09:00:00", "fecha_em": "2027-01-20 23:59:59", "rodadas": [
+      {"codigo": "presencial", "nome": "Competição", "conclusao": "presenca", "inicio": "2027-03-18", "fim": "2027-03-21", "clonar_de": "exemplo-2026/presencial"}
+    ]}
+  ]
+}

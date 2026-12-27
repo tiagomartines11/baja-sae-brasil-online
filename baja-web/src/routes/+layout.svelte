@@ -29,7 +29,7 @@
 
 <SiteFrame {children}>
 	{#snippet account()}<AccountArea {currentAddress} />{/snippet}
-	{#snippet menuAccount()}<MenuAccount />{/snippet}
+	{#snippet menuAccount(closeMenu: () => void)}<MenuAccount {closeMenu} />{/snippet}
 </SiteFrame>
 
 <SessionDialog />

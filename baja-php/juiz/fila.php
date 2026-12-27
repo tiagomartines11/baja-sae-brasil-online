@@ -5,6 +5,7 @@ use Baja\Auth\Csrf;
 use Baja\Model\EventoQuery;
 use Baja\Model\FilaQuery;
 use Baja\Model\Fila;
+use Baja\Pessoa\Recusado;
 use Baja\Session;
 use Baja\Site\Html;
 use DateTimeZone;
@@ -29,6 +30,8 @@ if (isset($_REQUEST['act'])) Csrf::enforce();
 $currentEventId = EventoQuery::getCurrentEvent()->getEventoId();
 
 $novo = false;
+/** Why a delete was refused, shown on top of the form (BAJAAPP-119). */
+$erroExclusao = null;
 
 if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
     $novo = true;
@@ -206,8 +209,13 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
         // Deleted with every grant on it revoked, and its audit rows, in one
         // transaction: a queue created later with the same number must not
         // inherit its managers (BAJAAPP-115).
-        NodeLifecycle::forRequest()->deleteFila((int) Session::getCurrentUser()->getUserId(), (string) $fila->getEventoId(), (int) $fila->getFilaId(), fn() => $fila->delete());
-        header("Location: admin_filas.php"); exit;
+        try {
+            NodeLifecycle::forRequest()->deleteFila((int) Session::getCurrentUser()->getUserId(), (string) $fila->getEventoId(), (int) $fila->getFilaId(), fn() => $fila->delete());
+            header("Location: admin_filas.php"); exit;
+        } catch (Recusado $e) {
+            // The volunteers use it (BAJAAPP-119): the page opens again and says why.
+            $erroExclusao = $e->getMessage();
+        }
     }
 }
 
@@ -261,6 +269,11 @@ FilaAdmin::checkOpen($currentEventId, $_fila_id)
                 </tr>
             </thead>
             <tbody>
+                <?php if ($erroExclusao !== null) { ?>
+                <tr>
+                    <td colspan="2" id="exclusao-recusada" style="color: red; font-weight: bold;"><?= Html::e($erroExclusao) ?></td>
+                </tr>
+                <?php } ?>
                 <tr>
                     <td>ID Evento</td>
                     <td><input style="width:700px;" type="text" name="evento_id" readonly    value="<?= Html::field($novo?$currentEventId:$fila->getEventoId()) ?>"/></td>

@@ -112,6 +112,7 @@ services:
       TURNSTILE_SECRET_KEY: ""
       TURNSTILE_SITE_KEY: ""
       TZ: America/Sao_Paulo
+      VOLUNTARIO_EMAIL_PERMITIDOS: ""
     image: baja-app:latest
     networks:
       baja: null

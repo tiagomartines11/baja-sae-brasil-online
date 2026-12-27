@@ -17,7 +17,7 @@
 	import { eventGroups, homeView } from '#lib/screens/inicio/homeView.ts';
 	import { loginAddress } from '#lib/session/loginTrip.ts';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
-	import { FRONT_PAGE_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
+	import { FRONT_PAGE_PATH, MANAGE_VOLUNTEERS_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
 
 	let home = $state.raw<HomeAnswer | null>(null);
 	let error = $state.raw<ApiError | null>(null);
@@ -50,6 +50,8 @@
 		if (ownerIsBack) untrack(() => attempt++);
 	});
 
+	// HR's pages are in the app and are not of one event, so they are not in the server's list.
+	const managesVolunteers = $derived(session.mayDo('voluntario.manage'));
 	const view = $derived(homeView(session.status, home, error));
 
 	const SECTIONS = [
@@ -81,6 +83,8 @@
 			<a class="button primary" href={loginAddress(FRONT_PAGE_PATH + (browser ? page.url.search : ''))}>Entrar</a>
 			<a class="button" href={RESULTS_PATH}>Ver os resultados</a>
 		</div>
+	{:else if view.kind === 'noRoles' && managesVolunteers}
+		<ul><li><a href={MANAGE_VOLUNTEERS_PATH}>Voluntários</a></li></ul>
 	{:else if view.kind === 'noRoles'}
 		<p>Olá, {session.user?.username}! Por enquanto não há nada aqui para você.</p>
 		<p>Quando você receber uma função em um evento, as páginas dela aparecem aqui.</p>
@@ -105,14 +109,16 @@
 		/>
 		{#each SECTIONS as section (section.id)}
 			{@const links = items.filter((item) => item.section === section.id)}
-			{#if links.length > 0}
+			{@const hasVolunteers = section.id === 'manage' && managesVolunteers}
+			{#if links.length > 0 || hasVolunteers}
 				<h2>{section.title}</h2>
 				<ul>
 					{#each links as link (link.url)}<li><a href={link.url}>{link.label}</a></li>{/each}
+					{#if hasVolunteers}<li><a href={MANAGE_VOLUNTEERS_PATH}>Voluntários</a></li>{/if}
 				</ul>
 			{/if}
 		{/each}
-		{#if items.length === 0}
+		{#if items.length === 0 && !managesVolunteers}
 			<p class="nothing">Neste evento, suas funções não têm páginas nesta lista.</p>
 		{/if}
 	{/if}

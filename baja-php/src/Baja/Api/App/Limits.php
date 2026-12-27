@@ -6,7 +6,8 @@ namespace Baja\Api\App;
 use Baja\Api\RateLimiter;
 
 /**
- * How many requests a minute /api/app/ accepts.
+ * How many requests a minute /api/app/ accepts. An endpoint may have a limit
+ * of its own besides these (StricterLimit).
  *
  * At an event, dozens of judges share one internet address. A limit per
  * address would let one of them use up everybody's share, so whoever is
@@ -67,15 +68,24 @@ final class Limits
         }
     }
 
-    private function count(string $bucket, int $limit): void
+    /** An endpoint's own limit: per account when somebody is logged in, and always per address. */
+    public function countStricter(StricterLimit $limit, ?Caller $caller, string $address): void
     {
-        $result = ($this->count)('app:' . $bucket, $limit, self::WINDOW_SECONDS);
+        if ($caller !== null) {
+            $this->count("$limit->name:user:$caller->forumUserId", $limit->perAccount, $limit->seconds);
+        }
+        $this->count("$limit->name:address:$address", $limit->perAddress, $limit->seconds);
+    }
+
+    private function count(string $bucket, int $limit, int $window = self::WINDOW_SECONDS): void
+    {
+        $result = ($this->count)('app:' . $bucket, $limit, $window);
         if (!$result['allowed']) {
             $seconds = max(1, $result['reset'] - time());
             throw new ApiError(
                 429,
                 ApiError::RATE_LIMITED,
-                "Muitas requisições em pouco tempo. Tente de novo em $seconds segundos.",
+                'Muitas requisições em pouco tempo. Tente de novo em ' . ($seconds < 120 ? "$seconds segundos." : ceil($seconds / 60) . ' minutos.'),
                 headers: ['Retry-After' => (string) $seconds]
             );
         }

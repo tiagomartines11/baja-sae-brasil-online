@@ -55,6 +55,947 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/volunteer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The page /voluntarios */
+        get: operations["getVolunteer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/arrive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connects the account to somebody already on file, when the forum confirmed their address */
+        post: operations["volunteerArrive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "É minha primeira vez" */
+        post: operations["volunteerStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/ask-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Já fui voluntário", e-mails a link to the address on file */
+        post: operations["volunteerAskLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/read-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whom an e-mailed link was sent to, without using it */
+        post: operations["volunteerReadLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/use-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connects the account to the person a link was e-mailed to */
+        post: operations["volunteerUseLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Parar de receber convites", from an e-mail */
+        post: operations["volunteerStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Becoming a volunteer: where they stand, and what is still missing from their profile */
+        get: operations["getVolunteerRegistration"];
+        put?: never;
+        /** Saves these cards and asks HR, all of it or nothing */
+        post: operations["askToVolunteer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Minha inscrição" in one event */
+        get: operations["getVolunteerSignup"];
+        put?: never;
+        /** Signs up, or changes the sign-up */
+        post: operations["sendVolunteerSignup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/signup/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the sign-up as it is filled in */
+        put: operations["saveVolunteerSignupDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/signup/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leaves one part of the event, or all of it */
+        post: operations["withdrawVolunteer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Meu perfil": who the person is, one card for each subject */
+        get: operations["getProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One card as it is now, for a page that has an old one */
+        get: operations["getProfileCard"];
+        /** Saves one card, and nothing of the others */
+        put: operations["saveProfileCard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/history/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events and activities to choose from when adding to the history */
+        get: operations["getHistoryOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Corrects something they added */
+        put: operations["correctHistory"];
+        /** Adds an event to their own history, with everything they did there */
+        post: operations["addToHistory"];
+        /** Removes something they added */
+        delete: operations["removeFromHistory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/history/mistake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Says that something we recorded is wrong. HR reads it */
+        post: operations["disputeHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/history/never": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** "Nunca participei", or not any more */
+        put: operations["setNeverTookPart"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/kept-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes the dietary answer kept for the next event */
+        delete: operations["deleteKeptProfileAnswers"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Another e-mail address: sends it a link. The same one again sends another link */
+        post: operations["askProfileEmail"];
+        /** Removes an address that is not the forum's, also while it waits for its link */
+        delete: operations["removeProfileEmail"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/profile/email/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** They opened the link sent to another address. Only for the account that asked */
+        post: operations["confirmProfileEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/programs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The programs whose volunteers this person manages, and what they may do in each */
+        get: operations["listManagedPrograms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The registrations, a page at a time. A search, not a change; a name does not belong in an address */
+        post: operations["listRegistrations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registrations/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approves several at once, only those with nothing to look at */
+        post: operations["approveRegistrations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/relations/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The activities a restriction may name, as a tree already in order */
+        get: operations["listRelationActivities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/relations/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** No impediment, for several answers about teams at once */
+        post: operations["clearRelations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/evaluate-relation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What HR decides about one answer on teams */
+        post: operations["evaluateRelation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything about one registration and its person */
+        get: operations["getRegistration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks the person for something */
+        post: operations["askForInformation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approves, and gives the rank */
+        post: operations["approveRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuses */
+        post: operations["refuseRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes an approval or a refusal back */
+        post: operations["reopenRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/read-cpf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The full CPF */
+        post: operations["readCpf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/read-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The sensitive answers of one sign-up of this person */
+        post: operations["readSensitiveAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/read-standing-reason": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Why the standing changed */
+        post: operations["readStandingReason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/check-identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes down that a document was compared with the record */
+        post: operations["checkIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/check-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The name changed after the identity was checked: says whether the check still holds */
+        post: operations["checkName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/history-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What to choose from when correcting a history */
+        get: operations["getManagedHistoryOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/correct-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Corrects a line of the history that we recorded, not the person */
+        post: operations["correctRecordedHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/annul-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a line of the history says did not happen */
+        post: operations["annulRecordedHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/mistake-is-right": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** They said that something in their history is wrong, and HR found it right */
+        post: operations["answerHistoryMistake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/find-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The forum account with this username, before connecting it */
+        post: operations["findForumAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/connect-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connects a forum account to this person */
+        post: operations["connectForumAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/registration/disconnect-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes the forum account away from this person */
+        post: operations["disconnectForumAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events with a sign-up, of the program and of those under it */
+        get: operations["listManagedEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the sign-up of an event is going: dates, people and e-mails */
+        get: operations["getManagedEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who an event is for. Whoever already signed up stays */
+        post: operations["setEventAudience"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people HR let in, although the event is not for them */
+        get: operations["listEventExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/exceptions/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lets one person sign up for an event that is not for them */
+        post: operations["addEventException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/exceptions/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes that back. A sign-up they already sent stays */
+        post: operations["removeEventException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many people there are for each round, day and role */
+        get: operations["getEventTotals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/signups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who signed up for an event, a page at a time. A search, not a change */
+        post: operations["listSignups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/event/signups/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The same list, whole, as a spreadsheet: never a CPF or a diet */
+        post: operations["exportSignups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pairs of records that may be the same person */
+        get: operations["listDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The two records of a pair, side by side */
+        get: operations["getDuplicate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The same person, or two people */
+        post: operations["decideDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -107,6 +1048,739 @@ export interface components {
             /** @description Only with ?resume=1 and nobody logged in. When not null, send the page there with ?redirect=<this page's address>; the forum brings it back logged in. */
             resume_url: string | null;
         };
+        VolunteerOverview: {
+            /** @description False while HR prepares the program: nobody may register yet, and the page says so */
+            registration_open: boolean;
+            open_events: {
+                code: string;
+                name: string;
+                /** @description Who it is for, in words. Null: for everybody */
+                audience: string | null;
+                opens_at: string | null;
+                closes_at: string | null;
+                /** @description What people can choose to take part in */
+                parts: {
+                    code: string;
+                    name: string;
+                    /** @description 2027-03-18 */
+                    first_day: string;
+                    last_day: string;
+                    /** @description False for reports, which are read at home */
+                    on_site: boolean;
+                }[];
+            }[];
+            /** @description The address to write to */
+            contact: string | null;
+            /** @description Null for a visitor, for an account not connected to a person yet, and for everybody while registration_open is false */
+            me: null | {
+                first_name: string;
+                /** @description Asked when which event is theirs depends on it, and we do not know it. Null most of the time */
+                education: null | {
+                    card: components["schemas"]["ProfileCard"];
+                    privacy: components["schemas"]["PrivacyShown"];
+                };
+                registration: components["schemas"]["VolunteerRegistrationStatus"];
+                signups: components["schemas"]["VolunteerSignup"][];
+            };
+        };
+        /** @enum {unknown} */
+        VolunteerRegistrationState: "rascunho" | "em_analise" | "falta_informacao" | "aprovado" | "recusado";
+        VolunteerRegistrationStatus: null | {
+            state: components["schemas"]["VolunteerRegistrationState"];
+            label: string;
+            /** @description Null while they never sent it, also for somebody approved from an old spreadsheet */
+            sent_at: string | null;
+            /** @description What HR wrote to them */
+            message: string | null;
+        };
+        VolunteerSignup: {
+            event: {
+                code: string;
+                name: string;
+            };
+            /** @description Whether the answers can still change. Withdrawing is possible also after that */
+            is_open: boolean;
+            /** @enum {unknown} */
+            state: "draft" | "sent" | "withdrawn";
+            sent_at: string | null;
+            has_unsent_changes: boolean;
+            parts: {
+                code: string;
+                name: string;
+                /**
+                 * @description What the person may know. Before HR publishes the result it is "inscrito", or "desistiu".
+                 * @enum {unknown}
+                 */
+                state: "inscrito" | "selecionado" | "lista_de_espera" | "recusado" | "nao_elegivel" | "confirmado" | "desistiu";
+                label: string;
+                /** @description Only with recusado: who to write to */
+                contact: string | null;
+            }[];
+        };
+        VolunteerRegistration: {
+            status: components["schemas"]["VolunteerRegistrationStatus"];
+            contact: string | null;
+            /** @description Nothing is known of what they did at Baja: the page may ask why they want to take part */
+            asks_motivation: boolean;
+            missing: components["schemas"]["MissingField"][];
+            privacy: components["schemas"]["PrivacyShown"];
+            cards: components["schemas"]["ProfileCard"][];
+        };
+        /** @description Something of the profile that is needed, and is missing, wrong or to be confirmed */
+        MissingField: {
+            card: components["schemas"]["ProfileCardCode"];
+            field: string;
+            /**
+             * @description confirm: it takes one tap, "Continua igual"
+             * @enum {unknown}
+             */
+            reason: "missing" | "wrong" | "confirm";
+            message: string;
+            why: string;
+        };
+        VolunteerSignupForm: {
+            event: {
+                code: string;
+                name: string;
+                closes_at: string | null;
+            };
+            registration: components["schemas"]["VolunteerRegistrationStatus"];
+            signup: components["schemas"]["VolunteerSignup"] | null;
+            sent_answers: components["schemas"]["SentAnswers"];
+            /** @description It is open for other people: why, in words. Then there is no form */
+            not_for_them: string | null;
+            /** @description What the profile needs before they can sign up */
+            missing: components["schemas"]["MissingField"][];
+            /** @description Only those named in "missing" */
+            cards: components["schemas"]["ProfileCard"][];
+            profile_privacy: components["schemas"]["PrivacyShown"];
+            teams: {
+                /** @description What they answered about teams, in their own words. Null: never */
+                text: string | null;
+            };
+            form: components["schemas"]["Form"] | null;
+            privacy: components["schemas"]["Agreement"] | null;
+            answers: components["schemas"]["Answers"];
+            saved: components["schemas"]["LastSave"];
+            kept: components["schemas"]["KeptAnswers"];
+        };
+        Profile: {
+            top: {
+                name: string;
+                /** @description The nickname, or the first name */
+                call_me: string;
+                initials: string;
+                /** @description What they are here, in words. Empty for most people */
+                roles: string[];
+            };
+            privacy: components["schemas"]["PrivacyShown"];
+            cards: components["schemas"]["ProfileCard"][];
+        };
+        PrivacyShown: {
+            id: number;
+            title: string;
+            url: string | null;
+            /** @description False: show it before the first save */
+            was_seen: boolean;
+        };
+        /** @enum {unknown} */
+        ProfileCardCode: "contact" | "identity" | "education" | "work" | "history" | "teams" | "preferences";
+        ProfileCard: components["schemas"]["ContactCard"] | components["schemas"]["IdentityCard"] | components["schemas"]["EducationCard"] | components["schemas"]["WorkCard"] | components["schemas"]["HistoryCard"] | components["schemas"]["TeamsCard"] | components["schemas"]["PreferencesCard"];
+        /** @description What this person is asked in this card. A field that is not here is not shown */
+        CardFields: {
+            [key: string]: {
+                is_required: boolean;
+                /** @description Why we ask, in one line */
+                why: string;
+            };
+        };
+        /** @description Field to what is wrong with what is on file, missing from it, or waiting for "Continua igual". A field of a list: "items.0.year" */
+        CardProblems: {
+            [key: string]: string;
+        };
+        CodeAndLabel: {
+            code: string;
+            label: string;
+        };
+        ContactCard: {
+            /** @constant */
+            code: "contact";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                /** @description +5519999999999. Something else when it is old and wrong */
+                phone: string | null;
+                phone_shown: string | null;
+                emails: {
+                    email: string;
+                    /** @description The one we write to */
+                    is_main: boolean;
+                    is_confirmed: boolean;
+                    /** @description Its link was not opened yet: it counts for nothing */
+                    is_waiting: boolean;
+                }[];
+            };
+        };
+        IdentityCard: {
+            /** @constant */
+            code: "identity";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                name: string;
+                nickname: string | null;
+                /** @description Masked */
+                cpf: string | null;
+                /** @description A foreigner without one */
+                has_no_cpf: boolean;
+                /** @description HR compared it with a document */
+                is_checked: boolean;
+            };
+        };
+        EducationCard: {
+            /** @constant */
+            code: "education";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                items: components["schemas"]["Education"][];
+                /** @description False: from an old spreadsheet, or a graduation year that passed. Saving the same list confirms it */
+                is_confirmed: boolean;
+                levels: components["schemas"]["CodeAndLabel"][];
+            };
+        };
+        WorkCard: {
+            /** @constant */
+            code: "work";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                company: string | null;
+                city: string | null;
+                areas: string[];
+                area_options: string[];
+            };
+        };
+        HistoryCard: {
+            /** @constant */
+            code: "history";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                facts: components["schemas"]["OwnHistoryFact"][];
+                /** @description They said so. Only while there are no facts */
+                never_took_part: boolean;
+            };
+        };
+        HistoryOptions: {
+            events: {
+                code: string;
+                name: string;
+                year: number;
+            }[];
+            /** @description A tree, written down in order */
+            activities: {
+                id: number;
+                name: string;
+                /** @description How deep in the tree; 0 is the top */
+                level: number;
+            }[];
+        };
+        ManagedHistoryOptions: {
+            events: components["schemas"]["HistoryOptions"]["events"];
+            activities: components["schemas"]["HistoryOptions"]["activities"];
+            certainties: components["schemas"]["CodeAndLabel"][];
+            results: components["schemas"]["CodeAndLabel"][];
+        };
+        /** @description An event of the list, or the name and the year of one that is not there. All of the activities are saved, or nothing is */
+        HistoryAddition: {
+            /** @description The code */
+            event: string | null;
+            event_text: string | null;
+            year: number | null;
+            /** @description The id of each thing they did there */
+            activities: number[];
+        };
+        /** @description One activity they added, corrected. The event is one of the list, or the name and the year of one that is not there */
+        HistoryEntry: {
+            id: number;
+            /** @description The code */
+            event: string | null;
+            event_text: string | null;
+            year: number | null;
+            /** @description The id */
+            activity: number | null;
+        };
+        OwnHistoryFact: {
+            id: number;
+            /** @description Null: an event that is not in our list */
+            event_code: string | null;
+            event: string;
+            year: number;
+            activity: string;
+            activity_id: number;
+            /** @description How sure we are, in words */
+            certainty: string;
+            /** @enum {unknown} */
+            result: "entregue" | "entregue_atrasado" | "nao_entregue" | "presente" | "ausente" | null;
+            /** @description They wrote it: they may correct it or remove it */
+            is_own: boolean;
+            /** @description They said it is wrong, and HR has not answered yet */
+            is_disputed: boolean;
+            /** @description They said it is wrong, and HR answered that it is right */
+            is_settled: boolean;
+        };
+        TeamsCard: {
+            /** @constant */
+            code: "teams";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                /** @description In their own words. Not what HR decided about it */
+                text: string | null;
+                answered_at: string | null;
+            };
+        };
+        PreferencesCard: {
+            /** @constant */
+            code: "preferences";
+            version: string;
+            is_empty: boolean;
+            fields: components["schemas"]["CardFields"];
+            problems: components["schemas"]["CardProblems"];
+            data: {
+                shirt: string | null;
+                shirt_options: string[];
+                receives_invitations: boolean;
+                /** @description The diet, kept for the next event because they asked */
+                kept_answers: {
+                    question: string;
+                    answer: string;
+                    kept_until: string;
+                }[];
+            };
+        };
+        /** @description What changed in the card; a field that is not here stays as it is. contact: phone. identity: name, nickname, and cpf or has_no_cpf (true). education: items, always the whole list. work: company, city, areas. teams: text. preferences: shirt, receives_invitations. history is saved a fact at a time, in its own addresses. */
+        ProfileCardData: {
+            phone?: string | null;
+            name?: string | null;
+            nickname?: string | null;
+            cpf?: string;
+            has_no_cpf?: boolean;
+            items?: components["schemas"]["Education"][];
+            company?: string | null;
+            city?: string | null;
+            areas?: string[];
+            text?: string | null;
+            shirt?: string | null;
+            receives_invitations?: boolean;
+        };
+        /** @description Question code to answer. texto_curto, texto_longo and data: a text; sim_nao and aceite: true or false; numero: a number; escolha: a code; varias and ordem: a list of codes; dias: a list of days (2027-03-18); disponibilidade: {"periodos": [{"inicio", "fim", "nota"}]}. */
+        Answers: {
+            [key: string]: unknown;
+        };
+        /** @description What was sent last, with the questions as they were asked */
+        SentAnswers: {
+            type: components["schemas"]["QuestionType"];
+            text: string;
+            /** @description As in Answers, with names in place of codes. Null when it is not shown again (CPF, diet). */
+            value: unknown;
+        }[];
+        /** @description The last time this form was saved or sent */
+        LastSave: null | {
+            /** @description To send with the next draft, so that an old screen does not undo a newer one */
+            revision: number;
+            is_draft: boolean;
+            at: string;
+        };
+        /** @description Questions with a saved answer that is never sent back (CPF, diet). To keep one, answer it with {"manter": true}; leaving it out erases it. */
+        KeptAnswers: string[];
+        DraftSaved: {
+            saved_at: string;
+            revision: number;
+            /** @description Answers left out because something is wrong with them: question code to what */
+            not_saved: {
+                [key: string]: string;
+            };
+        };
+        /** @enum {unknown} */
+        QuestionType: "texto_curto" | "texto_longo" | "escolha" | "varias" | "ordem" | "sim_nao" | "numero" | "data" | "dias" | "disponibilidade" | "aceite";
+        Form: {
+            version_id: number;
+            sections: {
+                title: string;
+                help: string | null;
+                show_if: components["schemas"]["Condition"];
+                questions: components["schemas"]["Question"][];
+            }[];
+        };
+        /** @description Null: always. Otherwise "so_se" of docs/voluntarios.md. */
+        Condition: {
+            [key: string]: unknown;
+        } | null;
+        Question: {
+            code: string;
+            type: components["schemas"]["QuestionType"];
+            text: string;
+            help: string | null;
+            required: boolean;
+            show_if: components["schemas"]["Condition"];
+            /** @description Of a number, a date (text), or how many options */
+            min: number | string | null;
+            /** @description The same; of a text, how many characters */
+            max: number | string | null;
+            whole_numbers: boolean;
+            options: {
+                code: string;
+                label: string;
+            }[] | null;
+            /** @description Of dias and disponibilidade: 2027-03-18 */
+            first_day: string | null;
+            last_day: string | null;
+            sensitive: boolean;
+            /** @description What aceite accepts, or what a sensitive question asks consent for */
+            agreement: components["schemas"]["Agreement"] | null;
+            is_cpf: boolean;
+            /** @description It asks which parts of the event. With only one, it is not shown */
+            is_parts: boolean;
+        };
+        /** @description A text to read or accept. It has an address, a body, or both. */
+        Agreement: {
+            id: number;
+            title: string;
+            version: string;
+            url: string | null;
+            body: string | null;
+        };
+        /** @description What the page showed. If the registration changed since, nothing is done and the answer is out_of_date */
+        RegistrationSeen: {
+            state: components["schemas"]["VolunteerRegistrationState"];
+            sent_at: string | null;
+        };
+        /** @enum {unknown} */
+        CpfSituation: "informado" | "nao_tem" | "em_conflito" | "nao_guardado" | "nao_informado";
+        Rank: {
+            id: number;
+            code: string;
+            name: string;
+        };
+        ManagedProgram: {
+            id: string;
+            name: string;
+            /** @description The lowest first */
+            ranks: components["schemas"]["Rank"][];
+            /** @description False for a regional: its registrations are of the program above */
+            keeps_registrations: boolean;
+            /** @description Only to show the right buttons; every endpoint checks for itself */
+            may_approve: boolean;
+            may_read_cpf: boolean;
+            may_read_sensitive: boolean;
+        };
+        ManagedEvent: components["schemas"]["ManagedEventLine"];
+        ManagedEventLine: {
+            id: number;
+            name: string;
+            /** @description It may be one under the program asked about: a regional */
+            program: string;
+            /** @description Sign-up is open when this is "aberta" and now is between the two dates */
+            state: string;
+            opens_at: string | null;
+            closes_at: string | null;
+            audience: components["schemas"]["Audience"];
+        };
+        /**
+         * @description nao_formados: no finished degree, studying or not. formados: a finished degree
+         * @enum {unknown}
+         */
+        Audience: "todos" | "nao_formados" | "formados";
+        EventExceptions: {
+            exceptions: {
+                name: string;
+                /** @description Null when there is none, or it is of the program above */
+                registration_id: number | null;
+                reason: string;
+                at: string;
+            }[];
+        };
+        EventProgress: {
+            /** @description People whose invitation went, or is waiting to go */
+            invited: number;
+            signed_up: number;
+            withdrew: number;
+            /** @description Began and did not send */
+            started: number;
+            /** @description Only an old spreadsheet put them here */
+            only_imported: number;
+            /** @description Signed up, and by their education today the event is not for them. They stay until HR decides */
+            out_of_audience: number;
+            /** @description About this event */
+            emails: {
+                kind: string;
+                sent: number;
+                waiting: number;
+                not_sent: number;
+                /** @description The mail server did not say whether it took it */
+                unsure: number;
+            }[];
+            /** @description Of the whole site */
+            queue: {
+                waiting: number;
+                /** @description When the oldest late message should have gone. An old date means that nothing is being sent */
+                late_since: string | null;
+            };
+        } & components["schemas"]["ManagedEventLine"];
+        /** @description What people are at the event: Comitê, for who has a seat in its committees, or else their rank */
+        RoleCount: {
+            /** @description Null for who has no rank yet */
+            code: string | null;
+            name: string | null;
+            people: number;
+        };
+        SignupItem: {
+            id: number;
+            name: string;
+            nickname: string | null;
+            /** @enum {unknown} */
+            state: "enviada" | "cancelada";
+            /** @description Null when only an import put them here */
+            sent_at: string | null;
+            /** @description Null when there is none, or it is of the program above */
+            registration_id: number | null;
+            registration: null | components["schemas"]["VolunteerRegistrationState"];
+            /** @description At this event: "Comitê", or their rank */
+            role: string | null;
+            is_out_of_audience: boolean;
+            rounds: {
+                code: string;
+                name: string;
+                state: components["schemas"]["InternalState"];
+                /** @description The favourite first */
+                preferences: string[];
+                available: {
+                    from: string;
+                    to: string;
+                    note: string | null;
+                }[];
+            }[];
+        };
+        ComparedRecord: {
+            code: string;
+            names: string[];
+            registration_id: number | null;
+            has_cpf: boolean;
+            has_account: boolean;
+            /** @description What is on file, in words. The CPF is masked */
+            says: {
+                nickname: string[];
+                cpf: string[];
+                emails: string[];
+                phone: string[];
+                forum_username: string[];
+                company: string[];
+                education: string[];
+                teams: string[];
+                history: string[];
+                signups: string[];
+                registrations: string[];
+                created: string[];
+            };
+        };
+        RegistrationItem: components["schemas"]["RegistrationLine"];
+        RegistrationLine: {
+            id: number;
+            name: string;
+            nickname: string | null;
+            state: components["schemas"]["VolunteerRegistrationState"];
+            /** @description Null when only an import put them here */
+            sent_at: string | null;
+            cpf: components["schemas"]["CpfSituation"];
+            identity_checked: boolean;
+            /** @description Null when what is on file does not say */
+            graduated: boolean | null;
+            rank: null | {
+                code: string;
+                name: string;
+            };
+            suggested_rank: null | components["schemas"]["Rank"];
+            /** @description What they answered about their relations with teams. Null when they were never asked */
+            relation: null | {
+                /** @description Of this answer: another answer has another number */
+                id: number;
+                /** @description Their own words, whole */
+                text: string;
+                /** @description Null while HR did not decide */
+                result: components["schemas"]["RelationResult"] | null;
+            };
+            /** @description What to look at before approving. Empty, and it can be approved together with others */
+            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank" | "name_changed" | "relation")[];
+            /** @description How many times they said "this is wrong" about their history, and wait for an answer */
+            mistakes: number;
+        };
+        Registration: {
+            /** @description The seats they have today. A seat is not a rank: somebody may have both */
+            committees: {
+                name: string;
+                position: string;
+                /** Format: date */
+                from: string;
+                to: string | null;
+            }[];
+            /** @description What the profile needs before they can sign up */
+            missing: components["schemas"]["MissingField"][];
+            /** @description Whatever looks wrong in the profile, also in fields that nobody has to fill in */
+            wrong: {
+                /** @description With its card: "contact.phone" */
+                field: string;
+                message: string;
+            }[];
+            /** @description Why they want to take part. Asked of who has no history */
+            motivation: string | null;
+            /** @description The name changed after somebody checked the identity, and HR did not say yet whether the check still holds */
+            name_change: null | {
+                before: string;
+                after: string;
+                at: string;
+            };
+            cpf_masked: string | null;
+            phone: string | null;
+            company: string | null;
+            company_city: string | null;
+            sae_member: boolean | null;
+            emails: string[];
+            education: components["schemas"]["Education"][];
+            teams: {
+                kind: string;
+                team: string | null;
+                school: string | null;
+                from: string | null;
+                to: string | null;
+            }[];
+            areas: string[];
+            history: {
+                id: number;
+                /** @description Null: an event that is not in our list */
+                event_code: string | null;
+                activity_id: number;
+                /** @description They wrote it themselves */
+                is_own: boolean;
+                /** @description What they say is wrong in it, waiting for an answer */
+                mistake: null | {
+                    id: number;
+                    text: string;
+                    at: string;
+                };
+                year: number;
+                day: string | null;
+                event: string | null;
+                activity: string;
+                /** @enum {unknown} */
+                certainty: "declarado" | "alocado" | "confirmado";
+                /** @enum {unknown} */
+                result: "entregue" | "entregue_atrasado" | "nao_entregue" | "presente" | "ausente" | null;
+            }[];
+            identity: null | {
+                means: string;
+                at: string;
+                by: string | null;
+            };
+            account: {
+                /**
+                 * @description unknown: the forum did not answer
+                 * @enum {unknown}
+                 */
+                state: "none" | "connected" | "inactive" | "unknown";
+                username: string | null;
+            };
+            standing: {
+                /** @enum {unknown} */
+                state: "probatorio" | "regular" | "observacao" | "suspenso";
+                since: string | null;
+                until: string | null;
+                has_reason: boolean;
+            };
+            signups: {
+                id: number;
+                event_name: string;
+                /** @enum {unknown} */
+                state: "enviada" | "cancelada";
+                sent_at: string | null;
+                has_sensitive_answers: boolean;
+                parts: {
+                    name: string;
+                    state: components["schemas"]["InternalState"];
+                }[];
+            }[];
+            /** @description More about "relation" */
+            relation_record: null | {
+                answered_at: string;
+                evaluation: null | components["schemas"]["RelationEvaluation"];
+                /** @description The last other answer HR had decided about */
+                previous: null | {
+                    text: string;
+                    evaluation: components["schemas"]["RelationEvaluation"];
+                };
+            };
+            changes: {
+                from: null | components["schemas"]["VolunteerRegistrationState"];
+                to: components["schemas"]["VolunteerRegistrationState"];
+                origin: string;
+                /** @description Only HR reads it */
+                note: string | null;
+                /** @description The person read it */
+                message: string | null;
+                by: string | null;
+                at: string;
+            }[];
+            duplicates: {
+                pairs: {
+                    /** @description The pair */
+                    id: number;
+                    name: string;
+                    signs: string[];
+                }[];
+                /** @description Pairs with somebody this user may not see */
+                hidden: number;
+            };
+        } & components["schemas"]["RegistrationLine"];
+        /**
+         * @description What HR decided about a relation with a team. Never for the person's page
+         * @enum {unknown}
+         */
+        RelationResult: "sem_impedimento" | "restrito" | "nao_elegivel";
+        RelationEvaluation: {
+            result: components["schemas"]["RelationResult"];
+            reason: string | null;
+            /** @description With restrito: which teams they stay away from */
+            teams: string[];
+            /** @description With restrito: which activities, each with everything under it */
+            activities: string[];
+            by: string | null;
+            at: string;
+        };
+        /**
+         * @description Where somebody stands in a part of an event. Never for the person's page
+         * @enum {unknown}
+         */
+        InternalState: "inscrito" | "elegivel" | "nao_elegivel" | "selecionado" | "lista_de_espera" | "nao_selecionado" | "recusado" | "confirmado" | "desistiu" | "presente" | "ausente" | "entregue" | "entregue_atrasado" | "nao_entregue";
+        Education: {
+            level: string;
+            course: string | null;
+            school: string | null;
+            year: number | null;
+            finished: boolean | null;
+        };
         Error: {
             /** @constant */
             success: false;
@@ -119,9 +1793,32 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "invalid_fields" | "rate_limited" | "internal_error" | "unavailable";
+        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "registration_closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
+        /** @description Done. If the person had said that it was wrong, that is answered too */
+        HistoryChanged: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @constant */
+                    changed: true;
+                };
+            };
+        };
+        /** @description The whole history as it is now */
+        HistoryCard: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    card: components["schemas"]["HistoryCard"];
+                };
+            };
+        };
         /** @description Any failure */
         Error: {
             headers: {
@@ -133,6 +1830,9 @@ export interface components {
         };
     };
     parameters: {
+        /** @description programa.programa_id */
+        Programa: string;
+        ProfileCard: string;
         /** @description csrf_token of the last GET /api/app/session */
         CsrfToken: string;
     };
@@ -226,6 +1926,2115 @@ export interface operations {
                             label: string;
                             url: string;
                         }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVolunteer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events open now, and where the person stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerOverview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerArrive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Who they are, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Null when we cannot tell who they are, whatever the reason */
+                        first_name: string | null;
+                        connected_now: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerStart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The person exists now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        first_name: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerAskLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The same whether or not the address is known */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        asked: true;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerReadLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What comes after the # of the link */
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Only the first name, and only to somebody logged in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        first_name: string;
+                        /** @description To this same account: nothing to ask */
+                        already_connected: boolean;
+                        event_name: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerUseLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What comes after the # of the link */
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Connected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        first_name: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    volunteerStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No more invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        stopped: true;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVolunteerRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Also with every card a volunteer has, which /profile only shows after they ask */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerRegistration"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    askToVolunteer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of the privacy notice that was shown */
+                    privacy_id: number;
+                    /** @description Card code to what was filled in. The errors have the card first: "contact.phone" */
+                    cards: {
+                        [key: string]: {
+                            version: string;
+                            data: components["schemas"]["ProfileCardData"];
+                        };
+                    };
+                    motivation: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        state: components["schemas"]["VolunteerRegistrationState"];
+                        label: string;
+                        warnings: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVolunteerSignup: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form while it is open, and what was sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerSignupForm"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendVolunteerSignup: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of the form that was on the screen */
+                    version_id: number;
+                    /** @description Of the privacy notice that was shown */
+                    privacy_id: number;
+                    answers: components["schemas"]["Answers"];
+                    /** @description What changed in what they answered about teams. Null: it is still the same */
+                    teams: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signup: components["schemas"]["VolunteerSignup"];
+                        warnings: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveVolunteerSignupDraft: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    answers: components["schemas"]["Answers"];
+                    /** @description Of the save this screen started from */
+                    revision: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftSaved"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    withdrawVolunteer: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The code of a part; null for the whole event */
+                    part: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Withdrawn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signup: components["schemas"]["VolunteerSignup"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only the cards this person is asked about */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProfileCard: {
+        parameters: {
+            query: {
+                card: components["parameters"]["ProfileCard"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileCard"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveProfileCard: {
+        parameters: {
+            query: {
+                card: components["parameters"]["ProfileCard"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of the card that was on the screen. Another one is saved now: 409 out_of_date */
+                    version: string;
+                    /** @description Of the privacy notice that was shown */
+                    privacy_id: number;
+                    data: components["schemas"]["ProfileCardData"];
+                };
+            };
+        };
+        responses: {
+            /** @description The card as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        card: components["schemas"]["ProfileCard"];
+                        /** @description Field to what the person may have meant. Nothing was changed */
+                        suggestions: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getHistoryOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest events first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryOptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    correctHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryEntry"];
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    addToHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryAddition"];
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeFromHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: number;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    disputeHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: number;
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setNeverTookPart: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    never: boolean;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryCard"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteKeptProfileAnswers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The card as it is now, with nothing kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        card: components["schemas"]["ProfileCard"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    askProfileEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The card "contact" as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        card: components["schemas"]["ProfileCard"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeProfileEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The card "contact" as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        card: components["schemas"]["ProfileCard"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    confirmProfileEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What comes after the # of the link */
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It is in their profile. Opened twice, it says yes twice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        confirmed: true;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listManagedPrograms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description None for most people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        programs: components["schemas"]["ManagedProgram"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRegistrations: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    filters: {
+                        state?: components["schemas"]["VolunteerRegistrationState"];
+                        /** @description Part of a name, nickname or e-mail */
+                        text?: string;
+                        /** @description The code of a rank, or "sem" */
+                        rank?: string;
+                        /** @enum {unknown} */
+                        identity?: "conferida" | "nao_conferida";
+                        cpf?: components["schemas"]["CpfSituation"];
+                        /**
+                         * @description phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong
+                         * @enum {unknown}
+                         */
+                        attention?: "phone" | "email" | "name" | "history";
+                        /**
+                         * @description What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked
+                         * @enum {unknown}
+                         */
+                        relation?: "aguarda" | "sem_impedimento" | "restrito" | "nao_elegivel" | "nenhuma";
+                    };
+                    page: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Who has waited longest comes first; those only imported, last */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["RegistrationItem"][];
+                        /** @description In all the pages */
+                        total: number;
+                        page: number;
+                        pages: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    approveRegistrations: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        id: number;
+                        /** @description As the list gave it */
+                        sent_at: string | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description One by one: a refused one does not stop the others */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: {
+                            id: number;
+                            approved: boolean;
+                            /** @description Why not */
+                            problem: string | null;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRelationActivities: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each one includes everything under it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        activities: {
+                            id: number;
+                            name: string;
+                            /** @description 0 for one with nothing above it */
+                            level: number;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    clearRelations: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** @description The registration */
+                        id: number;
+                        /** @description The number of the answer that was read */
+                        relation: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description A skipped one does not stop the others */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: {
+                            /** @description The registration */
+                            id: number;
+                            marked: boolean;
+                            /** @description Why it was skipped: they answered something else meanwhile, or it already has another result */
+                            problem: string | null;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    evaluateRelation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description The number of the answer that was read */
+                    relation: number;
+                    /** @description The result that was on the screen. If it is another one now, nothing is done and the answer is out_of_date */
+                    seen: null | components["schemas"]["RelationResult"];
+                    result: components["schemas"]["RelationResult"];
+                    /** @description Only HR reads it. Needed, except for sem_impedimento when there was no other result */
+                    reason?: string;
+                    /** @description With restrito */
+                    teams?: string[];
+                    /** @description With restrito, from relations/activities */
+                    activities?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description The person is not told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        result: components["schemas"]["RelationResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRegistration: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No full CPF and no sensitive text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    askForInformation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    seen: components["schemas"]["RegistrationSeen"];
+                    /** @description The person reads it */
+                    message: string;
+                    /** @description Only HR reads it */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description They get an e-mail saying that there is news */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        state: components["schemas"]["VolunteerRegistrationState"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    approveRegistration: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    seen: components["schemas"]["RegistrationSeen"];
+                    /** @description Null keeps the rank they have */
+                    rank_id: number | null;
+                    /** @description HR knows that they have none */
+                    without_cpf: boolean;
+                    /** @description Only HR reads it */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description They get an e-mail saying that there is news */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        state: components["schemas"]["VolunteerRegistrationState"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    refuseRegistration: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    seen: components["schemas"]["RegistrationSeen"];
+                    /** @description The person reads it */
+                    message: string;
+                    /** @description Only HR reads it */
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description They get an e-mail saying that there is news */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        state: components["schemas"]["VolunteerRegistrationState"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reopenRegistration: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    seen: components["schemas"]["RegistrationSeen"];
+                    /** @description Only HR reads it */
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Waiting for HR again. The person gets no e-mail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        state: components["schemas"]["VolunteerRegistrationState"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readCpf: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description Why. Written down, with who and when */
+                    purpose: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Null when there is none on file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cpf: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readSensitiveAnswers: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    signup: number;
+                    /** @description Why. Written down, with who and when */
+                    purpose: string;
+                };
+            };
+        };
+        responses: {
+            /** @description In words */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        answers: {
+                            question: string;
+                            /** @description Null when it was left blank */
+                            answer: string | null;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readStandingReason: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description Why. Written down, with who and when */
+                    purpose: string;
+                };
+            };
+        };
+        responses: {
+            /** @description As HR wrote it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    checkIdentity: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @enum {unknown} */
+                    means: "gov.br" | "e-cpf" | "presencial";
+                    /** @description As on the document. Refused when it is not the one on file */
+                    cpf: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It is the CPF on file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        identity_checked: true;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    checkName: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description The new one, as it was on the screen */
+                    name: string;
+                    /** @description False: the identity has to be checked again */
+                    keeps_check: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        identity_checked: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getManagedHistoryOptions: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest events first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedHistoryOptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    correctRecordedHistory: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description history[].id */
+                    fact: number;
+                    /** @description Only HR reads it */
+                    reason: string;
+                    /** @description What is not here stays as it is */
+                    change: {
+                        /** @description The code. Null, with the two below, for one that is not in the list */
+                        event?: string | null;
+                        event_text?: string | null;
+                        year?: number | null;
+                        activity?: number;
+                        day?: string | null;
+                        certainty?: string;
+                        result?: string | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryChanged"];
+            default: components["responses"]["Error"];
+        };
+    };
+    annulRecordedHistory: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description history[].id */
+                    fact: number;
+                    /** @description Only HR reads it */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["HistoryChanged"];
+            default: components["responses"]["Error"];
+        };
+    };
+    answerHistoryMistake: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description history[].mistake.id */
+                    mistake: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The person sees that somebody looked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        answered: true;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    findForumAccount: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    username: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Its address is not shown */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        username: string;
+                        /** @description 2019-03-08 */
+                        created_on: string | null;
+                        /** @description Its address is one of this person's */
+                        has_known_email: boolean;
+                        /** @description It is already somebody's */
+                        is_taken: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    connectForumAccount: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    username: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The person gets an e-mail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        username: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    disconnectForumAccount: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It does not connect by itself again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        username: null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listManagedEvents: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: components["schemas"]["ManagedEvent"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getManagedEvent: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Numbers only, nobody in particular */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventProgress"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setEventAudience: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    audience: components["schemas"]["Audience"];
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        audience: components["schemas"]["Audience"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listEventExceptions: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last one first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventExceptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addEventException: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    /** @description The registration */
+                    id: number;
+                    /** @description Only HR reads it */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Everybody let in, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventExceptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeEventException: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    /** @description The registration */
+                    id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Everybody still let in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventExceptions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventTotals: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every round, and every day of each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rounds: {
+                            code: string;
+                            name: string;
+                            /** @description Without who left or was refused */
+                            people: number;
+                            by_role: components["schemas"]["RoleCount"][];
+                            days: {
+                                /** Format: date */
+                                day: string;
+                                /** @description Who can work at some time of this day, even if only in the afternoon */
+                                people: number;
+                                by_role: components["schemas"]["RoleCount"][];
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSignups: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    filters: {
+                        /** @enum {unknown} */
+                        state?: "enviada" | "cancelada";
+                        /** @description Part of a name, nickname or e-mail */
+                        text?: string;
+                        /** @description What they are at the event: "comite", the code of a rank, or "sem" */
+                        role?: string;
+                        /** @enum {unknown} */
+                        registration?: "em_analise" | "falta_informacao" | "aprovado" | "recusado" | "sem";
+                        /** @description The code of a round */
+                        round?: string;
+                        round_state?: components["schemas"]["InternalState"];
+                        /**
+                         * Format: date
+                         * @description Who can work at some time of this day
+                         */
+                        day?: string;
+                        /**
+                         * @description By their education today, the event is not for them
+                         * @constant
+                         */
+                        out_of_audience?: "sim";
+                    };
+                    page: number;
+                };
+            };
+        };
+        responses: {
+            /** @description By name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SignupItem"][];
+                        /** @description In all the pages */
+                        total: number;
+                        page: number;
+                        pages: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    exportSignups: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    /**
+                     * @description With the main e-mail and the telephone. Who downloaded them, when and of which event is recorded
+                     * @default false
+                     */
+                    with_contacts?: boolean;
+                    filters: {
+                        /** @enum {unknown} */
+                        state?: "enviada" | "cancelada";
+                        /** @description Part of a name, nickname or e-mail */
+                        text?: string;
+                        /** @description What they are at the event: "comite", the code of a rank, or "sem" */
+                        role?: string;
+                        /** @enum {unknown} */
+                        registration?: "em_analise" | "falta_informacao" | "aprovado" | "recusado" | "sem";
+                        /** @description The code of a round */
+                        round?: string;
+                        round_state?: components["schemas"]["InternalState"];
+                        /**
+                         * Format: date
+                         * @description Who can work at some time of this day
+                         */
+                        day?: string;
+                        /**
+                         * @description By their education today, the event is not for them
+                         * @constant
+                         */
+                        out_of_audience?: "sim";
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description One line for each person and round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        file_name: string;
+                        /** @description CSV with ";", for Excel in Portuguese */
+                        content: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDuplicates: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only those waiting for a decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pairs: {
+                            id: number;
+                            names: string[];
+                            signs: string[];
+                        }[];
+                        /** @description Pairs with somebody this user may not see */
+                        hidden: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDuplicate: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                pair: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 409 out_of_date when somebody has already decided */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        signs: string[];
+                        /** @description Whether this user may decide about both people */
+                        may_decide: boolean;
+                        records: components["schemas"]["ComparedRecord"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    decideDuplicate: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pair: number;
+                    /**
+                     * @description "same_wrong_cpf" erases the CPF of the record that does not stay
+                     * @enum {unknown}
+                     */
+                    decision: "same" | "same_wrong_cpf" | "different";
+                    /** @description The code of the record that stays; null when they are different */
+                    stays: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 409 out_of_date when a colleague was quicker */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        decision: "same" | "same_wrong_cpf" | "different";
                     };
                 };
             };

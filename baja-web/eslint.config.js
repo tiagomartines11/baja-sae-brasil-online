@@ -46,7 +46,9 @@ export default ts.config(
 	},
 	{
 		files: ['**/*.svelte', '**/*.svelte.ts'],
-		languageOptions: { parserOptions: { parser: ts.parser } }
+		languageOptions: { parserOptions: { parser: ts.parser } },
+		// The app sits at the root of its host, so plain addresses are right.
+		rules: { 'svelte/no-navigation-without-resolve': 'off' }
 	},
 	{
 		files: ['**/*.svelte'],
@@ -64,9 +66,7 @@ export default ts.config(
 				{ selector: 'SvelteElement[name.name="slot"]', message: 'Svelte 5: use {@render children()}.' }
 			],
 			// API text is never inserted as HTML.
-			'svelte/no-at-html-tags': 'error',
-			// The app sits at the root of its host, so plain addresses are right.
-			'svelte/no-navigation-without-resolve': 'off'
+			'svelte/no-at-html-tags': 'error'
 		}
 	}
 );
