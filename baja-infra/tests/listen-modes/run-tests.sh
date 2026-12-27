@@ -159,6 +159,20 @@ test_dev_and_prod_compose_unchanged() {
     same_config_as_baseline prod-tools "${TMP}/prod.env" -f docker-compose.yml -f docker-compose.prod.yml --profile tools
 }
 
+test_only_the_app_and_the_backup_have_the_photos() {
+    # People's photos are given out only by the app, which checks who is
+    # asking. nginx hands out any file it can reach, so the photos' volume
+    # must never be mounted into it, nor into any other service that has no
+    # business there. The backup may only read them.
+    local overlays found
+    for overlays in "-f docker-compose.yml" "-f docker-compose.yml -f docker-compose.prod.yml"; do
+        # shellcheck disable=SC2086  # a list of options, split on purpose
+        found="$(compose_config "$INFRA" "${TMP}/prod.env" json $overlays --profile '*' \
+            | jq -r '.services | to_entries[] | .key as $s | .value.volumes[]? | select((.source // "") | test("arquivos$")) | "\($s) \(.target) \(if .read_only then "read-only" else "writes" end)"' | sort -u)"
+        same "$found" "$(printf 'backup /state/baja-arquivos read-only\nbaja-app /var/lib/baja-arquivos writes')" "who has the photos (${overlays})"
+    done
+}
+
 # ======================================================================
 # nginx
 # ======================================================================
@@ -283,6 +297,7 @@ echo "listen modes and compose file sets (baseline ${BASELINE_REF:0:12})"
 echo
 run_test "staging: nginx publishes no host port, joins baja-edge, mounts no certificates" test_staging_nginx_has_no_host_port
 run_test "dev and production: compose config is unchanged"                           test_dev_and_prod_compose_unchanged
+run_test "people's photos: only the app and the backup have them, and never nginx"      test_only_the_app_and_the_backup_have_the_photos
 make_certs
 # Pulled here, once, so that `docker run` never pulls it inside render(): the
 # pull progress it would print lands in the rendered output and makes the

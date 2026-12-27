@@ -1,6 +1,7 @@
 -- What João asked for after the first test of the volunteers' pages
 -- (BAJAAPP-141), for fresh dev databases and CI: the same SQL as
--- PropelMigration_1798770000, which explains it, and records it as applied.
+-- PropelMigration_1798770000 and PropelMigration_1798770100, which explain it,
+-- and records both as applied.
 
 SET NAMES utf8mb4;
 
@@ -48,5 +49,38 @@ ALTER TABLE `voluntario_texto`
     DROP CHECK `voluntario_texto_check_1`,
     ADD CONSTRAINT `voluntario_texto_check_1` CHECK (`endereco` IS NOT NULL OR `corpo` IS NOT NULL);
 
+ALTER TABLE `voluntario_programa`
+    ADD COLUMN `foto` VARCHAR(20) NULL COMMENT 'obrigatoria: needed to send the registration; opcional. Empty: not asked for' AFTER `regras_texto_id`;
+
+CREATE TABLE IF NOT EXISTS `pessoa_foto` (
+    `foto_id` INT NOT NULL AUTO_INCREMENT,
+    `pessoa_id` INT NOT NULL,
+    `armazem` VARCHAR(40) NOT NULL COMMENT 'the store the files are in, by its name in the server configuration (ARMAZENS)',
+    `codigo` CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'random, another one for each photo. The files are called after it',
+    `bytes` INT NOT NULL COMMENT 'of the large and the small one together',
+    `enviada_em` DATETIME NOT NULL,
+    PRIMARY KEY (`foto_id`),
+    UNIQUE KEY `pessoa_foto_pessoa_id_unique` (`pessoa_id`),
+    UNIQUE KEY `pessoa_foto_codigo_unique` (`codigo`),
+    CONSTRAINT `pessoa_foto_pessoa_id` FOREIGN KEY (`pessoa_id`) REFERENCES `pessoa` (`pessoa_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Where the photo of a person is. The pictures are files, and never in the database.';
+
+CREATE TABLE IF NOT EXISTS `pessoa_foto_remocao` (
+    `remocao_id` INT NOT NULL AUTO_INCREMENT,
+    `pessoa_id` INT NOT NULL,
+    `motivo` VARCHAR(500) NOT NULL COMMENT 'written for the person, who reads it',
+    `autor_id` INT NULL COMMENT 'who did it, empty when that login is deleted',
+    `criado_em` DATETIME NOT NULL,
+    `trocada_em` DATETIME NULL COMMENT 'when the person sent another photo. Empty: they are still asked for one',
+    PRIMARY KEY (`remocao_id`),
+    KEY `pessoa_foto_remocao_pessoa_id_idx` (`pessoa_id`),
+    KEY `pessoa_foto_remocao_autor_id_idx` (`autor_id`),
+    CONSTRAINT `pessoa_foto_remocao_pessoa_id` FOREIGN KEY (`pessoa_id`) REFERENCES `pessoa` (`pessoa_id`) ON DELETE CASCADE,
+    CONSTRAINT `pessoa_foto_remocao_autor_id` FOREIGN KEY (`autor_id`) REFERENCES `user` (`user_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Each photo that HR removed, and why.';
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
-  (NULL, 1798770000);
+  (NULL, 1798770000),
+  (NULL, 1798770100);

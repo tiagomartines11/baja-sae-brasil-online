@@ -196,10 +196,11 @@ final class Inscricoes
         }, concorrida: true);
     }
 
-    /** What the profile needs before signing up. */
+    /** What the profile needs before signing up. Not the photo: a program may start to require one after somebody was approved, and that takes nothing away. */
     private function faltas(int $pessoaId, string $programaId): array
     {
-        return $this->perfil->faltas($pessoaId, $programaId, [$this->parte], ['historico.fatos' => 'A sua experiência conta na hora de escolher as atividades. Perguntamos uma vez só.']);
+        $faltas = $this->perfil->faltas($pessoaId, $programaId, [$this->parte], ['historico.fatos' => 'A sua experiência conta na hora de escolher as atividades. Perguntamos uma vez só.']);
+        return array_values(array_filter($faltas, static fn(array $f) => $f['cartao'] !== 'foto'));
     }
 
     /**

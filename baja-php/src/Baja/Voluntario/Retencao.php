@@ -19,6 +19,8 @@ use Baja\Rbac\Clock;
  *                 draft, after it was last saved
  *     mensagens   the record of e-mails sent and one-time links, after they were made
  *
+ *     fotos       the photo, after the last thing the person did here (Fotos::tirarVencidas())
+ *
  *     sem_lugar   sensitive answers of people without a place, from the day after
  *                 the round's last day, when nobody can call them any more. This one has
  *                 no period to set (SigilosasPorLugar)
@@ -34,9 +36,9 @@ final class Retencao
 {
     /** Always applied. */
     public const SEM_LUGAR = 'sem_lugar';
-    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'mensagens'];
+    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'mensagens', 'fotos'];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas)
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private Fotos $fotos)
     {
     }
 
@@ -62,6 +64,7 @@ final class Retencao
         $resultado = [];
         foreach ([self::SEM_LUGAR, ...self::TIPOS] as $tipo) {
             $resultado[$tipo] = ['dias' => null, 'linhas' => 0];
+            $arquivos = [];
             if (isset($dias[$tipo]) || $tipo === self::SEM_LUGAR) {
                 $limite = $this->relogio->now()->modify('-' . (int) ($dias[$tipo] ?? 0) . ' days');
                 // Counting is doing it and going back, so the two can never disagree.
@@ -74,12 +77,14 @@ final class Retencao
                         'logistica' => $this->logistica($limite->format('Y-m-d')),
                         'inscricao' => $this->inscricao($limite->format('Y-m-d')),
                         'mensagens' => $this->mensagens($limite->format('Y-m-d H:i:s')),
+                        'fotos' => count($arquivos = $this->fotos->tirarVencidas($limite->format('Y-m-d H:i:s'))),
                     };
                     $gravar ? $this->banco->con->commit() : $this->banco->con->rollBack();
                 } catch (\Throwable $e) {
                     $this->banco->con->rollBack();
                     throw $e;
                 }
+                $this->fotos->apagarArquivos($gravar ? $arquivos : []); // A file does not come back with a rollback, so only now.
                 $resultado[$tipo]['linhas'] = $linhas;
                 $resultado[$tipo]['dias'] = isset($dias[$tipo]) ? (int) $dias[$tipo] : null;
             }
