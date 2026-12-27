@@ -58,7 +58,7 @@ final class SigilosasGuardadasTest extends InscricaoDbTestCase
         $tela = $this->tela();
         $this->assertSame([['restricao' => ['gluten', 'outra'], 'restricao-outra' => 'Alergia inventada'], 'guardadas'], [$tela['sigilosas'], $tela['sigilosas_de']]);
         $this->assertFalse(array_column($this->s->itens->da($this->candidatura), 'feito', 'codigo')['alimentacao'], 'not answered yet');
-        $this->assertSame(['responderam' => 0, 'sem_resposta' => 1, 'perguntas' => []], $this->s->itens->totais($this->item('alimentacao')), 'and the kitchen does not see it');
+        $this->assertSame(['responderam' => 0, 'sem_resposta' => 1, 'nao_confirmadas' => 0, 'perguntas' => []], $this->s->itens->totais($this->item('alimentacao')), 'and the kitchen does not see it');
         $this->comer($tela['sigilosas']['restricao'], false, $tela['sigilosas']['restricao-outra']);
         $this->assertTrue(array_column($this->s->itens->da($this->candidatura), 'feito', 'codigo')['alimentacao']);
     }

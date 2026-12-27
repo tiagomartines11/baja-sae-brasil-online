@@ -19,7 +19,7 @@ use Baja\Rbac\Scope\ScopeNode;
  */
 final class Publicacao
 {
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas)
     {
     }
 
@@ -30,7 +30,7 @@ final class Publicacao
     {
         $this->banco->transacao(function () use ($rodadaId, $autor): void {
             $r = $this->banco->linha(
-                'SELECT r.resultado_publicado_em, c.programa_id FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = ? FOR UPDATE',
+                'SELECT r.resultado_publicado_em, r.campanha_id, c.programa_id FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = ? FOR UPDATE',
                 [$rodadaId]
             );
             if ($r === null || !Authorization::can($autor, Permission::VOLUNTARIO_APPROVE, ScopeNode::programa((string) $r['programa_id']))) {
@@ -45,6 +45,7 @@ final class Publicacao
                 throw new Recusado(Recusado::ESTADO, 'Ninguém foi selecionado nesta rodada ainda, então não há resultado para publicar.');
             }
             $this->banco->executar('UPDATE voluntario_rodada SET resultado_publicado_em = ?, resultado_publicado_por = ? WHERE rodada_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $rodadaId]);
+            $this->sigilosas->publicou((int) $r['campanha_id']);
         });
     }
 

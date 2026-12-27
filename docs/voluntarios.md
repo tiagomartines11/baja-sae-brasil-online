@@ -470,6 +470,23 @@ reading is written down. The totals for the kitchen have no names, and an
 answer given by fewer than 5 people is only counted under "outros". Do not ask
 about health in a free text question: that is an ordinary answer.
 
+**Asking the diet already at the sign-up.** Put the question in the sign-up form
+too, with the same `codigo`, `tipo`, `opcoes` and `texto` as in the item's form,
+and without `obrigatoria`. The item then comes filled in, and the person only
+confirms it. The code is what connects the two.
+
+- **HR and the kitchen can read it only for people with a place**, in a round
+  that asks this question in an item, and after its result is published. No
+  permission opens the others. A place in the round of reports, where nobody
+  eats, does not count. If no round asks it in an item, all of them count.
+- **For everybody else it is deleted**: at once when they leave or are refused,
+  and for all the others on the day after the round's last day, by the daily
+  command. A refusal from before the result is published deletes it only at the
+  publishing. Otherwise the person would see their answer disappear, and know.
+- It does not need the period of `sigilosas_guardadas`.
+- The `texto` must say all this: that it is read only if they get a place, and
+  deleted if they do not.
+
 ## After selection: the items
 
 They appear when the round's result is published.
@@ -546,6 +563,7 @@ program:
 
 | Kind | What it deletes | Counted from |
 |---|---|---|
+| `sem_lugar` | dietary restrictions of people without a place | the day after the round's last day. **It has no period to set, and always runs** |
 | `sigilosas` | dietary restrictions | the end of the round |
 | `sigilosas_guardadas` | the diet a person asked to keep for the next event | their last answer |
 | `logistica` | answers to the items: shirt, hotel | the end of the round |
@@ -958,9 +976,10 @@ and sends it **in the body** of a POST. Do not put it in an address.
    before `itens->...`: those functions trust the number they are given.
    `itens->preenchimento($itemId, $candidaturaId)` has what to fill in
    beforehand. Its `sigilosas` are the person's diet: only for their own page,
-   never for HR's. When `sigilosas_de` is `guardadas`, say that they come from
-   the last time and ask them to check. They count only after the person sends
-   them, and the consent box always starts unticked.
+   never for HR's. When `sigilosas_de` is `inscricao`, say that they come from
+   their sign-up; when it is `guardadas`, from the last time. In both cases ask
+   them to check. They are confirmed only after the person sends them, and the
+   consent box always starts unticked.
 8. When `pode_guardar` is true, show "Guardar para o próximo evento". It must
    **start unticked every time**, and goes in the last argument of
    `itens->responder(...)`. Sent unticked, it deletes what was kept. Say that
@@ -1380,6 +1399,33 @@ inscricoes->inscrever(..., $equipes, $regrasId)   // the same
   as with the privacy notice. A program without rules asks nothing, and ignores
   the id.
 - What they accepted, and when, is in the copy of their data.
+
+#### The diet, already at the sign-up
+
+It is a question of the sign-up form like the others: see
+[Writing a form](#writing-a-form). Saving, drafts and `guardadas` work as before.
+
+```php
+itens->preenchimento(...)['sigilosas_de']      // new value: 'inscricao'
+itens->totais($itemId): array                  // + nao_confirmadas
+envios->lerSigilosasDaInscricao($inscricaoId, $user, $finalidade): array   // new, for HR
+```
+
+- `totais()`: `responderam` (confirmed in the item), `nao_confirmadas` (said it
+  at the sign-up, and did not confirm yet) and `sem_resposta` (said nothing in
+  either place). The three together are everybody with a place.
+- In `perguntas`, the answers not confirmed yet are already counted, so that no
+  allergy is missed. Each question has its own `nao_confirmadas`: show it as
+  "ainda não confirmada". It is not given for each answer, because one
+  unconfirmed "sem glúten" could point at somebody.
+- `lerSigilosasDaInscricao()` gives a list of `codigo`, `enunciado`, `valor` and
+  `confirmada`, from wherever the answer is now. **Use it on the person's page
+  instead of `ultimo()` and `lerSigilosas()`**: once the person confirms, the
+  answer is in the item and no longer in the sign-up. First check that the
+  sign-up is of the person on the page.
+- `tem_sigilosas`, in `analiseInscricoes->daPessoa()`, is true only when there is
+  something that may be read. Without a place, reading is refused
+  (`SEM_PERMISSAO`), also with `lerSigilosas()`.
 
 #### The e-mail about a sign-up
 
