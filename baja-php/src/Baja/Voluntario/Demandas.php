@@ -151,6 +151,32 @@ final class Demandas
         ];
     }
 
+    /**
+     * SIGNATURE ONLY, not built yet. The shape is final: the pages are being made from it.
+     *
+     * How many people one event needs and has, by activity, day and what the line asks for. It adds up every round of the event that people go to
+     * (graduates and comissários are two rounds), and leaves out the rounds of reports and the closed lines.
+     *
+     * A place is counted under what its LINE asks for, not under what the person on it is: a Comitê whom HR put on a line for Juiz fills a place of Juiz.
+     * "Juiz or above" is under Juiz, and ou_acima says how many of those places it is.
+     *
+     * A line with several activities is counted in each of them, because each needs the person. In "dias" and "total" it is counted once. So the activities may add up to more than the total.
+     *
+     * HR sees everything. Who leads an activity sees only the lines of theirs, and tudo is false.
+     *
+     * @return array{evento_id: string, nome: string, tudo: bool, rodadas: list<array{rodada_id: int, nome: string, publicada: bool}>,
+     *         papeis: list<array{chave: string, codigo: ?string, nome: ?string}>,
+     *         atividades: list<array{atividade_catalogo_id: int, nome: string, dias: array<string, array<string, array{precisa: int, ocupadas: int, ou_acima: int}>>, total: array<string, array{precisa: int, ocupadas: int, ou_acima: int}>}>,
+     *         dias: array<string, array<string, array{precisa: int, ocupadas: int, ou_acima: int}>>, total: array<string, array{precisa: int, ocupadas: int, ou_acima: int}>}
+     *         papeis: the columns, in order: Comitê, the ranks from the highest to the lowest, and last the lines that ask for nothing (codigo and nome null). From the ranks on file, and a rank no longer used is here only if a line asks for it.
+     *         Everywhere else, the numbers are by the "chave" of papeis, and one with no line is left out. dias: by AAAA-MM-DD, every day of the rounds, also one with no line
+     * @throws Recusado SEM_PERMISSAO, also when there is no such event, or it has no round people go to
+     */
+    public function doEvento(string $eventoId, User $leitor): array
+    {
+        throw new \LogicException('Not built yet: only the signature.');
+    }
+
     /** The name of a round's event; null while it has none. */
     private static function evento(array $linha): ?string
     {

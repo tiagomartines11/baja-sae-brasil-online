@@ -1519,6 +1519,29 @@ person's page.
 `motivo` is what HR writes for itself, and `mensagem` is what the person reads.
 Label the two fields so that nobody mixes them up.
 
+#### Demand by rank, with Comitê (being built)
+
+The shape of the services, for the pages. Until this title loses "being built",
+the services do not do it yet.
+
+| Service | What changes |
+| --- | --- |
+| `demandas->salvar(...)` | + `comite` (bool, false when left out): the line asks for whoever is Comitê at the event. With it, `cargo_id` must be null, or it is refused (`VALOR_INVALIDO`). As the whole line is sent every time, send `comite` back when saving a line that has it |
+| the same | `cargo_exato` left out, with a `cargo_id`, now means **true**: that rank only. For "this rank or above", send `false` |
+| `demandas->listar(...)` | each line + `comite` (bool). When it is true, `cargo` is null, and that does **not** mean "any" |
+| `demandas->opcoes(...)` | + `comite`: `codigo` and `nome`, for the choice next to `cargos`. It is not in `cargos`, because it has no `cargo_id` |
+| `demandas->mudancas(...)` | `antes` and `depois` + `comite` (bool). A change written before this has no such key: read it as false |
+| `demandas->doEvento($eventoId, $user)` | new: places needed and filled in one event, by activity and day, split by Comitê, each rank and "any". The exact shape is on the function |
+
+Who fits a line:
+
+| The line asks for | Takes |
+| --- | --- |
+| Comitê | whoever is Comitê at that event (`Papel`), whatever their rank |
+| exactly one rank | who has that rank and is **not** Comitê there |
+| a rank or above | who has that rank or a higher one, Comitê or not |
+| nothing | anybody |
+
 ### For both
 
 Refusals are `Baja\Pessoa\Recusado`, whose message is in Portuguese, can be
