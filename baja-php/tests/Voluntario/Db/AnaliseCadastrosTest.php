@@ -121,6 +121,102 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
     }
 
     /**
+     * aprovar() reads the CPF's state of one person, and the list reads
+     * everybody's. If the two ever differed, HR would see "sem CPF" in the
+     * list and be told something else when approving. So here is somebody in
+     * every state, and in the cases where a state is easy to get wrong:
+     *
+     *     Duda   has a CPF, then typed Bia's           em_conflito
+     *     Edu    the same, and HR said "two people"    informado: his own is still there
+     *     Fabi   typed one that is on an old record,
+     *            which was then joined to Gil's        em_conflito, with Gil
+     *     Hugo   the CPF is on his own old record      informado
+     */
+    public function testTheListAndTheApprovalAgreeAboutTheCpf(): void
+    {
+        [$deBia, $deGil] = [self::cpf('123123123'), self::cpf('321321321')];
+        $this->s->cpf->guardar($this->pessoa('Bia Teste'), $deBia, 'manual');
+        $velhaDeGil = $this->pessoa('Gil Antigo');
+        $this->s->cpf->guardar($velhaDeGil, $deGil, 'manual');
+        $com = fn(string $cpf) => ['identificacao' => ['cpf' => $cpf]];
+        $ids = [];
+        [, $ids['Ana']] = $this->cadastrada('Ana Teste', $com(self::cpf('111222333')));
+        [, $ids['Nina']] = $this->cadastrada('Nina Teste');
+        [, $ids['Caio']] = $this->cadastrada('Caio Teste', $com($deBia));
+        [$duda, $ids['Duda']] = $this->cadastrada('Duda Teste', $com(self::cpf('222333444')));
+        [$edu, $ids['Edu']] = $this->cadastrada('Edu Teste', $com(self::cpf('333444555')));
+        foreach ([$duda, $edu] as $pessoa) {
+            $this->salvarCartao($pessoa, 'identificacao', ['cpf' => $deBia]);
+        }
+        $this->banco->executar("UPDATE pessoa_duplicata SET decisao = 'diferente' WHERE ? IN (pessoa_a_id, pessoa_b_id)", [$edu]);
+        [$fabi, $ids['Fabi']] = $this->cadastrada('Fabi Teste', $com(self::cpf('444555666')));
+        $this->salvarCartao($fabi, 'identificacao', ['cpf' => $deGil]);
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$this->pessoa('Gil Teste'), $velhaDeGil]);
+        [$hugo, $ids['Hugo']] = $this->cadastrada('Hugo Teste');
+        $velhoDeHugo = $this->pessoa('Hugo Antigo');
+        $this->s->cpf->guardar($velhoDeHugo, self::cpf('555666777'), 'importacao');
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$hugo, $velhoDeHugo]);
+        $ids['Iara'] = $this->s->registroCadastro->criar('ZZEXEMPLO', $this->pessoa('Iara Teste'), EstadoCadastro::EM_ANALISE, 'importacao');
+        [$leo, $ids['Leo']] = $this->cadastrada('Leo Teste');
+        self::usarChave(null); // The server lost its encryption key, and Leo's CPF cannot be stored.
+        $this->novaRequisicao();
+        $this->salvarCartao($leo, 'identificacao', ['cpf' => self::cpf('666777888')]);
+        self::usarChave('a');
+        $this->novaRequisicao();
+
+        $a = $this->s->analiseCadastros;
+        $lista = array_column($a->listar('ZZEXEMPLO', [], $this->rh)->itens, null, 'cadastro_id');
+        $esperados = [
+            'Ana' => 'informado', 'Nina' => 'nao_tem', 'Caio' => 'em_conflito', 'Duda' => 'em_conflito', 'Edu' => 'informado',
+            'Fabi' => 'em_conflito', 'Hugo' => 'informado', 'Iara' => 'nao_informado', 'Leo' => 'nao_guardado',
+        ];
+        $this->assertEqualsCanonicalizing($a::CPF, array_values(array_unique($esperados)), 'every state is here');
+        $soDela = new \ReflectionMethod($a, 'estadoDoCpf');
+        foreach ($esperados as $nome => $estado) {
+            $naLista = $lista[$ids[$nome]];
+            $this->assertSame($estado, $naLista['cpf'], "$nome, in the list");
+            $this->assertSame($estado, $soDela->invoke($a, $this->s->pessoas->registros($naLista['pessoa_id'])), "$nome, alone");
+            $this->assertSame($naLista, $a->item($ids[$nome], $this->rh), "$nome: item() is the line of the list");
+            $aprovar = fn() => $a->aprovar($ids[$nome], $this->cargo('assessor'), $this->rh);
+            match ($estado) {
+                'informado' => $aprovar(),
+                'em_conflito' => $this->recusa(Recusado::EM_USO, $aprovar),
+                default => $this->recusa(Recusado::VALOR_INVALIDO, $aprovar),
+            };
+            $this->assertSame($estado === 'informado' ? 'aprovado' : 'em_analise', $a->item($ids[$nome], $this->rh)['estado'], $nome);
+        }
+    }
+
+    /**
+     * HR approves a page of 50 at once, so approving one person must not
+     * read everybody. MySQL counts the rows it reads ("Handler_read_..."):
+     * with 100 more people in the program, about as many as before.
+     */
+    public function testDecidingAboutOnePersonDoesNotReadEverybody(): void
+    {
+        $a = $this->s->analiseCadastros;
+        $lidas = function (callable $acao): int {
+            $conta = fn() => array_sum(array_column($this->banco->linhas("SHOW SESSION STATUS LIKE 'Handler_read%'"), 'Value'));
+            $antes = $conta();
+            $acao();
+            return $conta() - $antes;
+        };
+        $umaPessoa = function (string $nome) use ($a, $lidas): array {
+            [, $id] = $this->cadastrada($nome);
+            return [$lidas(fn() => $a->item($id, $this->rh)), $lidas(fn() => $a->aprovar($id, $this->cargo('assessor'), $this->rh, semCpf: true))];
+        };
+        $umaPessoa('Ana Teste'); // The permissions are read once per request.
+        $antes = $umaPessoa('Bia Teste');
+        foreach (range(1, 100) as $n) {
+            $this->s->registroCadastro->criar('ZZEXEMPLO', $this->pessoa(sprintf('Pessoa %03d', $n)), EstadoCadastro::EM_ANALISE, 'importacao');
+        }
+        $depois = $umaPessoa('Caio Teste');
+        foreach (['item', 'aprovar'] as $i => $qual) {
+            $this->assertLessThan($antes[$i] + 100, $depois[$i], "$qual: {$antes[$i]} rows read with few people");
+        }
+    }
+
+    /**
      * Who may do what. A manager sees and prepares, and does not decide.
      * Somebody of another program sees nothing, and is told the same as for
      * a registration that does not exist.
@@ -129,7 +225,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
     {
         [$ana, $id] = $this->cadastrada('Ana Teste');
         $cargo = $this->cargo('assessor');
-        $ver = [fn(User $u) => $this->s->analiseCadastros->listar('ZZEXEMPLO', [], $u), fn(User $u) => $this->s->analiseCadastros->ler($id, $u), fn(User $u) => $this->s->analiseCadastros->promocoesSugeridas('ZZEXEMPLO', $u)];
+        $ver = [fn(User $u) => $this->s->analiseCadastros->listar('ZZEXEMPLO', [], $u), fn(User $u) => $this->s->analiseCadastros->ler($id, $u), fn(User $u) => $this->s->analiseCadastros->item($id, $u), fn(User $u) => $this->s->analiseCadastros->promocoesSugeridas('ZZEXEMPLO', $u)];
         $decidir = [
             fn(User $u) => $this->s->analiseCadastros->pedirInformacao($id, 'x', $u), fn(User $u) => $this->s->analiseCadastros->aprovar($id, $cargo, $u, semCpf: true),
             fn(User $u) => $this->s->analiseCadastros->recusar($id, 'x', 'x', $u), fn(User $u) => $this->s->analiseCadastros->reabrir($id, 'x', $u), fn(User $u) => $this->s->analiseCadastros->promover($ana, $cargo, 'x', $u),
