@@ -104,6 +104,34 @@ final class Cadastros
         return new ArvoreAtividades(array_column($this->banco->linhas('SELECT atividade_catalogo_id, parent_id FROM atividade_catalogo'), 'parent_id', 'atividade_catalogo_id'));
     }
 
+    /**
+     * The activities in use of the program, of those above it and of those
+     * under it, as a tree already in order.
+     *
+     * @return list<array{atividade_catalogo_id: int, nome: string, nivel: int}> nivel: 0 for one with nothing above it
+     */
+    public function catalogoEmOrdem(string $programaId): array
+    {
+        $programas = array_values(array_unique([...$this->programaEAcima($programaId), ...$this->programasAbaixo($programaId)]));
+        $abaixo = $linhas = [];
+        foreach ($this->banco->linhas('SELECT atividade_catalogo_id, parent_id, nome FROM atividade_catalogo WHERE ativo = 1 AND programa_id IN (' . Banco::marcas($programas) . ') ORDER BY ordem, nome, atividade_catalogo_id', $programas) as $a) {
+            $linhas[$a['atividade_catalogo_id']] = $a;
+        }
+        foreach ($linhas as $id => $a) {
+            // One whose parent is not in the list (inactive) starts a tree of its own.
+            $abaixo[isset($linhas[$a['parent_id'] ?? 0]) ? $a['parent_id'] : 0][] = $id;
+        }
+        $lista = [];
+        $descer = static function (int $acima, int $nivel) use (&$descer, &$lista, $abaixo, $linhas): void {
+            foreach ($abaixo[$acima] ?? [] as $id) {
+                $lista[] = ['atividade_catalogo_id' => $id, 'nome' => $linhas[$id]['nome'], 'nivel' => $nivel];
+                $descer($id, $nivel + 1);
+            }
+        };
+        $descer(0, 0);
+        return $lista;
+    }
+
     /** Puts every activity of the round under the nearest one above it, in the catalogue, that the round also has. */
     public function arrumarRodada(int $rodadaId): void
     {

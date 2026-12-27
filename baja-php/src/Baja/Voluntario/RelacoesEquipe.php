@@ -65,16 +65,6 @@ final class RelacoesEquipe
         $this->banco->inserir('pessoa_relacao_equipe', ['pessoa_id' => $registros[0], 'programa_id' => $programaId, 'texto' => $texto, 'criado_em' => $this->agora()]);
     }
 
-    /** What the person said last, for their own page and to fill in the form; null when they were never asked. */
-    public function texto(int $pessoaId, string $programaId): ?string
-    {
-        $registros = $this->pessoas->registros($pessoaId);
-        return $this->banco->valor(
-            'SELECT texto FROM pessoa_relacao_equipe WHERE programa_id = ? AND substituida_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY relacao_id DESC LIMIT 1',
-            [$this->programas->doCadastro($programaId), ...$registros]
-        );
-    }
-
     /**
      * The answer that counts, one row for each person: raiz, relacao_id,
      * texto, criado_em, avaliacao_id and resultado (both null: it waits),
@@ -176,7 +166,7 @@ final class RelacoesEquipe
         if (array_filter($equipes, static fn(string $e) => mb_strlen($e) > 200) !== []) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'O nome de uma equipe tem até 200 caracteres.');
         }
-        if (array_diff($atividades, array_column($this->catalogo($programaId), 'atividade_catalogo_id')) !== []) {
+        if (array_diff($atividades, array_column($this->cadastros->catalogoEmOrdem($programaId), 'atividade_catalogo_id')) !== []) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Uma das atividades não é deste programa.');
         }
         $this->decidir($relacaoId, ResultadoRelacao::RESTRITO, $motivo, $autor, [
@@ -201,29 +191,7 @@ final class RelacoesEquipe
     {
         $programaId = $this->programas->doCadastro($programaId);
         $this->exigir($leitor, $programaId);
-        return $this->catalogo($programaId);
-    }
-
-    private function catalogo(string $programaId): array
-    {
-        $programas = array_values(array_unique([...$this->cadastros->programaEAcima($programaId), ...$this->cadastros->programasAbaixo($programaId)]));
-        $abaixo = $linhas = [];
-        foreach ($this->banco->linhas('SELECT atividade_catalogo_id, parent_id, nome FROM atividade_catalogo WHERE ativo = 1 AND programa_id IN (' . Banco::marcas($programas) . ') ORDER BY ordem, nome, atividade_catalogo_id', $programas) as $a) {
-            $linhas[$a['atividade_catalogo_id']] = $a;
-        }
-        foreach ($linhas as $id => $a) {
-            // One whose parent is not in the list (inactive) starts a tree of its own.
-            $abaixo[isset($linhas[$a['parent_id'] ?? 0]) ? $a['parent_id'] : 0][] = $id;
-        }
-        $lista = [];
-        $descer = static function (int $acima, int $nivel) use (&$descer, &$lista, $abaixo, $linhas): void {
-            foreach ($abaixo[$acima] ?? [] as $id) {
-                $lista[] = ['atividade_catalogo_id' => $id, 'nome' => $linhas[$id]['nome'], 'nivel' => $nivel];
-                $descer($id, $nivel + 1);
-            }
-        };
-        $descer(0, 0);
-        return $lista;
+        return $this->cadastros->catalogoEmOrdem($programaId);
     }
 
     private function decidir(int $relacaoId, ResultadoRelacao $resultado, string $motivo, User $autor, array $restricoes = []): void

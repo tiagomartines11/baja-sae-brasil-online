@@ -22,6 +22,10 @@ use Baja\Voluntario\Email\Modelos;
  * is suspended today, or already sent the form of this one. Somebody who is
  * in it only because a report round was imported is invited.
  *
+ * A campaign may be only for undergraduates, or for everybody else (Publico).
+ * Somebody whose education we don't know is not invited unless HR asks for
+ * it: then the page asks for their education, and shows the right sign-up.
+ *
  * Importing never invites anybody. Only the command does, when somebody runs it.
  */
 final class Convites
@@ -35,20 +39,22 @@ final class Convites
         private Campanhas $campanhas,
         private Links $links,
         private Fila $fila,
+        private Publicos $publicos,
     ) {
     }
 
     /**
      * @param bool $gravar false only counts
-     * @return array{convidar: int, ja_convidadas: int, ja_inscritas: int, pediram_para_parar: int, sem_email: int, suspensas: int}
+     * @param bool $comFormacaoDesconhecida invites also those whose education we don't know
+     * @return array{convidar: int, ja_convidadas: int, ja_inscritas: int, pediram_para_parar: int, sem_email: int, suspensas: int, fora_do_publico: int, formacao_desconhecida: int} formacao_desconhecida: not invited because of it
      */
-    public function convidar(int $campanhaId, bool $gravar): array
+    public function convidar(int $campanhaId, bool $gravar, bool $comFormacaoDesconhecida = false): array
     {
         $c = $this->campanhas->ler($campanhaId);
         if (!Campanhas::recebendo($c, $this->relogio->now())) {
             throw new Recusado(Recusado::FECHADA, 'As inscrições para este evento não estão abertas.');
         }
-        $conta = ['convidar' => 0, 'ja_convidadas' => 0, 'ja_inscritas' => 0, 'pediram_para_parar' => 0, 'sem_email' => 0, 'suspensas' => 0];
+        $conta = ['convidar' => 0, 'ja_convidadas' => 0, 'ja_inscritas' => 0, 'pediram_para_parar' => 0, 'sem_email' => 0, 'suspensas' => 0, 'fora_do_publico' => 0, 'formacao_desconhecida' => 0];
         foreach ($this->conhecidas((string) $c['programa_id'], $campanhaId) as $pessoaId) {
             $registros = $this->pessoas->registros($pessoaId);
             $em = Banco::marcas($registros);
@@ -61,7 +67,11 @@ final class Convites
             };
             $chaves = array_map(static fn(int $id) => "convite:$campanhaId:$id", $registros);
             if ($motivo === null) {
-                $motivo = $this->banco->valor("SELECT 1 FROM voluntario_email WHERE chave IN ($em) LIMIT 1", $chaves) !== null ? 'ja_convidadas' : 'convidar';
+                $motivo = $this->banco->valor("SELECT 1 FROM voluntario_email WHERE chave IN ($em) LIMIT 1", $chaves) !== null ? 'ja_convidadas' : match ($this->publicos->serve($c, $pessoaId)) {
+                    true => 'convidar',
+                    false => 'fora_do_publico',
+                    null => $comFormacaoDesconhecida ? 'convidar' : 'formacao_desconhecida',
+                };
             }
             if ($motivo === 'convidar' && $gravar) {
                 $this->fila->colocar($chaves[0], Modelos::CONVITE, (string) $c['programa_id'], $pessoaId, ['campanha_id' => $campanhaId]);

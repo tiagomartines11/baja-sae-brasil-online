@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Baja\Voluntario;
 
 use Baja\Pessoa\Banco;
-use Baja\Pessoa\CofreCpf;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
@@ -21,7 +20,7 @@ use Baja\Voluntario\Formulario\ValoresConhecidos;
  * published (Publicacao): before that, somebody selected is treated exactly
  * like somebody who was not. Four kinds ("tipo"):
  *
- *     perguntas    the person answers a form: diet, shirt, hotel nights, a missing CPF
+ *     perguntas    the person answers a form: diet, shirt, hotel nights
  *     confirmacao  the person confirms their place
  *     documento    a text to sign; staff write down where it is and when it came back
  *     equipe       staff tick it: "got the shirt"
@@ -42,11 +41,9 @@ final class Itens
         private Banco $banco,
         private Clock $relogio,
         private Pessoas $pessoas,
-        private CofreCpf $cpf,
         private Candidaturas $candidaturas,
         private Formularios $formularios,
         private Envios $envios,
-        private Fatos $fatos,
         private Textos $textos,
         private ValoresConhecidos $conhecidos,
         private SigilosasGuardadas $guardadas,
@@ -169,8 +166,8 @@ final class Itens
      * answered for this event, or else what they kept from another one. Both
      * count only once they send them, with the consent given again.
      *
-     * @return array{valores: array<string, mixed>, cpf: ?string, sigilosas: array<string, mixed>, sigilosas_de: ?string, pode_guardar: bool}
-     *         valores: by question code, as responder() takes them; cpf: masked, null when we have none;
+     * @return array{valores: array<string, mixed>, sigilosas: array<string, mixed>, sigilosas_de: ?string, pode_guardar: bool}
+     *         valores: by question code, as responder() takes them;
      *         sigilosas: by question code, what goes in "valor"; sigilosas_de: "este_evento", "guardadas" or null;
      *         pode_guardar: offer "Guardar para o próximo evento", always unticked
      */
@@ -193,8 +190,7 @@ final class Itens
             $de = $sigilosas === [] ? null : 'guardadas';
         }
         return [
-            'valores' => $this->conhecidos->para($perguntas, $pessoaId, (string) $c['programa_id'], $envio, (int) $c['campanha_id']),
-            'cpf' => $this->conhecidos->cpf($pessoaId, null),
+            'valores' => $this->conhecidos->para($perguntas, $pessoaId, (int) $c['campanha_id'], $envio),
             'sigilosas' => $sigilosas, 'sigilosas_de' => $de,
             'pode_guardar' => $sensiveis !== [] && $this->guardadas->oferece(),
         ];
@@ -205,10 +201,9 @@ final class Itens
      * (Inscricoes::exigirDona). Answering again replaces the answer.
      *
      * @param bool $guardar they ticked "Guardar para o próximo evento". Not ticked: what was kept before is deleted
-     * @return string[] warnings to show, in words
      * @throws \Baja\Voluntario\Formulario\RespostasInvalidas
      */
-    public function responder(int $itemId, int $candidaturaId, int $versaoId, #[\SensitiveParameter] array $entrada, bool $guardar = false): array
+    public function responder(int $itemId, int $candidaturaId, int $versaoId, #[\SensitiveParameter] array $entrada, bool $guardar = false): void
     {
         [, $c] = $this->abertoPara($itemId, $candidaturaId, 'perguntas');
         $formulario = $this->formulario($itemId, $candidaturaId);
@@ -217,19 +212,17 @@ final class Itens
         }
         $perguntas = Formularios::perguntas($formulario);
         $pessoaId = $this->pessoas->sobrevivente((int) $c['pessoa_id']);
-        $jaSabidas = $this->cpf->tem($pessoaId) ? array_column(array_filter($perguntas, static fn(array $p) => $p['fato'] === 'pessoa.cpf'), 'codigo') : [];
-        $respostas = Respostas::conferir($perguntas, $entrada, jaSabidas: $jaSabidas);
-        return $this->banco->transacao(function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId, $guardar): array {
+        $respostas = Respostas::conferir($perguntas, $entrada);
+        $this->banco->transacao(function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId, $guardar): void {
             $this->envios->gravar(Dono::item((int) $c['inscricao_id'], $itemId, $candidaturaId), $versaoId, $perguntas, $respostas, rascunho: false);
             $this->guardadas->trocar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas, $guardar);
-            $fatos = $this->fatos->gravar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas);
+            $fatos = Fatos::em($perguntas, $respostas);
             if (array_key_exists($c['rodada_id'], $fatos['disponibilidade'])) {
                 $this->candidaturas->gravarDisponibilidade($candidaturaId, $fatos['disponibilidade'][$c['rodada_id']]);
             }
             if (array_key_exists($c['rodada_id'], $fatos['preferencia'])) {
                 $this->candidaturas->gravarPreferencias($candidaturaId, (int) $c['rodada_id'], $fatos['preferencia'][$c['rodada_id']]);
             }
-            return $fatos['avisos'];
         }, concorrida: true);
     }
 

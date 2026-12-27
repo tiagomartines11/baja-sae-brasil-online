@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario\Formulario;
 
-use Baja\Certificado\Documento;
 use Baja\Certificado\Insercao\Texto;
 use Baja\Pessoa\Recusado;
 use Baja\Voluntario\Datas;
@@ -23,8 +22,8 @@ use Baja\Voluntario\Disponibilidade;
  *     numero                 3 or 2.5          dias              ["2027-03-18", ...]
  *     disponibilidade        {"periodos": [{"inicio", "fim", "nota"}], "exceto": [{"inicio", "fim"}]}
  *     a sensitive question   {"valor": <as above>, "consentimento": true}
- *     a CPF, a sensitive     {"manter": true}: the one saved before, which the
- *     question               page never gets back. Rascunhos puts it in first
+ *     or, in a sign-up       {"manter": true}: the one saved before, which the
+ *                            page never gets back. Rascunhos puts it in first
  *
  * WHAT COMES OUT is the same, tidied: a choice also has the text the person
  * saw, and days and periods are a Disponibilidade.
@@ -34,13 +33,12 @@ final class Respostas
     /**
      * @param list<array<string, mixed>> $perguntas Formularios::perguntas()
      * @param array<string, mixed>       $entrada
-     * @param string[] $jaSabidas codes whose answer we already have (a CPF): they may stay blank
      * @return array<string, mixed> only the questions shown and answered
      * @throws RespostasInvalidas
      */
-    public static function conferir(array $perguntas, #[\SensitiveParameter] array $entrada, array $jaSabidas = []): array
+    public static function conferir(array $perguntas, #[\SensitiveParameter] array $entrada): array
     {
-        [$respostas, $erros] = self::avaliar($perguntas, $entrada, false, $jaSabidas);
+        [$respostas, $erros] = self::avaliar($perguntas, $entrada, false);
         return $erros === [] ? $respostas : throw new RespostasInvalidas($erros);
     }
 
@@ -52,11 +50,11 @@ final class Respostas
      */
     public static function doRascunho(array $perguntas, #[\SensitiveParameter] array $entrada): array
     {
-        return self::avaliar($perguntas, $entrada, true, []);
+        return self::avaliar($perguntas, $entrada, true);
     }
 
     /** @return array{0: array<string, mixed>, 1: array<string, string>} answers and errors, by question code */
-    private static function avaliar(array $perguntas, #[\SensitiveParameter] array $entrada, bool $rascunho, array $jaSabidas): array
+    private static function avaliar(array $perguntas, #[\SensitiveParameter] array $entrada, bool $rascunho): array
     {
         $respostas = [];
         $erros = array_fill_keys(array_map('strval', array_keys(array_diff_key($entrada, array_column($perguntas, null, 'codigo')))), 'Esta pergunta não existe neste formulário.');
@@ -85,7 +83,7 @@ final class Respostas
                 continue;
             }
             if ($valor === null) {
-                if ($p['obrigatoria'] && !$rascunho && !in_array($codigo, $jaSabidas, true)) {
+                if ($p['obrigatoria'] && !$rascunho) {
                     $erros[$codigo] = $p['tipo'] === 'aceite' ? 'É preciso aceitar para continuar.' : 'Responda esta pergunta.';
                 }
                 continue;
@@ -112,7 +110,6 @@ final class Respostas
                 self::exigir(is_string($v) && mb_check_encoding($v, 'UTF-8'), 'Resposta em formato inesperado.');
                 $v = Texto::limpar($p['tipo'] === 'texto_curto' ? Texto::normalizarEspacos($v) : str_replace("\r\n", "\n", $v));
                 self::exigir(mb_strlen($v) <= $limites['max'], "Use até {$limites['max']} caracteres.");
-                self::exigir($p['fato'] !== 'pessoa.cpf' || $v === '' || Documento::isValidCpf($v), 'CPF inválido: confira os números.');
                 return $v === '' ? null : $v;
             case 'escolha':
                 self::exigir(is_string($v), 'Resposta em formato inesperado.');

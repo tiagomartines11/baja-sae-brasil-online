@@ -27,6 +27,8 @@ use Baja\Voluntario\Datas;
 final class FichaPessoa
 {
     public const SITUACAO_PADRAO = 'regular';
+    /** Levels of education, the lowest first, as people read them. */
+    public const NIVEIS = ['medio' => 'Ensino médio', 'tecnico' => 'Curso técnico', 'graduacao' => 'Graduação', 'especializacao' => 'Especialização ou MBA', 'mestrado' => 'Mestrado', 'doutorado' => 'Doutorado'];
     public const SITUACOES = ['probatorio', self::SITUACAO_PADRAO, 'observacao', 'suspenso'];
 
     public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private AcessoPessoa $acesso, private Pessoas $pessoas)
@@ -103,7 +105,7 @@ final class FichaPessoa
      */
     public static function formadoSql(int $esteAno): string
     {
-        return "MAX(CASE WHEN f.nivel IN ('especializacao', 'mestrado', 'doutorado') THEN 1 WHEN f.nivel = 'tecnico' THEN 0
+        return "MAX(CASE WHEN f.nivel IN ('especializacao', 'mestrado', 'doutorado') THEN 1 WHEN f.nivel IN ('medio', 'tecnico') THEN 0
             WHEN f.concluida IS NOT NULL THEN f.concluida WHEN f.ano_conclusao IS NOT NULL THEN f.ano_conclusao < $esteAno END)";
     }
 
@@ -209,7 +211,7 @@ final class FichaPessoa
 
     public function registrarFormacao(int $pessoaId, string $nivel, #[\SensitiveParameter] ?string $curso, #[\SensitiveParameter] ?string $escola, ?int $ano, ?bool $concluida): Gravacao
     {
-        if (!in_array($nivel, ['tecnico', 'graduacao', 'especializacao', 'mestrado', 'doutorado'], true)) {
+        if (!isset(self::NIVEIS[$nivel])) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Nível de formação desconhecido.');
         }
         return $this->gravarUmaVez(
@@ -226,12 +228,8 @@ final class FichaPessoa
         return $this->gravarUmaVez('pessoa_area', $pessoaId, ['area_id' => $id]);
     }
 
-    /**
-     * What the person says today replaces what they said before: it is their own count, not a fact of ours.
-     *
-     * @param bool $substituir also what they said earlier on the same day
-     */
-    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em, bool $substituir = false): bool
+    /** What the person says later replaces what they said before: it is their own count, not a fact of ours. */
+    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em): bool
     {
         if ($quantidade < 0 || $quantidade > 200) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Número de participações inválido.');
@@ -239,7 +237,7 @@ final class FichaPessoa
         $registros = $this->pessoas->registros($pessoaId);
         $onde = 'programa_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')';
         $ultima = $this->banco->valor("SELECT MAX(declarado_em) FROM pessoa_participacoes WHERE $onde", [$programaId, ...$registros]);
-        if ($ultima !== null && ($em < $ultima || ($em === $ultima && !$substituir))) {
+        if ($ultima !== null && $em <= $ultima) {
             return false;
         }
         $this->banco->executar("DELETE FROM pessoa_participacoes WHERE $onde", [$programaId, ...$registros]);

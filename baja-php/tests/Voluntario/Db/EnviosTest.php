@@ -5,7 +5,6 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
-use Baja\Voluntario\Formulario\Dono;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -31,50 +30,56 @@ final class EnviosTest extends InscricaoDbTestCase
         return (int) $this->banco->valor('SELECT MAX(envio_id) FROM voluntario_envio WHERE candidatura_id = ?', [$candidatura]);
     }
 
-    /** The answers of the person's registration, as sent. */
-    private function doCadastroDe(int $pessoa): array
-    {
-        $cadastro = $this->s->cadastroVoluntario->ler('ZZEXEMPLO', $pessoa)['cadastro_id'];
-        return $this->s->envios->ler((int) $this->s->envios->ultimo(Dono::cadastro($cadastro))['envio_id']);
-    }
-
     private function feito(int $candidatura): bool
     {
         return array_column($this->s->itens->da($candidatura), 'feito', 'codigo')['alimentacao'];
     }
 
     /**
-     * Ana answered version 1, where "P" meant "P". HR then publishes version
-     * 2, with other words. Bia answers that one. Ana's answer still shows the
+     * Ana answered version 1, where "M" was "M". HR then publishes version 2,
+     * with other words. Bia answers that one. Ana's answer still shows the
      * question and the words she saw.
      */
     public function testAnOldAnswerKeepsItsVersion(): void
     {
-        $this->cadastrar($ana = $this->novata('Ana Teste'));
+        $item = $this->item('camiseta');
+        $tamanho = function (int $candidatura) use ($item): array {
+            $this->s->itens->responder($item, $candidatura, $this->s->itens->formulario($item, $candidatura)['versao_id'], ['tamanho' => 'M']);
+            return [$candidatura, $this->envio($candidatura)];
+        };
+        [, $deAna] = $tamanho($this->selecionada('Ana Teste'));
         $dados = self::exemplo('inscricao.json');
-        $dados['formularios'][0]['secoes'][1]['perguntas'][0]['enunciado'] = 'Qual é o seu nível?';
-        $dados['formularios'][0]['secoes'][1]['perguntas'][0]['opcoes'][1]['rotulo'] = 'Faculdade';
+        $i = array_search('camiseta', array_column($dados['formularios'], 'codigo'), true);
+        $dados['formularios'][$i]['secoes'][0]['perguntas'][0]['enunciado'] = 'Que camiseta você veste?';
+        $dados['formularios'][$i]['secoes'][0]['perguntas'][0]['opcoes'][1]['rotulo'] = 'Média';
         $this->carregar($dados);
-        $this->cadastrar($bia = $this->novata('Bia Teste'));
+        [, $deBia] = $tamanho($this->selecionada('Bia Teste'));
 
-        $nivel = function (int $pessoa): array {
-            $r = array_column($this->doCadastroDe($pessoa), null, 'codigo')['nivel'];
+        $lida = function (int $envio): array {
+            $r = array_column($this->s->envios->ler($envio), null, 'codigo')['tamanho'];
             return [$r['enunciado'], $r['valor']['rotulo']];
         };
-        $this->assertSame(['Sua formação mais alta', 'Graduação'], $nivel($ana));
-        $this->assertSame(['Qual é o seu nível?', 'Faculdade'], $nivel($bia));
-        $this->assertSame([1, 2], $this->banco->coluna("SELECT v.numero FROM voluntario_formulario_versao v JOIN voluntario_formulario f USING (formulario_id) WHERE f.codigo = 'cadastro' AND f.programa_id = 'ZZEXEMPLO' ORDER BY 1"));
+        $this->assertSame(['Tamanho da camiseta', 'M'], $lida($deAna));
+        $this->assertSame(['Que camiseta você veste?', 'Média'], $lida($deBia));
+        $this->assertSame([1, 2], $this->banco->coluna("SELECT v.numero FROM voluntario_formulario_versao v JOIN voluntario_formulario f USING (formulario_id) WHERE f.codigo = 'camiseta' AND f.programa_id = 'ZZEXEMPLO' ORDER BY 1"));
     }
 
-    /** Every kind of answer comes back as it went in. */
+    /** Every kind of answer comes back as it went in. The example has no number, date, yes/no or list of its own, so this form has. */
     public function testReadingBack(): void
     {
-        $this->inscrever($ana = $this->novata('Ana Teste'), ['areas' => ['mecanica', 'eletronica'], 'observacoes' => "Linha 1\nLinha 2"]);
-        $lidas = array_column([...$this->doCadastroDe($ana), ...$this->s->envios->ler((int) $this->s->inscricoes->ler($this->campanha, $ana)['envio']['envio_id'])], 'valor', 'codigo');
+        $dados = self::exemplo('inscricao.json');
+        $i = array_search('inscricao', array_column($dados['formularios'], 'codigo'), true);
+        $dados['formularios'][$i]['secoes'][] = ['titulo' => 'Mais', 'perguntas' => [
+            ['codigo' => 'distancia', 'tipo' => 'numero', 'enunciado' => 'A quantos km mora?'], ['codigo' => 'chegada', 'tipo' => 'data', 'enunciado' => 'Quando chega?'], ['codigo' => 'carro', 'tipo' => 'sim_nao', 'enunciado' => 'Vem de carro?'],
+            ['codigo' => 'linguas', 'tipo' => 'varias', 'enunciado' => 'Que línguas fala?', 'opcoes' => [['codigo' => 'ingles', 'rotulo' => 'Inglês'], ['codigo' => 'espanhol', 'rotulo' => 'Espanhol']]],
+        ]];
+        $this->carregar($dados);
+        $this->inscrever($ana = $this->novata('Ana Teste'), ['observacoes' => "Linha 1\nLinha 2", 'distancia' => 90, 'chegada' => '2099-03-17', 'carro' => false, 'linguas' => ['espanhol', 'ingles']]);
+        $lidas = array_column($this->s->envios->ler((int) $this->s->inscricoes->ler($this->campanha, $ana)['envio']['envio_id']), 'valor', 'codigo');
         $this->assertSame("Linha 1\nLinha 2", $lidas['observacoes']);
-        $this->assertSame(['mecanica', 'eletronica'], array_column($lidas['areas'], 'codigo'));
+        $this->assertSame(['espanhol', 'ingles'], array_column($lidas['linguas'], 'codigo'));
         $this->assertSame(['projeto', 'final'], array_column($lidas['preferencia'], 'codigo'));
-        $this->assertSame([true, 'Não', 2090, true], [$lidas['formado'], $lidas['vinculo-equipe'], $lidas['ano-formatura'], $lidas['compromisso']]);
+        $this->assertSame([90, '2099-03-17', false, true], [$lidas['distancia'], $lidas['chegada'], $lidas['carro'], $lidas['compromisso']]);
         $this->assertSame([['inicio' => '2099-03-20 12:00:00', 'fim' => '2099-03-21 00:00:00', 'nota' => null]], $lidas['quando']);
     }
 
@@ -166,14 +171,32 @@ final class EnviosTest extends InscricaoDbTestCase
     }
 
     /**
+     * A shirt form published before the profile existed also asked for the
+     * CPF, and the database still has it. A CPF is kept encrypted, in a place
+     * of its own, and an ordinary answer is not. So that question is no longer
+     * shown, and a page that still sends it is refused. The size goes on.
+     */
+    public function testAnOldFormDoesNotAskForTheCpf(): void
+    {
+        [$ana, $item] = [$this->selecionada('Ana Teste'), $this->item('camiseta')];
+        $versao = $this->s->itens->formulario($item, $ana)['versao_id'];
+        // Loading such a form is refused today, so the test turns the question about the nights into the old one.
+        $this->banco->executar("UPDATE voluntario_pergunta SET codigo = 'cpf', tipo = 'texto_curto', enunciado = 'CPF', rodada_codigo = NULL, fato = 'pessoa.cpf' WHERE versao_id = ? AND codigo = 'noites'", [$versao]);
+        $this->assertSame(['tamanho'], array_column($this->s->itens->formulario($item, $ana)['secoes'][0]['perguntas'], 'codigo'));
+        $this->assertSame(['cpf'], array_keys($this->errosDe(fn() => $this->s->itens->responder($item, $ana, $versao, ['tamanho' => 'M', 'cpf' => self::cpf('123123123')]))));
+        $this->s->itens->responder($item, $ana, $versao, ['tamanho' => 'M']);
+        $this->assertSame(['tamanho'], array_column(array_filter($this->s->envios->ler($this->envio($ana)), static fn(array $r) => $r['valor'] !== null), 'codigo'));
+    }
+
+    /**
      * The order for the kitchen, with no names. Six vegetarians is a number.
      * One "no gluten" and one "other" would point at two people everybody
      * knows, so they are only "others: 2".
      */
     public function testTotals(): void
     {
-        for ($i = 1; $i <= 6; $i++) {
-            $this->comer($this->selecionada("Vegetariana $i"), ['vegetariana']);
+        foreach (['Um', 'Dois', 'Três', 'Quatro', 'Cinco', 'Seis'] as $numero) {
+            $this->comer($this->selecionada("Vegetariana $numero"), ['vegetariana']);
         }
         $this->comer($this->selecionada('Ana Teste'), ['vegetariana', 'gluten']);
         $this->comer($this->selecionada('Bia Teste'), ['outra'], 'Alergia inventada');

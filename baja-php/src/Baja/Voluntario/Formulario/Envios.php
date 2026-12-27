@@ -20,10 +20,6 @@ use Baja\Voluntario\Textos;
  * WHERE AN ANSWER GOES
  *   - a normal one: voluntario_resposta, readable, pointing at the question
  *     of the version it was given to;
- *   - a CPF: only to CofreCpf. Here there is an empty row, which says "answered".
- *     While it is a draft, the number waits encrypted next to the sensitive
- *     answers, for the person to go on in another device. No page and no user
- *     can read it, and sending the form deletes it;
  *   - a sensitive one: encrypted, in its own table, never in the first.
  *
  * WHY EVERY SENSITIVE QUESTION HAS A ROW, even left blank or not shown. That
@@ -55,9 +51,7 @@ final class Envios
         return $this->banco->transacao(function () use ($dono, $versaoId, $perguntas, $respostas, $rascunho): int {
             $deQuem = array_values($dono->colunas());
             // Locked: two clicks at once must not leave two drafts.
-            $pessoaId = (int) ($dono->cadastroId === null
-                ? $this->banco->valor('SELECT pessoa_id FROM voluntario_inscricao WHERE inscricao_id = ? FOR UPDATE', [$dono->inscricaoId])
-                : $this->banco->valor('SELECT pessoa_id FROM voluntario_cadastro WHERE cadastro_id = ? FOR UPDATE', [$dono->cadastroId]));
+            $pessoaId = (int) $this->banco->valor('SELECT pessoa_id FROM voluntario_inscricao WHERE inscricao_id = ? FOR UPDATE', [$dono->inscricaoId]);
             $this->banco->executar("DELETE e FROM voluntario_envio e WHERE {$dono->condicao('e')} AND e.estado = 'rascunho'", $deQuem);
             if (!$rascunho) {
                 $this->banco->executar("DELETE s FROM voluntario_resposta_sigilosa s JOIN voluntario_envio e USING (envio_id) WHERE {$dono->condicao('e')}", $deQuem);
@@ -78,9 +72,6 @@ final class Envios
                     }
                 } elseif ($valor !== null) {
                     $this->guardarResposta($envioId, $p, $valor);
-                    if ($rascunho && $p['fato'] === 'pessoa.cpf') {
-                        $this->guardarSigilosa($envioId, $p['pergunta_id'], $valor, $agora);
-                    }
                     if ($p['tipo'] === 'aceite' && !$rascunho) {
                         $this->textos->registrar($pessoaId, $p['texto']['texto_id'], 'aceite', $dono->inscricaoId);
                     }
@@ -128,7 +119,7 @@ final class Envios
 
     /**
      * The normal answers, with the questions as they were asked. For sensitive
-     * ones and CPFs, only whether there is an answer.
+     * ones, only whether there is an answer.
      *
      * @return list<array{codigo: string, tipo: string, enunciado: string, sensivel: bool, valor: mixed}>
      */
@@ -139,7 +130,7 @@ final class Envios
             $itens[$i['resposta_id']][] = $i;
         }
         $linhas = $this->banco->linhas(
-            'SELECT p.codigo, p.tipo, p.enunciado, p.sensivel, p.fato, r.*, s.pergunta_id IS NOT NULL AS tem_sigilosa FROM voluntario_envio e
+            'SELECT p.codigo, p.tipo, p.enunciado, p.sensivel, r.*, s.pergunta_id IS NOT NULL AS tem_sigilosa FROM voluntario_envio e
              JOIN voluntario_pergunta p ON p.versao_id = e.versao_id
              LEFT JOIN voluntario_resposta r ON r.envio_id = e.envio_id AND r.pergunta_id = p.pergunta_id
              LEFT JOIN voluntario_resposta_sigilosa s ON s.envio_id = e.envio_id AND s.pergunta_id = p.pergunta_id
@@ -150,7 +141,7 @@ final class Envios
             $partes = $itens[$l['resposta_id']] ?? [];
             $opcoes = array_map(static fn(array $i) => ['codigo' => $i['codigo'], 'rotulo' => $i['rotulo']], $partes);
             return ['codigo' => $l['codigo'], 'tipo' => $l['tipo'], 'enunciado' => $l['enunciado'], 'sensivel' => (bool) $l['sensivel'], 'valor' => match (true) {
-                (bool) $l['sensivel'], $l['fato'] === 'pessoa.cpf' => null,
+                (bool) $l['sensivel'] => null,
                 $l['tipo'] === 'escolha' => $opcoes[0],
                 in_array($l['tipo'], Definicao::COM_OPCOES, true) => $opcoes,
                 in_array($l['tipo'], ['dias', 'disponibilidade'], true) => array_map(static fn(array $i) => ['inicio' => $i['inicio'], 'fim' => $i['fim'], 'nota' => $i['nota']], $partes),
@@ -186,18 +177,17 @@ final class Envios
     }
 
     /**
-     * What this form has that a page never gets back: the CPF of a draft, and
-     * the sensitive answers. Only for Rascunhos, to keep them when the same
-     * person saves again.
+     * What this form has that a page never gets back: the sensitive answers.
+     * Only for Rascunhos, to keep them when the same person saves again.
      *
-     * @return array<string, array{valor: mixed, texto_id: ?int}> by question code; blanks are left out
+     * @return array<string, array{valor: mixed, texto_id: int}> by question code; blanks are left out
      */
     public function escondidas(int $envioId): array
     {
         $escondidas = [];
         foreach ($this->banco->linhas('SELECT s.envio_id, s.pergunta_id, s.valor_cifrado, p.codigo, p.texto_id FROM voluntario_resposta_sigilosa s JOIN voluntario_pergunta p USING (pergunta_id) WHERE s.envio_id = ?', [$envioId]) as $l) {
             $valor = $this->decifrar($l);
-            $escondidas += $valor === null ? [] : [$l['codigo'] => ['valor' => $valor, 'texto_id' => $l['texto_id'] === null ? null : (int) $l['texto_id']]];
+            $escondidas += $valor === null ? [] : [$l['codigo'] => ['valor' => $valor, 'texto_id' => (int) $l['texto_id']]];
         }
         return $escondidas;
     }
@@ -295,7 +285,6 @@ final class Envios
     private function guardarResposta(int $envioId, array $p, #[\SensitiveParameter] mixed $valor): void
     {
         $respostaId = $this->banco->inserir('voluntario_resposta', ['envio_id' => $envioId, 'pergunta_id' => $p['pergunta_id']] + match (true) {
-            $p['fato'] === 'pessoa.cpf' => [],
             in_array($p['tipo'], ['texto_curto', 'texto_longo'], true) => ['texto' => $valor],
             $p['tipo'] === 'numero' => ['numero' => (string) $valor],
             $p['tipo'] === 'data' => ['data' => $valor],

@@ -153,16 +153,14 @@ final class SigilosasGuardadasTest extends InscricaoDbTestCase
         $this->recusa(Recusado::SEM_CHAVE, fn() => $this->s->guardadas->daPropriaPessoa($bia, 'ZZEXEMPLO', $perguntas));
     }
 
-    /** The other questions come filled in as well, and the CPF only as a mask. Nothing is offered to keep where nothing is sensitive. */
+    /** The other questions come filled in as well. Nothing is offered to keep where nothing is sensitive. */
     public function testAnOrdinaryItem(): void
     {
         $item = $this->item('camiseta');
-        $this->assertSame([[], null], array_slice(array_values($this->s->itens->preenchimento($item, $this->candidatura)), 0, 2));
-        $this->s->itens->responder($item, $this->candidatura, $this->s->itens->formulario($item, $this->candidatura)['versao_id'], ['tamanho' => 'G', 'noites' => ['2099-03-19'], 'cpf' => self::cpf('123123123')], true);
+        $this->assertSame([], $this->s->itens->preenchimento($item, $this->candidatura)['valores']);
+        $this->s->itens->responder($item, $this->candidatura, $this->s->itens->formulario($item, $this->candidatura)['versao_id'], ['tamanho' => 'G', 'noites' => ['2099-03-19']], true);
         $tela = $this->s->itens->preenchimento($item, $this->candidatura);
         $this->assertSame(['tamanho' => 'G', 'noites' => ['2099-03-19']], $tela['valores']);
-        $this->assertStringNotContainsString('123123', preg_replace('/\D/', '', (string) $tela['cpf']));
-        $this->assertNotNull($tela['cpf']);
         $this->assertFalse($tela['pode_guardar']);
         $this->assertFalse($this->s->guardadas->tem($this->ana));
     }

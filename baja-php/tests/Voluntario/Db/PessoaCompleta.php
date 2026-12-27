@@ -47,7 +47,18 @@ trait PessoaCompleta
         $this->banco->inserir('pessoa_relacao_restricao', ['avaliacao_id' => $avaliacao, 'equipe' => 'Equipe Inventada']);
         $this->inscricaoDe($id, $campanha, $rodada, $candidatura);
         $this->selecaoDe($id, $rodada, $naRodada, $candidatura);
+        $this->perfilDe($id, $fato, $campanha);
         return $id;
+    }
+
+    /** The person's part in the tables of the profile (BAJAAPP-135): an address not proved yet, a changed name, "this is wrong", and a campaign HR opened for them. */
+    private function perfilDe(int $id, int $fato, int $campanha): void
+    {
+        $quando = ['criado_em' => '2099-03-01 10:00:00'];
+        $this->banco->inserir('pessoa_email_pendente', ['pessoa_id' => $id, 'email' => "outro$id@exemplo.invalid"] + $quando);
+        $this->banco->inserir('pessoa_nome_mudanca', ['pessoa_id' => $id, 'nome_antes' => 'Nome Antigo', 'nome_depois' => 'Nome Novo'] + $quando);
+        $this->banco->inserir('voluntario_historico_apontamento', ['historico_id' => $fato, 'texto' => 'Não fui eu'] + $quando);
+        $this->banco->inserir('voluntario_campanha_excecao', ['campanha_id' => $campanha, 'pessoa_id' => $id, 'motivo' => 'teste'] + $quando);
     }
 
     /** The person's part in the tables of sign-up: account, link, e-mail, consent, one normal and one sensitive answer, an item and its reminder. */
@@ -69,7 +80,7 @@ trait PessoaCompleta
         $s->formularios->publicar($versao);
         $item = $s->itens->salvar($rodada, 'zz-item', ['nome' => 'I', 'tipo' => 'perguntas', 'formulario' => 'zz-form']);
         $inscricao = (int) $this->banco->valor('SELECT inscricao_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidatura]);
-        $s->envios->gravar(Dono::cadastro($cadastro), $versao, [], [], rascunho: false);
+        $s->envios->gravar(Dono::inscricao($inscricao), $versao, [], [], rascunho: false);
         $s->envios->gravar(Dono::item($inscricao, $item, $candidatura), $versao, Formularios::perguntas($s->formularios->montar($versao, $campanha)), ['a' => $opcoes[0], 'b' => 'segredo'], rascunho: false);
         $this->banco->inserir('voluntario_item_pessoa', ['item_id' => $item, 'candidatura_id' => $candidatura, 'estado' => 'feito', 'atualizado_em' => '2099-03-01 10:00:00']);
         $this->banco->inserir('voluntario_lembrete', ['item_id' => $item, 'candidatura_id' => $candidatura, 'prazo' => '2099-03-05', 'dias' => 1, 'criado_em' => '2099-03-01 10:00:00']);

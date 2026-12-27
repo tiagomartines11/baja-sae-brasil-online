@@ -171,7 +171,7 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->s->historico->registrar($bia, ['atividade_catalogo_id' => $this->atividade('aero', null, 'AERO'), 'certeza' => 'alocado', 'evento_texto' => 'Evento de 2098', 'ano' => 2098], null);
         $this->esvaziarFila();
 
-        $esperado = ['convidar' => 1, 'ja_convidadas' => 0, 'ja_inscritas' => 1, 'pediram_para_parar' => 1, 'sem_email' => 1, 'suspensas' => 1];
+        $esperado = ['convidar' => 1, 'ja_convidadas' => 0, 'ja_inscritas' => 1, 'pediram_para_parar' => 1, 'sem_email' => 1, 'suspensas' => 1, 'fora_do_publico' => 0, 'formacao_desconhecida' => 0];
         $this->assertSame($esperado, $this->s->convites->convidar($this->campanha, false));
         $this->assertSame([], $this->enviarFila(), 'only counting invites nobody');
         $this->assertSame($esperado, $this->s->convites->convidar($this->campanha, true));
@@ -346,7 +346,9 @@ final class EmailsTest extends InscricaoDbTestCase
     /** A name typed as "{link}" stays a name. Line breaks in it do not make new lines. */
     public function testAStrangeName(): void
     {
-        $this->inscrever($this->novata('Ana Teste'), ['nome' => '{link} Teste']);
+        $ana = $this->novata('Ana Teste');
+        $this->inscrever($ana);
+        $this->banco->executar("UPDATE pessoa SET nome = '{link} Teste' WHERE pessoa_id = ?", [$ana]);
         $this->enviarFila();
         $this->assertStringContainsString('Olá, {link} Teste!', $this->carteiro->enviados[0]['corpo']);
     }

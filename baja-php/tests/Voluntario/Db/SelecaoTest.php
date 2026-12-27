@@ -64,13 +64,13 @@ final class SelecaoTest extends SelecaoDbTestCase
     public function testAnApprovedPersonWhoseCpfIsOnAnotherRecord(): void
     {
         $cpf = self::cpf('123123123');
-        $bia = $this->aprovada('Bia Teste', null, 'assessor', ['tem-cpf' => true, 'cpf' => $cpf]);
+        $bia = $this->aprovada('Bia Teste', null, 'assessor', ['identificacao' => ['cpf' => $cpf]]);
         $ana = $this->aprovada('Ana Teste');
         $this->preparar();
         $this->linha('projeto', self::QUA, 5);
         $this->assertSame(['selecionado', 'selecionado'], $this->de($this->rodar(), [$ana, $bia]));
 
-        $this->cadastrar($this->pessoaDe($ana), ['tem-cpf' => true, 'cpf' => $cpf]);
+        $this->salvarCartao($this->pessoaDe($ana), 'identificacao', ['cpf' => $cpf]);
 
         $this->assertSame('aprovado', $this->banco->valor('SELECT estado FROM voluntario_cadastro WHERE pessoa_id = ?', [$this->pessoaDe($ana)]));
         $selecao = $this->rodar();
@@ -287,7 +287,7 @@ final class SelecaoTest extends SelecaoDbTestCase
      */
     public function testTheFacts(): void
     {
-        $ana = $this->aprovada('Ana Teste', [self::QUA, [self::QUI . ' 14:00', self::SEX . ' 00:00']], 'assessor', ['ano-formatura' => 2090, 'preferencia' => ['final', 'projeto']]);
+        $ana = $this->aprovada('Ana Teste', [self::QUA, [self::QUI . ' 14:00', self::SEX . ' 00:00']], 'assessor', [], ['preferencia' => ['final', 'projeto']]);
         $pessoa = $this->pessoaDe($ana);
         $f = $this->s->ficha;
         $f->darCargo($pessoa, $this->cargo('juiz'), '2099-03-19', 'Promoção', null);
@@ -313,6 +313,73 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->assertSame([$this->local('final') => 1, $this->local('projeto') => 2], $dados['preferencia']);
         $this->assertSame(1, $dados['experiencia'][$this->local('projeto')]);
         $this->assertStringNotContainsString('Ana Teste', json_encode($dados), 'no names in the copies');
+    }
+
+    /**
+     * Two facts come from what people did at Baja, and must be the same as
+     * the person reads on their own page: whether they are new, and at how
+     * many events they worked.
+     *
+     *            on record                  number declared   "Nunca
+     *                                       years ago         participei"
+     *     Ana    -                          -                 ticked        new, 0 events
+     *     Bia    1 event                    3                 ticked        not new, 3: the larger one
+     *     Caio   4 events                   3                 ticked        not new, 4: the larger one
+     *     Duda   1 event, but was absent    -                 ticked        not new to us, 0 events
+     *     Eva    -                          -                 never asked   we don't know
+     *
+     * What we have on record comes before a tick that contradicts it. Eva
+     * could not sign up like that today, because signing up asks. The system
+     * does not guess: a rule about newcomers leaves her to a person, and she
+     * gets no place kept for them.
+     */
+    public function testNewcomersAndHowManyEvents(): void
+    {
+        [$ana, $bia, $caio, $duda, $eva] = array_map(fn(string $n): int => $this->aprovada("$n Teste"), ['Ana', 'Bia', 'Caio', 'Duda', 'Eva']);
+        $this->s->historicoProprio->nuncaParticipei($this->pessoaDe($eva), 'ZZEXEMPLO', false);
+        foreach ([$bia, $caio] as $quem) {
+            $this->banco->executar("INSERT INTO pessoa_participacoes (pessoa_id, programa_id, quantidade, declarado_em) VALUES (?, 'ZZEXEMPLO', 3, '2098-01-01')", [$this->pessoaDe($quem)]);
+        }
+        $trabalhou = fn(int $quem, int $ano, ?string $resultado = null): int => $this->s->historico->registrar(
+            $this->pessoaDe($quem), ['atividade_catalogo_id' => $this->catalogo('projeto'), 'certeza' => 'alocado', 'ano' => $ano, 'evento_texto' => "Nacional $ano", 'resultado' => $resultado], null
+        );
+        $trabalhou($bia, 2098);
+        array_map(static fn(int $ano): int => $trabalhou($caio, $ano), [2095, 2096, 2097, 2098]);
+        $trabalhou($duda, 2098, 'ausente');
+        $this->preparar(10, ['reserva_novatos' => 50]);
+        $this->linha('projeto', self::QUA, 5);
+
+        $selecao = $this->rodar();
+        $fatos = fn(int $quem): array => array_column($this->s->selecoes->candidato($selecao, $quem, $this->gerente)['fatos'], 'valor', 'codigo');
+        foreach ([[$ana, 1, 0], [$bia, 0, 3], [$caio, 0, 4], [$duda, 0, 0], [$eva, null, 0]] as [$quem, $novato, $eventos]) {
+            $f = $fatos($quem);
+            $this->assertSame([$novato, $eventos], [$f['novato'], $f['eventos']], $this->s->pessoas->nome($this->pessoaDe($quem)));
+            $pagina = $this->s->historicoProprio->ler($this->pessoaDe($quem), 'ZZEXEMPLO');
+            $this->assertSame([$pagina['novato'], $pagina['eventos']], [$f['novato'] === 1, $f['eventos']], 'The page of the person says the same.');
+        }
+        $this->assertStringContainsString('vagas reservadas a novatos', $this->motivo($selecao, $ana));
+        $this->assertStringNotContainsString('vagas reservadas a novatos', $this->motivo($selecao, $eva));
+
+        $this->regras(['prioridades' => [['nome' => 'Novatos', 'formula' => '$novato']]]);
+        $this->assertSame(['selecionado', 'decidir'], $this->de($this->rodar(), [$ana, $eva]));
+    }
+
+    /** Ana corrects her CPF on her own page, and it is on Bia's record. The page tells her nothing. The selection leaves her to HR, and after HR looked at the two records it takes her. */
+    public function testACpfTypedInTheProfile(): void
+    {
+        $cpf = self::cpf('123123123');
+        [$ana, $bia] = [$this->aprovada('Ana Teste'), $this->aprovada('Bia Teste')];
+        $this->salvarCartao($this->pessoaDe($bia), 'identificacao', ['cpf' => $cpf]);
+        $this->salvarCartao($this->pessoaDe($ana), 'identificacao', ['cpf' => $cpf]);
+        $this->preparar();
+        $this->linha('projeto', self::QUA, 5);
+        $selecao = $this->rodar();
+        $this->assertSame(['decidir', 'selecionado'], $this->de($selecao, [$ana, $bia]));
+        $this->assertSame('O CPF que a pessoa informou está em outro cadastro.', $this->motivo($selecao, $ana));
+
+        // It was a typing mistake: she writes her own.
+        $this->salvarCartao($this->pessoaDe($ana), 'identificacao', ['cpf' => self::cpf('321321321')]);
+        $this->assertSame(['selecionado', 'selecionado'], $this->de($this->rodar(), [$ana, $bia]));
     }
 
     /**
@@ -376,7 +443,7 @@ final class SelecaoTest extends SelecaoDbTestCase
      */
     public function testTheSameSeedGivesTheSameResult(): void
     {
-        $todos = array_map(fn(int $i) => $this->aprovada("Pessoa $i"), range(1, 10));
+        $todos = array_map(fn(string $letra) => $this->aprovada("Pessoa $letra"), range('A', 'J'));
         $this->preparar();
         $this->linha('projeto', self::QUA, 3);
         $primeira = $this->rodar('abc');

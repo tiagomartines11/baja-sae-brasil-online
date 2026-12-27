@@ -36,14 +36,14 @@ final class AnaliseInscricoes
     /**
      * Every campaign of the program and of those under it, the newest first.
      *
-     * @return list<array{campanha_id: int, programa_id: string, codigo: string, nome: string, estado: string, abre_em: ?string, fecha_em: ?string}>
+     * @return list<array{campanha_id: int, programa_id: string, codigo: string, nome: string, estado: string, abre_em: ?string, fecha_em: ?string, publico: string, publico_rotulo: string}> publico: see Publico
      */
     public function campanhas(string $programaId, User $leitor): array
     {
         $this->exigir($leitor, $programaId);
         $programas = array_values(array_unique([$programaId, ...$this->cadastros->programasAbaixo($programaId)]));
-        return array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + $c, $this->banco->linhas(
-            'SELECT campanha_id, programa_id, codigo, nome, estado, abre_em, fecha_em FROM voluntario_campanha WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY campanha_id DESC',
+        return array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + $c + ['publico_rotulo' => Publico::from($c['publico'])->rotulo()], $this->banco->linhas(
+            'SELECT campanha_id, programa_id, codigo, nome, estado, abre_em, fecha_em, publico FROM voluntario_campanha WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY campanha_id DESC',
             $programas
         ));
     }
@@ -51,11 +51,13 @@ final class AnaliseInscricoes
     /**
      * By name.
      *
-     * @param array{estado?: string, texto?: string, cargo?: string, cadastro?: string, rodada?: string, candidatura?: string, dia?: string} $filtros
+     * @param array{estado?: string, texto?: string, cargo?: string, cadastro?: string, rodada?: string, candidatura?: string, dia?: string, fora_do_publico?: string} $filtros
      *        estado: "enviada" or "cancelada"; texto: part of a name, nickname or e-mail; cargo: code, or "sem"; cadastro: see EstadoCadastro, or "sem";
+     *        fora_do_publico: "sim";
      *        rodada: code; candidatura: see EstadoCandidatura; dia: AAAA-MM-DD, people who can work at some time of that day.
      *        The last three are about the same round. Without "candidatura", who left the round does not count for them
      * @return Pagina each item: inscricao_id, pessoa_id, nome, apelido, estado, origem, enviada_em (null: only an import put them here), cadastro (state, or null),
+     *         fora_do_publico (bool: they signed up, and by their education today the campaign is not for them. HR did not let them in either. They stay until HR decides),
      *         cargo (codigo and nome, or null), rodadas (candidatura_id, codigo, nome, estado, disponibilidade: inicio, fim, nota; preferencias: names, the favourite first)
      */
     public function listar(int $campanhaId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -67,7 +69,7 @@ final class AnaliseInscricoes
         $rodadas = $this->rodadas($campanhaId, array_column($linhas, 'pessoa_id'));
         return new Pagina(array_map(static fn(array $l) => [
             'inscricao_id' => (int) $l['inscricao_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'estado' => $l['estado'], 'origem' => $l['origem'], 'enviada_em' => $l['enviada_em'],
-            'cadastro' => $l['cadastro'], 'cargo' => $l['cargo_codigo'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
+            'cadastro' => $l['cadastro'], 'fora_do_publico' => (bool) $l['fora_do_publico'], 'cargo' => $l['cargo_codigo'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
             'rodadas' => $rodadas[$l['pessoa_id']] ?? [],
         ], $linhas), $total, $pagina);
     }
@@ -166,6 +168,9 @@ final class AnaliseInscricoes
                     $onde[] = $valor === 'sem' ? 'cadastro IS NULL' : 'cadastro = ?';
                     $valores = [...$valores, ...($valor === 'sem' ? [] : [(EstadoCadastro::tryFrom($valor) ?? throw self::filtroInvalido())->value])];
                     break;
+                case 'fora_do_publico':
+                    $onde[] = $valor === 'sim' ? 'fora_do_publico = 1' : throw self::filtroInvalido();
+                    break;
                 case 'rodada':
                     [$naRodada[], $daRodada[]] = ['r.codigo = ?', $valor];
                     break;
@@ -199,12 +204,15 @@ final class AnaliseInscricoes
                 SELECT d.raiz, k.estado, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY " . RegistroCadastro::ORDEM . ") AS lugar FROM voluntario_cadastro k JOIN dono d USING (pessoa_id) WHERE k.programa_id = ?
             ), cargos AS (
                 " . FichaPessoa::cargosSql(Banco::marcas($programas)) . "
+            ), publicos AS (
+                SELECT d.raiz, " . Publicos::sql((int) substr($hoje, 0, 4)) . " AS publico FROM pessoa_formacao f JOIN dono d USING (pessoa_id) GROUP BY d.raiz
             ), lista AS (
-                SELECT m.inscricao_id, m.raiz AS pessoa_id, p.nome, p.apelido, m.estado, m.origem, m.enviada_em, g.estado AS cadastro, k.codigo AS cargo_codigo, k.nome AS cargo_nome
-                FROM minhas m JOIN pessoa p ON p.pessoa_id = m.raiz LEFT JOIN registros g ON g.raiz = m.raiz AND g.lugar = 1 LEFT JOIN cargos k ON k.raiz = m.raiz AND k.lugar = 1
+                SELECT m.inscricao_id, m.raiz AS pessoa_id, p.nome, p.apelido, m.estado, m.origem, m.enviada_em, g.estado AS cadastro, k.codigo AS cargo_codigo, k.nome AS cargo_nome,
+                    m.estado = 'enviada' AND m.enviada_em IS NOT NULL AND COALESCE(u.publico <> ?, 0) AND NOT EXISTS (SELECT 1 FROM voluntario_campanha_excecao x JOIN dono d USING (pessoa_id) WHERE x.campanha_id = m.campanha_id AND d.raiz = m.raiz) AS fora_do_publico
+                FROM minhas m JOIN pessoa p ON p.pessoa_id = m.raiz LEFT JOIN registros g ON g.raiz = m.raiz AND g.lugar = 1 LEFT JOIN cargos k ON k.raiz = m.raiz AND k.lugar = 1 LEFT JOIN publicos u ON u.raiz = m.raiz AND ? <> 'todos'
                 WHERE m.lugar = 1
             ), filtrada AS (SELECT * FROM lista WHERE " . implode(' AND ', $onde) . ')';
-        return [$com, [$campanhaId, $this->programas->doCadastro((string) $c['programa_id']), ...$programas, $hoje, $hoje, ...$valores]];
+        return [$com, [$campanhaId, $this->programas->doCadastro((string) $c['programa_id']), ...$programas, $hoje, $hoje, $c['publico'], $c['publico'], ...$valores]];
     }
 
     /**
@@ -254,8 +262,8 @@ final class AnaliseInscricoes
     /**
      * The campaign in numbers, for its first page.
      *
-     * @return array{convidadas: int, inscritas: int, canceladas: int, em_rascunho: int, so_importadas: int, emails: array<string, array<string, int>>, fila: array{pendente: int, atrasado_desde: ?string}}
-     *         people: convidadas (an invitation went, or is waiting to go), inscritas (sent the form), em_rascunho (began, did not send), so_importadas (no form: from an imported report round);
+     * @return array{convidadas: int, inscritas: int, canceladas: int, em_rascunho: int, so_importadas: int, fora_do_publico: int, emails: array<string, array<string, int>>, fila: array{pendente: int, atrasado_desde: ?string}}
+     *         people: convidadas (an invitation went, or is waiting to go), inscritas (sent the form), em_rascunho (began, did not send), so_importadas (no form: from an imported report round), fora_do_publico (see listar);
      *         emails: of this campaign, by template code and state (Fila::ESTADOS); fila: of the whole server, and since when the oldest one is overdue: an old date means that the sending command stopped
      */
     public function resumo(int $campanhaId, User $leitor): array
@@ -278,7 +286,7 @@ final class AnaliseInscricoes
                  WHERE e.campanha_id = ? AND m.codigo = ? AND e.estado IN ('pendente', 'enviando', 'enviado', 'incerto')",
                 [$campanhaId, Modelos::CONVITE]
             ),
-            'inscritas' => (int) ($pessoas[1] ?? 0), 'canceladas' => (int) ($pessoas[3] ?? 0), 'em_rascunho' => (int) ($pessoas[4] ?? 0), 'so_importadas' => (int) ($pessoas[2] ?? 0),
+            'inscritas' => (int) ($pessoas[1] ?? 0), 'canceladas' => (int) ($pessoas[3] ?? 0), 'em_rascunho' => (int) ($pessoas[4] ?? 0), 'so_importadas' => (int) ($pessoas[2] ?? 0), 'fora_do_publico' => $this->listar($campanhaId, ['fora_do_publico' => 'sim'], $leitor)->total,
             'emails' => $emails,
             'fila' => ['pendente' => $this->fila->contagem()['pendente'], 'atrasado_desde' => $this->fila->atrasadoDesde()],
         ];
