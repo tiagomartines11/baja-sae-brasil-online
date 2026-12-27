@@ -62,6 +62,8 @@ final class OverviewEndpoint
             'me' => $personId === null ? null : [
                 'first_name' => $area->firstName($personId),
                 'registration' => $registration,
+                // Why HR removed their photo, while they have not sent another. No e-mail tells them.
+                'photo_removed' => $isVolunteer && $area->services->programas->foto($area->program) !== null ? $area->services->fotos->ler($personId)['removida']['motivo'] ?? null : null,
                 'education' => !$isUnknown || !$isVolunteer ? null : [
                     'card' => CardView::card($area->services->perfil->cartao($personId, $area->program, CardView::service('education'))),
                     'privacy' => CardView::privacy($area->services->perfil->privacidade($personId, $area->program)),

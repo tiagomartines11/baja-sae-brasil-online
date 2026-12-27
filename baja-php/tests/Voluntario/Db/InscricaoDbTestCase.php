@@ -127,12 +127,13 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
     /** Asks to be a volunteer, from the profile. @return array what pedir() answers */
     protected function pedirParaSer(int $pessoaId, array $mudar = [], ?string $motivacao = null): array
     {
-        $versoes = array_column($this->s->voluntariado->situacao($pessoaId, 'ZZEXEMPLO')['cartoes'], 'versao', 'codigo');
+        $tela = $this->s->voluntariado->situacao($pessoaId, 'ZZEXEMPLO');
+        $versoes = array_column($tela['cartoes'], 'versao', 'codigo');
         $cartoes = [];
         foreach (self::cartoes($mudar) as $codigo => $dados) {
             $cartoes[$codigo] = ['versao' => $versoes[$codigo], 'dados' => $dados];
         }
-        return $this->s->voluntariado->pedir($pessoaId, 'ZZEXEMPLO', $this->aviso($pessoaId), $cartoes, $motivacao);
+        return $this->s->voluntariado->pedir($pessoaId, 'ZZEXEMPLO', $this->aviso($pessoaId), $cartoes, $motivacao, $tela['regras']['texto_id'] ?? null);
     }
 
     /** Signs up from the one page of the profile. $equipes null: "Continua igual". @return int the candidacy */
@@ -140,7 +141,7 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
     {
         $campanhaId ??= $this->campanha;
         $tela = $this->s->inscricoes->formulario($campanhaId, $pessoaId);
-        $this->s->inscricoes->inscrever($campanhaId, $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas($mudar), $equipes);
+        $this->s->inscricoes->inscrever($campanhaId, $pessoaId, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas($mudar), $equipes, $tela['regras']['texto_id'] ?? null);
         return (int) $this->s->inscricoes->ler($campanhaId, $pessoaId)['candidaturas'][0]['candidatura_id'];
     }
 

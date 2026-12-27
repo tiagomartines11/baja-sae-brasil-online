@@ -57,6 +57,7 @@ final class WhoMayTest extends HrApiTestCase
             '/registration/find-account' => ['id' => $id, 'username' => 'ana'],
             '/registration/connect-account' => ['id' => $id, 'username' => 'ana', 'reason' => 'Texto'],
             '/registration/disconnect-account' => ['id' => $id, 'reason' => 'Texto'],
+            '/registration/remove-photo' => ['id' => $id, 'photo' => str_repeat('a', 32), 'reason' => 'Texto'],
             '/history-options' => '',
             '/events' => '',
             '/event' => "&event=$event",
@@ -200,7 +201,7 @@ final class WhoMayTest extends HrApiTestCase
         $manager = $this->with('volunteer_manager');
         $this->assertSame(['Ana Teste'], array_column($this->listed($manager), 'name'));
         $this->assertSame(200, $this->record($manager, $ana)->status);
-        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation'] as $path) {
+        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation', '/registration/remove-photo'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
         // They prepare the selection. How many must approve it, and publishing its rules, is HR's.

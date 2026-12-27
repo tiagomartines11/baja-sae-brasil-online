@@ -5,6 +5,7 @@ namespace Baja\Api\App\Profile;
 
 use Baja\Api\App\ApiError;
 use Baja\Api\App\Volunteer\VolunteerArea;
+use Baja\Voluntario\AceiteRegras;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
@@ -17,12 +18,13 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
 final class CardView
 {
     private const CARDS = [
-        'contact' => 'contato', 'identity' => 'identificacao', 'education' => 'formacao', 'work' => 'trabalho',
+        'contact' => 'contato', 'identity' => 'identificacao', 'photo' => 'foto', 'education' => 'formacao', 'work' => 'trabalho',
         'history' => 'historico', 'teams' => 'equipes', 'preferences' => 'preferencias',
     ];
     private const FIELDS = [
         'contact' => ['phone' => 'telefone', 'emails' => 'emails'],
         'identity' => ['name' => 'nome', 'nickname' => 'apelido', 'cpf' => 'cpf', 'has_no_cpf' => 'sem_cpf'],
+        'photo' => ['photo' => 'foto'],
         'education' => ['items' => 'formacoes'],
         'work' => ['company' => 'empresa', 'city' => 'cidade', 'areas' => 'areas'],
         'history' => ['facts' => 'fatos'],
@@ -65,6 +67,7 @@ final class CardView
                 'name' => $d['nome'], 'nickname' => $d['apelido'] ?? null, 'cpf' => $d['cpf'] ?? null,
                 'has_no_cpf' => $d['sem_cpf'] ?? false, 'is_checked' => $d['identidade_conferida'] ?? false,
             ],
+            'photo' => self::photo($d),
             'education' => [
                 'items' => array_map(static fn(array $f): array => array_map(static fn(string $name) => $f[$name], self::COURSE), $d['formacoes']),
                 'is_confirmed' => $d['confirmada'],
@@ -90,6 +93,19 @@ final class CardView
                 ], $d['guardadas'] ?? []),
             ],
         };
+    }
+
+    /**
+     * The code goes in the address of the picture. Null: there is none.
+     *
+     * @param array<string, mixed> $d Fotos::ler()
+     */
+    public static function photo(array $d): array
+    {
+        return [
+            'photo' => $d['codigo'], 'sent_at' => VolunteerArea::moment($d['enviada_em']),
+            'removed' => $d['removida'] === null ? null : ['at' => VolunteerArea::moment($d['removida']['em']), 'reason' => $d['removida']['motivo']],
+        ];
     }
 
     /** @param list<array<string, mixed>> $levels @return list<array{code: string, label: string}> */
@@ -179,6 +195,9 @@ final class CardView
     {
         if ($field === 'motivacao') {
             return 'motivation';
+        }
+        if ($field === AceiteRegras::CAMPO) {
+            return 'rules';
         }
         [$card, $rest] = explode('.', $field, 2) + [1 => ''];
         $code = self::code($card);

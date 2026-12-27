@@ -23,7 +23,7 @@ final class AddressesTest extends AppHttpTestCase
         $visitor = new \Baja\Tests\Auth\Http\Browser();
         $this->logInToTheApp($this->browser, 'juiz1');
         foreach (Endpoints::all() as $endpoint) {
-            $this->forgetRequestCounts();
+            self::forgetRequestCounts(); // or the last ones would only answer "too many requests"
             foreach (['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
                 foreach ([$visitor, $this->browser] as $browser) {
                     foreach ([$endpoint->path, "$endpoint->path?nada=1"] as $address) {

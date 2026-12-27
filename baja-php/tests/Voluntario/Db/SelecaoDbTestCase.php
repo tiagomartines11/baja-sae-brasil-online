@@ -100,7 +100,7 @@ abstract class SelecaoDbTestCase extends InscricaoDbTestCase
     /** The education card of somebody who graduated in this year. */
     protected static function formadaEm(int $ano): array
     {
-        return ['formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => true, 'ano' => $ano]]]];
+        return ['formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => 'Universidade Exemplo', 'concluida' => true, 'ano' => $ano]]]];
     }
 
     /** The same, with the registration approved, this rank, and no impediment about teams. @return int the candidacy */

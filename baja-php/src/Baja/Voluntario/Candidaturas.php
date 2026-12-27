@@ -17,7 +17,7 @@ use DateTimeImmutable;
  */
 final class Candidaturas
 {
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas)
     {
     }
 
@@ -63,6 +63,9 @@ final class Candidaturas
                 throw new Recusado(Recusado::ESTADO, 'Vincule a rodada ao evento antes de selecionar alguém.', Recusado::SEM_EVENTO);
             }
             $this->gravarMudanca($candidaturaId, $de, $para, $origem, $motivo, $autorId);
+            if ($origem !== 'selecao' && in_array($para, [EstadoCandidatura::DESISTIU, EstadoCandidatura::RECUSADO, EstadoCandidatura::NAO_ELEGIVEL], true)) {
+                $this->sigilosas->mudou($candidaturaId); // They can no longer be called. The selection changes hundreds, before the result is out: Publicacao does those.
+            }
             return true;
         });
     }

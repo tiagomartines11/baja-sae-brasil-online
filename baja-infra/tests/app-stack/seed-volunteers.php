@@ -203,7 +203,7 @@ $register = static function (int $person, array $change = []) use ($s): void {
     ] as $card => $data) {
         $cards[$card] = ['versao' => $versions[$card], 'dados' => $data];
     }
-    $s->voluntariado->pedir($person, PROGRAM, (int) $screen['privacidade']['texto_id'], $cards);
+    $s->voluntariado->pedir($person, PROGRAM, (int) $screen['privacidade']['texto_id'], $cards, null, $screen['regras']['texto_id'] ?? null);
 };
 /** "Nunca participei", unless something is there. Without either, nobody can sign up. */
 $never = static fn(int $person) => $s->historicoProprio->ler($person, PROGRAM)['eventos'] > 0 ? null : $s->historicoProprio->nuncaParticipei($person, PROGRAM, true);
@@ -213,7 +213,7 @@ $signUpFor = static function (int $campaign, int $person, array $change = []) us
     $screen = $s->inscricoes->formulario($campaign, $person);
     $s->inscricoes->inscrever($campaign, $person, $screen['formulario']['versao_id'], (int) $screen['privacidade']['texto_id'], $change + [
         'rodadas' => ['presencial', 'relatorios'], 'quando' => ['periodos' => [['inicio' => "$firstDay 12:00", 'fim' => (new DateTimeImmutable($firstDay))->modify('+1 day')->format('Y-m-d 00:00')]]], 'compromisso' => true,
-    ], null);
+    ], null, $screen['regras']['texto_id'] ?? null);
     return array_column($s->inscricoes->ler($campaign, $person)['candidaturas'], 'candidatura_id', 'codigo');
 };
 $signUp = static fn(int $person, array $change = []): int => (int) $signUpFor($campaign, $person, $change)['presencial'];
@@ -285,6 +285,10 @@ foreach (['celular', 'computador'] as $device) {
     $register($both = $newcomer($u('doiseventos'), 'Dino de Teste'));
     $signUp($both);
     $s->campanhas->abrirExcecao($s->campanhas->id(COMISSARIOS), $both, 'Combinado com o RH.', $hr);
+
+    // The same two, and has not signed up for either.
+    $register($free = $newcomer($u('doisabertos'), 'Dalva de Teste'));
+    $s->campanhas->abrirExcecao($s->campanhas->id(COMISSARIOS), $free, 'Combinado com o RH.', $hr);
 
     // For "Meu perfil".
     foreach (['perfildois' => 'Duna de Teste', 'perfilteclas' => 'Teca de Teste'] as $who => $name) {
@@ -404,7 +408,6 @@ foreach (['celular', 'computador'] as $device) {
     }
     // Two approved people HR may appoint as leaders. The second never opened the site.
     $register($leader = $newcomer($u('lidera'), "Lara Liderança de $device"));
-    $clear($leader);
     $s->analiseCadastros->aprovar($registration($leader), $s->cadastros->idDoCodigo('cargo', PROGRAM, 'juiz'), $hr, semCpf: true);
     $onFile("Nilo Liderança de $device", "nilo-$device@exemplo.invalid");
     // "Oficinas" has its result out. Both got a place in Projeto, and only Saulo confirmed. Livia leads it.
@@ -412,7 +415,6 @@ foreach (['celular', 'computador'] as $device) {
     $out = $round('presencial');
     $assistant = $s->cadastros->idDoCodigo('cargo', PROGRAM, 'assessor');
     foreach ($asking as [$asked]) {
-        $clear($asked);
         $s->analiseCadastros->aprovar($registration($asked), $assistant, $hr, semCpf: true);
     }
     $s->rodadas->gravarEvento($out, '26BR');
@@ -424,7 +426,6 @@ foreach (['celular', 'computador'] as $device) {
     $publish($out);
     $s->candidatos->decidir((int) $asking['pedido1'][1]['presencial'], EstadoCandidatura::CONFIRMADO, 'Confirmou por telefone', $hr);
     $register($leads = $newcomer($u('lider'), "Livia Líder de $device"));
-    $clear($leads);
     $s->analiseCadastros->aprovar($registration($leads), $assistant, $hr, semCpf: true);
     $s->lideres->nomear($project, $leads, $hr);
     // The five of the event whose selection HR runs. Two places: Ana and Beto have them by the priorities, and Cris waits. Nobody read what
@@ -433,7 +434,6 @@ foreach (['celular', 'computador'] as $device) {
     foreach (['escolha1' => ['Ana Antiga', 2009], 'escolha2' => ['Beto Bastante', 2013], 'escolha3' => ['Cris Corrente', 2018], 'escolha4' => ['Dani Dividida', 2019], 'escolha5' => ['Enzo Estreante', (int) date('Y') - 1]] as $who => [$name, $year]) {
         $register($person = $newcomer($u($who), "$name $device"), ['graduated' => $year] + ($who === 'escolha4' ? ['teams' => 'Ajudei a Equipe Inventada.'] : []));
         $signUpFor($choosing, $person, ['rodadas' => ['presencial', ...array_keys(CHOICE)]]);
-        $who === 'escolha4' || $clear($person);
         $s->analiseCadastros->aprovar($registration($person), $assistant, $hr, semCpf: true);
     }
     $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $choosing]);
@@ -457,8 +457,9 @@ foreach (['celular', 'computador'] as $device) {
     $three = [];
     foreach (['espera1' => ['Alba Aceita', 2009], 'espera2' => ['Bento Benquisto', 2013], 'espera3' => ['Clara Corrigida', 2018]] as $who => [$name, $year]) {
         $register($three[$who] = $newcomer($u($who), "$name $device"), ['graduated' => $year]);
-        $signUpFor($calling, $three[$who], ['rodadas' => ['presencial', ...array_keys(CHOICE)], 'quando' => ['periodos' => array_map(static fn(string $date): array => ['inicio' => "$date 08:00", 'fim' => "$date 20:00"], [$firstDay, $lastDay])]]);
-        $clear($three[$who]);
+        $signUpFor($calling, $three[$who], ['rodadas' => ['presencial', ...array_keys(CHOICE)], 'quando' => ['periodos' => array_map(static fn(string $date): array => ['inicio' => "$date 08:00", 'fim' => "$date 20:00"], [$firstDay, $lastDay])]]
+            // Alba said what she eats already, and has to confirm it once she has a place.
+            + ($who === 'espera1' ? ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]] : []));
         $s->analiseCadastros->aprovar($registration($three[$who]), $assistant, $hr, semCpf: true);
     }
     $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $calling]);
@@ -492,13 +493,24 @@ foreach (['celular', 'computador'] as $device) {
     }
     $db->executar('UPDATE pessoa_formacao SET ano_conclusao = ? WHERE pessoa_id = ?', [(int) date('Y') - 1, $three['espera3']]);
 
+    $waiting('foto', 'Flávia Fotografada');
+    $waiting('fotoperfil', 'Fausto Fotografado');
     $waiting('ultimodia', 'Eva Escalada');
     $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
-    $signUp($known, ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);
+    $signUp($known, $eats = ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);
+    // What she eats may only be read where she has a place, and the result is out: in the closed event.
+    // Its competition is on the same days as this one, so there she only does reports.
+    $reports = (int) $signUpFor($closedEvent, $known, ['rodadas' => ['relatorios']] + $eats)['relatorios'];
+    foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
+        $s->candidaturas->mudar($reports, $state, 'selecao');
+    }
 }
 // One part of the closed event has its result out, and the other not yet. Then it closes.
 $s->publicacao->publicar($closedRounds['relatorios'], $hr);
 $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $closedEvent]);
+// From now on whoever registers has to send a photo, as in the real program.
+// Only now, because the people above registered without one.
+$loader->carregar(['programa' => PROGRAM, 'cadastro' => ['foto' => 'obrigatoria'] + $signup['cadastro']], null);
 // The queue has messages about all of the above. Only what the tests cause is sent.
 $db->executar('DELETE FROM voluntario_email');
 echo json_encode($told, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), "\n";

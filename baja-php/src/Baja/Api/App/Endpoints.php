@@ -20,6 +20,7 @@ final class Endpoints
             ...Profile\ProfileEndpoints::all(),
             ...Profile\HistoryEndpoints::all(),
             ...Profile\EmailEndpoints::all(),
+            ...Profile\PhotoEndpoints::all(),
             Volunteer\OverviewEndpoint::endpoint(),
             ...Volunteer\ArrivalEndpoints::all(),
             ...Volunteer\RegistrationEndpoints::all(),

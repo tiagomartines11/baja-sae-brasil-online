@@ -1,17 +1,19 @@
 /*
- * Tests for nextStep.ts: the one thing each volunteer is told to do. A
+ * Tests for nextStep.ts: what each volunteer is told to do. A
  * returning volunteer should be done in about three minutes, so the page must
  * never send them to the wrong place.
  */
 import { describe, expect, it } from 'vitest';
-import { nextStep, nothingToDo, partText, registrationText, signupLinkText, type Me, type OpenEvent, type SignupPart, isTheirs, toDoText, type ToDo } from './nextStep';
+import { eventStep, nextStep, nothingToDo, notSignedUp, partText, registrationText, signupLinkText, type Me, type OpenEvent, type SignupPart, isTheirs, toDoText, type ToDo } from './nextStep';
 
 const EVENT: OpenEvent = { code: 'nacional', name: 'Nacional', audience: null, opens_at: null, closes_at: null, parts: [] };
+const OTHER: OpenEvent = { ...EVENT, code: 'sul', name: 'Regional Sul' };
 const SENT_AT = '2027-01-10T10:00:00-03:00';
 
 type State = NonNullable<Me['registration']>['state'];
 const me = (state: State | null, sentAt: string | null = SENT_AT, signups: Me['signups'] = []): Me => ({
 	first_name: 'Ana',
+	photo_removed: null,
 	education: null,
 	registration: state === null ? null : { state, label: '', sent_at: sentAt, message: null },
 	signups
@@ -26,13 +28,15 @@ describe('nextStep', () => {
 	});
 
 	it('sends somebody approved years ago straight to the sign-up, which asks what is missing', () => {
-		expect(nextStep(me('aprovado', null), [EVENT])?.label).toBe('Fazer minha inscrição: Nacional');
+		expect(nextStep(me('aprovado', null), [EVENT])).toBeNull();
+		expect(eventStep(EVENT, me('aprovado', null))?.label).toBe('Fazer minha inscrição');
 		expect(nextStep(me('aprovado', null), [])?.label).toBe('Conferir meu cadastro');
 		expect(nextStep(me('aprovado'), [])).toBeNull();
 	});
 
 	it('does not make a new person wait for the approval before signing up', () => {
-		expect(nextStep(me('em_analise'), [EVENT])?.address).toBe('/voluntarios/inscricao?evento=nacional');
+		expect(nextStep(me('em_analise'), [EVENT])).toBeNull();
+		expect(eventStep(EVENT, me('em_analise'))?.label).toBe('Fazer minha inscrição');
 	});
 
 	it('puts what HR asked for before everything else', () => {
@@ -54,9 +58,48 @@ describe('nextStep', () => {
 		expect(nextStep(me('aprovado', SENT_AT, chosen), [])).toBeNull();
 	});
 
-	it('reminds of a sign-up not finished, and of changes not sent', () => {
-		expect(nextStep(me('aprovado', SENT_AT, signup('draft')), [EVENT])?.label).toBe('Continuar minha inscrição: Nacional');
-		expect(nextStep(me('aprovado', SENT_AT, signup('sent', true)), [EVENT])?.reason).toContain('não enviou');
+	it('says what is missing for the event they have a place in, also while another one is open', () => {
+		const chosen = signup('sent', false, false);
+		chosen[0].parts = [{ code: 'x', name: 'X', state: 'confirmado', label: 'Confirmado', contact: null, explanation: null, confirm: null, to_do: [{ code: 'camiseta', name: 'Camiseta', help: null, kind: 'questions', deadline: null, is_done: false, is_late: false, document: null }] }];
+		expect(nextStep(me('aprovado', SENT_AT, chosen), [OTHER])).toMatchObject({ label: 'Ver o que falta: Nacional', reason: 'Falta: Camiseta.' });
+	});
+});
+
+// Somebody with two open sign-ups saw a button for the first one only, and
+// thought that the second was not for them.
+describe('each open event has its own button', () => {
+	const EVENTS = [EVENT, OTHER];
+	const labels = (one: Me) => EVENTS.map((event) => eventStep(event, one)?.label ?? null);
+	const FRESH = 'Fazer minha inscrição';
+
+	it('two open, and nothing begun', () => {
+		const ana = me('aprovado');
+		expect(labels(ana)).toEqual([FRESH, FRESH]);
+		expect([nextStep(ana, EVENTS), nothingToDo(ana, EVENTS)]).toEqual([null, null]);
+	});
+
+	it('a draft only in the second: it is still among the open ones, and says so', () => {
+		const ana = me('aprovado', SENT_AT, signup('draft'));
+		expect([OTHER, EVENT].map((event) => eventStep(event, ana)?.label)).toEqual([FRESH, 'Continuar minha inscrição']);
+		expect(eventStep(EVENT, ana)?.note).toBe('Você já começou. O que preencheu está salvo.');
+		expect(notSignedUp([OTHER, EVENT], ana.signups)).toEqual([OTHER, EVENT]);
+	});
+
+	it('one sent, and one not started', () => {
+		const ana = me('aprovado', SENT_AT, signup('sent'));
+		expect(labels(ana)).toEqual([null, FRESH]);
+		expect(notSignedUp(EVENTS, ana.signups)).toEqual([OTHER]);
+		expect(nothingToDo(ana, EVENTS)).toBeNull(); // not "Tudo certo": there is one more
+		expect(nothingToDo(ana, [EVENT])).toMatch(/^Tudo certo/);
+	});
+
+	it('changes that were not sent', () => {
+		expect(eventStep(EVENT, me('aprovado', SENT_AT, signup('sent', true)))).toEqual({ label: 'Ver minha inscrição', note: 'Você mudou respostas e ainda não enviou as mudanças.' });
+	});
+
+	// Pressing it, they would only read that they have to register first.
+	it.each([[null], ['rascunho'], ['recusado']] as const)('no button while the registration is %s', (state) => {
+		expect(labels(me(state))).toEqual([null, null]);
 	});
 });
 

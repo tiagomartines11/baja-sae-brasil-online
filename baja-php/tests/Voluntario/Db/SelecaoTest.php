@@ -252,6 +252,29 @@ final class SelecaoTest extends SelecaoDbTestCase
     }
 
     /**
+     * A PLAIN "NÃO" needs nobody. Ana chose "não" and HR never looked at that
+     * answer: she gets a place, and nothing stops the publishing. Bia said
+     * "sim", so she waits until HR reads what she wrote.
+     */
+    public function testAPlainNoNeedsNobody(): void
+    {
+        [$ana, $bia] = [$this->inscrita('Ana Teste'), $this->inscrita('Bia Teste', null, ['equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma equipe']])];
+        foreach ([$ana, $bia] as $c) {
+            $this->s->analiseCadastros->aprovar((int) $this->banco->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE pessoa_id = ?', [$this->pessoaDe($c)]), $this->cargo('assessor'), $this->rh, semCpf: true);
+        }
+        $this->preparar();
+        $this->linha('projeto', self::QUA, 5);
+        $selecao = $this->rodar();
+        $this->assertSame(['selecionado', 'decidir'], $this->de($selecao, [$ana, $bia]));
+        $this->assertSame(['sem_vinculo', 'aguarda'], array_map(fn(int $c) => $this->s->selecoes->candidato($selecao, $c, $this->rh)['relacao']['resultado'], [$ana, $bia]));
+
+        $this->s->selecoes->mudar($selecao, [$bia], 'espera', 'Fica para depois', $this->rh);
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
+        $this->s->publicacao->publicar($this->rodada, $this->rh);
+        $this->assertSame('selecionado', $this->estado($ana));
+    }
+
+    /**
      * AFTER THE APPROVAL, BEFORE PUBLISHING. Ana, who has a place, answers
      * again. Publishing would tell her "selected" with an answer nobody read,
      * so it waits for HR. "No impediment": it can go out, with the same

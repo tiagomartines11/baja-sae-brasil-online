@@ -95,6 +95,83 @@ final class InscreverTest extends InscricaoDbTestCase
         $this->inscreverPelaPagina($ana);
     }
 
+    /**
+     * Ana has to agree with the rules to send her registration. She forgets
+     * the tick, and is told together with what else is wrong. Once she has
+     * agreed, nobody asks again: not when she signs up, and not when she
+     * corrects her answers, until HR publishes other rules.
+     *
+     * Bia has the page open at that moment, with the old ones. Her tick was
+     * for a text that is not the rules any more, so she has to read again.
+     */
+    public function testTheRulesAreAcceptedOnceForEachVersion(): void
+    {
+        [$ana, $bia] = [$this->novata('Ana Teste'), $this->novata('Bia Teste')];
+        $regras = fn(int $quem): array => $this->s->voluntariado->situacao($quem, 'ZZEXEMPLO')['regras'];
+        $marcou = static fn(array $r): array => [$r['versao'], $r['aceita'], $r['mudaram']];
+        $primeira = (int) $regras($ana)['texto_id'];
+        $this->assertSame(['1', false, false], $marcou($regras($ana)));
+
+        $pedir = fn(int $quem, ?int $regrasId, ?string $motivacao = null): array => $this->s->voluntariado->pedir($quem, 'ZZEXEMPLO', $this->aviso($quem), [], $motivacao, $regrasId);
+        $erros = $this->errosDe(fn() => $pedir($ana, null, str_repeat('a', 1001)));
+        $this->assertSame([true, true], [isset($erros['regras']), isset($erros['motivacao'])], 'Everything that is missing is told at once.');
+        $this->assertSame(0, $this->quantas('voluntario_aceite', "tipo = 'aceite'"), 'Nothing was saved.');
+        $this->completar($ana);
+        $this->assertSame(['1', true, false], $marcou($regras($ana)));
+
+        $enviar = function (int $quem, ?int $regrasId): void {
+            $tela = $this->s->inscricoes->formulario($this->campanha, $quem);
+            $this->s->inscricoes->inscrever($this->campanha, $quem, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], self::respostas(), null, $regrasId);
+        };
+        $enviar($ana, null);
+        $enviar($ana, $primeira);
+        $this->assertSame(1, $this->quantas('voluntario_aceite', "pessoa_id = $ana AND texto_id = $primeira"));
+
+        $this->outrasRegras();
+        $this->assertSame([['2', false, true], ['2', false, false]], [$marcou($regras($ana)), $marcou($regras($bia))], 'They changed for Ana. For Bia they are the first ones.');
+        $this->recusa(Recusado::ESTADO, fn() => $pedir($bia, $primeira));
+        $this->assertSame('em_analise', $this->cadastroDe($ana)['estado']);
+        $this->assertSame(['regras'], array_keys($this->errosDe(fn() => $enviar($ana, null))));
+        $enviar($ana, (int) $regras($ana)['texto_id']);
+        $this->assertSame(['2', true, false], $marcou($regras($ana)));
+        $this->assertSame(['1', '2'], $this->banco->coluna("SELECT t.versao FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) WHERE a.pessoa_id = ? AND t.codigo = 'regras-voluntarios' ORDER BY a.aceite_id", [$ana]), 'What she accepted before stays on record.');
+
+        // HR joins her two records. What she accepted on the other one is still hers.
+        $outra = $this->novata('Ana Outra');
+        $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$outra, $ana]);
+        $this->novaRequisicao();
+        $this->assertSame(['2', true, false], $marcou($regras($outra)));
+    }
+
+    /**
+     * New rules take nothing away. Ana was approved and signed up under the
+     * old ones: she keeps both, and can still leave. HR asks Bia for more
+     * information, and she is asked about the new rules when she sends it.
+     */
+    public function testNewRulesTakeNothingAway(): void
+    {
+        [$ana, $bia] = [$this->pronta('Ana Teste'), $this->pronta('Bia Teste')];
+        $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
+        $this->s->analiseCadastros->aprovar((int) $this->cadastroDe($ana)['cadastro_id'], (int) $this->banco->valor("SELECT cargo_id FROM cargo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'juiz'"), $rh, semCpf: true);
+        $candidatura = $this->inscreverPelaPagina($ana);
+        $this->s->analiseCadastros->pedirInformacao((int) $this->cadastroDe($bia)['cadastro_id'], 'Falta algo', $rh);
+
+        $this->outrasRegras();
+
+        $this->assertSame(['aprovado', 'inscrito'], [$this->cadastroDe($ana)['estado'], $this->estado($candidatura)]);
+        $this->s->inscricoes->cancelar($this->campanha, $ana, null);
+        $pedir = fn(?int $regrasId): array => $this->s->voluntariado->pedir($bia, 'ZZEXEMPLO', $this->aviso($bia), [], null, $regrasId);
+        $this->assertSame(['regras'], array_keys($this->errosDe(fn() => $pedir(null))));
+        $this->assertSame('em_analise', $pedir((int) $this->s->programas->regras('ZZEXEMPLO')['texto_id'])['estado']);
+    }
+
+    /** HR publishes another version of the rules. */
+    private function outrasRegras(): void
+    {
+        $this->carregar(['programa' => 'ZZEXEMPLO', 'cadastro' => ['privacidade' => 'privacidade', 'regras' => 'regras-voluntarios'],
+            'textos' => [['codigo' => 'regras-voluntarios', 'versao' => '2', 'titulo' => 'Regras', 'corpo' => 'Outras.', 'endereco' => 'https://exemplo.invalid/regras-2']]]);
+    }
+
     /** "Mudou": the new words go to HR. An empty answer is told together with what else is wrong. */
     public function testTheAnswerAboutTeamsChanged(): void
     {

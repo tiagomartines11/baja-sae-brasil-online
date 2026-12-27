@@ -10,9 +10,10 @@
 	import type { CardOf } from '#lib/screens/perfil/cards.ts';
 	import { isFilledIn } from '#lib/screens/perfil/history.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { isSettled, type Agreement, type Question } from '../answers.ts';
+	import { isSettled, type Question } from '../answers.ts';
 	import type { FormDraft } from '../formDraft.svelte.ts';
 	import { VOLUNTEER_PATH, type Signup } from '../nextStep.ts';
+	import { RulesReply, type VolunteerRules } from '../rulesReply.svelte.ts';
 	import { TeamsReply, type TeamsBefore } from '../teamsReply.svelte.ts';
 	import AgreementText from './AgreementText.svelte';
 	import Field from './Field.svelte';
@@ -28,14 +29,17 @@
 		draft,
 		teams,
 		rules,
+		load,
 		history: historyAtFirst,
 		onsent
 	}: {
 		draft: FormDraft;
 		/** What they answered before. */
 		teams: TeamsBefore;
-		/** Of the program, to read. Null: it has none. */
-		rules: Agreement | null;
+		/** Of the program. Null: it has none. */
+		rules: VolunteerRules | null;
+		/** Asks the API again for this sign-up. */
+		load: () => Promise<{ rules: VolunteerRules | null }>;
 		/** What they did at Baja. Asked when they never said it. Null: this person has no such card. */
 		history: CardOf<'history'> | null;
 		onsent: (answer: Sent) => void;
@@ -44,6 +48,10 @@
 	// The page makes a new one of these for another event.
 	// svelte-ignore state_referenced_locally
 	const reply = new TeamsReply(teams);
+	// svelte-ignore state_referenced_locally
+	const rulesReply = new RulesReply(rules, load);
+	/** Refused, and the page does not know yet whether it was because of new rules. */
+	let isAskingWhy = $state(false);
 	// svelte-ignore state_referenced_locally
 	let history = $state.raw(historyAtFirst);
 	let historyError = $state('');
@@ -66,15 +74,18 @@
 		event.preventDefault();
 		historyError = hasHistory ? '' : 'Adicione um evento, ou marque "Nunca participei".';
 		// All of them, so that everything wrong is said at once.
-		const isRight = [draft.checkAll(), reply.check(), hasHistory].every(Boolean);
+		const isRight = [draft.checkAll(), reply.check(), hasHistory, rulesReply.check()].every(Boolean);
 		if (!isRight) return showWrong();
-		const answer = await draft.send<Sent>({ teams: reply.toSend });
+		isAskingWhy = true;
+		const answer = await draft.send<Sent>({ teams: reply.toSend, rules_id: rulesReply.toSend });
+		if (answer === null && (draft.refusal !== '' || 'rules' in draft.errors) && (await rulesReply.isOutdated())) draft.refusal = '';
+		isAskingWhy = false;
 		if (answer !== null) {
 			isSent = true;
 			return onsent(answer);
 		}
 		if ('teams' in draft.errors) reply.error = draft.errors.teams;
-		if (Object.keys(draft.errors).length > 0) await showWrong();
+		if (Object.keys(draft.errors).length > 0 || rulesReply.error !== '') await showWrong();
 	}
 	async function showWrong() {
 		await tick();
@@ -139,7 +150,7 @@
 			</section>
 		{/each}
 		<section><TeamsAnswer {reply} /></section>
-		{#if rules !== null}<section><Rules {rules} /></section>{/if}
+		<Rules reply={rulesReply} />
 		{#each commitments as question (question.code)}<Field {question} {draft} />{/each}
 
 		{#if draft.privacy !== null}<AgreementText agreement={draft.privacy} />{/if}
@@ -155,7 +166,7 @@
 	</form>
 </div>
 
-{#if draft.refusal !== ''}
+{#if draft.refusal !== '' && !isAskingWhy}
 	<ConfirmDialog
 		title="A inscrição não foi enviada"
 		confirmLabel="Ver minhas inscrições"

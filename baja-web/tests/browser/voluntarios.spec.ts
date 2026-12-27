@@ -8,8 +8,8 @@
  */
 import { expect, fillLogin, test } from './fixtures';
 import {
-	accountOf, addCourse, askToVolunteer, cardOf, CLOSED_EVENT, draftSaved, EVENT_NAME, fillSignup, neverTookPart, openAs, sendSignup, SIGNUP, slowAnswers,
-	COMISSARIOS_EVENT_NAME, COMISSARIOS_SIGNUP, answerTeams, teamAnswer, TEAM_TEXT
+	accountOf, addCourse, askToVolunteer, cardOf, CLOSED_EVENT, draftSaved, EVENT_NAME, fillSignup, neverTookPart, openAs, sendPhoto, sendSignup, SIGNUP, slowAnswers,
+	agreeWithRules, RULES_TICK, COMISSARIOS_EVENT_NAME, COMISSARIOS_SIGNUP, answerTeams, teamAnswer, TEAM_TEXT
 } from './volunteers';
 
 test.beforeEach(({ page }) => slowAnswers(page));
@@ -119,6 +119,7 @@ test('somebody from an old spreadsheet signs up without asking to be a volunteer
 	await neverTookPart(page);
 	await fillSignup(page);
 	await answerTeams(page, 'Não'); // never answered: nothing to confirm
+	await agreeWithRules(page); // the others agreed when they registered
 	await expect(page.getByLabel('Continua igual')).toHaveCount(0);
 	await sendSignup(page);
 	await expect(page.getByText('Falta a aprovação')).toHaveCount(0);
@@ -158,6 +159,41 @@ test('who has a finished degree sees the other sign-up', async ({ page }, info) 
 	await openAs(page, accountOf('formada', info));
 	await expect(page.getByRole('link', { name: `Fazer minha inscrição: ${EVENT_NAME}` })).toBeVisible();
 	await expect(page.locator('main')).not.toContainText(COMISSARIOS_EVENT_NAME);
+});
+
+test('two open events: each has its own button, also with a draft in only one of them', async ({ page }, info) => {
+	// Dalva may sign up for both. A person like her thought that there was
+	// only one, because only the first had a button.
+	await openAs(page, accountOf('doisabertos', info));
+	const card = (name: string) => page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
+	const button = (name: string, label: string) => card(name).getByRole('link', { name: `${label}: ${name}`, exact: true });
+	await expect(button(EVENT_NAME, 'Fazer minha inscrição')).toBeVisible();
+	await expect(button(COMISSARIOS_EVENT_NAME, 'Fazer minha inscrição')).toBeVisible();
+	// No big button that seems to choose for her, and nothing that says she is done.
+	await expect(page.getByRole('link', { name: /minha inscrição/ })).toHaveCount(2);
+	await expect(page.locator('main')).not.toContainText('Você não precisa fazer nada');
+
+	// She begins the second one, and comes back.
+	await button(COMISSARIOS_EVENT_NAME, 'Fazer minha inscrição').click();
+	await neverTookPart(page);
+	// Her last answer, and not only the ones before it.
+	const saved = page.waitForResponse((answer) => answer.url().includes('/signup/draft') && (answer.request().postData() ?? '').includes('"compromisso":true'));
+	await fillSignup(page);
+	expect((await saved).ok()).toBe(true);
+	await page.goto('/voluntarios');
+	await expect(card(COMISSARIOS_EVENT_NAME)).toContainText('Você já começou. O que preencheu está salvo.');
+	await expect(button(EVENT_NAME, 'Fazer minha inscrição')).toBeVisible();
+
+	// Sent: it goes to hers, and the other one can still be begun.
+	await button(COMISSARIOS_EVENT_NAME, 'Continuar minha inscrição').click();
+	await page.getByLabel('Continua igual').check();
+	await expect(page.getByLabel('Competição')).toBeChecked(); // as she left it
+	await page.getByLabel('Li e concordo', { exact: true }).check(); // "I agree" has to be given every time (ValoresConhecidos.php)
+	await sendSignup(page);
+	await page.goto('/voluntarios');
+	await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: COMISSARIOS_EVENT_NAME }) })).toContainText('Inscrito');
+	await expect(card(COMISSARIOS_EVENT_NAME)).toHaveCount(0);
+	await expect(button(EVENT_NAME, 'Fazer minha inscrição')).toBeVisible();
 });
 
 test('the history in the sign-up: filled in once, then one line that can be opened', async ({ page }, info) => {
@@ -222,22 +258,33 @@ test('names to choose from while typing, and words about a team only for "Sim"',
 	await expect(page.getByLabel(TEAM_TEXT)).toHaveAttribute('aria-invalid', 'true');
 });
 
-test('the rules for volunteers: only where the program has them', async ({ page }, info) => {
-	// They come from the JSON file of the program.
+test('the rules for volunteers: a tick for each version, and nothing where the program has none', async ({ page }, info) => {
+	// Frida agreed when she registered: now there is only the link, which the program's JSON file has.
 	await openAs(page, accountOf('formada', info), SIGNUP);
-	const rules = page.getByRole('heading', { name: 'Regras para voluntários' });
-	const link = page.getByRole('link', { name: /^Ler as regras/ });
-	await expect(rules).toBeVisible();
-	await expect(page.getByText('Leia as regras antes de se inscrever.')).toBeVisible();
-	await expect(link).toHaveAttribute('href', 'https://exemplo.invalid/regras');
-	// A program without them: the answer is changed on its way to the page.
+	const agreed = page.getByText('Você já concordou com as regras para voluntários.');
+	const link = page.locator('a[href="https://exemplo.invalid/regras"]');
+	await expect(agreed).toBeVisible();
+	await expect(link).toHaveAttribute('target', '_blank');
+	await expect(page.getByLabel(RULES_TICK)).toHaveCount(0);
+
+	// The rules change from here on: the API's answer is changed on its way to the page.
+	let change: Record<string, unknown> | null = null;
 	await page.route('**/api/app/volunteer/signup?*', async (route) => {
-		await route.fulfill({ json: { ...(await (await route.fetch()).json()), rules: null } });
+		if (route.request().method() !== 'GET') return route.fallback();
+		const screen = await (await route.fetch()).json();
+		await route.fulfill({ json: { ...screen, rules: change === null ? null : { ...screen.rules, ...change } } });
 	});
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Enviar minha inscrição' })).toBeVisible();
-	await expect(rules).toHaveCount(0);
 	await expect(link).toHaveCount(0);
+
+	change = { id: 999999, version: '2', is_accepted: false, have_changed: true };
+	await page.reload();
+	await expect(page.getByText('As regras mudaram desde que você concordou com elas.')).toBeVisible();
+	await page.getByRole('button', { name: 'Enviar minha inscrição' }).click();
+	await expect(page.getByText('Leia as regras e marque que você leu e concorda.')).toBeVisible();
+	await agreeWithRules(page);
+	await expect(page.getByText('Leia as regras e marque que você leu e concorda.')).toHaveCount(0);
 });
 
 test('two events on the same days: which one, and how to leave it', async ({ page }, info) => {
@@ -292,7 +339,7 @@ test('what is missing is said beside each question, and the page goes to the fir
 	await seats.fill('4');
 	await answerTeams(page, 'Sim');
 	await page.getByLabel(TEAM_TEXT).fill('Agora oriento a Equipe Inventada.');
-	await page.getByLabel('Li e concordo').check();
+	await page.getByLabel('Li e concordo', { exact: true }).check();
 	await sendSignup(page);
 
 	// He changes an answer while it is open...
@@ -309,7 +356,7 @@ test('what is missing is said beside each question, and the page goes to the fir
 	await page.getByRole('link', { name: 'Mudar minhas respostas' }).click();
 	await expect(page.getByLabel('Relatórios')).toBeChecked();
 	await page.getByLabel('Continua igual').check();
-	await page.getByLabel('Li e concordo').check(); // agreeing is asked every time
+	await page.getByLabel('Li e concordo', { exact: true }).check(); // agreeing is asked every time
 	await sendSignup(page);
 
 	// ...leaves one part of the event...
@@ -340,8 +387,12 @@ test('what is missing or wrong is said beside its field, and nothing typed is lo
 	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 	await expect(phone).toBeFocused();
 	await expect(page.getByText('Conte pelo menos um curso.')).toBeVisible();
+	await expect(page.getByText('Envie uma foto sua.')).toBeVisible();
+	await expect(page.getByText('Leia as regras e marque que você leu e concorda.')).toBeVisible();
+	await agreeWithRules(page);
 	await phone.fill('11 91234-5678');
 	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
+	await sendPhoto(page);
 	await addCourse(page);
 	await expect(teamAnswer(page, 'Não')).toBeChecked();
 
@@ -361,8 +412,10 @@ test('the same data on two devices: the person chooses, and the rest stays typed
 	await openAs(page, accountOf('aparelhos', info), '/voluntarios/cadastro');
 	await page.getByLabel('Celular, com DDD').fill('11 95555-0001');
 	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
+	await sendPhoto(page);
 	await addCourse(page);
 	await answerTeams(page, 'Não');
+	await agreeWithRules(page);
 
 	// Meanwhile, on the profile, in another window.
 	const other = await page.context().newPage();
@@ -387,8 +440,10 @@ test('the session ends halfway: nothing typed is lost, and it can be sent after 
 	await openAs(page, username, '/voluntarios/cadastro');
 	await page.getByLabel('Celular, com DDD').fill('11 97777-0001');
 	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
+	await sendPhoto(page);
 	await addCourse(page);
 	await answerTeams(page, 'Não');
+	await agreeWithRules(page);
 	await context.clearCookies();
 	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 
@@ -416,6 +471,8 @@ test('HR asked for something: the message, and the way to answer it', async ({ p
 	await expect(teamAnswer(page, 'Não')).toBeChecked();
 	await expect(page.getByLabel('Ano em que concluiu')).toHaveValue('2020');
 	await page.getByLabel('Ano em que concluiu').fill('2018');
+	// She registered before photos were asked for.
+	await sendPhoto(page);
 	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
 	await page.getByRole('link', { name: 'Voltar para Voluntários' }).click();

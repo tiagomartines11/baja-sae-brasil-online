@@ -7,7 +7,7 @@
  * connection.
  */
 import { expect, fillLogin, test } from './fixtures';
-import { accountOf, cardOf, linksOf, openAs, slowAnswers } from './volunteers';
+import { accountOf, cardOf, expectPhoto, linksOf, openAs, picture, sendPhoto, slowAnswers } from './volunteers';
 
 test.beforeEach(({ page }) => slowAnswers(page));
 
@@ -317,4 +317,35 @@ test('that link, opened with another account, changes nothing and says why', asy
 	await page.getByRole('link', { name: 'Ir para o meu perfil' }).click();
 	await expect(cardOf(page, 'Contato')).toBeVisible();
 	await expect(cardOf(page, 'Contato')).not.toContainText('emailoutra-');
+});
+
+test('the photo: one that is no good is refused, and a good one can be changed and deleted', async ({ page }, info) => {
+	await openAs(page, accountOf('fotoperfil', info), '/perfil');
+	const card = cardOf(page, 'Foto');
+	await expect(card).toContainText('Use uma foto nítida do seu rosto');
+	const field = card.getByLabel('Escolher foto');
+	await field.setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') });
+	await expect(card).toContainText('Não conseguimos abrir este arquivo.');
+	await field.setInputFiles(picture(200, 900));
+	await expect(card).toContainText('Esta foto é pequena demais.');
+
+	// "Cancelar" sends nothing.
+	await field.setInputFiles(picture());
+	const cut = page.getByRole('dialog', { name: 'Ajuste a sua foto' });
+	await cut.getByRole('button', { name: 'Cancelar' }).click();
+	await expect(cut).toHaveCount(0);
+	await expect(card).toContainText('Sem foto');
+
+	await sendPhoto(page);
+	const first = await page.getByRole('img', { name: 'A sua foto' }).getAttribute('src');
+	await sendPhoto(page);
+	await expect(page.getByRole('img', { name: 'A sua foto' })).not.toHaveAttribute('src', first!);
+	expect((await page.request.get(first!)).status(), 'the old one is nowhere').toBe(404);
+	await page.reload();
+	await expectPhoto(page, 'A sua foto');
+
+	await card.getByRole('button', { name: 'Apagar a foto' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click();
+	await expect(card).toContainText('Sem foto');
+	await expect(card.getByLabel('Escolher foto')).toBeFocused();
 });

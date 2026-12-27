@@ -44,6 +44,24 @@ abstract class AppHttpTestCase extends ForumSessionTestCase
         }
     }
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::forgetRequestCounts();
+    }
+
+    /**
+     * Everybody's minute starts again. The tests make far more requests as
+     * juiz1 than a person would, and the limits are counted for real: one
+     * test would use up the minute of the next.
+     */
+    protected static function forgetRequestCounts(): void
+    {
+        $redis = new \Redis();
+        $redis->connect((string) getenv('REDIS_HOST'), (int) getenv('REDIS_PORT'));
+        $redis->del($redis->keys('rate_limit:*'));
+    }
+
     protected function forumUserId(string $username): int
     {
         $statement = $this->forumDb()->prepare('SELECT user_id FROM phpbb_users WHERE username_clean = ?');
@@ -94,20 +112,6 @@ abstract class AppHttpTestCase extends ForumSessionTestCase
             ['Content-Type: application/x-www-form-urlencoded', 'Origin: ' . self::APP]
         );
         $this->assertSame(self::APP . '/entrar/retorno', $response['location'], 'the forum did not send the browser back to the app, logged in');
-    }
-
-    /**
-     * Starts the count of requests per minute (Limits) from zero, for everybody.
-     * For a test that makes more requests than a person would: without this the
-     * API refuses it with a 429, and the tests that run after it as well.
-     */
-    protected function forgetRequestCounts(): void
-    {
-        $redis = new \Redis();
-        $redis->connect((string) getenv('REDIS_HOST'), (int) getenv('REDIS_PORT'));
-        foreach ($redis->keys('rate_limit:*') as $key) {
-            $redis->del($key);
-        }
     }
 
     /** The headers the app sends when saving. @return array<string, string> */

@@ -1,6 +1,6 @@
 /**
- * What /voluntarios says to somebody we know: where they stand, and the one
- * thing to do now.
+ * What /voluntarios says to somebody we know: where they stand, what to do
+ * first, and what each open event has for them.
  */
 import type { components } from '#lib/api/app-api.d.ts';
 import { dayLabel, momentLabel } from './dates.ts';
@@ -38,7 +38,32 @@ export function maySignUp(registration: Registration): boolean {
 	return registration !== null && registration.state !== 'rascunho' && registration.state !== 'recusado';
 }
 
-/** Null when there is nothing for the person to do now. */
+/** The button of an open event's card. The event's name is not on it: the page says it to a screen reader. */
+export interface EventStep {
+	label: string;
+	/** Above the button. */
+	note: string | null;
+}
+
+/** Null: nothing to do about this event now, or the registration does not let them sign up yet. */
+export function eventStep({ code }: Pick<OpenEvent, 'code'>, { registration, signups }: Pick<Me, 'registration' | 'signups'>): EventStep | null {
+	if (!maySignUp(registration)) return null;
+	const signup = signups.find(({ event }) => event.code === code);
+	if (signup === undefined) return { label: 'Fazer minha inscrição', note: null };
+	if (signup.state === 'draft') return { label: 'Continuar minha inscrição', note: 'Você já começou. O que preencheu está salvo.' };
+	if (signup.state === 'sent' && signup.has_unsent_changes) return { label: 'Ver minha inscrição', note: 'Você mudou respostas e ainda não enviou as mudanças.' };
+	return null;
+}
+
+/** The open events they have not signed up for: never, or only in a draft. */
+export const notSignedUp = (openEvents: OpenEvent[], signups: Signup[]): OpenEvent[] =>
+	openEvents.filter(({ code }) => !signups.some(({ event, state }) => event.code === code && state !== 'draft'));
+
+/**
+ * The big button, above everything else. It is never about choosing an open
+ * event: each of them has its own (eventStep), or a person with two would
+ * think that there is only one. Null when there is no such thing to do.
+ */
 export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[]): NextStep | null {
 	if (registration?.state === 'recusado') return null;
 	const register = (label: string, reason: string) => ({ label, reason, address: REGISTRATION_PATH });
@@ -53,24 +78,15 @@ export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[])
 		const missing = parts.flatMap(({ to_do }) => to_do.filter(isTheirs)).map(({ name }) => name);
 		if (missing.length > 0) return { label: `Ver o que falta: ${event.name}`, reason: `Falta: ${missing.join(', ')}.`, address: signupPath(event.code) };
 	}
-	const signupOf = (event: OpenEvent) => signups.find((signup) => signup.event.code === event.code);
-	for (const event of openEvents) {
-		const signup = signupOf(event);
-		const address = signupPath(event.code);
-		if (signup === undefined) return { label: `Fazer minha inscrição: ${event.name}`, reason: 'Diga do que quer participar e quando pode.', address };
-		if (signup.state === 'draft') return { label: `Continuar minha inscrição: ${event.name}`, reason: 'Você já começou. O que preencheu está salvo.', address };
-		if (signup.has_unsent_changes && signup.state === 'sent') {
-			return { label: `Ver minha inscrição: ${event.name}`, reason: 'Você mudou respostas e ainda não enviou as mudanças.', address };
-		}
-	}
 	// On file from past years, and nothing to sign up for: they may confirm it already.
-	if (!isRegistrationDone(registration)) return register('Conferir meu cadastro', 'Já temos os seus dados de outros anos. Confira e envie: é uma vez só.');
+	// With something to sign up for, the sign-up asks for what is missing.
+	if (!isRegistrationDone(registration) && !openEvents.some((event) => eventStep(event, { registration, signups }) !== null)) return register('Conferir meu cadastro', 'Já temos os seus dados de outros anos. Confira e envie: é uma vez só.');
 	return null;
 }
 
-/** When there is nothing to do now. */
-export const nothingToDo = ({ signups }: Me, openEvents: OpenEvent[]) =>
-	openEvents.length === 0 && signups.length === 0 ? 'Nenhuma inscrição aberta agora. Quando abrir, ela aparece aqui.' : 'Tudo certo. Você não precisa fazer nada agora.';
+/** Said when there is nothing to do now. Null: the cards of the events say what there is. */
+export const nothingToDo = (me: Me, openEvents: OpenEvent[]): string | null =>
+	openEvents.some((event) => eventStep(event, me) !== null) ? null : openEvents.length === 0 && me.signups.length === 0 ? 'Nenhuma inscrição aberta agora. Quando abrir, ela aparece aqui.' : 'Tudo certo. Você não precisa fazer nada agora.';
 
 /** The link to a sign-up. Closed, the answers cannot change, and leaving is still possible. */
 export function signupLinkText({ state, is_open }: Signup): string {

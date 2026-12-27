@@ -198,8 +198,16 @@ services:
       FORMULA_ENGINE: ${FORMULA_ENGINE:-}
       # Text-to-speech for timer sounds. Unset hides the feature.
       TTS_URL: http://tts:5000
+      # Where people's photos are kept. See .env.example.
+      ARMAZENS: ${ARMAZENS:-local}
+      ARMAZEM_LOCAL_TIPO: pasta
+      ARMAZEM_LOCAL_PASTA: /var/lib/baja-arquivos
+      ARMAZEM_DE_FOTO_VOLUNTARIO: ${ARMAZEM_DE_FOTO_VOLUNTARIO:-local}
     volumes:
       - ${BAJA_APP_PATH:-../baja-php}:/var/www/html
+      # People's photos. Only this service and the backup may have it: NEVER
+      # nginx, which would make them public. tests/listen-modes checks.
+      - baja_arquivos:/var/lib/baja-arquivos
     depends_on:
       mysql:
         condition: service_healthy
@@ -300,6 +308,7 @@ services:
       - phpbb_baja_html:/state/phpbb-baja:ro
       - phpbb_formula_html:/state/phpbb-formula:ro
       - ${BAJA_APP_PATH:-../baja-php}/juiz/sons:/state/baja-app-sons:ro
+      - baja_arquivos:/state/baja-arquivos:ro
       # The stack's own .env, read-only, for the secrets-recovery copy: it
       # is encrypted to the ESCROW key alone and uploaded to secrets/ when
       # it changes. Nothing on the server can decrypt that copy. See
@@ -425,6 +434,7 @@ volumes:
   redis_data:
   phpbb_baja_html:
   phpbb_formula_html:
+  baja_arquivos:
 
 networks:
   baja:

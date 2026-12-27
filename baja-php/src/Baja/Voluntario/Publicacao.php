@@ -36,7 +36,7 @@ final class Publicacao
     public const FALTA_CONFIRMACAO = 'Falta na rodada o item de confirmar presença: o e-mail do resultado pede que a pessoa confirme na página dela, e sem o item não há botão. '
         . 'Peça a quem cuida do sistema para pôr na rodada, no arquivo da campanha, um item ativo do tipo "confirmacao", e carregar o arquivo de novo.';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Selecoes $selecoes, private Candidaturas $candidaturas, private Fila $fila)
+    public function __construct(private Banco $banco, private Clock $relogio, private Selecoes $selecoes, private Candidaturas $candidaturas, private Fila $fila, private SigilosasPorLugar $sigilosas)
     {
     }
 
@@ -56,6 +56,7 @@ final class Publicacao
             $sem = array_filter($this->pessoasDa($rodadaId), static fn(array $p) => self::semResultado($p['estado']));
             $this->candidaturas->aplicarSelecao(array_fill_keys(array_column($sem, 'candidatura_id'), EstadoCandidatura::LISTA_DE_ESPERA), 'Publicação do resultado, sem ter passado por uma seleção', $autor->getUserId());
             $this->banco->executar('UPDATE voluntario_rodada SET resultado_publicado_em = ?, resultado_publicado_por = ? WHERE rodada_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $rodadaId]);
+            $this->sigilosas->publicou((int) $r['campanha_id']); // After the lines above: only now has everybody their final state.
             if (self::mandaEmails($r, $this->relogio->now()->format('Y-m-d'))) {
                 $this->avisar($r);
             }

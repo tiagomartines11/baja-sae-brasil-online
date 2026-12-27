@@ -220,18 +220,18 @@ final class Entrada
      * ties of the past (pessoa_vinculo) are not looked at.
      *
      * @param array<int, int|string> $atividades atividade_id of the round => atividade_catalogo_id
-     * @return array<int, array{resultado: string, equipes: string[], atividades: int[]}> by person. resultado: RelacoesEquipe::AGUARDA or a ResultadoRelacao;
+     * @return array<int, array{resultado: string, equipes: string[], atividades: int[]}> by person. resultado: RelacoesEquipe::AGUARDA, RelacoesEquipe::SEM_VINCULO or a ResultadoRelacao;
      *         equipes, atividades: what a restriction keeps them out of, the activities being those of the round (atividade_id), with everything under each
      */
     private function relacoes(string $programa, array $atividades, ArvoreAtividades $arvore): array
     {
         $relacoes = $restricoes = [];
         foreach ($this->banco->linhas(
-            Pessoas::DONO . ', relacoes AS (' . RelacoesEquipe::sql() . ') SELECT r.raiz, r.resultado, x.equipe, x.atividade_catalogo_id FROM relacoes r LEFT JOIN pessoa_relacao_restricao x USING (avaliacao_id) ORDER BY r.raiz, r.lugar, x.restricao_id',
+            Pessoas::DONO . ', relacoes AS (' . RelacoesEquipe::sql() . ') SELECT r.raiz, r.resultado, r.aguarda, x.equipe, x.atividade_catalogo_id FROM relacoes r LEFT JOIN pessoa_relacao_restricao x USING (avaliacao_id) ORDER BY r.raiz, r.lugar, x.restricao_id',
             [$this->programas->doCadastro($programa)]
         ) as $l) {
             $raiz = (int) $l['raiz'];
-            $relacoes[$raiz] ??= $l['resultado'] ?? RelacoesEquipe::AGUARDA; // The first one is the one that counts.
+            $relacoes[$raiz] ??= $l['resultado'] ?? ($l['aguarda'] ? RelacoesEquipe::AGUARDA : RelacoesEquipe::SEM_VINCULO); // The first one is the one that counts.
             $restricoes[$raiz]['equipes'][] = $l['equipe'];
             $restricoes[$raiz]['atividades'][] = $l['atividade_catalogo_id'];
         }

@@ -7,6 +7,7 @@
  * computer, because both run at the same time.
  */
 import { readFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
 import { type Page, type TestInfo } from '@playwright/test';
 import { expect, expectLoggedInAs, fillLogin } from './fixtures';
 
@@ -70,7 +71,7 @@ export async function fillSignup(page: Page) {
 	const when = page.getByRole('group', { name: 'Quando você pode trabalhar?' });
 	await when.getByRole('checkbox').first().check();
 	await when.getByLabel('Tarde').check();
-	await page.getByLabel('Li e concordo').check();
+	await page.getByLabel('Li e concordo', { exact: true }).check();
 }
 
 /** "Nunca participei", and waits until it is saved. */
@@ -103,6 +104,44 @@ export async function addCourse(page: Page) {
 export const teamAnswer = (page: Page, answer: 'Não' | 'Sim') => page.getByRole('group', { name: TEAM_QUESTION }).getByRole('radio', { name: answer, exact: true });
 export const answerTeams = (page: Page, answer: 'Não' | 'Sim') => teamAnswer(page, answer).check();
 
+/** Asked once for each version: when they register, or at a sign-up of somebody who never did. */
+export const RULES_TICK = 'Li e concordo com as regras para voluntários';
+export const agreeWithRules = (page: Page) => page.getByLabel(RULES_TICK).check();
+
+/** A made-up picture, as a PNG file: one colour, and never a photo of somebody. */
+export function picture(width = 600, height = 800, colour = [40, 110, 160]) {
+	const part = (name: string, data: Buffer) => {
+		const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+		const named = Buffer.concat([Buffer.from(name), data]);
+		size.writeUInt32BE(data.length);
+		sum.writeUInt32BE(crc32(named));
+		return Buffer.concat([size, named, sum]);
+	};
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header.set([8, 2], 8); // 8 bits for each of red, green and blue
+	const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from(colour))]);
+	const rows = deflateSync(Buffer.concat(Array<Buffer>(height).fill(row)));
+	const buffer = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), part('IHDR', header), part('IDAT', rows), part('IEND', Buffer.alloc(0))]);
+	return { name: 'foto.png', mimeType: 'image/png', buffer };
+}
+
+/** The photo itself, once it is on the page and not only its frame. */
+export async function expectPhoto(page: Page, name: string) {
+	const photo = page.getByRole('img', { name });
+	await expect(photo).toBeVisible();
+	await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+}
+
+/** Chooses a photo and keeps the square that is offered. */
+export async function sendPhoto(page: Page) {
+	await page.getByLabel('Escolher foto').or(page.getByLabel('Trocar a foto')).setInputFiles(picture());
+	await page.getByRole('dialog', { name: 'Ajuste a sua foto' }).getByRole('button', { name: 'Usar esta foto' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expectPhoto(page, 'A sua foto');
+}
+
 /** What is asked of somebody who wants to be a volunteer, up to "Recebemos". The phone may be on file already. */
 export async function askToVolunteer(page: Page, { hasPhone = false } = {}) {
 	await expect(page.getByRole('heading', { name: 'Quero ser voluntário' })).toBeVisible();
@@ -110,8 +149,10 @@ export async function askToVolunteer(page: Page, { hasPhone = false } = {}) {
 	if (hasPhone) await expect(page.getByLabel('Celular, com DDD')).toHaveCount(0);
 	else await page.getByLabel('Celular, com DDD').fill('11 91234-5678');
 	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
+	await sendPhoto(page);
 	await addCourse(page);
 	await answerTeams(page, 'Não');
+	await agreeWithRules(page);
 	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
 }

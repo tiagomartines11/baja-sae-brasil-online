@@ -42,7 +42,8 @@ const MISSING: Record<string, string> = {
 	school: 'Escreva o nome da escola.',
 	year: 'Escreva o ano.',
 	...TEAMS_QUESTION.missing,
-	shirt: 'Escolha um tamanho.'
+	shirt: 'Escolha um tamanho.',
+	photo: 'Envie uma foto sua.'
 };
 
 export class CardDraft {
@@ -75,6 +76,11 @@ export class CardDraft {
 		this.suggestions = {};
 		this.newer = null;
 		this.failure = '';
+	}
+
+	/** The card was saved in another way, as a photo is (PhotoField.svelte). */
+	replace(card: Card): void {
+		this.#open(card);
 	}
 
 	// ---- Fields --------------------------------------------------------------
@@ -229,6 +235,7 @@ export class CardDraft {
 	/** Saves the card. Returns it as it is now, or null when it was not saved: the draft then says why. */
 	async save(privacyId: number): Promise<Card | null> {
 		if (this.isSaving || this.checkAll() !== null) return null;
+		if (this.card.code === 'photo') return this.card; // saved when it was chosen
 		this.isSaving = true;
 		this.failure = '';
 		try {
@@ -284,6 +291,8 @@ function startValues(card: Card): Values {
 			return { has_tie: card.data.has_tie, text: card.data.text ?? '' };
 		case 'preferences':
 			return { receives_invitations: card.data.receives_invitations, shirt: card.data.shirt ?? '' };
+		case 'photo':
+			return { photo: card.data.photo };
 		case 'history':
 			return {};
 	}

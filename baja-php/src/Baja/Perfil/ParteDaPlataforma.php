@@ -18,11 +18,11 @@ interface ParteDaPlataforma
     public function participa(int $pessoaId, string $programaId): bool;
 
     /**
-     * The fields it uses, as "card.field".
+     * The fields it uses, as "card.field". A program may ask for more than another.
      *
      * @return array<string, array{obrigatorio: bool, porque: string}> porque: one line for the person, why we ask
      */
-    public function campos(): array;
+    public function campos(string $programaId): array;
 
     /** The cards only this part has. @return Cartao[] */
     public function cartoes(): array;
