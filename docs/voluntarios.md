@@ -383,8 +383,8 @@ From the open sign-up to the published result, for each round:
 7. **Publish** (`publicacao->publicar`). This one sends the e-mails.
 
 A run needs the round linked to its event, a limit of people, at least one
-open demand line, and rules (they may be empty). `selecoes->falta` says what is
-missing.
+open demand line, rules (they may be empty), and an active item of type
+`confirmacao`, where the selected confirm. `selecoes->falta` says what is missing.
 
 ### The hours of a normal day
 
