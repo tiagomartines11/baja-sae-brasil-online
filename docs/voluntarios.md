@@ -1495,7 +1495,7 @@ the contract. In the order HR uses them:
 | the rounds where this user may write the demand | `demandas->minhas($user)`: HR, or who leads an activity |
 | what a line may have: days, activities, ranks, credentials | `demandas->opcoes($rodadaId, $user)`: HR, or who leads an activity of the round |
 | demand: the lines, one line, its changes | `demandas->listar`, `salvar`, `fechar`, `reabrir`, `mudancas`. Before publishing, a line may change or be closed also when an approved selection put people on it: the approval stops counting. After that it is `EM_USO` |
-| who leads each activity | `lideres->daRodada`, `nomear`, `tirar` |
+| who leads each activity | `lideres->daRodada`, `nomear`, `tirar`. `motivo` says why somebody has no access: `sem_conta` (they must sign in with a forum account first), `sem_papel` (they connected one later: appoint them again), `tirado` (taken away on the users' page) or `terminou` (the round is over) |
 | rules: write, try, publish | `regras->fatos`, `ler`, `salvar`, `publicar`, `descartar` (a draft). `RegrasInvalidas::$erros` has a message for each block |
 | the public rules, on the sign-up page | `regras->publicas($rodadaId)`, no login |
 | requests of head judges | `pedidosChefe->listar`, `registrar`, `retirar` |

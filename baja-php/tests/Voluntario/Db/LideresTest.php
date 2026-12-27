@@ -86,7 +86,7 @@ final class LideresTest extends SelecaoDbTestCase
         $this->assertSame((int) $login->getUserId(), (int) $this->banco->valor('SELECT user_id FROM pessoa WHERE pessoa_id = ?', [$leo]));
         $this->assertSame([true, true, false, false], array_map(fn(string $a) => $this->pode($login, $a), ['projeto', 'projeto-suspensao', 'final', 'seguranca']));
         $this->assertFalse(Authorization::can($login, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa('ZZEXEMPLO')));
-        $this->assertSame([$this->local('projeto') => [['pessoa_id' => $leo, 'nome' => 'Leo Teste', 'tem_acesso' => true]]], $this->s->lideres->daRodada($this->rodada, $this->gerente));
+        $this->assertSame([$this->local('projeto') => [['pessoa_id' => $leo, 'nome' => 'Leo Teste', 'tem_acesso' => true, 'motivo' => null]]], $this->s->lideres->daRodada($this->rodada, $this->gerente));
     }
 
     /** Appointing twice is appointing once. */
@@ -118,8 +118,44 @@ final class LideresTest extends SelecaoDbTestCase
         $this->doPrograma($eva);
         $antes = $this->quantas('user');
         $this->assertFalse($this->s->lideres->nomear($this->local('final'), $eva, $this->rh));
-        $this->assertSame([['pessoa_id' => $eva, 'nome' => 'Eva Teste', 'tem_acesso' => false]], $this->s->lideres->daRodada($this->rodada, $this->rh)[$this->local('final')]);
+        $this->assertSame([['pessoa_id' => $eva, 'nome' => 'Eva Teste', 'tem_acesso' => false, 'motivo' => 'sem_conta']], $this->s->lideres->daRodada($this->rodada, $this->rh)[$this->local('final')]);
         $this->assertSame($antes, $this->quantas('user'));
+    }
+
+    /**
+     * WHY A LEADER HAS NO ACCESS, because HR does something different in each
+     * case. Eva is appointed before connecting an account (sem_conta). She
+     * connects one, which by itself gives no role (sem_papel). HR appoints her
+     * again, and she has access. Somebody takes the role away on the users'
+     * page (tirado). Appointed once more, it lasts until the round is over
+     * (terminou).
+     */
+    public function testWhyThereIsNoAccess(): void
+    {
+        $eva = $this->pessoa('Eva Teste');
+        $this->doPrograma($eva);
+        $final = $this->local('final');
+        $ver = function () use ($final): array {
+            [$l] = $this->s->lideres->daRodada($this->rodada, $this->rh)[$final];
+            return [$l['tem_acesso'], $l['motivo']];
+        };
+        $this->assertFalse($this->s->lideres->nomear($final, $eva, $this->rh));
+        $this->assertSame([false, 'sem_conta'], $ver());
+
+        $this->forum[987654] = 'zzrbac_eva';
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = 987654 WHERE pessoa_id = ?', [$eva]);
+        $this->assertSame([false, 'sem_papel'], $ver());
+
+        $this->assertTrue($this->s->lideres->nomear($final, $eva, $this->rh));
+        $this->assertSame([true, null], $ver());
+
+        $this->banco->executar("UPDATE user_role SET revoked_at = ? WHERE scope_type = 'atividade' AND scope_id = ?", [self::ABERTA, (string) $final]);
+        $this->assertSame([false, 'tirado'], $ver());
+
+        $this->assertTrue($this->s->lideres->nomear($final, $eva, $this->rh));
+        $this->assertSame([true, null], $ver(), 'the old one, taken away, does not matter');
+        $this->clock->moveTo('2099-06-01 10:00:00');
+        $this->assertSame([false, 'terminou'], $ver());
     }
 
     /** The username already has a login, from judging before. It is the same account, so that one is used. If it belongs to another person's record, nothing happens. */
