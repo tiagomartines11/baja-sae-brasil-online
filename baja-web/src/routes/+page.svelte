@@ -107,7 +107,18 @@
 			{#if links.length > 0}
 				<h2>{section.title}</h2>
 				<ul>
-					{#each links as link (link.url)}<li><a href={link.url}>{link.label}</a></li>{/each}
+					{#each links as link (link.url)}
+						<!-- Scores are typed in the app; the judge area's page stays one press away. -->
+						<li>
+							{#if link.scores_prova === null}
+								<a href={link.url}>{link.label}</a>
+							{:else}
+								{@const scores = `/notas?evt=${encodeURIComponent(event.id)}&p=${encodeURIComponent(link.scores_prova)}`}
+								<a href={link.counts_laps ? link.url : scores}>{link.label}</a>
+								<a class="second" href={link.counts_laps ? scores : link.url}>{link.counts_laps ? 'Digitar notas' : 'Página antiga'}</a>
+							{/if}
+						</li>
+					{/each}
 				</ul>
 			{/if}
 		{/each}
@@ -153,8 +164,13 @@
 		padding: 0;
 		list-style: none;
 	}
+	li {
+		display: flex;
+		gap: var(--space-2);
+	}
 	li a {
 		display: flex;
+		flex: 1;
 		align-items: center;
 		min-height: 56px;
 		padding: var(--space-2) var(--space-4);
@@ -164,6 +180,11 @@
 		color: var(--ink);
 		font: 600 17px/24px var(--font-data);
 		text-decoration: none;
+	}
+	li .second {
+		flex: none;
+		color: var(--link);
+		font-size: 15px;
 	}
 	li a:hover {
 		border-color: var(--action);
