@@ -14,7 +14,7 @@ final class PersonRecordTest extends HrApiTestCase
     /** Everything that helps to decide is there. The full CPF is not: only that there is one, masked. */
     public function testWhatTheRecordHas(): void
     {
-        $id = $this->waiting('Ana Teste', '123123123', ['vinculo-equipe' => 'Fui da Equipe Inventada até 2080.']);
+        $id = $this->waiting('Ana Teste', '123123123', ['teams' => 'Fui da Equipe Inventada até 2080.']);
         $person = $this->personOf($id);
         $activity = $this->s->cadastros->salvar('atividade_catalogo', self::PROGRAM, 'zz-projeto', ['nome' => 'Projeto de teste']);
         $this->s->historico->registrar($person, ['atividade_catalogo_id' => $activity, 'certeza' => 'confirmado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
@@ -29,8 +29,7 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertSame('assessor', $record['suggested_rank']['code']);
         $this->assertStringEndsWith(substr(self::cpf('123123123'), -3), $record['cpf_masked']);
         $this->assertStringNotContainsString(self::cpf('123123123'), (string) json_encode($record));
-        // What she answered, with the questions as they were asked.
-        $this->assertContains('Você tem algum vínculo com alguma equipe de baja', array_column($record['answers'], 'text'));
+        $this->assertSame('(11) 91111-1111', $record['phone']);
     }
 
     /** She typed a CPF that is on somebody else's record. HR sees it, with whom, and she does not. */
@@ -160,5 +159,77 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertSame(['connected', 'ana.nova'], array_values($this->record($hr, $id)->body['account']));
         // No forum account ever becomes a row of the judge area.
         $this->assertSame(0, $this->quantas('user', "username LIKE 'ana%'"));
+    }
+
+    /**
+     * Ana's phone, from an old spreadsheet, was never right, and nobody
+     * confirmed her courses. HR reads what is wrong and what is missing, with
+     * the same words she does, and finds her with the filter.
+     */
+    public function testWhatIsMissingOrWrongInTheProfile(): void
+    {
+        $id = $this->waiting('Ana Teste', change: ['motivation' => 'Quero ajudar as equipes.']);
+        $this->waiting('Bia Teste', '222333444');
+        $hr = $this->hr();
+        $this->assertSame([[], [], 'Quero ajudar as equipes.'], [$this->record($hr, $id)->body['missing'], $this->record($hr, $id)->body['wrong'], $this->record($hr, $id)->body['motivation']]);
+        $this->assertSame([], $this->listed($hr, ['attention' => 'phone']));
+
+        $this->banco->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$this->personOf($id)]);
+        $this->banco->executar('UPDATE pessoa_formacao SET confirmada_em = NULL WHERE pessoa_id = ?', [$this->personOf($id)]);
+        $record = $this->record($hr, $id)->body;
+        $this->assertContains('contact.phone', array_column($record['wrong'], 'field'));
+        $this->assertSame(['phone' => 'wrong', 'items' => 'confirm'], array_intersect_key(array_column($record['missing'], 'reason', 'field'), ['phone' => 0, 'items' => 0]));
+        $this->assertSame(['Ana Teste'], array_column($this->listed($hr, ['attention' => 'phone']), 'name'));
+        $this->assertRefused(422, 'invalid_fields', $this->manage($hr, 'registrations', ['filters' => ['attention' => 'cpf'], 'page' => 1]));
+    }
+
+    /**
+     * HR checked Ana's document, and then she changed her name. The check
+     * stays until HR looks at the two names. She changes it once more while
+     * HR has the page open: HR has to look again. Then HR asks for a new check.
+     */
+    public function testANameThatChangedAfterTheIdentityWasChecked(): void
+    {
+        $id = $this->waiting('Ana Teste');
+        $ana = new Caller($this->s->pessoas->contaForum($this->personOf($id)), 'ana', null);
+        $hr = $this->hr();
+        $this->manage($hr, 'registration/check-identity', ['id' => $id, 'means' => 'gov.br', 'cpf' => self::cpf('123123123')]);
+        $decide = fn(string $name, bool $keeps) => $this->manage($hr, 'registration/check-name', ['id' => $id, 'name' => $name, 'keeps_check' => $keeps]);
+        $this->assertRefused(409, 'not_possible_now', $decide('Ana Teste', true));
+
+        $this->saveCard($ana, 'identity', ['name' => 'Ana Teste da Silva']);
+        $record = $this->record($hr, $id)->body;
+        $this->assertSame(['Ana Teste', 'Ana Teste da Silva', true], [$record['name_change']['before'], $record['name_change']['after'], $record['identity_checked']]);
+        $this->assertContains('name_changed', $record['to_check']);
+        $this->assertSame([$id], array_column($this->listed($hr, ['attention' => 'name']), 'id'));
+
+        $this->saveCard($ana, 'identity', ['name' => 'Ana da Silva']);
+        $this->assertRefused(409, 'out_of_date', $decide('Ana Teste da Silva', true));
+        $this->assertTrue($this->record($hr, $id)->body['identity_checked']);
+        $this->assertSame(200, $decide('Ana da Silva', false)->status);
+        $record = $this->record($hr, $id)->body;
+        $this->assertSame([null, false], [$record['name_change'], $record['identity_checked']]);
+    }
+
+    /** Ana says that something we recorded is wrong. HR checks, and it is right: she reads that somebody looked. */
+    public function testAMistakePointedOutInTheHistory(): void
+    {
+        [$id, $bia] = [$this->waiting('Ana Teste'), $this->waiting('Bia Teste', '222333444')];
+        $person = $this->personOf($id);
+        $ana = new Caller($this->s->pessoas->contaForum($person), 'ana', null);
+        $fact = $this->s->historico->registrar($person, ['atividade_catalogo_id' => $this->s->cadastros->idDoCodigo('atividade_catalogo', self::PROGRAM, 'projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
+        $this->assertSame(200, $this->ask('POST', $ana, 'profile/history/mistake', ['id' => $fact, 'text' => 'Fui em outra atividade.'])->status);
+
+        $hr = $this->with('volunteer_manager');
+        [$line] = $this->listed($hr, ['attention' => 'history']);
+        $this->assertSame([$id, 1], [$line['id'], $line['mistakes']]);
+        $mistake = $this->record($hr, $id)->body['history'][0]['mistake'];
+        $this->assertSame('Fui em outra atividade.', $mistake['text']);
+        $this->assertRefused(409, 'out_of_date', $this->manage($hr, 'registration/mistake-is-right', ['id' => $bia, 'mistake' => $mistake['id']]));
+        $this->assertSame(200, $this->manage($hr, 'registration/mistake-is-right', ['id' => $id, 'mistake' => $mistake['id']])->status);
+        $this->assertRefused(409, 'out_of_date', $this->manage($hr, 'registration/mistake-is-right', ['id' => $id, 'mistake' => $mistake['id']]));
+        $this->assertNull($this->record($hr, $id)->body['history'][0]['mistake']);
+        $seen = $this->card($ana, 'history')['data']['facts'][0];
+        $this->assertSame([false, true], [$seen['is_disputed'], $seen['is_settled']]);
     }
 }

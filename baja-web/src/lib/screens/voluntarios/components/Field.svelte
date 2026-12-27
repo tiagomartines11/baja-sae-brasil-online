@@ -1,10 +1,8 @@
 <!--
 	One question of a form, whatever its type.
 
-	The error is read once, when the field appears: after "Enviar" the page
-	goes to the section with the first one, so the field is new. While somebody
-	is answering, nothing appears next to what they touch. Once they answer, the
-	error goes, and its room stays.
+	What is wrong is said when somebody leaves the field, and after "Enviar".
+	Its room is always there, so nothing moves when it comes or goes.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -20,8 +18,8 @@
 
 	const id = $derived(`q-${question.code}`);
 	const field = $derived(draft.states[question.code]);
-	const error = untrack(() => draft.errors[question.code]);
-	const isWrong = $derived(error !== undefined && question.code in draft.errors);
+	const error = $derived(draft.errors[question.code] ?? '');
+	const isWrong = $derived(error !== '');
 	const describedBy = $derived(`${id}-help ${id}-error`);
 
 	// An answer we have but do not show: the CPF, or a sensitive one.
@@ -91,6 +89,7 @@
 			aria-invalid={isWrong}
 			value={field.value as string}
 			oninput={(event) => draft.set(question, event.currentTarget.value)}
+			onblur={() => draft.leave(question)}
 		/>
 	{:else if question.type === 'data'}
 		<input
@@ -173,20 +172,18 @@
 			Concordo com este uso da minha resposta
 		</label>
 	{/if}
-	{#if error !== undefined}
-		<p id="{id}-error" class="error" class:unused={!isWrong}>{error}</p>
-	{/if}
+	<p id="{id}-error" class="error" role="status">{error}</p>
 {/snippet}
 
-<!-- data-question: where the page goes for the first error. -->
+<!-- data-wrong: where the page goes for the first error. -->
 {#if isSingle}
-	<div class="question" class:had-error={error !== undefined} class:wrong={isWrong} data-question={question.code}>
+	<div class="question" data-wrong={isWrong} data-question={question.code}>
 		<label class="title" for={id}>{@render title()}</label>
 		{@render help()}
 		{@render answer()}
 	</div>
 {:else}
-	<fieldset class="question" class:had-error={error !== undefined} class:wrong={isWrong} data-question={question.code}>
+	<fieldset class="question" data-wrong={isWrong} data-question={question.code}>
 		<legend class="title" class:visually-hidden={question.type === 'aceite'}>{@render title()}</legend>
 		{@render help()}
 		{@render answer()}
@@ -196,11 +193,10 @@
 <style>
 	.question {
 		min-width: 0;
-		margin: 0 0 var(--space-6);
+		margin: 0;
 		padding: 0;
 		border: 0;
-		/* The bar with "Continuar" covers the foot of the window. */
-		scroll-margin: var(--space-4) 0 140px;
+		scroll-margin: var(--space-4);
 	}
 	.title {
 		display: block;
@@ -243,18 +239,14 @@
 		border-radius: var(--radius-control);
 		background: var(--surface);
 	}
-	/* The room of the line stays when the line goes. */
-	.had-error {
-		padding-left: var(--space-3);
-		border-left: 3px solid transparent;
-	}
-	.wrong {
-		border-color: var(--danger);
-	}
 	.error {
-		margin-top: var(--space-2);
+		/* Two lines, whatever it holds. */
+		min-height: 48px;
+		padding-top: var(--space-1);
 		color: var(--danger);
+		font-size: 15px;
 		font-weight: 600;
+		line-height: 20px;
 	}
 	.unused {
 		visibility: hidden;

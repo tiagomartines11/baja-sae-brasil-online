@@ -12,7 +12,7 @@
 	import RegistrationTable from './components/RegistrationTable.svelte';
 	import RelationTable from './components/RelationTable.svelte';
 	import { listOf } from './registrationList.svelte.ts';
-	import { CPF, ranksOf, RELATION, STATE, type ManagedProgram, type RegistrationItem } from './words.ts';
+	import { ATTENTION, CPF, ranksOf, RELATION, STATE, type ManagedProgram, type RegistrationItem } from './words.ts';
 
 	let { program }: { program: ManagedProgram } = $props();
 	// svelte-ignore state_referenced_locally (another program makes another screen: ManagedPage)
@@ -75,6 +75,13 @@
 			<option value="aguarda">Por avaliar</option>
 			{#each Object.entries(RELATION) as [value, { text }] (value)}<option {value}>{text}</option>{/each}
 			<option value="nenhuma">Ainda não respondeu</option>
+		</select>
+	</label>
+	<label>
+		<span>Precisa de atenção</span>
+		<select class="input" value={list.filters.attention} onchange={(event) => list.filterAttention(event.currentTarget.value)}>
+			<option value="">Todos</option>
+			{#each Object.entries(ATTENTION) as [value, text] (value)}<option {value}>{text}</option>{/each}
 		</select>
 	</label>
 </FilterBar>

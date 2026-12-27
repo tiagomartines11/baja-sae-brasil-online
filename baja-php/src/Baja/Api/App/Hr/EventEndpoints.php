@@ -11,10 +11,12 @@ use Baja\Api\App\Request;
 use Baja\Api\App\StricterLimit;
 use Baja\Api\App\Volunteer\VolunteerArea;
 use Baja\Rbac\Permission\Permission;
+use Baja\Validacao\Telefone;
 use Baja\Voluntario\Pagina;
+use Baja\Voluntario\Publico;
 
 /**
- * HR and who signed up for an event. Only to read. Under
+ * HR and who signed up for an event, and who it is for. Under
  * /api/app/manage/volunteers/:
  *
  *     GET  events                    the events (campaigns), the newest first
@@ -22,6 +24,10 @@ use Baja\Voluntario\Pagina;
  *     GET  event/totals?event=3      people per round, day and rank
  *     POST event/signups             the list, a page at a time
  *     POST event/signups/export      the same list, whole, as a spreadsheet
+ *     POST event/audience            who it is for
+ *     GET  event/exceptions?event=3  the people HR let in, although it is not for them
+ *     POST event/exceptions/add      lets one more in
+ *     POST event/exceptions/remove
  *
  * All take ?prog=BAJA. An event of another program answers like one that does
  * not exist.
@@ -50,6 +56,10 @@ final class EventEndpoints
             $see('GET', '/event', self::event(...), $event),
             $see('GET', '/event/totals', self::totals(...), $event),
             $see('POST', '/event/signups', self::signups(...)),
+            $see('POST', '/event/audience', self::setAudience(...)),
+            $see('GET', '/event/exceptions', self::exceptions(...), $event),
+            $see('POST', '/event/exceptions/add', self::addException(...)),
+            $see('POST', '/event/exceptions/remove', self::removeException(...)),
             // It reads everybody at once.
             $see('POST', '/event/signups/export', self::export(...), limit: new StricterLimit('hr-export', perAccount: 30, perAddress: 120)),
         ];
@@ -65,7 +75,7 @@ final class EventEndpoints
     {
         return [
             'id' => $campaign['campanha_id'], 'name' => $campaign['nome'], 'program' => $campaign['programa_id'], 'state' => $campaign['estado'],
-            'opens_at' => VolunteerArea::moment($campaign['abre_em']), 'closes_at' => VolunteerArea::moment($campaign['fecha_em']),
+            'opens_at' => VolunteerArea::moment($campaign['abre_em']), 'closes_at' => VolunteerArea::moment($campaign['fecha_em']), 'audience' => $campaign['publico'],
         ];
     }
 
@@ -94,10 +104,47 @@ final class EventEndpoints
             ];
         }
         return self::eventItem($campaign) + [
-            'invited' => $summary['convidadas'], 'signed_up' => $summary['inscritas'], 'withdrew' => $summary['canceladas'], 'started' => $summary['em_rascunho'], 'only_imported' => $summary['so_importadas'],
+            'invited' => $summary['convidadas'], 'signed_up' => $summary['inscritas'], 'withdrew' => $summary['canceladas'], 'started' => $summary['em_rascunho'], 'only_imported' => $summary['so_importadas'], 'out_of_audience' => $summary['fora_do_publico'],
             'emails' => $emails,
             'queue' => ['waiting' => $summary['fila']['pendente'], 'late_since' => VolunteerArea::moment($summary['fila']['atrasado_desde'])],
         ];
+    }
+
+    // ---- Who it is for -----------------------------------------------------
+
+    /** Whoever already signed up stays. */
+    private static function setAudience(HrArea $area, Request $request): array
+    {
+        $campaign = self::chosen($area, $request);
+        $audience = Publico::tryFrom(HrArea::text($request, 'audience')) ?? throw ApiError::invalidFields(['audience' => 'Escolha para quem é.']);
+        $area->services->campanhas->definirPublico($campaign['campanha_id'], $audience, HrArea::user($request));
+        return ['audience' => $audience->value];
+    }
+
+    private static function exceptions(HrArea $area, Request $request): array
+    {
+        $campaign = self::chosen($area, $request);
+        $exceptions = $area->services->campanhas->excecoes($campaign['campanha_id'], HrArea::user($request));
+        $registrations = $area->registrationsOf(array_column($exceptions, 'pessoa_id'), $request);
+        return ['exceptions' => array_map(static fn(array $e): array => [
+            'name' => $e['nome'], 'registration_id' => $registrations[$e['pessoa_id']] ?? null, 'reason' => $e['motivo'], 'at' => VolunteerArea::moment($e['criado_em']),
+        ], $exceptions)];
+    }
+
+    private static function addException(HrArea $area, Request $request): array
+    {
+        $campaign = self::chosen($area, $request);
+        $person = $area->registration($request)['person'];
+        $area->services->campanhas->abrirExcecao($campaign['campanha_id'], $person, HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.'), HrArea::user($request));
+        return self::exceptions($area, $request);
+    }
+
+    /** A sign-up they already sent stays. */
+    private static function removeException(HrArea $area, Request $request): array
+    {
+        $campaign = self::chosen($area, $request);
+        $area->services->campanhas->tirarExcecao($campaign['campanha_id'], $area->registration($request)['person'], HrArea::user($request));
+        return self::exceptions($area, $request);
     }
 
     private static function totals(HrArea $area, Request $request): array
@@ -110,7 +157,7 @@ final class EventEndpoints
     }
 
     /** The page's names for the filters of AnaliseInscricoes::listar(). */
-    private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'rank' => 'cargo', 'registration' => 'cadastro', 'round' => 'rodada', 'round_state' => 'candidatura', 'day' => 'dia'];
+    private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'rank' => 'cargo', 'registration' => 'cadastro', 'round' => 'rodada', 'round_state' => 'candidatura', 'day' => 'dia', 'out_of_audience' => 'fora_do_publico'];
 
     private static function page(HrArea $area, Request $request, int $campaignId, int $page): Pagina
     {
@@ -125,7 +172,7 @@ final class EventEndpoints
         return [
             'items' => array_map(static fn(array $i): array => [
                 'id' => $i['inscricao_id'], 'name' => $i['nome'], 'nickname' => $i['apelido'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']),
-                'registration_id' => $registrations[$i['pessoa_id']] ?? null, 'registration' => $i['cadastro'], 'rank' => $i['cargo']['nome'] ?? null,
+                'registration_id' => $registrations[$i['pessoa_id']] ?? null, 'registration' => $i['cadastro'], 'rank' => $i['cargo']['nome'] ?? null, 'is_out_of_audience' => $i['fora_do_publico'],
                 'rounds' => array_map(static fn(array $r): array => [
                     'code' => $r['codigo'], 'name' => $r['nome'], 'state' => $r['estado'], 'preferences' => $r['preferencias'],
                     'available' => array_map(static fn(array $p): array => ['from' => VolunteerArea::moment($p['inicio']), 'to' => VolunteerArea::moment($p['fim']), 'note' => $p['nota']], $r['disponibilidade']),
@@ -157,7 +204,7 @@ final class EventEndpoints
         $contacts = $withContacts
             ? $area->services->analiseInscricoes->contatos($campaign['campanha_id'], HrArea::filters($request, self::FILTERS), HrArea::user($request), "Planilha de inscrições: {$campaign['codigo']}")
             : [];
-        $lines = [['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências', ...($withContacts ? ['E-mail', 'Telefone'] : [])]];
+        $lines = [['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências', 'Fora do público', ...($withContacts ? ['E-mail', 'Telefone'] : [])]];
         $number = 1;
         do {
             $page = self::page($area, $request, $campaign['campanha_id'], $number);
@@ -172,7 +219,7 @@ final class EventEndpoints
                         implode('; ', array_map(static fn(array $p): string => self::period($p['inicio'], $p['fim']), $r['disponibilidade'])),
                         implode('; ', array_unique(array_filter(array_column($r['disponibilidade'], 'nota')))),
                         implode(', ', $r['preferencias']),
-                    ]), ...($withContacts ? [$contacts[$i['pessoa_id']]['email'] ?? '', $contacts[$i['pessoa_id']]['telefone'] ?? ''] : [])];
+                    ]), $i['fora_do_publico'] ? 'Sim' : '', ...($withContacts ? [$contacts[$i['pessoa_id']]['email'] ?? '', Telefone::mostrar($contacts[$i['pessoa_id']]['telefone'] ?? '')] : [])];
                 }
             }
         } while ($number++ < $page->paginas());

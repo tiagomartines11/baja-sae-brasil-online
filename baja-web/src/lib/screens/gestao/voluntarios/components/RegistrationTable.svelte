@@ -59,6 +59,7 @@
 					</td>
 					<td class="check">
 						{#each item.to_check as reason (reason)}<StatusFlag kind="warn" text={TO_CHECK[reason].short} />{/each}
+							{#if item.mistakes > 0}<StatusFlag kind="info" text="Apontou um erro" />{/if}
 					</td>
 				</tr>
 			{/each}

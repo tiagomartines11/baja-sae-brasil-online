@@ -4,7 +4,7 @@
 	The panel holds what does not fit in the bar itself:
 	 - on a narrow screen, the site's sections and "Sair" (the bar has no room
 	   for them);
-	 - at every width, the choice of colour theme, "Meus dados" and, for HR,
+	 - at every width, the choice of colour theme, "Meu perfil" and, for HR,
 	   the volunteers.
 
 	The panel floats over the page: opening it moves nothing. It closes with
@@ -80,8 +80,8 @@
 		</div>
 
 		{#if session.status === 'loggedIn' && session.problem === null}
-			<a class="my-data" href="/meus-dados" onclick={() => (isOpen = false)}>Meus dados</a>
-			{#if session.mayDo('voluntario.manage')}<a class="my-data" href={MANAGE_VOLUNTEERS_PATH} onclick={() => (isOpen = false)}>Gestão de voluntários</a>{/if}
+			<a class="own-page" href="/perfil" onclick={() => (isOpen = false)}>Meu perfil</a>
+			{#if session.mayDo('voluntario.manage')}<a class="own-page" href={MANAGE_VOLUNTEERS_PATH} onclick={() => (isOpen = false)}>Gestão de voluntários</a>{/if}
 			<div class="account">
 				<span class="account-name">{session.user?.username}</span>
 				<button type="button" class="button" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>
@@ -134,10 +134,10 @@
 		padding-bottom: var(--space-2);
 		border-bottom: 1px solid var(--line);
 	}
-	.my-data {
+	.own-page {
 		margin-top: var(--space-3);
 	}
-	.my-data,
+	.own-page,
 	.sections a {
 		display: flex;
 		align-items: center;
@@ -148,7 +148,7 @@
 		font: 600 16px/20px var(--font-data);
 		text-decoration: none;
 	}
-	.my-data:hover,
+	.own-page:hover,
 	.sections a:hover {
 		background: var(--surface);
 	}

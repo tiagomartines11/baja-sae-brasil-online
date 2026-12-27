@@ -318,3 +318,60 @@ test('approving with the keyboard only', async ({ page }, info) => {
 	// The button is gone, and the keyboard is not lost: it is at the name.
 	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
+
+test('what a person changed or told us: a new name after the check, a mistake, a phone that is wrong', async ({ page }, info) => {
+	const name = `Nara Renomeada de ${info.project.name}`;
+	await openAs(page, accountOf('rh', info), LIST);
+	await page.getByLabel('Precisa de atenção').selectOption('Nome mudou depois da conferência');
+	await expect(page.getByLabel('Situação')).toHaveValue('');
+	await expect(page.getByRole('row', { name })).toContainText('Apontou um erro');
+	await openRecord(page, name);
+	const concerns = page.getByRole('region', { name: 'A pessoa mudou ou avisou' });
+	await expect(concerns).toContainText(`Antes: Nara Nomeada de ${info.project.name}`);
+	await expect(page.getByText('Faltam números no telefone.')).toBeVisible();
+
+	const dialog = page.getByRole('dialog');
+	await concerns.getByRole('button', { name: 'Conferir o nome' }).click();
+	await dialog.getByRole('button', { name: 'Guardar' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escolha uma das duas.');
+	await dialog.getByLabel('Não, é preciso ver o documento de novo').check();
+	await dialog.getByRole('button', { name: 'Guardar' }).click();
+	await expect(concerns).not.toContainText('Nara Nomeada');
+	await expect(page.getByText('Ainda não conferida')).toBeVisible();
+
+	await expect(concerns.getByRole('blockquote')).toHaveText('Fui em outra atividade.');
+	await concerns.getByRole('button', { name: 'Responder' }).click();
+	await dialog.getByRole('button', { name: 'Está certo como está' }).click();
+	await expect(concerns).toContainText('Tudo respondido.');
+});
+
+test('one person let into an event for others, and taken out again', async ({ page }, info) => {
+	const [name, event] = [`Edu Excetuado de ${info.project.name}`, `Evento em Preparação de ${info.project.name}`];
+	await openAs(page, accountOf('gerente', info), LIST);
+	await openRecord(page, name);
+	await page.getByRole('button', { name: 'Abrir uma exceção de público' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Evento').selectOption(`${event}: quem está na graduação`);
+	await dialog.getByRole('button', { name: 'Abrir a exceção' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escreva o motivo.');
+	await dialog.getByLabel(/^Motivo/).fill('Combinado com o comitê');
+	await dialog.getByRole('button', { name: 'Abrir a exceção' }).click();
+	await expect(page.getByText(`Agora esta pessoa pode se inscrever em: ${event}.`)).toBeVisible();
+
+	await page.goto('/gestao/voluntarios/evento?prog=BAJA');
+	await page.getByLabel('Evento').selectOption(event);
+	const exceptions = page.getByRole('region', { name: 'Exceções de público' });
+	await expect(exceptions.getByRole('listitem')).toContainText([`${name}`]);
+	await expect(exceptions).toContainText('Combinado com o comitê');
+	await exceptions.getByRole('button', { name: 'Tirar' }).click();
+	await dialog.getByRole('button', { name: 'Tirar' }).click();
+	await expect(exceptions).toContainText('Ninguém.');
+
+	// And who the event is for.
+	await expect(page.getByText('Quem está na graduação', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Mudar para quem é' }).click();
+	await dialog.getByLabel('Quem não está na graduação, ou já se formou').check();
+	await dialog.getByRole('button', { name: 'Guardar' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByText('Quem não está na graduação, ou já se formou')).toBeVisible();
+});

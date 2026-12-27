@@ -23,22 +23,22 @@ export interface NextStep {
 	address: string;
 }
 
-/** Has the person sent it, with nothing asked of them since? Then they may sign up. */
+/** Has the person sent it, with nothing asked of them since? */
 export function isRegistrationDone(registration: Registration): boolean {
 	return registration !== null && registration.sent_at !== null && (registration.state === 'em_analise' || registration.state === 'aprovado');
+}
+
+/** They asked to be a volunteer, or HR has them on file, and HR did not refuse. What is missing is asked with the sign-up. */
+export function maySignUp(registration: Registration): boolean {
+	return registration !== null && registration.state !== 'rascunho' && registration.state !== 'recusado';
 }
 
 /** Null when there is nothing for the person to do now. */
 export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[]): NextStep | null {
 	if (registration?.state === 'recusado') return null;
-	if (!isRegistrationDone(registration)) {
-		const step = (label: string, reason: string) => ({ label, reason, address: REGISTRATION_PATH });
-		if (registration === null) return step('Fazer meu cadastro', 'Primeiro, conte quem é você. O cadastro vale para todos os anos.');
-		if (registration.state === 'falta_informacao') return step('Completar meu cadastro', 'Corrija o que pedimos e envie de novo.');
-		if (registration.state === 'rascunho') return step('Continuar meu cadastro', 'Você já começou. O que preencheu está salvo.');
-		// On file from past years: they confirm it once.
-		return step('Conferir meu cadastro', 'Já temos os seus dados. Confira se está tudo certo e envie.');
-	}
+	const register = (label: string, reason: string) => ({ label, reason, address: REGISTRATION_PATH });
+	if (registration?.state === 'falta_informacao') return register('Completar meu cadastro', 'Corrija o que pedimos e envie de novo.');
+	if (!maySignUp(registration)) return register('Fazer meu cadastro', 'Pedimos só o que falta no seu perfil. Você faz uma vez, e vale para todos os anos.');
 	const signupOf = (event: OpenEvent) => signups.find((signup) => signup.event.code === event.code);
 	for (const event of openEvents) {
 		const signup = signupOf(event);
@@ -49,6 +49,8 @@ export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[])
 			return { label: `Ver minha inscrição: ${event.name}`, reason: 'Você mudou respostas e ainda não enviou as mudanças.', address };
 		}
 	}
+	// On file from past years, and nothing to sign up for: they may confirm it already.
+	if (!isRegistrationDone(registration)) return register('Conferir meu cadastro', 'Já temos os seus dados de outros anos. Confira e envie: é uma vez só.');
 	return null;
 }
 

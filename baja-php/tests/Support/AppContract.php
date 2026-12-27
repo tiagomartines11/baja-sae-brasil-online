@@ -43,7 +43,9 @@ final class AppContract
             self::assertError($json);
             return;
         }
-        self::assertMatches('/paths/' . str_replace('/', '~1', $path) . "/$method/responses/$status/content/application~1json/schema", $json);
+        // One that several addresses share is written once, in components.
+        $response = substr($responses[(string) $status]['$ref'] ?? '#/paths/' . str_replace('/', '~1', $path) . "/$method/responses/$status", 1);
+        self::assertMatches("$response/content/application~1json/schema", $json);
     }
 
     /** Fails unless $json is an error in the shape all endpoints share. */

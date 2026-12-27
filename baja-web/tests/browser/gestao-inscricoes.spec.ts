@@ -61,7 +61,7 @@ test('the spreadsheet with e-mail and telephone, only when asked for', async ({ 
 	const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar a planilha' }).click()]);
 	const text = await readFile(await download.path(), 'utf8');
 	expect(text).toContain('E-mail;Telefone');
-	expect(text).toContain(`${accountOf('ficha', info)}@exemplo.invalid;"11 90000-0000"`);
+	expect(text).toContain(`${accountOf('ficha', info)}@exemplo.invalid;"(11) 90000-0000"`);
 	for (const secret of [linksOf(info).cpf.ficha, 'Vegana']) expect(text).not.toContain(secret);
 	await expect(page.getByText('O download foi registrado.')).toBeVisible();
 });

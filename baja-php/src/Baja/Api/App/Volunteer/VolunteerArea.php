@@ -81,7 +81,7 @@ final class VolunteerArea
     public function person(Request $request): int
     {
         return $this->personOf($request->caller())
-            ?? throw new ApiError(409, ApiError::UNKNOWN_PERSON, 'Antes, conte se é a sua primeira vez como voluntário.');
+            ?? throw new ApiError(409, ApiError::UNKNOWN_PERSON, 'Antes, diga se já temos um cadastro seu.');
     }
 
     /** "Ana", or the nickname she chose. */

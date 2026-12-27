@@ -26,12 +26,14 @@ use Baja\Voluntario\Formulario\Dono;
  *     POST read-answers           the sensitive answers of one sign-up
  *     POST read-standing-reason   why the standing changed
  *     POST check-identity         a document was compared with the record
+ *     POST check-name             the name changed after that: does the check still hold?
+ *     POST mistake-is-right       they said something in their history is wrong, and it is right
  *     POST find-account           is there a forum account with this username?
  *     POST connect-account
  *     POST disconnect-account
  *
  * THE ACCOUNT IS FOR WHO APPROVES (voluntario.approve), also to look for one:
- * whoever has the account reads that person's "Meus dados". The service also
+ * whoever has the account reads that person's "Meu perfil". The service also
  * deletes the diet they had kept, in case it is the wrong account. Checking the
  * identity gives nobody anything, so voluntario.manage does.
  *
@@ -61,6 +63,8 @@ final class PersonEndpoints
             $one('read-standing-reason', Permission::VOLUNTARIO_READ_SENSITIVE, self::readStandingReason(...), $restricted),
             // It says whether a CPF is this person's: a machine could try them all.
             $one('check-identity', Permission::VOLUNTARIO_MANAGE, self::checkIdentity(...), new StricterLimit('hr-identity', perAccount: 200, perAddress: 1000)),
+            $one('check-name', Permission::VOLUNTARIO_APPROVE, self::checkName(...)),
+            $one('mistake-is-right', Permission::VOLUNTARIO_MANAGE, self::mistakeIsRight(...)),
             $one('find-account', Permission::VOLUNTARIO_APPROVE, self::findAccount(...)),
             $one('connect-account', Permission::VOLUNTARIO_APPROVE, self::connectAccount(...)),
             $one('disconnect-account', Permission::VOLUNTARIO_APPROVE, self::disconnectAccount(...)),
@@ -143,6 +147,40 @@ final class PersonEndpoints
         }
         $area->services->cpf->conferirIdentidade($registration['person'], $means, (int) HrArea::user($request)->getUserId());
         return ['identity_checked' => true];
+    }
+
+    /** "name" is the new one, as the page showed it: they may have changed it again meanwhile. */
+    private static function checkName(HrArea $area, Request $request): array
+    {
+        $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
+        $name = HrArea::requiredText($request, 'name', 200, 'Falta dizer qual nome estava na tela.');
+        $keepsCheck = $request->body['keeps_check'] ?? null;
+        if (!is_bool($keepsCheck)) {
+            throw ApiError::invalidFields(['keeps_check' => 'Diga se a identidade continua conferida.']);
+        }
+        $area->services->banco->transacao(static function () use ($area, $registration, $request, $name, $keepsCheck): void {
+            $area->services->pessoas->travar($registration['person']);
+            $change = $area->services->analiseCadastros->ler($registration['id'], HrArea::user($request))['nome_mudou'];
+            if ($change !== null && $change['depois'] !== $name) {
+                throw new ApiError(409, ApiError::OUT_OF_DATE, 'A pessoa mudou o nome de novo. Confira o nome novo antes de decidir.');
+            }
+            $area->services->analiseCadastros->conferirNome($registration['person'], $keepsCheck, HrArea::user($request));
+        });
+        return ['identity_checked' => $keepsCheck];
+    }
+
+    /** The mistake has to be about this person's history: any other answers like one that does not exist. */
+    private static function mistakeIsRight(HrArea $area, Request $request): array
+    {
+        $registration = $area->registration($request);
+        $history = $area->services->analiseCadastros->ler($registration['id'], HrArea::user($request))['historico'];
+        $theirs = array_column(array_filter(array_column($history, 'apontamento')), 'apontamento_id');
+        $mistake = $request->body['mistake'] ?? null;
+        if (!in_array($mistake, $theirs, true)) {
+            throw new ApiError(409, ApiError::OUT_OF_DATE, 'Alguém já respondeu, ou o histórico mudou.');
+        }
+        $area->services->historicoProprio->responder($mistake, false, HrArea::user($request));
+        return ['answered' => true];
     }
 
     // ---- The forum account -------------------------------------------------

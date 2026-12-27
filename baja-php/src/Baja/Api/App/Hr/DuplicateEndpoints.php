@@ -11,6 +11,7 @@ use Baja\Api\App\Request;
 use Baja\Pessoa\Duplicatas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Permission\Permission;
+use Baja\Validacao\Telefone;
 
 /**
  * Two records that may be the same person. Under /api/app/manage/volunteers/:
@@ -93,6 +94,7 @@ final class DuplicateEndpoints
             'records' => array_map(static function (int $person) use ($area, $registrations): array {
                 $says = $area->services->duplicatas->comparar($person);
                 // "usuario do forum" is what a spreadsheet said. The account that is connected says more.
+                $says['telefone'] = Telefone::mostrar($says['telefone']);
                 $says['usuario do forum'] = RegistrationView::account($area, $person)['username'] ?? $says['usuario do forum'];
                 return [
                     'code' => $says['codigo'], 'names' => explode(' | ', $says['nome']), 'registration_id' => $registrations[$person] ?? null,
