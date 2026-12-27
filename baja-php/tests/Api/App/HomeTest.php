@@ -95,7 +95,8 @@ final class HomeTest extends RbacPageTestCase
             'certificate manager' => ['certificate_manager', $program, ['certificados.php']],
             // The volunteers' pages for HR are in the app, not in this list.
             'volunteer manager' => ['volunteer_manager', $program, []],
-            'volunteer HR' => ['volunteer_hr', $program, []],
+            // They appoint the leaders of activities, so they reach "Papéis" (BAJAAPP-119).
+            'volunteer HR' => ['volunteer_hr', $program, ['admin_usuarios.php']],
             'reader of CPFs' => ['volunteer_cpf_reader', $program, []],
             'reader of diets' => ['volunteer_sensitive_reader', $program, []],
         ];
@@ -127,9 +128,19 @@ final class HomeTest extends RbacPageTestCase
     public function testEveryRoleIsInTheListAbove(): void
     {
         $existing = $this->con->query("SELECT code FROM role WHERE code NOT LIKE 'zz\\_%' ORDER BY code")->fetchAll(\PDO::FETCH_COLUMN);
-        $tested = array_values(array_unique(array_column(self::roles(), 0)));
+        // The one role that is never given in an event: the test below.
+        $tested = array_values(array_unique([...array_column(self::roles(), 0), 'activity_leader']));
         sort($tested);
         $this->assertSame($existing, $tested);
+    }
+
+    /** Leo leads an activity of the volunteers. That opens nothing in the judge area, at any event: his page is in the app. */
+    public function testALeaderOfAnActivityHasNothingInTheJudgeArea(): void
+    {
+        $this->giveDirectly($this->user('leo'), 'activity_leader', ScopeNode::atividade(1));
+        $answer = $this->home('leo');
+        $this->assertSame([200, [], []], [$answer->status, $answer->body['events'], $answer->body['items']]);
+        $this->assertSame(403, $this->home('leo', '96BR')->status);
     }
 
     /** Ana is a judge at 96BR only: that is the only event offered, and the one that opens. */
