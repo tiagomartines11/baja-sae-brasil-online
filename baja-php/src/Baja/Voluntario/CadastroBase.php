@@ -74,8 +74,8 @@ final class CadastroBase
                 $contagem['retencao']++;
             }
             if (isset($dados['cadastro'])) {
-                Json::bloco($dados['cadastro'], 'cadastro', ['privacidade'], ['contas_confirmadas_desde', 'regras']);
-                $this->s->programas->configurar($programa, $dados['cadastro']['privacidade'], $dados['cadastro']['contas_confirmadas_desde'] ?? null, $autorId, $dados['cadastro']['regras'] ?? null);
+                Json::bloco($dados['cadastro'], 'cadastro', ['privacidade'], ['contas_confirmadas_desde', 'regras', 'foto']);
+                $this->s->programas->configurar($programa, $dados['cadastro']['privacidade'], $dados['cadastro']['contas_confirmadas_desde'] ?? null, $autorId, $dados['cadastro']['regras'] ?? null, $dados['cadastro']['foto'] ?? null);
             }
             foreach ($dados['campanhas'] ?? [] as $c) {
                 Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['abre_em', 'fecha_em', 'formulario', 'privacidade', 'estado', 'publico', 'emails']);

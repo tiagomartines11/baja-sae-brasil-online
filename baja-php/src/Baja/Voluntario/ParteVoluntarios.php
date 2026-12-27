@@ -14,6 +14,9 @@ final class ParteVoluntarios implements ParteDaPlataforma
     /** Nothing in the system uses these yet, so the text does not promise a use. */
     private const SO_PARA_VER = 'É opcional. Quem cuida dos voluntários vê no seu cadastro.';
 
+    /** Who sees it, and not what it is for: SAE has not said that yet. */
+    private const QUEM_VE_A_FOTO = 'Quem vê: o RH e, depois do resultado, quem também tem lugar no mesmo evento.';
+
     /** A reason here is a promise to the person: only a use that SAE confirmed. */
     private const CAMPOS = [
         'contato.telefone' => [true, 'Para o RH falar com você, também pelo WhatsApp.'],
@@ -31,7 +34,7 @@ final class ParteVoluntarios implements ParteDaPlataforma
     ];
 
     /** @param Cartao[] $cartoes */
-    public function __construct(private Clock $relogio, private RegistroCadastro $registro, private FichaPessoa $ficha, private array $cartoes)
+    public function __construct(private Clock $relogio, private RegistroCadastro $registro, private FichaPessoa $ficha, private Programas $programas, private array $cartoes)
     {
     }
 
@@ -46,9 +49,11 @@ final class ParteVoluntarios implements ParteDaPlataforma
         return ($this->registro->vale($programaId, $pessoaId)['estado'] ?? EstadoCadastro::RASCUNHO->value) !== EstadoCadastro::RASCUNHO->value;
     }
 
-    public function campos(): array
+    public function campos(string $programaId): array
     {
-        return array_map(static fn(array $c) => ['obrigatorio' => $c[0], 'porque' => $c[1]], self::CAMPOS);
+        $foto = $this->programas->foto($programaId);
+        return array_map(static fn(array $c) => ['obrigatorio' => $c[0], 'porque' => $c[1]], self::CAMPOS)
+            + ($foto === null ? [] : ['foto.foto' => ['obrigatorio' => $foto === Programas::FOTO_OBRIGATORIA, 'porque' => self::QUEM_VE_A_FOTO]]);
     }
 
     public function cartoes(): array

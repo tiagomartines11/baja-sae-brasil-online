@@ -142,8 +142,8 @@ the CPFs are lost**: people have to give them again.
 
 3. Run the migrations as usual. `1798500000` is the one for sign-up,
    `1798600000` to `1798600200` the ones for registration and approval, and
-   `1798650000` to `1798650200` the ones for the profile, and `1798770000` the one
-   for the fixes after the first test. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
+   `1798650000` to `1798650200` the ones for the profile, and `1798770000` and
+   `1798770100` the ones for the fixes after the first test. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
@@ -222,9 +222,72 @@ campaigns and for the programs under it:
 | `privacidade` | the text with the address and version of SAE's policy, shown before somebody saves for the first time |
 | `contas_confirmadas_desde` | forum accounts made before this day use the link: see [below](#sign-up) |
 | `regras` | optional: the rules for volunteers, which people must accept to send their registration. It is the code of one of the `textos`, which needs a `corpo` and an `endereco` |
+| `foto` | optional: `obrigatoria` (nobody sends their registration without a photo) or `opcional`. Without this key no photo is asked for. See [Photos](#photos) |
 
 A file that opens a campaign is checked as a whole: if one part is refused,
 nothing in it is written.
+
+## Photos
+
+A volunteer sends one photo, in the profile. We keep it square, in two sizes: up
+to 1200 px, about 250 KB, and 256 px for lists, about 20 KB. The file they sent
+is not kept, and neither is what the phone had written in it, such as the place.
+
+**Who sees it:** the person; HR; and, once the result is published and until the
+event's last day, whoever has a place in the same event now. The browser always
+asks the API, which checks this every time. nginx does not see the folder.
+
+**When it is required.** Nobody sends their registration without one. It does not
+stop a sign-up, and whoever was approved before stays approved.
+
+**HR may remove one,** with a reason that the person reads. The page then asks for
+another. No e-mail is sent, and nothing else changes.
+
+### Where the files are
+
+In a **store**. The `.env` names the stores and says which one new photos go to:
+
+```
+ARMAZENS=local
+ARMAZEM_LOCAL_TIPO=pasta
+ARMAZEM_LOCAL_PASTA=/var/lib/baja-arquivos
+ARMAZEM_DE_FOTO_VOLUNTARIO=local
+```
+
+These are the defaults, so nothing has to be written. In production the folder is
+the server's `/srv/baja/arquivos`, and it is in the
+[nightly backup](backup-restore.md). A folder is the only type there is for now.
+
+To change the store, add the new one and keep the old one in `ARMAZENS`. New photos
+go to the new one. The old ones are still read from theirs, because the row of
+each photo says which store it is in. A store may leave `ARMAZENS` when this
+does not list it any more:
+
+```sql
+SELECT armazem, COUNT(*) FROM pessoa_foto GROUP BY armazem;
+```
+
+### When the retention command warns
+
+`voluntarios-retencao.php` also compares the files with the database, every
+night. A few files that are nobody's are normal, and it deletes them.
+
+| Message | What happened | What to do |
+|---|---|---|
+| `são muitas, e nenhuma foi apagada` | more than 20 photos, and more than one in ten, are in the folder and not in the database | the database is probably older than the folder. **Restore the two from the same run.** |
+| `N foto(s) sem o arquivo` | they are in the database and not in the folder | restore the folder from the newest backup that has them |
+| `não deu para conferir os arquivos` | the folder is not there, or cannot be read | check the volume of `baja-app`: `docker compose exec baja-app ls -la /var/lib/baja-arquivos` |
+
+Only when there is nothing to restore:
+
+```
+docker compose exec baja-app php scripts/voluntarios-retencao.php --conferi-as-fotos
+```
+
+It counts. With `--gravar` too, it deletes the files that are nobody's, however
+many, and forgets the photos whose files are lost, so that those people are
+asked for another. **With the wrong folder this forgets every photo**: read the
+numbers first.
 
 ## Registration and approval
 
@@ -556,7 +619,7 @@ command says so. The days go in the JSON file, and are the same for every
 program:
 
 ```json
-"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0}
+"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0, "fotos": 0}
 ```
 
 (The zeros are to be replaced: 0 is refused.)
@@ -570,6 +633,7 @@ program:
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
 | | a registration that was begun and never sent | the last save |
 | `mensagens` | the record of e-mails sent, and old links | when they were made |
+| `fotos` | the photo | the last of these: it was sent, they sent their registration, a round they signed up to ended |
 
 Always kept: that the person signed up and how it ended, their history, and
 what they accepted and when. The periods for a person's record and for the
@@ -669,7 +733,7 @@ the right sign-up.
 |---|---|---|
 | `voluntarios-emails.php --enviar` | `Nada para enviar.` or `enviado` and a number | something failed, is uncertain, or the relay refused everything |
 | `voluntarios-lembretes.php --gravar` | `GRAVADO.`, e-mails and items | nothing was queued; it runs again the next day |
-| `voluntarios-retencao.php --gravar` | `APAGADO.` and one line for each kind | the kinds not listed were not treated |
+| `voluntarios-retencao.php --gravar` | `APAGADO.` and one line for each kind | the kinds not listed were not treated, or there is a line with `ATENÇÃO`: see [Photos](#when-the-retention-command-warns) |
 
 `voluntarios-emails.php --situacao` counts the whole queue:
 
@@ -862,8 +926,8 @@ then `PRONTO: o arquivo tem N partes.`
 3. Delete it, on your computer and in the container.
 
 **The copy is complete, or there is none.** It has the CPF and the sensitive
-answers. If one cannot be read, no file is left. Every one of these reads is
-written down.
+answers, and the photo inside the page itself. If one cannot be read, no file is
+left. Every read of a CPF or a sensitive answer is written down.
 
 Two things are not handed over by accident. The copy says that they exist:
 
@@ -888,7 +952,8 @@ docker compose exec baja-app php scripts/pessoa-excluir.php \
 
 It asks who on the terminal (CPF, e-mail or code), so that nothing personal
 stays in the shell's history. It shows what would be erased. `--gravar` erases
-the person, every duplicate record of theirs, and everything tied to them.
+the person, every duplicate record of theirs, and everything tied to them, the
+photo's files too.
 
 **Then run the lines it prints.** They add the erasure to the erasure log
 ([`backup-restore.md`](backup-restore.md)), which repeats it after a backup is
@@ -1038,7 +1103,7 @@ salvar($pessoaId, $programa, $cartao, $versao, $privacidadeId, $dados): array
 topo         nome, chamar (nickname or first name), iniciais, papeis (list of words)
 privacidade  texto_id, titulo, endereco, corpo, vista      vista false: show it before the first save
 cartoes      only the ones this person should see, in order. Each one:
-    codigo     contato | identificacao | formacao | trabalho | historico | equipes | preferencias
+    codigo     contato | identificacao | foto | formacao | trabalho | historico | equipes | preferencias
     versao     give it back to salvar(). It changes when the content does
     vazio      bool
     dados      see below
@@ -1056,6 +1121,7 @@ field is required.
 |---|---|---|
 | contato | `telefone` (+5519999999999), `telefone_mostrado`, `emails`: list of `email`, `principal`, `confirmado`, `esperando` (its link was not opened yet) | `telefone`. E-mails: `emailsPessoa` |
 | identificacao | `nome`, `apelido`, `cpf` (masked, or null), `sem_cpf`, `identidade_conferida` | `nome`, `apelido`, and `cpf` or `sem_cpf: true`. Leave `cpf` out to keep the one on file |
+| foto | `codigo` (null: no photo), `enviada_em`, `removida` | never with `salvar()`: see [The photo](#the-photo) |
 | formacao | `formacoes`: list of `nivel`, `curso`, `escola`, `concluida`, `ano`; `confirmada`; `niveis`: the options; `niveis_antigos`: names of levels nobody can choose any more | `formacoes`, whole. The same list again means "Continua igual" |
 | trabalho | `empresa`, `cidade`, `areas`, `opcoes_areas` | `empresa`, `cidade`, `areas` |
 | historico | what `historicoProprio->ler()` gives | never with `salvar()` |
@@ -1427,6 +1493,46 @@ envios->lerSigilosasDaInscricao($inscricaoId, $user, $finalidade): array   // ne
   something that may be read. Without a place, reading is refused
   (`SEM_PERMISSAO`), also with `lerSigilosas()`.
 
+#### The photo
+
+A card of the profile, `foto`, after `identificacao`. It is there only when the
+program asks for a photo, and `campos.foto.obrigatorio` says whether it must be
+sent. When it is missing, it is in `faltas` like any other field, with the card and
+the field `foto`, and `pedir()` refuses with the key `foto.foto`.
+
+```php
+fotos->salvar($pessoaId, $bytes): array                       // the person sends one. Returns the card's dados
+fotos->apagar($pessoaId): void                                // the person deletes theirs
+fotos->remover($pessoaId, $motivo, $user): void               // HR, with voluntario.approve
+fotos->ler($pessoaId): array                                  // the card's dados
+fotos->codigos($pessoaIds): array                             // for a list: person => code. Without a photo, not there
+fotos->abrir($codigo, $tamanho, $leitorPessoaId, $user): array   // { tipo, conteudo }
+```
+
+```
+dados    codigo      null: no photo
+         enviada_em
+         removida    null, or { em, motivo }: HR removed it, and they have not sent another
+```
+
+- `salvar()` takes the content of the file, not its name or type. JPEG, PNG or WebP,
+  up to 2 MB and 12 million pixels, and at least 256 px on each side. Phones make larger ones, so
+  **the page should make it smaller, and cut the square, before sending it**: 1200 px is
+  enough. The server cuts the middle of what is not square, and turns a photo that
+  the phone kept on its side. What is refused: `RespostasInvalidas`, key `foto`.
+- `$tamanho` is `grande` or `pequena`.
+- `abrir()` is the only way to a photo. `$leitorPessoaId` is the person who is signed
+  in, and `$user` their login in the judge area. Either may be null. It refuses with
+  `NAO_EXISTE` and the same words when there is no such photo and when this person may not
+  see it: answer 404 to both.
+- **Send `Cache-Control: private, max-age=300`**, `X-Content-Type-Options: nosniff` and
+  the `tipo` it gives. Another photo has another code, so the page never shows the old one.
+  Never put the photo at an address that works without signing in.
+- `codigos()` checks nothing: call it for people whom the page already shows.
+  `abrir()` still decides, so a photo of the list may answer 404: show the initials.
+- `remover()`: the key of a missing reason is `motivo`. It is what the person reads. When there is no photo
+  any more: `ESTADO`.
+
 #### The e-mail about a sign-up
 
 Somebody who left all the rounds before the e-mail went does not get it. If they
@@ -1434,7 +1540,7 @@ come back, they do.
 
 #### In the database
 
-`PropelMigration_1798770000` only adds.
+`PropelMigration_1798770000` and `1798770100` only add.
 
 | Table | Change |
 |---|---|
@@ -1442,7 +1548,9 @@ come back, they do.
 | `curso` | new: the courses to suggest |
 | `pessoa_formacao` | + `curso_codigo` and `escola_codigo`: the code of the list next to the text, empty for a text that is in no list. When there is a registry of schools, its codes go here |
 | `voluntario_rodada` | + `evento_vinculado_em` and `evento_vinculado_por` |
-| `voluntario_programa` | + `regras_texto_id` |
+| `voluntario_programa` | + `regras_texto_id` and `foto` |
+| `pessoa_foto` | new: which photo a person has, and in which store. The picture itself is not in the database |
+| `pessoa_foto_remocao` | new: the photos HR removed: who, when and the reason |
 | `voluntario_texto` | may have `corpo` and `endereco` at the same time |
 
 ### For HR's pages (BAJAAPP-120)
@@ -1498,8 +1606,8 @@ which keeps them from stopping each other. `BancoTest` and
 `EnviosSimultaneosTest` show both.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*`, `17985000*`, `17986000*` and `17986500*`, and
-`baja-infra/mysql/init/15-*.sql` to `17-*.sql`.
+migrations `17984000*`, `17985000*`, `17986000*`, `17986500*` and `17987700*`, and
+`baja-infra/mysql/init/15-*.sql` to `20-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

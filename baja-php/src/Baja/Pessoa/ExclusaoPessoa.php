@@ -5,6 +5,7 @@ namespace Baja\Pessoa;
 
 use Baja\Rbac\Clock;
 use Baja\Rbac\Grant\GrantRepository;
+use Baja\Voluntario\Fotos;
 
 /**
  * Erasing one person (BAJAAPP-119), and leaving what a restored backup needs
@@ -23,12 +24,15 @@ use Baja\Rbac\Grant\GrantRepository;
  * leaves a row in exclusao_pessoa for each code, and the operator marks it
  * once the log has it. pendentes() lists what was not marked.
  *
+ * THE PHOTO is a file, so no DELETE takes it: it goes right after. After a
+ * restore it is the daily clean-up that deletes it (Fotos::limpar()).
+ *
  * NOT ERASED HERE, on purpose: certificates (another purpose, with its own
  * erasure), the judge-area login, the forum account.
  */
 final class ExclusaoPessoa
 {
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private Fotos $fotos)
     {
     }
 
@@ -70,17 +74,21 @@ final class ExclusaoPessoa
     public function excluir(string $codigo, string $pedido, ?int $autorId, bool $manterPapeis = false): array
     {
         self::exigirPedido($pedido);
-        return $this->banco->transacao(function () use ($codigo, $pedido, $autorId, $manterPapeis): array {
+        [$codigos, $fotos] = $this->banco->transacao(function () use ($codigo, $pedido, $autorId, $manterPapeis): array {
             $plano = $this->plano($codigo);
             if ($plano['papeis'] > 0 && !$manterPapeis) {
                 throw new Recusado(Recusado::TEM_PAPEIS, 'Esta pessoa ainda tem papéis na área de juízes: retire-os antes, ou confirme que ficam.');
             }
+            $pessoas = new Pessoas($this->banco, $this->relogio);
+            $fotos = $this->fotos->arquivosDe($pessoas->registros((int) $pessoas->porCodigo($codigo)));
             foreach ($plano['codigos'] as $c) {
                 $this->banco->inserir('exclusao_pessoa', ['pedido' => $pedido, 'pessoa_codigo' => $c, 'autor_id' => $autorId, 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
                 $this->banco->executar('DELETE FROM pessoa WHERE codigo = ?', [$c]);
             }
-            return $plano['codigos'];
+            return [$plano['codigos'], $fotos];
         });
+        $this->fotos->apagarArquivos($fotos);
+        return $codigos;
     }
 
     /** The reference of a request, as it goes into logs: also used by ExportacaoPessoa. */

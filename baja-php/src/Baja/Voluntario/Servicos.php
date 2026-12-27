@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario;
 
+use Baja\Arquivo\Armazens;
 use Baja\Auth\PhpbbContas;
 use Baja\Perfil\CartaoContato;
 use Baja\Perfil\CartaoFormacao;
@@ -81,6 +82,7 @@ final class Servicos
     public readonly HistoricoRh $historicoRh;
     public readonly Voluntariado $voluntariado;
     public readonly ListasFormacao $formacao;
+    public readonly Fotos $fotos;
 
     public function __construct(public readonly Banco $banco, public readonly Clock $relogio, public readonly ContasForum $forum = new PhpbbContas())
     {
@@ -94,7 +96,8 @@ final class Servicos
         $this->rodadas = new Rodadas($banco, $relogio, $this->cadastros);
         $porLugar = new SigilosasPorLugar($banco, $relogio);
         $this->candidaturas = new Candidaturas($banco, $relogio, $porLugar);
-        $this->exclusao = new ExclusaoPessoa($banco, $relogio);
+        $this->fotos = new Fotos($banco, $relogio, $this->pessoas, $this->acesso, new Armazens());
+        $this->exclusao = new ExclusaoPessoa($banco, $relogio, $this->fotos);
 
         $this->links = new Links($banco, $relogio);
         $this->textos = new Textos($banco, $relogio, $this->cadastros);
@@ -103,7 +106,7 @@ final class Servicos
         $this->relacoes = new RelacoesEquipe($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas);
         $this->guardadas = new SigilosasGuardadas($banco, $relogio, $this->pessoas);
         $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas, $porLugar);
-        $this->exportacao = new ExportacaoPessoa($banco, $this->pessoas, $this->cpf, $this->ficha, $this->envios, $this->guardadas, $this->acesso);
+        $this->exportacao = new ExportacaoPessoa($banco, $this->pessoas, $this->cpf, $this->ficha, $this->envios, $this->guardadas, $this->acesso, $this->fotos);
         $rascunhos = new Rascunhos($this->envios);
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->envios);
         $cpfInformado = new CpfInformado($banco, $this->pessoas, $this->cpf);
@@ -119,13 +122,14 @@ final class Servicos
         $this->publicacao = new Publicacao($banco, $relogio, $porLugar);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila, $publicos);
-        $this->retencao = new Retencao($banco, $relogio, $porLugar);
+        $this->retencao = new Retencao($banco, $relogio, $porLugar, $this->fotos);
         $this->emailsPessoa = new EmailsPessoa($banco, $relogio, $this->pessoas, $this->fila);
         $this->historicoProprio = new HistoricoProprio($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->registroCadastro, $this->modelos);
         $this->historicoRh = new HistoricoRh($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->historicoProprio);
         $this->formacao = new ListasFormacao($banco, $this->cadastros);
         $equipes = new CartaoEquipes($banco, $this->pessoas, $this->relacoes, $this->programas);
-        $voluntarios = new ParteVoluntarios($relogio, $this->registroCadastro, $this->ficha, [
+        $voluntarios = new ParteVoluntarios($relogio, $this->registroCadastro, $this->ficha, $this->programas, [
+            new CartaoFoto($this->fotos),
             new CartaoHistorico($this->historicoProprio), $equipes, new CartaoPreferencias($banco, $this->pessoas, $this->convites, $this->guardadas),
         ]);
         $this->perfil = new Perfil($banco, $this->pessoas, $this->textos, $this->programas, [
