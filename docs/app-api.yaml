@@ -378,7 +378,7 @@ paths:
                 version_id: { type: integer, description: 'Of the form that was on the screen' }
                 privacy_id: { type: integer, description: 'Of the privacy notice that was shown' }
                 answers: { $ref: '#/components/schemas/Answers' }
-                teams: { type: [string, 'null'], description: 'What changed in what they answered about teams. Null: it is still the same' }
+                teams: { oneOf: [{ $ref: '#/components/schemas/TeamsAnswer' }, { type: 'null' }], description: 'What they answer now about teams. Null: it is still the same' }
       responses:
         '200':
           description: Sent
@@ -509,6 +509,36 @@ paths:
                     type: object
                     description: 'Field to what the person may have meant. Nothing was changed'
                     additionalProperties: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/profile/suggestions:
+    post:
+      summary: 'Names of courses or of schools, while somebody types one. A search, not a change'
+      operationId: suggestEducation
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [field, text]
+              properties:
+                field: { enum: [course, school] }
+                text: { type: string, description: 'With fewer than two letters, nothing is found' }
+      responses:
+        '200':
+          description: 'The best first. A name that is not here may be saved too'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [names]
+                properties:
+                  names: { type: array, maxItems: 10, items: { type: string } }
         default: { $ref: '#/components/responses/Error' }
   /api/app/profile/history/options:
     get:
@@ -765,11 +795,12 @@ paths:
                     identity: { enum: [conferida, nao_conferida] }
                     cpf: { $ref: '#/components/schemas/CpfSituation' }
                     attention: { enum: [phone, email, name, history], description: 'phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong' }
-                    relation: { enum: [aguarda, sem_impedimento, restrito, nao_elegivel, nenhuma], description: 'What HR decided about their answer on teams. aguarda: nobody read it yet. nenhuma: they were never asked' }
+                    relation: { enum: [aguarda, sem_impedimento, restrito, nao_elegivel, sem_vinculo, nenhuma], description: 'What HR decided about their answer on teams. aguarda: nobody read it yet. sem_vinculo: they said no, and it needs nobody. nenhuma: they were never asked' }
+                sort: { enum: [name, -name, sent, -sent, state, -state, rank, -rank, check, -check], description: 'The column to sort by, "-" for the other way round. check: how many things HR has to look at. Without it: who has waited longest comes first; those only imported, last' }
                 page: { type: integer, minimum: 1 }
       responses:
         '200':
-          description: 'Who has waited longest comes first; those only imported, last'
+          description: 'One page of the list'
           content:
             application/json:
               schema:
@@ -2059,7 +2090,7 @@ components:
     VolunteerSignupForm:
       type: object
       additionalProperties: false
-      required: [event, registration, signup, sent_answers, not_for_them, missing, cards, history, profile_privacy, teams, form, privacy, answers, saved, kept]
+      required: [event, registration, signup, sent_answers, not_for_them, missing, cards, history, profile_privacy, teams, rules, form, privacy, answers, saved, kept]
       properties:
         event:
           type: object
@@ -2080,9 +2111,12 @@ components:
         teams:
           type: object
           additionalProperties: false
-          required: [text]
+          required: [has_tie, text]
+          description: 'What they answered about teams, as in TeamsCard. Both null: never'
           properties:
-            text: { type: [string, 'null'], description: 'What they answered about teams, in their own words. Null: never' }
+            has_tie: { type: [boolean, 'null'] }
+            text: { type: [string, 'null'] }
+        rules: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }], description: 'The rules for the volunteers of this program, to read. Null when it has none' }
         form: { oneOf: [{ $ref: '#/components/schemas/Form' }, { type: 'null' }] }
         privacy: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
         answers: { $ref: '#/components/schemas/Answers' }
@@ -2206,11 +2240,12 @@ components:
         data:
           type: object
           additionalProperties: false
-          required: [items, is_confirmed, levels]
+          required: [items, is_confirmed, levels, old_levels]
           properties:
             items: { type: array, items: { $ref: '#/components/schemas/Education' } }
             is_confirmed: { type: boolean, description: 'False: from an old spreadsheet, or a graduation year that passed. Saving the same list confirms it' }
-            levels: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' } }
+            levels: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' }, description: The ones to choose from }
+            old_levels: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' }, description: 'Of courses saved long ago. They can stay, and need no school' }
     WorkCard:
       type: object
       additionalProperties: false
@@ -2319,6 +2354,13 @@ components:
         is_own: { type: boolean, description: 'They wrote it: they may correct it or remove it' }
         is_disputed: { type: boolean, description: 'They said it is wrong, and HR has not answered yet' }
         is_settled: { type: boolean, description: 'They said it is wrong, and HR answered that it is right' }
+    TeamsAnswer:
+      type: object
+      additionalProperties: false
+      required: [has_tie]
+      properties:
+        has_tie: { type: boolean }
+        text: { type: string, description: With yes. Which team and what tie }
     TeamsCard:
       type: object
       additionalProperties: false
@@ -2332,8 +2374,9 @@ components:
         data:
           type: object
           additionalProperties: false
-          required: [text, answered_at]
+          required: [has_tie, text, answered_at]
           properties:
+            has_tie: { type: [boolean, 'null'], description: '"Você tem ligação ativa com alguma equipe?" Null: never answered, or answered before there was a yes and a no, and then "text" says it' }
             text: { type: [string, 'null'], description: 'In their own words. Not what HR decided about it' }
             answered_at: { type: [string, 'null'] }
     PreferencesCard:
@@ -2371,7 +2414,7 @@ components:
         What changed in the card; a field that is not here stays as it is.
         contact: phone. identity: name, nickname, and cpf or has_no_cpf
         (true). education: items, always the whole list. work: company, city,
-        areas. teams: text. preferences: shirt, receives_invitations.
+        areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations.
         history is saved a fact at a time, in its own addresses.
       additionalProperties: false
       properties:
@@ -2705,11 +2748,13 @@ components:
             - { type: 'null' }
             - type: object
               additionalProperties: false
-              required: [id, text, result]
+              required: [id, has_tie, text, is_waiting, result]
               properties:
                 id: { type: integer, description: 'Of this answer: another answer has another number' }
-                text: { type: string, description: 'Their own words, whole' }
-                result: { oneOf: [{ $ref: '#/components/schemas/RelationResult' }, { type: 'null' }], description: Null while HR did not decide }
+                has_tie: { type: [boolean, 'null'], description: 'Null: answered in words only, before there was a yes and a no' }
+                text: { type: [string, 'null'], description: 'Their own words, whole. Null: they said no' }
+                is_waiting: { type: boolean, description: 'HR has to read it. A no waits only when they said something else before' }
+                result: { oneOf: [{ $ref: '#/components/schemas/RelationResult' }, { type: 'null' }], description: Null when HR did not decide }
         to_check:
           type: array
           description: What to look at before approving. Empty, and it can be approved together with others
@@ -2862,15 +2907,16 @@ components:
                 answered_at: { type: string }
                 evaluation: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/RelationEvaluation' }] }
                 previous:
-                  description: The last other answer HR had decided about
+                  description: 'The answer before, when HR had decided about it, or when this one is a no'
                   oneOf:
                     - { type: 'null' }
                     - type: object
                       additionalProperties: false
-                      required: [text, evaluation]
+                      required: [has_tie, text, evaluation]
                       properties:
-                        text: { type: string }
-                        evaluation: { $ref: '#/components/schemas/RelationEvaluation' }
+                        has_tie: { type: [boolean, 'null'] }
+                        text: { type: [string, 'null'] }
+                        evaluation: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/RelationEvaluation' }] }
         changes:
           type: array
           items:

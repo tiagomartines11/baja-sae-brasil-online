@@ -185,4 +185,22 @@ final class DecidingTest extends HrApiTestCase
         $this->assertRefused(422, 'invalid_fields', $this->manage($hr, 'registrations', ['filters' => ['idade' => '30'], 'page' => 1]));
         $this->assertRefused(400, 'unknown_parameter', $this->ask('POST', $hr, 'manage/volunteers/registrations?prog=ZZEXEMPLO&text=Bia', ['filters' => new \stdClass(), 'page' => 1]));
     }
+
+    /** A press on the header of a column. Everybody is on one page here; on several, sorting in the browser would mix only what it has. */
+    public function testSortingByAColumn(): void
+    {
+        [$caio, $ana, $bia] = [$this->waiting('Caio Teste', '111222333'), $this->waiting('Ana Teste', '222333444'), $this->waiting('Bia Teste', '333444555')];
+        $this->clearRelation($ana);
+        $hr = $this->hr();
+        $names = fn(array $sort): array => array_column($this->manage($hr, 'registrations', ['filters' => new \stdClass(), 'page' => 1] + $sort)->body['items'], 'id');
+        // Without it, who has waited longest comes first.
+        $this->assertSame([$caio, $ana, $bia], $names([]));
+        $this->assertSame([$ana, $bia, $caio], $names(['sort' => 'name']));
+        $this->assertSame([$caio, $bia, $ana], $names(['sort' => '-name']));
+        // Nothing to check in hers, any more.
+        $this->assertSame($ana, $names(['sort' => 'check'])[0]);
+        foreach (['idade', '--name', '-', 'nome', 7, ['name']] as $unknown) {
+            $this->assertRefused(422, 'invalid_fields', $this->manage($hr, 'registrations', ['filters' => new \stdClass(), 'page' => 1, 'sort' => $unknown]));
+        }
+    }
 }

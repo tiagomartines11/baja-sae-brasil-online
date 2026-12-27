@@ -74,6 +74,7 @@
 			<option value="">Todos</option>
 			<option value="aguarda">Por avaliar</option>
 			{#each Object.entries(RELATION) as [value, { text }] (value)}<option {value}>{text}</option>{/each}
+			<option value="sem_vinculo">Disse que não tem</option>
 			<option value="nenhuma">Ainda não respondeu</option>
 		</select>
 	</label>

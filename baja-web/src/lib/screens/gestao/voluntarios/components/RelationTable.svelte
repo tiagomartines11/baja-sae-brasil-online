@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
+	import { teamsAnswer } from '#lib/screens/perfil/cards.ts';
 	import { isWaitingForEvaluation, type RegistrationList } from '../registrationList.svelte.ts';
 	import { registrationAddress, relationState, STATE, type RegistrationItem } from '../words.ts';
 
@@ -23,7 +24,7 @@
 <ul class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	{#key items}
 		{#each items as item (item.id)}
-			{@const state = relationState(item.relation?.result ?? null)}
+			{@const state = relationState(item.relation ?? { is_waiting: false, result: null })}
 			<li>
 				{#if mayEvaluate}
 					<span class="mark">
@@ -39,7 +40,7 @@
 					<a href={registrationAddress(list.program, item.id)}>{item.name}</a>
 					<span>Cadastro: {STATE[item.state].text}</span>
 				</div>
-				<p class="text">{item.relation?.text}</p>
+				<p class="text">{item.relation === null ? '' : teamsAnswer(item.relation)}</p>
 				<div class="result">
 					<StatusFlag kind={state.flag} text={state.text} />
 					{#if mayEvaluate}

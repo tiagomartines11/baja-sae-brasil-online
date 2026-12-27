@@ -89,7 +89,9 @@ final class SignupEndpoints
             // Always, and not only when it is missing: the form shows it in short, with a way to change it.
             'history' => $screen === null ? null : array_column($cards, null, 'code')['history'] ?? null,
             'profile_privacy' => CardView::privacy($situation['privacidade']),
-            'teams' => ['text' => $screen['equipes']['texto'] ?? null],
+            'teams' => ['has_tie' => $screen['equipes']['tem_vinculo'] ?? null, 'text' => $screen['equipes']['texto'] ?? null],
+            // HR's rules for the volunteers of this program, to read. Many programs have none.
+            'rules' => ($screen['regras'] ?? null) === null ? null : FormView::text($screen['regras']),
             // Null once it is closed: what was sent can still be read.
             'form' => $screen === null ? null : FormView::form($screen['formulario']),
             'privacy' => $screen === null ? null : FormView::text($screen['privacidade']),
@@ -119,15 +121,15 @@ final class SignupEndpoints
         $campaignId = (int) $area->campaign($request->query['event'])['campanha_id'];
         $personId = $area->person($request);
         $teams = $request->body['teams'] ?? null;
-        if (!array_key_exists('teams', $request->body) || ($teams !== null && !is_string($teams))) {
+        if (!array_key_exists('teams', $request->body) || ($teams !== null && !is_array($teams))) {
             throw ApiError::invalidFields(['teams' => 'Diga se a sua ligação com equipes continua igual.']);
         }
+        $teams = $teams === null ? null : CardView::received('teams', $teams);
         try {
             $sent = $area->services->inscricoes->inscrever($campaignId, $personId, Drafts::number($request, 'version_id'), Drafts::number($request, 'privacy_id'), Drafts::answers($request), $teams);
         } catch (RespostasInvalidas $invalid) {
-            // The one that is not a question of the form gets the page's name.
-            $isTeams = isset($invalid->erros['equipes']);
-            throw new RespostasInvalidas(($isTeams ? ['teams' => $invalid->erros['equipes']] : []) + array_diff_key($invalid->erros, ['equipes' => 0]));
+            // What is not a question of the form gets the page's name.
+            throw new RespostasInvalidas(array_combine(array_map(static fn(string $f): string => explode('.', $f)[0] === 'equipes' ? 'teams' : $f, array_keys($invalid->erros)), $invalid->erros));
         }
         return ['signup' => self::status($area, $campaignId, $personId), 'warnings' => $sent['avisos']];
     }

@@ -60,6 +60,43 @@ test('HR approves somebody with the suggested rank, and the person reads it', as
 	await hers.close();
 });
 
+test('the list sorted by a column, whose width stays the same', async ({ page }, info) => {
+	await openAs(page, accountOf('rh', info), LIST);
+	await search(page, `de ${info.project.name}`);
+	const names = async () => (await page.locator('tbody .name a').allTextContents()).map((name) => name.trim());
+	const inOrder = async (direction: 1 | -1) => {
+		await expect(page.locator('table')).toHaveAttribute('aria-busy', 'false');
+		const shown = await names();
+		expect(shown.length).toBeGreaterThan(5);
+		expect(shown).toEqual([...shown].sort((one, other) => direction * one.localeCompare(other, 'pt-BR')));
+	};
+	if (info.project.name === 'celular') {
+		// On a phone each person is a card: there is no header to press.
+		await page.getByLabel('Ordem').selectOption('Nome');
+		await expect(page.locator('table')).toHaveAttribute('aria-busy', 'true');
+		await inOrder(1);
+		return;
+	}
+	const header = (name: string) => page.getByRole('columnheader', { name });
+	const widths = () => page.locator('thead th').evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+	const before = await widths();
+	const button = header('Nome').getByRole('button');
+	for (const [sorted, direction] of [['ascending', 1], ['descending', -1]] as const) {
+		await button.click();
+		await expect(header('Nome')).toHaveAttribute('aria-sort', sorted);
+		await inOrder(direction);
+		expect(await widths()).toEqual(before);
+	}
+	// Another column, and a third press on it: the list's own order again.
+	for (const sorted of ['ascending', 'descending', 'none']) {
+		await header('Cargo').getByRole('button').click();
+		await expect(header('Cargo')).toHaveAttribute('aria-sort', sorted);
+		await expect(header('Nome')).toHaveAttribute('aria-sort', 'none');
+		await expect(page.locator('table')).toHaveAttribute('aria-busy', 'false');
+		expect(await widths()).toEqual(before);
+	}
+});
+
 test('two people of HR: the second one is told that it was already decided', async ({ page, browser }, info) => {
 	const name = `Duda Disputada de ${info.project.name}`;
 	await openAs(page, accountOf('rh', info), LIST);

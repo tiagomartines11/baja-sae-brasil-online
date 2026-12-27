@@ -28,8 +28,10 @@ final class RegistrationView
             'rank' => $item['cargo'] === null ? null : ['code' => $item['cargo']['codigo'], 'name' => $item['cargo']['nome']], 
             // For somebody without one: by their education, or what an old spreadsheet says.
             'suggested_rank' => $suggested === null ? null : ['id' => (int) $suggested['cargo_id'], 'code' => $suggested['codigo'], 'name' => $suggested['nome']],
-            // Their own words about teams, and what HR decided about them: null while it waits.
-            'relation' => $item['relacao'] === null ? null : ['id' => $item['relacao']['relacao_id'], 'text' => $item['relacao']['texto'], 'result' => self::result($item['relacao'])],
+            // What they said about teams. A plain "Não" has no words, needs nobody, and never gets a result.
+            'relation' => $item['relacao'] === null ? null : [
+                'id' => $item['relacao']['relacao_id'], 'has_tie' => $item['relacao']['tem_vinculo'], 'text' => $item['relacao']['texto'], 'is_waiting' => $item['relacao']['aguarda'], 'result' => self::result($item['relacao']),
+            ],
             'to_check' => self::toCheck($item),
             // "This is wrong", about their history, waiting for an answer. It does not stop an approval.
             'mistakes' => $item['apontamentos'],
@@ -55,7 +57,7 @@ final class RegistrationView
             'no_rank' => $item['cargo'] === null && $item['cargo_sugerido'] === null,
             // After somebody compared a document with it.
             'name_changed' => (bool) $item['nome_mudou'],
-            // Nobody of HR read it yet. Even a "Não" waits: nothing here reads the text.
+            // HR has to read it. The services say when, never the text itself.
             'relation' => $item['relacao'] !== null && $item['relacao']['aguarda'],
         ]));
     }
@@ -124,8 +126,8 @@ final class RegistrationView
             ], $services->analiseInscricoes->daPessoa($person, $program, $user)),
             'relation_record' => $record['relacao'] === null ? null : [
                 'answered_at' => VolunteerArea::moment($record['relacao']['quando']), 'evaluation' => self::evaluation($record['relacao']['avaliacao']),
-                // The answer before this one, when HR had decided about it.
-                'previous' => $record['relacao']['anterior'] === null ? null : ['text' => $record['relacao']['anterior']['texto'], 'evaluation' => self::evaluation($record['relacao']['anterior']['avaliacao'])],
+                // The answer before this one, when it matters: HR had decided about it, or they now say "Não".
+                'previous' => $record['relacao']['anterior'] === null ? null : ['has_tie' => $record['relacao']['anterior']['tem_vinculo'], 'text' => $record['relacao']['anterior']['texto'], 'evaluation' => self::evaluation($record['relacao']['anterior']['avaliacao'])],
             ],
             'changes' => array_map(static fn(array $m): array => [
                 'from' => $m['de'], 'to' => $m['para'], 'origin' => $m['origem'], 'note' => $m['motivo'], 'message' => $m['mensagem'], 'by' => $m['quem'], 'at' => VolunteerArea::moment($m['quando']),

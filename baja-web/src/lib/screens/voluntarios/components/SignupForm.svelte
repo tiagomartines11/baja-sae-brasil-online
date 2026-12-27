@@ -10,12 +10,13 @@
 	import type { CardOf } from '#lib/screens/perfil/cards.ts';
 	import { isFilledIn } from '#lib/screens/perfil/history.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { isSettled, type Question } from '../answers.ts';
+	import { isSettled, type Agreement, type Question } from '../answers.ts';
 	import type { FormDraft } from '../formDraft.svelte.ts';
 	import { VOLUNTEER_PATH, type Signup } from '../nextStep.ts';
-	import { TeamsReply } from '../teamsReply.svelte.ts';
+	import { TeamsReply, type TeamsBefore } from '../teamsReply.svelte.ts';
 	import AgreementText from './AgreementText.svelte';
 	import Field from './Field.svelte';
+	import Rules from './Rules.svelte';
 	import SignupHistory from './SignupHistory.svelte';
 	import TeamsAnswer from './TeamsAnswer.svelte';
 
@@ -26,12 +27,15 @@
 	let {
 		draft,
 		teams,
+		rules,
 		history: historyAtFirst,
 		onsent
 	}: {
 		draft: FormDraft;
-		/** What they answered before, in their own words. */
-		teams: string | null;
+		/** What they answered before. */
+		teams: TeamsBefore;
+		/** Of the program, to read. Null: it has none. */
+		rules: Agreement | null;
 		/** What they did at Baja. Asked when they never said it. Null: this person has no such card. */
 		history: CardOf<'history'> | null;
 		onsent: (answer: Sent) => void;
@@ -135,6 +139,7 @@
 			</section>
 		{/each}
 		<section><TeamsAnswer {reply} /></section>
+		{#if rules !== null}<section><Rules {rules} /></section>{/if}
 		{#each commitments as question (question.code)}<Field {question} {draft} />{/each}
 
 		<AgreementText agreement={draft.privacy} />

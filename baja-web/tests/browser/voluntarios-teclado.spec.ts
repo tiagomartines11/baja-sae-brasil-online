@@ -51,18 +51,26 @@ test('becoming a volunteer and signing up, with the keyboard only', async ({ pag
 	await tabTo(page, 'radio', /./, 'Nível');
 	await page.keyboard.press('Space');
 	// Between radio buttons the arrows move, as everywhere. The sign-up below is
-	// for people with a finished degree: "Ensino médio", the first one, is not.
+	// for people with a finished degree: "Técnico", the first one, is not.
 	const degree = page.getByRole('group', { name: 'Nível' }).getByLabel('Graduação');
 	await pressUntil(page, 'ArrowRight', degree);
 	await expect(degree).toBeChecked();
+	// The names to choose from come while she types. The arrows go through them.
+	await tabTo(page, 'combobox', 'Escola ou universidade');
+	await page.keyboard.type('ufsc');
+	await expect(page.getByRole('option').first()).toBeVisible();
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(page.getByLabel('Escola ou universidade')).toHaveValue('Universidade Federal de Santa Catarina');
+	await expect(page.getByRole('option')).toHaveCount(0);
 	await tabTo(page, 'radio', 'Sim', 'Já concluiu?');
 	await page.keyboard.press('ArrowRight');
 	await expect(page.getByRole('group', { name: 'Já concluiu?' }).getByLabel('Ainda não')).toBeChecked();
 	await page.keyboard.press('ArrowLeft');
 	await tabTo(page, 'textbox', 'Ano em que concluiu');
 	await page.keyboard.type('2018');
-	await tabTo(page, 'textbox', TEAM_QUESTION);
-	await page.keyboard.type('Nenhuma');
+	await tabTo(page, 'radio', 'Não', TEAM_QUESTION);
+	await page.keyboard.press('Space');
 	await tabTo(page, 'button', 'Enviar meu cadastro');
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();

@@ -5,14 +5,30 @@
 <script lang="ts">
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
+	import SortHeader from './SortHeader.svelte';
 	import { canApproveWithOthers, type RegistrationList } from '../registrationList.svelte.ts';
 	import { registrationAddress, STATE, TO_CHECK } from '../words.ts';
+
+	const COLUMNS = [
+		{ code: 'name', label: 'Nome' }, { code: 'sent', label: 'Enviado em' }, { code: 'state', label: 'Situação' }, { code: 'rank', label: 'Cargo' }, { code: 'check', label: 'Para conferir' }
+	];
 
 	let { list, mayApprove }: { list: RegistrationList; mayApprove: boolean } = $props();
 	const items = $derived(list.current?.items ?? []);
 	const areAllMarked = $derived(list.canBeMarked.length > 0 && list.markedItems.length === list.canBeMarked.length);
 </script>
 
+<!-- On a phone the lines are cards, and there is no header to press. -->
+<label class="order">
+	<span>Ordem</span>
+	<select class="input" value={list.sort} onchange={(event) => list.sortBy(event.currentTarget.value)}>
+		<option value="">Quem espera há mais tempo</option>
+		{#each COLUMNS as { code, label } (code)}
+			<option value={code}>{label}</option>
+			<option value="-{code}">{label}, ao contrário</option>
+		{/each}
+	</select>
+</label>
 <table class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	<thead>
 		<tr>
@@ -25,11 +41,7 @@
 					</label>
 				</th>
 			{/if}
-			<th class="name">Nome</th>
-			<th class="sent">Enviado em</th>
-			<th class="state">Situação</th>
-			<th class="rank">Cargo</th>
-			<th class="check">Para conferir</th>
+			{#each COLUMNS as { code, label } (code)}<SortHeader {list} {code} {label} />{/each}
 		</tr>
 	</thead>
 	<tbody>
@@ -96,19 +108,23 @@
 	tbody tr:hover {
 		background: var(--row-hover);
 	}
+	.order {
+		display: none;
+	}
 	.mark {
 		width: 52px;
 	}
-	.sent {
+	/* The headers are in SortHeader.svelte. */
+	thead :global(.sent) {
 		width: 140px;
 	}
-	.state {
+	thead :global(.state) {
 		width: 160px;
 	}
-	.rank {
+	thead :global(.rank) {
 		width: 210px;
 	}
-	.check {
+	thead :global(.check) {
 		width: 26%;
 	}
 	td.check :global(.flag) {
@@ -144,6 +160,12 @@
 	}
 
 	@media (max-width: 899px) {
+		.order {
+			display: grid;
+			gap: var(--space-1);
+			margin-bottom: var(--space-3);
+			font: 600 14px/20px var(--font-data);
+		}
 		table,
 		thead,
 		tbody {
@@ -152,7 +174,7 @@
 		thead tr {
 			display: block;
 		}
-		thead th:not(.mark) {
+		thead :global(th:not(.mark)) {
 			display: none;
 		}
 		thead .mark {

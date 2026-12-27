@@ -42,8 +42,21 @@ describe('approving several', () => {
 	});
 });
 
+it('is sorted by the server, from the first page, and searching keeps the order', async () => {
+	// Sorting only the 50 people of this page would put on top somebody who is
+	// not the first of the list.
+	send.mockResolvedValue({ ...page(person(1, 'Ana')), page: 3, pages: 4 });
+	const list = new RegistrationList('BAJA');
+	await list.load(3);
+	expect(send.mock.lastCall![2]).toEqual({ filters: { state: 'em_analise' }, page: 3 });
+	await list.sortBy('-name');
+	expect(send.mock.lastCall![2]).toEqual({ filters: { state: 'em_analise' }, sort: '-name', page: 1 });
+	await list.filter({ text: 'ana' });
+	expect(send.mock.lastCall![2]).toMatchObject({ sort: '-name', page: 1 });
+});
+
 describe('what people answered about teams', () => {
-	const answered = (id: number, name: string, result: string | null = null) => ({ ...person(id, name, ['relation'], 'aprovado'), relation: { id: id * 10, text: 'Não', result } }) as unknown as RegistrationItem;
+	const answered = (id: number, name: string, result: string | null = null) => ({ ...person(id, name, ['relation'], 'aprovado'), relation: { id: id * 10, has_tie: null, text: 'Não', is_waiting: result === null, result } }) as unknown as RegistrationItem;
 
 	it('looks in every state, with nothing marked beforehand, and marks only those waiting', async () => {
 		send.mockResolvedValue(page(answered(1, 'Ana'), answered(2, 'Bia', 'restrito')));

@@ -10,6 +10,7 @@
 	import CourseFields from './CourseFields.svelte';
 	import FieldFrame from './FieldFrame.svelte';
 	import PhoneField from './PhoneField.svelte';
+	import TeamsFields from './TeamsFields.svelte';
 	import TextField from './TextField.svelte';
 
 	let { draft, only }: { draft: CardDraft; only?: string[] } = $props();
@@ -39,7 +40,7 @@
 		</label>
 	{/if}
 {:else if card.code === 'education'}
-	{#if has('items')}<CourseFields {draft} levels={card.data.levels} />{/if}
+	{#if has('items')}<CourseFields {draft} levels={card.data.levels} oldLevels={card.data.old_levels} />{/if}
 {:else if card.code === 'work'}
 	{#if has('company')}<TextField {draft} path="company" label="Empresa" maxlength={120} autocomplete="organization" />{/if}
 	{#if has('city')}<TextField {draft} path="city" label="Cidade" maxlength={100} autocomplete="address-level2" />{/if}
@@ -63,7 +64,7 @@
 		</FieldFrame>
 	{/if}
 {:else if card.code === 'teams'}
-	{#if has('text')}<TextField {draft} path="text" label="Qual é a sua ligação com equipes?" maxlength={2000} rows={4} />{/if}
+	{#if has('text')}<TeamsFields {draft} />{/if}
 {:else if card.code === 'preferences'}
 	{#if has('receives_invitations')}
 		<ChoiceField {draft} path="receives_invitations" label="Convites por e-mail" options={[{ value: true, label: 'Quero receber' }, { value: false, label: 'Não quero' }]} />

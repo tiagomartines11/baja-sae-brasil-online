@@ -28,7 +28,8 @@
 	import NameDialog from './components/NameDialog.svelte';
 	import RelationEvaluation from './components/RelationEvaluation.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
-	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems, seatLine } from './words.ts';
+	import { teamsAnswer } from '#lib/screens/perfil/cards.ts';
+	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems, relationState, seatLine } from './words.ts';
 
 	let { program, id }: { program: ManagedProgram; id: string } = $props();
 	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
@@ -166,23 +167,23 @@
 						{#if data.relation === null || data.relation_record === null}
 							<p class="muted">A pessoa ainda não respondeu a esta pergunta.</p>
 						{:else}
-							<blockquote>{data.relation.text}</blockquote>
+							<blockquote>{teamsAnswer(data.relation)}</blockquote>
 							<p class="muted">Respondido em {momentLabel(data.relation_record.answered_at)}</p>
 							<!-- Before the evaluation, which has more lines in one case than in another. -->
-							{#if program.may_approve}
+							{#if program.may_approve && (data.relation.is_waiting || data.relation.result !== null)}
 								<div class="buttons"><button type="button" class="button" onclick={() => (open = 'relation')}>{data.relation.result === null ? 'Avaliar' : 'Mudar a avaliação'}</button></div>
 							{/if}
 							<div class="evaluation">
 								{#if data.relation_record.evaluation === null}
-									<StatusFlag kind="info" text="Por avaliar" />
+									<StatusFlag kind={relationState(data.relation).flag} text={relationState(data.relation).text} />
 								{:else}
 									<RelationEvaluation evaluation={data.relation_record.evaluation} />
 								{/if}
 							</div>
 							{#if data.relation_record.previous !== null}
 								<h3>Antes a pessoa tinha respondido</h3>
-								<blockquote>{data.relation_record.previous.text}</blockquote>
-								<RelationEvaluation evaluation={data.relation_record.previous.evaluation} />
+								<blockquote>{teamsAnswer(data.relation_record.previous)}</blockquote>
+								{#if data.relation_record.previous.evaluation !== null}<RelationEvaluation evaluation={data.relation_record.previous.evaluation} />{/if}
 							{/if}
 						{/if}
 					</section>
