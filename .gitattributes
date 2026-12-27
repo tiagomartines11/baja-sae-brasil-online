@@ -34,3 +34,6 @@ baja-php/default/css/materialize.min.css -text
 # --check; keeping them LF keeps "--update twice gives no diff" true on
 # every checkout too.
 baja-php/tests/results-snapshots/** text eol=lf
+
+# Compared line by line with what compose and nginx print.
+baja-infra/tests/listen-modes/expected/** text eol=lf
