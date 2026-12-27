@@ -28,7 +28,7 @@
     "eslint and @eslint/js stay on 9: eslint-plugin-react, eslint-plugin-import and eslint-plugin-jsx-a11y, which eslint-config-next pulls in, declare eslint up to 9 only, so npm ci refuses eslint 10."
   ],
   "devDependencies": {
-    "@chromatic-com/storybook": "^5.6.1",
+    "@chromatic-com/storybook": "^5.6.2",
     "@eslint/js": "^9.39.5",
     "@storybook/addon-docs": "^10.6.9",
     "@storybook/addon-onboarding": "^10.6.9",
@@ -41,7 +41,7 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
     "@typescript-eslint/parser": "^8.74.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.3",
@@ -49,7 +49,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-storybook": "^10.6.9",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "jest-styled-components": "^7.4.1",
