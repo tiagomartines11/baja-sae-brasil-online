@@ -24,6 +24,23 @@ final class DemandTest extends HrApiTestCase
 {
     private const DAY = '2099-03-20';
 
+    /**
+     * Making Ana a leader gives her a login (a row in `user`), as in real life.
+     * It would stay in the database after the test, and PersonRecordTest, which
+     * checks that signing up makes no login, would find it and fail.
+     */
+    protected function tearDown(): void
+    {
+        if (isset($this->s)) {
+            $logins = array_column($this->banco->linhas("SELECT user_id FROM pessoa WHERE criado_em >= '2099-01-01' AND user_id IS NOT NULL"), 'user_id');
+            foreach ($logins as $id) {
+                $this->banco->executar('DELETE FROM user_role WHERE user_id = ?', [$id]);
+                $this->banco->executar('DELETE FROM user WHERE user_id = ?', [$id]);
+            }
+        }
+        parent::tearDown();
+    }
+
     /** The id of an activity of the round. */
     private function activity(string $code): int
     {
