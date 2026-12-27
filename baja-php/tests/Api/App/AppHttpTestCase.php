@@ -96,6 +96,20 @@ abstract class AppHttpTestCase extends ForumSessionTestCase
         $this->assertSame(self::APP . '/entrar/retorno', $response['location'], 'the forum did not send the browser back to the app, logged in');
     }
 
+    /**
+     * Starts the count of requests per minute (Limits) from zero, for everybody.
+     * For a test that makes more requests than a person would: without this the
+     * API refuses it with a 429, and the tests that run after it as well.
+     */
+    protected function forgetRequestCounts(): void
+    {
+        $redis = new \Redis();
+        $redis->connect((string) getenv('REDIS_HOST'), (int) getenv('REDIS_PORT'));
+        foreach ($redis->keys('rate_limit:*') as $key) {
+            $redis->del($key);
+        }
+    }
+
     /** The headers the app sends when saving. @return array<string, string> */
     protected function savingHeaders(Browser $browser): array
     {
