@@ -140,7 +140,7 @@
 						{#if signup.has_unsent_changes}
 							<Notice kind="warn" title="Há mudanças que você não enviou">Abaixo estão as respostas que recebemos.</Notice>
 						{/if}
-						<PartList parts={signup.parts} onwithdraw={(part) => (leaving = part)} onconfirm={confirm} />
+						<PartList parts={signup.parts} event={data.event.code} onwithdraw={(part) => (leaving = part)} onconfirm={confirm} />
 					{/if}
 				</div>
 

@@ -5,9 +5,12 @@
 <script lang="ts">
 	import { ApiError } from '#lib/api/client.ts';
 	import { hasPlace, partText, type SignupPart } from '../nextStep.ts';
+	import ToDoList from './ToDoList.svelte';
 
-	let { parts, onwithdraw, onconfirm }: {
+	let { parts, event, onwithdraw, onconfirm }: {
 		parts: SignupPart[];
+		/** The code of the event. Given: what they still have to do is listed, with the way to it. */
+		event?: string;
 		onwithdraw?: (part: SignupPart) => void;
 		/** Throws when it was not done. */
 		onconfirm?: (part: SignupPart) => Promise<void>;
@@ -64,6 +67,7 @@
 					{#if hasPlace(part)}Não vou poder ir<span class="visually-hidden">: {part.name}</span>{:else}Desistir<span class="visually-hidden"> de {part.name}</span>{/if}
 				</button>
 			{/if}
+			{#if event !== undefined && part.to_do.length > 0}<ToDoList {event} {part} />{/if}
 		</li>
 	{/each}
 </ul>

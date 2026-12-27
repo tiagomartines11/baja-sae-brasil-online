@@ -102,7 +102,7 @@ final class WaitlistEndpoints
             throw ApiError::invalidFields(['warnings' => 'Falta dizer o que estava na tela.']);
         }
         RoundArea::change($area, $request, static function (array $round) use ($area, $request, $lines, $warnings, $reason): void {
-            [$user, $person] = [HrArea::user($request), self::personOf($area, $round, $request->body['person'] ?? null)['id']];
+            [$user, $person] = [HrArea::user($request), RoundArea::personOf($area, $round, $request->body['person'] ?? null)['id']];
             $lines = array_map(static fn(mixed $line): int => self::lineOf($area, $round, $line), $lines);
             if ($warnings !== null && $warnings !== self::warningsNow($area, $request, $lines[0], $person)) {
                 throw self::warningsChanged();
@@ -161,7 +161,7 @@ final class WaitlistEndpoints
         }
         $reason = HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.');
         return RoundArea::change($area, $request, static function (array $round) use ($area, $request, $to, $reason): array {
-            $person = self::personOf($area, $round, $request->body['person'] ?? null);
+            $person = RoundArea::personOf($area, $round, $request->body['person'] ?? null);
             if (($request->body['seen'] ?? null) !== $person['state']) {
                 throw new ApiError(409, ApiError::OUT_OF_DATE, 'A situação desta pessoa mudou depois que você abriu a lista. Nada foi feito. Atualize a lista para ver.');
             }
@@ -172,7 +172,7 @@ final class WaitlistEndpoints
 
     private static function changes(HrArea $area, Request $request): array
     {
-        $person = self::personOf($area, RoundArea::read($area, $request), (int) $request->query['person']);
+        $person = RoundArea::personOf($area, RoundArea::read($area, $request), (int) $request->query['person']);
         return ['changes' => array_map(static fn(array $c): array => [
             'from' => $c['de'], 'to' => $c['para'], 'origin' => $c['origem'], 'reason' => $c['motivo'], 'by' => $c['quem'], 'at' => VolunteerArea::moment($c['quando']),
         ], $area->services->candidatos->mudancas($person['id'], HrArea::user($request)))];
@@ -211,13 +211,6 @@ final class WaitlistEndpoints
     {
         $page = $request->body['page'] ?? 1;
         return is_int($page) ? $page : throw ApiError::invalidFields(['page' => 'Página desconhecida.']);
-    }
-
-    /** @return array{id: int, state: string} somebody of this round; of another one is "does not exist" */
-    private static function personOf(HrArea $area, array $round, mixed $id): array
-    {
-        $state = is_int($id) ? $area->services->banco->valor('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ? AND rodada_id = ?', [$id, $round['rodada_id']]) : null;
-        return $state === null ? throw ApiError::forbidden() : ['id' => $id, 'state' => (string) $state];
     }
 
     private static function lineOf(HrArea $area, array $round, mixed $id): int

@@ -464,6 +464,13 @@ foreach (['celular', 'computador'] as $device) {
         $need = static fn(int $people, ?string $date = null): int => $s->demandas->salvar($calledRound, null, ['atividades' => [$activity], 'quantidade' => $people] + ($date === null ? [] : ['dia' => $date, 'inicio' => '13:00', 'fim' => '18:00']), $hr);
         $code === 'presencial' ? $need(1, $firstDay) : $need(1);
         $canConfirm($calledRound);
+        // In one of them there is more to do than confirming. The deadline of the shirt was yesterday.
+        if ($code === 'projeto') {
+            $s->itens->salvar($calledRound, 'alimentacao', ['nome' => 'Restrições alimentares', 'tipo' => 'perguntas', 'formulario' => 'alimentacao', 'ordem' => 2, 'prazo' => $day('+20 days') . ' 23:59:59']);
+            $s->itens->salvar($calledRound, 'camiseta', ['nome' => 'Camiseta e hotel', 'tipo' => 'perguntas', 'formulario' => 'camiseta', 'ordem' => 3, 'prazo' => $day('-1 day') . ' 23:59:59']);
+            $s->itens->salvar($calledRound, 'termo', ['nome' => 'Termo de voluntariado', 'tipo' => 'documento', 'texto' => 'termo', 'ordem' => 4, 'prazo' => $day('+30 days') . ' 23:59:59']);
+            $s->itens->salvar($calledRound, 'camiseta-entregue', ['nome' => 'Camiseta entregue', 'tipo' => 'equipe', 'ordem' => 5]);
+        }
         $publish($calledRound);
         $s->ajustes->mudarLimite($calledRound, 3, $hr);
         if ($code === 'presencial') {

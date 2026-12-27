@@ -479,6 +479,55 @@ paths:
                 properties:
                   signup: { $ref: '#/components/schemas/VolunteerSignup' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/signup/item:
+    get:
+      summary: 'What somebody with a place still has to answer: the diet, the shirt, the hotel'
+      operationId: getVolunteerItem
+      x-access: forum_account
+      parameters:
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+        - { name: part, in: query, required: true, description: 'The code of a part of it', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+        - { name: item, in: query, required: true, description: 'The code of what is to be answered', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      responses:
+        '200':
+          description: 'The questions, with what we know. The same 404 for whoever has no place and for what does not exist'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VolunteerItem' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 'Sends the answers. Sending them again replaces them'
+      operationId: answerVolunteerItem
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+        - { name: part, in: query, required: true, description: 'The code of a part of it', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+        - { name: item, in: query, required: true, description: 'The code of what is to be answered', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version_id, answers, keep]
+              properties:
+                version_id: { type: integer, description: 'From the form' }
+                answers: { $ref: '#/components/schemas/Answers' }
+                keep: { type: boolean, description: 'Keep the sensitive ones for the next event. False deletes what was kept' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [signup]
+                properties:
+                  signup: { $ref: '#/components/schemas/VolunteerSignup' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/profile:
     get:
       summary: '"Meu perfil": who the person is, one card for each subject'
@@ -2761,6 +2810,158 @@ paths:
                         by: { type: [string, 'null'] }
                         at: { type: string }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/items:
+    get:
+      summary: 'How each item is going: who has a place, and how many did it'
+      operationId: getRoundItems
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoundItems' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/items/people:
+    post:
+      summary: 'Who is missing what'
+      operationId: listMissingItems
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, filters, page]
+              properties:
+                round: { type: integer }
+                filters:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    item: { type: string, description: 'The id of an item: only who is missing that one' }
+                    late: { enum: [sim], description: 'Only what passed its deadline' }
+                page: { type: integer }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PeopleMissingItems' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/items/person:
+    get:
+      summary: 'Every item of one person, done or not. None: they have no place'
+      operationId: getPersonItems
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+        - { name: person, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonItems' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/items/mark:
+    post:
+      summary: 'What staff tick, such as "got the shirt"'
+      operationId: markItem
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, person, item, seen, done]
+              properties:
+                round: { type: integer }
+                person: { type: integer }
+                item: { type: integer }
+                seen: { type: string, description: 'The "mark" of the item, as the page showed it' }
+                done: { type: boolean }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonItems' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/items/document:
+    post:
+      summary: 'Where the document of one person is'
+      operationId: setItemDocument
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, person, item, seen, state, received_on, address]
+              properties:
+                round: { type: integer }
+                person: { type: integer }
+                item: { type: integer }
+                seen: { type: string, description: 'The "mark" of the item, as the page showed it' }
+                state: { $ref: '#/components/schemas/DocumentState' }
+                received_on: { type: [string, 'null'], description: 'The day the signed one came back. Only with assinado, and then it is needed' }
+                address: { type: [string, 'null'], description: 'Their own copy in the signing service, https. Null: the one on record stays' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonItems' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/items/deadline:
+    post:
+      summary: 'Another deadline for one person'
+      operationId: changeItemDeadline
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, person, item, seen, deadline]
+              properties:
+                round: { type: integer }
+                person: { type: integer }
+                item: { type: integer }
+                seen: { type: string, description: 'The "mark" of the item, as the page showed it' }
+                deadline: { type: [string, 'null'], description: 'A day, until its end. Null: the same as everybody' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonItems' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/publication:
     get:
       summary: 'What publishing the result would do, and what is in the way'
@@ -3026,7 +3227,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [code, name, state, label, contact, explanation, confirm]
+            required: [code, name, state, label, contact, explanation, confirm, to_do]
             properties:
               code: { type: string }
               name: { type: string }
@@ -3046,6 +3247,56 @@ components:
                       deadline: { type: [string, 'null'] }
                       is_late: { type: boolean, description: 'Confirming is still possible' }
                   - { type: 'null' }
+              to_do:
+                type: array
+                description: What they still have to answer or sign, done or not. Empty for everybody before the result is published
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [code, name, help, kind, deadline, is_done, is_late, document]
+                  properties:
+                    code: { type: string }
+                    name: { type: string }
+                    help: { type: [string, 'null'] }
+                    kind: { enum: [questions, document] }
+                    deadline: { type: [string, 'null'] }
+                    is_done: { type: boolean }
+                    is_late: { type: boolean, description: 'It can still be done' }
+                    document:
+                      oneOf:
+                        - type: object
+                          additionalProperties: false
+                          required: [state, address, received_on, text]
+                          properties:
+                            state: { $ref: '#/components/schemas/DocumentState' }
+                            address: { type: [string, 'null'], description: 'Where they sign it' }
+                            received_on: { type: [string, 'null'] }
+                            text: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
+                        - { type: 'null' }
+    DocumentState: { enum: [pendente, enviado, assinado, recusado], description: 'enviado: it is with the person, to be signed' }
+    VolunteerItem:
+      type: object
+      additionalProperties: false
+      required: [event, part, item, form, answers, from_last_time, may_keep, has_kept]
+      properties:
+        event: { type: object, additionalProperties: false, required: [code, name], properties: { code: { type: string }, name: { type: string } } }
+        part: { type: object, additionalProperties: false, required: [code, name], properties: { code: { type: string }, name: { type: string } } }
+        item:
+          type: object
+          additionalProperties: false
+          required: [code, name, help, deadline, is_done, is_late]
+          properties:
+            code: { type: string }
+            name: { type: string }
+            help: { type: [string, 'null'] }
+            deadline: { type: [string, 'null'] }
+            is_done: { type: boolean }
+            is_late: { type: boolean }
+        form: { $ref: '#/components/schemas/Form' }
+        answers: { $ref: '#/components/schemas/Answers' }
+        from_last_time: { type: boolean, description: 'The sensitive answers are the ones they kept from another event: they have to check them' }
+        may_keep: { type: boolean, description: 'Offer to keep the sensitive ones for the next event, never ticked beforehand' }
+        has_kept: { type: boolean, description: 'Something is kept now, and sending without "keep" deletes it' }
     VolunteerRegistration:
       type: object
       additionalProperties: false
@@ -3771,6 +4022,85 @@ components:
               warnings: { type: array, items: { type: string }, description: 'What HR has to know before calling them' }
               needs_confirmation: { type: boolean, description: 'They can only be called with these warnings sent back' }
               other_places: { $ref: '#/components/schemas/SelectionPlaces' }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+    ItemKind: { enum: [perguntas, confirmacao, documento, equipe], description: 'equipe: only staff tick it' }
+    RoundItems:
+      type: object
+      additionalProperties: false
+      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, people, items]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        event: { type: integer }
+        event_name: { type: string }
+        kind: { enum: [presenca, entrega] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        linked_event: { type: [string, 'null'] }
+        published_at: { type: [string, 'null'] }
+        people: { type: integer, description: 'Who has a place. Nobody, before the result is published' }
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, kind, deadline, done, missing, late]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              kind: { $ref: '#/components/schemas/ItemKind' }
+              deadline: { type: [string, 'null'], description: 'Of everybody. One person may have another' }
+              done: { type: integer }
+              missing: { type: integer }
+              late: { type: integer, description: 'Among those missing' }
+    PersonItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, deadline, is_done, is_late, document, mark]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        deadline: { type: [string, 'null'], description: 'Of this person' }
+        is_done: { type: boolean }
+        is_late: { type: boolean }
+        document:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [state, address, received_on]
+              properties:
+                state: { $ref: '#/components/schemas/DocumentState' }
+                address: { type: [string, 'null'] }
+                received_on: { type: [string, 'null'] }
+            - { type: 'null' }
+        mark: { type: string, description: 'Sent back in "seen" with a change' }
+    PersonItems:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PersonItem' } }
+    PeopleMissingItems:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pages]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, registration, name, nickname, phone, items]
+            properties:
+              id: { type: integer }
+              registration: { type: [integer, 'null'] }
+              name: { type: string }
+              nickname: { type: [string, 'null'] }
+              phone: { type: [string, 'null'] }
+              items: { type: array, items: { $ref: '#/components/schemas/PersonItem' }, description: 'Only the ones missing that the filters ask for' }
         total: { type: integer }
         page: { type: integer }
         pages: { type: integer }

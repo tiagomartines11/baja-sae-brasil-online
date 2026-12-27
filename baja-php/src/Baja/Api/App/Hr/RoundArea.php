@@ -52,6 +52,13 @@ final class RoundArea
         }
     }
 
+    /** @return array{id: int, state: string} somebody of this round; of another one is "does not exist" */
+    public static function personOf(HrArea $area, array $round, mixed $id): array
+    {
+        $state = is_int($id) ? $area->services->banco->valor('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ? AND rodada_id = ?', [$id, $round['rodada_id']]) : null;
+        return $state === null ? throw ApiError::forbidden() : ['id' => $id, 'state' => (string) $state];
+    }
+
     /** The round on every one of its pages. */
     public static function head(array $round): array
     {

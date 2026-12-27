@@ -261,6 +261,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/volunteer/signup/item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What somebody with a place still has to answer: the diet, the shirt, the hotel */
+        get: operations["getVolunteerItem"];
+        put?: never;
+        /** Sends the answers. Sending them again replaces them */
+        post: operations["answerVolunteerItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/profile": {
         parameters: {
             query?: never;
@@ -1626,6 +1644,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How each item is going: who has a place, and how many did it */
+        get: operations["getRoundItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/items/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who is missing what */
+        post: operations["listMissingItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/items/person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every item of one person, done or not. None: they have no place */
+        get: operations["getPersonItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/items/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What staff tick, such as "got the shirt" */
+        post: operations["markItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/items/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Where the document of one person is */
+        post: operations["setItemDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/items/deadline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Another deadline for one person */
+        post: operations["changeItemDeadline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/publication": {
         parameters: {
             query?: never;
@@ -1785,7 +1905,57 @@ export interface components {
                     /** @description Confirming is still possible */
                     is_late: boolean;
                 } | null;
+                /** @description What they still have to answer or sign, done or not. Empty for everybody before the result is published */
+                to_do: {
+                    code: string;
+                    name: string;
+                    help: string | null;
+                    /** @enum {unknown} */
+                    kind: "questions" | "document";
+                    deadline: string | null;
+                    is_done: boolean;
+                    /** @description It can still be done */
+                    is_late: boolean;
+                    document: {
+                        state: components["schemas"]["DocumentState"];
+                        /** @description Where they sign it */
+                        address: string | null;
+                        received_on: string | null;
+                        text: components["schemas"]["Agreement"] | null;
+                    } | null;
+                }[];
             }[];
+        };
+        /**
+         * @description enviado: it is with the person, to be signed
+         * @enum {unknown}
+         */
+        DocumentState: "pendente" | "enviado" | "assinado" | "recusado";
+        VolunteerItem: {
+            event: {
+                code: string;
+                name: string;
+            };
+            part: {
+                code: string;
+                name: string;
+            };
+            item: {
+                code: string;
+                name: string;
+                help: string | null;
+                deadline: string | null;
+                is_done: boolean;
+                is_late: boolean;
+            };
+            form: components["schemas"]["Form"];
+            answers: components["schemas"]["Answers"];
+            /** @description The sensitive answers are the ones they kept from another event: they have to check them */
+            from_last_time: boolean;
+            /** @description Offer to keep the sensitive ones for the next event, never ticked beforehand */
+            may_keep: boolean;
+            /** @description Something is kept now, and sending without "keep" deletes it */
+            has_kept: boolean;
         };
         VolunteerRegistration: {
             status: components["schemas"]["VolunteerRegistrationStatus"];
@@ -2334,6 +2504,69 @@ export interface components {
                 /** @description They can only be called with these warnings sent back */
                 needs_confirmation: boolean;
                 other_places: components["schemas"]["SelectionPlaces"];
+            }[];
+            total: number;
+            page: number;
+            pages: number;
+        };
+        /**
+         * @description equipe: only staff tick it
+         * @enum {unknown}
+         */
+        ItemKind: "perguntas" | "confirmacao" | "documento" | "equipe";
+        RoundItems: {
+            id: number;
+            name: string;
+            event: number;
+            event_name: string;
+            /** @enum {unknown} */
+            kind: "presenca" | "entrega";
+            from: string | null;
+            to: string | null;
+            linked_event: string | null;
+            published_at: string | null;
+            /** @description Who has a place. Nobody, before the result is published */
+            people: number;
+            items: {
+                id: number;
+                name: string;
+                kind: components["schemas"]["ItemKind"];
+                /** @description Of everybody. One person may have another */
+                deadline: string | null;
+                done: number;
+                missing: number;
+                /** @description Among those missing */
+                late: number;
+            }[];
+        };
+        PersonItem: {
+            id: number;
+            name: string;
+            kind: components["schemas"]["ItemKind"];
+            /** @description Of this person */
+            deadline: string | null;
+            is_done: boolean;
+            is_late: boolean;
+            document: {
+                state: components["schemas"]["DocumentState"];
+                address: string | null;
+                received_on: string | null;
+            } | null;
+            /** @description Sent back in "seen" with a change */
+            mark: string;
+        };
+        PersonItems: {
+            items: components["schemas"]["PersonItem"][];
+        };
+        PeopleMissingItems: {
+            items: {
+                id: number;
+                registration: number | null;
+                name: string;
+                nickname: string | null;
+                phone: string | null;
+                /** @description Only the ones missing that the filters ask for */
+                items: components["schemas"]["PersonItem"][];
             }[];
             total: number;
             page: number;
@@ -3618,6 +3851,77 @@ export interface operations {
         };
         responses: {
             /** @description Confirmed, now or before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signup: components["schemas"]["VolunteerSignup"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVolunteerItem: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+                /** @description The code of a part of it */
+                part: string;
+                /** @description The code of what is to be answered */
+                item: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The questions, with what we know. The same 404 for whoever has no place and for what does not exist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerItem"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    answerVolunteerItem: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+                /** @description The code of a part of it */
+                part: string;
+                /** @description The code of what is to be answered */
+                item: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description From the form */
+                    version_id: number;
+                    answers: components["schemas"]["Answers"];
+                    /** @description Keep the sensitive ones for the next event. False deletes what was kept */
+                    keep: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6552,6 +6856,219 @@ export interface operations {
                             at: string;
                         }[];
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRoundItems: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundItems"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listMissingItems: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    filters: {
+                        /** @description The id of an item: only who is missing that one */
+                        item?: string;
+                        /**
+                         * @description Only what passed its deadline
+                         * @enum {unknown}
+                         */
+                        late?: "sim";
+                    };
+                    page: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleMissingItems"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPersonItems: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+                person: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonItems"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    markItem: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    person: number;
+                    item: number;
+                    /** @description The "mark" of the item, as the page showed it */
+                    seen: string;
+                    done: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonItems"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setItemDocument: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    person: number;
+                    item: number;
+                    /** @description The "mark" of the item, as the page showed it */
+                    seen: string;
+                    state: components["schemas"]["DocumentState"];
+                    /** @description The day the signed one came back. Only with assinado, and then it is needed */
+                    received_on: string | null;
+                    /** @description Their own copy in the signing service, https. Null: the one on record stays */
+                    address: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonItems"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    changeItemDeadline: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    person: number;
+                    item: number;
+                    /** @description The "mark" of the item, as the page showed it */
+                    seen: string;
+                    /** @description A day, until its end. Null: the same as everybody */
+                    deadline: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonItems"];
                 };
             };
             default: components["responses"]["Error"];

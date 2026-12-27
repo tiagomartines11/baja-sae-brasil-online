@@ -4,7 +4,7 @@
  * never send them to the wrong place.
  */
 import { describe, expect, it } from 'vitest';
-import { nextStep, nothingToDo, partText, registrationText, signupLinkText, type Me, type OpenEvent, type SignupPart } from './nextStep';
+import { nextStep, nothingToDo, partText, registrationText, signupLinkText, type Me, type OpenEvent, type SignupPart, isTheirs, toDoText, type ToDo } from './nextStep';
 
 const EVENT: OpenEvent = { code: 'nacional', name: 'Nacional', audience: null, opens_at: null, closes_at: null, parts: [] };
 const SENT_AT = '2027-01-10T10:00:00-03:00';
@@ -48,7 +48,7 @@ describe('nextStep', () => {
 	it('asks who got a place to confirm it, before anything about another event', () => {
 		const chosen = signup('sent', false, false);
 		chosen[0].event = { code: 'regional', name: 'Regional' };
-		chosen[0].parts = [{ code: 'x', name: 'X', state: 'selecionado', label: 'Selecionado', contact: null, explanation: null, confirm: { deadline: null, is_late: false } }];
+		chosen[0].parts = [{ code: 'x', name: 'X', state: 'selecionado', label: 'Selecionado', contact: null, explanation: null, confirm: { deadline: null, is_late: false }, to_do: [] }];
 		expect(nextStep(me('aprovado', SENT_AT, chosen), [EVENT])).toMatchObject({ label: 'Confirmar minha vaga: Regional', address: '/voluntarios/inscricao?evento=regional' });
 		chosen[0].parts[0].confirm = null;
 		expect(nextStep(me('aprovado', SENT_AT, chosen), [])).toBeNull();
@@ -74,7 +74,7 @@ describe('after sign-up closed', () => {
 });
 
 describe('what a state means, in words', () => {
-	const part = (state: SignupPart['state'], contact: string | null = null): SignupPart => ({ code: 'x', name: 'X', state, label: '', contact, explanation: null, confirm: null });
+	const part = (state: SignupPart['state'], contact: string | null = null): SignupPart => ({ code: 'x', name: 'X', state, label: '', contact, explanation: null, confirm: null, to_do: [] });
 
 	it('tells the waitlist that there is still a chance, and that we write', () => {
 		expect(partText(part('lista_de_espera'))).toContain('últimos dias');
@@ -102,5 +102,21 @@ describe('what a state means, in words', () => {
 
 	it('says nothing about "waiting for approval" to who never sent it', () => {
 		expect(registrationText({ state: 'em_analise', label: '', sent_at: null, message: null })).toBeNull();
+	});
+});
+
+describe('what is still to do', () => {
+	const item = (change: Partial<ToDo> = {}): ToDo => ({ code: 'x', name: 'Alimentação', help: null, kind: 'questions', deadline: '2099-02-20T23:59:59-03:00', is_done: false, is_late: false, document: null, ...change });
+	const document = (state: NonNullable<ToDo['document']>['state']) => item({ kind: 'document', is_done: state === 'assinado', document: { state, address: null, received_on: state === 'assinado' ? '2099-02-10' : null, text: null } });
+
+	it('says until when, and that late is not too late', () => {
+		expect(toDoText(item())).toBe('Falta responder, até 20/02 às 23:59.');
+		expect(toDoText(item({ is_late: true }))).toBe('O prazo para responder era 20/02 às 23:59, mas você ainda pode.');
+		expect(toDoText(item({ deadline: null }))).toBe('Falta responder.');
+		expect(toDoText(item({ is_done: true }))).toBe('Respondido.');
+	});
+	it('asks them to sign only what was sent to them', () => {
+		expect((['pendente', 'enviado', 'assinado', 'recusado'] as const).filter((state) => isTheirs(document(state)))).toEqual(['enviado']);
+		expect(toDoText(document('assinado'))).toMatch(/^Assinado\. Recebemos .*10\/02\.$/);
 	});
 });

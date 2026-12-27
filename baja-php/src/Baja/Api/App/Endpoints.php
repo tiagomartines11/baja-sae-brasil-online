@@ -24,6 +24,7 @@ final class Endpoints
             ...Volunteer\ArrivalEndpoints::all(),
             ...Volunteer\RegistrationEndpoints::all(),
             ...Volunteer\SignupEndpoints::all(),
+            ...Volunteer\ItemEndpoints::all(),
             ...Hr\RegistrationEndpoints::all(),
             ...Hr\PersonEndpoints::all(),
             ...Hr\HistoryEndpoints::all(),
@@ -39,6 +40,7 @@ final class Endpoints
             ...Hr\SelectionEndpoints::all(),
             ...Hr\PublicationEndpoints::all(),
             ...Hr\WaitlistEndpoints::all(),
+            ...Hr\ItemEndpoints::all(),
         ];
     }
 }

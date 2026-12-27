@@ -6,6 +6,7 @@
 	import { session } from '#lib/session/session.svelte.ts';
 	import ChangesDialog from './components/ChangesDialog.svelte';
 	import FilterBar from './components/FilterBar.svelte';
+	import ItemsDialog from './components/ItemsDialog.svelte';
 	import ListToolbar from './components/ListToolbar.svelte';
 	import PersonDecisionDialog from './components/PersonDecisionDialog.svelte';
 	import { placeLine } from './demand.ts';
@@ -19,6 +20,8 @@
 	const list = new PagedList<RoundCandidate, { state: string; text: string }>(`${API}/round/people?prog=${program.id}`, { state: '', text: '' }, { round: round.id });
 	let deciding = $state.raw<RoundCandidate | null>(null);
 	let reading = $state.raw<RoundCandidate | null>(null);
+	/** Whose items are open. */
+	let asked = $state.raw<RoundCandidate | null>(null);
 	const boxes: Record<number, HTMLElement> = {};
 	/** How tall the text of a person was before a decision made it shorter: what is below stays where it is. */
 	let held = $state.raw<Record<number, number>>({});
@@ -70,6 +73,7 @@
 				<div class="phone">{#if person.phone !== null}<span>{person.phone}</span><WhatsAppButton phone={person.phone} name={person.name} />{:else}<span class="muted">Sem telefone</span>{/if}</div>
 				<div class="buttons">
 					<button type="button" class="button" onclick={() => (reading = person)}>Histórico<span class="visually-hidden"> de {person.name}</span></button>
+					<button type="button" class="button" onclick={() => (asked = person)}>Pendências<span class="visually-hidden"> de {person.name}</span></button>
 					{#if program.may_approve}<button type="button" class="button" onclick={() => person.may_become.length > 0 && (deciding = person)} aria-disabled={person.may_become.length === 0}>Decidir<span class="visually-hidden"> sobre {person.name}</span></button>{/if}
 				</div>
 			</li>
@@ -81,6 +85,7 @@
 	{@const person = deciding}
 	<PersonDecisionDialog {person} decide={(to, reason) => decide(person, to, reason)} onclose={() => (deciding = null)} />
 {/if}
+{#if asked !== null}<ItemsDialog program={program.id} round={round.id} person={asked} onclose={() => (asked = null)} />{/if}
 {#if reading !== null}<ChangesDialog program={program.id} round={round.id} person={reading} onclose={() => (reading = null)} />{/if}
 
 <style>
@@ -122,6 +127,7 @@
 	.phone,
 	.buttons {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-3);
 		min-height: 48px;
