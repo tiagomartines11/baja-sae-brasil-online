@@ -343,6 +343,9 @@ services:
       PHPBB_DB_PASS: ${MYSQL_RESULTADOS_PASSWORD}
       ARCHIVE_DB_USER: ${MYSQL_BACKUP_USER}
       ARCHIVE_DB_PASS: ${MYSQL_BACKUP_PASSWORD}
+      # The same formula engine as baja-app, so that an archive holds the
+      # numbers the site shows.
+      FORMULA_ENGINE: ${FORMULA_ENGINE:-}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
     volumes:
