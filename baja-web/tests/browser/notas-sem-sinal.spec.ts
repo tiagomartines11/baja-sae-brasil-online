@@ -54,6 +54,7 @@ test('two cars saved without signal arrive when it comes back', async ({ page, c
 	await expect.poll(async () => (await onDevice(page)).length).toBe(1);
 
 	await page.getByRole('link', { name: `Próximo carro: ${second}` }).click();
+	await expect(page.getByRole('heading', { name: `Carro ${second}` })).toBeVisible();
 	await fillNormal(page, { time: '20' });
 	await save(page);
 	await expect(statusBar(page)).toContainText('2 notas não enviadas');
