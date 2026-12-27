@@ -497,8 +497,8 @@ final class Selecoes
                 'A demanda mudou.' => self::semDiaNormal($antes['demanda']) !== self::semDiaNormal($agora['demanda']),
             ]));
         }
-        $versao = $this->banco->linha('SELECT numero, definicao, publicada_em FROM voluntario_regra_versao WHERE versao_id = ?', [$s['regra_versao_id']]);
-        if (json_decode($versao['definicao'], true) !== $antes['regras'] || ($this->regras->publicada((int) $rodada['rodada_id'])['numero'] ?? 0) > (int) $versao['numero']) {
+        $versao = $this->banco->linha('SELECT numero, definicao, publicada_em, descartada_em FROM voluntario_regra_versao WHERE versao_id = ?', [$s['regra_versao_id']]);
+        if ($versao['descartada_em'] !== null || json_decode($versao['definicao'], true) !== $antes['regras'] || ($this->regras->publicada((int) $rodada['rodada_id'])['numero'] ?? 0) > (int) $versao['numero']) {
             $mudou[] = 'As regras mudaram.';
         }
         if ($s['estado'] === 'proposta') {

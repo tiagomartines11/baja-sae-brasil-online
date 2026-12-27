@@ -710,6 +710,22 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($velha, $this->rh), 'another run took its place');
     }
 
+    /** HR tried a draft and discarded it. That run says so, and the next one uses the published rules again. */
+    public function testARunWithADiscardedDraft(): void
+    {
+        $this->aprovada('Ana Teste');
+        $this->preparar(10, ['reserva_novatos' => 10]);
+        $this->linha('projeto', self::QUA);
+        $rascunho = $this->regras(['reserva_novatos' => 50], publicar: false);
+        $selecao = $this->rodar();
+        $this->assertSame(2, $this->s->selecoes->ler($selecao, $this->rh)['regra_versao']);
+        $this->s->regras->descartar($rascunho, $this->gerente);
+        $this->assertSame(['As regras mudaram.'], $this->desatualizada($selecao));
+        $nova = $this->rodar();
+        $this->assertSame([1, true, []], [$this->s->selecoes->ler($nova, $this->rh)['regra_versao'], $this->s->selecoes->ler($nova, $this->rh)['regra_publicada'], $this->desatualizada($nova)]);
+        $this->assertTrue($this->aprovarSelecao($nova, $this->rh));
+    }
+
     /** Rules still in draft may be tried, not approved. */
     public function testDraftRules(): void
     {

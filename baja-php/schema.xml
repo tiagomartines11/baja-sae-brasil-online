@@ -3260,6 +3260,7 @@
     <column name="definicao" phpName="Definicao" type="LONGVARCHAR" sqlType="TEXT" required="true" description="JSON, see Baja\Voluntario\Selecao\DefinicaoRegras"/>
     <column name="publicada_em" phpName="PublicadaEm" type="TIMESTAMP" sqlType="DATETIME" description="empty: still a draft"/>
     <column name="publicada_por" phpName="PublicadaPor" type="INTEGER"/>
+    <column name="descartada_em" phpName="DescartadaEm" type="TIMESTAMP" sqlType="DATETIME" description="a draft HR gave up on. It counts for nothing, and stays because runs may point at it"/>
     <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="atualizado_em" phpName="AtualizadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>

@@ -457,8 +457,9 @@ say the same as the person's own page:
 A fact we do
 not know never counts as "no": the person needs a decision.
 
-A draft can be tried as often as HR likes. Only a published version can be
-approved, and it never changes again.
+A draft can be tried as often as HR likes, and every run uses it while it
+exists. Discarding it (`regras->descartar`) brings the published version back.
+Only a published version can be approved, and it never changes again.
 
 ### What a run does
 
@@ -1495,7 +1496,7 @@ the contract. In the order HR uses them:
 | what a line may have: days, activities, ranks, credentials | `demandas->opcoes($rodadaId, $user)`: HR, or who leads an activity of the round |
 | demand: the lines, one line, its changes | `demandas->listar`, `salvar`, `fechar`, `reabrir`, `mudancas`. Before publishing, a line may change or be closed also when an approved selection put people on it: the approval stops counting. After that it is `EM_USO` |
 | who leads each activity | `lideres->daRodada`, `nomear`, `tirar` |
-| rules: write, try, publish | `regras->fatos`, `ler`, `salvar`, `publicar`. `RegrasInvalidas::$erros` has a message for each block |
+| rules: write, try, publish | `regras->fatos`, `ler`, `salvar`, `publicar`, `descartar` (a draft). `RegrasInvalidas::$erros` has a message for each block |
 | the public rules, on the sign-up page | `regras->publicas($rodadaId)`, no login |
 | requests of head judges | `pedidosChefe->listar`, `registrar`, `retirar` |
 | run the selection | `selecoes->falta` (what is missing), then `rodar` |
