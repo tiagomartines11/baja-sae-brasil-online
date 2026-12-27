@@ -2,15 +2,25 @@
 	The phones of the judges who opened this prova: which said they hold saves
 	not sent, and when each was last heard. Of a silent phone nobody knows
 	whether it holds something, so it is never called "tudo enviado".
+
+	The open list is of one moment: a new one comes every 10 seconds, in another
+	order, and would move under the person reading it.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Dialog from './Dialog.svelte';
 	import type { JudgePhone } from './prova.svelte.ts';
-	import { contactText, count } from './texts.ts';
+	import { contactText, count, hourOnDevice } from './texts.ts';
 
 	let { phones }: { phones: JudgePhone[] } = $props();
 
 	let isOpen = $state(false);
+	/** Goes up when the person asks for the list as it is now. */
+	let round = $state(0);
+	const shown = $derived.by(() => {
+		void [isOpen, round];
+		return { phones: untrack(() => phones), at: hourOnDevice(Date.now()) };
+	});
 	const SILENT_AFTER_SECONDS = 60;
 	const isSilent = (phone: JudgePhone) => phone.seconds_ago >= SILENT_AFTER_SECONDS;
 	const holding = $derived(phones.filter((phone) => phone.waiting > 0).length);
@@ -34,9 +44,9 @@
 </button>
 
 <Dialog {isOpen} title="Aparelhos nesta prova" onclose={() => (isOpen = false)}>
-	<p>Os aparelhos que abriram esta prova pelo app nos últimos dois dias, e o que cada um disse por último.</p>
+	<p>Os aparelhos que abriram esta prova pelo app nos últimos dois dias, e o que cada um disse por último. Lista das {shown.at}.</p>
 	<ul>
-		{#each phones as phone, index (index)}
+		{#each shown.phones as phone, index (index)}
 			<li class:warn={phone.waiting > 0} class:silent={phone.waiting === 0 && isSilent(phone)}>
 				<strong>{phone.username}{phone.this_phone ? ' (este aparelho)' : ''}</strong>
 				<span>{stateOf(phone)}</span>
@@ -44,7 +54,10 @@
 			</li>
 		{/each}
 	</ul>
-	<div class="actions"><button type="button" class="button primary" onclick={() => (isOpen = false)}>Fechar</button></div>
+	<div class="actions">
+		<button type="button" class="button" onclick={() => round++}>Atualizar a lista</button>
+		<button type="button" class="button primary" onclick={() => (isOpen = false)}>Fechar</button>
+	</div>
 </Dialog>
 
 <style>

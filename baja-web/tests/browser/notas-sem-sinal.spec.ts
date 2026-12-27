@@ -529,5 +529,12 @@ test('the list of phones says which hold saves, and never vouches for a silent o
 	await expect(page.getByRole('listitem').filter({ hasText: judges(info).other }).filter({ hasText: '1 nota não enviada' }).first()).toBeVisible();
 	await other.unrouteAll();
 	await expect(statusBar(theirs)).toContainText('Tudo enviado', { timeout: 15_000 });
+
+	// The open list stays as it was, and is made anew when asked.
+	await expect(button).not.toContainText('com notas não enviadas', { timeout: 25_000 });
+	const row = page.getByRole('listitem').filter({ hasText: judges(info).other }).first();
+	await expect(row).toContainText('1 nota não enviada');
+	await page.getByRole('button', { name: 'Atualizar a lista' }).click();
+	await expect(page.getByRole('listitem').filter({ hasText: '1 nota não enviada' })).toHaveCount(0);
 	await other.close();
 });
