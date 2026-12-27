@@ -83,7 +83,7 @@
 		{/key}
 	{:else if car !== null}
 		{#key car}
-			<CarView {model} number={car} {address} {news} onnews={(text) => (news = text)} />
+			<CarView {model} number={car} {solving} {address} {news} onnews={(text) => (news = text)} />
 		{/key}
 	{/if}
 	{#if car === null}

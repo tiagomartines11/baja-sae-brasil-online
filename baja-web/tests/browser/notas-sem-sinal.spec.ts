@@ -122,6 +122,31 @@ test('somebody else saved the car meanwhile: nothing is replaced, and it waits f
 	await other.close();
 });
 
+test('refused late, with the car still open: the page says it, and "Abrir" shows both values', async ({ page, context, browser }, info) => {
+	const car = carFor(info, 13);
+	const other = await browser.newContext({ baseURL: 'http://app.baja.local' });
+	await logIn(await other.newPage(), judges(info).other);
+	await logIn(page, judges(info).me);
+	await openCar(page, car, 'TEN');
+	await context.setOffline(true);
+	await page.getByLabel('Tempo [s]').fill('7');
+	await page.getByLabel('Cones').fill('0');
+	await save(page);
+	await expect(page.locator('.bar p')).toContainText('guardada neste aparelho');
+	await saveAs(other, 'TEN', car, 'save', { T_1: '8', C_1: '0' });
+	await context.setOffline(false);
+
+	await expect(page.locator('.bar p')).toContainText('Esta nota não foi aceita', { timeout: 15_000 });
+	await statusBar(page).getByRole('button').click();
+	await page.getByRole('dialog').getByRole('link', { name: 'Abrir' }).click();
+	const dialog = page.getByRole('dialog', { name: new RegExp(`Carro ${car}`) });
+	await expect(dialog.getByRole('row', { name: /Tempo/ })).toHaveText(/7\s*8/);
+	await dialog.getByRole('button', { name: 'Deixar como está gravado' }).click();
+	await expect(page.getByLabel('Tempo [s]')).toHaveValue('8');
+	await expect(statusBar(page)).toContainText('Tudo enviado');
+	await other.close();
+});
+
 /** Waits until the service worker holds the app's files. */
 const isReadyForNoSignal = (page: Page) => page.evaluate(async () => (await navigator.serviceWorker.getRegistration('/notas'))?.active?.state === 'activated');
 

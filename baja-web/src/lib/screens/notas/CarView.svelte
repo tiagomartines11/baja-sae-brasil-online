@@ -23,12 +23,15 @@
 	let {
 		model,
 		number,
+		solving,
 		address,
 		news,
 		onnews
 	}: {
 		model: ProvaModel;
 		number: number;
+		/** The refused save the person came to solve. */
+		solving: string | null;
 		address: string;
 		/** What happened to the car before this one. */
 		news: string;
@@ -103,6 +106,25 @@
 				form.storedNow = now.values;
 				message = { text: 'Outra pessoa salvou este carro enquanto você digitava. Compare com o que está gravado.', kind: 'info' };
 			}
+		});
+	});
+
+	// Refused after the page stopped waiting for the answer. A window that opens
+	// over somebody typing would be a nuisance: the page only says it.
+	$effect(() => {
+		if (pending?.status !== 'attention') return;
+		untrack(() => {
+			if (problemSave === null && !isSaving) message = { text: 'Esta nota não foi aceita. Toque em "precisa de você", no alto, e em Abrir.', kind: 'wrong' };
+		});
+	});
+
+	// "Abrir" in the list of the status bar, also when this car is already open.
+	$effect(() => {
+		if (solving === null) return;
+		const save = pending;
+		untrack(() => {
+			if (save?.id === solving && save.status === 'attention') takeUp(save);
+			void goto(`${address}&carro=${number}`, { replace: true, shallow: true });
 		});
 	});
 

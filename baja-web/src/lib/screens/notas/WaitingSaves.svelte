@@ -12,8 +12,8 @@
 	let discarding = $state<string | null>(null);
 
 	function addressOf(save: Save): string {
-		const place = `/notas?evt=${encodeURIComponent(save.evt)}&p=${encodeURIComponent(save.p)}`;
-		return save.action === 'save' || save.action === 'clear' ? `${place}&carro=${save.car}` : `${place}&resolver=${save.id}`;
+		const isWholeScore = save.action === 'save' || save.action === 'clear';
+		return `/notas?evt=${encodeURIComponent(save.evt)}&p=${encodeURIComponent(save.p)}${isWholeScore ? `&carro=${save.car}` : ''}&resolver=${save.id}`;
 	}
 
 	function close() {
