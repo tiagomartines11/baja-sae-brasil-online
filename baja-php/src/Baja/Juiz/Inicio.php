@@ -9,6 +9,7 @@ use Baja\Model\Evento;
 use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\User;
+use Baja\Notas\ScoreSheet;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -67,16 +68,18 @@ final class Inicio
     /**
      * The links, in the order they are shown.
      *
-     * @return list<array{grupo: string, nome: string, pagina: string}>
+     * @return list<array{grupo: string, nome: string, pagina: string, notas?: string}>
      *         nome: as stored, not escaped. pagina: relative to the event's
      *         address in the judge area (/26BR/), not escaped for HTML.
+     *         notas: the prova whose scores this person may type in the app's
+     *         own screens (BAJAAPP-136); only for the app.
      */
     public static function itens(User $user, string $eventoId): array
     {
         $noEvento = static fn(Permission $permission): bool => Authorization::can($user, $permission, ScopeNode::evento($eventoId));
         $itens = [];
-        $adicionar = static function (string $grupo, string $nome, string $pagina) use (&$itens): void {
-            $itens[] = ['grupo' => $grupo, 'nome' => $nome, 'pagina' => $pagina];
+        $adicionar = static function (string $grupo, string $nome, string $pagina, ?string $notas = null) use (&$itens): void {
+            $itens[] = ['grupo' => $grupo, 'nome' => $nome, 'pagina' => $pagina] + ($notas === null ? [] : ['notas' => $notas]);
         };
 
         foreach (ProvaQuery::create()->findByEventoId($eventoId) as $prova) {
@@ -85,7 +88,8 @@ final class Inicio
             // pit log. contagem.php then sends each of them to the right place.
             if ($prova->getType() == ContagemAccess::PROVA_TYPE) {
                 if (ContagemAccess::userMayEnter($user, $prova)) {
-                    $adicionar(self::TRABALHO, (string) $prova->getNome(), 'contagem.php?p=' . rawurlencode($provaId));
+                    $digitaNotas = Authorization::can($user, Permission::PROVA_ENTER_SCORES, ScopeNode::prova($eventoId, $provaId)) && ScoreSheet::kind($prova) !== null;
+                    $adicionar(self::TRABALHO, (string) $prova->getNome(), 'contagem.php?p=' . rawurlencode($provaId), $digitaNotas ? $provaId : null);
                 }
                 continue;
             }
@@ -96,7 +100,7 @@ final class Inicio
                     'tournament' => 'tournament_entry.php',
                     default => 'rolling_entry.php',
                 };
-                $adicionar(self::TRABALHO, (string) $prova->getNome(), $pagina . '?p=' . rawurlencode($provaId));
+                $adicionar(self::TRABALHO, (string) $prova->getNome(), $pagina . '?p=' . rawurlencode($provaId), $prova->getType() == 'tournament' ? null : $provaId);
             }
         }
 
