@@ -97,6 +97,8 @@ test('two records of one person: side by side, and then one', async ({ page }, i
 	await page.getByRole('link', { name: `${rita} e ${rita}` }).click();
 	await expect(page.getByText('Os dois têm: mesmo nome.')).toBeVisible();
 	await expect(page.getByRole('row', { name: /^E-mail/ })).toContainText(`${accountOf('repetida1', info)}@exemplo.invalid`);
+	// Each of the two has a phone, and a button that opens the conversation.
+	await expect(page.getByRole('row').filter({ hasText: 'Telefone' }).getByRole('link', { name: /^WhatsApp/ })).toHaveCount(2);
 	await page.getByRole('button', { name: 'É a mesma pessoa' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('button', { name: 'Juntar os dois' }).click();
