@@ -409,7 +409,7 @@ final class Demandas
         }
         $nota = $d['nota'] === null || trim((string) $d['nota']) === '' ? null : trim((string) $d['nota']);
         if (mb_strlen((string) $nota) > 200) {
-            throw $erro('A nota tem até 200 caracteres.');
+            throw $erro('A observação tem até 200 caracteres.');
         }
         if (!is_bool($d['comite']) || !is_bool($d['cargo_exato'])) {
             throw $erro('Diga com sim ou não se a linha pede Comitê, e se pede só este cargo.');
@@ -473,7 +473,7 @@ final class Demandas
         $igual = ($antes['horas_proprias'] ? [$antes['inicio'], $antes['fim']] : [null, null]) === [$valores['inicio'], $valores['fim']] && array_column($antes['atividades'], 'atividade_id') === $atividades;
         $rh = AcessoRodada::pode($r, $autor, Permission::VOLUNTARIO_MANAGE);
         if (!$fixo || $valores['quantidade'] < $antes['ocupadas'] || (!$igual && !$rh)) {
-            throw new Recusado(Recusado::EM_USO, "Há {$antes['ocupadas']} pessoa(s) contada(s) nesta linha: só dá para mudar a nota e a quantidade, que não pode ser menor"
+            throw new Recusado(Recusado::EM_USO, "Há {$antes['ocupadas']} pessoa(s) contada(s) nesta linha: só dá para mudar a observação e a quantidade, que não pode ser menor"
                 . ($rh ? ', e também as horas e as atividades' : '') . '. Para o resto, crie outra linha.');
         }
         return !$igual;

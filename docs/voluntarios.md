@@ -394,6 +394,8 @@ From the open sign-up to the published result, for each round:
 A run needs the round linked to its event, a limit of people, at least one
 open demand line, rules (they may be empty), and an active item of type
 `confirmacao`, where the selected confirm. `selecoes->falta` says what is missing.
+Without the event, `Selecoes::FALTA_EVENTO` is in it, and `rodar` refuses with
+`$codigo === Recusado::SEM_EVENTO`.
 
 ### The hours of a normal day
 
