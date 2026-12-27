@@ -38,8 +38,18 @@ final class ScoreSaver
     private readonly string $eventId;
     private readonly string $provaId;
 
-    public function __construct(private readonly Prova $prova, private readonly string $user)
-    {
+    /**
+     * @param string|null $sendId the app's id of this save: arriving twice, it counts once (SentSaves)
+     * @param string|null $openedFields fieldsMark() of the form the values were typed in. A save that
+     *                    waited on a phone may be older than the prova's configuration; it is then
+     *                    refused, and the judge decides. Null: not checked, as on the old pages
+     */
+    public function __construct(
+        private readonly Prova $prova,
+        private readonly string $user,
+        private readonly ?string $sendId = null,
+        private readonly ?string $openedFields = null,
+    ) {
         $this->eventId = (string) $prova->getEventoId();
         $this->provaId = (string) $prova->getProvaId();
     }
@@ -57,12 +67,26 @@ final class ScoreSaver
     }
 
     /**
+     * Changes whenever anything about the form does: a field added or taken
+     * out, renamed, or with other limits or options.
+     *
+     * @param Field[] $fields Prova::getParamsInputs()
+     */
+    public static function fieldsMark(array $fields): string
+    {
+        return substr(hash('sha256', serialize($fields)), 0, 16);
+    }
+
+    /**
      * @param array<string|int, mixed> $post what the form sent, as it arrived
      */
     public function save(int $car, array $post, ?int $openedVersion = null): SaveOutcome
     {
         return $this->attempt(false, $car, $post, function () use ($car, $post, $openedVersion): array {
             $fields = $this->currentFields();
+            if ($this->formChanged($fields)) {
+                return [SaveOutcome::formChanged(), []];
+            }
             $engineOwned = ManualScoreFields::engineOwnedFields($this->prova);
             $errors = EntryValidator::forEntry($fields, $engineOwned)->errors($post);
             if ($errors !== []) {
@@ -105,6 +129,9 @@ final class ScoreSaver
     {
         return $this->attempt(false, ctype_digit($team) ? (int) $team : null, $post, function () use ($team, $post): array {
             $fields = $this->currentFields();
+            if ($this->formChanged($fields)) {
+                return [SaveOutcome::formChanged(), []];
+            }
             $errors = EntryValidator::forRolling($fields)->errors($post);
             $equipe = $team === '' ? null : EquipeQuery::create()->filterByEventoId($this->eventId)->findOneByEquipeId($team);
             if (!$equipe?->getPresente()) {
@@ -136,6 +163,9 @@ final class ScoreSaver
     {
         return $this->attempt(false, $car, $post, function () use ($car, $entryId, $post, $openedVersion): array {
             $fields = $this->currentFields();
+            if ($this->formChanged($fields)) {
+                return [SaveOutcome::formChanged(), []];
+            }
             $errors = EntryValidator::forRolling($fields)->errors($post);
             if ($errors !== []) {
                 return [SaveOutcome::invalid($errors), []];
@@ -226,7 +256,20 @@ final class ScoreSaver
      */
     private function attempt(bool $clearing, ?int $car, array $post, callable $step): SaveOutcome
     {
-        $save = fn(): array => ScoreRows::step($step);
+        $save = fn(): array => ScoreRows::step(function () use ($step, $car): array {
+            if ($this->sendId === null || $car === null) {
+                return $step();
+            }
+            $answered = SentSaves::answered($this->sendId, $this->user, $this->eventId, $this->provaId, $car);
+            if ($answered !== null) {
+                return [$answered, []];
+            }
+            $result = $step();
+            if (!$result[0]->wasRefused()) {
+                SentSaves::remember($this->sendId, $this->user, $this->eventId, $this->provaId, $car, $result[0]);
+            }
+            return $result;
+        });
         try {
             return ManualScoreFields::isLapsProva($this->prova)
                 ? ManualScoreFields::underCountLock($this->prova, $save)
@@ -253,6 +296,12 @@ final class ScoreSaver
         } catch (Throwable $error) {
             error_log("Notas\ScoreSaver: $this->eventId/$this->provaId: " . $error->getMessage());  // the database itself is down
         }
+    }
+
+    /** @param Field[] $now */
+    private function formChanged(array $now): bool
+    {
+        return $this->openedFields !== null && $this->openedFields !== self::fieldsMark($now);
     }
 
     /**

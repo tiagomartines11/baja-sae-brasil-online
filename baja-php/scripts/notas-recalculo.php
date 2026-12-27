@@ -16,6 +16,9 @@
  * What it finds is printed, one line per prova, and written to the log that
  * juiz/prova_log.php shows. Exit status 1 when a prova could not be worked
  * out; its mark stays, and the next run tries again.
+ *
+ * It also deletes the app's saves of more than 30 days ago from nota_envio
+ * (Baja\Notas\SentSaves), without printing anything.
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -26,6 +29,7 @@ require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/../src/config.php';
 
 use Baja\Notas\Recalculations;
+use Baja\Notas\SentSaves;
 
 const BY = 'verificação';
 const LEFT_TO_OTHERS = 3;
@@ -68,4 +72,5 @@ foreach (Recalculations::interrupted() as [$event, $prova]) {
     }
     echo "$now $event/$prova: um recálculo não tinha terminado; foi feito agora\n";
 }
+SentSaves::forgetOld();
 exit($failed ? 1 : 0);
