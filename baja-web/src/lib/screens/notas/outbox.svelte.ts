@@ -113,6 +113,11 @@ export class Outbox {
 		return this.#store;
 	}
 
+	/** Brings `saves` up to date with what the device holds. */
+	read(): Promise<void> {
+		return this.#change((saves) => saves, false);
+	}
+
 	// ---- Starting ----------------------------------------------------------------
 
 	/** Reads what the device holds and starts sending. Returns how to stop. */
@@ -120,7 +125,7 @@ export class Outbox {
 		this.#channel = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL) : null;
 		this.#channel?.addEventListener('message', ({ data }: MessageEvent<Judged | null>) => {
 			if (data !== null) this.#tell(data);
-			void this.#change((saves) => saves, false);
+			void this.read();
 		});
 		const sendNow = () => void this.send();
 		const onReturn = () => {
@@ -132,7 +137,7 @@ export class Outbox {
 		window.addEventListener('online', sendNow);
 		window.addEventListener('beforeunload', askBeforeLeaving);
 		document.addEventListener('visibilitychange', onReturn);
-		void this.#change((saves) => saves, false).then(sendNow);
+		void this.read().then(sendNow);
 		return () => {
 			this.#channel?.close();
 			this.#channel = null;

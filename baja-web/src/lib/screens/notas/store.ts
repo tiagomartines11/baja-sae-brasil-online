@@ -21,6 +21,8 @@ type StoreName = (typeof STORES)[number];
 
 /** Sheets and drafts nobody opened for this long are deleted. Saves never are. */
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+/** Some browsers neither open nor refuse. The screens wait for the store, so they must not wait for ever. */
+const OPEN_WAIT_MS = 5000;
 
 export interface KeptSheet {
 	key: string;
@@ -99,10 +101,15 @@ export function memoryStore(saves: Save[] = []): DeviceStore {
 function openDatabase(): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
 		const request = indexedDB.open(DATABASE, 1);
+		let isTooLate = false;
+		setTimeout(() => {
+			isTooLate = true;
+			reject(new Error('no answer')); // does nothing once it is open
+		}, OPEN_WAIT_MS);
 		request.onupgradeneeded = () => {
 			for (const name of STORES) request.result.createObjectStore(name, { keyPath: name === 'saves' ? 'id' : 'key' });
 		};
-		request.onsuccess = () => resolve(request.result);
+		request.onsuccess = () => (isTooLate ? request.result.close() : resolve(request.result));
 		request.onerror = () => reject(request.error);
 		request.onblocked = () => reject(new Error('blocked'));
 	});

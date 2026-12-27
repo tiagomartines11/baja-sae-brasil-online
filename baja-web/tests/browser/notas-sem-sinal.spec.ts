@@ -333,6 +333,59 @@ test('a browser that cannot keep anything says so and still saves online', async
 	expect((await onServer(page, 'NOR', car)).values.T).toBe('21');
 });
 
+test('a phone slow to read what it keeps: the form waits for it, and nothing typed is lost', async ({ page, context }, info) => {
+	// The server may answer before the phone has read its own store. A form
+	// that opened then would look empty, and typing would replace what was kept.
+	const [typed, saved] = [carFor(info, 20), carFor(info, 21)];
+	page.on('dialog', (dialog) => dialog.accept());
+	await logIn(page, judges(info).me);
+	await context.route('**/api/app/scores?*', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+	await openCar(page, saved, 'LAP');
+	const field = page.getByLabel('Desclassificado');
+	await field.selectOption('SIM');
+	await save(page);
+	await expect(page.locator('.bar p')).toContainText('guardada neste aparelho');
+	await page.goto(address('LAP', typed));
+	await field.selectOption('SIM');
+
+	await page.addInitScript(() => {
+		const open = IDBFactory.prototype.open;
+		IDBFactory.prototype.open = function (...args) {
+			const request = open.apply(this, args);
+			Object.defineProperty(request, 'onsuccess', {
+				set: (listener: () => void) => request.addEventListener('success', () => setTimeout(listener, 1500))
+			});
+			return request;
+		};
+	});
+	await page.goto(address('LAP', typed));
+	await expect(field).toHaveValue('SIM');
+	await expect(page.locator('.bar p')).toContainText('Você tinha digitado isto e não salvou.');
+	await page.goto(address('LAP', saved));
+	await expect(field).toHaveValue('SIM');
+
+	await context.unroute('**/api/app/scores?*');
+	await expect(statusBar(page)).toContainText('Tudo enviado às', { timeout: 15_000 });
+	expect((await onServer(page, 'LAP', saved)).values.DESCLAS).toBe('SIM');
+	expect((await onServer(page, 'LAP', typed)).exists).toBe(false);
+});
+
+test('a phone whose store never answers does not stop the page', async ({ page }, info) => {
+	const car = carFor(info, 22);
+	await page.addInitScript(() => {
+		IDBFactory.prototype.open = () => ({}) as IDBOpenDBRequest;
+	});
+	await logIn(page, judges(info).me);
+	await page.goto(address('TEN', car));
+	await expect(page.getByLabel('Tempo [s]')).toBeVisible({ timeout: 15_000 });
+	await expect(statusBar(page)).toContainText('Este aparelho não consegue guardar notas');
+	await page.getByLabel('Tempo [s]').fill('9');
+	await page.getByLabel('Cones').fill('0');
+	await save(page);
+	await expect(page.locator('.bar p')).toContainText('nota salva às');
+	expect((await onServer(page, 'TEN', car)).values.T_1).toBe('9');
+});
+
 test('the list of phones says which hold saves, and never vouches for a silent one', async ({ page, browser }, info) => {
 	// In the prova TEN, where no other test leaves saves waiting.
 	const car = carFor(info, 10);

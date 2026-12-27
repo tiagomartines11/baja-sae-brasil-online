@@ -60,6 +60,7 @@ export class ProvaModel {
 	#isAsking = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#isStopped = false;
+	#deviceRead: Promise<void> | null = null;
 
 	constructor(
 		readonly user: string,
@@ -118,11 +119,23 @@ export class ProvaModel {
 		};
 	}
 
+	/**
+	 * Reads this person's waiting saves and drafts, once. No form may open
+	 * before this: it would show what is stored on the server as if nothing
+	 * had been typed here, and the next key would write over the draft.
+	 */
+	#readDevice(): Promise<void> {
+		return (this.#deviceRead ??= (async () => {
+			await outbox.read();
+			const drafts = await (await outbox.store).drafts(this.#key());
+			this.drafts = Object.fromEntries(drafts.map((draft) => [draft.car, draft]));
+		})().catch(() => {})); // the device keeps nothing: there is nothing to wait for
+	}
+
 	async #openFromDevice(): Promise<void> {
+		await this.#readDevice();
 		try {
 			const store = await outbox.store;
-			const drafts = await store.drafts(this.#key());
-			this.drafts = { ...Object.fromEntries(drafts.map((draft) => [draft.car, draft])), ...this.drafts };
 			const kept = await store.sheet(this.#key());
 			if (kept && this.#sheet === null) this.#receive(kept.sheet);
 		} catch {
@@ -148,6 +161,7 @@ export class ProvaModel {
 			const place = `evt=${encodeURIComponent(this.evt)}&p=${encodeURIComponent(this.p)}`;
 			const state = this.#state === null ? '' : `&state=${this.#state}`;
 			const answer = await session.get<ScoresAnswer>(`/scores?${place}&phone=${phoneId()}&waiting=${waiting}&attention=${attention}${state}`, AbortSignal.timeout(ANSWER_WAIT_MS));
+			await this.#readDevice();
 			this.error = null;
 			this.answeredAt = Date.now();
 			this.phones = answer.phones ?? this.phones;
