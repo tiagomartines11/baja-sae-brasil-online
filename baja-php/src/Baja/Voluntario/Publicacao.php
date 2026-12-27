@@ -32,6 +32,10 @@ use Baja\Voluntario\Selecao\Selecoes;
  */
 final class Publicacao
 {
+    /** No page adds an item: it comes from the campaign's file (CadastroBase). */
+    public const FALTA_CONFIRMACAO = 'Falta na rodada o item de confirmar presença: o e-mail do resultado pede que a pessoa confirme na página dela, e sem o item não há botão. '
+        . 'Peça a quem cuida do sistema para pôr na rodada, no arquivo da campanha, um item ativo do tipo "confirmacao", e carregar o arquivo de novo.';
+
     public function __construct(private Banco $banco, private Clock $relogio, private Selecoes $selecoes, private Candidaturas $candidaturas, private Fila $fila)
     {
     }
@@ -52,7 +56,7 @@ final class Publicacao
             $sem = array_filter($this->pessoasDa($rodadaId), static fn(array $p) => self::semResultado($p['estado']));
             $this->candidaturas->aplicarSelecao(array_fill_keys(array_column($sem, 'candidatura_id'), EstadoCandidatura::LISTA_DE_ESPERA), 'Publicação do resultado, sem ter passado por uma seleção', $autor->getUserId());
             $this->banco->executar('UPDATE voluntario_rodada SET resultado_publicado_em = ?, resultado_publicado_por = ? WHERE rodada_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $rodadaId]);
-            if ($this->mandaEmails($r)) {
+            if (self::mandaEmails($r, $this->relogio->now()->format('Y-m-d'))) {
                 $this->avisar($r);
             }
         });
@@ -103,14 +107,23 @@ final class Publicacao
         if ($comLugar === []) {
             return 'Ninguém foi selecionado nesta rodada ainda, então não há resultado para publicar.';
         }
-        $confirma = $this->banco->valor("SELECT 1 FROM voluntario_item WHERE rodada_id = ? AND tipo = 'confirmacao' AND ativo = 1 LIMIT 1", [$r['rodada_id']]) !== null;
-        return $confirma || !$this->mandaEmails($r) ? null : 'Falta o item de confirmar presença na lista desta rodada. O e-mail do resultado pede para a pessoa confirmar na página dela, e sem o item a página não tem o botão.';
+        return self::semConfirmacao($this->banco, $r, $this->relogio->now()->format('Y-m-d')) ? self::FALTA_CONFIRMACAO : null;
+    }
+
+    /**
+     * Would the selected be asked to confirm with no button to do it?
+     * Selecoes::falta() asks too, so that HR learns it before a run.
+     */
+    public static function semConfirmacao(Banco $banco, array $rodada, string $hoje): bool
+    {
+        return self::mandaEmails($rodada, $hoje)
+            && $banco->valor("SELECT 1 FROM voluntario_item WHERE rodada_id = ? AND tipo = 'confirmacao' AND ativo = 1 LIMIT 1", [$rodada['rodada_id']]) === null;
     }
 
     /** Not of a round that is already over. */
-    private function mandaEmails(array $r): bool
+    private static function mandaEmails(array $rodada, string $hoje): bool
     {
-        return $r['fim'] >= $this->relogio->now()->format('Y-m-d');
+        return $rodada['fim'] >= $hoje;
     }
 
     private static function semResultado(EstadoCandidatura $estado): bool

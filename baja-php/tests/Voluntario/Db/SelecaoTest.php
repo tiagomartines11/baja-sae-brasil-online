@@ -6,6 +6,7 @@ namespace Baja\Tests\Voluntario\Db;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Publicacao;
 use Baja\Voluntario\RelacoesEquipe;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -38,16 +39,23 @@ final class SelecaoTest extends SelecaoDbTestCase
 
     // ---------------------------------------------------- what it needs first
 
-    /** A selection asks for four things, and says all that are missing at once. */
+    /** A selection asks for five things, and says all that are missing at once. */
     public function testWhatIsMissing(): void
     {
         $nova = $this->s->rodadas->salvarRodada($this->campanha, 'outra', ['nome' => 'Outra', 'conclusao' => 'presenca', 'inicio' => self::QUA, 'fim' => self::SAB]);
         $falta = $this->s->selecoes->falta($nova, $this->gerente);
-        $this->assertCount(4, $falta);
+        $this->assertCount(5, $falta);
         $this->assertStringContainsString('Vincule a rodada ao evento.', $falta[0]);
         $this->assertSame(implode(' ', $falta), $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->rodar($nova, $this->gerente))->getMessage());
         $this->preparar();
         $this->linha('projeto', self::QUA);
+        $this->assertSame([], $this->s->selecoes->falta($this->rodada, $this->gerente));
+
+        // Without the item to confirm the place, the result could not be published. HR learns it now, and not on that day.
+        $this->banco->executar("DELETE FROM voluntario_item WHERE rodada_id = ? AND tipo = 'confirmacao'", [$this->rodada]);
+        $this->assertSame([Publicacao::FALTA_CONFIRMACAO], $this->s->selecoes->falta($this->rodada, $this->gerente));
+        // What the message says to do: the item in the campaign's file, loaded again.
+        $this->carregar(self::exemplo('inscricao.json'));
         $this->assertSame([], $this->s->selecoes->falta($this->rodada, $this->gerente));
         $this->recusa(Recusado::ESTADO, fn() => $this->rodar(), 'nobody signed up');
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->rodar('com espaço'));

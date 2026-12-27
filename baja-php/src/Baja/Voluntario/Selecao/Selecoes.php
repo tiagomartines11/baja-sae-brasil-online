@@ -16,6 +16,7 @@ use Baja\Voluntario\EstadoCadastro;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Pagina;
 use Baja\Voluntario\Papel;
+use Baja\Voluntario\Publicacao;
 use Baja\Voluntario\RelacoesEquipe;
 use Baja\Voluntario\Rodadas;
 
@@ -417,6 +418,7 @@ final class Selecoes
             'Informe o limite de pessoas da rodada, nos ajustes.' => $r['limite_pessoas'] === null,
             'Cadastre a demanda da rodada.' => $this->banco->valor("SELECT 1 FROM voluntario_demanda WHERE rodada_id = ? AND estado = 'aberta' LIMIT 1", [$r['rodada_id']]) === null,
             'Escreva as regras da rodada.' => $this->regras->maisNova((int) $r['rodada_id']) === null,
+            Publicacao::FALTA_CONFIRMACAO => Publicacao::semConfirmacao($this->banco, $r, $this->relogio->now()->format('Y-m-d')),
         ]));
     }
 
