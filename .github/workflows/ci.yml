@@ -343,10 +343,18 @@ jobs:
       # Prova totals ($Xmax, $Xcount, $Xsum...) and judges' saves, alone and
       # many at once (BAJAAPP-65, BAJAAPP-136): each saves in a made-up event
       # and deletes it. They write, so they need BAJA_TEST_DB=1 and the
-      # account that may write. No Redis here: see REDIS_HOST above.
+      # account that may write. The list of judges' phones is kept in Redis:
+      # one of its own, on another port, so that the steps that expect none
+      # still find none.
+      - name: Redis for the judges' phones
+        run: |
+          docker run -d --name redis-notas -p 127.0.0.1:6380:6379 redis:7-alpine
+          timeout 30 sh -c 'until docker exec redis-notas redis-cli ping; do sleep 1; done'
+
       - name: PHPUnit (prova totals and judges' saves)
         env:
           REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6380'
           BAJA_TEST_DB: '1'
           BAJA_TEST_DB_USER: root
           BAJA_TEST_DB_PASS: root
