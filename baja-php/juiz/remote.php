@@ -8,6 +8,7 @@ use Baja\Model\EventoQuery;
 use Baja\Model\Input;
 use Baja\Model\InputQuery;
 use Baja\Model\ProvaQuery;
+use Baja\Notas\ScoreRows;
 use Propel\Runtime\Exception\PropelException;
 use Baja\Session;
 
@@ -59,8 +60,7 @@ if (array_key_exists("truncate", $input) && $input["truncate"] == "all" && Manua
 }
 
 if (array_key_exists("truncate", $input) && $input["truncate"] == "all") {
-    $allInputs = InputQuery::create()->filterByProvaId('END')->filterByEventoId($currentEventId);
-    $allInputs->delete();
+    ScoreRows::deleteAll((string) $currentEventId, 'END');
     $prova->setTempo(null);
     $prova->setTotals(null);
     $prova->save();

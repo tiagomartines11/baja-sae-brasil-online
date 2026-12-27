@@ -1620,7 +1620,9 @@ Rules that make this safe:
   mark (1.2 to 1.5 cars, 3 000 to 4 500 entries loaded with both).
 - A lap count is never visible without its points: the write and the
   recalculation of points are one transaction, in the request that changed
-  the count.
+  the count. One exception: if a judge's save in the same prova is being
+  worked out at that moment, the count does not wait. The laps show at once
+  and their points a moment later ([`notas.md`](notas.md#locks)).
 - The publisher changes only its own keys inside `Input.dados`, so a judge
   saving `DESCLAS` at the same moment is never overwritten. The entry page
   takes the same lock when it saves a laps prova.

@@ -8,6 +8,7 @@ use Baja\Model\Evento;
 use Baja\Model\EventoQuery;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
+use Baja\Model\UsernameTaken;
 use Baja\Model\Equipe;
 use Baja\Model\EquipeQuery;
 
@@ -256,6 +257,7 @@ class Fila
         ));
     }
 
+    /** @throws UsernameTaken with a message to show, when the new user's name is too close to an existing one */
     static function addPermissaoFila($evento_id, $fila_id, $equipe_id, $novo_usuario) {
         try {
             // An empty username must never reach setUsername() below. The shim
@@ -285,6 +287,8 @@ class Fila
 
                 return true;
             }
+        } catch (UsernameTaken $e) {
+            throw $e;
         } catch (Exception $e) {
             return false;
         }

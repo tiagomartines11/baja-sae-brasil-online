@@ -4,8 +4,8 @@ namespace Baja\Juiz;
 use Baja\Auth\Csrf;
 use Baja\Model\EquipeQuery;
 use Baja\Model\EventoQuery;
-use Baja\Model\InputQuery;
 use Baja\Model\ProvaQuery;
+use Baja\Notas\SaveOutcome;
 use Baja\Session;
 use Baja\Site\Html;
 use Baja\Rbac\Authorization;
@@ -32,19 +32,15 @@ echo '
         <span style="font-size: 28px; line-height: 34px;">'.Html::e($prova->getNome()).'</span> <br />
         </th>
         </tr>
-        <form action="save_rolling_entry.php?p='.Html::e(rawurlencode((string)$_page)).'" method="POST">
+        <form action="save_rolling_entry.php?p='.Html::e(rawurlencode((string)$_page)).'" method="POST" data-salvar-nota="lista">
         '.Csrf::field().'
     </thead>';
 
 // Set by save_rolling_entry.php when it refused to save what this form sent.
-if (!empty($entradaRecusada)) {
-    echo '<tr><td colspan="2" style="color: red; font-weight: bold;">Nada foi salvo. Corrija e salve de novo:<ul>';
-    foreach ($entradaRecusada as $erro) {
-        echo '<li>' . Html::e($erro) . '</li>';
-    }
-    echo '</ul></td></tr>';
-}
-$typedTeam = !empty($entradaRecusada) ? EntryValidator::typedValue($_POST, 'team') : null;
+$recusa ??= null;
+$fields = $prova->getParamsInputs();
+echo RefusedSave::banner($recusa, $fields);
+$typedTeam = $recusa !== null ? EntryValidator::typedValue($_POST, 'team') : null;
 
 echo '
     <tr>
@@ -56,10 +52,9 @@ foreach ($equipes as $e) {
 }
 echo '</select></td></tr>';
 
-$fields = $prova->getParamsInputs();
 foreach ($fields as $k=>$field) {
     // Nothing was saved: show what the judge typed.
-    $value = !empty($entradaRecusada) ? EntryValidator::typedValue($_POST, $field->getCode()) : null;
+    $value = $recusa !== null ? EntryValidator::typedValue($_POST, $field->getCode()) : null;
     echo '<tr '.(($field->getPass() == 1 && (isset($fields[$k+1]) && $fields[$k+1]->getPass() == 2)) ? 'style="border-bottom: solid 2px black;' : '').' ">'. $field->printSelf($value) . '</tr>';
 }
 
@@ -112,8 +107,10 @@ foreach ($fields as $k=>$field) {
             if (group == 1) $('[data-group=2]').prop('group-disabled', emptyGroup.length > 0).computeDisable();
         }).trigger('input');
 
-        $("#submit1,#submit2").prop('disabled', true)
+        $("#submit1,#submit2").prop('disabled', <?= $recusa !== null && $recusa->status !== SaveOutcome::INVALID ? 'false' : 'true' ?>)
     </script>
 
     <?php
+// Keeps what was typed when no good answer comes back.
+echo SaveAnswer::script();
 Template::printFooter();

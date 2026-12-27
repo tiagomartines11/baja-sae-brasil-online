@@ -4,6 +4,9 @@ declare(strict_types=1);
 namespace Baja\Tests\Contagem\Db;
 
 use Baja\Contagem\Review\ManualScoreFields;
+use Baja\Notas\Recalculations;
+use Baja\Notas\SaveOutcome;
+use Baja\Notas\ScoreSaver;
 use Baja\Contagem\Service\Clock;
 use Baja\Model\InputQuery;
 
@@ -56,9 +59,10 @@ final class ReviewManualFieldsTest extends ReviewDbTestCase
         $this->assertEquals(0, $this->publishedPoints($car)['ENDPTS'], 'disqualified: no points');
 
         $this->newRequest();
-        $cleared = ManualScoreFields::clear($this->prova, $car, ['DESCLAS']);
+        $cleared = (new ScoreSaver($this->prova, 'zzt_juiz'))->clear($car);
+        $this->pointsAreWorkedOut();
 
-        $this->assertTrue($cleared);
+        $this->assertSame(SaveOutcome::SAVED, $cleared->status);
         $row = $this->publishedData($car);
         $this->assertNotNull($row, 'the row must not be deleted');
         $this->assertEquals(2, $row['VOLTAS']);
@@ -107,9 +111,9 @@ final class ReviewManualFieldsTest extends ReviewDbTestCase
 
         // The judge presses "Salvar".
         $this->newRequest();
-        $changed = ManualScoreFields::save($this->prova, $car, ['DESCLAS' => 'NÃO', 'VOLTAS' => 1.0]);
+        $saved = (new ScoreSaver($this->prova, 'zzt_juiz'))->save($car, ['DESCLAS' => 'NÃO', 'VOLTAS' => '1']);
 
-        $this->assertSame(['DESCLAS' => 'NÃO'], $changed, 'only the judge\'s field was changed');
+        $this->assertSame(SaveOutcome::SAVED, $saved->status);
         $row = $this->publishedData($car);
         $this->assertEquals(2, $row['VOLTAS'], 'the lap published in the meantime is still there');
         $this->assertSame('NÃO', $row['DESCLAS']);
@@ -126,9 +130,8 @@ final class ReviewManualFieldsTest extends ReviewDbTestCase
     {
         $this->startRace(self::RACE_START_MS);
 
-        $changed = ManualScoreFields::save($this->prova, self::CAR_C, ['DESCLAS' => null]);
+        (new ScoreSaver($this->prova, 'zzt_juiz'))->save(self::CAR_C, ['DESCLAS' => '']);
 
-        $this->assertSame([], $changed);
         $this->assertNull($this->publishedData(self::CAR_C));
     }
 
@@ -190,6 +193,12 @@ final class ReviewManualFieldsTest extends ReviewDbTestCase
     }
 
     /** Adds the SIM/NÃO field APTO to the test prova, as an organiser would in its parameters. */
+    /** What the page does once the judge has the answer. */
+    private function pointsAreWorkedOut(): void
+    {
+        Recalculations::afterAnswer((string) $this->prova->getEventoId(), (string) $this->prova->getProvaId());
+    }
+
     private function addClassificationField(): void
     {
         $params = json_decode((string) $this->fetchValue(
