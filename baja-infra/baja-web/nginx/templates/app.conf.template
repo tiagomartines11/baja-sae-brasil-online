@@ -4,6 +4,13 @@
 #
 # nginx only applies the add_header lines of the innermost block that has any,
 # so every location below includes the security headers again.
+# APP_OFFLINE=off (docs/notas.md) turns off opening the score screens without
+# signal: the browsers then get a worker that deletes its files and leaves.
+map "${APP_OFFLINE}" $service_worker_file {
+    default /service-worker.js;
+    off     /service-worker-off.js;
+}
+
 server {
     listen 80 default_server;
     server_name _;
@@ -50,6 +57,14 @@ server {
     location ~ ^/(fonts/|img/|favicon|apple-touch-icon) {
         include /etc/nginx/conf.d/snippets/security-headers.conf;
         add_header Cache-Control "public, max-age=2592000";
+    }
+
+    # The script that opens the score screens without signal. Never kept: a
+    # browser that asks must get the one of now, or it could not be turned off.
+    location = /service-worker.js {
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        try_files $service_worker_file =404;
     }
 
     # The front page is the file index.html.

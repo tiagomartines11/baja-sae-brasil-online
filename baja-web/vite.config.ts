@@ -19,7 +19,9 @@ export default defineConfig({
 			},
 			// 404.html is what nginx shows for an address that does not exist
 			// (src/routes/+error.svelte draws it).
-			adapter: adapter({ fallback: '404.html' })
+			adapter: adapter({ fallback: '404.html' }),
+			// Registered by the score screens, for themselves only (offline.ts).
+			serviceWorker: { register: false }
 		})
 	],
 	server: {
