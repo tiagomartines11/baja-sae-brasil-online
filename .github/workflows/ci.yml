@@ -364,6 +364,29 @@ jobs:
       - name: Forum started before MySQL, MySQL 90 s late
         run: baja-infra/tests/phpbb-wait/stack-test.sh
 
+  # The phpBB upgrade for real (BAJAAPP-49): forums on the old version, the
+  # real scripts/upgrade-phpbb.sh, then what must have changed and what must
+  # not. Three independent parts, each with its own stack; see the top of
+  # stack-test.sh for what each one covers.
+  phpbb-upgrade:
+    name: phpBB upgrade, ${{ matrix.part }} (baja-infra)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [upgrade, interrupted, login]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # The commit the old images and databases are built from: OLD_REF in
+      # the script, which must move together with this one.
+      - name: Upgrade test
+        run: |
+          git fetch --no-tags --depth=1 origin 48b12571a963a3c19685d75d0826033746036f4b
+          OLD_REF=48b12571a963a3c19685d75d0826033746036f4b baja-infra/tests/phpbb-upgrade/stack-test.sh ${{ matrix.part }}
+
   infra:
     name: Infrastructure (baja-infra)
     runs-on: ubuntu-latest
@@ -450,8 +473,8 @@ jobs:
         run: |
           # docker-compose.staging.yml needs 2.24.4+ (!reset, !override).
           docker compose version
-          git fetch --no-tags --depth=1 origin ff7850a53773700ec14f671f99d163f944d358d2
-          BASELINE_REF=ff7850a53773700ec14f671f99d163f944d358d2 baja-infra/tests/listen-modes/run-tests.sh
+          git fetch --no-tags --depth=1 origin 5b9efc30a36f25717d318145f4ab522627b70e86
+          BASELINE_REF=5b9efc30a36f25717d318145f4ab522627b70e86 baja-infra/tests/listen-modes/run-tests.sh
 
       # nginx must look its backends up per request, not once at start
       # (BAJAAPP-98, the 11/11 forum swap). In throwaway containers: every
