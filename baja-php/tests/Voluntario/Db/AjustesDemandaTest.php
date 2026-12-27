@@ -217,7 +217,8 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
         $this->selecionarEPublicar();
         $agora = ['atividades' => [$this->local('projeto')], 'dia' => self::QUA, 'quantidade' => 1];
         foreach ([['dia' => self::QUI], ['inicio' => '09:00', 'fim' => '12:00'], ['atividades' => [$this->local('final')]], ['cargo_id' => $this->cargo('juiz')]] as $mudanca) {
-            $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->salvar($this->rodada, $linha, $mudanca + $agora, $this->rh));
+            $recusa = $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->salvar($this->rodada, $linha, $mudanca + $agora, $this->rh));
+            $this->assertStringContainsString('só dá para mudar a observação e a quantidade', $recusa->getMessage(), 'The name the field has on the page.');
         }
         $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->fechar($linha, $this->rh));
         $this->s->demandas->salvar($this->rodada, $linha, ['quantidade' => 2, 'nota' => 'precisamos de mais um'] + $agora, $this->rh);

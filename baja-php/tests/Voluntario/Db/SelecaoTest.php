@@ -8,6 +8,7 @@ use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Publicacao;
 use Baja\Voluntario\RelacoesEquipe;
+use Baja\Voluntario\Selecao\Selecoes;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -45,8 +46,9 @@ final class SelecaoTest extends SelecaoDbTestCase
         $nova = $this->s->rodadas->salvarRodada($this->campanha, 'outra', ['nome' => 'Outra', 'conclusao' => 'presenca', 'inicio' => self::QUA, 'fim' => self::SAB]);
         $falta = $this->s->selecoes->falta($nova, $this->gerente);
         $this->assertCount(5, $falta);
-        $this->assertStringContainsString('Vincule a rodada ao evento.', $falta[0]);
-        $this->assertSame(implode(' ', $falta), $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->rodar($nova, $this->gerente))->getMessage());
+        $this->assertSame(Selecoes::FALTA_EVENTO, $falta[0]);
+        $recusa = $this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->rodar($nova, $this->gerente));
+        $this->assertSame([implode(' ', $falta), Recusado::SEM_EVENTO], [$recusa->getMessage(), $recusa->codigo], 'The page shows a link to choose the event when it sees the code.');
         $this->preparar();
         $this->linha('projeto', self::QUA);
         $this->assertSame([], $this->s->selecoes->falta($this->rodada, $this->gerente));
@@ -54,6 +56,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         // Without the item to confirm the place, the result could not be published. HR learns it now, and not on that day.
         $this->banco->executar("DELETE FROM voluntario_item WHERE rodada_id = ? AND tipo = 'confirmacao'", [$this->rodada]);
         $this->assertSame([Publicacao::FALTA_CONFIRMACAO], $this->s->selecoes->falta($this->rodada, $this->gerente));
+        $this->assertNull($this->recusa(Recusado::ESTADO, fn() => $this->s->selecoes->rodar($this->rodada, $this->gerente))->codigo, 'The event is there: no code.');
         // What the message says to do: the item in the campaign's file, loaded again.
         $this->carregar(self::exemplo('inscricao.json'));
         $this->assertSame([], $this->s->selecoes->falta($this->rodada, $this->gerente));

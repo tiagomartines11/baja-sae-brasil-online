@@ -43,6 +43,8 @@ use Baja\Voluntario\Rodadas;
  */
 final class Selecoes
 {
+    /** One of the things falta() may say. */
+    public const FALTA_EVENTO = 'Vincule a rodada ao evento.';
     /** What a person may decide about somebody in a proposal. */
     public const DECISOES = ['selecionar', 'concorrer', 'espera', 'nao_elegivel'];
     private const RESULTADOS = ['selecionado' => EstadoCandidatura::SELECIONADO, 'lista_de_espera' => EstadoCandidatura::LISTA_DE_ESPERA, 'nao_elegivel' => EstadoCandidatura::NAO_ELEGIVEL];
@@ -63,6 +65,7 @@ final class Selecoes
 
     /**
      * What is still missing before a run, in words. Empty: it can run.
+     * With FALTA_EVENTO in it, HR has to link the round to its event.
      *
      * @return string[]
      */
@@ -74,7 +77,7 @@ final class Selecoes
     /**
      * @param string|null $semente of the draw; null for a new one
      * @return int selecao_id. What people changed in the last proposal of the round comes along, except "not eligible" by a rule that is no longer there
-     * @throws Recusado ESTADO: something is missing (falta), or the result is already published
+     * @throws Recusado ESTADO: something is missing (falta), or the result is already published. With the codigo SEM_EVENTO when the event is among what is missing
      */
     public function rodar(int $rodadaId, User $autor, ?string $semente = null): int
     {
@@ -85,7 +88,7 @@ final class Selecoes
             $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true);
             $falta = $this->faltaNa($r);
             if ($falta !== []) {
-                throw new Recusado(Recusado::ESTADO, implode(' ', $falta));
+                throw new Recusado(Recusado::ESTADO, implode(' ', $falta), in_array(self::FALTA_EVENTO, $falta, true) ? Recusado::SEM_EVENTO : null);
             }
             $versao = $this->regras->maisNova($rodadaId);
             $configuracao = $this->entrada->configuracao($r, $versao['definicao']);
@@ -414,7 +417,7 @@ final class Selecoes
     {
         return array_keys(array_filter([
             'O resultado desta rodada já foi publicado: agora se chama da lista de espera.' => $r['resultado_publicado_em'] !== null,
-            'Vincule a rodada ao evento.' => $r['evento_id'] === null,
+            self::FALTA_EVENTO => $r['evento_id'] === null,
             'Informe o limite de pessoas da rodada, nos ajustes.' => $r['limite_pessoas'] === null,
             'Cadastre a demanda da rodada.' => $this->banco->valor("SELECT 1 FROM voluntario_demanda WHERE rodada_id = ? AND estado = 'aberta' LIMIT 1", [$r['rodada_id']]) === null,
             'Escreva as regras da rodada.' => $this->regras->maisNova((int) $r['rodada_id']) === null,

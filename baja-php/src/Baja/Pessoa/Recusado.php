@@ -10,7 +10,8 @@ use RuntimeException;
  * Nothing was written.
  *
  * $motivo is one of the constants, for code and tests to tell the cases
- * apart; the message is in Portuguese, for a page to show as it is. It never
+ * apart; $codigo names a few cases that a page treats in its own way, whatever
+ * the $motivo; the message is in Portuguese, for a page to show as it is. It never
  * holds personal data: messages end up in logs.
  */
 final class Recusado extends RuntimeException
@@ -44,7 +45,10 @@ final class Recusado extends RuntimeException
     /** The database refused a write. The message has the table and the SQLSTATE, never the values. */
     public const BANCO = 'banco';
 
-    public function __construct(public readonly string $motivo, string $mensagem)
+    /** For $codigo: the round is not linked to an event yet, and this needs it. */
+    public const SEM_EVENTO = 'sem_evento';
+
+    public function __construct(public readonly string $motivo, string $mensagem, public readonly ?string $codigo = null)
     {
         parent::__construct($mensagem);
     }
