@@ -9,6 +9,7 @@ use Baja\Api\App\Endpoint;
 use Baja\Api\App\Request;
 use Baja\Api\App\Profile\CardView;
 use Baja\Pessoa\Recusado;
+use Baja\Voluntario\AceiteRegras;
 use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
@@ -86,8 +87,12 @@ final class SignupEndpoints
             'not_for_them' => $refusal,
             'missing' => $missing,
             'cards' => array_values(array_filter($cards, static fn(array $card): bool => in_array($card['code'], array_column($missing, 'card'), true))),
+            // Always, and not only when it is missing: the form shows it in short, with a way to change it.
+            'history' => $screen === null ? null : array_column($cards, null, 'code')['history'] ?? null,
             'profile_privacy' => CardView::privacy($situation['privacidade']),
-            'teams' => ['text' => $screen['equipes']['texto'] ?? null],
+            'teams' => ['has_tie' => $screen['equipes']['tem_vinculo'] ?? null, 'text' => $screen['equipes']['texto'] ?? null],
+            // Asked here only of who did not agree when they registered: people from an old spreadsheet, or everybody after a new version.
+            'rules' => FormView::rules($screen['regras'] ?? null),
             // Null once it is closed: what was sent can still be read.
             'form' => $screen === null ? null : FormView::form($screen['formulario']),
             'privacy' => $screen === null ? null : FormView::text($screen['privacidade']),
@@ -117,15 +122,16 @@ final class SignupEndpoints
         $campaignId = (int) $area->campaign($request->query['event'])['campanha_id'];
         $personId = $area->person($request);
         $teams = $request->body['teams'] ?? null;
-        if (!array_key_exists('teams', $request->body) || ($teams !== null && !is_string($teams))) {
+        if (!array_key_exists('teams', $request->body) || ($teams !== null && !is_array($teams))) {
             throw ApiError::invalidFields(['teams' => 'Diga se a sua ligação com equipes continua igual.']);
         }
+        $teams = $teams === null ? null : CardView::received('teams', $teams);
         try {
-            $sent = $area->services->inscricoes->inscrever($campaignId, $personId, Drafts::number($request, 'version_id'), Drafts::number($request, 'privacy_id'), Drafts::answers($request), $teams);
+            $sent = $area->services->inscricoes->inscrever($campaignId, $personId, Drafts::number($request, 'version_id'), Drafts::number($request, 'privacy_id'), Drafts::answers($request), $teams, Drafts::rulesId($request));
         } catch (RespostasInvalidas $invalid) {
-            // The one that is not a question of the form gets the page's name.
-            $isTeams = isset($invalid->erros['equipes']);
-            throw new RespostasInvalidas(($isTeams ? ['teams' => $invalid->erros['equipes']] : []) + array_diff_key($invalid->erros, ['equipes' => 0]));
+            // What is not a question of the form gets the page's name.
+            $names = ['equipes' => 'teams', AceiteRegras::CAMPO => 'rules'];
+            throw new RespostasInvalidas(array_combine(array_map(static fn(string $f): string => $names[explode('.', $f)[0]] ?? $f, array_keys($invalid->erros)), $invalid->erros));
         }
         return ['signup' => self::status($area, $campaignId, $personId), 'warnings' => $sent['avisos']];
     }

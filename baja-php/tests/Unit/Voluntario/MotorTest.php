@@ -104,7 +104,7 @@ final class MotorTest extends TestCase
         $g = self::grupos($r);
         $this->assertCount(2, $g['selecionado']);
         $this->assertSame([1, 2], array_map(static fn(int $id) => $r[$id]['ordem'], $g['lista_de_espera']));
-        $this->assertStringContainsString('já estavam ocupados. Lugar 1 na lista de espera', $r[$g['lista_de_espera'][0]]['motivo']);
+        $this->assertStringContainsString('já estavam ocupados (18/03: Projeto, Final). Lugar 1 na lista de espera', $r[$g['lista_de_espera'][0]]['motivo']);
     }
 
     /**
@@ -232,7 +232,7 @@ final class MotorTest extends TestCase
         $this->assertSame('selecionado', $quem(['cargo' => $assessor], ['cargo' => 'juiz', 'cargo_ordem' => 3])['resultado']);
         $this->assertSame('lista_de_espera', $quem(['cargo' => $assessor], ['cargo' => 'comissario', 'cargo_ordem' => 1])['resultado']);
         $semCargo = $quem(['cargo' => $assessor], ['cargo' => null, 'cargo_ordem' => null]);
-        $this->assertStringContainsString('Nenhuma linha da demanda aceita o cargo', $semCargo['motivo']);
+        $this->assertStringContainsString('As linhas da demanda pedem só Assessor ou acima, e a pessoa ainda não tem cargo.', $semCargo['motivo']);
         $this->assertSame('lista_de_espera', $quem(['cargo' => ['exato' => true] + $assessor], ['cargo' => 'juiz', 'cargo_ordem' => 3])['resultado']);
         $local = ['credencial' => ['codigo' => 'local', 'nome' => 'Equipe local']];
         $this->assertSame('lista_de_espera', $quem($local, [])['resultado']);
@@ -283,9 +283,9 @@ final class MotorTest extends TestCase
         $exato = ['cargo' => ['codigo' => 'assessor', 'nome' => 'Assessor', 'ordem' => 2, 'exato' => true]];
         $ana = ['comite' => true] + self::pessoa('ana', dias: ['18']);
         $motivo = static fn(array $pede, array $pessoas) => Motor::decidir(self::mundo(demanda: [self::linha(1, '18', 1, self::PROJETO, $pede)]), $pessoas, 'x')[7]['motivo'];
-        $this->assertStringContainsString('as linhas que pedem só o cargo dela não aceitam quem é Comitê', $motivo($exato, [7 => $ana]));
-        $this->assertStringContainsString('as credenciais desta pessoa, que é Comitê neste evento', $motivo(['credencial' => ['codigo' => 'local', 'nome' => 'Equipe local']], [7 => $ana]));
-        $this->assertStringContainsString('que é Comitê neste evento, já estavam ocupados', Motor::decidir(self::mundo(self::COMITE, demanda: [self::linha(1, '18', 1, self::PROJETO, ['comite' => true])]), [
+        $this->assertStringContainsString('pedem só Assessor, e a pessoa é Comitê neste evento, o que conta à parte do cargo.', $motivo($exato, [7 => $ana]));
+        $this->assertStringContainsString('pedem a credencial Equipe local, que ela não tem.', $motivo(['credencial' => ['codigo' => 'local', 'nome' => 'Equipe local']], [7 => $ana]));
+        $this->assertStringContainsString('já estavam ocupados (18/03: Projeto)', Motor::decidir(self::mundo(self::COMITE, demanda: [self::linha(1, '18', 1, self::PROJETO, ['comite' => true])]), [
             7 => $ana, 8 => ['comite' => true] + self::pessoa('bia', ['comite_nacional' => 1], ['18']),
         ], 'x')[7]['motivo']);
     }
@@ -307,7 +307,7 @@ final class MotorTest extends TestCase
             2 => self::pessoa('bia', dias: null),
             3 => self::pessoa('caio', mais: ['periodos' => [['2099-03-18 08:00:00', '2099-03-18 12:00:00'], ['2099-03-18 12:00:00', '2099-03-18 18:00:00']]]),
         ], 'x');
-        $this->assertStringContainsString('cabe nos dias e horários', $r[1]['motivo']);
+        $this->assertStringContainsString('e ela pode em 18/03 das 12:00 às 24:00.', $r[1]['motivo']);
         $this->assertStringContainsString('não informou nenhum dia', $r[2]['motivo']);
         $this->assertSame('selecionado', $r[3]['resultado'], 'two periods that touch are one');
     }
@@ -445,9 +445,143 @@ final class MotorTest extends TestCase
         $so = self::mundo(demanda: [self::linha(1, '18', 1, self::PROJETO), self::linha(2, '19', 1, self::FINAL, $juntas)]);
         $r = Motor::decidir($so, $ana, 'x');
         $this->assertSame('lista_de_espera', $r[1]['resultado']);
-        $this->assertStringStartsWith('A pessoa só caberia em atividades de que o RH a deixou fora', $r[1]['motivo']);
+        $this->assertStringStartsWith('A pessoa só caberia em Projeto ou Final + Projeto, de que o RH a deixou fora', $r[1]['motivo']);
         $r = Motor::decidir($so, $ana, 'x', [1 => self::decisao('selecionar')]);
         $this->assertSame(['selecionado', []], [$r[1]['resultado'], $r[1]['lugares']]);
+    }
+
+    // ---- what did not fit, in words ----
+
+    /**
+     * WHY SOMEBODY WAITS. HR reads what exactly did not fit, and so knows what
+     * to change. Ana is a Novato. Each demand below lets her down in another way.
+     */
+    public function testTheReasonSaysWhatDidNotFit(): void
+    {
+        $juiz = ['cargo' => ['codigo' => 'juiz', 'nome' => 'Juiz', 'ordem' => 3, 'exato' => true]];
+        $local = ['credencial' => ['codigo' => 'local', 'nome' => 'Equipe local']];
+        $motivo = static fn(array $linhas, ?array $dias = ['18']) => Motor::decidir(['cargos' => ['novato' => 'Novato', 'juiz' => 'Juiz']] + self::mundo(demanda: $linhas), [
+            7 => self::pessoa('ana', ['cargo' => 'novato', 'cargo_ordem' => 1], $dias),
+        ], 'x')[7]['motivo'];
+        foreach ([
+            'As linhas da demanda pedem só Juiz, e a pessoa é Novato.' => $motivo([self::linha(1, '18', 1, self::PROJETO, $juiz)]),
+            'As linhas da demanda pedem só Juiz ou Comitê, e a pessoa é Novato.' => $motivo([self::linha(1, '18', 1, self::PROJETO, $juiz), self::linha(2, '18', 1, self::FINAL, $juiz), self::linha(3, '19', 1, self::FINAL, ['comite' => true])]),
+            'As linhas que servem para o cargo da pessoa pedem a credencial Equipe local, que ela não tem.' => $motivo([self::linha(1, '18', 1, self::PROJETO, $local), self::linha(2, '18', 1, self::FINAL, $juiz)]),
+            'As linhas que servem para a pessoa são em 19/03 das 08:00 às 18:00, e ela pode em 18/03.' => $motivo([self::linha(1, '19', 1, self::PROJETO)]),
+            'A pessoa não informou nenhum dia em que pode trabalhar.' => $motivo([self::linha(1, '18', 1, self::PROJETO)], null),
+        ] as $esperado => $lido) {
+            $this->assertStringStartsWith($esperado . ' Lugar 1', $lido);
+        }
+    }
+
+    // ---- the default activity of a day ----
+
+    private const ENDURO = 103;
+
+    /** Line 9: Enduro, the default activity of a day. $maximo null: as many as want to come. */
+    private static function enduro(string $dia, ?int $maximo = null): array
+    {
+        return ['padrao' => true, 'quantidade' => $maximo, 'atividades' => [['atividade_id' => self::ENDURO, 'nome' => 'Enduro']]] + self::linha(9, $dia, 1, self::ENDURO);
+    }
+
+    /**
+     * Enduro is the default of the 19th. Ana's rank fits no line, so she only
+     * comes because of it, and only on that day. Bia could do both, and WHERE
+     * is decided the other way round: the demand first. Caio comes after her,
+     * the line is full by then, and he goes to Enduro.
+     */
+    public function testTheDefaultTakesWhoHasNothingSpecific(): void
+    {
+        $assessor = ['cargo' => ['codigo' => 'assessor', 'nome' => 'Assessor', 'ordem' => 2, 'exato' => false]];
+        $mundo = self::mundo(['prioridades' => [['nome' => 'Mais eventos', 'formula' => '$eventos > 1']]], demanda: [self::enduro('19'), self::linha(3, '19', 1, self::FINAL, $assessor)]);
+        $r = Motor::decidir($mundo, [1 => self::pessoa('ana', ['cargo' => null, 'cargo_ordem' => null]), 2 => self::pessoa('bia', ['eventos' => 5]), 3 => self::pessoa('caio')], 'x');
+        $this->assertSame([[9], [3], [9]], array_column($r, 'lugares'));
+        $this->assertStringContainsString('Lugares: 19/03: Enduro (atividade padrão do dia).', $r[1]['motivo']);
+        $this->assertStringEndsWith('Lugares: 19/03: Final.', $r[2]['motivo']);
+    }
+
+    /**
+     * THE PRIORITY DECIDES WHO COMES. The round has room for one. Ana goes
+     * first and fits only the default. Bia fits the Final, which stays empty
+     * if she does not come. Ana gets in all the same.
+     */
+    public function testAPriorityIsNotLostToAnEmptyPlace(): void
+    {
+        $juiz = ['cargo' => ['codigo' => 'juiz', 'nome' => 'Juiz', 'ordem' => 3, 'exato' => true]];
+        $regras = ['prioridades' => [['nome' => 'Mais eventos', 'formula' => '$eventos > 1']]];
+        $r = Motor::decidir(self::mundo($regras, 1, [self::linha(3, '19', 1, self::FINAL, $juiz), self::enduro('19')]), [
+            1 => self::pessoa('ana', ['eventos' => 5]), 2 => self::pessoa('bia', ['cargo' => 'juiz', 'cargo_ordem' => 3]),
+        ], 'x');
+        $this->assertSame(['selecionado' => [1], 'lista_de_espera' => [2]], self::grupos($r));
+        $this->assertStringStartsWith('O limite de 1 pessoas foi atingido antes.', $r[2]['motivo']);
+    }
+
+    /** Two people at most in Enduro, and three who fit nothing else. The third waits, and reads both reasons. */
+    public function testTheMaximumOfTheDefault(): void
+    {
+        $juiz = ['cargo' => ['codigo' => 'juiz', 'nome' => 'Juiz', 'ordem' => 3, 'exato' => true]];
+        $r = Motor::decidir(self::mundo(demanda: [self::linha(3, '19', 5, self::FINAL, $juiz), self::enduro('19', 2)]), array_map(self::pessoa(...), [1 => 'ana', 2 => 'bia', 3 => 'caio']), 'x');
+        $g = self::grupos($r);
+        $this->assertSame([2, 1], [count($g['selecionado']), count($g['lista_de_espera'])]);
+        $this->assertStringStartsWith('As linhas da demanda pedem só Juiz, e a pessoa é assessor. A atividade padrão de 19/03 (Enduro) já estava cheia.', $r[$g['lista_de_espera'][0]]['motivo']);
+    }
+
+    /** Ana can come only in the afternoon, and HR keeps Bia away from Enduro. Neither goes to the default, and each reads why. Caio cannot come on that day, so it is not mentioned. */
+    public function testWhomTheDefaultDoesNotTake(): void
+    {
+        $r = Motor::decidir(self::mundo(demanda: [self::linha(1, '18', 1, self::PROJETO, ['cargo' => ['codigo' => 'juiz', 'nome' => 'Juiz', 'ordem' => 3, 'exato' => true]]), self::enduro('19')]), [
+            1 => ['periodos' => [['2099-03-19 13:00:00', '2099-03-20 00:00:00']]] + self::pessoa('ana'),
+            2 => self::pessoa('bia', mais: self::relacao('restrito', [self::ENDURO])),
+            3 => self::pessoa('caio', dias: ['18']),
+        ], 'x');
+        $this->assertSame([[], [], []], array_column($r, 'lugares'));
+        $this->assertStringContainsString('A atividade padrão de 19/03 (Enduro) é para quem pode o dia todo.', $r[1]['motivo']);
+        $this->assertStringContainsString('Da atividade padrão de 19/03 (Enduro) o RH a deixou fora.', $r[2]['motivo']);
+        $this->assertStringNotContainsString('Enduro', $r[3]['motivo']);
+    }
+
+    /** Everybody must cover two days. Ana has the Projeto on the 18th and Enduro on the 19th: that is two. */
+    public function testTheDefaultCountsAsADay(): void
+    {
+        $regras = ['ajustes' => ['dias_minimos' => 2]];
+        $demanda = [self::linha(1, '18', 1, self::PROJETO)];
+        $ana = [1 => self::pessoa('ana')];
+        $this->assertSame('lista_de_espera', Motor::decidir(self::mundo($regras, demanda: $demanda), $ana, 'x')[1]['resultado']);
+        $this->assertSame([1, 9], Motor::decidir(self::mundo($regras, demanda: [...$demanda, self::enduro('19')]), $ana, 'x')[1]['lugares']);
+    }
+
+    /**
+     * The tie is decided by how many days each one could help. Davi goes first
+     * and the round has room for one, so the others wait. Bia could do the
+     * 18th and Enduro on the 19th, and Ana only the 18th: Bia is ahead of her,
+     * whatever the draw says.
+     */
+    public function testTheDefaultCountsInTheTieBreak(): void
+    {
+        $regras = ['prioridades' => [['nome' => 'Mais eventos', 'formula' => '$eventos > 1']], 'desempates' => [['tipo' => 'encaixe']]];
+        foreach (['a', 'b', 'c', 'd', 'e', 'f'] as $semente) {
+            $r = Motor::decidir(self::mundo($regras, 1, [self::linha(1, '18', 5, self::PROJETO), self::enduro('19')]), [1 => self::pessoa('ana', dias: ['18']), 2 => self::pessoa('bia'), 3 => self::pessoa('davi', ['eventos' => 5])], $semente);
+            $this->assertSame(['selecionado' => [3], 'lista_de_espera' => [2, 1]], self::grupos($r), $semente);
+            $this->assertStringContainsString('dias em que poderia ajudar 2', $r[2]['motivo']);
+        }
+    }
+
+    /** Ana fits only Enduro, which has room, and the round has none left. So the reason is the limit of the round, and not her rank. */
+    public function testTheLimitAndTheDefault(): void
+    {
+        $juiz = ['cargo' => ['codigo' => 'juiz', 'nome' => 'Juiz', 'ordem' => 3, 'exato' => true]];
+        $regras = ['prioridades' => [['nome' => 'Mais eventos', 'formula' => '$eventos > 1']]];
+        $r = Motor::decidir(self::mundo($regras, 1, [self::linha(1, '18', 5, self::PROJETO, $juiz), self::enduro('19')]), [1 => self::pessoa('ana'), 2 => self::pessoa('bia', ['cargo' => 'juiz', 'cargo_ordem' => 3, 'eventos' => 5])], 'x');
+        $this->assertStringStartsWith('O limite de 1 pessoas foi atingido antes.', $r[1]['motivo']);
+    }
+
+    /** One of two places is kept for a newcomer. Ana is one, and the lines only take a Juiz: she gets it through the default. */
+    public function testANewcomerInThePlaceKeptForThem(): void
+    {
+        $juiz = ['cargo' => ['codigo' => 'juiz', 'nome' => 'Juiz', 'ordem' => 3, 'exato' => true]];
+        $juizes = array_map(static fn(string $c) => self::pessoa($c, ['cargo' => 'juiz', 'cargo_ordem' => 3]), [1 => 'bia', 2 => 'caio', 3 => 'davi']);
+        $r = Motor::decidir(self::mundo(['reserva_novatos' => 50], 2, [self::linha(3, '19', 5, self::FINAL, $juiz), self::enduro('19')]), $juizes + [7 => self::pessoa('ana', ['novato' => 1, 'eventos' => 0])], 'x');
+        $this->assertSame([true, [9], 2], [$r[7]['reservado'], $r[7]['lugares'], count(self::grupos($r)['selecionado'])]);
     }
 
     // ---- missing facts ----

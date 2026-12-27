@@ -29,6 +29,8 @@ use Baja\Voluntario\Publicos;
 final class Mensagens
 {
     public const NAO_PERMITIDO = 'nao_permitido';
+    /** They signed up and left before the message went. If they come back, it goes after all (Fila::colocar). */
+    public const DESISTIU = 'desistiu';
     /** Where the pages will be. They are made in BAJAAPP-120, and must be at these addresses. */
     public const PAGINA_ENTRAR = '/voluntarios/entrar';
     public const PAGINA_PARAR = '/voluntarios/parar';
@@ -101,11 +103,15 @@ final class Mensagens
                 $valores = ['link' => self::comSegredo(self::PAGINA_EMAIL, $link['segredo']), 'validade' => $link['expira_em']->format('d/m/Y H:i')];
                 break;
             case Modelos::INSCRICAO_RECEBIDA:
-                $valores['rodadas'] = implode("\n", array_map(static fn($nome) => '- ' . $nome, $this->banco->coluna(
+                $rodadas = $this->banco->coluna(
                     "SELECT r.nome FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id)
                      WHERE i.campanha_id = ? AND c.estado <> 'desistiu' AND i.pessoa_id IN (" . Banco::marcas($registros) . ') ORDER BY r.ordem, r.rodada_id',
                     [$linha['campanha_id'], ...$registros]
-                )));
+                );
+                if ($rodadas === []) {
+                    return self::DESISTIU;
+                }
+                $valores['rodadas'] = implode("\n", array_map(static fn(string $nome) => '- ' . $nome, $rodadas));
                 break;
             case Modelos::LEMBRETE:
                 $pendentes = $this->itens->aLembrar($pessoaId, (int) $linha['campanha_id']);

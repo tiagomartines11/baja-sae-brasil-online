@@ -207,7 +207,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->assertSame(['lista_de_espera', 'restrito', [$this->local('seguranca'), $this->local('seguranca-1')]], [
             $this->resultados($selecao)[$ana], ...array_values(array_diff_key($this->s->selecoes->candidato($selecao, $ana, $this->rh)['relacao'], ['equipes' => 0])),
         ]);
-        $this->assertStringStartsWith('A pessoa só caberia em atividades de que o RH a deixou fora', $this->motivo($selecao, $ana));
+        $this->assertStringStartsWith('A pessoa só caberia em Tenda 1, de que o RH a deixou fora pelo vínculo com uma equipe.', $this->motivo($selecao, $ana));
         $final = $this->linha('final', self::QUA);
         $selecao = $this->rodar();
         $this->assertSame([$final], $lugares($selecao));
@@ -249,6 +249,29 @@ final class SelecaoTest extends SelecaoDbTestCase
         $selecao = $this->rodar();
         $this->assertSame(['selecionado', 'selecionado'], $this->de($selecao, [$ana, $bia]));
         $this->assertNull($this->s->selecoes->candidato($selecao, $bia, $this->rh)['relacao']);
+    }
+
+    /**
+     * A PLAIN "NÃO" needs nobody. Ana chose "não" and HR never looked at that
+     * answer: she gets a place, and nothing stops the publishing. Bia said
+     * "sim", so she waits until HR reads what she wrote.
+     */
+    public function testAPlainNoNeedsNobody(): void
+    {
+        [$ana, $bia] = [$this->inscrita('Ana Teste'), $this->inscrita('Bia Teste', null, ['equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma equipe']])];
+        foreach ([$ana, $bia] as $c) {
+            $this->s->analiseCadastros->aprovar((int) $this->banco->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE pessoa_id = ?', [$this->pessoaDe($c)]), $this->cargo('assessor'), $this->rh, semCpf: true);
+        }
+        $this->preparar();
+        $this->linha('projeto', self::QUA, 5);
+        $selecao = $this->rodar();
+        $this->assertSame(['selecionado', 'decidir'], $this->de($selecao, [$ana, $bia]));
+        $this->assertSame(['sem_vinculo', 'aguarda'], array_map(fn(int $c) => $this->s->selecoes->candidato($selecao, $c, $this->rh)['relacao']['resultado'], [$ana, $bia]));
+
+        $this->s->selecoes->mudar($selecao, [$bia], 'espera', 'Fica para depois', $this->rh);
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
+        $this->s->publicacao->publicar($this->rodada, $this->rh);
+        $this->assertSame('selecionado', $this->estado($ana));
     }
 
     /**
@@ -804,7 +827,7 @@ final class SelecaoTest extends SelecaoDbTestCase
      * An event of real size: 300 people, and 160 places on each of the four
      * days. It runs, is approved and published in seconds, everybody gets one
      * result and one reason, the lines are full, and the number of queries is
-     * the same as for one person.
+     * never higher than for one person.
      */
     public function testAnEventOfRealSize(): void
     {
@@ -832,7 +855,10 @@ final class SelecaoTest extends SelecaoDbTestCase
         $uma = $medir();
         $this->multidao(299);
         $comeco = hrtime(true);
-        $this->assertSame($uma, $medir());
+        // Never more queries because there are more people. There may be one fewer: with only Ana, places are empty, and the page reads who could fill them.
+        foreach ($medir() as $i => $quantas) {
+            $this->assertLessThanOrEqual($uma[$i], $quantas);
+        }
         $selecao = $this->selecionarEPublicar();
         $this->assertLessThan(20, (hrtime(true) - $comeco) / 1e9);
 

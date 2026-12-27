@@ -54,7 +54,7 @@ final class Candidatos
      *
      * @param array{estado?: string, texto?: string} $filtros estado: an EstadoCandidatura; texto: part of a name, nickname or e-mail
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, estado (the internal one), ordem (on the waitlist; null: not waiting, or no selection put them there), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
-     *         lugares (demanda_id, dia, inicio, fim, atividades)
+     *         lugares (demanda_id, dia, inicio, fim, atividades, padrao: it is the default activity of the day)
      */
     public function daRodada(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
@@ -289,7 +289,7 @@ final class Candidatos
     /** @return list<array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, atividades: string[]}> these lines, as a list shows them */
     private static function lugares(array $linhas): array
     {
-        return array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome')], array_values($linhas));
+        return array_map(static fn(array $l) => ['demanda_id' => $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome'), 'padrao' => $l['tipo'] === LinhasDemanda::PADRAO], array_values($linhas));
     }
 
     /** @param list<array{resumo: string, aviso: string}> $confirmar @return string the reason, with what was confirmed when there was something */
@@ -311,7 +311,7 @@ final class Candidatos
     private function abertas(array $r): array
     {
         $agora = $this->agora();
-        return array_filter($this->linhas->daRodada($r, soAbertas: true), static fn(array $l) => $l['ocupadas'] < $l['quantidade'] && ($l['fim'] === null || $l['fim'] > $agora));
+        return array_filter($this->linhas->daRodada($r, soAbertas: true, tipos: [LinhasDemanda::PEDIDA]), static fn(array $l) => $l['ocupadas'] < $l['quantidade'] && ($l['fim'] === null || $l['fim'] > $agora));
     }
 
     /** @return array<int, array> everybody waiting, by candidatura_id, in the order of the selection; what Entrada says of each, "ordem", and "confirmar" (see Motor::aConfirmar) */

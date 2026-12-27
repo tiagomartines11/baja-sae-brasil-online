@@ -52,6 +52,8 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$ana, $repetida]);
         $codigos = [$this->codigo($ana), $this->codigo($repetida)];
         $deBia = $this->rastros($bia);
+        $arquivos = fn(): int => count(glob("$this->pastaDeFotos/fotos/*/*"));
+        $this->assertSame(6, $arquivos(), 'Each has a photo, in two sizes.');
         $this->assertSame([], array_diff(
             $this->banco->coluna("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'pessoa_id'"),
             array_keys($deBia)
@@ -66,6 +68,7 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
 
         $this->assertSame([], $this->rastros($ana, $repetida));
         $this->assertSame($deBia, $this->rastros($bia));
+        $this->assertSame([2, false], [$arquivos(), $this->s->fotos->ler($bia)['codigo'] === null], 'Only the photo of Bia is left, as files too.');
         $this->assertSame(0, $this->quantas('pessoa_duplicata', "pessoa_a_id = $ana"));
         // These have no pessoa_id: they hang from the sign-up. Two of the three people are gone, so one row of three is left.
         foreach ($soltas as $i => $tabela) {

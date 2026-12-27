@@ -162,7 +162,7 @@ final class EnviosTest extends InscricaoDbTestCase
         $this->banco->executar('DELETE FROM voluntario_resposta_sigilosa');
 
         $this->assertSame([false, false], [$this->feito($ana), $this->feito($bia)]);
-        $this->assertSame(['responderam' => 0, 'sem_resposta' => 2, 'perguntas' => []], $this->s->itens->totais($this->item('alimentacao')));
+        $this->assertSame(['responderam' => 0, 'sem_resposta' => 2, 'nao_confirmadas' => 0, 'perguntas' => []], $this->s->itens->totais($this->item('alimentacao')));
         $this->clock->moveTo('2099-02-13 08:00:00'); // Seven days before the deadline.
         $this->s->lembretes->agendar();
         $this->esvaziarFila();

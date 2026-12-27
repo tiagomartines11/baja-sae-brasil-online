@@ -89,7 +89,14 @@ export const RELATION: Record<RelationResult, { text: string; flag: FlagKind }> 
 	restrito: { text: 'Com restrição', flag: 'warn' },
 	nao_elegivel: { text: 'Não elegível enquanto durar', flag: 'danger' }
 };
-export const relationState = (result: RelationResult | null) => (result === null ? { text: 'Por avaliar', flag: 'info' as FlagKind } : RELATION[result]);
+type Relation = NonNullable<RegistrationItem['relation']>;
+/** A "Não" waits for HR only when it took the place of another answer. Where the page has only the "Não", this says so. */
+export const tookItBack = ({ has_tie, is_waiting }: Pick<Relation, 'has_tie' | 'is_waiting'>): string | null => (has_tie === false && is_waiting ? 'Antes a pessoa tinha respondido outra coisa. Veja na ficha.' : null);
+/** A plain "Não" needs nobody: it never waited, and has no result. */
+export function relationState({ is_waiting, result }: Pick<Relation, 'is_waiting' | 'result'>): { text: string; flag: FlagKind } {
+	if (is_waiting) return { text: 'Por avaliar', flag: 'info' };
+	return result === null ? { text: 'Não precisa avaliar', flag: 'neutral' } : RELATION[result];
+}
 
 export const PART_STATE: Record<InternalState, string> = {
 	inscrito: 'Inscrito', elegivel: 'Elegível', nao_elegivel: 'Não elegível', selecionado: 'Selecionado', lista_de_espera: 'Lista de espera',
@@ -100,7 +107,7 @@ export const STANDING: Record<Registration['standing']['state'], string> = { pro
 export const CERTAINTY = { declarado: 'a pessoa contou', alocado: 'estava na escala', confirmado: 'confirmado' };
 export const MEANS: Record<string, string> = { 'gov.br': 'Pelo gov.br', 'e-cpf': 'Por e-CPF', presencial: 'Pessoalmente, com documento' };
 export const SIGN: Record<string, string> = { nome: 'mesmo nome', email: 'mesmo e-mail', cpf: 'mesmo CPF', usuario_forum: 'mesmo usuário do fórum' };
-const LEVEL: Record<string, string> = { tecnico: 'Técnico', graduacao: 'Graduação', especializacao: 'Especialização', mestrado: 'Mestrado', doutorado: 'Doutorado' };
+const LEVEL: Record<string, string> = { medio: 'Ensino médio', tecnico: 'Técnico', graduacao: 'Graduação', especializacao: 'Especialização', mestrado: 'Mestrado', doutorado: 'Doutorado' };
 
 const joined = (parts: (string | number | null)[]) => parts.filter((part) => part !== null && part !== '').join(', ');
 const brDay = (day: string) => day.split('-').reverse().join('/');

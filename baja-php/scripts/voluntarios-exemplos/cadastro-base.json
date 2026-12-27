@@ -14,6 +14,31 @@
     ]}
   ],
   "areas": ["Projeto mecânico", "Eletrônica"],
+  "cursos": [
+    {"codigo": "eng-mecanica", "nome": "Engenharia Mecânica"},
+    {"codigo": "eng-automotiva", "nome": "Engenharia Automotiva"},
+    {"codigo": "eng-mecatronica", "nome": "Engenharia Mecatrônica"},
+    {"codigo": "eng-controle", "nome": "Engenharia de Controle e Automação"},
+    {"codigo": "eng-eletrica", "nome": "Engenharia Elétrica"},
+    {"codigo": "eng-eletronica", "nome": "Engenharia Eletrônica"},
+    {"codigo": "eng-computacao", "nome": "Engenharia de Computação"},
+    {"codigo": "eng-producao", "nome": "Engenharia de Produção"},
+    {"codigo": "eng-materiais", "nome": "Engenharia de Materiais"},
+    {"codigo": "eng-metalurgica", "nome": "Engenharia Metalúrgica"},
+    {"codigo": "eng-aeronautica", "nome": "Engenharia Aeronáutica"},
+    {"codigo": "eng-aeroespacial", "nome": "Engenharia Aeroespacial"},
+    {"codigo": "eng-quimica", "nome": "Engenharia Química"},
+    {"codigo": "eng-civil", "nome": "Engenharia Civil"},
+    {"codigo": "eng-agricola", "nome": "Engenharia Agrícola"},
+    {"codigo": "eng-naval", "nome": "Engenharia Naval"},
+    {"codigo": "eng-fisica", "nome": "Engenharia Física"},
+    {"codigo": "eng-software", "nome": "Engenharia de Software"},
+    {"codigo": "ciencia-computacao", "nome": "Ciência da Computação", "siglas": ["BCC"]},
+    {"codigo": "sistemas-informacao", "nome": "Sistemas de Informação"},
+    {"codigo": "analise-sistemas", "nome": "Análise e Desenvolvimento de Sistemas", "siglas": ["ADS", "TADS"]},
+    {"codigo": "design", "nome": "Design"},
+    {"codigo": "administracao", "nome": "Administração"}
+  ],
   "atividades": [
     {"codigo": "relatorio", "nome": "Avaliação de relatórios", "ordem": 1},
     {"codigo": "seguranca", "nome": "Segurança", "ordem": 2, "filhos": [

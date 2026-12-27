@@ -7,6 +7,7 @@ use Baja\Model\User;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Voluntario\Formulario\Envios;
+use Baja\Voluntario\Fotos;
 use Baja\Voluntario\SigilosasGuardadas;
 
 /**
@@ -55,13 +56,15 @@ final class ExportacaoPessoa
         'E-mails que esperam a sua confirmação' => 'SELECT email AS "E-mail", criado_em AS "Pedido em", expira_em AS "O link vale até" FROM pessoa_email_pendente WHERE pessoa_id IN ({em}) ORDER BY pendente_id',
         'Mudanças do seu nome' => 'SELECT nome_antes AS "Antes", nome_depois AS "Depois", criado_em AS "Quando", decidido_em AS "Conferida pelo RH em" FROM pessoa_nome_mudanca WHERE pessoa_id IN ({em}) ORDER BY mudanca_id',
         'Conta do fórum: ligações' => 'SELECT criado_em AS "Quando", acao AS "#O quê", meio AS "#Como", forum_user_id AS "Número da conta", motivo AS "!Motivo" FROM pessoa_conta_mudanca WHERE pessoa_id IN ({em}) ORDER BY mudanca_id',
+        'Foto' => 'SELECT enviada_em AS "Enviada em" FROM pessoa_foto WHERE pessoa_id IN ({em}) ORDER BY enviada_em DESC, foto_id DESC LIMIT 1',
+        'Fotos que o RH retirou' => 'SELECT criado_em AS "Quando", motivo AS "Motivo", trocada_em AS "Você enviou outra em" FROM pessoa_foto_remocao WHERE pessoa_id IN ({em}) ORDER BY remocao_id',
         'Formação' => 'SELECT nivel AS "#Nível", curso AS "Curso", escola AS "Escola", ano_conclusao AS "Ano de conclusão", concluida AS "?Concluída", confirmada_em AS "Você confirmou em" FROM pessoa_formacao WHERE pessoa_id IN ({em}) ORDER BY formacao_id',
         'Áreas de atuação' => 'SELECT a.nome AS "Área" FROM pessoa_area p JOIN area_atuacao a USING (area_id) WHERE p.pessoa_id IN ({em}) ORDER BY a.nome',
         'Vínculos com equipes' => 'SELECT t.nome AS "Tipo", v.equipe AS "Equipe", v.escola AS "Escola", g.nome AS "Programa", v.inicio AS "Início", v.fim AS "Fim", v.origem AS "#Origem", v.criado_em AS "Guardado em"
             FROM pessoa_vinculo v JOIN tipo_vinculo t USING (tipo_vinculo_id) LEFT JOIN programa g USING (programa_id) WHERE v.pessoa_id IN ({em}) ORDER BY v.vinculo_id',
-        'Vínculo com equipes: o que você respondeu' => 'SELECT r.texto AS "Resposta", g.nome AS "Programa", r.criado_em AS "Respondido em", r.substituida_em AS "Trocada por outra em"
+        'Vínculo com equipes: o que você respondeu' => 'SELECT r.tem_vinculo AS "?Você escolheu", r.texto AS "Resposta", g.nome AS "Programa", r.criado_em AS "Respondido em", r.substituida_em AS "Trocada por outra em"
             FROM pessoa_relacao_equipe r JOIN programa g USING (programa_id) WHERE r.pessoa_id IN ({em}) ORDER BY r.relacao_id',
-        'Vínculo com equipes: como avaliamos' => 'SELECT r.texto AS "Resposta", a.resultado AS "#Resultado", a.motivo AS "!Motivo", a.criado_em AS "Avaliado em",
+        'Vínculo com equipes: como avaliamos' => 'SELECT COALESCE(r.texto, "Não") AS "Resposta", a.resultado AS "#Resultado", a.motivo AS "!Motivo", a.criado_em AS "Avaliado em",
             (SELECT GROUP_CONCAT(COALESCE(x.equipe, k.nome) ORDER BY x.restricao_id SEPARATOR ", ") FROM pessoa_relacao_restricao x LEFT JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE x.avaliacao_id = a.avaliacao_id) AS "Fica fora de"
             FROM pessoa_relacao_avaliacao a JOIN pessoa_relacao_equipe r USING (relacao_id) WHERE r.pessoa_id IN ({em}) ORDER BY a.avaliacao_id',
         'Participações que você informou' => 'SELECT g.nome AS "Programa", p.quantidade AS "Quantas", p.declarado_em AS "Informado em" FROM pessoa_participacoes p JOIN programa g USING (programa_id) WHERE p.pessoa_id IN ({em}) ORDER BY g.nome',
@@ -147,10 +150,13 @@ final class ExportacaoPessoa
         'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'medio' => 'Ensino médio', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'confirmada' => 'Confirmou', 'nao_posso' => 'Disse que não pode', 'concorrer' => 'Concorrer com os outros', 'espera' => 'Fim da lista de espera', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
     ];
 
+    /** How a picture is written inside a page: this, and its bytes in letters. */
+    private const IMAGEM = 'data:image/jpeg;base64,';
+
     /** In the place of what HR wrote for itself, when the copy goes without it. */
     public const ANOTACAO = '(anotação interna da equipe, que não está nesta cópia)';
 
-    public function __construct(private Banco $banco, private Pessoas $pessoas, private CofreCpf $cpf, private FichaPessoa $ficha, private Envios $envios, private SigilosasGuardadas $guardadas, private AcessoPessoa $acesso)
+    public function __construct(private Banco $banco, private Pessoas $pessoas, private CofreCpf $cpf, private FichaPessoa $ficha, private Envios $envios, private SigilosasGuardadas $guardadas, private AcessoPessoa $acesso, private Fotos $fotos)
     {
     }
 
@@ -176,6 +182,9 @@ final class ExportacaoPessoa
             if ($titulo === 'Cadastro' && $cpf !== null) {
                 $partes['CPF'] = [['CPF' => $cpf]];
             }
+            if ($titulo === 'Foto' && $partes[$titulo] !== []) {
+                $partes[$titulo][0]['Foto'] = self::IMAGEM . base64_encode((string) $this->fotos->conteudo($pessoaId));
+            }
         }
         return array_filter($partes);
     }
@@ -200,7 +209,7 @@ final class ExportacaoPessoa
     {
         $e = static fn(string $texto) => nl2br(htmlspecialchars($texto, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
         $html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Seus dados no sistema de voluntários</title>'
-            . '<style>body{font:16px/1.5 sans-serif;max-width:50rem;margin:2rem auto;padding:0 1rem}h2{margin-top:2rem;border-bottom:1px solid #999}dl{margin:1rem 0;padding-left:1rem;border-left:3px solid #ccc}dt{font-weight:bold}dd{margin:0 0 .4rem;overflow-wrap:anywhere}</style></head><body>'
+            . '<style>body{font:16px/1.5 sans-serif;max-width:50rem;margin:2rem auto;padding:0 1rem}h2{margin-top:2rem;border-bottom:1px solid #999}dl{margin:1rem 0;padding-left:1rem;border-left:3px solid #ccc}dt{font-weight:bold}dd{margin:0 0 .4rem;overflow-wrap:anywhere}img{max-width:20rem}</style></head><body>'
             . "<h1>Seus dados no sistema de voluntários</h1><p>Cópia feita em {$e($data)}. Aqui está o que o sistema de voluntários guarda sobre você.</p>"
             . (self::anotacoesDeFora($partes) === 0 ? '' : '<p>Onde está escrito "anotação interna", a equipe anotou algo para uso dela. Se quiser saber mais, responda a quem lhe entregou esta cópia.</p>');
         foreach ($partes as $titulo => $linhas) {
@@ -208,7 +217,7 @@ final class ExportacaoPessoa
             foreach ($linhas as $linha) {
                 $html .= '<dl>';
                 foreach ($linha as $rotulo => $valor) {
-                    $html .= "<dt>{$e((string) $rotulo)}</dt><dd>{$e($valor)}</dd>";
+                    $html .= "<dt>{$e((string) $rotulo)}</dt><dd>" . (str_starts_with($valor, self::IMAGEM) ? "<img src=\"{$e($valor)}\" alt=\"\">" : $e($valor)) . '</dd>';
                 }
                 $html .= '</dl>';
             }

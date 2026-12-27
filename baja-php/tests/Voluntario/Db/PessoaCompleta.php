@@ -5,6 +5,7 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Links;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Tests\Unit\Arquivo\FotoTeste;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Formulario\Cifra;
 use Baja\Voluntario\Formulario\Dono;
@@ -46,6 +47,8 @@ trait PessoaCompleta
         $relacao = $this->banco->inserir('pessoa_relacao_equipe', ['pessoa_id' => $id, 'programa_id' => 'BAJA', 'texto' => 'Fui da Equipe Inventada', 'criado_em' => '2099-03-01 10:00:00']);
         $avaliacao = $this->banco->inserir('pessoa_relacao_avaliacao', ['relacao_id' => $relacao, 'resultado' => 'restrito', 'motivo' => 'teste', 'criado_em' => '2099-03-01 10:00:00']);
         $this->banco->inserir('pessoa_relacao_restricao', ['avaliacao_id' => $avaliacao, 'equipe' => 'Equipe Inventada']);
+        $s->fotos->salvar($id, FotoTeste::lisa(300, 300));
+        $this->banco->inserir('pessoa_foto_remocao', ['pessoa_id' => $id, 'motivo' => 'A foto era de um carro', 'criado_em' => '2099-02-01 10:00:00', 'trocada_em' => '2099-03-01 10:00:00']);
         $this->inscricaoDe($id, $campanha, $rodada, $candidatura);
         $this->selecaoDe($id, $rodada, $naRodada, $candidatura);
         $this->perfilDe($id, $fato, $campanha);

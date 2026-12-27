@@ -55,6 +55,17 @@ final class FormView
     }
 
     /**
+     * The rules for volunteers of a program, which people have to agree with
+     * once for each version. Null: the program has none.
+     *
+     * @param array<string, mixed>|null $rules AceiteRegras::ler()
+     */
+    public static function rules(?array $rules): ?array
+    {
+        return $rules === null ? null : self::text($rules) + ['is_accepted' => $rules['aceita'], 'have_changed' => $rules['mudaram']];
+    }
+
+    /**
      * A form somebody sent, to read: the questions as they were asked that
      * day. Sensitive answers and CPFs only say that there is one.
      *

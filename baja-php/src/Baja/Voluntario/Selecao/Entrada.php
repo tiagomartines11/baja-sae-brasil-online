@@ -50,7 +50,8 @@ final class Entrada
     /**
      * @param array<string, mixed> $rodada its row, see AcessoRodada
      * @param array<string, mixed> $regras a definition, already checked
-     * @return array{rodada: array<string, mixed>, demanda: list<array<string, mixed>>, regras: array<string, mixed>}
+     * @return array{rodada: array<string, mixed>, demanda: list<array<string, mixed>>, regras: array<string, mixed>, cargos: array<string, string>}
+     *         demanda: the lines, and the default activity of each day, which has padrao => true. cargos: names by code, for the reasons
      */
     public function configuracao(array $rodada, array $regras): array
     {
@@ -61,8 +62,12 @@ final class Entrada
                 'horas' => $rodada['dia_comeca'] === null ? null : [substr($rodada['dia_comeca'], 0, 5), substr($rodada['dia_termina'], 0, 5)],
             ],
             // Not who is on each line now, nor what the note says: neither changes who fits.
-            'demanda' => array_map(static fn(array $l) => array_diff_key($l, ['ocupadas' => 0, 'nota' => 0, 'estado' => 0]), array_values((new LinhasDemanda($this->banco))->daRodada($rodada, soAbertas: true))),
+            'demanda' => array_map(
+                static fn(array $l) => array_diff_key($l, ['ocupadas' => 0, 'nota' => 0, 'estado' => 0, 'tipo' => 0]) + ($l['tipo'] === LinhasDemanda::PADRAO ? ['padrao' => true] : []),
+                array_values((new LinhasDemanda($this->banco))->daRodada($rodada, soAbertas: true, tipos: [LinhasDemanda::PEDIDA, LinhasDemanda::PADRAO]))
+            ),
             'regras' => $regras,
+            'cargos' => $this->nomesDosCargos((string) $rodada['programa_id']),
         ];
     }
 
@@ -74,12 +79,20 @@ final class Entrada
             return array_map(static fn(mixed $v) => is_array($v) ? $semNomes($v) : $v, $a);
         };
         $dados['demanda'] = $semNomes($dados['demanda'] ?? []);
+        unset($dados['cargos']);
         return self::sha($dados);
     }
 
     public static function sha(array $dados): string
     {
         return hash('sha256', json_encode($dados, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    /** @return array<string, string> */
+    private function nomesDosCargos(string $programa): array
+    {
+        $programas = $this->cadastros->programaEAcima($programa);
+        return array_column($this->banco->linhas('SELECT codigo, nome FROM cargo WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY codigo', $programas), 'nome', 'codigo');
     }
 
     /**
@@ -232,18 +245,18 @@ final class Entrada
      * ties of the past (pessoa_vinculo) are not looked at.
      *
      * @param array<int, int|string> $atividades atividade_id of the round => atividade_catalogo_id
-     * @return array<int, array{resultado: string, equipes: string[], atividades: int[]}> by person. resultado: RelacoesEquipe::AGUARDA or a ResultadoRelacao;
+     * @return array<int, array{resultado: string, equipes: string[], atividades: int[]}> by person. resultado: RelacoesEquipe::AGUARDA, RelacoesEquipe::SEM_VINCULO or a ResultadoRelacao;
      *         equipes, atividades: what a restriction keeps them out of, the activities being those of the round (atividade_id), with everything under each
      */
     private function relacoes(string $programa, array $atividades, ArvoreAtividades $arvore): array
     {
         $relacoes = $restricoes = [];
         foreach ($this->banco->linhas(
-            Pessoas::DONO . ', relacoes AS (' . RelacoesEquipe::sql() . ') SELECT r.raiz, r.resultado, x.equipe, x.atividade_catalogo_id FROM relacoes r LEFT JOIN pessoa_relacao_restricao x USING (avaliacao_id) ORDER BY r.raiz, r.lugar, x.restricao_id',
+            Pessoas::DONO . ', relacoes AS (' . RelacoesEquipe::sql() . ') SELECT r.raiz, r.resultado, r.aguarda, x.equipe, x.atividade_catalogo_id FROM relacoes r LEFT JOIN pessoa_relacao_restricao x USING (avaliacao_id) ORDER BY r.raiz, r.lugar, x.restricao_id',
             [$this->programas->doCadastro($programa)]
         ) as $l) {
             $raiz = (int) $l['raiz'];
-            $relacoes[$raiz] ??= $l['resultado'] ?? RelacoesEquipe::AGUARDA; // The first one is the one that counts.
+            $relacoes[$raiz] ??= $l['resultado'] ?? ($l['aguarda'] ? RelacoesEquipe::AGUARDA : RelacoesEquipe::SEM_VINCULO); // The first one is the one that counts.
             $restricoes[$raiz]['equipes'][] = $l['equipe'];
             $restricoes[$raiz]['atividades'][] = $l['atividade_catalogo_id'];
         }

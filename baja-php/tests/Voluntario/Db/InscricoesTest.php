@@ -58,7 +58,7 @@ final class InscricoesTest extends InscricaoDbTestCase
         $this->assertSame('inscrito', $this->estado($candidatura));
         $this->assertSame([['inicio' => '2099-03-20 12:00:00', 'fim' => '2099-03-21 00:00:00', 'nota' => null]], $this->s->candidaturas->disponibilidade($candidatura)->periodos);
         $this->assertSame(['projeto', 'final'], $this->banco->coluna('SELECT k.codigo FROM voluntario_preferencia p JOIN voluntario_atividade a USING (atividade_id) JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE p.candidatura_id = ? ORDER BY p.ordem', [$candidatura]));
-        $this->assertSame([['privacidade', '2098-12-01', 'ciencia'], ['privacidade', '2098-12-01', 'ciencia'], ['compromisso', '1', 'aceite']], array_map('array_values', $this->banco->linhas('SELECT t.codigo, t.versao, a.tipo FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) WHERE a.pessoa_id = ? ORDER BY a.tipo DESC', [$ana])));
+        $this->assertSame([['privacidade', '2098-12-01', 'ciencia'], ['privacidade', '2098-12-01', 'ciencia'], ['compromisso', '1', 'aceite'], ['regras-voluntarios', '1', 'aceite']], array_map('array_values', $this->banco->linhas('SELECT t.codigo, t.versao, a.tipo FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) WHERE a.pessoa_id = ? ORDER BY a.tipo DESC, t.codigo', [$ana])));
         $this->assertSame($logins, $this->quantas('user'));
 
         $this->assertSame(['enviado' => 1], $this->enviarFila());
@@ -156,10 +156,30 @@ final class InscricoesTest extends InscricaoDbTestCase
     {
         $ana = $this->pronta('Ana Teste');
         $tela = $this->s->inscricoes->formulario($this->campanha, $ana);
-        $enviar = fn(int $versao, int $privacidade) => $this->s->inscricoes->inscrever($this->campanha, $ana, $versao, $privacidade, self::respostas(), null);
+        $enviar = fn(int $versao, int $privacidade) => $this->s->inscricoes->inscrever($this->campanha, $ana, $versao, $privacidade, self::respostas(), null, (int) $tela['regras']['texto_id']);
         $this->recusa(Recusado::ESTADO, fn() => $enviar($tela['formulario']['versao_id'] - 1, (int) $tela['privacidade']['texto_id']));
         $this->recusa(Recusado::ESTADO, fn() => $enviar($tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'] + 1));
         $enviar($tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id']);
+    }
+
+    /**
+     * Ana signs up and leaves before the e-mails go. "We got your sign-up to:"
+     * with nothing after it would only confuse her, so it does not go. If she
+     * comes back, she gets it, once.
+     */
+    public function testNoEmailAboutASignUpTheyLeft(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $this->inscrever($ana);
+        $this->s->inscricoes->cancelar($this->campanha, $ana, null);
+        $this->assertSame(['cancelado' => 1], $this->enviarFila());
+        $this->assertSame([], $this->carteiro->enviados);
+
+        $this->inscrever($ana);
+        $this->assertSame(['enviado' => 1], $this->enviarFila());
+        $this->assertStringContainsString("- Competição\n", $this->carteiro->enviados[0]['corpo']);
+        $this->inscrever($ana, ['observacoes' => 'Chego tarde']);
+        $this->assertSame([], $this->enviarFila());
     }
 
     /** Leaving, before and after being selected; signing up again while it is open. Every step is written down, with who and why. */

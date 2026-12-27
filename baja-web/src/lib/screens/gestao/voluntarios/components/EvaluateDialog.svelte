@@ -10,8 +10,9 @@
 	import { onMount } from 'svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { ApiError } from '#lib/api/client.ts';
+	import { teamsAnswer } from '#lib/screens/perfil/cards.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { API, RELATION, type RegistrationItem, type RelationResult } from '../words.ts';
+	import { API, RELATION, tookItBack, type RegistrationItem, type RelationResult } from '../words.ts';
 
 	let {
 		program,
@@ -68,7 +69,8 @@
 </script>
 
 <ConfirmDialog title="Avaliar o vínculo de {opened.name}" confirmLabel="Guardar a avaliação" confirm={send} {onclose}>
-	<blockquote>{opened.relation?.text}</blockquote>
+	<blockquote>{opened.relation === null ? '' : teamsAnswer(opened.relation)}</blockquote>
+	{#if opened.relation !== null && tookItBack(opened.relation) !== null}<p>{tookItBack(opened.relation)}</p>{/if}
 	<fieldset>
 		<legend>Resultado</legend>
 		{#each Object.entries(RELATION) as [value, { text }] (value)}

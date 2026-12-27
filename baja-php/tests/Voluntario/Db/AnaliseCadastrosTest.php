@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Voluntario\Db;
 
+use Baja\Api\App\Hr\RegistrationView;
 use Baja\Model\User;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\AnaliseCadastros;
 use Baja\Voluntario\EstadoCadastro;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -49,6 +51,72 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
     private function nomes(array $filtros = [], ?User $leitor = null): array
     {
         return array_column($this->s->analiseCadastros->listar('ZZEXEMPLO', $filtros, $leitor ?? $this->rh)->itens, 'nome');
+    }
+
+    /**
+     * HR chooses the order of the list. Four people, made so that every order
+     * is different. Caio only came in an old spreadsheet, so he has no date and
+     * is always at the end of that order. Duda has no rank, the same.
+     */
+    public function testTheOrderOfTheList(): void
+    {
+        [, $bia] = $this->cadastrada('Bia Teste', ['equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma']]);
+        $this->clock->moveTo('2099-01-11 10:00:00');
+        [, $ana] = $this->cadastrada('Ana Teste', ['identificacao' => ['cpf' => self::cpf('123123123')]]);
+        $this->clock->moveTo('2099-01-12 10:00:00');
+        [, $duda] = $this->cadastrada('Duda Teste');
+        $caio = $this->pessoa('Caio Teste');
+        $this->s->registroCadastro->completarImportados('ZZEXEMPLO', [$caio], null); // Waits for HR: the spreadsheet had no rank for him.
+        $this->s->analiseCadastros->aprovar($ana, $this->cargo('juiz'), $this->rh);
+        $this->s->analiseCadastros->aprovar($bia, $this->cargo('comissario'), $this->rh, semCpf: true);
+        $this->s->analiseCadastros->pedirInformacao($duda, 'Falta algo', $this->rh);
+        $this->s->ficha->darCargo($caio, $this->cargo('assessor'), '2099-01-01', 'Veio da planilha', null);
+
+        $ordem = function (string $qual): string {
+            $itens = $this->s->analiseCadastros->listar('ZZEXEMPLO', [], $this->rh, ordem: $qual)->itens;
+            return implode(' ', array_map(static fn(array $i) => strtok($i['nome'], ' '), $itens));
+        };
+        $this->assertSame([
+            '' => 'Bia Ana Duda Caio', 'nome' => 'Ana Bia Caio Duda', '-nome' => 'Duda Caio Bia Ana', 'enviado' => 'Bia Ana Duda Caio', '-enviado' => 'Duda Ana Bia Caio',
+            'cargo' => 'Bia Caio Ana Duda', '-cargo' => 'Ana Caio Bia Duda', 'estado' => 'Caio Duda Ana Bia', '-estado' => 'Ana Bia Duda Caio',
+        ], array_combine($quais = ['', 'nome', '-nome', 'enviado', '-enviado', 'cargo', '-cargo', 'estado', '-estado'], array_map($ordem, $quais)));
+        foreach (['cor', '--nome', '-', 'nome DESC', 'cadastro_id'] as $errada) {
+            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $ordem($errada));
+        }
+    }
+
+    /**
+     * "A conferir" is how many things HR has to look at before approving. The
+     * page shows them one by one (RegistrationView::toCheck), so the number
+     * must be the same: here it is compared for people with nothing, one,
+     * two and three things.
+     */
+    public function testHowManyThingsToCheck(): void
+    {
+        $this->cadastrada('Ana Teste', ['identificacao' => ['cpf' => self::cpf('123123123')]]);
+        $this->cadastrada('Bia Teste', ['identificacao' => ['cpf' => self::cpf('321321321')], 'equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma']]);
+        $this->cadastrada('Caio Teste', ['equipes' => ['tem_vinculo' => true, 'texto' => 'Oriento uma']]);
+        $this->s->registroCadastro->completarImportados('ZZEXEMPLO', [$this->pessoa('Duda Teste')], null);
+        $lista = fn(string $ordem): array => $this->s->analiseCadastros->listar('ZZEXEMPLO', [], $this->rh, ordem: $ordem)->itens;
+        $itens = $lista('a_conferir');
+        $this->assertSame(['Ana Teste' => 0, 'Bia Teste' => 1, 'Caio Teste' => 2, 'Duda Teste' => 3], array_column($itens, 'a_conferir', 'nome'));
+        $this->assertSame(array_reverse(array_column($itens, 'nome')), array_column($lista('-a_conferir'), 'nome'));
+        foreach ($itens as $i) {
+            $this->assertCount($i['a_conferir'], RegistrationView::toCheck($i), $i['nome']);
+        }
+        // With no first rank for a graduate, there is nothing to suggest to Ana: one more thing.
+        $this->banco->executar("UPDATE cargo SET inicial_para = NULL WHERE programa_id = 'ZZEXEMPLO' AND inicial_para = 'formado'");
+        $itens = $lista('nome');
+        $this->assertSame([1, ['no_rank']], [$itens[0]['a_conferir'], RegistrationView::toCheck($itens[0])]);
+    }
+
+    /** Six people with the same name on the same day: with any order, two pages of the list never show one of them twice, because the number of the registration decides. */
+    public function testEqualOnesHaveAFixedOrder(): void
+    {
+        $ids = array_map(fn(int $i): int => $this->cadastrada('Ana Teste')[1], range(1, 6));
+        foreach (['', ...array_keys(AnaliseCadastros::ORDENS), '-nome', '-cargo'] as $ordem) {
+            $this->assertSame($ids, array_column($this->s->analiseCadastros->listar('ZZEXEMPLO', [], $this->rh, ordem: $ordem)->itens, 'cadastro_id'), $ordem);
+        }
     }
 
     /**
@@ -367,7 +435,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $this->assertSame(0, $lista()->total);
 
         $this->clock->moveTo('2099-01-15 10:00:00');
-        $this->salvarCartao($ana, 'formacao', ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => true, 'ano' => 2098]]]);
+        $this->salvarCartao($ana, 'formacao', ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => 'Universidade Exemplo', 'concluida' => true, 'ano' => 2098]]]);
         $this->assertSame([['Ana Teste', 'assessor']], array_map(static fn(array $i) => [$i['nome'], $i['sugerido']['codigo']], $lista()->itens));
         $this->assertSame(['comissario', 'aprovado'], [$this->cargoDe($ana), $this->cadastroDe($ana)['estado']]);
 

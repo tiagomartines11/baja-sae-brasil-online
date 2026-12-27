@@ -134,7 +134,7 @@ final class PerfilTest extends InscricaoDbTestCase
         $this->assertSame(['telefone'], array_keys($this->errosDe(fn() => $this->salvarCartao($this->ana, 'contato', ['telefone' => '123']))));
         $this->assertSame(['telefone'], array_keys($this->errosDe(fn() => $this->salvarCartao($this->ana, 'contato', ['telefone' => null]))), 'A volunteer cannot leave it empty.');
         $this->assertSame(['invasor'], array_keys($this->errosDe(fn() => $this->salvarCartao($this->ana, 'contato', ['invasor' => 1]))));
-        $this->assertSame(['formacoes.0.nivel', 'formacoes.0.concluida'], array_keys($this->errosDe(fn() => $this->salvarCartao($this->ana, 'formacao', ['formacoes' => [[]]]))));
+        $this->assertSame(['formacoes.0.nivel', 'formacoes.0.escola', 'formacoes.0.concluida'], array_keys($this->errosDe(fn() => $this->salvarCartao($this->ana, 'formacao', ['formacoes' => [[]]]))));
         $this->assertSame('+5511911111111', $this->pagina($this->ana)['contato']['dados']['telefone']);
     }
 
@@ -253,7 +253,7 @@ final class PerfilTest extends InscricaoDbTestCase
     {
         $this->pedirParaSer($this->ana);
         $this->banco->executar('DELETE FROM pessoa_formacao WHERE pessoa_id = ?', [$this->ana]);
-        $this->s->ficha->registrarFormacao($this->ana, 'graduacao', 'Engenharia', null, 2099, false);
+        $this->s->ficha->registrarFormacao($this->ana, 'graduacao', 'Engenharia', 'Universidade Exemplo', 2099, false);
         $motivos = fn() => array_column($this->s->voluntariado->situacao($this->ana, 'ZZEXEMPLO')['faltas'], 'motivo', 'campo');
         $this->assertSame(['formacoes' => 'confirmar'], $motivos());
 
@@ -265,7 +265,7 @@ final class PerfilTest extends InscricaoDbTestCase
         $this->assertSame(['formacoes' => 'confirmar'], $motivos(), 'She was to finish in 2099.');
         $this->salvarCartao($this->ana, 'formacao', ['formacoes' => $igual]);
         $this->assertSame([], $motivos(), 'It took longer: "Continua igual" is a possible answer.');
-        $igual[] = ['nivel' => 'mestrado', 'curso' => null, 'escola' => null, 'concluida' => false, 'ano' => 2098];
+        $igual[] = ['nivel' => 'mestrado', 'curso' => null, 'escola' => 'Universidade Exemplo', 'concluida' => false, 'ano' => 2098];
         $this->assertSame(['formacoes.1.ano'], array_keys($this->errosDe(fn() => $this->salvarCartao($this->ana, 'formacao', ['formacoes' => $igual]))), 'A new one cannot be going to end in the past.');
     }
 
@@ -274,10 +274,11 @@ final class PerfilTest extends InscricaoDbTestCase
     {
         $this->pedirParaSer($this->ana);
         $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
-        $relacao = (int) $this->banco->valor('SELECT relacao_id FROM pessoa_relacao_equipe WHERE pessoa_id = ?', [$this->ana]);
+        $this->salvarCartao($this->ana, 'equipes', ['tem_vinculo' => true, 'texto' => 'Fui da equipe Exemplo.']);
+        $relacao = (int) $this->banco->valor('SELECT relacao_id FROM pessoa_relacao_equipe WHERE pessoa_id = ? AND substituida_em IS NULL', [$this->ana]);
         $this->s->relacoes->semImpedimento('ZZEXEMPLO', [$relacao], $rh);
 
-        $this->salvarCartao($this->ana, 'equipes', ['texto' => 'Não']);
+        $this->salvarCartao($this->ana, 'equipes', ['tem_vinculo' => true, 'texto' => 'Fui da equipe Exemplo.']);
         $this->assertSame(1, $this->quantas('pessoa_relacao_equipe', "pessoa_id = $this->ana"), 'The same words are not a new answer.');
 
         $this->salvarCartao($this->ana, 'equipes', ['texto' => 'Meu irmão corre na equipe Exemplo.']);

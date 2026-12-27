@@ -14,7 +14,8 @@ use Baja\Rbac\Clock;
  * A version never changes, because "Ana accepted version 2" must mean the
  * same words for ever. Another wording is another version.
  *
- * A text is either kept here ("corpo") or published elsewhere ("endereco").
+ * A text is kept here ("corpo"), or published elsewhere ("endereco"), or both:
+ * the rules for volunteers have a summary here and a link to the whole.
  * The privacy notice is SAE's own, at a fixed address; its version is the
  * date written on it.
  */
@@ -31,8 +32,8 @@ final class Textos
         if (preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', $codigo) !== 1 || trim($versao) === '' || mb_strlen($versao) > 20 || trim($dados['titulo']) === '' || mb_strlen($dados['titulo']) > 200) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Um texto precisa de código, versão (até 20 caracteres) e título.');
         }
-        if (($dados['corpo'] === null) === ($dados['endereco'] === null) || strlen((string) $dados['corpo']) > 60000) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, "Texto $codigo: use \"corpo\" ou \"endereco\", e só um dos dois.");
+        if (($dados['corpo'] === null && $dados['endereco'] === null) || strlen((string) $dados['corpo']) > 60000) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, "Texto $codigo: escreva \"corpo\", \"endereco\" ou os dois.");
         }
         if ($dados['endereco'] !== null && !Itens::enderecoWeb($dados['endereco'])) {
             throw new Recusado(Recusado::VALOR_INVALIDO, "Texto $codigo: o endereço precisa começar com https://.");
@@ -81,6 +82,23 @@ final class Textos
         if ($jaTem === null) {
             $this->banco->inserir('voluntario_aceite', ['pessoa_id' => $pessoaId, 'texto_id' => $textoId, 'inscricao_id' => $inscricaoId, 'tipo' => $tipo, 'criado_em' => $this->agora()]);
         }
+    }
+
+    /**
+     * Did this person accept this very version? And, if not, an earlier one?
+     *
+     * @param int[] $registros of the person (Pessoas::registros())
+     * @return array{aceita: bool, mudaram: bool}
+     */
+    public function aceitas(array $registros, int $textoId): array
+    {
+        $versoes = $this->banco->coluna(
+            "SELECT DISTINCT a.texto_id FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) JOIN voluntario_texto este ON este.programa_id = t.programa_id AND este.codigo = t.codigo
+             WHERE este.texto_id = ? AND a.tipo = 'aceite' AND a.pessoa_id IN (" . Banco::marcas($registros) . ')',
+            [$textoId, ...$registros]
+        );
+        $aceita = in_array($textoId, array_map(intval(...), $versoes), true);
+        return ['aceita' => $aceita, 'mudaram' => !$aceita && $versoes !== []];
     }
 
     private function agora(): string

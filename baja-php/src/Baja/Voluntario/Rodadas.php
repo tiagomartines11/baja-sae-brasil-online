@@ -3,11 +3,15 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario;
 
+use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Programa\ProgramaResolver;
+use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
 
 /**
  * Campaigns, their rounds, and the activities of a round (BAJAAPP-119).
@@ -66,10 +70,48 @@ final class Rodadas
         return (int) $id;
     }
 
-    /** Links the round to its event, when it exists. The event must be of the campaign's program, or of one below it. */
-    public function vincularEvento(int $rodadaId, string $eventoId): void
+    /**
+     * The events HR may link the round to: those of the campaign's program,
+     * and of the programs under it. The one it has now comes first, then those
+     * of the round's year, then the others, the newest first.
+     *
+     * @return list<array{evento_id: string, nome: string, ano: ?int, atual: bool}>
+     * @throws Recusado SEM_PERMISSAO without voluntario.manage
+     */
+    public function eventosPossiveis(int $rodadaId, User $leitor): array
     {
-        $this->banco->transacao(function () use ($rodadaId, $eventoId): void {
+        $rodada = $this->rodadaDe($rodadaId, $leitor);
+        $programas = [$rodada['programa_id'], ...$this->cadastros->programasAbaixo((string) $rodada['programa_id'])];
+        return array_map(static fn(array $e) => [
+            'evento_id' => $e['evento_id'], 'nome' => NomeEvento::de($e, $e['evento_id']), 'ano' => $e['ano'] === null ? null : (int) $e['ano'], 'atual' => $e['evento_id'] === $rodada['evento_id'],
+        ], $this->banco->linhas(
+            'SELECT evento_id, titulo, nome, ano FROM evento WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY evento_id <=> ? DESC, ano <=> ? DESC, ano DESC, evento_id DESC',
+            [...$programas, $rodada['evento_id'], (int) substr((string) $rodada['inicio'], 0, 4)]
+        ));
+    }
+
+    /**
+     * HR links the round to its event, one of eventosPossiveis().
+     *
+     * @throws Recusado SEM_PERMISSAO without voluntario.manage; EM_USO when activities point at provas or queues of another event;
+     *                  ESTADO when the result was published: people read it as the result of that event
+     */
+    public function vincularEvento(int $rodadaId, string $eventoId, User $autor): void
+    {
+        $this->rodadaDe($rodadaId, $autor);
+        $this->banco->transacao(function () use ($rodadaId, $eventoId, $autor): void {
+            $rodada = $this->rodada($rodadaId, travar: true);
+            if ($rodada['resultado_publicado_em'] !== null && $rodada['evento_id'] !== $eventoId) {
+                throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada já foi publicado, então o evento não pode mais mudar.');
+            }
+            $this->gravarEvento($rodadaId, $eventoId, $autor->getUserId());
+        });
+    }
+
+    /** For the command that loads the file: it does not check who asks. The event must be of the campaign's program, or of one below it. */
+    public function gravarEvento(int $rodadaId, string $eventoId, ?int $autorId = null): void
+    {
+        $this->banco->transacao(function () use ($rodadaId, $eventoId, $autorId): void {
             $rodada = $this->rodada($rodadaId, travar: true);
             if ($rodada['evento_id'] === $eventoId) {
                 return;
@@ -87,7 +129,7 @@ final class Rodadas
             }
             // The activities repeat the round's event (a composite foreign key keeps them equal), so they let go of the old one first.
             $this->banco->executar('UPDATE voluntario_atividade SET evento_id = NULL WHERE rodada_id = ?', [$rodadaId]);
-            $this->banco->executar('UPDATE voluntario_rodada SET evento_id = ? WHERE rodada_id = ?', [$eventoId, $rodadaId]);
+            $this->banco->executar('UPDATE voluntario_rodada SET evento_id = ?, evento_vinculado_em = ?, evento_vinculado_por = ? WHERE rodada_id = ?', [$eventoId, $this->relogio->now()->format('Y-m-d H:i:s'), $autorId, $rodadaId]);
             $this->banco->executar('UPDATE voluntario_atividade SET evento_id = ? WHERE rodada_id = ?', [$eventoId, $rodadaId]);
         });
     }
@@ -111,7 +153,7 @@ final class Rodadas
             }
             $lugar = ($dados['prova_id'] ?? null) !== null || ($dados['fila_id'] ?? null) !== null;
             if ($lugar && $rodada['evento_id'] === null) {
-                throw new Recusado(Recusado::VALOR_INVALIDO, 'Vincule a rodada ao evento antes de ligar uma atividade a uma prova ou fila.');
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'Vincule a rodada ao evento antes de ligar uma atividade a uma prova ou fila.', Recusado::SEM_EVENTO);
             }
             $id = $this->banco->valor('SELECT atividade_id FROM voluntario_atividade WHERE rodada_id = ? AND atividade_catalogo_id = ?', [$rodadaId, $catalogoId]);
             if ($id === null) {
@@ -175,6 +217,16 @@ final class Rodadas
             'SELECT r.*, c.programa_id FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = ?' . ($travar ? ' FOR UPDATE' : ''),
             [$rodadaId]
         ) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Rodada não encontrada.');
+    }
+
+    /** The round, once this user may manage it. The same words when it does not exist. @return array<string, mixed> */
+    private function rodadaDe(int $rodadaId, User $usuario): array
+    {
+        $programa = $this->banco->valor('SELECT c.programa_id FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = ?', [$rodadaId]);
+        if ($programa === null || !Authorization::can($usuario, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa((string) $programa))) {
+            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não pode mudar o evento desta rodada, ou ela não existe.');
+        }
+        return $this->rodada($rodadaId);
     }
 
     /**

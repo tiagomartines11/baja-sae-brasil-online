@@ -3,9 +3,11 @@
 	import { tick } from 'svelte';
 	import type { CardDraft, CourseRow } from '../cardDraft.svelte.ts';
 	import ChoiceField from './ChoiceField.svelte';
+	import SuggestField from './SuggestField.svelte';
 	import TextField from './TextField.svelte';
 
-	let { draft, levels }: { draft: CardDraft; levels: { code: string; label: string }[] } = $props();
+	type Levels = { code: string; label: string }[];
+	let { draft, levels, oldLevels }: { draft: CardDraft; levels: Levels; /** Not offered any more, and somebody still has it. */ oldLevels: Levels } = $props();
 
 	const courses = $derived(draft.read('items') as CourseRow[]);
 	let list = $state<HTMLElement>();
@@ -20,6 +22,10 @@
 		await tick();
 		list?.querySelector<HTMLElement>('.add')?.focus();
 	}
+	/** One that nobody can choose any more is there only for who has it. */
+	const options = $derived(
+		[...levels, ...oldLevels.filter(({ code }) => draft.card.code === 'education' && draft.card.data.items.some(({ level }) => level === code))].map(({ code, label }) => ({ value: code, label }))
+	);
 	const yearLabel = (finished: boolean | null) => (finished === false ? 'Ano em que deve concluir' : 'Ano em que concluiu');
 </script>
 
@@ -28,9 +34,9 @@
 	{#each courses as course, index (index)}
 		<fieldset class="course">
 			<legend>{courses.length === 1 ? 'Curso' : `Curso ${index + 1}`}</legend>
-			<ChoiceField {draft} path="items.{index}.level" label="Nível" options={levels.map(({ code, label }) => ({ value: code, label }))} />
-			<TextField {draft} path="items.{index}.course" label="Curso" maxlength={120} isOptional />
-			<TextField {draft} path="items.{index}.school" label="Onde" maxlength={200} isOptional />
+			<ChoiceField {draft} path="items.{index}.level" label="Nível" {options} />
+			<SuggestField {draft} path="items.{index}.course" label="Nome do curso" about="course" maxlength={120} isOptional />
+			<SuggestField {draft} path="items.{index}.school" label="Escola ou universidade" about="school" maxlength={200} isOptional={draft.isOldLevel(index)} />
 			<ChoiceField
 				{draft}
 				path="items.{index}.finished"

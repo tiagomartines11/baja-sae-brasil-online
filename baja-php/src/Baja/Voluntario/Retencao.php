@@ -27,6 +27,12 @@ use Baja\Rbac\Clock;
  *                 pessoasInativas()
  *     mensagens   the record of e-mails sent and one-time links, after they were made
  *
+ *     fotos       the photo, after the last thing the person did here (Fotos::tirarVencidas())
+ *
+ *     sem_lugar   sensitive answers of people without a place, from the day after
+ *                 the round's last day, when nobody can call them any more. This one has
+ *                 no period to set (SigilosasPorLugar)
+ *
  * HOW LONG is SAE's decision, so there is no number in the code. A kind with
  * no number is kept, and the command says so.
  *
@@ -36,9 +42,11 @@ use Baja\Rbac\Clock;
  */
 final class Retencao
 {
-    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'selecao', 'mensagens', 'pessoa'];
+    /** Always applied. */
+    public const SEM_LUGAR = 'sem_lugar';
+    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'selecao', 'mensagens', 'fotos', 'pessoa'];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private ExclusaoPessoa $exclusao)
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private Fotos $fotos, private ExclusaoPessoa $exclusao)
     {
     }
 
@@ -56,34 +64,39 @@ final class Retencao
 
     /**
      * @param bool $gravar false only counts
-     * @return array<string, array{dias: int|null, linhas: int}> by kind; dias null: no period set, nothing deleted
+     * @return array<string, array{dias: int|null, linhas: int}> by kind; dias null: no period set, nothing deleted; except SEM_LUGAR, which has none and is always deleted
      */
     public function aplicar(bool $gravar): array
     {
         $dias = array_column($this->banco->linhas('SELECT tipo, dias FROM voluntario_retencao'), 'dias', 'tipo');
         $resultado = [];
-        foreach (self::TIPOS as $tipo) {
+        foreach ([self::SEM_LUGAR, ...self::TIPOS] as $tipo) {
             $resultado[$tipo] = ['dias' => null, 'linhas' => 0];
-            if (isset($dias[$tipo])) {
-                $limite = $this->relogio->now()->modify('-' . (int) $dias[$tipo] . ' days');
+            $arquivos = [];
+            if (isset($dias[$tipo]) || $tipo === self::SEM_LUGAR) {
+                $limite = $this->relogio->now()->modify('-' . (int) ($dias[$tipo] ?? 0) . ' days');
                 // Counting is doing it and going back, so the two can never disagree.
                 $this->banco->con->beginTransaction();
                 try {
                     $linhas = match ($tipo) {
-                        'sigilosas' => $this->sigilosas($limite->format('Y-m-d')),
+                        self::SEM_LUGAR => $this->sigilosas->doDia(),
+                        'sigilosas' => $this->sigilosasDoEvento($limite->format('Y-m-d')),
                         SigilosasGuardadas::RETENCAO => $this->banco->executar('DELETE FROM voluntario_sigilosa_guardada WHERE criado_em < ?', [$limite->format('Y-m-d H:i:s')]),
                         'logistica' => $this->logistica($limite->format('Y-m-d')),
                         'inscricao' => $this->inscricao($limite->format('Y-m-d')),
                         'selecao' => $this->selecao($limite->format('Y-m-d')),
-                        'pessoa' => $this->pessoasInativas($limite->format('Y-m-d H:i:s')),
+                        'pessoa' => $this->pessoasInativas($limite->format('Y-m-d H:i:s'), $arquivos),
                         'mensagens' => $this->mensagens($limite->format('Y-m-d H:i:s')),
+                        'fotos' => count($arquivos = $this->fotos->tirarVencidas($limite->format('Y-m-d H:i:s'))),
                     };
                     $gravar ? $this->banco->con->commit() : $this->banco->con->rollBack();
                 } catch (\Throwable $e) {
                     $this->banco->con->rollBack();
                     throw $e;
                 }
-                $resultado[$tipo] = ['dias' => (int) $dias[$tipo], 'linhas' => $linhas];
+                $this->fotos->apagarArquivos($gravar ? $arquivos : []); // A file does not come back with a rollback, so only now.
+                $resultado[$tipo]['linhas'] = $linhas;
+                $resultado[$tipo]['dias'] = isset($dias[$tipo]) ? (int) $dias[$tipo] : null;
             }
         }
         return $resultado;
@@ -93,7 +106,7 @@ final class Retencao
     private const FIM = 'COALESCE((SELECT r.fim FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = e.candidatura_id),
         (SELECT MAX(r.fim) FROM voluntario_inscricao i JOIN voluntario_rodada r USING (campanha_id) WHERE i.inscricao_id = e.inscricao_id))';
 
-    private function sigilosas(string $antesDe): int
+    private function sigilosasDoEvento(string $antesDe): int
     {
         // Written down in the form, so that "deleted on purpose" is not mistaken for "lost" (Envios).
         $this->banco->executar(
@@ -142,8 +155,10 @@ final class Retencao
      *
      * It goes through ExclusaoPessoa, like a request from the person, so a
      * restored backup can erase them again.
+     *
+     * @param array $arquivos gets the photos to delete, once this is saved
      */
-    private function pessoasInativas(string $antesDe): int
+    private function pessoasInativas(string $antesDe, array &$arquivos): int
     {
         $codigos = $this->banco->coluna(
             Pessoas::DONO . ", sinais AS (
@@ -157,6 +172,7 @@ final class Retencao
                 UNION ALL SELECT h.pessoa_id, CONCAT(h.ano, '-12-31 23:59:59') FROM voluntario_historico h WHERE h.ano IS NOT NULL
                 UNION ALL SELECT pessoa_id, criado_em FROM voluntario_historico
                 UNION ALL SELECT pessoa_id, criado_em FROM voluntario_aceite
+                UNION ALL SELECT pessoa_id, enviada_em FROM pessoa_foto
                 UNION ALL SELECT pessoa_id, criado_em FROM pessoa_cargo
                 UNION ALL SELECT pessoa_id, criado_em FROM pessoa_credencial
                 UNION ALL SELECT pessoa_id, criado_em FROM pessoa_conta_mudanca
@@ -167,7 +183,9 @@ final class Retencao
         );
         $linhas = 0;
         foreach ($codigos as $codigo) {
-            $linhas += count($this->exclusao->excluir($codigo, 'retencao-' . $this->relogio->now()->format('Y-m-d'), null));
+            [$codigosDela, $fotos] = $this->exclusao->excluirSemOsArquivos($codigo, 'retencao-' . $this->relogio->now()->format('Y-m-d'), null);
+            $linhas += count($codigosDela);
+            $arquivos = [...$arquivos, ...$fotos];
         }
         return $linhas;
     }

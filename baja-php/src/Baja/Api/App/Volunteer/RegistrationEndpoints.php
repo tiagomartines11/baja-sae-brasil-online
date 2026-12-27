@@ -67,6 +67,7 @@ final class RegistrationEndpoints
             'contact' => $area->contact(),
             'asks_motivation' => $s['pede_motivacao'],
             'missing' => self::missing($s['faltas']),
+            'rules' => FormView::rules($s['regras']),
             'privacy' => CardView::privacy($s['privacidade']),
             'cards' => array_map(CardView::card(...), $s['cartoes']),
         ];
@@ -86,7 +87,7 @@ final class RegistrationEndpoints
         // entrar(): the address in the forum may have changed since the last visit.
         $who = $area->services->contas->entrar($area->account($request->caller()), $area->program);
         $personId = $who['pessoa_id'] ?? $area->person($request);
-        $sent = CardView::saving(null, static fn(): array => $area->services->voluntariado->pedir($personId, $area->program, Drafts::number($request, 'privacy_id'), $received, $motivation));
+        $sent = CardView::saving(null, static fn(): array => $area->services->voluntariado->pedir($personId, $area->program, Drafts::number($request, 'privacy_id'), $received, $motivation, Drafts::rulesId($request)));
         return ['state' => $sent['estado'], 'label' => EstadoCadastro::from($sent['estado'])->rotulo(), 'warnings' => $sent['avisos']];
     }
 }
