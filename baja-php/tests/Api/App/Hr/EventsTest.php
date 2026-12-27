@@ -52,7 +52,7 @@ final class EventsTest extends HrApiTestCase
         $ana = $this->signedUp('Ana Teste');
         $this->decideInside($ana, EstadoCandidatura::ELEGIVEL);
         [$line] = $this->signups($this->hr());
-        $this->assertSame(['Ana Teste', 'enviada', 'em_analise', $this->registrationOf($ana), null], [$line['name'], $line['state'], $line['registration'], $line['registration_id'], $line['rank']]);
+        $this->assertSame(['Ana Teste', 'enviada', 'em_analise', $this->registrationOf($ana), null], [$line['name'], $line['state'], $line['registration'], $line['registration_id'], $line['role']]);
         [$round] = $line['rounds'];
         $this->assertSame('elegivel', $round['state']);
         $this->assertStringStartsWith('2099-03-20T12:00:00', $round['available'][0]['from']);
@@ -83,7 +83,36 @@ final class EventsTest extends HrApiTestCase
         [$round] = $this->get($this->hr(), "manage/volunteers/event/totals?prog=ZZEXEMPLO&event={$this->campanha}")->body['rounds'];
         $days = array_column($round['days'], 'people', 'day');
         $this->assertSame([1, 0, 1], [$round['people'], $days['2099-03-18'], $days['2099-03-20']]);
-        $this->assertSame([['code' => null, 'name' => null, 'people' => 1]], $round['by_rank'], 'she has no rank until HR approves her');
+        $this->assertSame([['code' => null, 'name' => null, 'people' => 1]], $round['by_role'], 'she has no rank until HR approves her');
+    }
+
+    /**
+     * Ana has a seat in the national committee, and this is its event. HR
+     * reads "Comitê" on every page about the event, where a rank would be: in
+     * the list, in its filter, in the numbers and in the spreadsheet. Bia has
+     * neither. Ana reads her committee at the top of her profile.
+     */
+    public function testWhoIsComiteAtTheEvent(): void
+    {
+        $registration = $this->registrationOf($ana = $this->signedUp('Ana Teste'));
+        $person = $this->personOf($registration);
+        $this->signedUp('Bia Teste');
+        $id = fn(string $table, string $code): int => (int) $this->s->cadastros->idDoCodigo($table, self::PROGRAM, $code);
+        $this->s->ficha->darAssento($person, $id('comite', 'nacional'), $id('comite_funcao', 'coordenador'), '2099-01-01', null, null);
+
+        $hr = $this->hr();
+        $this->assertSame([['Ana Teste', 'Comitê']], array_map(static fn(array $l): array => [$l['name'], $l['role']], $this->signups($hr, ['role' => 'comite'])));
+        $this->assertSame([['Bia Teste', null]], array_map(static fn(array $l): array => [$l['name'], $l['role']], $this->signups($hr, ['role' => 'sem'])));
+        [$round] = $this->get($hr, "manage/volunteers/event/totals?prog=ZZEXEMPLO&event={$this->campanha}")->body['rounds'];
+        $this->assertSame([['comite', 'Comitê', 1], [null, null, 1]], array_map(array_values(...), $round['by_role']));
+        $lines = self::cells($this->export($hr));
+        $this->assertSame(['Papel', 'Comitê', ''], array_column(array_slice($lines, 0, 3), 7));
+        $this->assertSame('', $lines[1][2], 'a seat is not a rank');
+
+        $record = $this->record($hr, $registration)->body;
+        $this->assertSame([['name' => 'Comitê nacional', 'position' => 'Coordenador', 'from' => '2099-01-01', 'to' => null]], $record['committees']);
+        $this->assertNull($record['rank']);
+        $this->assertSame(['Comitê nacional (Coordenador)'], $this->get($ana, 'profile')->body['top']['roles']);
     }
 
     /** Ana signed up, and Bia began and did not send. HR sees numbers: whose draft it is, nobody is told. */
@@ -122,8 +151,8 @@ final class EventsTest extends HrApiTestCase
         $file = $answer->body;
         $this->assertSame('inscricoes-exemplo-2099-2099-01-10.csv', $file['file_name']);
         $lines = self::cells($answer);
-        $this->assertSame(['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências', 'Fora do público'], $lines[0]);
-        $this->assertSame(['Ana Teste', 'Em análise', 'Inscrito', '20/03 12:00 às 24:00'], [$lines[1][0], $lines[1][3], $lines[1][7], $lines[1][8]]);
+        $this->assertSame(['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Papel', 'Situação', 'Disponibilidade', 'Observações', 'Preferências', 'Fora do público'], $lines[0]);
+        $this->assertSame(['Ana Teste', 'Em análise', 'Inscrito', '20/03 12:00 às 24:00'], [$lines[1][0], $lines[1][3], $lines[1][8], $lines[1][9]]);
         $cpf = self::cpf('123123123');
         foreach ([$cpf, substr($cpf, -3), '91111', '@exemplo.invalid'] as $secret) {
             $this->assertStringNotContainsString($secret, $file['content']);
@@ -217,7 +246,7 @@ final class EventsTest extends HrApiTestCase
         $this->assertSame(['graduandos', 1, 1], [$event()['audience'], $event()['signed_up'], $event()['out_of_audience']]);
         [$line] = $this->signups($hr, ['out_of_audience' => 'sim']);
         $this->assertSame(['Ana Teste', true], [$line['name'], $line['is_out_of_audience']]);
-        $this->assertSame('Sim', self::cells($this->export($hr))[1][11]);
+        $this->assertSame('Sim', self::cells($this->export($hr))[1][12]);
         $this->assertSame([], $this->get($bia)->body['open_events']);
     }
 

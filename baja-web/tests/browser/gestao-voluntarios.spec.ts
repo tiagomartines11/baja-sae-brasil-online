@@ -195,7 +195,9 @@ test('a record: what is there, and what has to be asked for', async ({ page }, i
 	const cpf = linksOf(info).cpf.ficha;
 	await openAs(page, accountOf('rh', info), record(info));
 	await expect(page.getByText('Equipe Inventada').first()).toBeVisible();
-	await expect(page.getByText('2020, Nacional de Antes: Projeto (confirmado)')).toBeVisible();
+	const history = page.getByRole('region', { name: 'Já trabalhou em' });
+	await expect(history.getByRole('heading', { level: 3 })).toHaveText('Nacional de Antes 2020');
+	await expect(history.getByRole('listitem')).toContainText('Projeto (confirmado)');
 	await expect(page.getByText(/^Em observação, desde/)).toBeVisible();
 	// None of the three restricted things came with the page.
 	for (const secret of [cpf, 'Motivo que poucos podem ler', 'Vegana']) await expect(page.locator('main')).not.toContainText(secret);
@@ -340,9 +342,40 @@ test('what a person changed or told us: a new name after the check, a mistake, a
 	await expect(page.getByText('Ainda não conferida')).toBeVisible();
 
 	await expect(concerns.getByRole('blockquote')).toHaveText('Fui em outra atividade.');
-	await concerns.getByRole('button', { name: 'Responder' }).click();
+	await concerns.getByRole('button', { name: 'Está certo como está' }).click();
 	await dialog.getByRole('button', { name: 'Está certo como está' }).click();
 	await expect(concerns).toContainText('Tudo respondido.');
+});
+
+test('HR corrects a line of the history, and takes another away', async ({ page }, info) => {
+	const name = `Heitor Historiado de ${info.project.name}`;
+	await openAs(page, accountOf('gerente', info), LIST);
+	await openRecord(page, name);
+	await expect(page.getByText(/^Comitê nacional \(Coordenador\), desde /)).toBeVisible();
+	const history = page.getByRole('region', { name: 'Já trabalhou em' });
+	await expect(history.getByRole('heading', { level: 3 })).toHaveText(['Nacional de Antes 2020', 'Regional de Antes 2019']);
+	// What he wrote himself is his.
+	await expect(history.getByRole('button', { name: 'Corrigir Projeto, em Regional de Antes 2019' })).toHaveCount(0);
+
+	await history.getByRole('button', { name: 'Corrigir Projeto, em Nacional de Antes 2020' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByLabel('Nome do evento')).toHaveValue('Nacional de Antes');
+	await dialog.getByRole('button', { name: 'Salvar' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Mude algum campo, ou marque que não aconteceu.');
+	await dialog.getByLabel('Como sabemos').selectOption('Registrado no evento');
+	await dialog.getByRole('button', { name: 'Salvar' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escreva o motivo, só para o RH.');
+	await dialog.getByLabel(/^Motivo/).fill('Conferido na lista de presença.');
+	await dialog.getByRole('button', { name: 'Salvar' }).click();
+	await expect(history.getByText('Projeto (confirmado)')).toBeVisible();
+
+	await history.getByRole('button', { name: 'Corrigir Final, em Nacional de Antes 2020' }).click();
+	await dialog.getByLabel('Isto não aconteceu: tirar do histórico').check();
+	await expect(dialog.getByLabel('Atividade')).toBeDisabled();
+	await dialog.getByLabel(/^Motivo/).fill('A final não teve voluntários.');
+	await dialog.getByRole('button', { name: 'Salvar' }).click();
+	await expect(history.getByText(/^Final/)).toHaveCount(0);
+	await expect(history.getByRole('listitem')).toHaveCount(2);
 });
 
 test('one person let into an event for others, and taken out again', async ({ page }, info) => {

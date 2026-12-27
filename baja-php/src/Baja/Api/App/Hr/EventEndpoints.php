@@ -150,14 +150,14 @@ final class EventEndpoints
     private static function totals(HrArea $area, Request $request): array
     {
         $campaign = self::chosen($area, $request);
-        $count = static fn(array $n): array => ['people' => $n['pessoas'], 'by_rank' => array_map(static fn(array $k): array => ['code' => $k['codigo'], 'name' => $k['nome'], 'people' => $k['pessoas']], $n['por_cargo'])];
+        $count = static fn(array $n): array => ['people' => $n['pessoas'], 'by_role' => array_map(static fn(array $k): array => ['code' => $k['codigo'], 'name' => $k['nome'], 'people' => $k['pessoas']], $n['por_papel'])];
         return ['rounds' => array_map(static fn(array $r): array => [
             'code' => $r['codigo'], 'name' => $r['nome'], 'days' => array_map(static fn(array $d): array => ['day' => $d['dia']] + $count($d), $r['dias']),
         ] + $count($r), $area->services->analiseInscricoes->totais($campaign['campanha_id'], HrArea::user($request)))];
     }
 
     /** The page's names for the filters of AnaliseInscricoes::listar(). */
-    private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'rank' => 'cargo', 'registration' => 'cadastro', 'round' => 'rodada', 'round_state' => 'candidatura', 'day' => 'dia', 'out_of_audience' => 'fora_do_publico'];
+    private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'role' => 'papel', 'registration' => 'cadastro', 'round' => 'rodada', 'round_state' => 'candidatura', 'day' => 'dia', 'out_of_audience' => 'fora_do_publico'];
 
     private static function page(HrArea $area, Request $request, int $campaignId, int $page): Pagina
     {
@@ -172,7 +172,7 @@ final class EventEndpoints
         return [
             'items' => array_map(static fn(array $i): array => [
                 'id' => $i['inscricao_id'], 'name' => $i['nome'], 'nickname' => $i['apelido'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']),
-                'registration_id' => $registrations[$i['pessoa_id']] ?? null, 'registration' => $i['cadastro'], 'rank' => $i['cargo']['nome'] ?? null, 'is_out_of_audience' => $i['fora_do_publico'],
+                'registration_id' => $registrations[$i['pessoa_id']] ?? null, 'registration' => $i['cadastro'], 'role' => $i['papel']['nome'] ?? null, 'is_out_of_audience' => $i['fora_do_publico'],
                 'rounds' => array_map(static fn(array $r): array => [
                     'code' => $r['codigo'], 'name' => $r['nome'], 'state' => $r['estado'], 'preferences' => $r['preferencias'],
                     'available' => array_map(static fn(array $p): array => ['from' => VolunteerArea::moment($p['inicio']), 'to' => VolunteerArea::moment($p['fim']), 'note' => $p['nota']], $r['disponibilidade']),
@@ -204,7 +204,7 @@ final class EventEndpoints
         $contacts = $withContacts
             ? $area->services->analiseInscricoes->contatos($campaign['campanha_id'], HrArea::filters($request, self::FILTERS), HrArea::user($request), "Planilha de inscrições: {$campaign['codigo']}")
             : [];
-        $lines = [['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Situação', 'Disponibilidade', 'Observações', 'Preferências', 'Fora do público', ...($withContacts ? ['E-mail', 'Telefone'] : [])]];
+        $lines = [['Nome', 'Apelido', 'Cargo', 'Cadastro', 'Inscrição', 'Enviada em', 'Parte do evento', 'Papel', 'Situação', 'Disponibilidade', 'Observações', 'Preferências', 'Fora do público', ...($withContacts ? ['E-mail', 'Telefone'] : [])]];
         $number = 1;
         do {
             $page = self::page($area, $request, $campaign['campanha_id'], $number);
@@ -214,8 +214,8 @@ final class EventEndpoints
                     $i['estado'] === 'cancelada' ? 'Cancelada' : ($i['enviada_em'] === null ? 'Importada' : 'Enviada'), $i['enviada_em'] === null ? '' : (new \DateTimeImmutable($i['enviada_em']))->format('d/m/Y H:i'),
                 ];
                 foreach ($i['rodadas'] === [] ? [null] : $i['rodadas'] as $r) {
-                    $lines[] = [...$person, ...($r === null ? ['', '', '', '', ''] : [
-                        $r['nome'], self::ROUND_STATE[$r['estado']],
+                    $lines[] = [...$person, ...($r === null ? ['', '', '', '', '', ''] : [
+                        $r['nome'], $r['papel']['nome'] ?? '', self::ROUND_STATE[$r['estado']],
                         implode('; ', array_map(static fn(array $p): string => self::period($p['inicio'], $p['fim']), $r['disponibilidade'])),
                         implode('; ', array_unique(array_filter(array_column($r['disponibilidade'], 'nota')))),
                         implode(', ', $r['preferencias']),

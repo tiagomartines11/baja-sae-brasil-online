@@ -10,7 +10,7 @@
 	import { historyLine, type Registration } from '../words.ts';
 
 	type Fact = Registration['history'][number];
-	let { record, mayApprove, onname, onmistake }: { record: Registration; mayApprove: boolean; onname: () => void; onmistake: (fact: Fact) => void } = $props();
+	let { record, mayApprove, onname, oncorrect, onright }: { record: Registration; mayApprove: boolean; onname: () => void; oncorrect: (fact: Fact) => void; onright: (fact: Fact) => void } = $props();
 
 	const mistakes = $derived(record.history.filter(({ mistake }) => mistake !== null));
 	const howMany = $derived((record.name_change === null ? 0 : 1) + mistakes.length);
@@ -43,7 +43,10 @@
 				<div class="concern">
 					<p>Diz que há um erro em: <strong>{historyLine(fact)}</strong></p>
 					<blockquote>{fact.mistake?.text}</blockquote>
-					<button type="button" class="button" onclick={() => onmistake(fact)}>Responder</button>
+					<div class="answers">
+						<button type="button" class="button" onclick={() => oncorrect(fact)}>Corrigir</button>
+						<button type="button" class="button" onclick={() => onright(fact)}>Está certo como está</button>
+					</div>
 				</div>
 			{/each}
 		{/key}
@@ -78,6 +81,11 @@
 	}
 	.concern .button {
 		margin-top: var(--space-3);
+	}
+	.answers {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-2);
 	}
 	.muted {
 		color: var(--ink-muted);

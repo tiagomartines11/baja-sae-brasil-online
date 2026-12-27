@@ -26,6 +26,7 @@ final class Endpoints
             ...Volunteer\SignupEndpoints::all(),
             ...Hr\RegistrationEndpoints::all(),
             ...Hr\PersonEndpoints::all(),
+            ...Hr\HistoryEndpoints::all(),
             ...Hr\RelationEndpoints::all(),
             ...Hr\EventEndpoints::all(),
             ...Hr\DuplicateEndpoints::all(),

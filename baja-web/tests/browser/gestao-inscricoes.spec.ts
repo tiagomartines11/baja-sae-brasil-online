@@ -33,6 +33,15 @@ test('who signed up: per day, with filters, and one press away from the record',
 	await expect(page.getByRole('heading', { level: 1, name: eva })).toBeVisible();
 });
 
+test('at the event, a seat in its committee is shown in the place of a rank', async ({ page }, info) => {
+	const heitor = `Heitor Historiado de ${info.project.name}`;
+	await openAs(page, accountOf('gerente', info), SIGNUPS);
+	await expect(page.getByRole('region', { name: 'Competição, por dia' }).getByRole('row', { name: /^Comitê/ })).toBeVisible();
+	await page.getByLabel('Papel no evento').selectOption('Comitê');
+	await expect(page.getByRole('row', { name: heitor })).toContainText('Comitê');
+	await expect(page.getByRole('link', { name: `Fabi Fichada de ${info.project.name}` })).toHaveCount(0);
+});
+
 test('the spreadsheet has what the filters show, and nothing restricted', async ({ page }, info) => {
 	const fabi = `Fabi Fichada de ${info.project.name}`;
 	await openAs(page, accountOf('rh', info), SIGNUPS);

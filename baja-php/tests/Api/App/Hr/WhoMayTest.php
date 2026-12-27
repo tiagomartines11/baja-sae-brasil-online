@@ -19,8 +19,8 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('voluntarios')]
 final class WhoMayTest extends HrApiTestCase
 {
-    /** These answer with a list or a number, in which a person of another program is not. */
-    private const LISTS = ['/registrations', '/relations/activities', '/events', '/duplicates', '/rounds'];
+    /** These answer with a list, a number or what there is to choose from, in which a person of another program is not. */
+    private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/duplicates', '/rounds'];
 
     /**
      * A complete request for each endpoint, so that nothing but the permission
@@ -49,9 +49,12 @@ final class WhoMayTest extends HrApiTestCase
             '/registration/check-identity' => ['id' => $id, 'means' => 'gov.br', 'cpf' => self::cpf('123123123')],
             '/registration/check-name' => ['id' => $id, 'name' => 'Ana Teste', 'keeps_check' => false],
             '/registration/mistake-is-right' => ['id' => $id, 'mistake' => 1],
+            '/registration/correct-history' => ['id' => $id, 'fact' => 1, 'change' => ['day' => null], 'reason' => 'x'],
+            '/registration/annul-history' => ['id' => $id, 'fact' => 1, 'reason' => 'x'],
             '/registration/find-account' => ['id' => $id, 'username' => 'ana'],
             '/registration/connect-account' => ['id' => $id, 'username' => 'ana', 'reason' => 'Texto'],
             '/registration/disconnect-account' => ['id' => $id, 'reason' => 'Texto'],
+            '/history-options' => '',
             '/events' => '',
             '/event' => "&event=$event",
             '/event/audience' => ['event' => $event, 'audience' => 'todos'],
