@@ -122,7 +122,13 @@
 				</ul>
 			{/if}
 		{/each}
-		{#if items.length === 0}
+		{#if view.home.can_configure}
+			<h2>No aplicativo novo</h2>
+			<ul>
+				<li><a href="/configurar?evt={encodeURIComponent(event.id)}">Configurar provas, resultados e menu</a></li>
+			</ul>
+		{/if}
+		{#if items.length === 0 && !view.home.can_configure}
 			<p class="nothing">Neste evento, suas funções não têm páginas nesta lista.</p>
 		{/if}
 	{/if}
