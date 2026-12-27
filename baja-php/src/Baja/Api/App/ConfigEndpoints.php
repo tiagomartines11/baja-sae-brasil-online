@@ -116,8 +116,10 @@ final class ConfigEndpoints
         }
         return [
             'event' => self::event($eventId),
+            'events' => HomeEndpoint::events($user),
             'provas' => $provas,
             'resultados' => $editsResultados ? self::resultados($eventId) : [],
+            'event_provas' => $editsResultados ? self::provas($eventId) : [],
             'may' => ['create_prova' => $createsProvas, 'edit_resultados' => $editsResultados, 'edit_menu' => $editsMenu],
         ];
     }
@@ -147,12 +149,14 @@ final class ConfigEndpoints
     private static function page(StoredConfig $stored): array
     {
         $config = $stored->config;
+        // The database keeps the text in one line. The problems are of the text as it is shown.
+        $shown = new Draft($config->kind, $config->eventId, $config->id, $config->name, $config->provas, $config->json->pretty());
         return self::content($stored) + [
             'kind' => $config->kind->value,
             'id' => $config->id,
             'event' => self::event($config->eventId),
             'event_provas' => $config->kind === ConfigKind::Resultado ? self::provas($config->eventId) : [],
-            'problems' => self::problems(ConfigValidator::problems($config, $config)),
+            'problems' => self::problems(ConfigValidator::problems($shown, $config)),
             'backups' => Backups::read($stored->backups)->all(),
             'history' => ConfigHistory::lines($config->kind, $config->eventId, $config->id),
             'changed_elsewhere' => ConfigHistory::changedElsewhere($stored),
@@ -186,9 +190,12 @@ final class ConfigEndpoints
     {
         $stored = self::stored($kind, $request);
         $body = self::checked($request->body, ['check', 'save', ...($kind === ConfigKind::Menu ? [] : ['keep_backup', 'remove_backup'])]);
-        $draft = self::typed($kind, $request->query['evt'], $stored->config->id, $body);
+        $draft = self::typed($kind, $request->query['evt'], $stored->config->id, $body, $stored->config->name);
         if ($body['action'] === 'check') {
-            return self::check($draft, $stored->config, $body['changes'], $request);
+            // Said now rather than after the admin has read what would change.
+            return $body['version'] !== null && $body['version'] !== $stored->version
+                ? self::answer(SaveResult::CONFLICT, [], $stored)
+                : self::check($draft, $stored->config, $body['changes'], $request);
         }
         if ($body['action'] !== 'save') {
             return self::backup($stored, $draft, $body);
@@ -322,12 +329,15 @@ final class ConfigEndpoints
 
     // --- Pieces ---------------------------------------------------------------------
 
-    /** @param array<string, mixed> $body */
-    private static function typed(ConfigKind $kind, string $eventId, string $id, array $body): Draft
+    /**
+     * @param array<string, mixed> $body
+     * @param ?string $storedName the name it has now, which is never refused
+     */
+    private static function typed(ConfigKind $kind, string $eventId, string $id, array $body, ?string $storedName = null): Draft
     {
         $name = trim((string) $body['name']);
         $wrong = [];
-        if ($kind !== ConfigKind::Menu && in_array($body['action'], ['save', 'create'], true)) {
+        if ($kind !== ConfigKind::Menu && in_array($body['action'], ['check', 'save', 'create'], true) && $name !== $storedName) {
             if ($name === '' || mb_strlen($name) > 45) {
                 $wrong['name'] = 'Dê um nome com até 45 letras.';
             } elseif (mb_convert_encoding((string) mb_convert_encoding($name, 'Windows-1252', 'UTF-8'), 'UTF-8', 'Windows-1252') !== $name) {

@@ -57,9 +57,9 @@ abstract class ConfigWorldTestCase extends JudgeWorldTestCase
             'posicoes' => ['P_NOR' => ['resultado' => static::EVENT . '_NOR']],
             'pontos' => ['BONPTS' => '$P_NOR !== null && $P_NOR <= 2 ? 10 : 0'],
         ]);
-        $this->addResultado('NOR', 'Normal', ['NOR'], '$NORPTS');
-        $this->addResultado('LAP', 'Enduro', ['LAP'], '$LAPPTS');
-        $this->addResultado('GER', 'Geral', ['NOR', 'BON'], '$NORPTS + $BONPTS');
+        $world->addResultado('NOR', 'Normal', ['NOR'], '$NORPTS');
+        $world->addResultado('LAP', 'Enduro', ['LAP'], '$LAPPTS');
+        $world->addResultado('GER', 'Geral', ['NOR', 'BON'], '$NORPTS + $BONPTS');
         foreach ([1 => 10, 2 => 20, 3 => 30, 4 => 40] as $car => $time) {
             $world->putScore('NOR', $car, ['PRES' => 'SIM', 'T' => $time, 'PEN' => 0]);
         }
@@ -78,17 +78,6 @@ abstract class ConfigWorldTestCase extends JudgeWorldTestCase
     {
         $this->world->execute('DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username = ?', [$this->admin]);
         $this->world->execute('DELETE FROM user WHERE username = ?', [$this->admin]);
-    }
-
-    /** @param list<string> $provas */
-    protected function addResultado(string $id, string $name, array $provas, string $points): void
-    {
-        $this->world->execute('INSERT INTO resultado (evento_id, resultado_id, nome, inputs, colunas) VALUES (?, ?, ?, ?, ?)', [
-            static::EVENT, static::EVENT . '_' . $id, $name, '| ' . implode(' | ', $provas) . ' |',  // as Propel stores a list
-            json_encode(['pos' => 'Pontos', 'colunas' => [
-                ['header' => 'Pos', 'val' => 'Pos'], ['header' => 'Equipe', 'val' => 'Equipe'], ['header' => 'Pontos', 'val' => $points],
-            ]]),
-        ]);
     }
 
     /** The address of one config: 'prova'/'NOR', 'resultado'/'GER', 'menu'/''. */

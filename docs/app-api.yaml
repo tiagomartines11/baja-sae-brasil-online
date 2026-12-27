@@ -616,9 +616,13 @@ components:
     ConfigList:
       type: object
       additionalProperties: false
-      required: [event, provas, resultados, may]
+      required: [event, events, provas, resultados, event_provas, may]
       properties:
         event: { $ref: '#/components/schemas/ConfigEvent' }
+        events:
+          type: array
+          description: Those the person has a role in, newest first, as in /api/app/home
+          items: { $ref: '#/components/schemas/HomeEvent' }
         provas:
           type: array
           description: Those the person may configure
@@ -626,6 +630,10 @@ components:
         resultados:
           type: array
           description: All of the event, or none
+          items: { $ref: '#/components/schemas/ConfigItem' }
+        event_provas:
+          type: array
+          description: What a new resultado can read. Empty for whoever edits none
           items: { $ref: '#/components/schemas/ConfigItem' }
         may:
           type: object
@@ -742,7 +750,7 @@ components:
         text: { type: string, description: 'The JSON as typed, or "" for none. Up to 300 KB' }
         changes: { type: boolean, description: 'With check: also work out what changes in the results' }
         version:
-          description: 'With save: the one the editor was opened with'
+          description: 'The one the editor was opened with. Required with save; with check, another one is answered with "conflict"'
           type: [string, 'null']
           pattern: '^[0-9a-f]{16}$'
         reason: { type: [string, 'null'], maxLength: 500, description: 'With save, in a finished event' }

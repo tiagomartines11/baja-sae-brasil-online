@@ -128,6 +128,9 @@ final class ConfigApiTest extends ConfigWorldTestCase
         $page = $this->open('prova', 'OLD');
         $this->assertSame([['formula', false]], array_map(static fn(array $problem): array => [$problem['code'], $problem['blocks']], $page['problems']));
 
+        $line = explode("\n", $page['text'])[$page['problems'][0]['line'] - 1];
+        $this->assertStringContainsString('$A * * 2', $line, 'the line is that of the text on the screen');
+
         $answer = $this->press('save', $page, ['text' => str_replace('Peso', 'Massa', $page['text'])]);
 
         $this->assertSame('saved', $answer['result']);

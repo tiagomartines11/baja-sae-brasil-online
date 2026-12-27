@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 final class MessagesTest extends TestCase
 {
     private const WRONG = [
-        '$A = 1', '$A & $B', '$A | $B', '$A /* x', '$A // x', '"abc', "'abc", '$ + 1', '$1', '08', '"\u{zz}"', '"{$A->b}"', '$$A', '$this',
+        '$A = 1', '$A & $B', '$A | $B', '$A /* x', '$A // x', '"abc', "'abc", '$ + 1', '$1', '08', '"\u{zz}"', '"{$A->b}"', '$$A', '$GLOBALS',
         '$A; $B', '$A < $B < $C', '$A )', '$A ? 1 : $B ? 2 : 3', '($A', 'system("x")', 'isset', 'isset(1)', '[1,,2]', '$A[]', 'new Foo()', '$A++', '`ls`', 'Foo::bar()',
         '$A +', '* 2', 'ROUND $A', '\Foo\bar(1)',
     ];
@@ -28,7 +28,7 @@ final class MessagesTest extends TestCase
     public function testEveryKindOfMistakeIsSaidInPortuguese(): void
     {
         $used = [];
-        foreach ([...self::WRONG, str_repeat('(', 2000) . '1' . str_repeat(')', 2000), str_repeat('1+', 100000) . '1', "\xff"] as $formula) {
+        foreach ([...self::WRONG, str_repeat('(', 2000) . '1' . str_repeat(')', 2000), str_repeat('1+', 100000) . '1', '$A ' . "\x01"] as $formula) {
             $short = substr($formula, 0, 30);
             try {
                 Parser::parse($formula);

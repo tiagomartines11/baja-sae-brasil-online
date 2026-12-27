@@ -410,10 +410,14 @@ export interface components {
         };
         ConfigList: {
             event: components["schemas"]["ConfigEvent"];
+            /** @description Those the person has a role in, newest first, as in /api/app/home */
+            events: components["schemas"]["HomeEvent"][];
             /** @description Those the person may configure */
             provas: components["schemas"]["ConfigItem"][];
             /** @description All of the event, or none */
             resultados: components["schemas"]["ConfigItem"][];
+            /** @description What a new resultado can read. Empty for whoever edits none */
+            event_provas: components["schemas"]["ConfigItem"][];
             may: {
                 create_prova: boolean;
                 /** @description Creating included */
@@ -506,7 +510,7 @@ export interface components {
             text: string;
             /** @description With check: also work out what changes in the results */
             changes?: boolean;
-            /** @description With save: the one the editor was opened with */
+            /** @description The one the editor was opened with. Required with save; with check, another one is answered with "conflict" */
             version?: string | null;
             /** @description With save, in a finished event */
             reason?: string | null;
@@ -570,8 +574,8 @@ export interface components {
                     car: number;
                     team: string;
                     position: {
-                        before: number | string | null;
-                        after: number | string | null;
+                        before: number | null;
+                        after: number | null;
                     };
                     values: components["schemas"]["ConfigChangedValue"][];
                 }[];

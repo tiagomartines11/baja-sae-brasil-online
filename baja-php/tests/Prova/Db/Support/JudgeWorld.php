@@ -118,6 +118,22 @@ final class JudgeWorld
         );
     }
 
+    /**
+     * A results page that ranks these provas by a formula. "GER" becomes the
+     * resultado "13SE_GER".
+     *
+     * @param list<string> $provas
+     */
+    public function addResultado(string $id, string $name, array $provas, string $points): void
+    {
+        $this->execute('INSERT INTO resultado (evento_id, resultado_id, nome, inputs, colunas) VALUES (?, ?, ?, ?, ?)', [
+            $this->event, $this->event . '_' . $id, $name, '| ' . implode(' | ', $provas) . ' |',  // as Propel stores a list
+            json_encode(['pos' => 'Pontos', 'colunas' => [
+                ['header' => 'Pos', 'val' => 'Pos'], ['header' => 'Equipe', 'val' => 'Equipe'], ['header' => 'Pontos', 'val' => $points],
+            ]]),
+        ]);
+    }
+
     public function letJudgeScore(string $prova, string $role = 'judge'): void
     {
         $this->execute(

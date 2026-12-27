@@ -3,10 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Prova\Db;
 
-use Baja\Configuracao\ConfigKind;
 use Baja\Configuracao\ConfigStore;
-use Baja\Configuracao\ConfigValidator;
-use Baja\Configuracao\Draft;
+use Baja\Configuracao\OpenCheck;
 use Baja\Tests\Support\WritableTestDatabase;
 use PHPUnit\Framework\TestCase;
 
@@ -21,19 +19,6 @@ use PHPUnit\Framework\TestCase;
  */
 final class ConfigSeedTest extends TestCase
 {
-    /** @return list<array{ConfigKind, string, string}> */
-    private static function all(): array
-    {
-        $all = [];
-        $rows = ConfigStore::connection()->query(
-            "SELECT 'prova', evento_id, prova_id FROM prova UNION ALL SELECT 'resultado', evento_id, resultado_id FROM resultado UNION ALL SELECT 'menu', evento_id, '' FROM evento"
-        );
-        foreach ($rows->fetchAll(\PDO::FETCH_NUM) as [$kind, $eventId, $id]) {
-            $all[] = [ConfigKind::from($kind), (string) $eventId, (string) $id];
-        }
-        return $all;
-    }
-
     protected function setUp(): void
     {
         $skipped = WritableTestDatabase::whyUnavailable();
@@ -47,13 +32,13 @@ final class ConfigSeedTest extends TestCase
         $connection = ConfigStore::connection();
         $different = [];
         $checked = 0;
-        foreach (self::all() as [$kind, $eventId, $id]) {
+        foreach (OpenCheck::all() as [$kind, $eventId, $id]) {
             $stored = ConfigStore::read($kind, $eventId, $id);
             if ($stored === null) {
                 continue;  // the event of another test, removed since the list was made
             }
             $config = $stored->config;
-            $typed = new Draft($kind, $eventId, $id, $config->name, $config->provas, $config->json->pretty());
+            $typed = OpenCheck::untouched($config);
             $connection->beginTransaction();
             try {
                 ConfigStore::write($typed, null);
@@ -70,18 +55,19 @@ final class ConfigSeedTest extends TestCase
         $this->assertGreaterThan(700, $checked);
     }
 
-    /** What is wrong in an old config never blocks saving it: only errors that a save adds do. */
+    /**
+     * What is wrong in an old config never blocks saving it: only errors that
+     * a save adds do. scripts/config-open-check.php says the same of a
+     * database no test can write to, such as the staging one.
+     */
     public function testNoStoredConfigIsBlockedByItsOwnErrors(): void
     {
-        $blocked = [];
-        foreach (self::all() as [$kind, $eventId, $id]) {
-            $config = ConfigStore::read($kind, $eventId, $id)?->config;
-            foreach ($config === null ? [] : ConfigValidator::problems($config, $config) as $problem) {
-                if ($problem->blocks()) {
-                    $blocked[] = "$kind->value $eventId $id: $problem->message";
-                }
-            }
-        }
-        $this->assertSame([], $blocked);
+        $said = '';
+        $exit = OpenCheck::run(static function (string $text) use (&$said): void {
+            $said .= $text;
+        });
+
+        $this->assertStringContainsString(' 0 would not be saved as they are', $said);
+        $this->assertSame(0, $exit);
     }
 }
