@@ -66,7 +66,7 @@ final class RelacoesEquipe
     /**
      * The answer that counts, one row for each person: raiz, relacao_id,
      * texto, criado_em, avaliacao_id and resultado (both null: it waits),
-     * with lugar = 1. A CTE to put after Pessoas::DONO.
+     * with lugar = 1. A CTE to put after Pessoas::DONO, or donoDe().
      *
      * Its one value is the program that keeps the registration.
      */
@@ -90,7 +90,7 @@ final class RelacoesEquipe
     {
         $programaId = $this->programas->doCadastro($programaId);
         $registros = $this->pessoas->registros($pessoaId);
-        $r = $this->banco->linha(Pessoas::DONO . ', relacoes AS (' . self::sql() . ') SELECT * FROM relacoes WHERE raiz = ? AND lugar = 1', [$programaId, $registros[0]]);
+        $r = $this->banco->linha(Pessoas::donoDe([$registros[0]]) . ', relacoes AS (' . self::sql() . ') SELECT * FROM relacoes WHERE raiz = ? AND lugar = 1', [$programaId, $registros[0]]);
         if ($r === null) {
             return null;
         }

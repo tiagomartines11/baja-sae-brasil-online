@@ -1249,6 +1249,7 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 | the programs this user manages, with their ranks and what the user may do | `analiseCadastros->programas($user)` |
 | registrations: list and filters | `analiseCadastros->listar($programa, $filtros, $user, $pagina)` |
 | one registration | `analiseCadastros->ler($cadastroId, $user)` |
+| one registration again, as in the list: for approving many in one request | `analiseCadastros->item($cadastroId, $user)`, then `aprovar`. Not `ler`, which asks the database for much more |
 | ask for something, approve, refuse, open again | `analiseCadastros->pedirInformacao`, `aprovar`, `recusar`, `reabrir` |
 | answers about teams: waiting, or by result | the filter `relacao` of `analiseCadastros->listar`: `aguarda`, `sem_impedimento`, `restrito`, `nao_elegivel`, `nenhuma`. Each item has the text |
 | decide about an answer | `relacoes->semImpedimento($programa, $ids, $user)` for many, `restringir`, `naoElegivel` for one. `relacoes->atividades($programa, $user)` has the activities to choose from |
