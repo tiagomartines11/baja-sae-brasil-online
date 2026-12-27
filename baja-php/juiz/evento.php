@@ -2,9 +2,12 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\Evento\EventCode;
 use Baja\Model\EventoQuery;
 use Baja\Model\Evento;
 use Baja\Model\ProgramaQuery;
+use Baja\Programa\ProgramaResolver;
+use Baja\Programa\SitePrograma;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\NodeLifecycle;
 use Baja\Rbac\Permission\Permission;
@@ -15,7 +18,6 @@ use Baja\ResultsArchive\Queue;
 use Baja\Session;
 use Baja\Site\Html;
 use DateTimeZone;
-use Propel\Runtime\ActiveQuery\Criteria;
 
 if (!isset($_REQUEST['id']) && !isset($_REQUEST['novo'])) { header("Location: admin_eventos.php"); exit; }
 
@@ -58,9 +60,11 @@ $podeUsarPrograma = fn($programa, $atual = null) => $programa !== null
 // Who is doing it, for the audit rows (Baja\Rbac\NodeLifecycle, BAJAAPP-115).
 $autorId = (int) Session::getCurrentUser()->getUserId();
 
-// The site's default event ("Evento padrão site?", em_andamento) is the one
-// every address without an event in it shows, for every program. So it
-// needs authority on the platform itself, not on one event or program:
+// A program's default event ("Evento padrão site?", em_andamento) is the one
+// its site shows at every address without an event in it. There is one per
+// program at the top of the tree (the regional events count as Baja's), and
+// it changes what the whole site opens with. So it needs authority on the
+// platform itself, not on one event or program:
 // programa.manage on the platform, the permission that already decides
 // how programs sit (evento.manage cannot be held on the platform node; it
 // applies to programs and events). Anyone else's tick is ignored, and the
@@ -73,6 +77,10 @@ $pediuPadrao = isset($_POST['em_andamento']) && $_POST['em_andamento'] == '1';
 // that gains or loses access to the event. Nothing is saved until the form
 // comes back with confirmar_programa naming the same program.
 $confirmarMudanca = null;
+
+// Set when the code typed for a new event is not one (EventCode): no address
+// would open that event. Nothing is saved.
+$erroCodigo = false;
 
 // The event's first and last day (BAJAAPP-12). Optional, but a date that is
 // not a real day, or a last day before the first, saves nothing and shows
@@ -130,7 +138,9 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             $evento->setMandatoPresidente($_POST['mandato']);
 
             $menu = ConfigJson::decodificar($_POST['menu'] ?? '');
-            if (!$menu->valido()) {
+            if (!EventCode::isValid((string) $_POST['evento_id'])) {
+                $erroCodigo = true;
+            } elseif (!$menu->valido()) {
                 $erroJson = $menu->erro;
             } elseif ($programaEscolhido === null || !$programaEscolhido->getAtivo()) {
                 $erroPrograma = true;
@@ -172,6 +182,13 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
     $eraFinalizado = (bool)$evento->getFinalizado();
     // The same for the default event: the form shows what is stored.
     $eraPadrao = (bool)$evento->getEmAndamento();
+    // The mark is the program's, not the event's: a default event that moves
+    // to another program leaves it behind, or the new one would have two.
+    // Between Baja and its regions nothing changes: they share one.
+    $programas = ProgramaResolver::forApp()->tree();
+    $deixaDeSerPadrao = static fn($novoPrograma): bool => $eraPadrao
+        && !($pediuPadrao && $podeMudarPadrao)
+        && $programas->topOf((string) $novoPrograma->getProgramaId()) !== $programas->topOf((string) $evento->getProgramaId());
 
     if (@$_REQUEST['act'] == 'Atualizar') {
         $evento->setTitulo($_POST['titulo']);
@@ -244,8 +261,14 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
                 ReparentEffect::ofProgramChange(Authorization::services(), (string) $evento->getProgramaId(), (string) $programaEscolhido->getProgramaId()),
                 'o evento ' . $evento->getEventoId()
             );
+            if ($deixaDeSerPadrao($programaEscolhido)) {
+                $confirmarMudanca[] = 'O evento ' . $evento->getEventoId() . ' deixa de ser o evento padrão do site: cada programa tem o seu.';
+            }
         } else {
             $programaAntes = (string) $evento->getProgramaId();
+            if ($deixaDeSerPadrao($programaEscolhido)) {
+                $evento->setEmAndamento(false);
+            }
             $evento->setMenu($menu->valor);
             $evento->setProgramaId($programaEscolhido->getProgramaId());
             $evento->setDataInicio($datas->inicio);
@@ -261,9 +284,7 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
                 : NodeLifecycle::forRequest()->moveEvento($autorId, (string) $evento->getEventoId(), $programaAntes, (string) $evento->getProgramaId(), $salvar);
 
             if ($pediuPadrao && $podeMudarPadrao) {
-                EventoQuery::create()
-                    ->filterByEventoId($_REQUEST['id'], Criteria::NOT_EQUAL)
-                    ->update(['EmAndamento' => false]);
+                SitePrograma::desmarcarOutros((string) $evento->getEventoId());
             }
 
             // A tick on "Evento padrão site?" that was ignored is said on the page.
@@ -308,6 +329,11 @@ Template::printHeader("Detalhes do Evento", false);
                     <td colspan="2" style="color: #a60; font-weight: bold;">Evento salvo, mas o arquivamento dos resultados não foi registrado (erro no servidor, já anotado no log). Avise a equipe técnica. Depois que for corrigido, desmarque e marque "Finalizado?" de novo para pedir o arquivamento.</td>
                 </tr>
                 <?php } ?>
+                <?php if ($erroCodigo) { ?>
+                <tr>
+                    <td colspan="2" id="codigo-invalido" style="color: red; font-weight: bold;">Evento não salvo: o ID precisa ter os dois dígitos do ano e mais duas letras maiúsculas ou dígitos (ex: 26BR).</td>
+                </tr>
+                <?php } ?>
                 <?php if ($erroJson !== null) { ?>
                 <tr>
                     <td colspan="2" style="color: red; font-weight: bold;">Evento não salvo: o JSON do menu é inválido (<?= htmlspecialchars($erroJson) ?>). Corrija o texto do menu e salve de novo.</td>
@@ -339,7 +365,7 @@ Template::printHeader("Detalhes do Evento", false);
                 <?php } ?>
                 <?php if (@$_GET['padrao'] === 'recusado') { ?>
                 <tr>
-                    <td colspan="2" id="padrao-recusado" style="color: #a60; font-weight: bold;">Evento salvo, mas não como evento padrão do site: só quem administra a plataforma pode mudar o evento padrão, porque ele vale para todos os programas.</td>
+                    <td colspan="2" id="padrao-recusado" style="color: #a60; font-weight: bold;">Evento salvo, mas não como evento padrão do site: só quem administra a plataforma pode mudar o evento padrão de um programa.</td>
                 </tr>
                 <?php } ?>
                 <tr>
@@ -401,7 +427,7 @@ Template::printHeader("Detalhes do Evento", false);
                     <td>Evento padrão site?</td>
                     <td><input type="checkbox" name="em_andamento" value="1" <?= $novo?'disabled':($eraPadrao?'checked disabled':($podeMudarPadrao?($confirmarMudanca !== null && $pediuPadrao ? 'checked' : ''):'disabled')) ?> />
                         <?php if (!$novo && !$eraPadrao && !$podeMudarPadrao) { ?>
-                        <span style="font-size: 12px; margin-left: 8px;">Só quem administra a plataforma pode mudar o evento padrão do site: ele vale para todos os programas.</span>
+                        <span style="font-size: 12px; margin-left: 8px;">Só quem administra a plataforma pode mudar o evento padrão do site: é o que o site do programa abre quando o endereço não diz o evento.</span>
                         <?php } ?></td>
                 </tr>
                 <tr>

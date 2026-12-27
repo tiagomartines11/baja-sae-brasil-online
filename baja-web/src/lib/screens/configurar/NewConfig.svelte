@@ -1,5 +1,6 @@
 <!-- A new prova or resultado: empty, or a copy of another one, of this event or of another. -->
 <script lang="ts">
+	import { site } from '#site';
 	import { goto } from '$app/navigation';
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
@@ -158,7 +159,7 @@
 	const title = $derived(kind === 'prova' ? 'Nova prova' : 'Novo resultado');
 </script>
 
-<svelte:head><title>{title} - Configurar - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>{title} - Configurar - {site.name}</title></svelte:head>
 
 <p class="back"><a href={listAddress(list.event.id)}>← {list.event.title}</a></p>
 <h1>{title}</h1>

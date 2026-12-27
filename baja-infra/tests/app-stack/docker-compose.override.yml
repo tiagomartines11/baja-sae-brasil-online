@@ -44,6 +44,7 @@ services:
           - api.baja.local
           - forum.baja.local
           - juiz.baja.local
+          - resultados.formula.local
 
   # The browser tests (baja-web/tests/browser). The image holds the browsers;
   # its version must be the one of @playwright/test in baja-web/package.json,

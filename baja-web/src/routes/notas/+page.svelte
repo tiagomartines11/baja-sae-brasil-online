@@ -7,6 +7,7 @@
 	docs/notas.md explains how a save travels from here to the results.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
@@ -36,7 +37,7 @@
 </script>
 
 <!-- A prova that is open names itself (ProvaPage.svelte). -->
-<svelte:head><title>Notas - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Notas - {site.name}</title></svelte:head>
 
 {#if evt === null || p === null}
 	<h1>Notas</h1>

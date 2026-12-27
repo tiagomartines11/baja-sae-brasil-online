@@ -7,6 +7,7 @@
 	  ?trocar=1                    show the form although somebody is logged in
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import LoginForm from '#lib/session/LoginForm.svelte';
@@ -37,6 +38,6 @@
 	);
 </script>
 
-<svelte:head><title>Entrar - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Entrar - {site.name}</title></svelte:head>
 
 <LoginForm message={null} {intro} />

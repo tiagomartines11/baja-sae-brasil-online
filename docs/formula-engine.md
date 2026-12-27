@@ -18,8 +18,8 @@ function is compared with `eval()` on the same input).
 
 ## The setting
 
-`FORMULA_ENGINE` in `baja-infra/.env` (passed to `baja-app` by
-`docker-compose.yml`):
+`FORMULA_ENGINE` in `baja-infra/.env` (passed to `baja-app` and
+`results-archive` by `docker-compose.yml`):
 
 | Value | Engine | What the pages get |
 |---|---|---|

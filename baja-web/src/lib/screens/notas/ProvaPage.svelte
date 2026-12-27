@@ -1,5 +1,6 @@
 <!-- One prova, for one person: the list of cars, one car, or the rolling form. -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Notice from '#lib/components/Notice.svelte';
@@ -54,7 +55,7 @@
 	}
 </script>
 
-<svelte:head><title>{car !== null ? `${car} - ` : ''}{layout?.name ?? 'Notas'} - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>{car !== null ? `${car} - ` : ''}{layout?.name ?? 'Notas'} - {site.name}</title></svelte:head>
 
 <StatusBar {user} problem={barProblem} />
 

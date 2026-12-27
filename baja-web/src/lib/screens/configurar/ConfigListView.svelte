@@ -1,5 +1,6 @@
 <!-- What the person may configure in an event. -->
 <script lang="ts">
+	import { site } from '#site';
 	import Notice from '#lib/components/Notice.svelte';
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
 	import { eventGroups } from '#lib/screens/inicio/homeView.ts';
@@ -13,7 +14,7 @@
 	]);
 </script>
 
-<svelte:head><title>Configurar - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Configurar - {site.name}</title></svelte:head>
 
 <div class="page">
 	<h1>Configurar</h1>

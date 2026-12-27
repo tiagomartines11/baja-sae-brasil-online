@@ -9,6 +9,7 @@
 	docs/configuracao.md explains what a save checks and what it sets in motion.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { untrack } from 'svelte';
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
@@ -66,7 +67,7 @@
 </script>
 
 <!-- What is open names itself. -->
-<svelte:head><title>Configurar - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Configurar - {site.name}</title></svelte:head>
 
 {#if browser && (evt === null || screen.name === 'unknown')}
 	<h1>Configurar</h1>

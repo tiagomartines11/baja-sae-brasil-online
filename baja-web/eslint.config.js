@@ -21,7 +21,7 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 
 export default ts.config(
-	{ ignores: ['.svelte-kit/', 'build/', 'csp/', 'playwright-report/', 'test-results/', 'static/'] },
+	{ ignores: ['.svelte-kit*/', '.site/', 'build/', 'csp/', 'playwright-report/', 'test-results/', 'static*/'] },
 	js.configs.recommended,
 	...ts.configs.recommended,
 	...svelte.configs.recommended,

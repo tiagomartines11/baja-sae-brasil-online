@@ -1,5 +1,6 @@
 /**
- * Settings of the whole app.
+ * Settings of the whole app, the same on every site. What differs from site to
+ * site is in src/lib/sites/.
  */
 
 /**
@@ -10,12 +11,6 @@
  * and the browser treats the calls as the site talking to itself.
  */
 export const API_BASE = '/api';
-
-/**
- * Event shown when the address names none AND the list of events, which says
- * the site's default one, could not be loaded.
- */
-export const DEFAULT_EVENT_ID = '26BR';
 
 /**
  * How often to ask the API again while an event is running, in milliseconds.

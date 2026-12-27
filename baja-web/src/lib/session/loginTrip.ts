@@ -6,6 +6,7 @@
  * here meanwhile, in sessionStorage: it belongs to this tab only and goes
  * away with it.
  */
+import { site } from '#site';
 
 export const LOGIN_PATH = '/entrar';
 
@@ -16,7 +17,7 @@ export interface LoginTrip {
 	isSecondWindow: boolean;
 }
 
-const STORAGE_KEY = 'baja-entrada';
+const STORAGE_KEY = `${site.id}-entrada`;
 
 /** Any site: only used to see how a browser would read a path. */
 const SOME_SITE = 'https://site.invalid';

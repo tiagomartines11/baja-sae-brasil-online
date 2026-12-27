@@ -374,7 +374,7 @@ Migration complete. No further migration to execute.
 rm "../$M"
 git pull
 dc build baja-web && dc up -d baja-web
-dc exec baja-web sh -c 'wget -qO- http://127.0.0.1/service-worker.js | grep -c baja-app-'
+dc exec baja-web sh -c 'wget -qO- --header "X-Site-Programa: BAJA" http://127.0.0.1/service-worker.js | grep -c addAll'
 ```
 
 Expected from the last one: `1`.

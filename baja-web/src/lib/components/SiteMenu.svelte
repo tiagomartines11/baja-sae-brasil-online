@@ -2,26 +2,29 @@
 	The menu at the right of the top bar: a button that opens a small panel.
 
 	The panel holds what does not fit in the bar itself:
-	 - on a narrow screen, the site's sections and "Sair" (the bar has no room
-	   for them);
+	 - on a narrow screen, the site's sections and, on a site with login,
+	   "Sair" (the bar has no room for them);
 	 - at every width, the choice of colour theme.
 
 	The panel floats over the page: opening it moves nothing. It closes with
 	a press outside it, with Esc, or when a section is chosen.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { isCurrentSection, type SiteLink } from '#lib/site/navigation.ts';
-	import { session } from '#lib/session/session.svelte.ts';
 	import ThemeSwitch from './ThemeSwitch.svelte';
 
 	let {
 		links,
-		currentPath
+		currentPath,
+		account
 	}: {
 		/** The site's sections. */
 		links: SiteLink[];
 		/** The path of the page being shown, to mark its section. */
 		currentPath: string;
+		/** Who is logged in, on a site with login (MenuAccount.svelte). */
+		account?: Snippet;
 	} = $props();
 
 	let isOpen = $state(false);
@@ -65,6 +68,7 @@
 			{#each links as link (link.label)}
 				<a
 					href={link.address}
+					rel={link.isAnotherSite ? 'external' : undefined}
 					aria-current={isCurrentSection(link, currentPath) ? 'page' : undefined}
 					onclick={() => (isOpen = false)}
 				>
@@ -78,12 +82,7 @@
 			<ThemeSwitch />
 		</div>
 
-		{#if session.status === 'loggedIn' && session.problem === null}
-			<div class="account">
-				<span class="account-name">{session.user?.username}</span>
-				<button type="button" class="button" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>
-			</div>
-		{/if}
+		{@render account?.()}
 	</div>
 </div>
 
@@ -147,23 +146,8 @@
 	.sections a[aria-current='page'] {
 		color: var(--action);
 	}
-	.account {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		margin-top: var(--space-3);
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--line);
-	}
-	.account-name {
-		min-width: 0;
-		overflow-wrap: anywhere;
-		font: 600 15px/20px var(--font-data);
-	}
-	/* From this width up the bar itself shows both (see +layout.svelte). */
+	/* From this width up the bar itself shows them (see SiteFrame.svelte). */
 	@media (min-width: 720px) {
-		.account,
 		.sections {
 			display: none;
 		}

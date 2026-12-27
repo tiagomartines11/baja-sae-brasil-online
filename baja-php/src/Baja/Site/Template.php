@@ -3,6 +3,7 @@ namespace Baja\Site;
 
 use Baja\Model\EventoQuery;
 use Baja\Model\ResultadoQuery;
+use Baja\Programa\SitePrograma;
 use Baja\Results\Column;
 use Baja\Results\ResultRow;
 
@@ -12,7 +13,7 @@ class Template
         ?>
         <!DOCTYPE html>
         <html>
-        <head><?php self::printGA(); ?>
+        <head>
             <link rel="manifest" href="/manifest.json">
             <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
             <script>
@@ -112,19 +113,6 @@ class Template
         <?php
     }
 
-    static function printGA() {
-        ?>
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-KBKCF1HW4R"></script>
-        <script>
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-
-          gtag('config', 'G-KBKCF1HW4R');
-        </script>
-        <?php
-    }
-
     // Judges and the public get the same menu, linking to prova.php: the
     // same URL serves judges the live page (docs/results-caching.md).
     static function printMenu($mobile = false) {
@@ -184,7 +172,7 @@ class Template
                 <li><a id="relogio" href="clock.php">Relógio Oficial</a></li>
                 <li><a id="Arquivo" href="#">Arquivo</a><ul>
                 <?php
-                $eventos = EventoQuery::create()->filterByAtivo(1)->orderByTipo()->orderByAno()->find();
+                $eventos = SitePrograma::doPedido()->eventos()->filterByAtivo(1)->orderByTipo()->orderByAno()->find();
                 $tipo = -1;
                 foreach ($eventos as $evento) {
                     if ($tipo != $evento->getTipo()) {

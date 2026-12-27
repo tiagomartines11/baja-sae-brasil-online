@@ -7,6 +7,7 @@
 	  ?error=<code>       the form again, saying what went wrong
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import LoginForm from '#lib/session/LoginForm.svelte';
@@ -46,7 +47,7 @@
 	const showsForm = $derived(isRead && (errorCode !== null || session.status === 'loggedOut' || session.status === 'unavailable'));
 </script>
 
-<svelte:head><title>Entrar - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Entrar - {site.name}</title></svelte:head>
 
 {#if showsForm}
 	<LoginForm {message} intro="Use o mesmo usuário e senha do fórum." />

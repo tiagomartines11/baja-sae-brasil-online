@@ -6,6 +6,7 @@
 	the person typed is compared with it, and is never replaced unless they ask.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { tick } from 'svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
@@ -212,7 +213,7 @@
 	const source = $derived(kind === 'resultado' ? config.id : `${config.event.id}_${config.id}`);
 </script>
 
-<svelte:head><title>{title} - Configurar - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>{title} - Configurar - {site.name}</title></svelte:head>
 
 <p class="back"><a href={listAddress(config.event.id)}>← {config.event.title}</a></p>
 <h1>{title}</h1>

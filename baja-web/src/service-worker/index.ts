@@ -8,11 +8,12 @@
  *   the page       from the server; from the copy when it does not answer
  *   app files      from the copy: their names change when they do
  */
+import { site } from '#site';
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as worker } from '$app/service-worker';
 
-const PREFIX = 'baja-app-';
+const PREFIX = `${site.id}-app-`;
 const CACHE = PREFIX + version;
 const PAGE = '/notas';
 /** With a signal too weak to be of use, the copy opens after this. */

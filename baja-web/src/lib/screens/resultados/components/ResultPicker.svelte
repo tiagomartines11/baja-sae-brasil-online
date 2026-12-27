@@ -12,11 +12,14 @@
 
 	let {
 		menu,
+		classes,
 		selectedValue,
 		addressFor
 	}: {
 		/** Null while the event is loading. */
 		menu: MenuGroup[] | null;
+		/** The groups that are classes (classNames() in menu.ts). */
+		classes: string[];
 		selectedValue: string | null;
 		/** The page address that shows a given choice, such as "?evt=26BR&r=26BR_GER". */
 		addressFor: (value: string) => string;
@@ -24,7 +27,7 @@
 
 	const selectedLabel = $derived(
 		// With the menu loaded and nothing selected (the team page), invite a choice.
-		menu === null ? 'Carregando' : selectedValue ? labelForSelectionValue(selectedValue, menu) : 'Escolher resultado'
+		menu === null ? 'Carregando' : selectedValue ? labelForSelectionValue(selectedValue, menu, classes) : 'Escolher resultado'
 	);
 
 	let sideList = $state<HTMLElement>();

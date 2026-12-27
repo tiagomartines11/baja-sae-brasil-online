@@ -59,8 +59,8 @@ final class CachePolicy
     /*
      * Only "finalizado" decides. The event's other flag, "em_andamento",
      * does not mean "running": it marks the site's default event, the one
-     * src/bootstrap.php opens when the URL names none, and juiz/evento.php
-     * keeps it on one event at a time. An event can be under way, or still
+     * Baja\Programa\SitePrograma opens when the URL names none, and
+     * juiz/evento.php keeps it on one event of each program. An event can be under way, or still
      * being corrected, without it.
      */
 
