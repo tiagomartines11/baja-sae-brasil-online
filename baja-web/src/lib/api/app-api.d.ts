@@ -1140,6 +1140,8 @@ export interface components {
             /** @description Nothing is known of what they did at Baja: the page may ask why they want to take part */
             asks_motivation: boolean;
             missing: components["schemas"]["MissingField"][];
+            /** @description Null: the program has none */
+            rules: components["schemas"]["VolunteerRules"] | null;
             privacy: components["schemas"]["PrivacyShown"];
             cards: components["schemas"]["ProfileCard"][];
         };
@@ -1178,8 +1180,8 @@ export interface components {
                 has_tie: boolean | null;
                 text: string | null;
             };
-            /** @description The rules for the volunteers of this program, to read. Null when it has none */
-            rules: components["schemas"]["Agreement"] | null;
+            /** @description Null: the program has none */
+            rules: components["schemas"]["VolunteerRules"] | null;
             form: components["schemas"]["Form"] | null;
             privacy: components["schemas"]["Agreement"] | null;
             answers: components["schemas"]["Answers"];
@@ -1495,6 +1497,18 @@ export interface components {
             version: string;
             url: string | null;
             body: string | null;
+        };
+        /** @description The rules for the volunteers of a program. Everybody agrees once with each version, to register or to sign up */
+        VolunteerRules: {
+            id: number;
+            title: string;
+            version: string;
+            url: string;
+            body: string;
+            /** @description This person agreed with this version. Nothing to ask */
+            is_accepted: boolean;
+            /** @description They agreed with an earlier version and not with this one */
+            have_changed: boolean;
         };
         /** @description What the page showed. If the registration changed since, nothing is done and the answer is out_of_date */
         RegistrationSeen: {
@@ -2224,6 +2238,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Of the rules they ticked. Null: nothing was ticked, because they agreed with this version before or the program has none */
+                    rules_id: number | null;
                     /** @description Of the privacy notice that was shown */
                     privacy_id: number;
                     /** @description Card code to what was filled in. The errors have the card first: "contact.phone" */
@@ -2294,6 +2310,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description As when they register */
+                    rules_id: number | null;
                     /** @description Of the form that was on the screen */
                     version_id: number;
                     /** @description Of the privacy notice that was shown */

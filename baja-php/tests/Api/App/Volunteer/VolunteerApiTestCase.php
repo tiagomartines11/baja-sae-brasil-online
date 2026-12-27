@@ -155,7 +155,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
     protected function sendForm(Caller $caller, string $form, array $answers, string|false|null $teams = null): Answer
     {
         $screen = $this->get($caller, $form)->body;
-        return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers, 'teams' => $teams === null ? null : self::teams($teams)]);
+        return $this->post($caller, $form, ['version_id' => $screen['form']['version_id'], 'privacy_id' => $screen['privacy']['id'], 'answers' => $answers, 'teams' => $teams === null ? null : self::teams($teams), 'rules_id' => $screen['rules']['id'] ?? null]);
     }
 
     /** The question about teams: false is a "Não", and a text is a "Sim" with it. @return array<string, mixed> */
@@ -188,7 +188,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         foreach (array_filter($filled) as $code => $data) {
             $sent[$code] = ['version' => $cards[$code]['version'], 'data' => $data];
         }
-        return $this->post($caller, 'registration', ['privacy_id' => $screen['privacy']['id'], 'cards' => (object) $sent, 'motivation' => $a['motivation'] ?? null]);
+        return $this->post($caller, 'registration', ['privacy_id' => $screen['privacy']['id'], 'cards' => (object) $sent, 'motivation' => $a['motivation'] ?? null, 'rules_id' => $screen['rules']['id'] ?? null]);
     }
 
     /** One card of the profile, as this person reads it now. @return array<string, mixed> */

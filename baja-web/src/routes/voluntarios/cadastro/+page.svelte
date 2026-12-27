@@ -15,6 +15,8 @@
 	import PrivacyLine from '#lib/screens/perfil/components/PrivacyLine.svelte';
 	import { MissingData } from '#lib/screens/perfil/missingData.svelte.ts';
 	import { isRegistrationDone, signupPath, VOLUNTEER_PATH, type Overview } from '#lib/screens/voluntarios/nextStep.ts';
+	import Rules from '#lib/screens/voluntarios/components/Rules.svelte';
+	import { RulesReply } from '#lib/screens/voluntarios/rulesReply.svelte.ts';
 	import { goWhenUnknown } from '#lib/screens/voluntarios/unknownPerson.svelte.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
@@ -32,6 +34,7 @@
 	goWhenUnknown(screen);
 
 	const asked = $derived(screen.data === null ? null : new MissingData(screen.data.cards, screen.data.missing, screen.data.status?.state === 'falta_informacao'));
+	const rules = $derived(new RulesReply(screen.data?.rules ?? null, () => session.get<Registration>(ADDRESS)));
 	let motivation = $state('');
 	let motivationError = $state('');
 	let isSending = $state(false);
@@ -59,10 +62,11 @@
 		event.preventDefault();
 		if (asked === null || isSending) return;
 		failure = motivationError = '';
-		if (!asked.checkAll()) return showWrong();
+		// Both, so that everything wrong is said at once.
+		if (![asked.checkAll(), rules.check()].every(Boolean)) return showWrong();
 		isSending = true;
 		try {
-			const answer = await session.send<Sent>('POST', ADDRESS, { privacy_id: data.privacy.id, cards: asked.body(), motivation: motivation.trim() || null });
+			const answer = await session.send<Sent>('POST', ADDRESS, { privacy_id: data.privacy.id, cards: asked.body(), motivation: motivation.trim() || null, rules_id: rules.toSend });
 			// Asked before showing "Recebemos", so that nothing appears there later.
 			const overview = await session.get<Overview>('/volunteer').catch(() => null);
 			nextEvent = overview?.open_events.find((open) => !overview.me?.signups.some((signup) => signup.event.code === open.code && signup.state !== 'draft')) ?? null;
@@ -82,6 +86,7 @@
 			const now = await session.get<Registration>(ADDRESS).catch(() => null);
 			if (now !== null && asked.takeNewer(now.cards)) return; // MissingFields asks which one stays
 		}
+		if ((cause.code === 'not_possible_now' || 'rules' in cause.fields) && (await rules.isOutdated())) return showWrong();
 		if (Object.keys(cause.fields).length === 0) {
 			failure = cause.message;
 			return;
@@ -141,6 +146,7 @@
 							<p id="motivation-message" class="message" role="status">{motivationError}</p>
 						</div>
 					{/if}
+					<Rules reply={rules} />
 					<PrivacyLine privacy={data.privacy} action="enviar" />
 					<p class="failure" role="alert">{failure}</p>
 					<button type="submit" class="button primary" disabled={isSending}>Enviar meu cadastro</button>

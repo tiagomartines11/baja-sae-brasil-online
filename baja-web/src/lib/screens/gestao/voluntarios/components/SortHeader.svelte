@@ -26,7 +26,8 @@
 	<button type="button" onclick={() => list.sortBy(next)}>
 		<span>{label}</span>
 		<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-			{#if direction !== 'none'}<path d={direction === 'ascending' ? 'M6 2 L11 10 L1 10 Z' : 'M6 10 L11 2 L1 2 Z'} />{/if}
+			<!-- Both, and faint: this column can be sorted too. -->
+			<path class:faint={direction === 'none'} d={{ ascending: 'M6 2 L11 10 L1 10 Z', descending: 'M6 10 L11 2 L1 2 Z', none: 'M6 0 L10 5 L2 5 Z M6 12 L10 7 L2 7 Z' }[direction]} />
 		</svg>
 	</button>
 </th>
@@ -58,5 +59,8 @@
 	svg {
 		flex: none;
 		fill: currentColor;
+	}
+	.faint {
+		opacity: 0.5;
 	}
 </style>

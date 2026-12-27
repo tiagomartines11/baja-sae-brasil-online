@@ -9,6 +9,7 @@ use Baja\Api\App\Endpoint;
 use Baja\Api\App\Request;
 use Baja\Api\App\Profile\CardView;
 use Baja\Pessoa\Recusado;
+use Baja\Voluntario\AceiteRegras;
 use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
@@ -90,8 +91,8 @@ final class SignupEndpoints
             'history' => $screen === null ? null : array_column($cards, null, 'code')['history'] ?? null,
             'profile_privacy' => CardView::privacy($situation['privacidade']),
             'teams' => ['has_tie' => $screen['equipes']['tem_vinculo'] ?? null, 'text' => $screen['equipes']['texto'] ?? null],
-            // HR's rules for the volunteers of this program, to read. Many programs have none.
-            'rules' => ($screen['regras'] ?? null) === null ? null : FormView::text($screen['regras']),
+            // Asked here only of who did not agree when they registered: people from an old spreadsheet, or everybody after a new version.
+            'rules' => FormView::rules($screen['regras'] ?? null),
             // Null once it is closed: what was sent can still be read.
             'form' => $screen === null ? null : FormView::form($screen['formulario']),
             'privacy' => $screen === null ? null : FormView::text($screen['privacidade']),
@@ -126,10 +127,11 @@ final class SignupEndpoints
         }
         $teams = $teams === null ? null : CardView::received('teams', $teams);
         try {
-            $sent = $area->services->inscricoes->inscrever($campaignId, $personId, Drafts::number($request, 'version_id'), Drafts::number($request, 'privacy_id'), Drafts::answers($request), $teams);
+            $sent = $area->services->inscricoes->inscrever($campaignId, $personId, Drafts::number($request, 'version_id'), Drafts::number($request, 'privacy_id'), Drafts::answers($request), $teams, Drafts::rulesId($request));
         } catch (RespostasInvalidas $invalid) {
             // What is not a question of the form gets the page's name.
-            throw new RespostasInvalidas(array_combine(array_map(static fn(string $f): string => explode('.', $f)[0] === 'equipes' ? 'teams' : $f, array_keys($invalid->erros)), $invalid->erros));
+            $names = ['equipes' => 'teams', AceiteRegras::CAMPO => 'rules'];
+            throw new RespostasInvalidas(array_combine(array_map(static fn(string $f): string => $names[explode('.', $f)[0]] ?? $f, array_keys($invalid->erros)), $invalid->erros));
         }
         return ['signup' => self::status($area, $campaignId, $personId), 'warnings' => $sent['avisos']];
     }

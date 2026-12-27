@@ -316,8 +316,9 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [privacy_id, cards, motivation]
+              required: [privacy_id, cards, motivation, rules_id]
               properties:
+                rules_id: { type: [integer, 'null'], description: 'Of the rules they ticked. Null: nothing was ticked, because they agreed with this version before or the program has none' }
                 privacy_id: { type: integer, description: 'Of the privacy notice that was shown' }
                 cards:
                   type: object
@@ -373,8 +374,9 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [version_id, privacy_id, answers, teams]
+              required: [version_id, privacy_id, answers, teams, rules_id]
               properties:
+                rules_id: { type: [integer, 'null'], description: 'As when they register' }
                 version_id: { type: integer, description: 'Of the form that was on the screen' }
                 privacy_id: { type: integer, description: 'Of the privacy notice that was shown' }
                 answers: { $ref: '#/components/schemas/Answers' }
@@ -2068,12 +2070,13 @@ components:
     VolunteerRegistration:
       type: object
       additionalProperties: false
-      required: [status, contact, asks_motivation, missing, privacy, cards]
+      required: [status, contact, asks_motivation, missing, rules, privacy, cards]
       properties:
         status: { $ref: '#/components/schemas/VolunteerRegistrationStatus' }
         contact: { type: [string, 'null'] }
         asks_motivation: { type: boolean, description: 'Nothing is known of what they did at Baja: the page may ask why they want to take part' }
         missing: { type: array, items: { $ref: '#/components/schemas/MissingField' } }
+        rules: { oneOf: [{ $ref: '#/components/schemas/VolunteerRules' }, { type: 'null' }], description: 'Null: the program has none' }
         privacy: { $ref: '#/components/schemas/PrivacyShown' }
         cards: { type: array, items: { $ref: '#/components/schemas/ProfileCard' } }
     MissingField:
@@ -2116,7 +2119,7 @@ components:
           properties:
             has_tie: { type: [boolean, 'null'] }
             text: { type: [string, 'null'] }
-        rules: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }], description: 'The rules for the volunteers of this program, to read. Null when it has none' }
+        rules: { oneOf: [{ $ref: '#/components/schemas/VolunteerRules' }, { type: 'null' }], description: 'Null: the program has none' }
         form: { oneOf: [{ $ref: '#/components/schemas/Form' }, { type: 'null' }] }
         privacy: { oneOf: [{ $ref: '#/components/schemas/Agreement' }, { type: 'null' }] }
         answers: { $ref: '#/components/schemas/Answers' }
@@ -2542,6 +2545,19 @@ components:
         version: { type: string }
         url: { type: [string, 'null'] }
         body: { type: [string, 'null'] }
+    VolunteerRules:
+      type: object
+      description: 'The rules for the volunteers of a program. Everybody agrees once with each version, to register or to sign up'
+      additionalProperties: false
+      required: [id, title, version, url, body, is_accepted, have_changed]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        version: { type: string }
+        url: { type: string }
+        body: { type: string }
+        is_accepted: { type: boolean, description: This person agreed with this version. Nothing to ask }
+        have_changed: { type: boolean, description: They agreed with an earlier version and not with this one }
     # ---- HR's pages. A state, a kind of CPF or a certainty keeps the word of
     # docs/voluntarios.md; the page has the words people read.
     RegistrationSeen:

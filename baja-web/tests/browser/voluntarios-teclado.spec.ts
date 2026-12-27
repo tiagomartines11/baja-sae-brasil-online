@@ -74,6 +74,8 @@ test('becoming a volunteer and signing up, with the keyboard only', async ({ pag
 	await page.keyboard.type('2018');
 	await tabTo(page, 'radio', 'Não', TEAM_QUESTION);
 	await page.keyboard.press('Space');
+	await tabTo(page, 'checkbox', 'Li e concordo com as regras para voluntários');
+	await page.keyboard.press('Space');
 	await tabTo(page, 'button', 'Enviar meu cadastro');
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();

@@ -55,7 +55,7 @@ export async function fillSignup(page: Page) {
 	const when = page.getByRole('group', { name: 'Quando você pode trabalhar?' });
 	await when.getByRole('checkbox').first().check();
 	await when.getByLabel('Tarde').check();
-	await page.getByLabel('Li e concordo').check();
+	await page.getByLabel('Li e concordo', { exact: true }).check();
 }
 
 /** "Nunca participei", and waits until it is saved. */
@@ -88,6 +88,10 @@ export async function addCourse(page: Page) {
 export const teamAnswer = (page: Page, answer: 'Não' | 'Sim') => page.getByRole('group', { name: TEAM_QUESTION }).getByRole('radio', { name: answer, exact: true });
 export const answerTeams = (page: Page, answer: 'Não' | 'Sim') => teamAnswer(page, answer).check();
 
+/** Asked once for each version: when they register, or at a sign-up of somebody who never did. */
+export const RULES_TICK = 'Li e concordo com as regras para voluntários';
+export const agreeWithRules = (page: Page) => page.getByLabel(RULES_TICK).check();
+
 /** What is asked of somebody who wants to be a volunteer, up to "Recebemos". The phone may be on file already. */
 export async function askToVolunteer(page: Page, { hasPhone = false } = {}) {
 	await expect(page.getByRole('heading', { name: 'Quero ser voluntário' })).toBeVisible();
@@ -97,6 +101,7 @@ export async function askToVolunteer(page: Page, { hasPhone = false } = {}) {
 	await page.getByLabel('Sou estrangeiro e não tenho CPF').check();
 	await addCourse(page);
 	await answerTeams(page, 'Não');
+	await agreeWithRules(page);
 	await page.getByRole('button', { name: 'Enviar meu cadastro' }).click();
 	await expect(page.getByRole('heading', { name: 'Recebemos o seu cadastro' })).toBeVisible();
 }

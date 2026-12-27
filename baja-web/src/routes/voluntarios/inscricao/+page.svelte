@@ -105,7 +105,7 @@
 					<p class="first">Antes, o que falta no seu perfil. Pedimos uma vez, e vale para os próximos anos.</p>
 					<MissingFirst {asked} privacy={data.profile_privacy} onsaved={goOn} />
 				{:else}
-					{#key draft}<SignupForm {draft} teams={data.teams} rules={data.rules} {history} {onsent} />{/key}
+					{#key draft}<SignupForm {draft} teams={data.teams} rules={data.rules} load={() => session.get<SignupScreen>(`/volunteer/signup${query}`)} {history} {onsent} />{/key}
 				{/if}
 			{:else if !wasSent && data.not_for_them !== null}
 				<Notice title="Esta inscrição não é para você">{data.not_for_them}</Notice>

@@ -5,6 +5,7 @@ namespace Baja\Api\App\Profile;
 
 use Baja\Api\App\ApiError;
 use Baja\Api\App\Volunteer\VolunteerArea;
+use Baja\Voluntario\AceiteRegras;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
@@ -179,6 +180,9 @@ final class CardView
     {
         if ($field === 'motivacao') {
             return 'motivation';
+        }
+        if ($field === AceiteRegras::CAMPO) {
+            return 'rules';
         }
         [$card, $rest] = explode('.', $field, 2) + [1 => ''];
         $code = self::code($card);
