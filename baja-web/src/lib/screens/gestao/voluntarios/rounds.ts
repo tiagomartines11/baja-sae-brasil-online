@@ -1,0 +1,122 @@
+/**
+ * Preparing a selection, in words: what each step of a round says, and what a
+ * change would do before anybody confirms it.
+ */
+import type { components } from '#lib/api/app-api.d.ts';
+import type { FlagKind } from '#lib/screens/resultados/labels.ts';
+import { dayLabel, momentLabel } from '#lib/screens/voluntarios/dates.ts';
+import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
+
+type Schemas = components['schemas'];
+export type RoundHead = Schemas['RoundHead'];
+export type RoundOverview = Schemas['RoundOverview'];
+export type RoundSettings = Schemas['RoundSettings'];
+export type HeadJudgeRequests = Schemas['HeadJudgeRequests'];
+export type RoundPeople = Schemas['RoundPeople'];
+type DayHours = Schemas['DayHours'];
+
+export const SELECTION_PATH = `${MANAGE_VOLUNTEERS_PATH}/selecao`;
+/** @param step "" for the page with every step */
+export const roundAddress = (program: string, round: number, step = '') => `${SELECTION_PATH}${step === '' ? '' : `/${step}`}?prog=${encodeURIComponent(program)}&rodada=${round}`;
+
+export const roundName = (round: Pick<RoundHead, 'event_name' | 'name'>) => `${round.event_name}: ${round.name}`;
+
+/** Without one in the address: the newest whose result is not out yet. */
+export function chooseRound(rounds: RoundHead[], asked: string | null): RoundHead | undefined {
+	if (asked !== null) return rounds.find(({ id }) => String(id) === asked);
+	return rounds.find(({ published_at }) => published_at === null) ?? rounds[0];
+}
+
+export const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const hoursLine = ({ from, to }: DayHours) => `das ${from} às ${to}`;
+
+export interface Step {
+	name: string;
+	/** Its page. Null while there is none. */
+	page: string | null;
+	flag: FlagKind;
+	state: string;
+	text: string;
+}
+
+export function stepsOf(round: RoundOverview): Step[] {
+	return [settingsStep(round), demandStep(round), requestsStep(round), rulesStep(round), selectionStep(round), publishingStep(round)];
+}
+
+function settingsStep({ kind, hours, limit }: RoundOverview): Step {
+	// Reports have no day, so they need no hours.
+	const missing = [kind === 'presenca' && hours === null ? 'as horas de um dia normal' : null, limit === null ? 'o limite de pessoas' : null].filter((what) => what !== null);
+	const step = { name: 'Ajustes', page: 'ajustes' };
+	if (missing.length > 0) return { ...step, flag: 'warn', state: 'Falta', text: `Informe ${missing.join(' e ')}.` };
+	const day = hours === null ? '' : `Dia normal ${hoursLine(hours)}. `;
+	return { ...step, flag: 'ok', state: 'Pronto', text: `${day}Até ${counted(limit ?? 0, 'pessoa', 'pessoas')}.` };
+}
+
+function demandStep({ demand, limit }: RoundOverview): Step {
+	const step = { name: 'Demanda', page: null };
+	if (demand.lines === 0) return { ...step, flag: 'warn', state: 'Falta', text: 'Nenhuma linha ainda.' };
+	const fullest = demand.days.reduce((most, day) => (day.people > most.people ? day : most));
+	const places = counted(fullest.people, 'lugar', 'lugares');
+	const line = `${counted(demand.lines, 'linha', 'linhas')}. ${fullest.day === null ? `${places} no total` : `Dia mais cheio: ${dayLabel(fullest.day)}, com ${places}`}`;
+	const over = limit === null ? 0 : fullest.people - limit;
+	return over > 0 ? { ...step, flag: 'warn', state: 'Acima do limite', text: `${line}, ${over} acima do limite.` } : { ...step, flag: 'ok', state: 'Pronto', text: `${line}.` };
+}
+
+function requestsStep({ requests, rules }: RoundOverview): Step {
+	return {
+		name: 'Pedidos de chefes',
+		page: 'pedidos',
+		flag: 'neutral',
+		state: requests.count === 0 ? 'Nenhum' : counted(requests.count, 'pedido', 'pedidos'),
+		text: requestsLine(requests.limit, rules.draft !== null || rules.published !== null)
+	};
+}
+
+/** What a request is worth: that is for the rules to say. */
+export function requestsLine(limit: number | null, hasRules: boolean): string {
+	if (!hasRules) return 'As regras vão dizer quantos pedidos valem.';
+	if (limit === null) return 'As regras não olham para os pedidos: eles não mudam nada na seleção.';
+	return `Pelas regras, ${limit === 1 ? 'vale 1 pedido' : `valem até ${limit} pedidos`}, e só para desempatar.`;
+}
+
+function rulesStep({ rules: { draft, published } }: RoundOverview): Step {
+	const step = { name: 'Regras', page: 'regras' };
+	if (draft === null && published === null) return { ...step, flag: 'warn', state: 'Falta', text: 'Ainda não foram escritas.' };
+	const now = published === null ? 'Nenhuma versão vale ainda' : `Vale a versão ${published.number}`;
+	if (draft !== null) return { ...step, flag: 'warn', state: 'Rascunho', text: `Versão ${draft.number}, de ${momentLabel(draft.updated_at)}, ainda não publicada. ${now}.` };
+	return { ...step, flag: 'ok', state: 'Publicadas', text: `${now}, publicada em ${momentLabel(published?.published_at ?? '')}.` };
+}
+
+function selectionStep({ selection }: RoundOverview): Step {
+	const step = { name: 'Seleção', page: null };
+	if (selection === null) return { ...step, flag: 'neutral', state: 'Ainda não rodou', text: '' };
+	const when = `Rodou em ${momentLabel(selection.at)}${selection.by === null ? '' : ` por ${selection.by}`}.`;
+	return selection.state === 'aprovada' ? { ...step, flag: 'ok', state: 'Aprovada', text: when } : { ...step, flag: 'info', state: 'Proposta', text: `${when} Falta aprovar.` };
+}
+
+function publishingStep({ published_at }: RoundOverview): Step {
+	const step = { name: 'Publicação', page: null };
+	return published_at === null
+		? { ...step, flag: 'neutral', state: 'Não publicada', text: 'Quem se inscreveu ainda lê só “Inscrito”.' }
+		: { ...step, flag: 'done', state: 'Publicada', text: `Em ${momentLabel(published_at)}.` };
+}
+
+// ---- Settings ---------------------------------------------------------------
+
+const UNDOES = 'A aprovação da seleção deixa de valer: será preciso rodar e aprovar de novo.';
+
+/** What saving other hours, or another limit, does besides changing them. Said before it is saved. */
+export function effectsOf(settings: Pick<RoundSettings, 'lines_with_normal_hours' | 'has_approval'>, what: 'hours' | 'limit'): string[] {
+	const lines = settings.lines_with_normal_hours;
+	const demand = lines === 0 ? 'Nenhuma linha da demanda usa estas horas ainda.' : `${lines === 1 ? 'Muda 1 linha da demanda, que não tem' : `Muda ${lines} linhas da demanda, que não têm`} horas próprias.`;
+	return [...(what === 'hours' ? [demand] : []), ...(settings.has_approval ? [UNDOES] : [])];
+}
+export { UNDOES as UNDOES_APPROVAL };
+
+const FIELD = { horas: 'Horas de um dia normal', limite_pessoas: 'Limite de pessoas', aprovacoes_necessarias: 'Aprovações necessárias' };
+
+/** "Limite de pessoas: de 150 para 160" */
+export function changeLine({ field, from, to }: RoundSettings['changes'][number]): string {
+	const said = (value: string | null) => (value === null ? 'nada' : value.replace('-', ' às '));
+	return from === null ? `${FIELD[field]}: ${said(to)}` : `${FIELD[field]}: de ${said(from)} para ${said(to)}`;
+}

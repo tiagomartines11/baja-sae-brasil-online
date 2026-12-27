@@ -214,6 +214,8 @@ are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
 | `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, everything on file, what is missing or wrong in the profile, and what the person changed or says is wrong |
 | `/gestao/voluntarios/inscricoes?prog=BAJA&evento=…` | who signed up for an event, how many per day and rank, the spreadsheet |
 | `/gestao/voluntarios/evento?prog=BAJA&evento=…` | dates, who the event is for and who was let in anyway, how many were invited and signed up, the e-mails |
+| `/gestao/voluntarios/selecao?prog=BAJA&rodada=…` | the selection of a round: each step in order, where it stands, and what is missing |
+| `…/selecao/ajustes`, `…/pedidos`, `…/regras` | its steps: hours and limits; the people head judges asked for; the rules, with the draft and the version that applies |
 | `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
 
 - `ManagedPage.svelte` is the frame of each: it finds out which programs the

@@ -112,6 +112,17 @@ foreach (['celular', 'computador'] as $device) {
     array_splice($base['campanhas'], 1, 0, [$prepared + $base['campanhas'][1]]);
     $signup['campanhas'][] = $prepared + ['estado' => 'rascunho', 'publico' => 'graduandos'] + $signup['campanhas'][0];
 }
+// An event for each device, whose selection HR prepares. A round for each test
+// that changes something, because they all run at the same time.
+const ROUNDS = ['presencial' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem'];
+foreach (['celular', 'computador'] as $device) {
+    $selection = ['codigo' => "teste-selecao-$device", 'nome' => "Nacional da Seleção de $device"];
+    $named = static fn(array $round): array => array_map(static fn(string $code): array => ['codigo' => $code, 'nome' => ROUNDS[$code]] + $round, array_keys(ROUNDS));
+    [$place, $reports] = $base['campanhas'][1]['rodadas'];
+    array_splice($base['campanhas'], 1, 0, [$selection + ['rodadas' => [...$named($place), $reports]] + $base['campanhas'][1]]);
+    [$place, $reports] = $signup['campanhas'][0]['rodadas'];
+    $signup['campanhas'][] = $selection + ['rodadas' => [...$named($place), $reports]] + $signup['campanhas'][0];
+}
 $signup['campanhas'][0]['publico'] = 'demais';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
@@ -327,6 +338,13 @@ foreach (['celular', 'computador'] as $device) {
     foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
         $register($newcomer($u($who), "$name de $device"));
     }
+    // Two who signed up for the event whose selection HR prepares. Then it closes.
+    $preparing = $s->campanhas->id("teste-selecao-$device");
+    foreach (['pedido1' => 'Saulo Solicitado', 'pedido2' => 'Selma Solicitada'] as $who => $name) {
+        $register($asked = $newcomer($u($who), "$name $device"));
+        $signUpFor($preparing, $asked, ['rodadas' => [...array_keys(ROUNDS), 'relatorios']]);
+    }
+    $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $preparing]);
     $waiting('ultimodia', 'Eva Escalada');
     $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
     $signUp($known, ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);

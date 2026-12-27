@@ -48,7 +48,7 @@ final class RoundArea
             throw ApiError::invalidFields(['seen' => 'Falta dizer o que estava na tela.']);
         }
         if ($request->body['seen'] !== $now) {
-            throw new ApiError(409, ApiError::OUT_OF_DATE, 'Alguém mudou isto enquanto a página estava aberta. Nada foi salvo. Recarregue a página para ver como está.');
+            throw new ApiError(409, ApiError::OUT_OF_DATE, 'Alguém mudou isto antes. Nada foi salvo. Recarregue a página para ver.');
         }
     }
 
