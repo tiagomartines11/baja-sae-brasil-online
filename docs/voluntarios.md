@@ -1246,6 +1246,108 @@ the question is no longer shown, and an answer to it is refused. To take it out
 for good, load the file again without it. The new `inscricao.json` has it out.
 The migration's `down` brings the columns back, but not the forms.
 
+### Fixes after the first test of the pages (BAJAAPP-141)
+
+What changed in the services. The rest of this document says why, where each
+thing is explained.
+
+#### Relations with teams
+
+The answer is "não", or "sim" with a text.
+
+```php
+perfil->salvar(..., 'equipes', ..., ['tem_vinculo' => false])
+perfil->salvar(..., 'equipes', ..., ['tem_vinculo' => true, 'texto' => '...'])
+inscricoes->inscrever(..., $equipes)   // null: "Continua igual"; or the same array
+```
+
+- The card, and `equipes` of `inscricoes->formulario()`, have `tem_vinculo`,
+  `texto` and `respondida_em`. `tem_vinculo` is null when nobody answered
+  (`texto` is null too), and for an answer from before this change, which only
+  has words. An old answer is not asked again.
+- Errors: `tem_vinculo` when neither was chosen, `texto` when "sim" has no text.
+  In `campos` and `faltas` the field is still `texto`.
+- A text without `tem_vinculo` is taken as before, in words only, and waits.
+  This is only for the pages that do not have the choice yet.
+
+For HR, `relacao` (in `analiseCadastros->listar()`, `item()` and `ler()`) has
+`tem_vinculo` too, and:
+
+| `tem_vinculo` | `aguarda` | What it is |
+|---|---|---|
+| false | false | "não". Nothing to do, and `resultado` is null |
+| false | true | they said "sim" (or wrote something) before, and now say "não". `ler()` has the earlier answer in `anterior`, also when HR never decided about it: then `anterior.avaliacao` is null |
+| true, or null | true | HR has to read `texto` |
+| any | false | with a `resultado`: HR decided |
+
+**`texto` is null for a "não"**. Use `aguarda`, and never "there is no
+`resultado`", to know whether it waits. `listar()` has one more value for the
+filter `relacao`: `sem_vinculo`, a "não" that needs nobody.
+
+#### Education
+
+```php
+formacao->cursos($programa, $texto): array    // list of { codigo, nome }, the best first, at most 10
+formacao->escolas($texto): array              // the same
+```
+
+- Call them as the person types, from two letters on (with fewer, the list is
+  empty). They ignore accents, dots and capitals, and know short forms: `eng mec`
+  finds Engenharia Mecânica, and `ufsc` or `u.f.s.c.` finds Universidade Federal
+  de Santa Catarina.
+- Save the card with the `nome` in `curso` or `escola`, as before. A text that
+  is in no list is accepted. The codes are not sent back: the service finds them.
+- `escola` is required: `formacoes.0.escola`, in the errors and in `corrigir`.
+- `niveis` no longer has `medio`. A row that already has it can be kept, and
+  corrected; its name is in `niveis_antigos`, a list like `niveis`. It does not
+  need a school.
+- The courses are `"cursos"` in the program's JSON file: `codigo`, `nome`,
+  and optional `siglas` (`["ADS"]`), `ordem` and `ativo`.
+
+#### The event of a round
+
+```php
+rodadas->eventosPossiveis($rodadaId, $user): array   // list of { evento_id, nome, ano, atual }
+rodadas->vincularEvento($rodadaId, $eventoId, $user): void
+```
+
+- Both need `voluntario.manage` on the campaign's program (`SEM_PERMISSAO`).
+- The list has the events of the campaign's program and of those under it: first
+  the one that is linked now (`atual`), then those of the year of the round, then
+  the others, the newest first.
+- `vincularEvento()` refuses with `EM_USO` when activities of the round point at
+  provas or queues of another event, and with `ESTADO` when the result was
+  published with another event. Who did it, and when, is on record.
+- `rodadas->gravarEvento()` is the one without a user, for the JSON file.
+
+When something is refused because the round has no event, the `Recusado` has
+`$codigo === Recusado::SEM_EVENTO`. The `motivo` and the message are the same as
+before.
+
+#### The order of the registrations
+
+```php
+analiseCadastros->listar($programa, $filtros, $user, $pagina, $ordem = '')
+```
+
+`$ordem` is one of `AnaliseCadastros::ORDENS`, with a `-` before it for the
+other way round: `nome`, `enviado`, `estado`, `cargo`, `a_conferir`. Empty: the
+order of always. Another word is refused (`VALOR_INVALIDO`).
+
+- `estado`: waiting for HR, waiting for the person, approved, refused.
+- `cargo`: the lowest rank first. Without a rank: at the end, both ways.
+- `enviado`: those only imported are at the end, both ways.
+- `a_conferir`: how many things HR has to look at. The number is in each item, as
+  `a_conferir`: the answer about teams waits, a CPF in conflict, a possible
+  duplicate, a name that changed, something they say is wrong in their history.
+
+#### The rules for volunteers
+
+`"regras"` in the `"cadastro"` of the program's JSON file has the code of a text
+of `"textos"`, like `"privacidade"`: a title, and `corpo` or `endereco` (https
+only). `inscricoes->formulario()` gives it in `regras`: `texto_id`, `codigo`,
+`versao`, `titulo`, `endereco`, `corpo`; or null. Nobody has to accept it.
+
 ### For HR's pages (BAJAAPP-120)
 
 All of these take the signed-in `User` and refuse with `SEM_PERMISSAO`. Seeing
