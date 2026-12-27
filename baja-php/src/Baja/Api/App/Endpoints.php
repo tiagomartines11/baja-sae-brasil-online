@@ -19,6 +19,7 @@ final class Endpoints
             HomeEndpoint::endpoint(),
             ScoresEndpoint::endpoint(),
             SaveScoreEndpoint::endpoint(),
+            ...ConfigEndpoints::all(),
         ];
     }
 }

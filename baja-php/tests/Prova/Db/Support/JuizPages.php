@@ -32,7 +32,7 @@ trait JuizPages
      * @param array<string, string> $fields
      * @return array{status: int, location: string, body: string, logged: string}
      */
-    private function submitForm(string $event, string $page, string $username, array $query, array $fields): array
+    protected function submitForm(string $event, string $page, string $username, array $query, array $fields): array
     {
         return $this->runPage(['page' => $page, 'username' => $username, 'event' => $event, 'get' => $query, 'post' => $fields]);
     }
@@ -80,7 +80,7 @@ trait JuizPages
     }
 
     /** The form token a page printed (Baja\Auth\Csrf), to send back with the form. */
-    private function formTokenIn(string $html): string
+    protected function formTokenIn(string $html): string
     {
         $this->assertSame(1, preg_match('/name="_csrf" value="([0-9a-f]+)"/', $html, $found), 'the page has no form token');
         return $found[1];

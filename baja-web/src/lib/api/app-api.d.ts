@@ -79,6 +79,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The configs of an event this person may edit */
+        get: operations["getConfigs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/prova": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the editor needs of a prova's config (prova.params) */
+        get: operations["getProvaConfig"];
+        put?: never;
+        /**
+         * Check or save a prova's config (prova.params)
+         * @description A refused save is a normal answer: see "result".
+         */
+        post: operations["saveProvaConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/prova/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getProvaConfigLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/prova/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check or create a prova, empty or as a copy
+         * @description A copy also needs the permission where the original is.
+         */
+        post: operations["createProva"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/resultado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the editor needs of a resultado's config (resultado.colunas) */
+        get: operations["getResultadoConfig"];
+        put?: never;
+        /**
+         * Check or save a resultado's config (resultado.colunas)
+         * @description A refused save is a normal answer: see "result".
+         */
+        post: operations["saveResultadoConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/resultado/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getResultadoConfigLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/resultado/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check or create a resultado, empty or as a copy
+         * @description A copy also needs the permission where the original is.
+         */
+        post: operations["createResultado"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the editor needs of the menu of an event's results site (evento.menu) */
+        get: operations["getMenuConfig"];
+        put?: never;
+        /**
+         * Check or save the menu of an event's results site (evento.menu)
+         * @description A refused save is a normal answer: see "result".
+         */
+        post: operations["saveMenuConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/menu/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getMenuConfigLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -226,6 +397,194 @@ export interface components {
             id: string;
             title: string;
             year: number;
+        };
+        ConfigItem: {
+            id: string;
+            name: string;
+        };
+        ConfigEvent: {
+            id: string;
+            title: string;
+            /** @description Then every save asks for a reason */
+            finished: boolean;
+        };
+        ConfigList: {
+            event: components["schemas"]["ConfigEvent"];
+            /** @description Those the person may configure */
+            provas: components["schemas"]["ConfigItem"][];
+            /** @description All of the event, or none */
+            resultados: components["schemas"]["ConfigItem"][];
+            may: {
+                create_prova: boolean;
+                /** @description Creating included */
+                edit_resultados: boolean;
+                edit_menu: boolean;
+            };
+        };
+        /** @description A mark of everything that can be edited. Any write changes it, whoever made it */
+        ConfigVersionId: string;
+        ConfigContent: {
+            /** @description "" for the menu */
+            name: string;
+            /** @description The provas a resultado reads. Empty for the others */
+            provas: string[];
+            /** @description The JSON, one key per line. Keys and numbers are exactly as stored */
+            text: string;
+        };
+        ConfigStoredContent: {
+            name: string;
+            provas: string[];
+            text: string;
+            version: components["schemas"]["ConfigVersionId"];
+        };
+        ConfigPage: {
+            /** @enum {unknown} */
+            kind: "prova" | "resultado" | "menu";
+            /** @description "" for the menu */
+            id: string;
+            event: components["schemas"]["ConfigEvent"];
+            name: string;
+            provas: string[];
+            text: string;
+            version: components["schemas"]["ConfigVersionId"];
+            /** @description What a resultado can read. Empty for the others */
+            event_provas: components["schemas"]["ConfigItem"][];
+            /** @description Those of the stored config; none of them blocks a save */
+            problems: components["schemas"]["ConfigProblem"][];
+            /** @description The last five versions, the newest first, and then those somebody named */
+            backups: {
+                /** @description "-1" to "-5" for the automatic ones */
+                name: string;
+                automatic: boolean;
+                text: string;
+            }[];
+            /** @description The newest first */
+            history: {
+                id: number;
+                /** @enum {unknown} */
+                action: "criar" | "copiar" | "salvar" | "restaurar";
+                username: string;
+                at: components["schemas"]["LocalTime"];
+                reason: string | null;
+                /** @description What it was copied from, or the version put back */
+                origin: string | null;
+                /** @description Something outside the new editors changed it before this line */
+                changed_elsewhere: boolean;
+            }[];
+            /** @description The same after the newest line */
+            changed_elsewhere: boolean;
+        };
+        ConfigLine: {
+            /** @description Null when the line created it */
+            before: components["schemas"]["ConfigContent"] | null;
+            after: components["schemas"]["ConfigContent"];
+        };
+        ConfigProblem: {
+            /** @enum {unknown} */
+            severity: "error" | "warning";
+            /** @description What kind of problem: json, formula, circle... */
+            code: string;
+            /** @description The part of the config, in words. "" for the whole */
+            where: string;
+            /** @description In Portuguese */
+            message: string;
+            /** @description In the text that was sent, from 1 */
+            line: number | null;
+            /** @description An error the stored config does not have */
+            blocks: boolean;
+            is_new: boolean;
+        };
+        ConfigSave: {
+            /**
+             * @description The two last ones are not for the menu, which has no backups
+             * @enum {unknown}
+             */
+            action: "check" | "save" | "keep_backup" | "remove_backup";
+            name: string;
+            provas: string[];
+            /** @description The JSON as typed, or "" for none. Up to 300 KB */
+            text: string;
+            /** @description With check: also work out what changes in the results */
+            changes?: boolean;
+            /** @description With save: the one the editor was opened with */
+            version?: string | null;
+            /** @description With save, in a finished event */
+            reason?: string | null;
+            /** @description With save: the older version the text came from, for the history */
+            restored?: string | null;
+            /** @description The name of the backup, up to 60 characters */
+            backup?: string | null;
+        };
+        ConfigNew: {
+            /** @enum {unknown} */
+            action: "check" | "create";
+            /** @description Of a resultado, only what follows "<event>_" */
+            id: string;
+            name: string;
+            provas: string[];
+            text: string;
+            reason?: string | null;
+            /** @description Its own errors do not stop the copy */
+            copied_from?: {
+                event: string;
+                id: string;
+            } | null;
+        };
+        ConfigAnswer: {
+            /**
+             * @description conflict, somebody changed it since it was opened; refused, it has new errors; reason_needed, the event is finished; exists, the id of a new one is taken
+             * @enum {unknown}
+             */
+            result: "checked" | "saved" | "unchanged" | "conflict" | "refused" | "reason_needed" | "exists";
+            problems: components["schemas"]["ConfigProblem"][];
+            /** @description With check, when asked for, and when nothing is so wrong that it cannot be worked out */
+            changes: components["schemas"]["ConfigChanges"] | null;
+            conflict: {
+                /** @description Null when it was not one of the new editors: an old page, or the lap counting */
+                by: string | null;
+                at: components["schemas"]["LocalTime"] | null;
+                deleted: boolean;
+                stored: components["schemas"]["ConfigStoredContent"] | null;
+            } | null;
+            /** @description After saved and unchanged, the config as it is now */
+            page: components["schemas"]["ConfigPage"] | null;
+            /** @description False when it is saved and the points are still being worked out */
+            recalculated: boolean;
+        };
+        /** @description What a save would change, compared with what is published now */
+        ConfigChanges: {
+            /** @description Provas whose points change, of those whose points this person may see */
+            provas: {
+                id: string;
+                name: string;
+                cars: {
+                    car: number;
+                    team: string;
+                    values: components["schemas"]["ConfigChangedValue"][];
+                }[];
+            }[];
+            resultados: {
+                id: string;
+                name: string;
+                cars: {
+                    car: number;
+                    team: string;
+                    position: {
+                        before: number | string | null;
+                        after: number | string | null;
+                    };
+                    values: components["schemas"]["ConfigChangedValue"][];
+                }[];
+            }[];
+            /** @description Resultados that show one of those provas and stay the same */
+            unchanged: components["schemas"]["ConfigItem"][];
+            /** @description Saves of this prova still waiting on judges' phones; null when it cannot be known now */
+            unsent: number | null;
+        };
+        ConfigChangedValue: {
+            name: string;
+            before: string | null;
+            after: string | null;
         };
         Session: components["schemas"]["LoggedIn"] | components["schemas"]["LoggedOut"];
         LoggedIn: {
@@ -393,6 +752,8 @@ export interface operations {
                             scores_prova: string | null;
                             counts_laps: boolean;
                         }[];
+                        /** @description Whether /api/app/configs has something for this person in "event" */
+                        can_configure: boolean;
                     };
                 };
             };
@@ -463,6 +824,329 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoreSaved"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getConfigs: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 403 for whoever may configure nothing in the event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProvaConfig: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config as it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveProvaConfig: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProvaConfigLine: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createProva: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigNew"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getResultadoConfig: {
+        parameters: {
+            query: {
+                evt: string;
+                r: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config as it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveResultadoConfig: {
+        parameters: {
+            query: {
+                evt: string;
+                r: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getResultadoConfigLine: {
+        parameters: {
+            query: {
+                evt: string;
+                r: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createResultado: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigNew"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMenuConfig: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config as it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveMenuConfig: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMenuConfigLine: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigLine"];
                 };
             };
             default: components["responses"]["Error"];

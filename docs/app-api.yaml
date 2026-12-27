@@ -83,7 +83,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [event, events, items]
+                required: [event, events, items, can_configure]
                 properties:
                   event:
                     description: The one the items are about
@@ -111,6 +111,9 @@ paths:
                             app (/notas?evt=...&p=...). In a lap counting prova
                             that is only the typed fields; url opens the count.
                         counts_laps: { type: boolean }
+                  can_configure:
+                    type: boolean
+                    description: Whether /api/app/configs has something for this person in "event"
         default: { $ref: '#/components/responses/Error' }
   /api/app/scores:
     get:
@@ -172,6 +175,220 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ScoreSaved' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/configs:
+    get:
+      summary: The configs of an event this person may edit
+      operationId: getConfigs
+      x-access: forum_account
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: 403 for whoever may configure nothing in the event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigList' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/config/prova:
+    get:
+      summary: Everything the editor needs of a prova's config (prova.params)
+      operationId: getProvaConfig
+      x-access: permission:prova.configure
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: p, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{1,3}$' } }
+      responses:
+        '200':
+          description: The config as it is stored now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigPage' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Check or save a prova's config (prova.params)
+      description: >-
+        A refused save is a normal answer: see "result".
+      operationId: saveProvaConfig
+      x-access: permission:prova.configure
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: p, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{1,3}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigSave' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/config/prova/history:
+    get:
+      summary: What one line of the history changed
+      operationId: getProvaConfigLine
+      x-access: permission:prova.configure
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: p, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{1,3}$' } }
+        - { name: line, in: query, required: true, description: The id of the line, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: The config before and after it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigLine' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/config/prova/new:
+    post:
+      summary: Check or create a prova, empty or as a copy
+      description: >-
+        A copy also needs the permission where the original is.
+      operationId: createProva
+      x-access: permission:prova.configure
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigNew' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/config/resultado:
+    get:
+      summary: Everything the editor needs of a resultado's config (resultado.colunas)
+      operationId: getResultadoConfig
+      x-access: permission:resultado.edit
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: r, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}_[0-9A-Za-z]{1,3}$' } }
+      responses:
+        '200':
+          description: The config as it is stored now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigPage' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Check or save a resultado's config (resultado.colunas)
+      description: >-
+        A refused save is a normal answer: see "result".
+      operationId: saveResultadoConfig
+      x-access: permission:resultado.edit
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: r, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}_[0-9A-Za-z]{1,3}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigSave' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/config/resultado/history:
+    get:
+      summary: What one line of the history changed
+      operationId: getResultadoConfigLine
+      x-access: permission:resultado.edit
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: r, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}_[0-9A-Za-z]{1,3}$' } }
+        - { name: line, in: query, required: true, description: The id of the line, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: The config before and after it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigLine' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/config/resultado/new:
+    post:
+      summary: Check or create a resultado, empty or as a copy
+      description: >-
+        A copy also needs the permission where the original is.
+      operationId: createResultado
+      x-access: permission:resultado.edit
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigNew' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/config/menu:
+    get:
+      summary: Everything the editor needs of the menu of an event's results site (evento.menu)
+      operationId: getMenuConfig
+      x-access: permission:evento.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: The config as it is stored now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigPage' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Check or save the menu of an event's results site (evento.menu)
+      description: >-
+        A refused save is a normal answer: see "result".
+      operationId: saveMenuConfig
+      x-access: permission:evento.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigSave' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/config/menu/history:
+    get:
+      summary: What one line of the history changed
+      operationId: getMenuConfigLine
+      x-access: permission:evento.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: line, in: query, required: true, description: The id of the line, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: The config before and after it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigLine' }
         default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
@@ -381,6 +598,284 @@ components:
         id: { type: string }
         title: { type: string }
         year: { type: integer }
+    ConfigItem:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    ConfigEvent:
+      type: object
+      additionalProperties: false
+      required: [id, title, finished]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        finished: { type: boolean, description: 'Then every save asks for a reason' }
+    ConfigList:
+      type: object
+      additionalProperties: false
+      required: [event, provas, resultados, may]
+      properties:
+        event: { $ref: '#/components/schemas/ConfigEvent' }
+        provas:
+          type: array
+          description: Those the person may configure
+          items: { $ref: '#/components/schemas/ConfigItem' }
+        resultados:
+          type: array
+          description: All of the event, or none
+          items: { $ref: '#/components/schemas/ConfigItem' }
+        may:
+          type: object
+          additionalProperties: false
+          required: [create_prova, edit_resultados, edit_menu]
+          properties:
+            create_prova: { type: boolean }
+            edit_resultados: { type: boolean, description: Creating included }
+            edit_menu: { type: boolean }
+    ConfigVersionId:
+      type: string
+      description: A mark of everything that can be edited. Any write changes it, whoever made it
+      pattern: '^[0-9a-f]{16}$'
+    ConfigContent:
+      type: object
+      additionalProperties: false
+      required: [name, provas, text]
+      properties:
+        name: { type: string, description: '"" for the menu' }
+        provas:
+          type: array
+          description: The provas a resultado reads. Empty for the others
+          items: { type: string }
+        text: { type: string, description: 'The JSON, one key per line. Keys and numbers are exactly as stored' }
+    ConfigStoredContent:
+      type: object
+      additionalProperties: false
+      required: [name, provas, text, version]
+      properties:
+        name: { type: string }
+        provas: { type: array, items: { type: string } }
+        text: { type: string }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+    ConfigPage:
+      type: object
+      additionalProperties: false
+      required: [kind, id, event, name, provas, text, version, event_provas, problems, backups, history, changed_elsewhere]
+      properties:
+        kind: { enum: [prova, resultado, menu] }
+        id: { type: string, description: '"" for the menu' }
+        event: { $ref: '#/components/schemas/ConfigEvent' }
+        name: { type: string }
+        provas: { type: array, items: { type: string } }
+        text: { type: string }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+        event_provas:
+          type: array
+          description: What a resultado can read. Empty for the others
+          items: { $ref: '#/components/schemas/ConfigItem' }
+        problems:
+          type: array
+          description: Those of the stored config; none of them blocks a save
+          items: { $ref: '#/components/schemas/ConfigProblem' }
+        backups:
+          type: array
+          description: The last five versions, the newest first, and then those somebody named
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, automatic, text]
+            properties:
+              name: { type: string, description: '"-1" to "-5" for the automatic ones' }
+              automatic: { type: boolean }
+              text: { type: string }
+        history:
+          type: array
+          description: The newest first
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, action, username, at, reason, origin, changed_elsewhere]
+            properties:
+              id: { type: integer }
+              action: { enum: [criar, copiar, salvar, restaurar] }
+              username: { type: string }
+              at: { $ref: '#/components/schemas/LocalTime' }
+              reason: { type: [string, 'null'] }
+              origin: { type: [string, 'null'], description: 'What it was copied from, or the version put back' }
+              changed_elsewhere: { type: boolean, description: Something outside the new editors changed it before this line }
+        changed_elsewhere: { type: boolean, description: The same after the newest line }
+    ConfigLine:
+      type: object
+      additionalProperties: false
+      required: [before, after]
+      properties:
+        before:
+          description: Null when the line created it
+          oneOf:
+            - $ref: '#/components/schemas/ConfigContent'
+            - { type: 'null' }
+        after: { $ref: '#/components/schemas/ConfigContent' }
+    ConfigProblem:
+      type: object
+      additionalProperties: false
+      required: [severity, code, where, message, line, blocks, is_new]
+      properties:
+        severity: { enum: [error, warning] }
+        code: { type: string, description: 'What kind of problem: json, formula, circle...' }
+        where: { type: string, description: 'The part of the config, in words. "" for the whole' }
+        message: { type: string, minLength: 1, description: In Portuguese }
+        line: { type: [integer, 'null'], description: 'In the text that was sent, from 1' }
+        blocks: { type: boolean, description: An error the stored config does not have }
+        is_new: { type: boolean }
+    ConfigSave:
+      type: object
+      additionalProperties: false
+      required: [action, name, provas, text]
+      properties:
+        action:
+          enum: [check, save, keep_backup, remove_backup]
+          description: The two last ones are not for the menu, which has no backups
+        name: { type: string, maxLength: 200 }
+        provas: { type: array, items: { type: string } }
+        text: { type: string, description: 'The JSON as typed, or "" for none. Up to 300 KB' }
+        changes: { type: boolean, description: 'With check: also work out what changes in the results' }
+        version:
+          description: 'With save: the one the editor was opened with'
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{16}$'
+        reason: { type: [string, 'null'], maxLength: 500, description: 'With save, in a finished event' }
+        restored: { type: [string, 'null'], maxLength: 60, description: 'With save: the older version the text came from, for the history' }
+        backup: { type: [string, 'null'], description: 'The name of the backup, up to 60 characters' }
+    ConfigNew:
+      type: object
+      additionalProperties: false
+      required: [action, id, name, provas, text]
+      properties:
+        action: { enum: [check, create] }
+        id: { type: string, pattern: '^[0-9A-Z]{1,3}$', description: 'Of a resultado, only what follows "<event>_"' }
+        name: { type: string, maxLength: 200 }
+        provas: { type: array, items: { type: string } }
+        text: { type: string }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        copied_from:
+          description: Its own errors do not stop the copy
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [event, id]
+              properties:
+                event: { type: string }
+                id: { type: string }
+            - { type: 'null' }
+    ConfigAnswer:
+      type: object
+      additionalProperties: false
+      required: [result, problems, changes, conflict, page, recalculated]
+      properties:
+        result:
+          enum: [checked, saved, unchanged, conflict, refused, reason_needed, exists]
+          description: >-
+            conflict, somebody changed it since it was opened; refused, it has
+            new errors; reason_needed, the event is finished; exists, the id of
+            a new one is taken
+        problems: { type: array, items: { $ref: '#/components/schemas/ConfigProblem' } }
+        changes:
+          description: 'With check, when asked for, and when nothing is so wrong that it cannot be worked out'
+          oneOf:
+            - $ref: '#/components/schemas/ConfigChanges'
+            - { type: 'null' }
+        conflict:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [by, at, deleted, stored]
+              properties:
+                by: { type: [string, 'null'], description: 'Null when it was not one of the new editors: an old page, or the lap counting' }
+                at:
+                  oneOf:
+                    - $ref: '#/components/schemas/LocalTime'
+                    - { type: 'null' }
+                deleted: { type: boolean }
+                stored:
+                  oneOf:
+                    - $ref: '#/components/schemas/ConfigStoredContent'
+                    - { type: 'null' }
+            - { type: 'null' }
+        page:
+          description: After saved and unchanged, the config as it is now
+          oneOf:
+            - $ref: '#/components/schemas/ConfigPage'
+            - { type: 'null' }
+        recalculated: { type: boolean, description: False when it is saved and the points are still being worked out }
+    ConfigChanges:
+      type: object
+      additionalProperties: false
+      description: What a save would change, compared with what is published now
+      required: [provas, resultados, unchanged, unsent]
+      properties:
+        provas:
+          type: array
+          description: Provas whose points change, of those whose points this person may see
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, cars]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              cars:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [car, team, values]
+                  properties:
+                    car: { type: integer }
+                    team: { type: string }
+                    values: { type: array, items: { $ref: '#/components/schemas/ConfigChangedValue' } }
+        resultados:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, cars]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              cars:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [car, team, position, values]
+                  properties:
+                    car: { type: integer }
+                    team: { type: string }
+                    position:
+                      type: object
+                      additionalProperties: false
+                      required: [before, after]
+                      properties:
+                        before: { type: [integer, 'null'] }
+                        after: { type: [integer, 'null'] }
+                    values: { type: array, items: { $ref: '#/components/schemas/ConfigChangedValue' } }
+        unchanged:
+          type: array
+          description: Resultados that show one of those provas and stay the same
+          items: { $ref: '#/components/schemas/ConfigItem' }
+        unsent:
+          type: [integer, 'null']
+          description: Saves of this prova still waiting on judges' phones; null when it cannot be known now
+    ConfigChangedValue:
+      type: object
+      additionalProperties: false
+      required: [name, before, after]
+      properties:
+        name: { type: string }
+        before: { type: [string, 'null'] }
+        after: { type: [string, 'null'] }
     Session:
       oneOf:
         - $ref: '#/components/schemas/LoggedIn'

@@ -65,6 +65,8 @@ final class HomeEndpoint
             'event' => $evento === null ? null : self::event($evento),
             'events' => array_map(self::event(...), $eventos),
             'items' => $items,
+            // Whether /configurar has something for this person in this event.
+            'can_configure' => $evento !== null && ConfigEndpoints::mayConfigure($user, (string) $evento->getEventoId()),
         ];
     }
 

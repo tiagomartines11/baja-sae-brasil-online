@@ -319,6 +319,9 @@ final class JsonText
     /** The word or sign at this point, for a message. */
     private function found(): string
     {
+        if (preg_match('/\G"[^"\r\n]{0,30}"/', $this->text, $match, 0, $this->at) === 1) {
+            return $match[0];  // a whole name says more than its first quote
+        }
         if ($this->at >= strlen($this->text)) {
             return 'o fim do texto';
         }
