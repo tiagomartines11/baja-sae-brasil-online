@@ -256,8 +256,8 @@ Ajuda::fimSecao();
 Ajuda::secao('vars', 'vars — variáveis por equipe');
 ?>
 <tr><td>
-    <p>Objeto <code>{"NOME": fórmula}</code>. Calculado para cada equipe usando <strong>apenas os inputs</strong> dessa equipe
-    (uma variável de <code>vars</code> não enxerga outra). O valor pode ser uma constante, útil para parâmetros do regulamento.</p>
+    <p>Objeto <code>{"NOME": fórmula}</code>. Calculado para cada equipe usando os inputs dessa equipe
+    e as outras variáveis de <code>vars</code>, <a href="#ordem">em qualquer ordem</a>. O valor pode ser uma constante, útil para parâmetros do regulamento.</p>
     <p>As variáveis ficam disponíveis em <code>min_max</code>, <code>pontos</code> e nos resultados.</p>
     <?= Ajuda::exemplo(<<<'JSON'
 {
@@ -272,6 +272,23 @@ JSON, 'Exemplo: Aceleração/Velocidade (26BR_AVF) — a tentativa só vale se a
     <?= Ajuda::exemplo(<<<'JSON'
 {"vars": {"DISTANCIA_MAX": 30}}
 JSON, 'Exemplo: constante (22BR_TRA)') ?>
+    <?= Ajuda::exemplo(<<<'JSON'
+{
+  "vars": {
+    "TOTAL": "$SOMA - $PENA",
+    "SOMA": "$NOTA_1 + $NOTA_2"
+  }
+}
+JSON, 'Exemplo: uma variável que usa outra. SOMA é calculada antes de TOTAL, mesmo escrita depois') ?>
+    <div class="aviso" id="ordem"><strong>Ordem de cálculo.</strong> Em <code>vars</code>, em <code>min_max</code> e em <code>pontos</code>, o nome não importa: se a fórmula A usa a fórmula B, B é calculada primeiro.
+        Três cuidados:
+        <ul>
+            <li>Duas fórmulas não podem precisar uma da outra (A usa B e B usa A). O cálculo não para, mas uma delas lê a outra vazia.</li>
+            <li>Uma fórmula que usa o próprio nome não lê a si mesma: lê o input ou a variável anterior que tenha esse nome, ou vazio.</li>
+            <li>Se uma fórmula tem erro de escrita, não dá para saber o que ela usa, e ela não é adiantada para as outras.</li>
+        </ul>
+        As etapas continuam na mesma sequência: <code>vars</code>, <code>min_max</code>, Totais, <code>posicoes</code>, <code>pontos</code>. Uma etapa não enxerga as que vêm depois.
+    </div>
 </td></tr>
 <?php
 Ajuda::fimSecao();
@@ -279,7 +296,7 @@ Ajuda::fimSecao();
 Ajuda::secao('min_max', 'min_max — valores comparados entre equipes');
 ?>
 <tr><td>
-    <p>Objeto <code>{"NOME": fórmula}</code>. Para cada equipe, a fórmula é calculada (enxerga inputs, <code>vars</code> e os <code>min_max</code> anteriores) e guardada junto das vars.
+    <p>Objeto <code>{"NOME": fórmula}</code>. Para cada equipe, a fórmula é calculada (enxerga inputs, <code>vars</code> e os outros <code>min_max</code>, <a href="#ordem">em qualquer ordem</a>) e guardada junto das vars.
     Depois, considerando todas as equipes <strong>não desclassificadas</strong>, o sistema calcula os <strong>Totais</strong>:</p>
     <ul>
         <li><code>$NOMEmax</code> &mdash; maior valor, ignorando vazios e <code>9999</code>;</li>
@@ -384,8 +401,8 @@ Ajuda::secao('pontos', 'pontos — pontuação');
 <tr><td>
     <p>Objeto <code>{"NOME": fórmula}</code>. Enxerga inputs, <code>vars</code>, <code>min_max</code> da equipe, os Totais (<code>$NOMEmax</code>, <code>$NOMEmin</code>, <code>$NOMEcom</code>, <code>$NOMEcount</code>, <code>$NOMEsum</code>, <code>$NOMEavg</code>) e as <a href="#posicoes"><code>posicoes</code></a>.</p>
     <ul>
-        <li>As fórmulas são calculadas em <strong>ordem alfabética do nome</strong>, e cada resultado fica disponível para as seguintes.
-            Ex.: <code>SGE_STATUS</code> pode usar <code>$SGEPTS</code>, mas não o contrário.</li>
+        <li>Uma fórmula de <code>pontos</code> pode usar outra, <a href="#ordem">em qualquer ordem</a>: a que é usada é calculada primeiro.
+            Ex.: <code>SGE_STATUS</code> pode usar <code>$SGEPTS</code>, ou o contrário, mas não os dois ao mesmo tempo.</li>
         <li>Não são calculados para equipes desclassificadas.</li>
         <li>Podem retornar texto (ex.: <code>'APROVADO'</code>).</li>
         <li>O primeiro valor (em ordem alfabética) aparece na notificação push &quot;Pontuação Publicada&quot;.</li>
