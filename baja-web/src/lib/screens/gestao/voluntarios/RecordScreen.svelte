@@ -9,6 +9,7 @@
 	import { tick } from 'svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
+	import WhatsAppButton from '#lib/components/WhatsAppButton.svelte';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
@@ -186,6 +187,7 @@
 						{/if}
 					</section>
 
+					{#snippet whatsapp()}<WhatsAppButton phone={data.phone} name={data.name} />{/snippet}
 					<section>
 						<h2>Dados</h2>
 						<AnswerList
@@ -193,7 +195,7 @@
 							rows={[
 								row('Nome completo', [data.name], problemOf(problems, 'identity.name')),
 								row('E-mail', data.emails, problemOf(problems, 'contact.emails')),
-								row('Telefone', [data.phone], problemOf(problems, 'contact.phone')),
+								{ ...row('Telefone', [data.phone], problemOf(problems, 'contact.phone')), button: whatsapp },
 								row('CPF', [data.cpf === 'informado' ? data.cpf_masked : CPF[data.cpf]], problemOf(problems, 'identity.cpf')),
 								// Two lines before and after, so that checking it moves nothing below.
 								row('Identidade', data.identity === null ? ['Ainda não conferida', 'Vale gov.br, e-CPF ou documento com foto'] : [`Conferida em ${momentLabel(data.identity.at)}${data.identity.by === null ? '' : `, por ${data.identity.by}`}`, MEANS[data.identity.means] ?? data.identity.means]),
