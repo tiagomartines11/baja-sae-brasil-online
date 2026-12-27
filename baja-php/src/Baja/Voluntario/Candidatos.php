@@ -245,7 +245,7 @@ final class Candidatos
     /**
      * Who is counted on an activity and on those below it. For HR, and for who leads it (voluntario.demand there). Empty until the result is published.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, telefone, estado, papel (codigo and nome, or null), cargo (name of the rank), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities, and
+     * @return Pagina each item: candidatura_id, nome, apelido, telefone (null while the person has not confirmed their place, unless the reader has voluntario.manage), estado, papel (codigo and nome, or null), cargo (name of the rank), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities, and
      *         longe_de (names of the teams HR keeps them away from: they must not evaluate them. Not why)
      */
     public function daAtividade(int $atividadeId, User $leitor, int $pagina = 1): Pagina
@@ -276,7 +276,11 @@ final class Candidatos
         );
         $sabemos = $this->entrada->relacoesDe($r);
         $comites = Papel::comites($this->banco, (int) $r['rodada_id']);
-        return new Pagina(array_map(static function (array $p) use ($linhas, $comites, $sabemos): array {
+        $rh = AcessoRodada::pode($r, $leitor, Permission::VOLUNTARIO_MANAGE);
+        return new Pagina(array_map(static function (array $p) use ($linhas, $comites, $sabemos, $rh): array {
+            if (!$rh && !EstadoCandidatura::from($p['estado'])->confirmou()) {
+                $p['telefone'] = null;
+            }
             $lugares = array_intersect_key($linhas, array_flip(json_decode($p['lugares'], true))); // In the order of the lines: day and hour.
             return ['candidatura_id' => (int) $p['candidatura_id'], 'papel' => Papel::de(isset($comites[$p['pessoa_id']]), $p['cargo'] === null ? null : ['codigo' => $p['cargo_codigo'], 'nome' => $p['cargo']]), 'lugares' => self::lugares($lugares), 'longe_de' => $sabemos[$p['pessoa_id']]['equipes'] ?? []] + array_diff_key($p, ['pessoa_id' => 0, 'cargo_codigo' => 0]);
         }, $pessoas), $total, $pagina);

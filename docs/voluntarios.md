@@ -1601,7 +1601,7 @@ the contract. In the order HR uses them:
 | call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` |
 | what is still to do: how each item is going, who is missing what | `itensRh->daRodada`, `pendentes` (filters `item` and `atrasado`), `dePessoa` |
 | a signed document, a shirt handed over, a deadline for one person | `itensRh->documento`, `marcar`, `mudarPrazo`. Do not call `itens->...` from HR's pages: it does not ask who is asking |
-| for who leads an activity | `demandas->listar`, `candidatos->daAtividade` |
+| for who leads an activity | `demandas->listar`, `candidatos->daAtividade`. `telefone` is null while the person has not confirmed their place; whoever has `voluntario.manage` always gets it |
 
 What a definition of rules looks like is in [Rules](#rules).
 

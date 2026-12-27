@@ -64,6 +64,12 @@ enum EstadoCandidatura: string
     /** Has a place in the round: gets the items to do, and their reminders. */
     public const COM_LUGAR = [self::SELECIONADO, self::CONFIRMADO];
 
+    /** Did the person say that they are coming? A result, like "presente", only follows from that. */
+    public function confirmou(): bool
+    {
+        return $this === self::CONFIRMADO || $this->conclusao() !== null;
+    }
+
     private const RESULTADOS = [self::PRESENTE, self::AUSENTE, self::ENTREGUE, self::ENTREGUE_ATRASADO, self::NAO_ENTREGUE];
 
     /** Which kind of round this result is for (voluntario_rodada.conclusao); null when it is not a result. */
