@@ -9,7 +9,7 @@ use Baja\Programa\ProgramaResolver;
 
 /**
  * The lists a program sets up once: activity catalogue, ranks, kinds of
- * credential, committees (BAJAAPP-119). Nothing about Baja is in the code.
+ * credential, committees, courses (BAJAAPP-119). Nothing about Baja is in the code.
  *
  * WHO A LIST IS FOR. An item belongs to a program and also serves the
  * programs below it: the ranks of BAJA are the ranks of BAJA_SU. idDoCodigo()
@@ -21,7 +21,7 @@ use Baja\Programa\ProgramaResolver;
 final class Cadastros
 {
     /** The lists that belong to a program, and those that are the same for all. */
-    private const DO_PROGRAMA = ['atividade_catalogo', 'cargo', 'tipo_credencial', 'comite'];
+    private const DO_PROGRAMA = ['atividade_catalogo', 'cargo', 'tipo_credencial', 'comite', 'curso'];
     private const GERAIS = ['tipo_vinculo', 'comite_funcao'];
     private const EM_ARVORE = ['atividade_catalogo', 'comite'];
 

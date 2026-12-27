@@ -170,6 +170,10 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
             'voluntario_email' => 'chave',
             // The state today is where the last change went to.
             'voluntario_candidatura' => 'estado criado_em',
+            // The code of the name the person reads next to it, for the system to count by.
+            'pessoa_formacao' => 'curso_codigo escola_codigo',
+            // Only whether HR still has to read the answer. The answer and HR's decision are in the copy.
+            'pessoa_relacao_equipe' => 'precisa_avaliar',
             // Read by FichaPessoa, which writes down that it was read. In the test above.
             'pessoa_situacao' => 'motivo',
         ];

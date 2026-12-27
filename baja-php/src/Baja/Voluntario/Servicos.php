@@ -8,6 +8,7 @@ use Baja\Perfil\CartaoContato;
 use Baja\Perfil\CartaoFormacao;
 use Baja\Perfil\CartaoIdentificacao;
 use Baja\Perfil\CartaoTrabalho;
+use Baja\Perfil\ListasFormacao;
 use Baja\Perfil\Perfil;
 use Baja\Pessoa\AcessoPessoa;
 use Baja\Pessoa\Banco;
@@ -79,6 +80,7 @@ final class Servicos
     public readonly HistoricoProprio $historicoProprio;
     public readonly HistoricoRh $historicoRh;
     public readonly Voluntariado $voluntariado;
+    public readonly ListasFormacao $formacao;
 
     public function __construct(public readonly Banco $banco, public readonly Clock $relogio, public readonly ContasForum $forum = new PhpbbContas())
     {
@@ -120,15 +122,16 @@ final class Servicos
         $this->emailsPessoa = new EmailsPessoa($banco, $relogio, $this->pessoas, $this->fila);
         $this->historicoProprio = new HistoricoProprio($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->registroCadastro, $this->modelos);
         $this->historicoRh = new HistoricoRh($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->historicoProprio);
+        $this->formacao = new ListasFormacao($banco, $this->cadastros);
         $equipes = new CartaoEquipes($banco, $this->pessoas, $this->relacoes, $this->programas);
         $voluntarios = new ParteVoluntarios($relogio, $this->registroCadastro, $this->ficha, [
             new CartaoHistorico($this->historicoProprio), $equipes, new CartaoPreferencias($banco, $this->pessoas, $this->convites, $this->guardadas),
         ]);
         $this->perfil = new Perfil($banco, $this->pessoas, $this->textos, $this->programas, [
-            new CartaoContato($banco, $relogio, $this->pessoas), new CartaoIdentificacao($banco, $relogio, $this->pessoas, $this->cpf, $cpfInformado), new CartaoFormacao($banco, $relogio, $this->pessoas), new CartaoTrabalho($banco, $this->pessoas),
+            new CartaoContato($banco, $relogio, $this->pessoas), new CartaoIdentificacao($banco, $relogio, $this->pessoas, $this->cpf, $cpfInformado), new CartaoFormacao($banco, $relogio, $this->pessoas, $this->formacao), new CartaoTrabalho($banco, $this->pessoas),
         ], [$voluntarios]);
         $this->voluntariado = new Voluntariado($banco, $relogio, $this->pessoas, $this->perfil, $voluntarios, $this->registroCadastro, $this->historicoProprio, $cpfInformado, $this->modelos);
-        $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro);
+        $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro, $this->programas);
         $this->analiseCadastros = new AnaliseCadastros(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->fila, $this->relacoes, $this->perfil, $voluntarios
         );

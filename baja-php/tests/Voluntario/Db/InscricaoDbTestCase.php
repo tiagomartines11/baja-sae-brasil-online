@@ -57,7 +57,7 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         $this->carregar(self::exemplo('inscricao.json'));
         $this->campanha = $this->s->campanhas->id('exemplo-2099');
         $this->rodada = $this->s->rodadas->idDaRodada('exemplo-2099', 'presencial');
-        $this->s->rodadas->vincularEvento($this->rodada, '96ZX');
+        $this->s->rodadas->gravarEvento($this->rodada, '96ZX');
     }
 
     protected function tearDown(): void
@@ -119,8 +119,8 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
     protected static function cartoes(array $mudar = []): array
     {
         return array_filter($mudar + [
-            'contato' => ['telefone' => '11 91111-1111'], 'identificacao' => ['sem_cpf' => true], 'equipes' => ['texto' => 'Não'],
-            'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => true, 'ano' => 2090]]],
+            'contato' => ['telefone' => '11 91111-1111'], 'identificacao' => ['sem_cpf' => true], 'equipes' => ['tem_vinculo' => false],
+            'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => 'Universidade Exemplo', 'concluida' => true, 'ano' => 2090]]],
         ], static fn(?array $c) => $c !== null);
     }
 
@@ -170,7 +170,7 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
     /** The education card of somebody who is still studying. */
     protected static function naGraduacao(): array
     {
-        return ['formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => null, 'concluida' => false, 'ano' => 2101]]]];
+        return ['formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => 'Engenharia', 'escola' => 'Universidade Exemplo', 'concluida' => false, 'ano' => 2101]]]];
     }
 
     /** Another open campaign, like the first one: same form, same activities. @return int its id */

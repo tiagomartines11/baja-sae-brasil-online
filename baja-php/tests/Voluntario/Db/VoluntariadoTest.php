@@ -158,7 +158,7 @@ final class VoluntariadoTest extends InscricaoDbTestCase
     private function pessoaImportada(): void
     {
         $this->s->pessoas->completar($this->ana, ['telefone' => '11911111111']);
-        $this->s->ficha->registrarFormacao($this->ana, 'graduacao', null, null, 2090, true);
+        $this->s->ficha->registrarFormacao($this->ana, 'graduacao', null, 'Universidade Exemplo', 2090, true);
         $this->banco->executar('UPDATE pessoa_formacao SET confirmada_em = ? WHERE pessoa_id = ?', [self::ABERTA, $this->ana]);
         $atividade = (int) $this->banco->valor("SELECT atividade_catalogo_id FROM atividade_catalogo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'projeto'");
         $this->s->historico->registrar($this->ana, ['atividade_catalogo_id' => $atividade, 'certeza' => 'alocado', 'evento_texto' => 'Nacional', 'ano' => 2098], null);

@@ -142,8 +142,8 @@ the CPFs are lost**: people have to give them again.
 
 3. Run the migrations as usual. `1798500000` is the one for sign-up,
    `1798600000` to `1798600200` the ones for registration and approval, and
-   `1798650000` to `1798650200` the ones for the profile. Those three have no
-   trigger: a server that has all the others does not need steps 2 and 4.
+   `1798650000` to `1798650200` the ones for the profile, and `1798770000` the one
+   for the fixes after the first test. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
@@ -188,8 +188,16 @@ This only simulates. Add `--gravar` to write. Loading a file again changes
 nothing. Changing a name in it and loading again changes the name. The `codigo` of
 each item never changes, and nothing is ever deleted: use `"ativo": false`.
 
-To link a round to its event once it exists, add `"evento": "27BR"` to the
-round and load the file again.
+To link a round to its event once it exists, HR chooses it on the page of the
+selection. It can also be in the file: add `"evento": "27BR"` to the round and
+load it again. Once the result is published, only the file can change it.
+
+`cursos` are the courses suggested to whoever writes their education. Each has
+`codigo` and `nome`, and may have `siglas`, short names nobody could guess from the
+name: `["ADS"]`. The initials and the beginnings of the words are found without
+them. A course that is not in the list is accepted. There is no list of schools to
+write: the schools of the teams of every event are suggested, as they were
+written there, with the short name (`Escola Curto`) of the team's page.
 
 Forms, texts, e-mails and items go in the same way, in the same file or in
 another one: copy
@@ -213,6 +221,7 @@ campaigns and for the programs under it:
 |---|---|
 | `privacidade` | the text with the address and version of SAE's policy, shown before somebody saves for the first time |
 | `contas_confirmadas_desde` | forum accounts made before this day use the link: see [below](#sign-up) |
+| `regras` | optional: the rules for volunteers, shown at sign-up. It is the code of one of the `textos`, which needs a `corpo` and an `endereco` |
 
 A file that opens a campaign is checked as a whole: if one part is refused,
 nothing in it is written.
@@ -281,10 +290,10 @@ digits are shown.
 
 ### Relations with teams
 
-The profile asks every volunteer one question, required, answered in their
-own words: "Você tem algum vínculo com alguma equipe de baja". **The system
-never interprets the answer, not even a "Não".** Every one waits until somebody
-with `voluntario.approve` reads it and decides:
+The profile asks every volunteer one question, and it is required: "Você tem
+algum vínculo com alguma equipe de baja". They choose "não", or "sim" and write
+which. **A "não" needs nobody.** A "sim" waits until somebody with
+`voluntario.approve` reads it and decides. The system never interprets the text.
 
 | Result | What it means | What it needs |
 |---|---|---|
@@ -297,6 +306,12 @@ A waiting answer does not stop the approval of the registration.
 
 - **A changed answer waits again**, whatever changed in it. HR still sees what
   was decided about the earlier one.
+- **From "sim" to "não" it waits too.** Otherwise people could get rid of a
+  restriction by themselves. HR sees what the person had written before, also when
+  nobody had read it yet.
+- **Answers from before there was a choice** have only a text. They stay as they
+  are and wait like a "sim", also when the text is "Não". Whoever changes one to
+  "não" waits for HR.
 - **The same answer keeps its result**, also when it is saved again. Each
   sign-up asks if it is still the same.
 - Marking many at once skips two kinds, and says which: an answer that changed
@@ -1022,16 +1037,16 @@ field is required.
 |---|---|---|
 | contato | `telefone` (+5519999999999), `telefone_mostrado`, `emails`: list of `email`, `principal`, `confirmado`, `esperando` (its link was not opened yet) | `telefone`. E-mails: `emailsPessoa` |
 | identificacao | `nome`, `apelido`, `cpf` (masked, or null), `sem_cpf`, `identidade_conferida` | `nome`, `apelido`, and `cpf` or `sem_cpf: true`. Leave `cpf` out to keep the one on file |
-| formacao | `formacoes`: list of `nivel`, `curso`, `escola`, `concluida`, `ano`; `confirmada`; `niveis`: the options | `formacoes`, whole. The same list again means "Continua igual" |
+| formacao | `formacoes`: list of `nivel`, `curso`, `escola`, `concluida`, `ano`; `confirmada`; `niveis`: the options; `niveis_antigos`: names of levels nobody can choose any more | `formacoes`, whole. The same list again means "Continua igual" |
 | trabalho | `empresa`, `cidade`, `areas`, `opcoes_areas` | `empresa`, `cidade`, `areas` |
 | historico | what `historicoProprio->ler()` gives | never with `salvar()` |
-| equipes | `texto`, `respondida_em` | `texto` |
+| equipes | `tem_vinculo`, `texto`, `respondida_em` | `tem_vinculo`, and `texto` for a "sim" |
 | preferencias | `camiseta`, `tamanhos`, `recebe_convites`, `guardadas` (the diet they asked to keep) | `camiseta`, `recebe_convites`. The diet: `guardadas->apagar()` |
 
 - `ano` is the year of graduation, or the one they expect when the course is
-  not finished. It is required, with `nivel` and `concluida`. `curso` and
-  `escola` are not.
-- `nivel` has `medio` (Ensino médio), for whoever never went further.
+  not finished. It is required, with `nivel`, `escola` and `concluida`. `curso`
+  is not.
+- `medio` (Ensino médio) is a `nivel` only for whoever already has it.
 - A CPF that is on another record is saved like any other. Nothing in the
   answer tells the difference: not the mask, not a warning.
 - `guardadas` is empty until SAE sets how long the diet may be kept.
@@ -1128,12 +1143,12 @@ changed answer about teams waits for HR again.
 ```php
 campanhas->abertas($programa)                  // as before, + publico (todos | nao_formados | formados), publico_rotulo
 campanhas->paraPessoa($programa, $pessoaId)    // campanhas: only the ones for them; falta_formacao: bool
-inscricoes->formulario($campanhaId, $pessoaId) // as before, + faltas, equipes { texto, respondida_em }
+inscricoes->formulario($campanhaId, $pessoaId) // as before, + faltas, regras, equipes { tem_vinculo, texto, respondida_em }
 inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrada, $equipes): array
 ```
 
 - In `inscrever()`, `$equipes` null means "Continua
-  igual". A text means "Mudou", and HR reads it again.
+  igual". `['tem_vinculo' => ..., 'texto' => ...]` means "Mudou".
 - Whoever never asked to be a volunteer cannot sign up (`ESTADO`): take them to
   `voluntariado` first. HR does not have to have approved it.
 - With something in `faltas` it refuses (`ESTADO`). Here `faltas` also asks for
@@ -1266,7 +1281,8 @@ inscricoes->inscrever(..., $equipes)   // null: "Continua igual"; or the same ar
   (`texto` is null too), and for an answer from before this change, which only
   has words. An old answer is not asked again.
 - Errors: `tem_vinculo` when neither was chosen, `texto` when "sim" has no text.
-  In `campos` and `faltas` the field is still `texto`.
+  In `inscrever()` they are `equipes.tem_vinculo` and `equipes.texto`. In `campos`
+  and `faltas` the field is still `texto`.
 - A text without `tem_vinculo` is taken as before, in words only, and waits.
   This is only for the pages that do not have the choice yet.
 
@@ -1276,7 +1292,7 @@ For HR, `relacao` (in `analiseCadastros->listar()`, `item()` and `ler()`) has
 | `tem_vinculo` | `aguarda` | What it is |
 |---|---|---|
 | false | false | "não". Nothing to do, and `resultado` is null |
-| false | true | they said "sim" (or wrote something) before, and now say "não". `ler()` has the earlier answer in `anterior`, also when HR never decided about it: then `anterior.avaliacao` is null |
+| false | true | they said "sim" (or wrote something) before, and now say "não". `ler()` has what they said before in `trocada`: `texto`, `quando`. What HR last decided is in `anterior`, as always |
 | true, or null | true | HR has to read `texto` |
 | any | false | with a `resultado`: HR decided |
 
@@ -1337,16 +1353,28 @@ order of always. Another word is refused (`VALOR_INVALIDO`).
 - `estado`: waiting for HR, waiting for the person, approved, refused.
 - `cargo`: the lowest rank first. Without a rank: at the end, both ways.
 - `enviado`: those only imported are at the end, both ways.
-- `a_conferir`: how many things HR has to look at. The number is in each item, as
-  `a_conferir`: the answer about teams waits, a CPF in conflict, a possible
-  duplicate, a name that changed, something they say is wrong in their history.
+- `a_conferir`: how many things HR has to look at before approving. The number is
+  in each item, as `a_conferir`, and is always the length of `to_check` in the API.
 
 #### The rules for volunteers
 
 `"regras"` in the `"cadastro"` of the program's JSON file has the code of a text
-of `"textos"`, like `"privacidade"`: a title, and `corpo` or `endereco` (https
-only). `inscricoes->formulario()` gives it in `regras`: `texto_id`, `codigo`,
+of `"textos"`, like `"privacidade"`: a title, `corpo` and `endereco` (https
+only), all three required. `inscricoes->formulario()` gives it in `regras`: `texto_id`, `codigo`,
 `versao`, `titulo`, `endereco`, `corpo`; or null. Nobody has to accept it.
+
+#### In the database
+
+`PropelMigration_1798770000` only adds.
+
+| Table | Change |
+|---|---|
+| `pessoa_relacao_equipe` | + `tem_vinculo` (empty for an answer from before) and `precisa_avaliar`; `texto` is empty for a "não" |
+| `curso` | new: the courses to suggest |
+| `pessoa_formacao` | + `curso_codigo` and `escola_codigo`: the code of the list next to the text, empty for a text that is in no list. When there is a registry of schools, its codes go here |
+| `voluntario_rodada` | + `evento_vinculado_em` and `evento_vinculado_por` |
+| `voluntario_programa` | + `regras_texto_id` |
+| `voluntario_texto` | may have `corpo` and `endereco` at the same time |
 
 ### For HR's pages (BAJAAPP-120)
 

@@ -175,7 +175,7 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
         foreach (['atividade_catalogo', 'comite'] as $arvore) {
             $this->banco->executar("UPDATE $arvore SET parent_id = NULL WHERE $doPrograma");
         }
-        foreach (['atividade_catalogo', 'comite', 'cargo', 'tipo_credencial'] as $lista) {
+        foreach (['atividade_catalogo', 'comite', 'cargo', 'tipo_credencial', 'curso'] as $lista) {
             $this->banco->executar("DELETE FROM $lista WHERE $doPrograma");
         }
         // Shared lists: what the test added goes, and what it renamed gets its name back.
