@@ -15,7 +15,7 @@ import type { Checked } from './checked';
 import { checkCpf } from './cpf';
 import { checkEmail } from './email';
 import { checkPersonName } from './personName';
-import { checkPhone, showPhone } from './phone';
+import { checkPhone, showPhone, whatsappAddress } from './phone';
 import { checkEventYear, checkGraduationYear } from './year';
 
 interface Case {
@@ -66,4 +66,11 @@ it('accepts exactly the 67 area codes there are', () => {
 
 it('shows an old number we could not read just as it was written', () => {
 	expect(showPhone('19 3333')).toBe('19 3333');
+});
+
+it('opens WhatsApp with the country and digits only, and not for a phone that does not work', () => {
+	// As it is stored, and as it is shown.
+	for (const phone of ['+5519999999999', '(19) 99999-9999']) expect(whatsappAddress(phone)).toBe('https://api.whatsapp.com/send?phone=5519999999999');
+	expect(whatsappAddress('+351 912 345 678')).toBe('https://api.whatsapp.com/send?phone=351912345678');
+	for (const phone of [null, '', '19 3333', '9111-11', '(19) 3333-4444']) expect(whatsappAddress(phone)).toBeNull();
 });

@@ -11,7 +11,7 @@
 	a press outside it, with Esc, or when a section is chosen.
 -->
 <script lang="ts">
-	import { isCurrentSection, MANAGE_VOLUNTEERS_PATH, type SiteLink } from '#lib/site/navigation.ts';
+	import { isCurrentSection, LEADING_PATH, MANAGE_VOLUNTEERS_PATH, type SiteLink } from '#lib/site/navigation.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import ThemeSwitch from './ThemeSwitch.svelte';
 
@@ -81,7 +81,8 @@
 
 		{#if session.status === 'loggedIn' && session.problem === null}
 			<a class="own-page" href="/perfil" onclick={() => (isOpen = false)}>Meu perfil</a>
-			{#if session.mayDo('voluntario.manage')}<a class="own-page" href={MANAGE_VOLUNTEERS_PATH} onclick={() => (isOpen = false)}>Gestão de voluntários</a>{/if}
+			{#if session.mayDo('voluntario.manage')}<a class="own-page" href={MANAGE_VOLUNTEERS_PATH} onclick={() => (isOpen = false)}>Gestão de voluntários</a>
+			{:else if session.mayDo('voluntario.demand')}<a class="own-page" href={LEADING_PATH} onclick={() => (isOpen = false)}>Atividades que lidero</a>{/if}
 			<div class="account">
 				<span class="account-name">{session.user?.username}</span>
 				<button type="button" class="button" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>

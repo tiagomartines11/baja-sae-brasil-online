@@ -33,6 +33,9 @@ final class Endpoints
             ...Hr\RoundEndpoints::all(),
             ...Hr\RequestEndpoints::all(),
             ...Hr\RuleEndpoints::all(),
+            ...Hr\DemandEndpoints::all(),
+            ...Hr\LeaderEndpoints::all(),
+            ...Hr\PeopleEndpoints::all(),
         ];
     }
 }

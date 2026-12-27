@@ -22,6 +22,9 @@ final class WhoMayTest extends HrApiTestCase
     /** These answer with a list, a number or what there is to choose from, in which a person of another program is not. */
     private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/duplicates', '/rounds'];
 
+    /** For anybody logged in: what they get is about themselves. */
+    private const OWN = ['/programs', '/demand/mine'];
+
     /**
      * A complete request for each endpoint, so that nothing but the permission
      * can refuse it. A text is what a GET has after ?prog=. Where one address
@@ -80,6 +83,17 @@ final class WhoMayTest extends HrApiTestCase
             '/round/rules' => "&round=$round",
             'POST /round/rules' => ['round' => $round, 'seen' => null, 'rules' => ['newcomers_percent' => 10]],
             '/round/rules/publish' => ['round' => $round, 'seen' => null],
+            '/round/demand' => "&round=$round",
+            '/round/demand/changes' => "&round=$round&line=1",
+            '/round/demand/save' => ['round' => $round, 'line' => null, 'data' => ['activities' => [1], 'people' => 1, 'day' => '2099-03-20']],
+            '/round/demand/close' => ['round' => $round, 'line' => 1, 'seen' => 'x'],
+            '/round/demand/reopen' => ['round' => $round, 'line' => 1, 'seen' => 'x'],
+            '/round/demand/copy' => ['round' => $round, 'lines' => [1], 'days' => ['2099-03-20']],
+            '/activity/people' => ['filters' => (object) [], 'page' => 1],
+            '/round/leaders' => "&round=$round",
+            '/round/leaders/find' => ['round' => $round, 'text' => 'Ana'],
+            '/round/leaders/appoint' => ['round' => $round, 'activity' => 1, 'person' => 1],
+            '/round/leaders/remove' => ['round' => $round, 'activity' => 1, 'person' => 1],
         ];
     }
 
@@ -109,7 +123,7 @@ final class WhoMayTest extends HrApiTestCase
         $checked = 0;
         foreach (Endpoints::all() as $endpoint) {
             $path = substr($endpoint->path, strlen(RegistrationEndpoints::PATH));
-            if (!str_starts_with($endpoint->path, RegistrationEndpoints::PATH . '/') || $path === '/programs') {
+            if (!str_starts_with($endpoint->path, RegistrationEndpoints::PATH . '/') || in_array($path, self::OWN, true)) {
                 continue;
             }
             $key = isset($requests["$endpoint->method $path"]) ? "$endpoint->method $path" : $path;
@@ -135,6 +149,7 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertNull($this->banco->valor('SELECT decisao FROM pessoa_duplicata'), 'nothing was decided');
         $this->assertSame(0, $this->quantas('pessoa_relacao_avaliacao'));
         $this->assertSame([0, 0, 0], [$this->quantas('voluntario_rodada_mudanca'), $this->quantas('voluntario_pedido_chefe'), $this->quantas('voluntario_regra_versao')], 'nothing about the round changed');
+        $this->assertSame([0, 0], [$this->quantas('voluntario_demanda'), $this->quantas('voluntario_atividade_lider')], 'nor its demand');
     }
 
     /** Somebody with the role in both programs still cannot open Ana as if she were AERO's: her address would say something false. */
@@ -166,7 +181,7 @@ final class WhoMayTest extends HrApiTestCase
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
         // They prepare the selection. How many must approve it, and publishing its rules, is HR's.
-        foreach (['/round/approvals', '/round/rules/publish'] as $path) {
+        foreach (['/round/approvals', '/round/rules/publish', '/round/leaders/find', '/round/leaders/appoint', '/round/leaders/remove'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0, $this->rodada)[$path]));
         }
         $this->assertSame(200, $this->manage($manager, 'round/limit', $this->requests($ana, 0, 0, $this->rodada)['/round/limit'])->status);
@@ -205,9 +220,9 @@ final class WhoMayTest extends HrApiTestCase
     /** voluntario.manage exists on events too, but registrations are of a program: each endpoint must ask there. */
     public function testEveryEndpointAsksForAVolunteerPermission(): void
     {
-        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE]);
+        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE, Permission::VOLUNTARIO_DEMAND]);
         foreach (Endpoints::all() as $endpoint) {
-            if (str_starts_with($endpoint->path, RegistrationEndpoints::PATH) && $endpoint->path !== RegistrationEndpoints::PATH . '/programs') {
+            if (str_starts_with($endpoint->path, RegistrationEndpoints::PATH) && !in_array(substr($endpoint->path, strlen(RegistrationEndpoints::PATH)), self::OWN, true)) {
                 $this->assertContains($endpoint->access->name, $permissions, $endpoint->path);
                 $this->assertArrayHasKey('prog', $endpoint->parameters(), $endpoint->path);
             }

@@ -114,7 +114,8 @@ foreach (['celular', 'computador'] as $device) {
 }
 // An event for each device, whose selection HR prepares. A round for each test
 // that changes something, because they all run at the same time.
-const ROUNDS = ['presencial' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem'];
+// The form asks when people are free only for "presencial", so only there somebody can be selected.
+const ROUNDS = ['presencial' => 'Oficinas', 'competicao' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem', 'abertura' => 'Abertura', 'provas' => 'Provas', 'encerramento' => 'Encerramento'];
 foreach (['celular', 'computador'] as $device) {
     $selection = ['codigo' => "teste-selecao-$device", 'nome' => "Nacional da Seleção de $device"];
     $named = static fn(array $round): array => array_map(static fn(string $code): array => ['codigo' => $code, 'nome' => ROUNDS[$code]] + $round, array_keys(ROUNDS));
@@ -348,11 +349,43 @@ foreach (['celular', 'computador'] as $device) {
     }
     // Two who signed up for the event whose selection HR prepares. Then it closes.
     $preparing = $s->campanhas->id("teste-selecao-$device");
+    $asking = [];
     foreach (['pedido1' => 'Saulo Solicitado', 'pedido2' => 'Selma Solicitada'] as $who => $name) {
         $register($asked = $newcomer($u($who), "$name $device"));
-        $signUpFor($preparing, $asked, ['rodadas' => [...array_keys(ROUNDS), 'relatorios']]);
+        $asking[$who] = [$asked, $signUpFor($preparing, $asked, ['rodadas' => [...array_keys(ROUNDS), 'relatorios']])];
     }
     $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $preparing]);
+    // The rounds where the demand is written have the hours of a normal day. One has a small limit.
+    $round = static fn(string $code): int => $s->rodadas->idDaRodada("teste-selecao-$device", $code);
+    foreach (['abertura', 'provas', 'encerramento', 'presencial'] as $code) {
+        $s->ajustes->mudarHoras($round($code), '08:00', '18:00', $hr);
+    }
+    $s->ajustes->mudarLimite($round('abertura'), 10, $hr);
+    // Two approved people HR may appoint as leaders. The second never opened the site.
+    $register($leader = $newcomer($u('lidera'), "Lara Liderança de $device"));
+    $clear($leader);
+    $s->analiseCadastros->aprovar($registration($leader), $s->cadastros->idDoCodigo('cargo', PROGRAM, 'juiz'), $hr, semCpf: true);
+    $onFile("Nilo Liderança de $device", "nilo-$device@exemplo.invalid");
+    // "Oficinas" has its result out. Both got a place in Projeto, and only Saulo confirmed. Livia leads it.
+    $out = $round('presencial');
+    $assistant = $s->cadastros->idDoCodigo('cargo', PROGRAM, 'assessor');
+    foreach ($asking as [$asked]) {
+        $clear($asked);
+        $s->analiseCadastros->aprovar($registration($asked), $assistant, $hr, semCpf: true);
+    }
+    $s->rodadas->vincularEvento($out, '26BR');
+    $s->ajustes->mudarLimite($out, 10, $hr);
+    $s->regras->publicar($s->regras->salvar($out, [], $hr), $hr);
+    $project = (int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$out, 'projeto']);
+    $s->demandas->salvar($out, null, ['atividades' => [$project], 'dia' => $firstDay, 'quantidade' => 2, 'inicio' => '13:00', 'fim' => '18:00'], $hr);
+    $selection = $s->selecoes->rodar($out, $hr);
+    $s->selecoes->aprovar($selection, $hr, $s->selecoes->ler($selection, $hr)['impressao']);
+    $s->publicacao->publicar($out, $hr);
+    $s->candidatos->decidir((int) $asking['pedido1'][1]['presencial'], EstadoCandidatura::CONFIRMADO, 'Confirmou por telefone', $hr);
+    $register($leads = $newcomer($u('lider'), "Livia Líder de $device"));
+    $clear($leads);
+    $s->analiseCadastros->aprovar($registration($leads), $assistant, $hr, semCpf: true);
+    $s->lideres->nomear($project, $leads, $hr);
     $waiting('ultimodia', 'Eva Escalada');
     $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
     $signUp($known, ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);

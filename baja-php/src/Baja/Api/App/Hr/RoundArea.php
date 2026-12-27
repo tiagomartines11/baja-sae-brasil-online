@@ -72,10 +72,21 @@ final class RoundArea
     /** One of the program in the address, or of a program under it. One of another program answers like one that does not exist. */
     private static function find(HrArea $area, Request $request, Permission $permission, bool $lock): array
     {
+        return self::ofProgram($area, $request, AcessoRodada::exigir($area->services->banco, self::id($request), HrArea::user($request), $permission, $lock));
+    }
+
+    /** Which round the address or the body names; 0 when it is not a number, and no round is 0. */
+    public static function id(Request $request): int
+    {
         $id = $request->body['round'] ?? $request->query['round'] ?? null;
-        $round = AcessoRodada::exigir($area->services->banco, is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : 0, HrArea::user($request), $permission, $lock);
+        return is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : 0;
+    }
+
+    /** @param array<string, mixed>|null $round */
+    public static function ofProgram(HrArea $area, Request $request, ?array $round): array
+    {
         $program = HrArea::program($request);
-        if (!in_array($round['programa_id'], [$program, ...$area->services->cadastros->programasAbaixo($program)], true)) {
+        if ($round === null || !in_array($round['programa_id'], [$program, ...$area->services->cadastros->programasAbaixo($program)], true)) {
             throw ApiError::forbidden();
         }
         return $round;

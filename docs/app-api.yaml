@@ -2039,6 +2039,297 @@ paths:
               schema:
                 $ref: '#/components/schemas/HeadJudgeRequests'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/demand/mine:
+    get:
+      summary: 'The rounds where I may write the demand, for who leads an activity'
+      operationId: listMyDemand
+      x-access: forum_account
+      responses:
+        '200':
+          description: 'Those not over yet, the latest first'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDemand'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/demand:
+    get:
+      summary: 'The demand of a round, and what a line of it may have'
+      operationId: getDemand
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'For who leads an activity: only the lines with one of theirs'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Demand'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/demand/changes:
+    get:
+      summary: 'Who changed a line, and what'
+      operationId: listDemandChanges
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+        - { name: line, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'The newest first'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandChanges'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/demand/save:
+    post:
+      summary: 'Writes a new line, or changes one'
+      operationId: saveDemandLine
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, line, data]
+              properties:
+                round: { type: integer }
+                line: { type: [integer, 'null'], description: 'Null: a new one' }
+                seen: { type: string, description: 'The mark the line had on the screen. Not needed for a new one' }
+                data: { $ref: '#/components/schemas/DemandLineData' }
+      responses:
+        '200':
+          description: 'The line, now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandLines'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/demand/close:
+    post:
+      summary: 'The line is no longer needed. It stays on file'
+      operationId: closeDemandLine
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, line, seen]
+              properties:
+                round: { type: integer }
+                line: { type: integer }
+                seen: { type: string }
+      responses:
+        '200':
+          description: 'The line, now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandLines'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/demand/reopen:
+    post:
+      summary: 'The line is needed again'
+      operationId: reopenDemandLine
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, line, seen]
+              properties:
+                round: { type: integer }
+                line: { type: integer }
+                seen: { type: string }
+      responses:
+        '200':
+          description: 'The line, now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandLines'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/demand/copy:
+    post:
+      summary: 'Adds lines to other days. A day that has the very same line is skipped'
+      operationId: copyDemandLines
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, lines, days]
+              properties:
+                round: { type: integer }
+                lines: { type: array, items: { type: integer } }
+                days: { type: array, items: { type: string } }
+      responses:
+        '200':
+          description: 'The new lines'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandLines'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/activity/people:
+    post:
+      summary: 'Who works in an activity and in those below it, once the result is out'
+      operationId: listActivityPeople
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                filters: { type: object, additionalProperties: false }
+                page: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '200':
+          description: 'By name. Nobody before the result is published'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPeople'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/leaders:
+    get:
+      summary: 'Who leads each activity of a round'
+      operationId: listLeaders
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Every activity, as a tree in order'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Leaders'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/leaders/find:
+    post:
+      summary: 'Who may lead: an approved volunteer, by a part of the name'
+      operationId: findLeader
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, text]
+              properties:
+                round: { type: integer }
+                text: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: 'The first ones'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaderCandidates'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/leaders/appoint:
+    post:
+      summary: 'Makes somebody the leader of an activity'
+      operationId: appointLeader
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, activity, person]
+              properties:
+                round: { type: integer }
+                activity: { type: integer }
+                person: { type: integer }
+      responses:
+        '200':
+          description: 'All of them, now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Leaders'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/leaders/remove:
+    post:
+      summary: 'Somebody no longer leads an activity'
+      operationId: removeLeader
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, activity, person]
+              properties:
+                round: { type: integer }
+                activity: { type: integer }
+                person: { type: integer }
+      responses:
+        '200':
+          description: 'All of them, now'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Leaders'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/rules:
     get:
       summary: 'The rules of a round: the draft, and the version that applies'
@@ -2117,6 +2408,12 @@ components:
       required: true
       description: programa.programa_id
       schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' }
+    LedActivity:
+      name: activity
+      in: query
+      required: false
+      description: 'For who leads an activity, and has no permission in the whole program: that activity'
+      schema: { type: string, pattern: '^[1-9]\d{0,8}$' }
     ProfileCard:
       name: card
       in: query
@@ -2987,6 +3284,214 @@ components:
               nickname: { type: [string, 'null'] }
               rank: { type: [string, 'null'] }
               was_asked_for: { type: boolean }
+        total: { type: integer, description: 'How many there are, also the ones left out' }
+    MyDemand:
+      type: object
+      additionalProperties: false
+      required: [rounds]
+      properties:
+        rounds:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, event_name, program, from, to, is_published, activities]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              event_name: { type: string }
+              program: { type: string }
+              from: { type: string }
+              to: { type: string }
+              is_published: { type: boolean, description: 'The result is out: who works there can be read' }
+              activities: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'The highest ones. What is below them is included' }
+    ActivityPeople:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pages]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, nickname, role, state, phone, places]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              nickname: { type: [string, 'null'] }
+              role: { type: [string, 'null'], description: 'At this event: "Comitê", or their rank' }
+              state: { $ref: '#/components/schemas/InternalState' }
+              phone: { type: [string, 'null'], description: 'Who leads the activity gets it once the person confirmed. HR always does' }
+              places:
+                type: array
+                description: 'Where they work, in this activity and below'
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [line, day, from, to, activities]
+                  properties:
+                    line: { type: integer }
+                    day: { type: [string, 'null'], description: 'Null for reports, and so are the hours' }
+                    from: { type: [string, 'null'] }
+                    to: { type: [string, 'null'] }
+                    activities: { type: array, items: { type: string } }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+    IdAndName:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    Demand:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/RoundHead' }]
+      required: [sees_all, limit, has_approval, hours, days, activities, ranks, credentials, lines]
+      properties:
+        sees_all: { type: boolean, description: 'False for who leads an activity: the totals are then only of their lines' }
+        limit: { type: [integer, 'null'], description: 'How many people the round takes. Null: not set, or a leader is reading' }
+        has_approval: { type: boolean, description: 'A change undoes an approval of the selection. Always false for a leader' }
+        hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }], description: 'Of a normal day' }
+        days: { type: array, items: { type: string }, description: 'Empty for reports' }
+        activities:
+          type: array
+          description: A tree, in order
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, parent, level, may_use]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              parent: { type: [integer, 'null'] }
+              level: { type: integer }
+              may_use: { type: boolean }
+        ranks: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'The lowest first' }
+        credentials: { type: array, items: { $ref: '#/components/schemas/IdAndName' } }
+        lines: { type: array, items: { $ref: '#/components/schemas/DemandLine' } }
+    DemandLine:
+      type: object
+      additionalProperties: false
+      required: [id, mark, day, hours, activities, people, placed, is_closed, rank, credential, note, may_change]
+      properties:
+        id: { type: integer }
+        mark: { type: string, description: 'Another one whenever the line changes. A change sends it back as "seen"' }
+        day: { type: [string, 'null'], description: 'Null for reports' }
+        hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }], description: 'Null: those of a normal day' }
+        activities: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'One after the other, in this order' }
+        people: { type: integer }
+        placed: { type: [integer, 'null'], description: 'How many are counted on it. Null for a leader until the result is published' }
+        is_closed: { type: boolean }
+        rank:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id, name, only]
+              properties:
+                id: { type: integer }
+                name: { type: string }
+                only: { type: boolean, description: 'False: this rank or a higher one' }
+            - { type: 'null' }
+        credential: { oneOf: [{ $ref: '#/components/schemas/IdAndName' }, { type: 'null' }] }
+        note: { type: [string, 'null'] }
+        may_change: { type: boolean, description: 'A leader changes only the lines where every activity is theirs' }
+    DemandLineData:
+      type: object
+      additionalProperties: false
+      required: [activities, people, day]
+      properties:
+        activities: { type: array, items: { type: integer } }
+        people: { type: integer }
+        day: { type: [string, 'null'] }
+        hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
+        rank: { type: [integer, 'null'] }
+        rank_only: { type: boolean }
+        credential: { type: [integer, 'null'] }
+        note: { type: [string, 'null'], maxLength: 200 }
+    DemandLines:
+      type: object
+      additionalProperties: false
+      required: [lines, skipped]
+      properties:
+        lines: { type: array, items: { $ref: '#/components/schemas/DemandLine' } }
+        skipped: { type: integer, description: 'Copying: how many were already there' }
+    DemandLineThen:
+      type: object
+      additionalProperties: false
+      required: [activities, day, hours, people, rank, rank_only, credential, note, is_closed]
+      properties:
+        activities: { type: array, items: { type: string } }
+        day: { type: [string, 'null'] }
+        hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
+        people: { type: integer }
+        rank: { type: [string, 'null'] }
+        rank_only: { type: boolean }
+        credential: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        is_closed: { type: boolean }
+    DemandChanges:
+      type: object
+      additionalProperties: false
+      required: [changes]
+      properties:
+        changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [before, after, by, at]
+            properties:
+              before: { oneOf: [{ $ref: '#/components/schemas/DemandLineThen' }, { type: 'null' }] }
+              after: { $ref: '#/components/schemas/DemandLineThen' }
+              by: { type: [string, 'null'] }
+              at: { type: string }
+    Leaders:
+      type: object
+      unevaluatedProperties: false
+      allOf: [{ $ref: '#/components/schemas/RoundHead' }]
+      required: [may_change, activities]
+      properties:
+        may_change: { type: boolean }
+        activities:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, level, leaders]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              level: { type: integer }
+              leaders:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [person, name, problem]
+                  properties:
+                    person: { type: integer }
+                    name: { type: string }
+                    problem: { enum: [no_account, no_role, taken_away, ended, null], description: 'Why they cannot open the page. Null: they can' }
+    LeaderCandidates:
+      type: object
+      additionalProperties: false
+      required: [people, total]
+      properties:
+        people:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [person, name, nickname, rank]
+            properties:
+              person: { type: integer }
+              name: { type: string }
+              nickname: { type: [string, 'null'] }
+              rank: { type: [string, 'null'] }
         total: { type: integer, description: 'How many there are, also the ones left out' }
     Rules:
       type: object

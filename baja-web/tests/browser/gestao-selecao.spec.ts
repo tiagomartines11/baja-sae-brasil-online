@@ -11,24 +11,11 @@
  * run at the same time in one database. Two people signed up for it, Saulo
  * and Selma, and it closed.
  */
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, slowAnswers } from './volunteers';
+import { accountOf, openAs, openStep, roundPicker, slowAnswers, STEPS } from './volunteers';
 
-const STEPS = '/gestao/voluntarios/selecao?prog=BAJA';
 const PUBLIC_TEXT = 'Quem se formou há menos de 3 anos não participa desta vez.';
-
-const roundPicker = (page: Page) => page.getByRole('combobox', { name: 'Rodada', exact: true });
-
-/** Opens one step of a round the way HR does: the tab, the round, the step. */
-async function openStep(page: Page, who: string, info: TestInfo, round: string, step?: string) {
-	await openAs(page, accountOf(who, info), STEPS);
-	await roundPicker(page).selectOption({ label: `Nacional da Seleção de ${info.project.name}: ${round}` });
-	await expect(page).toHaveURL(/rodada=\d+/);
-	if (step === undefined) return;
-	await page.getByRole('listitem').getByRole('link', { name: step, exact: true }).click();
-	await expect(page.getByRole('heading', { level: 1, name: step })).toBeVisible();
-}
 
 /** The card of one rule, by its title. */
 const cardOf = (page: Page, title: string): Locator => page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 4, name: title }) });

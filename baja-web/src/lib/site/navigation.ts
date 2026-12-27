@@ -20,6 +20,9 @@ export const VOLUNTEERS_PATH = '/voluntarios';
 /** HR's pages about the volunteers. In no menu but that of who may open it. */
 export const MANAGE_VOLUNTEERS_PATH = '/gestao/voluntarios';
 
+/** How many people my activity needs, for who leads one. In no menu but theirs. */
+export const LEADING_PATH = '/voluntarios/lideranca';
+
 /** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 

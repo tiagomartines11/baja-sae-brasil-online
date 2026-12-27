@@ -1166,6 +1166,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/demand/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rounds where I may write the demand, for who leads an activity */
+        get: operations["listMyDemand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The demand of a round, and what a line of it may have */
+        get: operations["getDemand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/demand/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who changed a line, and what */
+        get: operations["listDemandChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/demand/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes a new line, or changes one */
+        post: operations["saveDemandLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/demand/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The line is no longer needed. It stays on file */
+        post: operations["closeDemandLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/demand/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The line is needed again */
+        post: operations["reopenDemandLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/demand/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds lines to other days. A day that has the very same line is skipped */
+        post: operations["copyDemandLines"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/activity/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who works in an activity and in those below it, once the result is out */
+        post: operations["listActivityPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/leaders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who leads each activity of a round */
+        get: operations["listLeaders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/leaders/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who may lead: an approved volunteer, by a part of the name */
+        post: operations["findLeader"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/leaders/appoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes somebody the leader of an activity */
+        post: operations["appointLeader"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/leaders/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Somebody no longer leads an activity */
+        post: operations["removeLeader"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/rules": {
         parameters: {
             query?: never;
@@ -1815,6 +2019,158 @@ export interface components {
             /** @description How many there are, also the ones left out */
             total: number;
         };
+        MyDemand: {
+            rounds: {
+                id: number;
+                name: string;
+                event_name: string;
+                program: string;
+                from: string;
+                to: string;
+                /** @description The result is out: who works there can be read */
+                is_published: boolean;
+                /** @description The highest ones. What is below them is included */
+                activities: components["schemas"]["IdAndName"][];
+            }[];
+        };
+        ActivityPeople: {
+            items: {
+                id: number;
+                name: string;
+                nickname: string | null;
+                /** @description At this event: "Comitê", or their rank */
+                role: string | null;
+                state: components["schemas"]["InternalState"];
+                /** @description Who leads the activity gets it once the person confirmed. HR always does */
+                phone: string | null;
+                /** @description Where they work, in this activity and below */
+                places: {
+                    line: number;
+                    /** @description Null for reports, and so are the hours */
+                    day: string | null;
+                    from: string | null;
+                    to: string | null;
+                    activities: string[];
+                }[];
+            }[];
+            total: number;
+            page: number;
+            pages: number;
+        };
+        IdAndName: {
+            id: number;
+            name: string;
+        };
+        Demand: {
+            /** @description False for who leads an activity: the totals are then only of their lines */
+            sees_all: boolean;
+            /** @description How many people the round takes. Null: not set, or a leader is reading */
+            limit: number | null;
+            /** @description A change undoes an approval of the selection. Always false for a leader */
+            has_approval: boolean;
+            /** @description Of a normal day */
+            hours: components["schemas"]["DayHours"] | null;
+            /** @description Empty for reports */
+            days: string[];
+            /** @description A tree, in order */
+            activities: {
+                id: number;
+                name: string;
+                parent: number | null;
+                level: number;
+                may_use: boolean;
+            }[];
+            /** @description The lowest first */
+            ranks: components["schemas"]["IdAndName"][];
+            credentials: components["schemas"]["IdAndName"][];
+            lines: components["schemas"]["DemandLine"][];
+        } & components["schemas"]["RoundHead"];
+        DemandLine: {
+            id: number;
+            /** @description Another one whenever the line changes. A change sends it back as "seen" */
+            mark: string;
+            /** @description Null for reports */
+            day: string | null;
+            /** @description Null: those of a normal day */
+            hours: components["schemas"]["DayHours"] | null;
+            /** @description One after the other, in this order */
+            activities: components["schemas"]["IdAndName"][];
+            people: number;
+            /** @description How many are counted on it. Null for a leader until the result is published */
+            placed: number | null;
+            is_closed: boolean;
+            rank: {
+                id: number;
+                name: string;
+                /** @description False: this rank or a higher one */
+                only: boolean;
+            } | null;
+            credential: components["schemas"]["IdAndName"] | null;
+            note: string | null;
+            /** @description A leader changes only the lines where every activity is theirs */
+            may_change: boolean;
+        };
+        DemandLineData: {
+            activities: number[];
+            people: number;
+            day: string | null;
+            hours?: components["schemas"]["DayHours"] | null;
+            rank?: number | null;
+            rank_only?: boolean;
+            credential?: number | null;
+            note?: string | null;
+        };
+        DemandLines: {
+            lines: components["schemas"]["DemandLine"][];
+            /** @description Copying: how many were already there */
+            skipped: number;
+        };
+        DemandLineThen: {
+            activities: string[];
+            day: string | null;
+            hours: components["schemas"]["DayHours"] | null;
+            people: number;
+            rank: string | null;
+            rank_only: boolean;
+            credential: string | null;
+            note: string | null;
+            is_closed: boolean;
+        };
+        DemandChanges: {
+            changes: {
+                before: components["schemas"]["DemandLineThen"] | null;
+                after: components["schemas"]["DemandLineThen"];
+                by: string | null;
+                at: string;
+            }[];
+        };
+        Leaders: {
+            may_change: boolean;
+            activities: {
+                id: number;
+                name: string;
+                level: number;
+                leaders: {
+                    person: number;
+                    name: string;
+                    /**
+                     * @description Why they cannot open the page. Null: they can
+                     * @enum {unknown}
+                     */
+                    problem: "no_account" | "no_role" | "taken_away" | "ended" | null;
+                }[];
+            }[];
+        } & components["schemas"]["RoundHead"];
+        LeaderCandidates: {
+            people: {
+                person: number;
+                name: string;
+                nickname: string | null;
+                rank: string | null;
+            }[];
+            /** @description How many there are, also the ones left out */
+            total: number;
+        };
         Rules: {
             /** @description Who may take part. All must hold */
             eligibility: {
@@ -2217,6 +2573,8 @@ export interface components {
     parameters: {
         /** @description programa.programa_id */
         Programa: string;
+        /** @description For who leads an activity, and has no permission in the whole program: that activity */
+        LedActivity: string;
         ProfileCard: string;
         /** @description csrf_token of the last GET /api/app/session */
         CsrfToken: string;
@@ -4732,6 +5090,399 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeadJudgeRequests"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listMyDemand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Those not over yet, the latest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDemand"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDemand: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For who leads an activity: only the lines with one of theirs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Demand"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDemandChanges: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+                round: string;
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandChanges"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveDemandLine: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description Null: a new one */
+                    line: number | null;
+                    /** @description The mark the line had on the screen. Not needed for a new one */
+                    seen?: string;
+                    data: components["schemas"]["DemandLineData"];
+                };
+            };
+        };
+        responses: {
+            /** @description The line, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandLines"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    closeDemandLine: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    line: number;
+                    seen: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The line, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandLines"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reopenDemandLine: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    line: number;
+                    seen: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The line, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandLines"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    copyDemandLines: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    lines: number[];
+                    days: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The new lines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandLines"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listActivityPeople: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    filters?: Record<string, never>;
+                    /** @default 1 */
+                    page?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description By name. Nobody before the result is published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPeople"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listLeaders: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every activity, as a tree in order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leaders"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    findLeader: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The first ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaderCandidates"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    appointLeader: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    activity: number;
+                    person: number;
+                };
+            };
+        };
+        responses: {
+            /** @description All of them, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leaders"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeLeader: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    activity: number;
+                    person: number;
+                };
+            };
+        };
+        responses: {
+            /** @description All of them, now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leaders"];
                 };
             };
             default: components["responses"]["Error"];

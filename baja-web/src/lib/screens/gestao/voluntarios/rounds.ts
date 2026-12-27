@@ -53,7 +53,7 @@ function settingsStep({ kind, hours, limit }: RoundOverview): Step {
 }
 
 function demandStep({ demand, limit }: RoundOverview): Step {
-	const step = { name: 'Demanda', page: null };
+	const step = { name: 'Demanda', page: 'demanda' };
 	if (demand.lines === 0) return { ...step, flag: 'warn', state: 'Falta', text: 'Nenhuma linha ainda.' };
 	const fullest = demand.days.reduce((most, day) => (day.people > most.people ? day : most));
 	const places = counted(fullest.people, 'lugar', 'lugares');
