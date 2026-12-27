@@ -16,6 +16,14 @@ final class FotoTeste
         return self::arquivo($foto, $tipo);
     }
 
+    /** A very large JPEG, all red. Made with a list of colours, which takes a quarter of the memory. As a file it is like any other. */
+    public static function enorme(int $largura, int $altura): string
+    {
+        $foto = imagecreate($largura, $altura);
+        imagecolorallocate($foto, 200, 30, 30);
+        return self::arquivo($foto);
+    }
+
     public static function arquivo(GdImage $foto, string $tipo = 'jpeg'): string
     {
         ob_start();

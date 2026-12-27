@@ -6,6 +6,7 @@ namespace Baja\Tests\Unit\Arquivo;
 use Baja\Arquivo\FotoQuadrada;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -40,8 +41,19 @@ final class FotoQuadradaTest extends TestCase
         return [
             'larger than we keep' => [2400, 1600, 'jpeg', 1200], 'exactly what the page sends' => [1200, 1200, 'webp', 1200],
             'smaller: not enlarged' => [700, 900, 'png', 700], 'the smallest' => [256, 256, 'jpeg', 256],
-            '12 million pixels, the most' => [4000, 3000, 'jpeg', 1200],
         ];
+    }
+
+    /**
+     * The largest photo we accept has 12 million pixels, and a request may use
+     * 128 MB of memory. It must fit. This runs in a process of its own, because
+     * the memory here is already taken by the tests that ran before.
+     */
+    #[RunInSeparateProcess]
+    public function testTheLargestFitsInOneRequest(): void
+    {
+        ini_set('memory_limit', '128M');
+        $this->assertSame([1200, 1200, 'image/jpeg'], self::medidas(FotoQuadrada::fazer(FotoTeste::enorme(4000, 3000))['grande']));
     }
 
     /** The middle is kept. Here it is red, and the two sides are blue. */
@@ -127,7 +139,7 @@ final class FotoQuadradaTest extends TestCase
             'too small' => [static fn() => FotoTeste::lisa(255, 900), 'pequena demais'],
             // Only the first bytes, which say "100 000 x 100 000". Opening it would need 40 GB.
             'a small file that says it is enormous' => [static fn() => "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', 100000, 100000) . "\x08\x02\0\0\0" . pack('N', 0), 'grande demais'],
-            'one pixel row too many' => [static fn() => FotoTeste::lisa(4000, 3001), 'grande demais'],
+            'one pixel row too many' => [static fn() => FotoTeste::enorme(4000, 3001), 'grande demais'],
             'only the beginning of a PNG' => [static fn() => substr(FotoTeste::lisa(400, 400, 'png'), 0, 60), 'Não conseguimos abrir'],
             'too many bytes' => [static fn() => FotoTeste::lisa(400, 400) . str_repeat('x', FotoQuadrada::BYTES), 'até 2 MB'],
         ];
