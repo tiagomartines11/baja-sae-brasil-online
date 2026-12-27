@@ -34,6 +34,31 @@ final class RegrasPedidosTest extends SelecaoDbTestCase
         $this->assertSame([$primeira, 1, 10, 'zzrbac_rh'], [$ler['publicada']['versao_id'], $ler['publicada']['numero'], $ler['publicada']['definicao']['reserva_novatos'], $ler['publicada']['por']]);
     }
 
+    /**
+     * HR tries a second version and gives up on it. The published one is the
+     * one to work on again. The next draft is number 4, because the
+     * other three existed. A draft can be discarded once, and a published version never.
+     */
+    public function testDiscardingADraft(): void
+    {
+        $regras = $this->s->regras;
+        $so = $regras->salvar($this->rodada, ['reserva_novatos' => 5], $this->gerente);
+        $regras->descartar($so, $this->gerente);
+        $this->assertSame(['rascunho' => null, 'publicada' => null], $regras->ler($this->rodada, $this->gerente));
+        $this->assertContains('Escreva as regras da rodada.', $this->s->selecoes->falta($this->rodada, $this->gerente));
+
+        $publicada = $this->regras(['reserva_novatos' => 10]);
+        $rascunho = $regras->salvar($this->rodada, ['reserva_novatos' => 20], $this->gerente);
+        $this->recusa(Recusado::ESTADO, fn() => $regras->descartar($publicada, $this->rh));
+        $regras->descartar($rascunho, $this->gerente);
+        $this->assertSame([null, $publicada], [$regras->ler($this->rodada, $this->gerente)['rascunho'], $regras->maisNova($this->rodada)['versao_id']]);
+        foreach ([fn() => $regras->descartar($rascunho, $this->gerente), fn() => $regras->publicar($rascunho, $this->rh)] as $tentar) {
+            $this->recusa(Recusado::ESTADO, $tentar);
+        }
+        $regras->salvar($this->rodada, ['reserva_novatos' => 30], $this->gerente);
+        $this->assertSame(4, $regras->ler($this->rodada, $this->gerente)['rascunho']['numero'], '1 and 3 were discarded, 2 is published');
+    }
+
     /** The sign-up page reads the rules in plain words, only of the published version, and only those that have words. */
     public function testWhatEverybodyMayRead(): void
     {
@@ -75,6 +100,7 @@ final class RegrasPedidosTest extends SelecaoDbTestCase
         foreach ([$lider, $outro] as $usuario) {
             $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->regras->ler($this->rodada, $usuario));
             $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->regras->salvar($this->rodada, [], $usuario));
+            $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->regras->descartar($versao, $usuario));
             $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->pedidosChefe->listar($this->rodada, $usuario));
         }
         foreach ([$lider, $outro, $this->gerente] as $usuario) {

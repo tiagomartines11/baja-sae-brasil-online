@@ -107,6 +107,45 @@ final class MotorTest extends TestCase
         $this->assertStringContainsString('já estavam ocupados. Lugar 1 na lista de espera', $r[$g['lista_de_espera'][0]]['motivo']);
     }
 
+    /**
+     * WHERE TO SOLVE EACH THING. The page links the person to the right
+     * place, so it needs a code and not a sentence. Three rules: at least two
+     * years since graduating, not suspended, and "delivered every report on
+     * time" goes first.
+     *
+     * The last check is the important one: whoever takes part has no code,
+     * and whoever does not has at least one.
+     */
+    public function testWhatIsInTheWayOfAPlace(): void
+    {
+        $regras = ['elegibilidade' => [['tipo' => 'formado_ha', 'anos' => 2, 'texto_publico' => 'Texto'], ['tipo' => 'formula', 'nome' => 'Situação', 'formula' => "\$situacao != 'suspenso'", 'texto_publico' => null]],
+            'prioridades' => [['nome' => 'Relatórios', 'formula' => '$relatorios_em_dia'], ['nome' => 'Formados', 'formula' => '$ano_formatura > 2080']]];
+        $relacao = static fn(string $r) => ['relacao' => ['resultado' => $r, 'equipes' => [], 'atividades' => []]];
+        $casos = [
+            'nothing' => [self::pessoa('a'), []],
+            'nobody read the answer about teams' => [self::pessoa('b', mais: $relacao(RelacoesEquipe::AGUARDA)), ['relacao']],
+            'not eligible because of a team' => [self::pessoa('c', mais: $relacao('nao_elegivel')), ['relacao']],
+            'restricted, which stops nothing' => [self::pessoa('d', mais: $relacao('restrito')), []],
+            'registration not approved' => [self::pessoa('e', mais: ['cadastro' => 'pendente']), ['cadastro']],
+            'CPF on another record' => [self::pessoa('f', mais: ['cpf_em_conflito' => true]), ['cpf']],
+            'graduated last year' => [self::pessoa('g', ['anos_formado' => 1, 'ano_formatura' => 2098]), ['formatura']],
+            'graduated two years ago: the edge' => [self::pessoa('h', ['anos_formado' => 2, 'ano_formatura' => 2097]), ['formatura']],
+            'we do not know the year' => [self::pessoa('i', ['anos_formado' => null, 'ano_formatura' => null]), ['formatura']],
+            'suspended' => [self::pessoa('j', ['situacao' => 'suspenso']), ['regra']],
+            'nobody recorded the reports' => [self::pessoa('k', ['relatorios_em_dia' => null]), ['dados']],
+            'all at once' => [self::pessoa('l', ['formado' => null, 'situacao' => 'suspenso', 'relatorios_em_dia' => null], mais: ['cadastro' => 'pendente', 'cpf_em_conflito' => true] + $relacao(RelacoesEquipe::AGUARDA)), ['relacao', 'cadastro', 'cpf', 'formatura', 'regra', 'dados']],
+        ];
+        $pessoas = array_column(array_values($casos), 0);
+        $mundo = self::mundo($regras);
+        $r = Motor::decidir($mundo, $pessoas, 'x');
+        $bloqueios = Motor::bloqueios($mundo, $pessoas, []);
+        foreach (array_keys($casos) as $id => $caso) {
+            $this->assertSame($casos[$caso][1], $bloqueios[$id], $caso);
+            $this->assertSame(in_array($r[$id]['resultado'], ['selecionado', 'lista_de_espera'], true), $bloqueios[$id] === [], $caso);
+        }
+        $this->assertSame(['relacao', 'cadastro'], Motor::bloqueios($mundo, [7 => $pessoas[11]], [7 => true])[7], 'HR decided: only what no decision gets past');
+    }
+
     /** Nobody signed up, or no places: nothing breaks. */
     public function testEmpty(): void
     {

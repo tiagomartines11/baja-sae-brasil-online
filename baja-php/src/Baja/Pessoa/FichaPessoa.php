@@ -193,6 +193,24 @@ final class FichaPessoa
         );
     }
 
+    /**
+     * The committees they sit in on this day, of the program, of those above
+     * it and of those under it.
+     *
+     * @return list<array{comite: string, funcao: string, programa_id: string, abrangencia: string, inicio: string, fim: ?string}>
+     */
+    public function comitesEm(int $pessoaId, string $programaId, string $dia): array
+    {
+        $programas = array_values(array_unique([...$this->cadastros->programaEAcima($programaId), ...$this->cadastros->programasAbaixo($programaId)]));
+        $registros = $this->pessoas->registros($pessoaId);
+        return $this->banco->linhas(
+            'SELECT DISTINCT c.nome AS comite, f.nome AS funcao, c.programa_id, c.abrangencia, p.inicio, p.fim FROM pessoa_comite p JOIN comite c USING (comite_id) JOIN comite_funcao f USING (comite_funcao_id)
+             WHERE p.pessoa_id IN (' . Banco::marcas($registros) . ') AND p.inicio <= ? AND (p.fim IS NULL OR p.fim >= ?) AND c.programa_id IN (' . Banco::marcas($programas) . ')
+             ORDER BY c.abrangencia, c.nome, f.nome, p.inicio',
+            [...$registros, $dia, $dia, ...$programas]
+        );
+    }
+
     /** @param array{escola?: ?string, equipe?: ?string, inicio?: ?string, fim?: ?string} $dados */
     public function registrarVinculo(int $pessoaId, int $tipoId, ?string $programaId, #[\SensitiveParameter] array $dados, string $origem): Gravacao
     {

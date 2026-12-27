@@ -10,6 +10,7 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 use DateTimeImmutable;
 
 /**
@@ -23,6 +24,11 @@ use DateTimeImmutable;
  * has it on the program. Who leads an activity has it there and below: they
  * edit the lines that are only theirs, and only see a line shared with another
  * activity. Every change is written down.
+ *
+ * WHEN. Before the result is published, a line may always change, also when an
+ * approved selection already put people on it: the approval stops counting, and
+ * the next run places them again (Selecoes). After that, people know what they
+ * will do, so a line with people on it only takes more people or another note.
  */
 final class Demandas
 {
@@ -60,6 +66,98 @@ final class Demandas
     }
 
     /**
+     * The rounds where this user has voluntario.demand, the latest first. HR has it in the whole program, and who leads an activity, in that one.
+     *
+     * @return list<array{rodada_id: int, nome: string, campanha: string, programa_id: string, programa: string, evento: ?string, inicio: string, fim: string, publicada: bool, tudo: bool, atividades: list<array{atividade_id: int, nome: string}>}>
+     *         tudo: every activity of the round. atividades: where they have it. It counts for the ones below too, which are not repeated here
+     */
+    public function minhas(User $usuario): array
+    {
+        $programas = array_values(array_filter(
+            $this->banco->coluna('SELECT DISTINCT programa_id FROM voluntario_campanha'),
+            static fn(string $p) => Authorization::can($usuario, Permission::VOLUNTARIO_DEMAND, ScopeNode::programa($p))
+        ));
+        [$onde, $valores] = [['1 = 0'], []];
+        $entre = static function (string $sql, array $ids) use (&$onde, &$valores): void {
+            if ($ids !== []) {
+                $onde[] = sprintf($sql, Banco::marcas($ids));
+                $valores = [...$valores, ...$ids];
+            }
+        };
+        $dadas = static fn(ScopeType $tipo): array => array_values(array_map(static fn(ScopeNode $n) => $n->id, array_filter(Authorization::nodesGiving($usuario, Permission::VOLUNTARIO_DEMAND), static fn(ScopeNode $n) => $n->type === $tipo)));
+        $entre('c.programa_id IN (%s)', $programas);
+        $entre('r.evento_id IN (%s)', $dadas(ScopeType::EVENTO));
+        $entre('r.rodada_id IN (SELECT rodada_id FROM voluntario_atividade WHERE atividade_id IN (%s))', $dadas(ScopeType::ATIVIDADE));
+        $rodadas = $this->banco->linhas(
+            'SELECT r.*, c.nome AS campanha, c.programa_id, p.nome AS programa, e.titulo, e.nome AS evento_nome FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) JOIN programa p ON p.programa_id = c.programa_id
+             LEFT JOIN evento e ON e.evento_id = r.evento_id WHERE ' . implode(' OR ', $onde) . ' ORDER BY r.inicio DESC, r.rodada_id DESC',
+            $valores
+        );
+        $atividades = [];
+        foreach ($rodadas === [] ? [] : $this->banco->linhas('SELECT a.rodada_id, a.atividade_id, a.parent_id, COALESCE(a.nome, k.nome) AS nome FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id IN (' . Banco::marcas($rodadas) . ') ORDER BY a.ordem, a.atividade_id', array_column($rodadas, 'rodada_id')) as $a) {
+            $atividades[$a['rodada_id']][(int) $a['atividade_id']] = $a;
+        }
+        $lista = [];
+        foreach ($rodadas as $r) {
+            $todas = $atividades[$r['rodada_id']] ?? [];
+            $suas = $this->suas($r, $usuario);
+            $delas = $suas === null ? $todas : array_intersect_key($todas, array_flip($suas));
+            if ($suas === []) {
+                continue;
+            }
+            $lista[] = [
+                'rodada_id' => (int) $r['rodada_id'], 'nome' => $r['nome'], 'campanha' => $r['campanha'], 'programa_id' => $r['programa_id'], 'programa' => $r['programa'], 'evento' => self::evento($r),
+                'inicio' => $r['inicio'], 'fim' => $r['fim'], 'publicada' => $r['resultado_publicado_em'] !== null, 'tudo' => count($delas) === count($todas),
+                'atividades' => array_values(array_map(static fn(array $a) => ['atividade_id' => (int) $a['atividade_id'], 'nome' => $a['nome']], array_filter($delas, static fn(array $a) => !isset($delas[(int) $a['parent_id']])))),
+            ];
+        }
+        return $lista;
+    }
+
+    /**
+     * What a line of this round may have, for the page where it is written. For whoever may write one: HR, and who leads an activity of the round.
+     *
+     * @return array{rodada_id: int, nome: string, campanha: string, evento: ?string, conclusao: string, inicio: string, fim: string, dias: string[], horas: array{inicio: string, fim: string}|null, publicada: bool,
+     *         atividades: list<array{atividade_id: int, nome: string, parent_id: ?int, nivel: int, pode_usar: bool}>, cargos: list<array{cargo_id: int, codigo: string, nome: string}>, credenciais: list<array{tipo_credencial_id: int, codigo: string, nome: string}>}
+     *         conclusao: presenca, or entrega (reports, whose lines have no day). dias: empty for reports. horas: of a normal day, "HH:MM"; null while HR has not set them. atividades: a tree in order. cargos: the lowest first
+     * @throws Recusado SEM_PERMISSAO, also when there is no such round
+     */
+    public function opcoes(int $rodadaId, User $leitor): array
+    {
+        $r = AcessoRodada::ler($this->banco, $rodadaId) ?? throw AcessoRodada::recusar();
+        $suas = $this->suas($r, $leitor);
+        if ($suas === []) {
+            throw AcessoRodada::recusar();
+        }
+        $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
+        $lista = fn(string $sql): array => $this->banco->linhas(sprintf($sql, Banco::marcas($programas)), $programas);
+        $abaixo = [];
+        foreach ($this->banco->linhas('SELECT a.atividade_id, COALESCE(a.nome, k.nome) AS nome, a.parent_id FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ? ORDER BY a.ordem, a.atividade_id', [$rodadaId]) as $a) {
+            $abaixo[(int) $a['parent_id']][] = $a;
+        }
+        $arvore = static function (int $de, int $nivel) use (&$arvore, $abaixo, $suas): array {
+            return array_merge(...array_map(static fn(array $a) => [
+                ['atividade_id' => (int) $a['atividade_id'], 'nome' => $a['nome'], 'parent_id' => $de === 0 ? null : $de, 'nivel' => $nivel, 'pode_usar' => $suas === null || in_array((int) $a['atividade_id'], $suas, true)],
+                ...$arvore((int) $a['atividade_id'], $nivel + 1),
+            ], $abaixo[$de] ?? []));
+        };
+        return [
+            'rodada_id' => $rodadaId, 'nome' => $r['nome'], 'campanha' => $r['campanha_nome'], 'evento' => self::evento($this->banco->linha('SELECT titulo, nome AS evento_nome FROM evento WHERE evento_id = ?', [$r['evento_id']]) ?? []),
+            'conclusao' => $r['conclusao'], 'inicio' => $r['inicio'], 'fim' => $r['fim'], 'dias' => $r['conclusao'] === 'entrega' ? [] : LinhasDemanda::dias($r),
+            'horas' => $r['dia_comeca'] === null ? null : ['inicio' => substr($r['dia_comeca'], 0, 5), 'fim' => substr($r['dia_termina'], 0, 5)], 'publicada' => $r['resultado_publicado_em'] !== null,
+            'atividades' => $arvore(0, 0),
+            'cargos' => $lista('SELECT cargo_id, codigo, nome FROM cargo WHERE ativo = 1 AND programa_id IN (%s) ORDER BY ordem, cargo_id'),
+            'credenciais' => $lista('SELECT tipo_credencial_id, codigo, nome FROM tipo_credencial WHERE ativo = 1 AND programa_id IN (%s) ORDER BY nome, tipo_credencial_id'),
+        ];
+    }
+
+    /** The name of a round's event; null while it has none. */
+    private static function evento(array $linha): ?string
+    {
+        return NomeEvento::de(['titulo' => $linha['titulo'] ?? null, 'nome' => $linha['evento_nome'] ?? null]) ?: null;
+    }
+
+    /**
      * Creates a line, or changes one ($demandaId).
      *
      * @param array{atividades: int[], quantidade: int, dia?: ?string, inicio?: ?string, fim?: ?string, cargo_id?: ?int, cargo_exato?: bool, tipo_credencial_id?: ?int, nota?: ?string} $dados
@@ -67,7 +165,7 @@ final class Demandas
      *        inicio and fim: "HH:MM", or neither, for the round's normal day. An end before the start is on the next day
      * @return int demanda_id
      * @throws Recusado VALOR_INVALIDO, with what to correct. ESTADO: no hours, and the round has no normal day yet.
-     *         EM_USO: people are already counted on it, and more than the quantity would change, or it would be less than they are
+     *         EM_USO: the result is published, people are counted on it, and more than the note and the quantity would change, or it would be less than they are
      */
     public function salvar(int $rodadaId, ?int $demandaId, array $dados, User $autor): int
     {
@@ -77,7 +175,7 @@ final class Demandas
             $this->exigirTodas($r, $autor, $antes === null ? [] : array_column($antes['atividades'], 'atividade_id'));
             [$valores, $atividades] = $this->conferir($r, $dados);
             $this->exigirTodas($r, $autor, $atividades);
-            if ($antes !== null && $antes['ocupadas'] > 0) {
+            if ($antes !== null && self::prende($r, $antes)) {
                 $this->conferirOcupada($antes, $valores, $atividades);
             }
             if ($demandaId === null) {
@@ -95,7 +193,7 @@ final class Demandas
         });
     }
 
-    /** No longer needed. It stays on file, and may be opened again. @throws Recusado EM_USO while people are counted on it */
+    /** No longer needed. It stays on file, and may be opened again. @throws Recusado EM_USO when the result is published and people are counted on it */
     public function fechar(int $demandaId, User $autor): void
     {
         $this->mudarEstado($demandaId, 'fechada', $autor);
@@ -132,7 +230,7 @@ final class Demandas
             if ($antes['estado'] === $estado) {
                 return;
             }
-            if ($antes['ocupadas'] > 0) {
+            if (self::prende($r, $antes)) {
                 throw new Recusado(Recusado::EM_USO, 'Há pessoas contadas nesta linha. Tire-as antes de fechar.');
             }
             $this->banco->executar('UPDATE voluntario_demanda SET estado = ? WHERE demanda_id = ?', [$estado, $demandaId]);
@@ -207,6 +305,12 @@ final class Demandas
         }
         $ate = $d['fim'] > $d['inicio'] ? $d['dia'] : (new DateTimeImmutable($d['dia']))->modify('+1 day')->format('Y-m-d');
         return ["{$d['dia']} {$d['inicio']}:00", "$ate {$d['fim']}:00"];
+    }
+
+    /** Are there people on this line who know it already? Before publishing, another run places everybody again. */
+    private static function prende(array $r, array $linha): bool
+    {
+        return $r['resultado_publicado_em'] !== null && $linha['ocupadas'] > 0;
     }
 
     /** People are counted on this line, and were chosen for what it says. */

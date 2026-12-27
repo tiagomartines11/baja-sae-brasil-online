@@ -55,7 +55,7 @@ final class EmailsPessoaTest extends InscricaoDbTestCase
     /** She types it, opens the link, and it is hers. The link opened twice says yes twice. */
     public function testAnAddressCountsAfterItsLinkIsOpened(): void
     {
-        $this->pedir(' Outro@Exemplo.INVALID ');
+        $this->pedir(' Outro@ Exemplo.INVALID ');
         $this->assertSame(['ana@exemplo.invalid' => 'principal', self::NOVO => 'esperando'], $this->emails());
         $this->assertSame([], $this->s->pessoas->porEmail(self::NOVO), 'Until then it finds nobody.');
 

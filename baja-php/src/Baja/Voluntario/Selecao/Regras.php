@@ -15,7 +15,7 @@ use Baja\Voluntario\LinhasDemanda;
 /**
  * The rules of a round (BAJAAPP-119): versions of a definition, see
  * DefinicaoRegras for what one has. A draft can be tried in a run as often as
- * HR likes. A run can only be approved with a PUBLISHED version, which never
+ * HR likes, and discarded. A run can only be approved with a PUBLISHED version, which never
  * changes: another wording is another version.
  *
  * Writing needs voluntario.manage, publishing voluntario.approve.
@@ -76,8 +76,9 @@ final class Regras
                 $this->banco->executar('UPDATE voluntario_regra_versao SET definicao = ?, autor_id = ?, atualizado_em = ? WHERE versao_id = ?', [$json, $autor->getUserId(), $agora, $nova['versao_id']]);
                 return $nova['versao_id'];
             }
+            $numero = 1 + (int) $this->banco->valor('SELECT MAX(numero) FROM voluntario_regra_versao WHERE rodada_id = ?', [$rodadaId]); // A discarded one keeps its number.
             return $this->banco->inserir('voluntario_regra_versao', [
-                'rodada_id' => $rodadaId, 'numero' => ($nova['numero'] ?? 0) + 1, 'definicao' => $json, 'autor_id' => $autor->getUserId(), 'criado_em' => $agora, 'atualizado_em' => $agora,
+                'rodada_id' => $rodadaId, 'numero' => $numero, 'definicao' => $json, 'autor_id' => $autor->getUserId(), 'criado_em' => $agora, 'atualizado_em' => $agora,
             ]);
         });
     }
@@ -88,11 +89,23 @@ final class Regras
         $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_regra_versao WHERE versao_id = ?', [$versaoId]);
         $this->banco->transacao(function () use ($rodadaId, $versaoId, $autor): void {
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
-            $nova = $this->maisNova($rodadaId);
-            if ($nova['versao_id'] !== $versaoId || $nova['publicada_em'] !== null) {
-                throw new Recusado(Recusado::ESTADO, 'Esta versão das regras já foi publicada.');
-            }
+            $this->exigirRascunho($rodadaId, $versaoId);
             $this->banco->executar('UPDATE voluntario_regra_versao SET publicada_em = ?, publicada_por = ? WHERE versao_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $versaoId]);
+        });
+    }
+
+    /**
+     * Gives up on a draft: the last published version is the one to work on again, or none. What a run said with the draft can be read, and not approved.
+     *
+     * @throws Recusado ESTADO: it is not a draft any more
+     */
+    public function descartar(int $versaoId, User $autor): void
+    {
+        $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_regra_versao WHERE versao_id = ?', [$versaoId]);
+        $this->banco->transacao(function () use ($rodadaId, $versaoId, $autor): void {
+            AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true);
+            $this->exigirRascunho($rodadaId, $versaoId);
+            $this->banco->executar('UPDATE voluntario_regra_versao SET descartada_em = ? WHERE versao_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $versaoId]);
         });
     }
 
@@ -109,13 +122,21 @@ final class Regras
     /** The version HR is working on: the draft, or the last published one. Does not ask who wants it. */
     public function maisNova(int $rodadaId): ?array
     {
-        return $this->versao('v.rodada_id = ?', [$rodadaId]);
+        return $this->versao('v.rodada_id = ? AND v.descartada_em IS NULL', [$rodadaId]);
     }
 
     /** The version that applies. Does not ask who wants it. */
     public function publicada(int $rodadaId): ?array
     {
         return $this->versao('v.rodada_id = ? AND v.publicada_em IS NOT NULL', [$rodadaId]);
+    }
+
+    private function exigirRascunho(int $rodadaId, int $versaoId): void
+    {
+        $nova = $this->maisNova($rodadaId);
+        if ($nova === null || $nova['versao_id'] !== $versaoId || $nova['publicada_em'] !== null) {
+            throw new Recusado(Recusado::ESTADO, 'Esta versão das regras já foi publicada ou descartada.');
+        }
     }
 
     /** @return array{versao_id: int, numero: int, definicao: array, publicada_em: ?string, por: ?string, atualizado_em: string}|null */

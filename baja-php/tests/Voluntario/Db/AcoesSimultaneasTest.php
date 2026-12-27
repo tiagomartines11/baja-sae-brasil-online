@@ -45,7 +45,8 @@ final class AcoesSimultaneasTest extends SelecaoDbTestCase
         $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh, 'semente');
         $rui = $this->usuarioCom('rui', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
 
-        $this->assertSame(['ok' => 2], $this->aoMesmoTempo([['selecoes', 'aprovar', [$selecao, '@']], ['selecoes', 'aprovar', [$selecao, '@'], $rui]]));
+        $visto = $this->s->selecoes->ler($selecao, $this->rh)['impressao']; // Both have the same result on screen.
+        $this->assertSame(['ok' => 2], $this->aoMesmoTempo([['selecoes', 'aprovar', [$selecao, '@', $visto]], ['selecoes', 'aprovar', [$selecao, '@', $visto], $rui]]));
         $this->assertSame('aprovada', $this->banco->valor('SELECT estado FROM voluntario_selecao WHERE selecao_id = ?', [$selecao]));
         $this->assertSame('selecionado', $this->estado($ana));
     }

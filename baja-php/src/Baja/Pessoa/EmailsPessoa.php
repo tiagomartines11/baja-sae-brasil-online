@@ -35,6 +35,18 @@ final class EmailsPessoa
     }
 
     /**
+     * An address somebody typed on a page, as it is stored. One rule for
+     * every page. (An import is stricter: there, a space may be between two addresses.)
+     *
+     * @throws \Baja\Voluntario\Formulario\RespostasInvalidas email
+     */
+    public static function digitado(#[\SensitiveParameter] string $email): string
+    {
+        $valor = Email::validar(Entrada::texto($email, 'email'));
+        return Pessoas::email((string) $valor->guardado) ?? throw Entrada::erro('email', $valor->erro ?? 'Confira o e-mail.');
+    }
+
+    /**
      * Sends a link to this address. The answer is always the same, also when
      * the address is on another record: the person must not learn that.
      *
@@ -43,8 +55,7 @@ final class EmailsPessoa
      */
     public function pedir(int $pessoaId, string $programaId, #[\SensitiveParameter] string $email): void
     {
-        $valor = Email::validar(Entrada::texto($email, 'email'));
-        $email = Pessoas::email((string) $valor->guardado) ?? throw Entrada::erro('email', $valor->erro ?? 'Confira o e-mail.');
+        $email = self::digitado($email);
         $agora = $this->relogio->now();
         $this->banco->executar(
             'DELETE FROM pessoa_email_pendente WHERE criado_em < ? AND (expira_em IS NULL OR expira_em < ?)',

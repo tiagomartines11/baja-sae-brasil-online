@@ -61,6 +61,7 @@ final class Servicos
     public readonly Formularios $formularios;
     public readonly Envios $envios;
     public readonly Itens $itens;
+    public readonly ItensRh $itensRh;
     public readonly Modelos $modelos;
     public readonly Fila $fila;
     public readonly Campanhas $campanhas;
@@ -87,6 +88,7 @@ final class Servicos
     public readonly Perfil $perfil;
     public readonly EmailsPessoa $emailsPessoa;
     public readonly HistoricoProprio $historicoProprio;
+    public readonly HistoricoRh $historicoRh;
     public readonly Voluntariado $voluntariado;
 
     public function __construct(public readonly Banco $banco, public readonly Clock $relogio, public readonly ContasForum $forum = new PhpbbContas())
@@ -114,6 +116,7 @@ final class Servicos
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->envios);
         $cpfInformado = new CpfInformado($banco, $this->pessoas, $this->cpf);
         $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $conhecidos, $this->guardadas);
+        $this->itensRh = new ItensRh($banco, $relogio, $this->itens);
         $publicos = new Publicos($banco, $relogio, $this->pessoas);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros);
         $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos));
@@ -136,6 +139,7 @@ final class Servicos
         $this->retencao = new Retencao($banco, $relogio, $this->exclusao);
         $this->emailsPessoa = new EmailsPessoa($banco, $relogio, $this->pessoas, $this->fila);
         $this->historicoProprio = new HistoricoProprio($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->registroCadastro, $this->modelos);
+        $this->historicoRh = new HistoricoRh($banco, $relogio, $this->pessoas, $this->cadastros, $this->historico, $this->historicoProprio);
         $equipes = new CartaoEquipes($banco, $this->pessoas, $this->relacoes, $this->programas);
         $voluntarios = new ParteVoluntarios($relogio, $this->registroCadastro, $this->ficha, [
             new CartaoHistorico($this->historicoProprio), $equipes, new CartaoPreferencias($banco, $this->pessoas, $this->convites, $this->guardadas),
