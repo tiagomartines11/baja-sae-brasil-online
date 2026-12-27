@@ -11,10 +11,14 @@ import type { SiteUnderTest } from './sites.ts';
 
 const tableAddress = (site: SiteUnderTest) => `${site.results}?evt=${site.event}&r=${site.overall}`;
 
-test('a visitor finds the results from the front page', async ({ page, site }) => {
+test('a visitor finds the results from the front page', async ({ page, site, isMobile }) => {
 	await page.goto('/');
-	// On some sites the results are the front page.
-	if (site.results !== '/') await page.getByRole('link', { name: 'Ver os resultados' }).click();
+	// On some sites the results are the front page. On the others the link is
+	// in the bar; a phone has no room for it there, so it is in the menu.
+	if (site.results !== '/') {
+		if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
+		await page.getByRole('link', { name: 'Resultados', exact: true }).click();
+	}
 	await expect(page).toHaveURL(site.results);
 	await expect(page.getByRole('heading', { level: 1 })).not.toBeEmpty();
 	await expect(page.getByRole('table').first()).toBeVisible();
