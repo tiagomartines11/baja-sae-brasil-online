@@ -15,6 +15,7 @@ final class Conflict
      * @param array<string, array{typed: mixed, stored: mixed}> $fields the fields that differ, by code
      * @param string|null $by the username, null when the log does not say
      * @param string|null $at "Y-m-d H:i:s"
+     * @param string|null $entry in a rolling prova, the id the entry has now (RollingEntries)
      */
     public function __construct(
         public readonly int $version,
@@ -22,6 +23,7 @@ final class Conflict
         public readonly array $fields,
         public readonly ?string $by,
         public readonly ?string $at,
+        public readonly ?string $entry = null,
     ) {
     }
 }

@@ -21,23 +21,27 @@ final class SaveOutcome
     /** Something broke. Nothing was stored. */
     public const FAILED = 'failed';
 
-    /** @param array<string, string> $errors field code => message for the judge */
+    /**
+     * @param array<string, string> $errors field code => message for the judge
+     * @param int|null $version the car's version now, when the save was accepted
+     */
     private function __construct(
         public readonly string $status,
         public readonly array $errors = [],
         public readonly ?Conflict $conflict = null,
         public readonly bool $clearing = false,
+        public readonly ?int $version = null,
     ) {
     }
 
-    public static function saved(): self
+    public static function saved(int $version): self
     {
-        return new self(self::SAVED);
+        return new self(self::SAVED, version: $version);
     }
 
-    public static function unchanged(): self
+    public static function unchanged(int $version): self
     {
-        return new self(self::UNCHANGED);
+        return new self(self::UNCHANGED, version: $version);
     }
 
     /** @param array<string, string> $errors */

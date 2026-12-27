@@ -76,7 +76,7 @@ final class ScoreSaver
             // it is not a conflict. And it is not a save: were it counted as
             // one, another judge would be refused with nothing to show.
             if (self::differences($typed, $read->values) === []) {
-                return [SaveOutcome::unchanged(), []];
+                return [SaveOutcome::unchanged($read->version), []];
             }
             if ($openedVersion !== null && $openedVersion !== $read->version) {
                 return [$this->refuse($read, $typed, false), []];
@@ -90,7 +90,7 @@ final class ScoreSaver
             ScoreRows::write($read, $isLaps ? array_merge($read->values, $typed) : $typed);
             ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, $changed);
             Recalculations::request($this->eventId, $this->provaId, self::anySensitive($fields, $changed) ? null : $car);
-            return [SaveOutcome::saved(), $changed];
+            return [SaveOutcome::saved($read->version + 1), $changed];
         });
     }
 
@@ -114,12 +114,66 @@ final class ScoreSaver
                 return [SaveOutcome::invalid($errors), []];
             }
             $car = (int) $equipe->getEquipeId();
-            $entry = [...self::values($fields, $post, []), 'ts' => time()];
+            $entry = [...self::values($fields, $post, []), RollingEntries::TIME => time()];
             $read = ScoreRows::read($this->eventId, $this->provaId, $car, true);
-            ScoreRows::write($read, [...$read->values, 'entries' => [...(array) ($read->values['entries'] ?? []), $entry]]);
+            ScoreRows::write($read, RollingEntries::add($read->values, $entry));
             ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, $entry);
             Recalculations::request($this->eventId, $this->provaId);
-            return [SaveOutcome::saved(), []];
+            return [SaveOutcome::saved($read->version + 1), []];
+        });
+    }
+
+    /**
+     * A rolling prova: corrects one entry of the car's list. It keeps its
+     * place, its time, and any value the form does not have.
+     *
+     * Unlike adding, this can conflict: it says what the entry becomes, and
+     * the person decided that looking at the list of $openedVersion.
+     *
+     * @param string $entryId as RollingEntries::of() named it
+     */
+    public function correctEntry(int $car, string $entryId, array $post, int $openedVersion): SaveOutcome
+    {
+        return $this->attempt(false, $car, $post, function () use ($car, $entryId, $post, $openedVersion): array {
+            $fields = $this->currentFields();
+            $errors = EntryValidator::forRolling($fields)->errors($post);
+            if ($errors !== []) {
+                return [SaveOutcome::invalid($errors), []];
+            }
+            $typed = self::values($fields, $post, []);
+            $read = ScoreRows::read($this->eventId, $this->provaId, $car, true);
+            $before = RollingEntries::of($read->values)[$entryId] ?? null;
+            if ($before !== null && self::differences($typed, $before) === []) {
+                return [SaveOutcome::unchanged($read->version), []];
+            }
+            if ($before === null || $openedVersion !== $read->version) {
+                return [$this->refuse($read, $typed, false, $entryId), []];
+            }
+            $after = array_merge($before, $typed);
+            ScoreRows::write($read, RollingEntries::replace($read->values, $entryId, $after));
+            ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, ['CORRIGIDO' => 'lançamento', 'antes' => $before, 'depois' => $after]);
+            Recalculations::request($this->eventId, $this->provaId);
+            return [SaveOutcome::saved($read->version + 1), []];
+        });
+    }
+
+    /**
+     * A rolling prova: removes one entry of the car's list. With the last
+     * one, the car is again as if it had never had any.
+     */
+    public function removeEntry(int $car, string $entryId, int $openedVersion): SaveOutcome
+    {
+        return $this->attempt(true, $car, [], function () use ($car, $entryId, $openedVersion): array {
+            $read = ScoreRows::read($this->eventId, $this->provaId, $car, true);
+            $entry = RollingEntries::of($read->values)[$entryId] ?? null;
+            if ($entry === null || $openedVersion !== $read->version) {
+                return [$this->refuse($read, [], true, $entryId), []];
+            }
+            $left = RollingEntries::remove($read->values, $entryId);
+            $left === [] ? ScoreRows::delete($read) : ScoreRows::write($read, $left);
+            ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, ['REMOVIDO' => 'lançamento', 'antes' => $entry]);
+            Recalculations::request($this->eventId, $this->provaId);
+            return [SaveOutcome::saved($read->version + 1), []];
         });
     }
 
@@ -139,7 +193,7 @@ final class ScoreSaver
             $typedFields = self::values($fields, $post, $isLaps ? ManualScoreFields::LAP_FIELDS : []);
             $read = ScoreRows::read($this->eventId, $this->provaId, $car, true);
             if (!$read->exists) {
-                return [SaveOutcome::unchanged(), []];
+                return [SaveOutcome::unchanged($read->version), []];
             }
             if ($openedVersion !== null && $openedVersion !== $read->version) {
                 return [$this->refuse($read, $typedFields, true), []];
@@ -148,19 +202,19 @@ final class ScoreSaver
                 $empty = array_fill_keys(array_keys($typedFields), null);
                 $changed = self::differences($empty, $read->values);
                 if ($changed === []) {
-                    return [SaveOutcome::unchanged(), []];
+                    return [SaveOutcome::unchanged($read->version), []];
                 }
                 ScoreRows::write($read, array_merge($read->values, $empty));
                 ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, ['DELETED' => 'campos manuais']);
                 Recalculations::request($this->eventId, $this->provaId);
-                return [SaveOutcome::saved(), $changed];
+                return [SaveOutcome::saved($read->version + 1), $changed];
             }
             ScoreRows::delete($read);
             ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, ['DELETED' => '---']);
             // The other cars' points are relative to the best one, which may
             // have been this one.
             Recalculations::request($this->eventId, $this->provaId);
-            return [SaveOutcome::saved(), []];
+            return [SaveOutcome::saved($read->version + 1), []];
         });
     }
 
@@ -217,20 +271,37 @@ final class ScoreSaver
         return $this->prova->getParamsInputs();
     }
 
-    /** Writes both values to the log: the stored ones and the ones that were refused. */
-    private function refuse(ScoreRow $stored, array $typed, bool $clearing): SaveOutcome
+    /**
+     * Writes both values to the log: the stored ones and the ones that were refused.
+     *
+     * @param string|null $entryId in a rolling prova, the entry the person was changing
+     */
+    private function refuse(ScoreRow $stored, array $typed, bool $clearing, ?string $entryId = null): SaveOutcome
     {
+        $values = $stored->values;
+        $exists = $stored->exists;
+        $entry = null;
+        if ($entryId !== null) {
+            // The same entry, wherever it is in the list now. If its content
+            // changed too, nothing says which one it was: it counts as gone.
+            $content = strstr($entryId, '-');
+            $entries = RollingEntries::of($stored->values);
+            $entry = isset($entries[$entryId]) ? $entryId
+                : (array_values(array_filter(array_keys($entries), static fn(string $id): bool => strstr($id, '-') === $content))[0] ?? null);
+            $values = $entry === null ? [] : $entries[$entry];
+            $exists = $entry !== null;
+        }
         $fields = [];
-        foreach (array_keys(self::differences($typed, $stored->values)) as $code) {
-            $fields[$code] = ['typed' => $typed[$code], 'stored' => $stored->values[$code] ?? null];
+        foreach (array_keys(self::differences($typed, $values)) as $code) {
+            $fields[$code] = ['typed' => $typed[$code], 'stored' => $values[$code] ?? null];
         }
         [$by, $at] = $this->lastSave($stored->car);
         ScoreLog::write($this->user, $this->eventId, $this->provaId, $stored->car, [
             ScoreLog::REFUSED => ($clearing ? 'apagar: ' : '') . 'outra pessoa mudou esta nota depois que a tela foi aberta',
             'digitado' => (object) array_map(fn(array $field) => $field['typed'], $fields),
-            'gravado' => $stored->exists ? (object) array_map(fn(array $field) => $field['stored'], $fields) : null,
+            'gravado' => $exists ? (object) array_map(fn(array $field) => $field['stored'], $fields) : null,
         ]);
-        return SaveOutcome::conflict(new Conflict($stored->version, !$stored->exists, $fields, $by, $at), $clearing);
+        return SaveOutcome::conflict(new Conflict($stored->version, !$exists, $fields, $by, $at, $entry), $clearing);
     }
 
     /**
