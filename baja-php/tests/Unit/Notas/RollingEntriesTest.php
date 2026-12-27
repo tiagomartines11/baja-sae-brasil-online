@@ -46,6 +46,35 @@ final class RollingEntriesTest extends TestCase
         $this->assertArrayNotHasKey($id, RollingEntries::of(['entries' => [['PTS' => 6.0] + self::FIRST]]));
     }
 
+    /**
+     * Ana has the first entry open. Meanwhile somebody corrects it, or
+     * removes one before it. Ana must be shown what THAT entry holds now,
+     * and be told that it is gone only when it is.
+     */
+    public function testAnEntryIsFoundAgainAfterTheListChanged(): void
+    {
+        $third = ['ts' => 3000] + self::FIRST;
+        $id = array_keys(RollingEntries::of(['entries' => [self::FIRST, self::SECOND, $third]]))[1];
+        $corrected = ['PTS' => 99.0] + self::SECOND;
+        $idOf = static fn(array $list, int $place): string => array_keys(RollingEntries::of(['entries' => $list]))[$place];
+
+        $this->assertSame($id, RollingEntries::find(['entries' => [self::FIRST, self::SECOND]], $id), 'nothing happened to it');
+        $this->assertSame($idOf([self::SECOND, $third], 0), RollingEntries::find(['entries' => [self::SECOND, $third]], $id), 'one before it was removed');
+        $this->assertSame($idOf([self::FIRST, $corrected, $third], 1), RollingEntries::find(['entries' => [self::FIRST, $corrected, $third]], $id), 'it was corrected');
+        $this->assertNull(RollingEntries::find(['entries' => [self::FIRST, $third]], $id), 'it was removed');
+    }
+
+    /** Two judges punish the same car in the same second. The second entry gets the next free one, or nothing could tell them apart. */
+    public function testTwoEntriesOfACarNeverHaveTheSameTime(): void
+    {
+        $values = [];
+        for ($i = 0; $i < 3; $i++) {
+            $values = RollingEntries::add($values, self::FIRST);
+        }
+
+        $this->assertSame([1000, 1001, 1002], array_column($values['entries'], 'ts'));
+    }
+
     public function testCorrectingChangesOnlyThatEntry(): void
     {
         $values = ['entries' => [self::FIRST, self::SECOND]];

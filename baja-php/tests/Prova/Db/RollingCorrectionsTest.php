@@ -141,6 +141,24 @@ final class RollingCorrectionsTest extends JudgeWorldTestCase
         $this->assertEquals([5, 10], $this->points());
     }
 
+    /** Bruno corrected the very entry Ana is correcting: she is shown his value beside hers. */
+    public function testCorrectingAnEntrySomebodyCorrected(): void
+    {
+        [$version, $ids] = $this->open();
+        JudgeWorld::asInARequest(fn() => $this->saver($this->world->otherJudge)->correctEntry(self::CAR, $ids[1], ['PTS' => '40', 'MOT' => 'Excesso'], $version));
+
+        $refused = JudgeWorld::asInARequest(fn() => $this->saver()->correctEntry(self::CAR, $ids[1], ['PTS' => '5', 'MOT' => 'Excesso'], $version));
+
+        $this->assertSame(SaveOutcome::CONFLICT, $refused->status);
+        $this->assertFalse($refused->conflict->deleted);
+        $this->assertEquals(['PTS' => ['typed' => 5.0, 'stored' => 40.0]], $refused->conflict->fields);
+        $this->assertEquals([5, 40, 10], $this->points());
+
+        $again = JudgeWorld::asInARequest(fn() => $this->saver()->correctEntry(self::CAR, $refused->conflict->entry, ['PTS' => '5', 'MOT' => 'Excesso'], $refused->conflict->version));
+        $this->assertSame(SaveOutcome::SAVED, $again->status);
+        $this->assertEquals([5, 5, 10], $this->points());
+    }
+
     /** Bruno removed the very entry Ana is correcting: she is told that it is gone. */
     public function testCorrectingAnEntrySomebodyRemoved(): void
     {

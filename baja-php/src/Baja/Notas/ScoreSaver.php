@@ -331,13 +331,8 @@ final class ScoreSaver
         $exists = $stored->exists;
         $entry = null;
         if ($entryId !== null) {
-            // The same entry, wherever it is in the list now. If its content
-            // changed too, nothing says which one it was: it counts as gone.
-            $content = strstr($entryId, '-');
-            $entries = RollingEntries::of($stored->values);
-            $entry = isset($entries[$entryId]) ? $entryId
-                : (array_values(array_filter(array_keys($entries), static fn(string $id): bool => strstr($id, '-') === $content))[0] ?? null);
-            $values = $entry === null ? [] : $entries[$entry];
+            $entry = RollingEntries::find($stored->values, $entryId);
+            $values = $entry === null ? [] : RollingEntries::of($stored->values)[$entry];
             $exists = $entry !== null;
         }
         $fields = [];

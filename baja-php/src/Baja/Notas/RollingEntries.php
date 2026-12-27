@@ -36,15 +36,45 @@ final class RollingEntries
     {
         $entries = [];
         foreach (self::list($values) as $index => $entry) {
-            $entries[($index + 1) . '-' . substr(hash('sha256', (string) json_encode($entry)), 0, 12)] = $entry;
+            $entries[($index + 1) . '-' . self::fingerprint($entry[self::TIME] ?? $entry) . self::fingerprint($entry)] = $entry;
         }
         return $entries;
     }
 
-    /** @return array<string, mixed> the car's values with one more entry */
+    /**
+     * The same entry in the list of now, whoever changed the list since the
+     * id was given: at another place, because one before it was removed, or
+     * with other values, because somebody corrected it. A correction keeps
+     * the time the entry was typed, and that is what tells it apart.
+     *
+     * @return ?string the id it has now; null when it is gone
+     */
+    public static function find(array $values, string $id): ?string
+    {
+        $ids = array_keys(self::of($values));
+        $print = substr((string) strstr($id, '-'), 1);
+        $alike = static fn(int $length): array => array_filter($ids, static fn(string $now): bool => str_starts_with(substr((string) strstr($now, '-'), 1), substr($print, 0, $length)));
+        return in_array($id, $ids, true) ? $id : (array_values($alike(12))[0] ?? array_values($alike(6))[0] ?? null);
+    }
+
+    private static function fingerprint(mixed $content): string
+    {
+        return substr(hash('sha256', (string) json_encode($content)), 0, 6);
+    }
+
+    /**
+     * The time tells the car's entries apart (find()), so two of one car
+     * never have the same: the later gets the next free second.
+     *
+     * @return array<string, mixed> the car's values with one more entry
+     */
     public static function add(array $values, array $entry): array
     {
-        return self::with($values, [...self::list($values), $entry]);
+        $list = self::list($values);
+        while (isset($entry[self::TIME]) && in_array($entry[self::TIME], array_column($list, self::TIME), true)) {
+            $entry[self::TIME]++;
+        }
+        return self::with($values, [...$list, $entry]);
     }
 
     /** @return array<string, mixed> the car's values with that entry changed */
