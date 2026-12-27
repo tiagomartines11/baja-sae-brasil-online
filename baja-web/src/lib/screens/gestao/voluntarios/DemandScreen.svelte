@@ -65,7 +65,7 @@
 			{#if demand.has_approval}
 				<Notice kind="warn" title="A seleção já tem aprovação">Mudar a demanda faz a aprovação deixar de valer: será preciso rodar e aprovar de novo.</Notice>
 			{:else if demand.published_at !== null}
-				<Notice kind="info" title="O resultado já foi publicado">Numa linha que já tem gente, só dá para mudar a nota e pedir mais pessoas.</Notice>
+				<Notice kind="info" title="O resultado já foi publicado">Numa linha que já tem gente, só dá para mudar a observação e pedir mais pessoas.</Notice>
 			{:else if demand.kind === 'presenca' && demand.hours === null}
 				<Notice kind="warn" title="Faltam as horas de um dia normal">{demand.sees_all ? 'Informe-as nos ajustes. Até lá, cada linha precisa das suas próprias horas.' : 'O RH ainda vai informá-las. Até lá, cada linha precisa das suas próprias horas.'}</Notice>
 			{/if}

@@ -92,7 +92,7 @@
 			<select class="input" bind:value={credential}><option value={null}>Nenhuma</option>{#each demand.credentials as { id, name } (id)}<option value={id}>{name}</option>{/each}</select>
 		</label>
 	{/if}
-	<label><span>Nota</span><input class="input" type="text" maxlength="200" bind:value={note} /></label>
+	<label><span>Observação</span><input class="input" type="text" maxlength="200" bind:value={note} /></label>
 	{#if line !== null}
 		<details ontoggle={(event) => event.currentTarget.open && loadChanges()}>
 			<summary>O que já mudou</summary>

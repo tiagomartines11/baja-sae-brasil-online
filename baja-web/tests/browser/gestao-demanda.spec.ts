@@ -113,7 +113,7 @@ test('a line with everything, closing it, and every day side by side', async ({ 
 	await dialog.getByRole('combobox', { name: 'Cargo', exact: true }).selectOption({ label: 'Juiz' });
 	await expect(only).toBeChecked();
 	await only.uncheck();
-	await dialog.getByLabel('Nota').fill('Trazer calçado fechado');
+	await dialog.getByLabel('Observação').fill('Trazer calçado fechado');
 	await dialog.getByRole('button', { name: 'Salvar' }).click();
 	await expect(outcome(page)).toHaveText('Salvo: Projeto → Final (Juiz ou acima), 4.');
 	const line = page.getByRole('row').filter({ hasText: 'Projeto → Final' });

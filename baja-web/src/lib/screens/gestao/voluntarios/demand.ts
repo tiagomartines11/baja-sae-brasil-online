@@ -90,7 +90,7 @@ const SAID: [string, (line: Then) => string][] = [
 	['Horas', (line) => (line.hours === null ? 'dia normal' : hoursLine(line.hours))],
 	['Cargo', (line) => (line.committee ? COMMITTEE : line.rank === null ? 'qualquer' : line.rank_only ? `só ${line.rank}` : `${line.rank} ou acima`)],
 	['Credencial', (line) => line.credential ?? 'nenhuma'],
-	['Nota', (line) => line.note ?? 'nenhuma']
+	['Observação', (line) => line.note ?? 'nenhuma']
 ];
 
 /** What happened to a line: "Criada, com 6 pessoas", "Pessoas: de 6 para 8", "Fechada". */

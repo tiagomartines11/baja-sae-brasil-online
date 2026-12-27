@@ -25,7 +25,7 @@
 {:else}
 	<table>
 		<thead>
-			<tr>{#if canMark}<th class="mark"><span class="visually-hidden">Marcar</span></th>{/if}<th>Atividades</th><th class="people">Pessoas</th><th class="hours">Horas</th><th class="who">Quem pode</th><th class="note">Nota</th><th class="actions"><span class="visually-hidden">O que fazer</span></th></tr>
+			<tr>{#if canMark}<th class="mark"><span class="visually-hidden">Marcar</span></th>{/if}<th>Atividades</th><th class="people">Pessoas</th><th class="hours">Horas</th><th class="who">Quem pode</th><th class="note">Observação</th><th class="actions"><span class="visually-hidden">O que fazer</span></th></tr>
 		</thead>
 		<tbody>
 			{#each rows as row (row.key)}
