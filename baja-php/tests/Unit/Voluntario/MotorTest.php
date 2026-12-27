@@ -239,6 +239,66 @@ final class MotorTest extends TestCase
         $this->assertSame('selecionado', $quem($local, ['credencial_local' => 1])['resultado']);
     }
 
+    /**
+     * Four places, each asking for something else, and two people of the same
+     * rank. Ana is Comitê at this event, Bia is not. A place for exactly that
+     * rank is for Bia only: Ana would count as Comitê, and there would be one
+     * assessor less than HR planned. "Or above" looks only at the rank.
+     */
+    public function testComiteAndARankAreDifferentPlaces(): void
+    {
+        $assessor = ['codigo' => 'assessor', 'nome' => 'Assessor', 'ordem' => 2];
+        [$ana, $bia] = [['comite' => true] + self::pessoa('ana'), ['comite' => false] + self::pessoa('bia')];
+        foreach ([
+            'Comitê' => [['comite' => true], true, false],
+            'exactly assessor' => [['cargo' => $assessor + ['exato' => true]], false, true],
+            'assessor or above' => [['cargo' => $assessor + ['exato' => false]], true, true],
+            'anybody' => [[], true, true],
+        ] as $caso => [$pede, $servAna, $servBia]) {
+            $linha = self::linha(1, '18', 1, self::PROJETO, $pede);
+            $this->assertSame([$servAna, $servBia], [Motor::aceita($linha, $ana), Motor::aceita($linha, $bia)], $caso);
+        }
+        $local = ['credencial' => ['codigo' => 'local', 'nome' => 'Equipe local']];
+        $this->assertFalse(Motor::aceita(self::linha(1, '18', 1, self::PROJETO, ['comite' => true] + $local), $ana), 'the credential is asked of Comitê too');
+    }
+
+    /**
+     * Ana could take any of three places of the 18th. She goes to the one for
+     * Comitê, which nobody else can take, and Bia still finds hers. The order
+     * of the lines makes no difference.
+     */
+    public function testSomebodyOfTheCommitteeTakesTheCommitteesPlaceFirst(): void
+    {
+        $assessor = ['cargo' => ['codigo' => 'assessor', 'nome' => 'Assessor', 'ordem' => 2, 'exato' => false]];
+        $linhas = [self::linha(1, '18', 1, self::PROJETO), self::linha(2, '18', 1, self::PROJETO, $assessor), self::linha(3, '18', 1, self::PROJETO, ['comite' => true])];
+        foreach ([$linhas, array_reverse($linhas)] as $demanda) {
+            $r = Motor::decidir(self::mundo(demanda: $demanda), [7 => ['comite' => true] + self::pessoa('ana', dias: ['18'])], 'x');
+            $this->assertSame([3], $r[7]['lugares']);
+        }
+    }
+
+    /** Whoever waits because of this reads the reason: no place takes Comitê, or theirs were taken. */
+    public function testTheReasonsSayComite(): void
+    {
+        $exato = ['cargo' => ['codigo' => 'assessor', 'nome' => 'Assessor', 'ordem' => 2, 'exato' => true]];
+        $ana = ['comite' => true] + self::pessoa('ana', dias: ['18']);
+        $motivo = static fn(array $pede, array $pessoas) => Motor::decidir(self::mundo(demanda: [self::linha(1, '18', 1, self::PROJETO, $pede)]), $pessoas, 'x')[7]['motivo'];
+        $this->assertStringContainsString('as linhas que pedem só o cargo dela não aceitam quem é Comitê', $motivo($exato, [7 => $ana]));
+        $this->assertStringContainsString('as credenciais desta pessoa, que é Comitê neste evento', $motivo(['credencial' => ['codigo' => 'local', 'nome' => 'Equipe local']], [7 => $ana]));
+        $this->assertStringContainsString('que é Comitê neste evento, já estavam ocupados', Motor::decidir(self::mundo(self::COMITE, demanda: [self::linha(1, '18', 1, self::PROJETO, ['comite' => true])]), [
+            7 => $ana, 8 => ['comite' => true] + self::pessoa('bia', ['comite_nacional' => 1], ['18']),
+        ], 'x')[7]['motivo']);
+    }
+
+    /** A run of before this existed has lines and people without the word "comite". Done again, it gives the same: nobody was Comitê, and no line asked for it. */
+    public function testOldRunsStillGiveTheSame(): void
+    {
+        $exato = ['cargo' => ['codigo' => 'assessor', 'nome' => 'Assessor', 'ordem' => 2, 'exato' => true]];
+        $linha = self::linha(1, '18', 1, self::PROJETO, $exato);
+        $this->assertArrayNotHasKey('comite', $linha);
+        $this->assertSame([1], Motor::decidir(self::mundo(demanda: [$linha]), [7 => self::pessoa('ana', dias: ['18'])], 'x')[7]['lugares']);
+    }
+
     /** The place is from 8:00 to 18:00. Whoever can only work in the afternoon does not fit, and whoever gave no days at all reads that. */
     public function testTheHoursCount(): void
     {
@@ -677,8 +737,10 @@ final class MotorTest extends TestCase
             $this->assertSame(array_unique($dias), $dias);
             foreach ($p['lugares'] as $l) {
                 $ocupadas[$l]++;
-                $this->assertTrue(Motor::aceita($linhas[$l], $pessoas[$id]['fatos']));
+                $this->assertTrue(Motor::aceita($linhas[$l], $pessoas[$id]));
                 $this->assertFalse(Motor::vedada($linhas[$l], $pessoas[$id]), 'also when they were moved');
+                $this->assertFalse($pessoas[$id]['comite'] && ($linhas[$l]['cargo']['exato'] ?? false), 'Comitê on a place for exactly one rank');
+                $this->assertFalse(!$pessoas[$id]['comite'] && $linhas[$l]['comite'], 'somebody else on a place for Comitê');
                 $this->assertContains("{$linhas[$l]['dia']} 00:00:00", array_column($pessoas[$id]['periodos'], 0));
             }
         }
@@ -688,7 +750,7 @@ final class MotorTest extends TestCase
         if (count($grupos['selecionado']) < 160) {
             foreach ($grupos['lista_de_espera'] as $id) { // There was room for more people, so nobody waiting fits any place that is still open.
                 foreach ($linhas as $l => $linha) {
-                    $podia = Motor::aceita($linha, $pessoas[$id]['fatos']) && !Motor::vedada($linha, $pessoas[$id]) && in_array("{$linha['dia']} 00:00:00", array_column($pessoas[$id]['periodos'], 0), true);
+                    $podia = Motor::aceita($linha, $pessoas[$id]) && !Motor::vedada($linha, $pessoas[$id]) && in_array("{$linha['dia']} 00:00:00", array_column($pessoas[$id]['periodos'], 0), true);
                     $this->assertFalse($podia && $ocupadas[$l] < $linha['quantidade'], "person $id, line $l");
                 }
             }
@@ -709,8 +771,11 @@ final class MotorTest extends TestCase
                 [$codigo, $ordem] = $cargos[$dado->getInt(0, 2)];
                 $demanda[] = self::linha(count($demanda) + 1, $dia, $dado->getInt(3, 7), 101 + $i, [
                     'cargo' => $sorte(60) ? ['codigo' => $codigo, 'nome' => $codigo, 'ordem' => $ordem, 'exato' => (bool) $sorte(15)] : null,
-                    'credencial' => $sorte(5) ? ['codigo' => 'local', 'nome' => 'Equipe local'] : null,
+                    'credencial' => $sorte(5) ? ['codigo' => 'local', 'nome' => 'Equipe local'] : null, 'comite' => false,
                 ]);
+                if ($i % 12 === 11) { // Two lines a day are for Comitê.
+                    $demanda[array_key_last($demanda)] = ['comite' => true, 'cargo' => null] + end($demanda);
+                }
             }
         }
         $pessoas = [];
@@ -722,7 +787,7 @@ final class MotorTest extends TestCase
                 'cargo' => $codigo, 'cargo_ordem' => $ordem, 'novato' => $novato, 'eventos' => $novato ? 0 : $dado->getInt(1, 8), 'comite_nacional' => $sorte(5), 'comite_regional' => $sorte(8), 'credencial_local' => $sorte(10),
                 'relatorios_em_dia' => $sorte(3) ? null : $sorte(40), 'dias_escassos' => count(array_intersect($dias, ['18', '19'])), 'ficou_de_fora' => $sorte(20), 'situacao' => $sorte(2) ? 'suspenso' : 'regular',
             ], $dias, [
-                'cadastro' => $sorte(4) ? 'em_analise' : 'aprovado', 'cpf_em_conflito' => (bool) $sorte(1), 'pedido' => $i <= 8 ? $i : 0,
+                'comite' => $i % 12 === 0, 'cadastro' => $sorte(4) ? 'em_analise' : 'aprovado', 'cpf_em_conflito' => (bool) $sorte(1), 'pedido' => $i <= 8 ? $i : 0,
                 'preferencia' => [$dado->getInt(101, 124) => 1, $dado->getInt(101, 124) => 2], 'experiencia' => $novato ? [] : [$dado->getInt(101, 124) => $dado->getInt(1, 5)],
                 ...($i % 10 === 0 ? self::relacao('restrito', range(101, 112)) : []),
             ]);

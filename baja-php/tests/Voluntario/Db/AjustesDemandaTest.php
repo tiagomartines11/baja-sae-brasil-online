@@ -167,7 +167,7 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
         [$l] = $this->s->demandas->listar($this->rodada, $this->rh);
         $this->assertSame([$linha, '2099-03-20 20:00:00', '2099-03-21 02:00:00', true, 3, 0, 'aberta', 'à noite', true], [$l['demanda_id'], $l['inicio'], $l['fim'], $l['horas_proprias'], $l['quantidade'], $l['ocupadas'], $l['estado'], $l['nota'], $l['pode_editar']]);
         $this->assertSame(['Final', 'Tenda 1', 'Projeto'], array_column($l['atividades'], 'nome'));
-        $this->assertSame(['assessor', false], [$l['cargo']['codigo'], $l['cargo']['exato']]);
+        $this->assertSame(['assessor', true], [$l['cargo']['codigo'], $l['cargo']['exato']], 'exactly that rank, unless the page says "or above"');
 
         $this->assertNull($this->s->demandas->mudancas($linha, $this->rh)[0]['antes']);
         $this->s->demandas->fechar($linha, $this->rh);

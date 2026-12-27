@@ -123,7 +123,7 @@ final class Candidatos
     }
 
     /**
-     * Who on the waitlist fits this place: they can work then, and have the rank and the credential. In the order of the selection.
+     * Who on the waitlist fits this place: they can work then, and are what it asks for (Comitê, a rank, a credential). In the order of the selection.
      *
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, ordem (null: signed up after the selection), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), experiencia (events in these activities),
      *         preferencia (their place for it, or null), outros_lugares (other open lines they fit: demanda_id, dia, atividades), avisos (in words: registration not approved, answer about teams not evaluated, teams they stay away from, and what confirmar is about),
@@ -197,7 +197,7 @@ final class Candidatos
             foreach (array_unique($demandaIds) as $id) {
                 $l = $abertas[$id] ?? throw new Recusado(Recusado::EM_USO, 'Este lugar já foi preenchido, foi fechado ou já passou. Veja de novo os lugares abertos.');
                 if (!Motor::podeFazer($l, $p) || isset($dias[(string) $l['dia']])) {
-                    throw new Recusado(Recusado::VALOR_INVALIDO, 'Esta pessoa não cabe nestes lugares: confira os dias e horários, o cargo e a credencial, as atividades de que ela fica fora pelo vínculo com uma equipe, e um lugar só por dia.');
+                    throw new Recusado(Recusado::VALOR_INVALIDO, 'Esta pessoa não cabe nestes lugares: confira os dias e horários, o que o lugar pede (Comitê, cargo ou credencial), as atividades de que ela fica fora pelo vínculo com uma equipe, e um lugar só por dia.');
                 }
                 $dias[(string) $l['dia']] = $id;
             }

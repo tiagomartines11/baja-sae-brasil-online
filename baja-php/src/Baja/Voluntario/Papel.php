@@ -18,8 +18,9 @@ use Baja\Pessoa\Pessoas;
  * one, where the same person is shown by their rank. And the other way round.
  * A round with no event yet goes by the program of its campaign.
  *
- * IT IS NOT A RANK. A place that asks for a rank looks at the rank, never at
- * this. So whatever returns this returns the rank next to it, as "cargo".
+ * IT IS NOT A RANK. A line of the demand asks for Comitê or for a rank, and
+ * they are different places (Selecao\Motor::aceita). So whatever returns this
+ * returns the rank next to it, as "cargo".
  */
 final class Papel
 {

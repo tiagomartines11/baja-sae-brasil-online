@@ -3163,6 +3163,7 @@
     <column name="quantidade" phpName="Quantidade" type="SMALLINT" required="true"/>
     <column name="cargo_id" phpName="CargoId" type="INTEGER" description="the rank needed. Empty: any"/>
     <column name="cargo_exato" phpName="CargoExato" type="BOOLEAN" required="true" defaultValue="false" description="1: that rank only. 0: that one or higher"/>
+    <column name="pede_comite" phpName="PedeComite" type="BOOLEAN" required="true" defaultValue="false" description="1: asks for whoever is Comite at the event. Never together with a rank"/>
     <column name="tipo_credencial_id" phpName="TipoCredencialId" type="INTEGER" description="the credential needed. Empty: none"/>
     <column name="nota" phpName="Nota" type="VARCHAR" size="200"/>
     <column name="estado" phpName="Estado" type="VARCHAR" size="10" required="true" defaultValue="aberta" description="aberta or fechada (no longer needed)"/>

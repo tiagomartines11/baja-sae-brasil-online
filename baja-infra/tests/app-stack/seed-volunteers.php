@@ -139,6 +139,8 @@ foreach (['presencial', 'relatorios'] as $code) {
     $s->rodadas->vincularEvento($closedRounds[$code] = $s->rodadas->idDaRodada(CLOSED, $code), '26BR');
 }
 $hr = UserQuery::create()->findOneByUsername('superadmin');
+// Who gets a place in its reports has to confirm it.
+$s->itens->salvar($closedRounds['relatorios'], 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59']);
 
 // ---- The people ------------------------------------------------------------
 
