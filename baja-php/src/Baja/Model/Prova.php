@@ -113,10 +113,13 @@ class Prova extends BaseProva
      *
      * A judge's save does not call this: it asks for a recalculation and
      * goes on (Recalculations::request() and afterAnswer()).
+     *
+     * @return bool false when it gave up waiting: the points come later
      */
-    public function refreshVarsAndPontos() {
-        Recalculations::runAndWait((string)$this->getEventoId(), (string)$this->getProvaId());
+    public function refreshVarsAndPontos(): bool {
+        $done = Recalculations::runAndWait((string)$this->getEventoId(), (string)$this->getProvaId());
         $this->reload();
+        return $done;
     }
 
     /**

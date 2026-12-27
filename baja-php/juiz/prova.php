@@ -6,6 +6,7 @@ use Baja\Model\EventoQuery;
 use Baja\Model\LogQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\Prova;
+use Baja\Notas\Recalculations;
 use Baja\Posicoes\EventGraph;
 use Baja\Posicoes\PosicoesRules;
 use Baja\Posicoes\Recalculation;
@@ -88,8 +89,8 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
     $backups = @json_decode($prova->getParamsBackup(), true);
 
     if (@$_REQUEST['act'] == 'Refresh Pontos') {
-        $prova->refreshVarsAndPontos();
-        header("Location: prova.php?id=".$_page); exit;
+        $pronto = $prova->refreshVarsAndPontos();
+        header("Location: prova.php?id=".$_page.($pronto ? '' : '&pontos=calculando')); exit;
     }
 
     $bkNomeados = [];
@@ -152,11 +153,12 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
             $prova->setParams($params->valor);
             $prova->save();
 
+            $pronto = true;
             if (isset($_POST['refresh']) && $_POST['refresh']=='1') {
-                $prova->refreshVarsAndPontos();
+                $pronto = $prova->refreshVarsAndPontos();
             }
 
-            header("Location: prova.php?id=".$_page); exit;
+            header("Location: prova.php?id=".$_page.($pronto ? '' : '&pontos=calculando')); exit;
         }
     }
 
@@ -195,6 +197,15 @@ Template::printHeader("Detalhes de Prova", false);
                 </tr>
             </thead>
             <tbody>
+                <?php if (!$nova && ($_GET['pontos'] ?? '') === 'calculando') { // The recalculation took longer than the page waits. ?>
+                <tr>
+                    <?php if (Recalculations::isOutdated($currentEventId, $prova->getProvaId())) { ?>
+                    <td colspan="2" style="color: #a33c00; font-weight: bold;">As notas e a configuração estão salvas. Os pontos ainda estão sendo calculados e serão atualizados assim que o cálculo terminar, sem precisar clicar de novo. Para ver se já terminou, recarregue esta página.</td>
+                    <?php } else { ?>
+                    <td colspan="2" style="color: green; font-weight: bold;">O cálculo terminou: os pontos estão atualizados.</td>
+                    <?php } ?>
+                </tr>
+                <?php } ?>
                 <?php if ($erroJson !== null) { ?>
                 <tr>
                     <td colspan="2" style="color: red; font-weight: bold;">Parâmetros não salvos: o JSON é inválido (<?= htmlspecialchars($erroJson) ?>). Corrija o texto abaixo e salve de novo.</td>

@@ -188,6 +188,20 @@ final class Recalculations
     }
 
     /**
+     * Whether the points of the prova, or of one it feeds, do not include
+     * everything stored yet. For a page that gave up waiting.
+     */
+    public static function isOutdated(string $eventId, string $provaId): bool
+    {
+        foreach ([$provaId, ...EventGraph::load($eventId)->recalculationOrder([$provaId])] as $prova) {
+            if (self::isPending(self::mark($eventId, $prova))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * For the lap counting, which publishes the laps and works the points
      * out in ONE transaction. Runs $publish(true) holding the prova's lock
      * until after the commit; when somebody else is working the prova out,

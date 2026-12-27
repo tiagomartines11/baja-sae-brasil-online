@@ -84,7 +84,8 @@ per interruption and does not hold up the others.
 **Requests that show the new points** ("Refresh Pontos", saving a prova's or
 a resultado's configuration, `remote.php`) use the same marks and wait for
 the result, up to 10 seconds. Giving up is written to the log; the points
-follow later.
+follow later. The prova's configuration page also says so ("Os pontos ainda
+estão sendo calculados"), and that they are ready once it is loaded again.
 
 ### Locks
 

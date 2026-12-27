@@ -221,27 +221,62 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
 
     /**
      * An admin presses "Refresh Pontos" while somebody else has been working
-     * the prova out for a long time. The page waits 10 seconds, no more, and
-     * the log says that it gave up. The mark stays, so the points come later.
+     * the prova out for a long time. The page waits 10 seconds, no more.
+     * Coming back without a word would look as if the points were new, so it
+     * says that the scores are saved and the points are still being worked
+     * out. The log has a line too.
+     *
+     * "Atualizar" with "Refresh Pontos ao salvar" ticked is the same wait:
+     * here both are pressed at once, so that the test waits only once.
      */
-    public function testAPageGivesUpAfterTenSecondsAndSaysSoInTheLog(): void
+    public function testAPageThatGivesUpAfterTenSecondsSaysSo(): void
     {
+        $this->world->letJudgeManageTheEvent();
         $this->saveEntry('NOR', 1, self::normalFields('20.25'));
+        $press = fn(array $fields) => ['page' => 'prova.php', 'username' => $this->world->judge, 'event' => self::EVENT,
+            'get' => ['id' => 'NOR'], 'post' => ['_csrf' => $this->token()] + $fields];
+        $config = $this->world->one("SELECT params FROM prova WHERE evento_id = ? AND prova_id = 'NOR'", [self::EVENT]);
+        $buttons = [
+            $press(['act' => 'Refresh Pontos']),
+            $press(['act' => 'Atualizar', 'nome' => 'Nome novo', 'params' => (string)$config, 'refresh' => '1']),
+        ];
         $somebodyElse = WritableTestDatabase::separatePdo();
         $somebodyElse->query("SELECT GET_LOCK('contagem_" . self::EVENT . "_NOR_pontos', 0)")->fetchAll();
 
         $before = microtime(true);
-        $this->silently(fn() => ProvaQuery::create()->filterByEventoId(self::EVENT)->findOneByProvaId('NOR')->refreshVarsAndPontos());
+        $answers = $this->runPagesTogether($buttons);
         $seconds = microtime(true) - $before;
 
         $this->assertGreaterThan(9, $seconds);
-        $this->assertLessThan(13, $seconds);
+        $this->assertLessThan(14, $seconds);
+        $this->assertCount(2, $this->systemLines('NOR'));
         $this->assertStringContainsString('espera esgotada depois de 10 s', $this->systemLines('NOR')[0]['RECALCULO']);
         $this->assertTrue($this->world->isOutdated('NOR'));
+        foreach ($answers as $answer) {
+            $this->assertSame('prova.php?id=NOR&pontos=calculando', $answer['location']);
+        }
+        $page = fn() => $this->openPage(self::EVENT, 'prova.php', $this->world->judge, ['id' => 'NOR', 'pontos' => 'calculando'])['body'];
+        $this->assertStringContainsString('As notas e a configuração estão salvas. Os pontos ainda estão sendo calculados', $page());
+        $this->assertStringContainsString('Nome novo', $page(), 'the configuration really was saved');
 
+        // The other one lets go, and the points are worked out. The same page, loaded again, says so.
         $somebodyElse->query("SELECT RELEASE_LOCK('contagem_" . self::EVENT . "_NOR_pontos')")->fetchAll();
-        JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
+        $this->silently(fn() => Recalculations::run(self::EVENT, 'NOR'));
         $this->assertFalse($this->world->isOutdated('NOR'));
+        $this->assertStringContainsString('O cálculo terminou: os pontos estão atualizados.', $page());
+        $this->assertStringNotContainsString('ainda estão sendo calculados', $page());
+    }
+
+    /** Nobody is in the way: the points are ready when the page comes back, and it says nothing. */
+    public function testRefreshPontosThatFinishesSaysNothing(): void
+    {
+        $this->world->letJudgeManageTheEvent();
+
+        $answer = $this->runPage(['page' => 'prova.php', 'username' => $this->world->judge, 'event' => self::EVENT,
+            'get' => ['id' => 'NOR'], 'post' => ['_csrf' => $this->token(), 'act' => 'Refresh Pontos']]);
+
+        $this->assertSame('prova.php?id=NOR', $answer['location']);
+        $this->assertStringNotContainsString('pontos estão atualizados', $this->openPage(self::EVENT, 'prova.php', $this->world->judge, ['id' => 'NOR'])['body']);
     }
 
     /** The class also writes to PHP's error log, which here is the terminal. */
