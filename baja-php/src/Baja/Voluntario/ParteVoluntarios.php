@@ -19,7 +19,7 @@ final class ParteVoluntarios implements ParteDaPlataforma
         'contato.telefone' => [true, 'Para o RH falar com você, também pelo WhatsApp.'],
         'identificacao.nome' => [true, 'Sai assim no seu certificado.'],
         'identificacao.cpf' => [true, 'Identifica você de um ano para o outro, e é usado nos certificados.'],
-        'formacao.formacoes' => [true, 'Alguns eventos têm inscrições separadas para quem está na graduação.'],
+        'formacao.formacoes' => [true, 'Alguns eventos têm inscrições separadas para quem ainda não é formado.'],
         'trabalho.empresa' => [false, self::SO_PARA_VER],
         'trabalho.cidade' => [false, self::SO_PARA_VER],
         'trabalho.areas' => [false, self::SO_PARA_VER],

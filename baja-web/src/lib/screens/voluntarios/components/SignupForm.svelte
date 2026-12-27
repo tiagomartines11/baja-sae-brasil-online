@@ -1,0 +1,219 @@
+<!--
+	Signing up for one event, in one page: their history (asked once), the
+	event's own questions, whether the answer about teams is still true, and
+	last the commitment.
+-->
+<script lang="ts">
+	import { site } from '#site';
+	import { tick } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import type { CardOf } from '#lib/screens/perfil/cards.ts';
+	import HistoryCard from '#lib/screens/perfil/components/HistoryCard.svelte';
+	import { session } from '#lib/session/session.svelte.ts';
+	import { isSettled, type Question } from '../answers.ts';
+	import type { FormDraft } from '../formDraft.svelte.ts';
+	import { VOLUNTEER_PATH, type Signup } from '../nextStep.ts';
+	import { TeamsReply } from '../teamsReply.svelte.ts';
+	import AgreementText from './AgreementText.svelte';
+	import Field from './Field.svelte';
+	import TeamsAnswer from './TeamsAnswer.svelte';
+
+	export interface Sent {
+		signup: Signup;
+		warnings: string[];
+	}
+	let {
+		draft,
+		teams,
+		history: historyToAsk,
+		onsent
+	}: {
+		draft: FormDraft;
+		/** What they answered before, in their own words. */
+		teams: string | null;
+		/** The card, when they never said what they did at Baja. Null: it is not asked. */
+		history: CardOf<'history'> | null;
+		onsent: (answer: Sent) => void;
+	} = $props();
+
+	// The page makes a new one of these for another event.
+	// svelte-ignore state_referenced_locally
+	const reply = new TeamsReply(teams);
+	// svelte-ignore state_referenced_locally
+	let history = $state.raw(historyToAsk);
+	let historyError = $state('');
+	let isAddingHistory = $state(false);
+	const hasHistory = $derived(history === null || history.data.never_took_part || history.data.facts.length > 0);
+
+	let box = $state<HTMLElement>();
+	let isSent = false;
+
+	/** What they accept comes last, wherever HR wrote it. */
+	const isCommitment = (question: Question) => question.type === 'aceite';
+	const sections = $derived(
+		draft.sections
+			.map((section) => ({ ...section, questions: section.questions.filter((question) => !isCommitment(question) && !isSettled(question)) }))
+			.filter((section) => section.questions.length > 0)
+	);
+	const commitments = $derived(draft.sections.flatMap((section) => section.questions.filter(isCommitment)));
+
+	async function send(event: SubmitEvent) {
+		event.preventDefault();
+		historyError = hasHistory ? '' : 'Adicione um evento, ou marque "Nunca participei".';
+		// All of them, so that everything wrong is said at once.
+		const isRight = [draft.checkAll(), reply.check(), hasHistory].every(Boolean);
+		if (!isRight) return showWrong();
+		const answer = await draft.send<Sent>({ teams: reply.toSend });
+		if (answer !== null) {
+			isSent = true;
+			return onsent(answer);
+		}
+		if ('teams' in draft.errors) reply.error = draft.errors.teams;
+		if (Object.keys(draft.errors).length > 0) await showWrong();
+	}
+	async function showWrong() {
+		await tick();
+		const wrong = box?.querySelector<HTMLElement>('[data-wrong="true"]');
+		wrong?.scrollIntoView({ block: 'center' });
+		wrong?.querySelector<HTMLElement>('input, textarea, button')?.focus({ preventScroll: true });
+	}
+
+	// ---- Nothing typed is lost -----------------------------------------------
+
+	// The answers are saved while they type. These two are not.
+	const wouldLose = $derived(reply.isDirty || isAddingHistory);
+	beforeNavigate(({ willUnload, cancel }) => {
+		if (willUnload || isSent) return;
+		if (wouldLose && !confirm('Sair sem enviar? O que você escreveu sobre equipes ou histórico será perdido.')) return cancel();
+		void draft.save();
+	});
+	$effect(() => () => draft.stop());
+
+	// The connection, or the session, is back: what was not saved goes now.
+	const mayRetry = $derived(session.problem === null);
+	$effect(() => {
+		if (mayRetry) void draft.save();
+	});
+</script>
+
+<svelte:window
+	ononline={() => void draft.save()}
+	onbeforeunload={(event) => {
+		if (!isSent && (draft.hasUnsaved || wouldLose)) event.preventDefault();
+	}}
+/>
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.hidden) void draft.save();
+	}}
+/>
+
+<div bind:this={box}>
+	{#if history !== null}
+		<div class="history" data-wrong={historyError !== ''}>
+			<p>Você já participou de algum evento {site.shortName}, em qualquer papel? Perguntamos uma vez só.</p>
+			<HistoryCard
+				card={history}
+				onsaved={(saved) => {
+					history = saved;
+					historyError = '';
+				}}
+				ondirty={(isDirty) => (isAddingHistory = isDirty)}
+			/>
+			<p class="message" role="status">{historyError}</p>
+		</div>
+	{/if}
+
+	<form novalidate onsubmit={send}>
+		{#each sections as section (section.number)}
+			<section>
+				<h3>{section.title}</h3>
+				{#if section.help}<p class="help">{section.help}</p>{/if}
+				<div class="questions">
+					{#each section.questions as question (question.code)}<Field {question} {draft} />{/each}
+				</div>
+			</section>
+		{/each}
+		<section><TeamsAnswer {reply} /></section>
+		{#each commitments as question (question.code)}<Field {question} {draft} />{/each}
+
+		<AgreementText agreement={draft.privacy} />
+		<!-- Always as tall, whatever it says. -->
+		<p class="status" class:bad={draft.status.kind === 'failed' || draft.status.kind === 'outdated'} role="status">
+			<span>{draft.statusText}</span>
+			{#if draft.status.kind === 'outdated'}<button type="button" class="as-link" onclick={() => location.reload()}>Abrir a versão mais nova</button>{/if}
+		</p>
+		<div class="actions">
+			<button type="submit" class="button primary" disabled={draft.isSending || draft.status.kind === 'outdated'}>Enviar minha inscrição</button>
+			<a class="button quiet" href={VOLUNTEER_PATH}>Voltar para Voluntários</a>
+		</div>
+	</form>
+</div>
+
+{#if draft.refusal !== ''}
+	<ConfirmDialog
+		title="A inscrição não foi enviada"
+		confirmLabel="Ver minhas inscrições"
+		cancelLabel="Fechar"
+		confirm={async () => void goto(VOLUNTEER_PATH)}
+		onclose={() => (draft.refusal = '')}
+	>
+		<p>{draft.refusal}</p>
+	</ConfirmDialog>
+{/if}
+
+<style>
+	h3 {
+		margin: var(--space-3) 0 var(--space-1);
+		font: 700 22px/28px var(--font-display);
+	}
+	.help {
+		color: var(--ink-muted);
+	}
+	.questions {
+		margin-top: var(--space-3);
+	}
+	.history > p:first-child {
+		margin: var(--space-3) 0;
+	}
+	.message {
+		min-height: 32px;
+		padding-top: var(--space-1);
+		color: var(--danger);
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 20px;
+	}
+	.status {
+		display: flex;
+		align-items: start;
+		justify-content: space-between;
+		gap: var(--space-3);
+		height: 44px;
+		margin-top: var(--space-4);
+		overflow: hidden;
+		color: var(--ink-muted);
+		font-size: 15px;
+		line-height: 20px;
+	}
+	.status.bad {
+		color: var(--danger);
+	}
+	.status button {
+		flex: none;
+		max-width: 40%;
+	}
+	.actions {
+		display: grid;
+		gap: var(--space-2);
+	}
+	.actions .button {
+		min-height: 52px;
+	}
+	@media (min-width: 600px) {
+		.actions {
+			display: flex;
+		}
+	}
+</style>

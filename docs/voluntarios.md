@@ -205,7 +205,7 @@ Two keys of a campaign are optional:
 
 | Key | What it says |
 |---|---|
-| `publico` | who it is for: `todos` (everybody, and the default), `graduandos` or `demais`. See [Who a campaign is for](#who-a-campaign-is-for) |
+| `publico` | who it is for: `todos` (everybody, and the default), `nao_formados` or `formados`. See [Who a campaign is for](#who-a-campaign-is-for) |
 | `emails` | texts for this campaign only: `convite`, `inscricao_recebida` or `lembrete`. One that is not here is the program's |
 
 `cadastro` says how the program registers its volunteers, for all its
@@ -330,6 +330,11 @@ written down in `pessoa_conta_mudanca`:
 | "I am new" | a new person. If the name or the address looks like somebody's, HR gets the pair in `pessoa_duplicata` |
 | HR, by hand | with a reason, and `voluntario.approve`. Connecting and disconnecting delete the diet the person had kept for the next event, so that a mistake shows it to nobody |
 
+**Nobody new before the program is ready.** While it has no `"cadastro"` in its
+JSON file, "I am new" is refused, and the pages say that registration has not
+opened yet. So **import the old spreadsheets first, and load `"cadastro"`
+last:** somebody who registered before the import would be there twice.
+
 Never by a name or a CPF they typed. When the system cannot tell, the page
 says the same thing whatever the reason, so nobody learns who is on file.
 
@@ -343,14 +348,15 @@ that day use the link. For Baja it is 2017-03-17. Without it, everybody does.
 
 ### Who a campaign is for
 
-An event may have two campaigns, one for undergraduates and one for everybody
-else. `publico` says which, from the education in the person's profile:
+An event may have two campaigns, one for people without a finished degree and
+one for people with one. SAE calls the first group "Comissários". `publico`
+says which, from the education in the person's profile:
 
 | `publico` | Who |
 |---|---|
 | `todos` | everybody |
-| `graduandos` | a degree in progress, and none finished |
-| `demais` | everybody else, also who never went to a university |
+| `nao_formados` | no finished degree: students, and also who neither graduated nor studies |
+| `formados` | a finished degree, also when they study for another one |
 
 - **Somebody it is not for** does not see it, is not invited and cannot sign up.
   HR can open an exception for one person, with a reason.
@@ -834,7 +840,7 @@ nobody twice.
 
 `de outro público` are the people this campaign is not for.
 `sem formação cadastrada` are those whose education we don't know: when the
-campaign is for `graduandos` or `demais`, they are not invited. To include them, add
+campaign is for `nao_formados` or `formados`, they are not invited. To include them, add
 `--com-formacao-desconhecida`. The page then asks for their education and shows
 the right sign-up.
 
@@ -1103,7 +1109,8 @@ and sends it **in the body** of a POST. Do not put it in an address.
    session. Null: no active account.
 2. `$s->contas->entrar($conta, $programa)` says who it is, or null. On null,
    offer both ways, always with the same words: "I am new" (`contas->criar`) and
-   "I volunteered before" (`contas->pedirLink`). When `conectada_agora` is true,
+   "I volunteered before" (`contas->pedirLink`). `criar` is refused (`ESTADO`)
+   while `programas->cadastroAberto($programa)` is false: say so before they type. When `conectada_agora` is true,
    tell them that the account was connected to an existing record.
    **An invitation somebody forwarded.** Before `usarLink`, show
    `contas->lerLink(secret, $conta)`: "Este convite foi enviado para Ana", with
@@ -1333,7 +1340,7 @@ changed answer about teams waits for HR again.
 #### Signing up: `campanhas`, `inscricoes`
 
 ```php
-campanhas->abertas($programa)                  // as before, + publico (todos | graduandos | demais), publico_rotulo
+campanhas->abertas($programa)                  // as before, + publico (todos | nao_formados | formados), publico_rotulo
 campanhas->paraPessoa($programa, $pessoaId)    // campanhas: only the ones for them; falta_formacao: bool
 inscricoes->formulario($campanhaId, $pessoaId) // as before, + faltas, equipes { texto, respondida_em }
 inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrada, $equipes): array
@@ -1394,8 +1401,9 @@ e-mail texts of one campaign are in the JSON file, as `"emails"` inside the
 campaign: `convite`, `inscricao_recebida` and `lembrete`. One that is not there
 is the program's. `"publico"`, also there, says who the campaign is for.
 
-**Undergraduates** (`graduandos`) have a degree in progress and none finished.
-**Everybody else** (`demais`) includes who never went to a university. When what
+**Without a finished degree** (`nao_formados`, the "Comissários") are students,
+and also who neither graduated nor studies. **With one** (`formados`) includes
+who studies for another one. A technical course is not a degree. When what
 is on file does not say, we ask, and `voluntarios-convidar.php` does not invite
 them: it shows how many they are, and `--com-formacao-desconhecida` includes them.
 

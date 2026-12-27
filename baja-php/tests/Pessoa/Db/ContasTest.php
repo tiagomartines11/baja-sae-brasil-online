@@ -264,6 +264,23 @@ final class ContasTest extends InscricaoDbTestCase
     }
 
     /**
+     * The program is not ready: nobody may register yet. Bia, who already has
+     * a record with this account, is not registering. Pressing the button
+     * again gives her the same record, as always. Caio has none, and gets none.
+     */
+    public function testBeforeTheProgramIsReadyOnlyWhoIsAlreadyThere(): void
+    {
+        $daBia = self::conta(14, 'bia');
+        $bia = $this->s->contas->criar($daBia, 'Bia Teste', 'ZZEXEMPLO');
+        $this->banco->executar("DELETE FROM voluntario_programa WHERE programa_id = 'ZZEXEMPLO'");
+        $pessoas = $this->quantas('pessoa');
+
+        $this->assertSame($bia, $this->s->contas->criar($daBia, 'Bia Teste', 'ZZEXEMPLO'));
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->contas->criar(self::conta(15, 'caio'), 'Caio Teste', 'ZZEXEMPLO'));
+        $this->assertSame($pessoas, $this->quantas('pessoa'));
+    }
+
+    /**
      * HR connected the wrong account and takes it away. The address is still
      * the same, but it does not connect again by itself. A link sent before is
      * dead, and so is the one in an invitation that went out while the account

@@ -4,9 +4,11 @@ declare(strict_types=1);
 namespace Baja\Tests\Unit\Api\Resultados;
 
 use Baja\Api\Resultados\EventoEndpoint;
+use Baja\Api\Resultados\Programs;
 use Baja\Model\Evento;
 use Baja\Model\Prova;
 use Baja\Model\Resultado;
+use Baja\Programa\ProgramaTree;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -33,9 +35,10 @@ use PHPUnit\Framework\TestCase;
  *                  the only flag that says "live or finished": spoilers and
  *                  cache times follow it. The API calls it "finished".
  *   em_andamento   despite its name ("in progress"), only the event the
- *                  results site opens when no event is named (bootstrap.php);
- *                  one event has it. The API calls it "default_event". A
- *                  finished event can have it, a running one can lack it.
+ *                  program's results site opens when no event is named; one
+ *                  event per program has it. The API calls it
+ *                  "default_event". A finished event can have it, a running
+ *                  one can lack it.
  *
  * Everything here is built in memory: Propel objects can be created and
  * filled without a database.
@@ -48,6 +51,7 @@ final class EventoShapeTest extends TestCase
             ->setEventoId('26BR')
             ->setNome('31ª Competição Baja SAE BRASIL')
             ->setAno(2026)
+            ->setProgramaId('BAJA')
             ->setAtivo(true)
             ->setEmAndamento($default)
             ->setFinalizado($finished)
@@ -90,7 +94,7 @@ final class EventoShapeTest extends TestCase
             'SPR' => self::prova('SPR', 'Super Prime', 'tournament'),
             'TST' => self::prova('TST', 'Teste', null),
         ];
-        return EventoEndpoint::shape($evento, $resultados, $provas);
+        return EventoEndpoint::shape($evento, $resultados, $provas, new Programs(new ProgramaTree(['BAJA' => null]), ['BAJA' => 'Baja SAE BRASIL']));
     }
 
     // --- The menu --------------------------------------------------------
@@ -173,6 +177,7 @@ final class EventoShapeTest extends TestCase
         $this->assertSame(['default_event' => false, 'finished' => true, 'spoilers_active' => false], $json['status']);
         $this->assertSame('26BR', $json['event']['id']);
         $this->assertSame(2026, $json['event']['year']);
+        $this->assertSame(['id' => 'BAJA', 'name' => 'Baja SAE BRASIL', 'site' => 'BAJA'], $json['event']['program']);
         $this->assertTrue($json['event']['listed']);
         $this->assertSame('/resultados/equipes.php?evt=26BR', $json['teams_url']);
     }

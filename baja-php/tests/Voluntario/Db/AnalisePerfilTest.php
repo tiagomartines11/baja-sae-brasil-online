@@ -147,20 +147,20 @@ final class AnalisePerfilTest extends InscricaoDbTestCase
     /** Bruno signed up as a student and graduated since. He stays, and HR sees him in one filter. Whoever HR let in on purpose is not there. */
     public function testWhoIsNoLongerInTheAudience(): void
     {
-        $graduandos = $this->outraCampanha('exemplo-g', 'graduandos');
+        $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
         $this->salvarCartao($this->bruno, 'formacao', self::naGraduacao()['formacao']);
-        $this->inscreverPelaPagina($this->bruno, $graduandos);
-        $this->s->campanhas->abrirExcecao($graduandos, $this->ana, 'Combinado.', $this->rh);
-        $this->inscreverPelaPagina($this->ana, $graduandos);
-        $fora = fn() => array_column($this->s->analiseInscricoes->listar($graduandos, ['fora_do_publico' => 'sim'], $this->rh)->itens, 'nome');
+        $this->inscreverPelaPagina($this->bruno, $naoFormados);
+        $this->s->campanhas->abrirExcecao($naoFormados, $this->ana, 'Combinado.', $this->rh);
+        $this->inscreverPelaPagina($this->ana, $naoFormados);
+        $fora = fn() => array_column($this->s->analiseInscricoes->listar($naoFormados, ['fora_do_publico' => 'sim'], $this->rh)->itens, 'nome');
         $this->assertSame([], $fora());
 
         $this->salvarCartao($this->bruno, 'formacao', self::cartoes()['formacao']);
 
         $this->assertSame(['Bruno Teste'], $fora());
-        $this->assertSame([false, true], array_column($this->s->analiseInscricoes->listar($graduandos, [], $this->rh)->itens, 'fora_do_publico'));
-        $this->assertSame(1, $this->s->analiseInscricoes->resumo($graduandos, $this->rh)['fora_do_publico']);
-        $this->assertSame(['graduandos', 'todos', 'todos'], array_column($this->s->analiseInscricoes->campanhas('ZZEXEMPLO', $this->rh), 'publico'), 'The newest first.');
+        $this->assertSame([false, true], array_column($this->s->analiseInscricoes->listar($naoFormados, [], $this->rh)->itens, 'fora_do_publico'));
+        $this->assertSame(1, $this->s->analiseInscricoes->resumo($naoFormados, $this->rh)['fora_do_publico']);
+        $this->assertSame(['nao_formados', 'todos', 'todos'], array_column($this->s->analiseInscricoes->campanhas('ZZEXEMPLO', $this->rh), 'publico'), 'The newest first.');
         $this->banco->executar('DELETE FROM pessoa_formacao WHERE pessoa_id = ?', [$this->bruno]);
         $this->assertSame([], $fora(), 'When we do not know, we do not accuse.');
     }
