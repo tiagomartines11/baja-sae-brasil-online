@@ -1,0 +1,22 @@
+/* The look "Ciano" (BAJAAPP-127): brand and action colours only. Whatever is not
+   named here keeps the value of styles/tokens.css, which is loaded before. */
+
+:root,
+[data-theme='dark'] {
+	--action: #2fd4e0;
+	--action-hover: #7be8ef;
+	--on-action: #04181b;
+	--action-soft: rgba(47, 212, 224, 0.11);
+	/* The three bands of the stripe under the bar: the look's own colour, then
+	   the logo's yellow and green. The names are Baja's. */
+	--brand-green: #0aa5b5;
+	--brand-yellow: #f5ed42;
+	--brand-blue: #52914d;
+}
+
+[data-theme='light'] {
+	--action: #006a7a;
+	--action-hover: #00505c;
+	--on-action: #ffffff;
+	--action-soft: rgba(0, 106, 122, 0.1);
+}

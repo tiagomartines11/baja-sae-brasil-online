@@ -1,0 +1,79 @@
+<!--
+	The right end of the bar: the person's name and "Sair", or "Entrar".
+
+	It always takes the same room, so nothing beside it moves when the answer
+	about who is logged in arrives. On a narrow screen only the name fits;
+	"Sair" is then in the menu (SiteMenu.svelte).
+-->
+<script lang="ts">
+	import { loginAddress } from '#lib/session/loginTrip.ts';
+	import { session } from '#lib/session/session.svelte.ts';
+
+	let {
+		currentAddress
+	}: {
+		/** Path and "?..." of the page being shown, to come back to after the login. */
+		currentAddress: string;
+	} = $props();
+</script>
+
+<div class="account">
+	{#if session.problem !== null}
+		<!-- Not a link: leaving this page would lose what was typed in it. -->
+		<button type="button" class="entry" onclick={() => (session.isDialogOpen = true)}>Entrar</button>
+	{:else if session.status === 'loggedIn'}
+		<span class="name" title={session.user?.username}>{session.user?.username}</span>
+		<button type="button" class="entry log-out" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>
+	{:else if session.status !== 'loading'}
+		<a class="entry" href={loginAddress(currentAddress)}>Entrar</a>
+	{/if}
+</div>
+
+<style>
+	.account {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-3);
+		width: 104px;
+		/* The name is lower than the buttons: without this, the box would change height. */
+		height: 40px;
+	}
+	.name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font: 600 15px/20px var(--font-data);
+	}
+	.entry {
+		display: flex;
+		flex: none;
+		align-items: center;
+		height: 40px;
+		padding: 0 var(--space-4);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		background: transparent;
+		color: var(--ink);
+		font: 600 15px/20px var(--font-data);
+		text-decoration: none;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.entry:hover {
+		border-color: var(--action);
+		color: var(--action);
+	}
+	.log-out {
+		display: none;
+	}
+	@media (min-width: 720px) {
+		.account {
+			width: 240px;
+		}
+		.log-out {
+			display: flex;
+		}
+	}
+</style>

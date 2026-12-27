@@ -39,6 +39,23 @@ use PHPUnit\Framework\TestCase;
 final class ProgramaTreeTest extends TestCase
 {
     /**
+     * The program at the top decides whose site an event is on (BAJAAPP-96):
+     * a regional Baja event is on Baja's. A program that is already at the
+     * top is its own answer, and so is one nobody knows.
+     */
+    public function testTheTopOfABranch(): void
+    {
+        $tree = $this->realPrograms();
+
+        $this->assertSame('BAJA', $tree->topOf('BAJA_SU'));
+        $this->assertSame('BAJA', $tree->topOf('BAJA'));
+        $this->assertSame('AERO', $tree->topOf('AERO_FORUM'));
+        $this->assertSame('FORMULA', $tree->topOf('FORMULA'));
+        $this->assertSame('NOPE', $tree->topOf('NOPE'));
+        $this->assertSame('A', (new ProgramaTree(['A' => null, 'B' => 'A', 'C' => 'B']))->topOf('C'), 'more than one level up');
+    }
+
+    /**
      * The ten real programs, as the migration creates them. Read it as
      * "program => the program it sits under" (null: at the top).
      */

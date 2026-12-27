@@ -27,7 +27,7 @@ use Baja\Model\Evento;
  *
  * "Finished" is evento.finalizado and nothing else; every event that does
  * not have it counts as running. (evento.em_andamento only marks the site's
- * default event, see bootstrap.php, and has no say here.)
+ * default event, see Baja\Programa\SitePrograma, and has no say here.)
  *
  * Errors are never cached (forError()). A cached 400 or 404 could be served
  * for a URL that works: Cloudflare's cache key leaves out unknown parameters
