@@ -1,27 +1,27 @@
 <!--
 	How many people there are for each part of an event: one table each, with
-	the days across and the ranks down. A part without days to choose (the
+	the days across and down what people are there. A part without days to choose (the
 	reports) is only a sentence.
 -->
 <script module lang="ts">
-	import type { RankCount } from '../words.ts';
+	import type { RoleCount } from '../words.ts';
 
 	export interface Round {
 		code: string;
 		name: string;
 		people: number;
-		by_rank: RankCount[];
-		days: { day: string; people: number; by_rank: RankCount[] }[];
+		by_role: RoleCount[];
+		days: { day: string; people: number; by_role: RoleCount[] }[];
 	}
 </script>
 
 <script lang="ts">
 	import { dayLabel } from '#lib/screens/voluntarios/dates.ts';
-	import { rankName } from '../words.ts';
+	import { roleName } from '../words.ts';
 
 	let { rounds }: { rounds: Round[] } = $props();
 	const people = (count: number) => (count === 1 ? '1 pessoa' : `${count} pessoas`);
-	const countOf = (day: Round['days'][number], rank: RankCount) => day.by_rank.find(({ code }) => code === rank.code)?.people ?? 0;
+	const countOf = (day: Round['days'][number], role: RoleCount) => day.by_role.find(({ code }) => code === role.code)?.people ?? 0;
 </script>
 
 {#each rounds as round (round.code)}
@@ -33,11 +33,11 @@
 			<div class="frame" role="region" aria-label="{round.name}, por dia" tabindex="0">
 				<table>
 					<thead>
-						<tr><th scope="col">Cargo</th>{#each round.days as { day } (day)}<th scope="col">{dayLabel(day)}</th>{/each}<th scope="col">Pessoas</th></tr>
+						<tr><th scope="col">Papel</th>{#each round.days as { day } (day)}<th scope="col">{dayLabel(day)}</th>{/each}<th scope="col">Pessoas</th></tr>
 					</thead>
 					<tbody>
-						{#each round.by_rank as rank (rank.code)}
-							<tr><th scope="row">{rankName(rank)}</th>{#each round.days as day (day.day)}<td>{countOf(day, rank)}</td>{/each}<td>{rank.people}</td></tr>
+						{#each round.by_role as role (role.code)}
+							<tr><th scope="row">{roleName(role)}</th>{#each round.days as day (day.day)}<td>{countOf(day, role)}</td>{/each}<td>{role.people}</td></tr>
 						{/each}
 						<tr class="all"><th scope="row">Todos</th>{#each round.days as day (day.day)}<td>{day.people}</td>{/each}<td>{round.people}</td></tr>
 					</tbody>
@@ -45,7 +45,7 @@
 			</div>
 			<p>Conta quem pode em alguma hora do dia. Quem saiu ou foi recusado não conta.</p>
 		{:else if round.people > 0}
-			<p>{round.by_rank.map((rank) => `${rankName(rank)}: ${rank.people}`).join(', ')}</p>
+			<p>{round.by_role.map((role) => `${roleName(role)}: ${role.people}`).join(', ')}</p>
 		{/if}
 	</section>
 {/each}

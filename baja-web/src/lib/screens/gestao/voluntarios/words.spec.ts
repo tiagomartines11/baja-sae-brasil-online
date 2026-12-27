@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comparedLine, eventState, historyLine, isQueueStuck, periodLine, problemOf, profileProblems, ranksOf, standingLine, teamLine, type RegistrationItem } from './words.ts';
+import { comparedLine, eventState, factLine, historyLine, isQueueStuck, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, type RegistrationItem } from './words.ts';
 
 // The lines HR reads about a person. A wrong word here could decide against
 // somebody, so the unusual cases are the ones tested.
@@ -80,4 +80,15 @@ it('two records compared: the words of the server become ours, and what a person
 	expect(comparedLine('registrations', 'BAJA (em_analise)')).toBe('BAJA (Em análise)');
 	expect(comparedLine('created', '25/12/2026, importacao')).toBe('25/12/2026, de uma planilha');
 	expect(comparedLine('teams', 'graduacao, Equipe Inventada')).toBe('graduacao, Equipe Inventada');
+});
+
+// Under the name of the event, which already says which one and when.
+it('a line of the history, inside the block of its event', () => {
+	expect(factLine({ activity: 'Projeto', day: '2026-03-05', certainty: 'confirmado', result: 'presente' })).toBe('Projeto, 05/03/2026 (confirmado)');
+	expect(factLine({ activity: 'Relatório', day: null, certainty: 'alocado', result: 'nao_entregue' })).toBe('Relatório (estava na escala, não entregue)');
+});
+
+it('a seat in a committee, and until when', () => {
+	expect(seatLine({ name: 'Comitê nacional', position: 'Coordenador', from: '2026-01-01', to: null })).toBe('Comitê nacional (Coordenador), desde 01/01/2026');
+	expect(seatLine({ name: 'Comitê nacional', position: 'Membro', from: '2025-01-01', to: '2026-12-31' })).toBe('Comitê nacional (Membro), desde 01/01/2025, até 31/12/2026');
 });

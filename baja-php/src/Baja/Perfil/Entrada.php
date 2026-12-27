@@ -9,13 +9,13 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
 /** Reading what a page sent, which may be anything at all (BAJAAPP-135). */
 final class Entrada
 {
-    /** A text without the spaces around it; '' when it is empty. Something that is not a text is refused. */
+    /** A text without the spaces around it, and with one kind of line break; '' when it is empty. Something that is not a text is refused. */
     public static function texto(#[\SensitiveParameter] mixed $valor, string $campo): string
     {
         if ($valor !== null && !is_string($valor) && !is_int($valor)) {
             throw self::erro($campo, 'Não entendemos este valor. Recarregue a página.');
         }
-        $valor = (string) $valor;
+        $valor = str_replace("\r\n", "\n", (string) $valor);
         return Texto::utf8Valido($valor) ? Texto::limpar($valor) : throw self::erro($campo, 'Este texto tem letras que não conseguimos ler. Escreva de novo.');
     }
 

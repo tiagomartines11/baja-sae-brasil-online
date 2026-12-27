@@ -109,9 +109,15 @@ final class Contas
      * "I volunteered before: send me a link." To the address typed, if it is
      * the only one of a person who has no account yet. Says nothing back: the
      * page always shows the same words.
+     *
+     * What was typed is read as in the profile (Baja\Validacao\Email), so a
+     * space in the middle does not matter.
+     *
+     * @throws \Baja\Voluntario\Formulario\RespostasInvalidas email: this is not an address. It says nothing about who is on file
      */
     public function pedirLink(#[\SensitiveParameter] string $email, string $programaId, ?int $campanhaId = null): void
     {
+        $email = EmailsPessoa::digitado($email);
         $semConta = array_values(array_filter($this->pessoas->porEmail($email), fn(int $id) => $this->pessoas->contaForum($id) === null));
         if (count($semConta) !== 1) {
             return;

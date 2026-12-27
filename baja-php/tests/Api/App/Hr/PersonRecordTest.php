@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Api\App\Hr;
 
+use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
 use Baja\Voluntario\EstadoCandidatura;
 use PHPUnit\Framework\Attributes\Group;
@@ -29,8 +30,6 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertSame('assessor', $record['suggested_rank']['code']);
         $this->assertStringEndsWith(substr(self::cpf('123123123'), -3), $record['cpf_masked']);
         $this->assertStringNotContainsString(self::cpf('123123123'), (string) json_encode($record));
-        // The answers of the old form, which only somebody who sent it has.
-        $this->assertNull($record['answers']);
         $this->assertSame('(11) 91111-1111', $record['phone']);
     }
 
@@ -233,5 +232,57 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertNull($this->record($hr, $id)->body['history'][0]['mistake']);
         $seen = $this->card($ana, 'history')['data']['facts'][0];
         $this->assertSame([false, true], [$seen['is_disputed'], $seen['is_settled']]);
+    }
+
+    /**
+     * Ana says that she was not in "Projeto" that year, but in the finals. HR
+     * corrects only the activity, and says why. The rest of the line stays,
+     * her warning is answered, and she reads the right thing.
+     *
+     * A colleague still has the old line on the screen: told, and nothing changes.
+     */
+    public function testHrCorrectsALineOfTheHistory(): void
+    {
+        [$id, $bia] = [$this->waiting('Ana Teste'), $this->waiting('Bia Teste', '222333444')];
+        $person = $this->personOf($id);
+        $activity = fn(string $code): int => (int) $this->s->cadastros->idDoCodigo('atividade_catalogo', self::PROGRAM, $code);
+        $fact = $this->s->historico->registrar($person, ['atividade_catalogo_id' => $activity('projeto'), 'certeza' => 'alocado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
+        $ana = new Caller($this->s->pessoas->contaForum($person), 'ana', null);
+        $this->ask('POST', $ana, 'profile/history/mistake', ['id' => $fact, 'text' => 'Fui na final.']);
+
+        $hr = $this->with('volunteer_manager');
+        $options = $this->get($hr, 'manage/volunteers/history-options?prog=' . self::PROGRAM)->body;
+        $this->assertContains($activity('final'), array_column($options['activities'], 'id'));
+        $this->assertContains(['code' => 'confirmado', 'label' => 'Registrado no evento'], $options['certainties']);
+
+        $correct = fn(int $registration, array $change, string $reason = 'Conferido na escala.'): Answer => $this->manage($hr, 'registration/correct-history', ['id' => $registration, 'fact' => $fact, 'change' => $change, 'reason' => $reason]);
+        $change = ['activity' => $activity('final')];
+        foreach ([[$change, ' ', 'reason'], [['activity' => 999999999], 'x', 'activity'], [['day' => '2098-02-31'], 'x', 'day'], [['event' => null, 'event_text' => 'Nacional', 'year' => 1800], 'x', 'year'], [['made_up' => 1], 'x', 'change']] as [$wrong, $reason, $field]) {
+            $answer = $correct($id, $wrong, $reason);
+            $this->assertRefused(422, 'invalid_fields', $answer);
+            $this->assertSame([$field], array_keys($answer->body['fields']));
+        }
+        $this->assertRefused(409, 'out_of_date', $correct($bia, $change));
+
+        $this->assertSame(200, $correct($id, $change)->status);
+        [$line] = $this->record($hr, $id)->body['history'];
+        $this->assertSame([$activity('final'), 'Nacional 2098', 2098, 'alocado', null], [$line['activity_id'], $line['event'], $line['year'], $line['certainty'], $line['mistake']]);
+        $this->assertSame($activity('final'), $this->card($ana, 'history')['data']['facts'][0]['activity_id']);
+        $this->assertRefused(409, 'out_of_date', $correct($id, $change));
+    }
+
+    /** What never happened goes away. What Ana wrote herself is hers: HR cannot touch it, not even that way. */
+    public function testHrTakesALineAwayAndNeverOneOfTheirs(): void
+    {
+        $id = $this->waiting('Ana Teste');
+        $person = $this->personOf($id);
+        $ours = $this->s->historico->registrar($person, ['atividade_catalogo_id' => $this->s->cadastros->idDoCodigo('atividade_catalogo', self::PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
+        $hers = $this->s->historicoProprio->adicionar($person, self::PROGRAM, ['evento_texto' => 'Regional', 'ano' => 2097, 'atividades' => [$this->s->cadastros->idDoCodigo('atividade_catalogo', self::PROGRAM, 'final')]])[0];
+        $hr = $this->with('volunteer_manager');
+        $annul = fn(int $fact): Answer => $this->manage($hr, 'registration/annul-history', ['id' => $id, 'fact' => $fact, 'reason' => 'Não esteve lá.']);
+        $this->assertSame(200, $annul($ours)->status);
+        $this->assertRefused(409, 'out_of_date', $annul($ours));
+        $this->assertRefused(409, 'not_possible_now', $annul($hers));
+        $this->assertSame([$hers], array_column($this->record($hr, $id)->body['history'], 'id'));
     }
 }

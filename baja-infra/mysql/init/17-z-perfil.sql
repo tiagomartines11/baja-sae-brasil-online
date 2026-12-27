@@ -1,6 +1,7 @@
 -- The profile of every person, and the audience of a campaign (BAJAAPP-135), for
--- fresh dev databases and CI: the same SQL as PropelMigration_1798650000, which
--- explains it, and records it as applied. The "z" puts it after
+-- fresh dev databases and CI: the same SQL as PropelMigration_1798650000,
+-- PropelMigration_1798650100 and PropelMigration_1798650200, which explain it,
+-- and records them as applied. The "z" puts it after
 -- 17-voluntarios-cadastro.sql, which it changes.
 
 SET NAMES utf8mb4;
@@ -105,5 +106,32 @@ CREATE TABLE IF NOT EXISTS `voluntario_campanha_excecao` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='HR let this person sign up to a campaign that is not for them.';
 
+DELETE FROM `voluntario_envio` WHERE `cadastro_id` IS NOT NULL;
+
+ALTER TABLE `voluntario_envio`
+    DROP CHECK `voluntario_envio_check_1`,
+    DROP FOREIGN KEY `voluntario_envio_cadastro_id`,
+    DROP KEY `voluntario_envio_cadastro_id_idx`,
+    DROP COLUMN `cadastro_id`,
+    MODIFY `inscricao_id` INT NOT NULL,
+    COMMENT='One filled in form: the sign-up, or the questions of an item.';
+
+ALTER TABLE `voluntario_programa`
+    DROP FOREIGN KEY `voluntario_programa_formulario_id`,
+    DROP KEY `voluntario_programa_formulario_id_idx`,
+    DROP COLUMN `formulario_id`,
+    MODIFY `privacidade_texto_id` INT NULL COMMENT 'the privacy notice shown with the profile and the sign-up';
+
+ALTER TABLE `voluntario_cadastro`
+    DROP COLUMN `cpf_situacao`,
+    MODIFY `enviado_em` DATETIME NULL COMMENT 'when the person last asked. Empty: only an import put them here';
+
+ALTER TABLE `voluntario_cadastro`
+    ADD COLUMN `cargo_sugerido_id` INT NULL COMMENT 'the rank an import asks HR to look at. Empty: the first rank for their education is suggested' AFTER `nunca_participou_em`,
+    ADD KEY `voluntario_cadastro_cargo_sugerido_id_idx` (`cargo_sugerido_id`),
+    ADD CONSTRAINT `voluntario_cadastro_cargo_sugerido_id` FOREIGN KEY (`cargo_sugerido_id`) REFERENCES `cargo` (`cargo_id`) ON DELETE SET NULL;
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
-  (NULL, 1798650000);
+  (NULL, 1798650000),
+  (NULL, 1798650100),
+  (NULL, 1798650200);

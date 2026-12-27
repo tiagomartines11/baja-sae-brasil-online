@@ -10,8 +10,8 @@ use Baja\Rbac\Clock;
 
 /**
  * The rows of the registrations (BAJAAPP-119): which one counts, changing its
- * state, and what an import does. Pages use CadastroVoluntario (the person)
- * and AnaliseCadastros (HR), which check who is asking.
+ * state, and what an import does. Pages use Voluntariado (the person) and
+ * AnaliseCadastros (HR), which check who is asking.
  *
  * Somebody whose records were joined may have one registration on each. None
  * is touched by joining, so that it can be undone: ORDEM says which counts.
@@ -74,12 +74,17 @@ final class RegistroCadastro
      * who is waiting only because of an earlier import is approved when a
      * later one brings the history. What the person or HR did is not touched.
      *
+     * WHOSE RANK HR HAS TO CHOOSE. The spreadsheet said "Comitê", which is not
+     * a rank (Papel). With no other rank, they wait for HR even if they
+     * worked, with the rank to suggest, whichever spreadsheet came first.
+     *
      * @param int[] $pessoaIds
-     * @return array{aprovados: int, em_analise: int}
+     * @param array<int, int> $sugestoes person => cargo_id to suggest to HR
+     * @return array{aprovados: int, em_analise: int, sugeridos: int}
      */
-    public function completarImportados(string $programaId, array $pessoaIds, ?int $autorId): array
+    public function completarImportados(string $programaId, array $pessoaIds, ?int $autorId, array $sugestoes = []): array
     {
-        $feito = ['aprovados' => 0, 'em_analise' => 0];
+        $feito = ['aprovados' => 0, 'em_analise' => 0, 'sugeridos' => 0];
         $pessoas = array_values(array_unique(array_map($this->pessoas->sobrevivente(...), $pessoaIds)));
         if ($pessoas === []) {
             return $feito;
@@ -87,31 +92,54 @@ final class RegistroCadastro
         $programaId = $this->programas->doCadastro($programaId);
         $programas = [...$this->cadastros->programaEAcima($programaId), ...$this->cadastros->programasAbaixo($programaId)];
         [$em, $de] = [Banco::marcas($pessoas), Banco::marcas($programas)];
-        $conhecidas = array_flip($this->banco->coluna(
-            Pessoas::DONO . " SELECT d.raiz FROM dono d JOIN voluntario_historico h ON h.pessoa_id = d.pessoa_id JOIN atividade_catalogo a USING (atividade_catalogo_id)
+        $sugeridos = [];
+        foreach ($sugestoes as $id => $cargoId) {
+            $sugeridos[$this->pessoas->sobrevivente($id)] = $cargoId;
+        }
+        $comCargo = array_flip($this->banco->coluna(
+            Pessoas::DONO . " SELECT DISTINCT d.raiz FROM dono d JOIN pessoa_cargo p ON p.pessoa_id = d.pessoa_id JOIN cargo k USING (cargo_id) WHERE d.raiz IN ($em) AND k.programa_id IN ($de)",
+            [...$pessoas, ...$programas]
+        ));
+        $trabalharam = array_flip($this->banco->coluna(
+            Pessoas::DONO . " SELECT DISTINCT d.raiz FROM dono d JOIN voluntario_historico h ON h.pessoa_id = d.pessoa_id JOIN atividade_catalogo a USING (atividade_catalogo_id)
                LEFT JOIN voluntario_historico c ON c.substitui_id = h.historico_id
-               WHERE d.raiz IN ($em) AND c.historico_id IS NULL AND h.tipo = 'fato' AND h.certeza IN ('alocado', 'confirmado') AND a.programa_id IN ($de)
-             UNION SELECT d.raiz FROM dono d JOIN pessoa_cargo p ON p.pessoa_id = d.pessoa_id JOIN cargo k USING (cargo_id) WHERE d.raiz IN ($em) AND k.programa_id IN ($de)",
-            [...$pessoas, ...$programas, ...$pessoas, ...$programas]
+               WHERE d.raiz IN ($em) AND c.historico_id IS NULL AND h.tipo = 'fato' AND h.certeza IN ('alocado', 'confirmado') AND a.programa_id IN ($de)",
+            [...$pessoas, ...$programas]
         ));
         $tem = [];
         foreach ($this->banco->linhas(
-            Pessoas::DONO . " SELECT d.raiz, c.cadastro_id, c.estado = 'em_analise' AND c.origem = 'importacao' AND c.enviado_em IS NULL
-               AND NOT EXISTS (SELECT 1 FROM voluntario_cadastro_mudanca m WHERE m.cadastro_id = c.cadastro_id AND m.origem = 'rh') AS so_importado
+            Pessoas::DONO . " SELECT d.raiz, c.cadastro_id, c.estado, c.enviado_em, c.origem, c.cargo_sugerido_id,
+               EXISTS (SELECT 1 FROM voluntario_cadastro_mudanca m WHERE m.cadastro_id = c.cadastro_id AND m.origem = 'rh') AS rh_decidiu
              FROM voluntario_cadastro c JOIN dono d USING (pessoa_id) WHERE c.programa_id = ? AND d.raiz IN ($em) ORDER BY " . self::ORDEM,
             [$programaId, ...$pessoas]
         ) as $c) {
             $tem[$c['raiz']] ??= $c;
         }
         foreach ($pessoas as $pessoaId) {
-            $conhecida = isset($conhecidas[$pessoaId]);
-            $motivo = $conhecida ? 'Importação: já trabalhou, ou já tem cargo.' : 'Importação: nunca foi selecionada.';
-            if (!isset($tem[$pessoaId])) {
-                $this->criar($programaId, $pessoaId, $conhecida ? EstadoCadastro::APROVADO : EstadoCadastro::EM_ANALISE, 'importacao', $motivo, $autorId);
+            $c = $tem[$pessoaId] ?? null;
+            $sugerido = isset($comCargo[$pessoaId]) ? null : $sugeridos[$pessoaId] ?? $c['cargo_sugerido_id'] ?? null;
+            $conhecida = isset($comCargo[$pessoaId]) || (isset($trabalharam[$pessoaId]) && $sugerido === null);
+            $motivo = match (true) {
+                $sugerido !== null => 'Importação: estava como "Comitê", que não é um cargo. Falta o RH escolher o cargo.',
+                $conhecida => 'Importação: já trabalhou, ou já tem cargo.',
+                default => 'Importação: nunca foi selecionada.',
+            };
+            $id = $c === null ? $this->criar($programaId, $pessoaId, $conhecida ? EstadoCadastro::APROVADO : EstadoCadastro::EM_ANALISE, 'importacao', $motivo, $autorId) : (int) $c['cadastro_id'];
+            if ($c === null) {
                 $feito[$conhecida ? 'aprovados' : 'em_analise']++;
-            } elseif ($conhecida && $tem[$pessoaId]['so_importado']) {
-                $this->mudar((int) $tem[$pessoaId]['cadastro_id'], EstadoCadastro::APROVADO, 'importacao', $motivo, null, $autorId);
+            } elseif ($c['rh_decidiu']) {
+                // The state stays as HR left it.
+            } elseif ($sugerido !== null && $c['estado'] === EstadoCadastro::APROVADO->value) {
+                // An earlier import approved them, for their history. Nobody of HR has looked yet.
+                $this->mudar($id, EstadoCadastro::EM_ANALISE, 'importacao', $motivo, null, $autorId);
+                $feito['em_analise']++;
+            } elseif ($conhecida && $c['estado'] === EstadoCadastro::EM_ANALISE->value && $c['origem'] === 'importacao' && $c['enviado_em'] === null) {
+                $this->mudar($id, EstadoCadastro::APROVADO, 'importacao', $motivo, null, $autorId);
                 $feito['aprovados']++;
+            }
+            if ($sugerido !== null && (int) $sugerido !== (int) ($c['cargo_sugerido_id'] ?? 0)) {
+                $feito['sugeridos']++;
+                $this->banco->executar('UPDATE voluntario_cadastro SET cargo_sugerido_id = ? WHERE cadastro_id = ?', [$sugerido, $id]);
             }
         }
         return $feito;

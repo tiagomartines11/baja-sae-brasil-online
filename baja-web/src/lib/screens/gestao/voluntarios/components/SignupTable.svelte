@@ -11,7 +11,7 @@
 
 <table class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	<thead>
-		<tr><th class="name">Nome</th><th class="rank">Cargo</th><th class="registration">Cadastro</th><th>Inscrição</th></tr>
+		<tr><th class="name">Nome</th><th class="role">Papel</th><th class="registration">Cadastro</th><th>Inscrição</th></tr>
 	</thead>
 	<tbody>
 		<!-- Another answer is another list: no line slides to a new place. -->
@@ -24,7 +24,7 @@
 						<span class="muted when">{item.state === 'cancelada' ? 'Cancelada' : item.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(item.sent_at)}`}</span>
 						{#if item.is_out_of_audience}<span class="when"><StatusFlag kind="warn" text="Fora do público" /></span>{/if}
 					</td>
-					<td class="rank">{item.rank ?? 'Sem cargo'}</td>
+					<td class="role">{item.role ?? 'Sem cargo'}</td>
 					<td class="registration">
 						{#if item.registration === null}<span class="muted">Sem cadastro</span>{:else}<StatusFlag kind={STATE[item.registration].flag} text={STATE[item.registration].text} />{/if}
 					</td>
@@ -71,7 +71,7 @@
 	.name {
 		width: 28%;
 	}
-	.rank {
+	.role {
 		width: 160px;
 	}
 	.registration {

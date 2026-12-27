@@ -56,10 +56,11 @@ final class ParteVoluntarios implements ParteDaPlataforma
         return $this->cartoes;
     }
 
-    /** Their rank today. */
+    /** Their rank today, and the committees they sit in: "Juiz", "Comitê nacional (Coordenador)". */
     public function papeis(int $pessoaId, string $programaId): array
     {
-        $cargo = $this->ficha->cargoEm($pessoaId, $programaId, $this->relogio->now()->format('Y-m-d'));
-        return $cargo === null ? [] : [$cargo['nome']];
+        $hoje = $this->relogio->now()->format('Y-m-d');
+        $cargo = $this->ficha->cargoEm($pessoaId, $programaId, $hoje);
+        return [...($cargo === null ? [] : [$cargo['nome']]), ...array_map(static fn(array $c) => "{$c['comite']} ({$c['funcao']})", $this->ficha->comitesEm($pessoaId, $programaId, $hoje))];
     }
 }

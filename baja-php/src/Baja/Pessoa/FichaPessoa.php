@@ -193,6 +193,24 @@ final class FichaPessoa
         );
     }
 
+    /**
+     * The committees they sit in on this day, of the program, of those above
+     * it and of those under it.
+     *
+     * @return list<array{comite: string, funcao: string, programa_id: string, abrangencia: string, inicio: string, fim: ?string}>
+     */
+    public function comitesEm(int $pessoaId, string $programaId, string $dia): array
+    {
+        $programas = array_values(array_unique([...$this->cadastros->programaEAcima($programaId), ...$this->cadastros->programasAbaixo($programaId)]));
+        $registros = $this->pessoas->registros($pessoaId);
+        return $this->banco->linhas(
+            'SELECT DISTINCT c.nome AS comite, f.nome AS funcao, c.programa_id, c.abrangencia, p.inicio, p.fim FROM pessoa_comite p JOIN comite c USING (comite_id) JOIN comite_funcao f USING (comite_funcao_id)
+             WHERE p.pessoa_id IN (' . Banco::marcas($registros) . ') AND p.inicio <= ? AND (p.fim IS NULL OR p.fim >= ?) AND c.programa_id IN (' . Banco::marcas($programas) . ')
+             ORDER BY c.abrangencia, c.nome, f.nome, p.inicio',
+            [...$registros, $dia, $dia, ...$programas]
+        );
+    }
+
     /** @param array{escola?: ?string, equipe?: ?string, inicio?: ?string, fim?: ?string} $dados */
     public function registrarVinculo(int $pessoaId, int $tipoId, ?string $programaId, #[\SensitiveParameter] array $dados, string $origem): Gravacao
     {
@@ -228,12 +246,8 @@ final class FichaPessoa
         return $this->gravarUmaVez('pessoa_area', $pessoaId, ['area_id' => $id]);
     }
 
-    /**
-     * What the person says today replaces what they said before: it is their own count, not a fact of ours.
-     *
-     * @param bool $substituir also what they said earlier on the same day
-     */
-    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em, bool $substituir = false): bool
+    /** What the person says later replaces what they said before: it is their own count, not a fact of ours. */
+    public function declararParticipacoes(int $pessoaId, string $programaId, int $quantidade, string $em): bool
     {
         if ($quantidade < 0 || $quantidade > 200) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Número de participações inválido.');
@@ -241,7 +255,7 @@ final class FichaPessoa
         $registros = $this->pessoas->registros($pessoaId);
         $onde = 'programa_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')';
         $ultima = $this->banco->valor("SELECT MAX(declarado_em) FROM pessoa_participacoes WHERE $onde", [$programaId, ...$registros]);
-        if ($ultima !== null && ($em < $ultima || ($em === $ultima && !$substituir))) {
+        if ($ultima !== null && $em <= $ultima) {
             return false;
         }
         $this->banco->executar("DELETE FROM pessoa_participacoes WHERE $onde", [$programaId, ...$registros]);

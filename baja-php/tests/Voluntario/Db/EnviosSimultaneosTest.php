@@ -10,8 +10,8 @@ use PHPUnit\Framework\Attributes\Group;
  *
  * Each visitor is served by one of several processes, as on the server, each
  * with a connection of its own. A visit is what a new volunteer does: signs
- * in for the first time, saves a draft, sends the registration, and signs up
- * for the event.
+ * in for the first time, asks to be a volunteer, saves a draft of the
+ * sign-up, and signs up for the event.
  *
  * They all write at the end of the same tables, and MySQL used to cancel
  * some of them (a deadlock: see BancoTest). Whoever it happened to got an
@@ -23,7 +23,7 @@ final class EnviosSimultaneosTest extends InscricaoDbTestCase
     /** @param list<int[]> $visitas for each process, the forum accounts of its visitors. @return array<string, int> how each visit ended => how many */
     private function aoMesmoTempo(array $visitas): array
     {
-        $respostas = json_encode([self::doCadastro(), self::respostas()], JSON_THROW_ON_ERROR);
+        $respostas = json_encode([self::cartoes(), self::respostas()], JSON_THROW_ON_ERROR);
         $comeca = (string) (microtime(true) + 1); // Time for all of them to be ready.
         $processos = [];
         foreach ($visitas as $contas) {
@@ -46,7 +46,7 @@ final class EnviosSimultaneosTest extends InscricaoDbTestCase
     /** Checks that each of these is there once for each of $pessoas people. */
     private function assertUmDeCada(int $pessoas): void
     {
-        $gente = "pessoa_id IN (SELECT pessoa_id FROM pessoa WHERE nome LIKE 'Gente 95%')";
+        $gente = "pessoa_id IN (SELECT pessoa_id FROM pessoa WHERE nome LIKE 'Gente Jf%')";
         foreach ([
             'pessoa' => $gente, 'pessoa_formacao' => $gente, 'pessoa_relacao_equipe' => "$gente AND substituida_em IS NULL", 'voluntario_cadastro' => "$gente AND estado = 'em_analise'", 'voluntario_inscricao' => "$gente AND estado = 'enviada'",
             'voluntario_candidatura' => "inscricao_id IN (SELECT inscricao_id FROM voluntario_inscricao WHERE $gente)",

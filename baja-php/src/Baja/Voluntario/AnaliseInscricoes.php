@@ -51,14 +51,16 @@ final class AnaliseInscricoes
     /**
      * By name.
      *
-     * @param array{estado?: string, texto?: string, cargo?: string, cadastro?: string, rodada?: string, candidatura?: string, dia?: string, fora_do_publico?: string} $filtros
-     *        estado: "enviada" or "cancelada"; texto: part of a name, nickname or e-mail; cargo: code, or "sem"; cadastro: see EstadoCadastro, or "sem";
+     * @param array{estado?: string, texto?: string, papel?: string, cargo?: string, cadastro?: string, rodada?: string, candidatura?: string, dia?: string, fora_do_publico?: string} $filtros
+     *        estado: "enviada" or "cancelada"; texto: part of a name, nickname or e-mail; cadastro: see EstadoCadastro, or "sem";
+     *        papel: what they are at the event (Papel): "comite", the code of a rank, or "sem"; cargo: their rank, also of who is Comitê: code, or "sem";
      *        fora_do_publico: "sim";
      *        rodada: code; candidatura: see EstadoCandidatura; dia: AAAA-MM-DD, people who can work at some time of that day.
      *        The last three are about the same round. Without "candidatura", who left the round does not count for them
      * @return Pagina each item: inscricao_id, pessoa_id, nome, apelido, estado, origem, enviada_em (null: only an import put them here), cadastro (state, or null),
      *         fora_do_publico (bool: they signed up, and by their education today the campaign is not for them. HR did not let them in either. They stay until HR decides),
-     *         cargo (codigo and nome, or null), rodadas (candidatura_id, codigo, nome, estado, disponibilidade: inicio, fim, nota; preferencias: names, the favourite first)
+     *         papel (codigo and nome, or null: what they are at the event, see Papel. Comitê if they are in one of their rounds; with the filter "rodada", in that one),
+     *         cargo (codigo and nome, or null: their rank today), rodadas (candidatura_id, codigo, nome, estado, papel: in that round; disponibilidade: inicio, fim, nota; preferencias: names, the favourite first)
      */
     public function listar(int $campanhaId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
@@ -66,10 +68,11 @@ final class AnaliseInscricoes
         $pagina = max(1, $pagina);
         $total = (int) $this->banco->valor("$lista SELECT COUNT(*) FROM filtrada", $valores);
         $linhas = $this->banco->linhas("$lista SELECT * FROM filtrada ORDER BY nome, inscricao_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
-        $rodadas = $this->rodadas($campanhaId, array_column($linhas, 'pessoa_id'));
+        $cargos = array_map(static fn(array $l) => $l['cargo_codigo'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']], array_column($linhas, null, 'pessoa_id'));
+        $rodadas = $this->rodadas($campanhaId, $cargos);
         return new Pagina(array_map(static fn(array $l) => [
             'inscricao_id' => (int) $l['inscricao_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'estado' => $l['estado'], 'origem' => $l['origem'], 'enviada_em' => $l['enviada_em'],
-            'cadastro' => $l['cadastro'], 'fora_do_publico' => (bool) $l['fora_do_publico'], 'cargo' => $l['cargo_codigo'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
+            'cadastro' => $l['cadastro'], 'fora_do_publico' => (bool) $l['fora_do_publico'], 'papel' => Papel::de((bool) $l['comite'], $cargos[$l['pessoa_id']]), 'cargo' => $cargos[$l['pessoa_id']],
             'rodadas' => $rodadas[$l['pessoa_id']] ?? [],
         ], $linhas), $total, $pagina);
     }
@@ -160,6 +163,10 @@ final class AnaliseInscricoes
                     [$onde[], $partes] = Pessoas::comTexto($valor);
                     $valores = [...$valores, ...$partes];
                     break;
+                case 'papel':
+                    $onde[] = match ($valor) { Papel::COMITE => 'comite = 1', 'sem' => 'comite = 0 AND cargo_codigo IS NULL', default => 'comite = 0 AND cargo_codigo = ?' };
+                    $valores = [...$valores, ...(in_array($valor, [Papel::COMITE, 'sem'], true) ? [] : [$valor])];
+                    break;
                 case 'cargo':
                     $onde[] = $valor === 'sem' ? 'cargo_codigo IS NULL' : 'cargo_codigo = ?';
                     $valores = [...$valores, ...($valor === 'sem' ? [] : [$valor])];
@@ -197,6 +204,7 @@ final class AnaliseInscricoes
 
         $programas = $this->cadastros->programaEAcima((string) $c['programa_id']);
         $hoje = $this->relogio->now()->format('Y-m-d');
+        $soRodada = trim($filtros['rodada'] ?? '') === '' ? [] : [$filtros['rodada']];
         $com = Pessoas::DONO . ", minhas AS (
                 SELECT i.*, d.raiz, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY i.estado = 'enviada' DESC, i.enviada_em DESC, i.pessoa_id = d.raiz DESC, i.inscricao_id) AS lugar
                 FROM voluntario_inscricao i JOIN dono d USING (pessoa_id) WHERE i.campanha_id = ? AND i.estado <> 'rascunho'
@@ -204,24 +212,30 @@ final class AnaliseInscricoes
                 SELECT d.raiz, k.estado, ROW_NUMBER() OVER (PARTITION BY d.raiz ORDER BY " . RegistroCadastro::ORDEM . ") AS lugar FROM voluntario_cadastro k JOIN dono d USING (pessoa_id) WHERE k.programa_id = ?
             ), cargos AS (
                 " . FichaPessoa::cargosSql(Banco::marcas($programas)) . "
+            ), comites AS (
+                " . Papel::comiteSql('campanha_id') . "
+            ), no_comite AS (
+                SELECT DISTINCT d.raiz FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id) JOIN voluntario_rodada r USING (rodada_id)
+                JOIN comites x ON x.raiz = d.raiz AND x.rodada_id = r.rodada_id WHERE i.campanha_id = ?" . ($soRodada === [] ? '' : ' AND r.codigo = ?') . "
             ), publicos AS (
                 SELECT d.raiz, " . Publicos::sql((int) substr($hoje, 0, 4)) . " AS publico FROM pessoa_formacao f JOIN dono d USING (pessoa_id) GROUP BY d.raiz
             ), lista AS (
-                SELECT m.inscricao_id, m.raiz AS pessoa_id, p.nome, p.apelido, m.estado, m.origem, m.enviada_em, g.estado AS cadastro, k.codigo AS cargo_codigo, k.nome AS cargo_nome,
+                SELECT m.inscricao_id, m.raiz AS pessoa_id, p.nome, p.apelido, m.estado, m.origem, m.enviada_em, g.estado AS cadastro, k.codigo AS cargo_codigo, k.nome AS cargo_nome, o.raiz IS NOT NULL AS comite,
                     m.estado = 'enviada' AND m.enviada_em IS NOT NULL AND COALESCE(u.publico <> ?, 0) AND NOT EXISTS (SELECT 1 FROM voluntario_campanha_excecao x JOIN dono d USING (pessoa_id) WHERE x.campanha_id = m.campanha_id AND d.raiz = m.raiz) AS fora_do_publico
-                FROM minhas m JOIN pessoa p ON p.pessoa_id = m.raiz LEFT JOIN registros g ON g.raiz = m.raiz AND g.lugar = 1 LEFT JOIN cargos k ON k.raiz = m.raiz AND k.lugar = 1 LEFT JOIN publicos u ON u.raiz = m.raiz AND ? <> 'todos'
+                FROM minhas m JOIN pessoa p ON p.pessoa_id = m.raiz LEFT JOIN registros g ON g.raiz = m.raiz AND g.lugar = 1 LEFT JOIN cargos k ON k.raiz = m.raiz AND k.lugar = 1 LEFT JOIN no_comite o ON o.raiz = m.raiz LEFT JOIN publicos u ON u.raiz = m.raiz AND ? <> 'todos'
                 WHERE m.lugar = 1
             ), filtrada AS (SELECT * FROM lista WHERE " . implode(' AND ', $onde) . ')';
-        return [$com, [$campanhaId, $this->programas->doCadastro((string) $c['programa_id']), ...$programas, $hoje, $hoje, $c['publico'], $c['publico'], ...$valores]];
+        return [$com, [$campanhaId, $this->programas->doCadastro((string) $c['programa_id']), ...$programas, $hoje, $hoje, $campanhaId, $campanhaId, ...$soRodada, $c['publico'], $c['publico'], ...$valores]];
     }
 
     /**
-     * How many people there are for each round, by day and by rank. Who left
+     * How many people there are for each round, by day, by what they are at the event and by rank. Who left
      * or was refused does not count. A day counts whoever can work at some
      * time of it, even if only in the afternoon.
      *
-     * @return list<array{rodada_id: int, codigo: string, nome: string, inicio: string, fim: string, pessoas: int, por_cargo: list<array>, dias: list<array{dia: string, pessoas: int, por_cargo: list<array>}>}>
-     *         por_cargo: codigo and nome (null: no rank yet) and pessoas, the lowest rank first; a rank with nobody is left out
+     * @return list<array{rodada_id: int, codigo: string, nome: string, inicio: string, fim: string, pessoas: int, por_papel: list<array>, por_cargo: list<array>, dias: list<array{dia: string, pessoas: int, por_papel: list<array>, por_cargo: list<array>}>}>
+     *         por_papel: codigo and nome (null: no rank yet) and pessoas, the lowest rank first, then Comitê (Papel), then who has no rank. One with nobody is left out. The one to show;
+     *         por_cargo: the same by rank only, where who is Comitê counts by the rank they have
      */
     public function totais(int $campanhaId, User $leitor): array
     {
@@ -229,24 +243,33 @@ final class AnaliseInscricoes
         $programas = $this->cadastros->programaEAcima((string) $c['programa_id']);
         $hoje = $this->relogio->now()->format('Y-m-d');
         $linhas = $this->banco->linhas(
-            Pessoas::DONO . ', cargos AS (' . FichaPessoa::cargosSql(Banco::marcas($programas)) . ")
-             SELECT c.rodada_id, d.raiz, k.codigo, k.nome, q.inicio, q.fim FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id)
-             LEFT JOIN cargos k ON k.raiz = d.raiz AND k.lugar = 1 LEFT JOIN voluntario_disponibilidade q USING (candidatura_id)
+            Pessoas::DONO . ', cargos AS (' . FichaPessoa::cargosSql(Banco::marcas($programas)) . '), comites AS (' . Papel::comiteSql('campanha_id') . ")
+             SELECT c.rodada_id, d.raiz, k.codigo, k.nome, x.raiz IS NOT NULL AS comite, q.inicio, q.fim FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id)
+             LEFT JOIN cargos k ON k.raiz = d.raiz AND k.lugar = 1 LEFT JOIN comites x ON x.raiz = d.raiz AND x.rodada_id = c.rodada_id LEFT JOIN voluntario_disponibilidade q USING (candidatura_id)
              WHERE i.campanha_id = ? AND i.estado = 'enviada' AND c.estado NOT IN ('desistiu', 'recusado') ORDER BY k.codigo IS NULL, k.ordem, k.codigo",
-            [...$programas, $hoje, $hoje, $campanhaId]
+            [...$programas, $hoje, $hoje, $campanhaId, $campanhaId]
         );
         $porRodada = [];
         foreach ($linhas as $l) {
             $porRodada[$l['rodada_id']][] = $l;
         }
         $contar = static function (array $linhas): array {
-            $pessoas = $cargos = [];
-            foreach ($linhas as $l) { // Somebody with several periods has several lines.
-                $pessoas[$l['raiz']] = (string) $l['codigo'];
-                $cargos[(string) $l['codigo']] = ['codigo' => $l['codigo'], 'nome' => $l['nome']];
-            }
-            $quantas = array_count_values($pessoas);
-            return ['pessoas' => count($pessoas), 'por_cargo' => array_values(array_map(static fn(array $k) => $k + ['pessoas' => $quantas[(string) $k['codigo']]], $cargos))];
+            $grupos = static function (callable $de) use ($linhas): array {
+                $pessoas = $grupos = [];
+                foreach ($linhas as $l) { // Somebody with several periods has several lines.
+                    $grupo = $de($l) ?? ['codigo' => null, 'nome' => null];
+                    $pessoas[$l['raiz']] = (string) $grupo['codigo'];
+                    $grupos[(string) $grupo['codigo']] = $grupo;
+                }
+                $quantas = array_count_values($pessoas);
+                uksort($grupos, static fn(string|int $a, string|int $b) => self::ordemDoPapel((string) $a) <=> self::ordemDoPapel((string) $b)); // The ranks keep the order they came in.
+                return array_values(array_map(static fn(array $k) => $k + ['pessoas' => $quantas[(string) $k['codigo']]], $grupos));
+            };
+            $cargo = static fn(array $l) => $l['codigo'] === null ? null : ['codigo' => $l['codigo'], 'nome' => $l['nome']];
+            return [
+                'pessoas' => count(array_unique(array_column($linhas, 'raiz'))),
+                'por_papel' => $grupos(static fn(array $l) => Papel::de((bool) $l['comite'], $cargo($l))), 'por_cargo' => $grupos($cargo),
+            ];
         };
         return array_map(static function (array $r) use ($porRodada, $contar): array {
             $daRodada = $porRodada[$r['rodada_id']] ?? [];
@@ -292,16 +315,26 @@ final class AnaliseInscricoes
         ];
     }
 
-    /** @return array<int, list<array<string, mixed>>> person => their rounds, once each: a refusal first, then one they did not leave */
-    private function rodadas(int $campanhaId, array $pessoaIds): array
+    /** The ranks, then Comitê, then who has none. */
+    private static function ordemDoPapel(string $codigo): int
     {
+        return match ($codigo) { '' => 2, Papel::COMITE => 1, default => 0 };
+    }
+
+    /**
+     * @param array<int, array{codigo: string, nome: string}|null> $cargos person => their rank
+     * @return array<int, list<array<string, mixed>>> person => their rounds, once each: a refusal first, then one they did not leave
+     */
+    private function rodadas(int $campanhaId, array $cargos): array
+    {
+        $pessoaIds = array_keys($cargos);
         if ($pessoaIds === []) {
             return [];
         }
         $linhas = $this->banco->linhas(
-            Pessoas::DONO . " SELECT d.raiz, c.candidatura_id, c.rodada_id, c.estado, r.codigo, r.nome FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id)
-             JOIN voluntario_rodada r USING (rodada_id) WHERE i.campanha_id = ? AND d.raiz IN (" . Banco::marcas($pessoaIds) . ") ORDER BY r.ordem, r.rodada_id, c.estado = 'desistiu', c.estado <> 'recusado', i.enviada_em DESC, c.candidatura_id",
-            [$campanhaId, ...$pessoaIds]
+            Pessoas::DONO . ', comites AS (' . Papel::comiteSql('campanha_id') . ") SELECT d.raiz, c.candidatura_id, c.rodada_id, c.estado, r.codigo, r.nome, x.raiz IS NOT NULL AS comite FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id)
+             JOIN voluntario_rodada r USING (rodada_id) LEFT JOIN comites x ON x.raiz = d.raiz AND x.rodada_id = r.rodada_id WHERE i.campanha_id = ? AND d.raiz IN (" . Banco::marcas($pessoaIds) . ") ORDER BY r.ordem, r.rodada_id, c.estado = 'desistiu', c.estado <> 'recusado', i.enviada_em DESC, c.candidatura_id",
+            [$campanhaId, $campanhaId, ...$pessoaIds]
         );
         if ($linhas === []) {
             return [];
@@ -318,7 +351,7 @@ final class AnaliseInscricoes
         $rodadas = [];
         foreach ($linhas as $l) {
             $rodadas[$l['raiz']][$l['rodada_id']] ??= [
-                'candidatura_id' => (int) $l['candidatura_id'], 'codigo' => $l['codigo'], 'nome' => $l['nome'], 'estado' => $l['estado'],
+                'candidatura_id' => (int) $l['candidatura_id'], 'codigo' => $l['codigo'], 'nome' => $l['nome'], 'estado' => $l['estado'], 'papel' => Papel::de((bool) $l['comite'], $cargos[$l['raiz']]),
                 'disponibilidade' => $quando[$l['candidatura_id']] ?? [], 'preferencias' => $gosta[$l['candidatura_id']] ?? [],
             ];
         }

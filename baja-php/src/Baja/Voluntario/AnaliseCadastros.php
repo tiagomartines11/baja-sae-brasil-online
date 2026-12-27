@@ -19,8 +19,6 @@ use Baja\Rbac\Scope\ScopeNode;
 use Baja\Validacao\Telefone;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
-use Baja\Voluntario\Formulario\Dono;
-use Baja\Voluntario\Formulario\Envios;
 
 /**
  * HR and the registrations of volunteers (BAJAAPP-119). The person's side is
@@ -52,7 +50,6 @@ final class AnaliseCadastros
         private Cadastros $cadastros,
         private Programas $programas,
         private RegistroCadastro $registro,
-        private Envios $envios,
         private Fila $fila,
         private RelacoesEquipe $relacoes,
         private Perfil $perfil,
@@ -140,7 +137,8 @@ final class AnaliseCadastros
      *        contato: "telefone_errado" (none, or one that cannot be right) or "email_errado" (none, or our last message to it was refused);
      *        nome: "mudou", after the identity was checked (conferirNome); historico: "apontado", they said that something of ours is wrong (HistoricoProprio::responder)
      * @return Pagina each item: cadastro_id, pessoa_id, nome, apelido, estado, origem, enviado_em, cpf, identidade_conferida (bool),
-     *         cargo (codigo and nome, or null), formado (bool or null), duplicatas (pairs waiting for a decision),
+     *         cargo (codigo and nome, or null), cargo_sugerido (cargo_id, codigo, nome; or null: what an import asked HR to look at, else the first rank for their education),
+     *         formado (bool or null), duplicatas (pairs waiting for a decision),
      *         nome_mudou (bool), apontamentos (how many "this is wrong" wait for an answer),
      *         relacao (null: never asked; else relacao_id, texto: their own words, aguarda: bool, resultado: ResultadoRelacao or null). Decide with RelacoesEquipe
      */
@@ -202,9 +200,10 @@ final class AnaliseCadastros
      * One registration, for the page where HR decides.
      *
      * @return array<string, mixed> what listar() gives, and: cpf_mascarado, dados (Pessoas::dados), emails, formacoes, vinculos, areas,
-     *         historico (historico_id, da_pessoa: they wrote it; apontamento: what they say is wrong, waiting for HistoricoProprio::responder(), or null: apontamento_id, texto, quando),
+     *         historico (historico_id, da_pessoa: they wrote it, else HistoricoRh corrects it; evento, evento_codigo: null for one that is not in the system, ano, dia, atividade, atividade_catalogo_id, certeza, resultado; apontamento: what they say is wrong, waiting for HistoricoProprio::responder(), or null: apontamento_id, texto, quando),
      *         faltas (as in Voluntariado::situacao), corrigir ("card.field" => what is wrong on file), motivacao, nome_mudou (antes, depois, quando; or null),
-     *         identidade (meio, em, por; null when it was not checked), respostas (Envios::ler, null when they never sent the form), cargo_sugerido (cargo_id, codigo, nome or null),
+     *         identidade (meio, em, por; null when it was not checked), respostas (always null: there is no registration form any more),
+     *         comites (the seats they have today: comite, funcao, programa_id, abrangencia, inicio, fim),
      *         relacao (RelacoesEquipe::ler: also quando, avaliacao with who decided, when and why, and anterior), mudancas (de, para, origem, motivo, mensagem, quem, quando), duplicatas (Duplicatas::pendentes, only about them)
      */
     public function ler(int $cadastroId, User $leitor): array
@@ -213,13 +212,11 @@ final class AnaliseCadastros
         $registros = $this->pessoas->registros((int) $c['pessoa_id']);
         $item = $this->pagina($c['programa_id'], 'pessoa_id = ?', [$registros[0]], 'cadastro_id', 1)->itens[0] ?? throw new Recusado(Recusado::NAO_EXISTE, 'Cadastro não encontrado.');
         $em = Banco::marcas($registros);
-        $envio = $this->envios->ultimo(Dono::cadastro($item['cadastro_id']));
         try {
             $cpf = $this->cpf->mascarado($registros[0]);
         } catch (Recusado) {
             $cpf = null;
         }
-        $sugerido = $item['formado'] === null ? null : $this->ficha->cargoSugerido($c['programa_id'], $item['formado']);
         return [
             'cpf_mascarado' => $cpf,
             'dados' => $this->pessoas->dados($registros[0]),
@@ -228,10 +225,10 @@ final class AnaliseCadastros
             'vinculos' => $this->banco->linhas("SELECT t.nome AS tipo, v.escola, v.equipe, v.inicio, v.fim, v.origem FROM pessoa_vinculo v JOIN tipo_vinculo t USING (tipo_vinculo_id) WHERE v.pessoa_id IN ($em) ORDER BY v.vinculo_id", $registros),
             'areas' => $this->banco->coluna("SELECT DISTINCT nome FROM pessoa_area JOIN area_atuacao USING (area_id) WHERE pessoa_id IN ($em) ORDER BY nome", $registros),
             'historico' => array_map(static fn(array $h) => [
-                'historico_id' => (int) $h['historico_id'], 'da_pessoa' => (bool) $h['da_pessoa'],
+                'historico_id' => (int) $h['historico_id'], 'da_pessoa' => (bool) $h['da_pessoa'], 'evento' => NomeEvento::de($h, $h['evento_texto'] ?? $h['evento_codigo']),
                 'apontamento' => $h['apontamento_id'] === null ? null : ['apontamento_id' => (int) $h['apontamento_id'], 'texto' => $h['texto'], 'quando' => $h['quando']],
-            ] + array_diff_key($h, ['apontamento_id' => 0, 'texto' => 0, 'quando' => 0]), $this->banco->linhas(
-                "SELECT h.historico_id, h.da_pessoa, h.ano, h.dia, COALESCE(e.nome, h.evento_texto, h.evento_id) AS evento, a.nome AS atividade, h.certeza, h.resultado, p.apontamento_id, p.texto, p.criado_em AS quando FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id)
+            ] + array_diff_key($h, ['apontamento_id' => 0, 'texto' => 0, 'quando' => 0, 'titulo' => 0, 'nome' => 0, 'evento_texto' => 0]), $this->banco->linhas(
+                "SELECT h.historico_id, h.da_pessoa, h.ano, h.dia, h.evento_id AS evento_codigo, e.titulo, e.nome, h.evento_texto, a.atividade_catalogo_id, a.nome AS atividade, h.certeza, h.resultado, p.apontamento_id, p.texto, p.criado_em AS quando FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id)
                  LEFT JOIN evento e ON e.evento_id = h.evento_id LEFT JOIN voluntario_historico c ON c.substitui_id = h.historico_id
                  LEFT JOIN voluntario_historico_apontamento p ON p.historico_id = h.historico_id AND p.respondido_em IS NULL
                  WHERE c.historico_id IS NULL AND h.tipo = 'fato' AND h.pessoa_id IN ($em) ORDER BY h.ano DESC, h.dia, h.historico_id",
@@ -246,9 +243,9 @@ final class AnaliseCadastros
                  WHERE p.pessoa_id IN ($em) AND p.identidade_conferida_em IS NOT NULL ORDER BY p.identidade_conferida_em DESC LIMIT 1",
                 $registros
             ),
-            'respostas' => $envio === null ? null : $this->envios->ler((int) $envio['envio_id']),
+            'respostas' => null, // The screens still read it.
             'relacao' => $this->relacoes->ler($registros[0], $c['programa_id']),
-            'cargo_sugerido' => $sugerido === null ? null : $this->cargo($sugerido),
+            'comites' => $this->ficha->comitesEm($registros[0], $c['programa_id'], $this->relogio->now()->format('Y-m-d')),
             'mudancas' => $this->banco->linhas(
                 'SELECT m.de, m.para, m.origem, m.motivo, m.mensagem, u.username AS quem, m.criado_em AS quando FROM voluntario_cadastro_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.cadastro_id = ? ORDER BY m.mudanca_id',
                 [$item['cadastro_id']]
@@ -426,7 +423,7 @@ final class AnaliseCadastros
                     CASE WHEN s.cpf_situacao = 'em_conflito' AND (cpfs.raiz IS NULL OR pares.de_cpf = 1) THEN 'em_conflito'
                          WHEN cpfs.raiz IS NOT NULL THEN 'informado'
                          WHEN s.cpf_situacao IS NULL OR s.cpf_situacao = 'informado' THEN 'nao_informado' ELSE s.cpf_situacao END AS cpf,
-                    conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.inicial_para AS cargo_inicial_para,
+                    conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.inicial_para AS cargo_inicial_para, v.cargo_sugerido_id,
                     formados.formado, COALESCE(pares.quantos, 0) AS duplicatas,
                     e.relacao_id, e.texto AS relacao_texto, e.resultado AS relacao_resultado,
                     nomes.raiz IS NOT NULL AS nome_mudou, COALESCE(erros.quantos, 0) AS apontamentos,
@@ -440,10 +437,19 @@ final class AnaliseCadastros
         $valores = [$programaId, ...$programas, $hoje, $hoje, $programaId, ...$valores];
         $total = (int) $this->banco->valor("$com SELECT COUNT(*) FROM lista WHERE $onde", $valores);
         $linhas = $this->banco->linhas("$com SELECT * FROM lista WHERE $onde ORDER BY $ordem LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
+        $sugestoes = [];
+        $sugerir = function (?int $id) use (&$sugestoes): ?array {
+            return $id === null ? null : $sugestoes[$id] ??= $this->cargo($id);
+        };
+        $inicial = [];
+        foreach (array_unique(array_filter(array_column($linhas, 'formado'), static fn(mixed $f) => $f !== null)) as $f) {
+            $inicial[(int) $f] = $this->ficha->cargoSugerido($programaId, (bool) $f);
+        }
         return new Pagina(array_map(static fn(array $l) => [
             'cadastro_id' => (int) $l['cadastro_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'estado' => $l['estado'], 'origem' => $l['origem'],
             'enviado_em' => $l['enviado_em'], 'cpf' => $l['cpf'], 'identidade_conferida' => (bool) $l['identidade_conferida'],
             'cargo' => $l['cargo_id'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']],
+            'cargo_sugerido' => $sugerir($l['cargo_id'] === null && $l['cargo_sugerido_id'] !== null ? (int) $l['cargo_sugerido_id'] : ($l['formado'] === null ? null : $inicial[(int) $l['formado']])),
             'formado' => $l['formado'] === null ? null : (bool) $l['formado'], 'duplicatas' => (int) $l['duplicatas'],
             'nome_mudou' => (bool) $l['nome_mudou'], 'apontamentos' => (int) $l['apontamentos'],
             'relacao' => $l['relacao_id'] === null ? null : [

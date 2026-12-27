@@ -4,79 +4,82 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
+use Baja\Voluntario\Disponibilidade;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Saving while typing, on more than one device (BAJAAPP-119).
+ * Saving the sign-up while typing, on more than one device (BAJAAPP-119).
  *
- * Ana starts her registration on the phone and goes on at the computer. The
- * page of each device only knows what formulario() gave it. The CPF is never
- * given back, so the page only knows that there is one saved ("guardadas"),
- * and asks to keep it with {"manter": true}.
+ * Ana starts her sign-up on the phone and goes on at the computer. The page
+ * of each device only knows what formulario() gave it. In these tests the
+ * form also asks about her health, which is a sensitive answer: it is never
+ * given back to a page. The page only knows that there is one saved
+ * ("guardadas"), and asks to keep it with {"manter": true}.
  */
 #[Group('voluntarios')]
 final class RascunhosTest extends InscricaoDbTestCase
 {
     private const MANTER = ['manter' => true];
+    private const SAUDE = ['valor' => 'Alergia inventada', 'consentimento' => true];
 
     private int $ana;
+    private array $arquivo;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->ana = $this->novata('Ana Teste');
+        $this->arquivo = self::exemplo('inscricao.json');
+        $i = array_search('inscricao', array_column($this->arquivo['formularios'], 'codigo'), true);
+        $this->arquivo['formularios'][$i]['secoes'][] = ['titulo' => 'Saúde', 'perguntas' => [['codigo' => 'saude', 'tipo' => 'texto_curto', 'enunciado' => 'Algo?', 'sensivel' => true, 'texto' => 'consentimento-alimentar']]];
+        $this->carregar($this->arquivo);
+        $this->ana = $this->pronta('Ana Teste');
     }
 
     private function salvar(array $respostas, ?int $anterior): array
     {
-        return $this->s->cadastroVoluntario->salvarRascunho('ZZEXEMPLO', $this->ana, $respostas, $anterior);
+        return $this->s->inscricoes->salvarRascunho($this->campanha, $this->ana, $respostas, $anterior);
     }
 
     private function tela(): array
     {
-        return $this->s->cadastroVoluntario->formulario('ZZEXEMPLO', $this->ana);
+        return $this->s->inscricoes->formulario($this->campanha, $this->ana);
     }
 
-    private function enviarCadastro(array $respostas): array
+    /** What is stored as her answer about health, in the form the page shows now. */
+    private function saude(): ?string
     {
-        $tela = $this->tela();
-        return $this->s->cadastroVoluntario->enviar('ZZEXEMPLO', $this->ana, $tela['formulario']['versao_id'], (int) $tela['privacidade']['texto_id'], $respostas);
+        return $this->s->envios->sigilosasDaPropriaPessoa($this->tela()['salvo']['envio_id'])['saude'];
     }
 
-    /** The phone saves a CPF. The computer never sees it, saves twice with "keep it", and sends. The CPF arrives where it belongs, and the draft's copy is gone. */
-    public function testTheCpfSurvivesAnotherDevice(): void
+    /** The phone saves the answer about health. The computer never sees it, saves twice with "keep it", and sends. It arrives, still encrypted, and the draft's copy is gone. */
+    public function testASensitiveAnswerSurvivesAnotherDevice(): void
     {
         $this->assertSame([null, []], [$this->tela()['salvo'], $this->tela()['guardadas']]);
-        $salvo = $this->salvar(['tem-cpf' => true, 'cpf' => self::cpf('123123123')], null);
+        $salvo = $this->salvar(['saude' => self::SAUDE], null);
         $this->assertSame([self::ABERTA, []], [$salvo['em'], $salvo['erros']]);
 
         $tela = $this->tela();
-        $this->assertSame([['envio_id' => $salvo['envio_id'], 'estado' => 'rascunho', 'em' => self::ABERTA], ['cpf']], [$tela['salvo'], $tela['guardadas']]);
-        $this->assertStringNotContainsString(self::cpf('123123123'), json_encode($tela));
-        $this->assertStringNotContainsString(self::cpf('123123123'), json_encode([$this->banco->linhas('SELECT * FROM voluntario_resposta'), $this->banco->linhas('SELECT * FROM voluntario_resposta_sigilosa')]));
+        $this->assertSame([['envio_id' => $salvo['envio_id'], 'estado' => 'rascunho', 'em' => self::ABERTA], ['saude']], [$tela['salvo'], $tela['guardadas']]);
+        $this->assertStringNotContainsString('Alergia', json_encode($tela));
+        $this->assertStringNotContainsString('Alergia', json_encode([$this->banco->linhas('SELECT * FROM voluntario_resposta'), $this->banco->linhas('SELECT * FROM voluntario_resposta_sigilosa')], JSON_INVALID_UTF8_SUBSTITUTE));
         $id = $salvo['envio_id'];
-        foreach (['um', 'dois'] as $apelido) {
-            $id = $this->salvar(['tem-cpf' => true, 'cpf' => self::MANTER, 'apelido' => $apelido], $id)['envio_id'];
+        foreach (['um', 'dois'] as $texto) {
+            $id = $this->salvar(['saude' => self::MANTER, 'observacoes' => $texto], $id)['envio_id'];
         }
-        $this->assertFalse($this->s->cpf->tem($this->ana), 'only a draft so far');
-        $this->enviarCadastro(self::doCadastro(['tem-cpf' => true, 'cpf' => self::MANTER]));
-        $this->assertSame($this->ana, $this->s->cpf->buscar(self::cpf('123123123')));
-        $this->assertSame(0, $this->quantas('voluntario_resposta_sigilosa'));
+        $this->inscrever($this->ana, ['saude' => self::MANTER]);
+        $this->assertSame(['Alergia inventada', 1], [$this->saude(), $this->quantas('voluntario_resposta_sigilosa')]);
+        $this->assertSame(['saude'], $this->tela()['guardadas'], 'also after sending, when she comes back to correct something');
     }
 
-    /** Blank means blank: she deleted the number. "Keep it" with nothing saved is a blank too, so sending asks for the CPF. */
+    /** Blank means blank: she deleted it. "Keep it" with nothing saved is a blank too. */
     public function testABlankIsNotKeep(): void
     {
-        $id = $this->salvar(['tem-cpf' => true, 'cpf' => self::cpf('123123123')], null)['envio_id'];
-        $this->salvar(['tem-cpf' => true], $id);
+        $id = $this->salvar(['saude' => self::SAUDE], null)['envio_id'];
+        $this->salvar(['observacoes' => 'Oi'], $id);
         $this->assertSame([], $this->tela()['guardadas']);
-        try {
-            $this->enviarCadastro(self::doCadastro(['tem-cpf' => true, 'cpf' => self::MANTER]));
-            $this->fail('sent without a CPF');
-        } catch (RespostasInvalidas $e) {
-            $this->assertSame(['cpf'], array_keys($e->erros));
-        }
+        $this->inscrever($this->ana, ['saude' => self::MANTER]);
+        $this->assertNull($this->saude());
     }
 
     /**
@@ -86,91 +89,87 @@ final class RascunhosTest extends InscricaoDbTestCase
      */
     public function testAnOldScreenDoesNotOverwrite(): void
     {
-        $celular = $this->salvar(['apelido' => 'Celular'], null)['envio_id'];
-        $this->salvar(['apelido' => 'Computador'], $celular);
+        $celular = $this->salvar(['observacoes' => 'Celular'], null)['envio_id'];
+        $this->salvar(['observacoes' => 'Computador'], $celular);
         foreach ([$celular, null] as $velho) {
-            $this->recusa(Recusado::DESATUALIZADO, fn() => $this->salvar(['apelido' => 'Celular'], $velho));
+            $this->recusa(Recusado::DESATUALIZADO, fn() => $this->salvar(['observacoes' => 'Celular'], $velho));
         }
-        $this->assertSame('Computador', $this->tela()['valores']['apelido']);
+        $this->assertSame('Computador', $this->tela()['valores']['observacoes']);
 
         $computador = $this->tela()['salvo']['envio_id'];
-        $this->cadastrar($this->ana);
-        $this->recusa(Recusado::DESATUALIZADO, fn() => $this->salvar(['apelido' => 'Celular'], $computador));
+        $this->inscrever($this->ana);
+        $this->recusa(Recusado::DESATUALIZADO, fn() => $this->salvar(['observacoes' => 'Celular'], $computador));
         $this->assertSame('enviado', $this->tela()['salvo']['estado']);
-        $this->salvar(['apelido' => 'De novo'], $this->tela()['salvo']['envio_id']);
-        $this->assertSame('De novo', $this->tela()['valores']['apelido']);
+        $this->salvar(['observacoes' => 'De novo'], $this->tela()['salvo']['envio_id']);
+        $this->assertSame('De novo', $this->tela()['valores']['observacoes']);
+    }
+
+    /**
+     * Two things may say other days: the form Ana filled in and the days on
+     * record. While she is typing, her draft wins. Once it is sent, the
+     * record does: HR may have corrected it since.
+     */
+    public function testTheNewestWins(): void
+    {
+        $dias = static fn(string $inicio): array => ['periodos' => [['inicio' => "$inicio 08:00", 'fim' => "$inicio 18:00"]]];
+        $dia = fn(): string => substr($this->tela()['valores']['quando']['periodos'][0]['inicio'], 0, 10);
+        $candidatura = $this->inscrever($this->ana, ['quando' => $dias('2099-03-18')]);
+        $this->salvar(['rodadas' => ['presencial'], 'quando' => $dias('2099-03-19')], $this->tela()['salvo']['envio_id']);
+        $this->assertSame('2099-03-19', $dia());
+        $this->inscrever($this->ana, ['quando' => $dias('2099-03-20')]);
+        $this->s->candidaturas->gravarDisponibilidade($candidatura, Disponibilidade::de([['inicio' => '2099-03-21 08:00:00', 'fim' => '2099-03-21 18:00:00', 'nota' => null]]));
+        $this->assertSame('2099-03-21', $dia());
     }
 
     /** One wrong answer: it is named, and the others are saved. */
     public function testAWrongAnswerDoesNotLoseTheOthers(): void
     {
-        $salvo = $this->salvar(['apelido' => 'Aninha', 'tem-cpf' => true, 'cpf' => '111.111.111-11', 'nivel' => 'inventado'], null);
-        $this->assertSame(['cpf', 'nivel'], array_keys($salvo['erros']));
-        $this->assertStringNotContainsString('111', json_encode($salvo['erros']));
-        $this->assertSame('Aninha', $this->tela()['valores']['apelido']);
+        $salvo = $this->salvar(['observacoes' => 'Chego tarde', 'rodadas' => ['presencial'], 'preferencia' => ['inventada'], 'saude' => ['valor' => 'Alergia inventada', 'consentimento' => false]], null);
+        $this->assertSame(['preferencia', 'saude'], array_keys($salvo['erros']));
+        $this->assertStringNotContainsString('Alergia', json_encode($salvo['erros']));
+        $this->assertSame(['rodadas' => ['presencial'], 'observacoes' => 'Chego tarde'], $this->tela()['valores']);
         $this->assertSame([], $this->tela()['guardadas']);
     }
 
-    /** The server lost its key. The CPF cannot be kept, and is named; everything else is saved. */
-    public function testWithoutTheKeyOnlyTheCpfIsLeftOut(): void
+    /** The server lost its key. The sensitive answer cannot be kept, and is named; everything else is saved. */
+    public function testWithoutTheKeyOnlyTheSensitiveAnswerIsLeftOut(): void
     {
         self::usarChave(null);
-        $salvo = $this->salvar(['apelido' => 'Aninha', 'tem-cpf' => true, 'cpf' => self::cpf('123123123')], null);
-        $this->assertSame(['cpf'], array_keys($salvo['erros']));
-        $this->assertSame('Aninha', $this->tela()['valores']['apelido']);
+        $salvo = $this->salvar(['observacoes' => 'Oi', 'saude' => self::SAUDE], null);
+        $this->assertSame(['saude'], array_keys($salvo['erros']));
+        $this->assertSame('Oi', $this->tela()['valores']['observacoes']);
         self::usarChave('a');
     }
 
-    /**
-     * A program asks about health in the sign-up form. The answer is kept in
-     * the same way, with the consent given to it. HR then publishes another
-     * text to consent to: the old consent does not count for it, so it is not
-     * kept and Ana is asked again.
-     */
-    public function testASensitiveAnswerInTheSignUp(): void
+    /** HR publishes another text to consent to. The consent Ana gave does not count for it, so her answer is not kept and she is asked again. */
+    public function testAnotherTextToConsentTo(): void
     {
-        $dados = self::exemplo('inscricao.json');
-        foreach ($dados['formularios'] as &$f) {
-            if ($f['codigo'] === 'inscricao') {
-                $f['secoes'][] = ['titulo' => 'Saúde', 'perguntas' => [['codigo' => 'saude', 'tipo' => 'texto_curto', 'enunciado' => 'Algo?', 'sensivel' => true, 'texto' => 'consentimento-alimentar']]];
-            }
-        }
-        $this->carregar($dados);
-        $this->cadastrar($this->ana);
-        $tela = fn() => $this->s->inscricoes->formulario($this->campanha, $this->ana);
-        $salvar = fn(array $respostas) => $this->s->inscricoes->salvarRascunho($this->campanha, $this->ana, $respostas, $tela()['salvo']['envio_id'] ?? null);
-        $salvar(['saude' => ['valor' => 'Alergia inventada', 'consentimento' => true]]);
-        $salvar(['saude' => self::MANTER, 'observacoes' => 'Oi']);
-        $this->assertSame(['saude'], $tela()['guardadas']);
-        $this->assertStringNotContainsString('Alergia', json_encode($tela()));
-        $enviar = fn(array $mais) => $this->s->inscricoes->enviar($this->campanha, $this->ana, $tela()['formulario']['versao_id'], (int) $tela()['privacidade']['texto_id'], self::respostas($mais));
-        $enviar(['saude' => self::MANTER]);
-        $this->assertSame(['saude' => 'Alergia inventada'], $this->s->envios->sigilosasDaPropriaPessoa($tela()['salvo']['envio_id']));
-        $this->assertSame(['saude'], $tela()['guardadas'], 'also after sending, when she comes back to correct something');
-
-        foreach ($dados['textos'] as &$texto) {
+        $this->inscrever($this->ana, ['saude' => self::SAUDE]);
+        foreach ($this->arquivo['textos'] as &$texto) {
             $texto['versao'] = $texto['codigo'] === 'consentimento-alimentar' ? '3' : $texto['versao'];
         }
-        $this->carregar($dados);
-        $this->assertSame([], $tela()['guardadas']);
-        $enviar(['saude' => self::MANTER]);
-        $this->assertSame(['saude' => null], $this->s->envios->sigilosasDaPropriaPessoa($tela()['salvo']['envio_id']));
+        $this->carregar($this->arquivo);
+        $this->assertSame([], $this->tela()['guardadas']);
+        $this->inscrever($this->ana, ['saude' => self::MANTER]);
+        $this->assertNull($this->saude());
     }
 
     /** "Keep it" is only for what never goes back to the page. */
     public function testKeepOnAnOrdinaryQuestion(): void
     {
-        $this->assertSame(['apelido'], array_keys($this->salvar(['apelido' => self::MANTER], null)['erros']));
+        $this->assertSame(['observacoes'], array_keys($this->salvar(['observacoes' => self::MANTER], null)['erros']));
+        $this->expectException(RespostasInvalidas::class);
+        $this->inscrever($this->ana, ['observacoes' => self::MANTER]);
     }
 
-    /** She never sent it. After the period of the sign-up's answers, what she had typed goes away, the CPF too. */
+    /** She never sent it. After the period of the sign-up's answers, what she had typed goes away, the sensitive part too. */
     public function testAnAbandonedDraftIsDeleted(): void
     {
-        $this->salvar(['tem-cpf' => true, 'cpf' => self::cpf('123123123')], null);
+        $this->salvar(['saude' => self::SAUDE], null);
         $this->s->retencao->definir('inscricao', 30, null);
-        $this->clock->moveTo('2099-02-09 10:00:00');
+        $this->clock->moveTo('2099-04-20 10:00:00'); // Thirty days after the last day of the event.
         $this->assertSame(0, $this->s->retencao->aplicar(true)['inscricao']['linhas']);
-        $this->clock->moveTo('2099-02-11 10:00:00');
+        $this->clock->moveTo('2099-04-22 10:00:00');
         $this->assertSame(1, $this->s->retencao->aplicar(true)['inscricao']['linhas']);
         $this->assertSame([0, 0], [$this->quantas('voluntario_envio'), $this->quantas('voluntario_resposta_sigilosa')]);
     }

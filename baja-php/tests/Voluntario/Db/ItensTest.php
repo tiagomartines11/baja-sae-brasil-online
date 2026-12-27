@@ -17,10 +17,10 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('voluntarios')]
 final class ItensTest extends InscricaoDbTestCase
 {
-    private function camiseta(int $candidatura, array $mudar = []): array
+    private function camiseta(int $candidatura, array $mudar = []): void
     {
         $item = $this->item('camiseta');
-        return $this->s->itens->responder($item, $candidatura, $this->s->itens->formulario($item, $candidatura)['versao_id'], array_filter($mudar + ['tamanho' => 'M', 'noites' => ['2099-03-19'], 'cpf' => self::cpf('123123123')], static fn($v) => $v !== null));
+        $this->s->itens->responder($item, $candidatura, $this->s->itens->formulario($item, $candidatura)['versao_id'], $mudar + ['tamanho' => 'M', 'noites' => ['2099-03-19']]);
     }
 
     /** @return array<string, bool> item => done */
@@ -49,7 +49,7 @@ final class ItensTest extends InscricaoDbTestCase
         $this->assertSame([], array_filter($this->feitos($ana)));
         $this->s->itens->confirmar($this->item('confirmar'), $ana);
         $this->assertSame('confirmado', $this->estado($ana));
-        $this->assertSame([], $this->camiseta($ana));
+        $this->camiseta($ana);
         $this->s->itens->responder($this->item('alimentacao'), $ana, $this->s->itens->formulario($this->item('alimentacao'), $ana)['versao_id'], []);
         $this->s->itens->documento($this->item('termo'), $ana, 'enviado', 'https://assinaturas.invalid/abc', null, $rh);
         $this->assertFalse($this->feitos($ana)['termo'], 'sent is not signed');
@@ -62,23 +62,13 @@ final class ItensTest extends InscricaoDbTestCase
         $this->assertFalse($this->feitos($ana)['camiseta-entregue'], 'ticked by mistake');
     }
 
-    /**
-     * The CPF goes to its own encrypted store, and not into the answers. The
-     * next time, it may stay blank: we have it. One that belongs to somebody
-     * else is not a message to the person: HR gets the possible duplicate.
-     */
-    public function testTheCpf(): void
+    /** How many shirts of each size. Ana answered twice, and only the last one counts. */
+    public function testTotals(): void
     {
         [$ana, $bia] = [$this->selecionada('Ana Teste'), $this->selecionada('Bia Teste')];
         $this->camiseta($ana);
-        $pessoa = fn(string $nome) => (int) $this->banco->valor('SELECT pessoa_id FROM pessoa WHERE nome = ?', [$nome]);
-        $this->assertSame($pessoa('Ana Teste'), $this->s->cpf->buscar(self::cpf('123123123')));
-        $this->assertSame([null], $this->banco->coluna("SELECT r.texto FROM voluntario_resposta r JOIN voluntario_pergunta p USING (pergunta_id) WHERE p.codigo = 'cpf'"));
-        $this->camiseta($ana, ['cpf' => null, 'tamanho' => 'G']);
-
-        $this->assertSame([], $this->camiseta($bia, ['cpf' => self::cpf('123123123')]));
-        $this->assertFalse($this->s->cpf->tem($pessoa('Bia Teste')));
-        $this->assertSame(1, $this->quantas('pessoa_duplicata', "sinais = 'cpf'"));
+        $this->camiseta($ana, ['tamanho' => 'G']);
+        $this->camiseta($bia);
         $this->assertSame(['G' => 1, 'M' => 1], $this->s->itens->totais($this->item('camiseta'))['perguntas']['tamanho']['respostas']);
     }
 

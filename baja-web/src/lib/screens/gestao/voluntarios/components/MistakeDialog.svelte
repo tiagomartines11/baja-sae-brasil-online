@@ -1,6 +1,6 @@
 <!--
 	The person says that something in their history is wrong, and HR found it
-	right. (Correcting it on this page needs a service that does not exist yet.)
+	right. (When it is wrong, correcting it answers by itself: HistoryDialog.)
 -->
 <script lang="ts">
 	import { ApiError } from '#lib/api/client.ts';
@@ -30,5 +30,4 @@
 <ConfirmDialog title="O histórico está certo?" confirmLabel="Está certo como está" confirm={send} {onclose}>
 	<p><strong>{historyLine(fact)}</strong></p>
 	<p>A pessoa vai ler, no perfil dela, que conferimos e está certo.</p>
-	<p>Se há mesmo um erro, deixe sem resposta e fale com quem cuida do sistema: ainda não dá para corrigir por aqui.</p>
 </ConfirmDialog>

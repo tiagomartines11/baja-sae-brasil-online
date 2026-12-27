@@ -96,15 +96,17 @@ final class FormularioTest extends TestCase
             'days with no round' => [[self::p('a', 'dias')], 'rodada'],
             'an agreement to nothing' => [[self::p('a', 'aceite')], 'texto'],
             'sensitive without a consent text' => [[self::p('a', 'texto_curto', ['sensivel' => true])], 'consentimento'],
-            'a sensitive answer that rules could read' => [[self::p('a', 'texto_curto', ['fato' => 'pessoa.empresa', 'limites' => ['max' => 50]] + $sigilosa)], 'sensível'],
+            'a sensitive answer that rules could read' => [[self::p('a', 'texto_curto', ['fato' => 'rodadas'] + $sigilosa)], 'sensível'],
             'showing it would tell the sensitive answer' => [[$sigilosa, self::p('b', 'data', ['so_se' => ['pergunta' => 'dieta', 'respondida' => true]])], 'sensível também'],
-            'a fact that does not exist' => [[self::p('a', 'data', ['fato' => 'pessoa.signo'])], 'não conheço'],
-            'a fact of another type' => [[self::p('a', 'data', ['fato' => 'pessoa.nome'])], 'texto_curto'],
-            'the same fact twice' => [[self::p('a', 'texto_curto', ['fato' => 'pessoa.nome']), self::p('b', 'texto_curto', ['fato' => 'pessoa.nome'])], 'já é preenchido'],
-            'a graduation year with no level' => [[self::p('a', 'numero', ['fato' => 'formacao.ano', 'limites' => ['min' => 1950, 'max' => 2100]])], 'formacao.nivel'],
-            'a relation with teams that is not a free text' => [[self::p('a', 'sim_nao', ['fato' => 'relacao_equipes'])], 'texto_longo'],
-            'a free text longer than its fact can hold' => [[self::p('a', 'texto_longo', ['fato' => 'relacao_equipes', 'limites' => ['max' => 3000]])], '"max": 2000'],
-            'a longer text than the fact can hold' => [[self::p('a', 'texto_curto', ['fato' => 'pessoa.cpf'])], '"max": 20'],
+            'a fact that does not exist' => [[self::p('a', 'data', ['fato' => 'signo'])], 'não conheço'],
+            'a fact of another type' => [[self::p('a', 'data', ['fato' => 'rodadas'])], 'varias'],
+            'the same fact twice' => [[self::p('a', 'varias', ['fato' => 'rodadas', 'opcoes_de' => 'rodadas']), self::p('b', 'varias', ['fato' => 'rodadas', 'opcoes_de' => 'rodadas'])], 'já é preenchido'],
+            'a fact with options of its own' => [[self::p('a', 'varias', self::opcoes('x') + ['fato' => 'rodadas'])], '"opcoes_de": "rodadas"'],
+            // The profile asks for these, once. A form that asked again would keep a second copy, and a CPF where it can be read.
+            'the CPF' => [[self::p('a', 'texto_curto', ['fato' => 'pessoa.cpf'])], 'perfil'],
+            'a second degree' => [[self::p('a', 'escolha', self::opcoes('x') + ['fato' => 'formacao2.nivel'])], 'perfil'],
+            'a team' => [[self::p('a', 'texto_curto', ['fato' => 'vinculo.equipe'])], 'perfil'],
+            'the answer about teams' => [[self::p('a', 'texto_longo', ['fato' => 'relacao_equipes'])], 'perfil'],
         ];
     }
 
@@ -134,7 +136,6 @@ final class FormularioTest extends TestCase
             'days' => [self::p('q', 'dias', ['rodada' => 'r']), [['2099-03-18', '2099-03-21']], [['2099-03-17'], ['2099-03-22'], ['domingo'], '2099-03-18']],
             'periods' => [self::p('q', 'disponibilidade', ['rodada' => 'r']), [['periodos' => [['inicio' => '2099-03-21 12:00', 'fim' => '2099-03-22 00:00']]]], [['periodos' => [['inicio' => '2099-03-21 12:00', 'fim' => '2099-03-22 00:01']]], ['2099-03-18']]],
             'agreement' => [self::p('q', 'aceite', ['texto' => 't', 'obrigatoria' => true]), [true], [false, 'on']],
-            'CPF' => [self::p('q', 'texto_curto', ['fato' => 'pessoa.cpf', 'limites' => ['max' => 20]]), ['123.123.123-87', '12312312387'], ['123.123.123-88', '1']],
         ];
     }
 
@@ -220,13 +221,5 @@ final class FormularioTest extends TestCase
     public function testAnUnknownQuestion(): void
     {
         $this->assertSame(['outra'], array_keys(self::erros(self::perguntas(self::p('a', 'data')), ['outra' => 'x'])));
-    }
-
-    /** We already have this person's CPF, so it may stay blank although it is required. */
-    public function testAlreadyKnown(): void
-    {
-        $perguntas = self::perguntas(self::p('cpf', 'texto_curto', ['obrigatoria' => true, 'fato' => 'pessoa.cpf', 'limites' => ['max' => 20]]));
-        $this->assertSame([], Respostas::conferir($perguntas, [], jaSabidas: ['cpf']));
-        $this->assertSame(['cpf'], array_keys(self::erros($perguntas, [])));
     }
 }

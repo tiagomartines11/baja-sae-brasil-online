@@ -193,6 +193,7 @@ final class Perfil
             throw Entrada::erro((string) $estranho, 'Este campo não existe no seu perfil.');
         }
         $sugestoes = $this->cartoes[$cartao]->salvar($pessoaId, $programaId, $dados);
+        $this->pessoas->marcarAtualizada($pessoaId);
         $novo = $this->montar($pessoaId, $programaId, $cartao, $partes);
         $faltando = [];
         foreach ($this->cartoes[$cartao]->problemas($pessoaId, $programaId, $this->cartoes[$cartao]->ler($pessoaId, $programaId)) as $campo => $p) {

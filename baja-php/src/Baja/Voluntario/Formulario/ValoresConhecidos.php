@@ -4,10 +4,7 @@ declare(strict_types=1);
 namespace Baja\Voluntario\Formulario;
 
 use Baja\Pessoa\Banco;
-use Baja\Pessoa\CofreCpf;
 use Baja\Pessoa\Pessoas;
-use Baja\Pessoa\Recusado;
-use Baja\Voluntario\RelacoesEquipe;
 use DateTimeImmutable;
 
 /**
@@ -15,36 +12,34 @@ use DateTimeImmutable;
  * the person confirms instead of typing everything again.
  *
  * It answers by question code, in the format Respostas takes, so a page can
- * send back what it got. Never here: a sensitive answer; a CPF (cpf() has it
- * masked); and "I agree", which has to be given every time.
+ * send back what it got. Never here: a sensitive answer, and "I agree", which
+ * has to be given every time.
  *
  * WHICH ONE WINS. A draft is the newest thing the person typed, so it wins
- * over the record. A form sent months ago does not: the record may have been
- * corrected since.
+ * over the days and the preferences on record. A form that was sent does not:
+ * HR may have corrected the record since, or the person their shirt size.
  */
 final class ValoresConhecidos
 {
-    /** Shown when they typed a CPF that we did not store. They are not told why (AnaliseCadastros is). */
-    private const TODO_MASCARADO = '•••••••••••';
-
-    public function __construct(private Banco $banco, private Pessoas $pessoas, private CofreCpf $cpf, private Envios $envios, private RelacoesEquipe $relacoes)
+    public function __construct(private Banco $banco, private Pessoas $pessoas, private Envios $envios)
     {
     }
 
     /**
      * @param list<array<string, mixed>> $perguntas Formularios::perguntas()
      * @param array<string, mixed>|null  $envio     the last form of this kind they filled in, draft or sent
-     * @param int|null $campanhaId for a sign-up form: the days and the order of preference already on file
      * @return array<string, mixed>
      */
-    public function para(array $perguntas, int $pessoaId, string $programaId, ?array $envio, ?int $campanhaId = null): array
+    public function para(array $perguntas, int $pessoaId, int $campanhaId, ?array $envio): array
     {
-        $registros = $this->pessoas->registros($pessoaId);
-        $fatos = $this->fatos($registros, $programaId, $campanhaId);
+        $fatos = $this->fatos($this->pessoas->registros($pessoaId), $campanhaId);
+        if (in_array(Fatos::CAMISETA, array_column($perguntas, 'fato'), true)) {
+            $fatos[Fatos::CAMISETA] = ['codigo' => $this->pessoas->dados($pessoaId)['camiseta'] ?? ''];
+        }
         $dadas = $envio === null ? [] : array_column($this->envios->ler((int) $envio['envio_id']), 'valor', 'codigo');
         $valores = [];
         foreach ($perguntas as $p) {
-            if ($p['sensivel'] || $p['tipo'] === 'aceite' || $p['fato'] === 'pessoa.cpf') {
+            if ($p['sensivel'] || $p['tipo'] === 'aceite') {
                 continue;
             }
             $doFato = self::paraEntrada($p, $fatos[$p['fato'] . (in_array($p['fato'], Fatos::DE_RODADA, true) ? "/{$p['rodada_id']}" : '')] ?? null);
@@ -57,49 +52,10 @@ final class ValoresConhecidos
         return $valores;
     }
 
-    /** The CPF on file, masked. All masked when they typed one that is on another record. */
-    public function cpf(int $pessoaId, ?string $situacao): ?string
-    {
-        try {
-            return $this->cpf->mascarado($pessoaId) ?? ($situacao === 'em_conflito' ? self::TODO_MASCARADO : null);
-        } catch (Recusado) {
-            return null;
-        }
-    }
-
-    /** @return array<string, mixed> fact => value, choices as a list of codigo and rotulo, or as a list of names */
-    private function fatos(array $registros, string $programaId, ?int $campanhaId): array
+    /** @return array<string, mixed> fact, and its round => what is on record for this campaign, choices as a list of codigo */
+    private function fatos(array $registros, int $campanhaId): array
     {
         $em = Banco::marcas($registros);
-        $fatos = [];
-        foreach ($this->pessoas->dados($registros[0]) as $campo => $valor) {
-            $fatos["pessoa.$campo"] = $campo === 'sae_associado' && $valor !== null ? (bool) $valor : $valor;
-        }
-        $fatos['pessoa.tem_cpf'] = $this->cpf->tem($registros[0]) ? true : null;
-        $fatos['relacao_equipes'] = $this->relacoes->texto($registros[0], $programaId);
-        $fatos['pessoa.areas'] = array_map(static fn($nome) => ['rotulo' => $nome], $this->banco->coluna("SELECT DISTINCT nome FROM pessoa_area JOIN area_atuacao USING (area_id) WHERE pessoa_id IN ($em) ORDER BY nome", $registros));
-        $fatos['pessoa.participacoes'] = $this->banco->valor("SELECT quantidade FROM pessoa_participacoes WHERE programa_id = ? AND pessoa_id IN ($em) ORDER BY declarado_em DESC LIMIT 1", [$programaId, ...$registros]);
-        // The first degree fills "formacao", the second "formacao2", in the order they were written.
-        $numerar = static function (string $grupo, array $linhas) use (&$fatos): void {
-            foreach ($linhas as $i => $linha) {
-                foreach ($linha as $campo => $valor) {
-                    $fatos[$grupo . ($i === 0 ? '' : $i + 1) . ".$campo"] = $valor;
-                }
-            }
-        };
-        $numerar('formacao', array_map(
-            static fn(array $f) => ['nivel' => ['codigo' => $f['nivel']], 'concluida' => $f['concluida'] === null ? null : (bool) $f['concluida']] + $f,
-            $this->banco->linhas("SELECT nivel, curso, escola, ano_conclusao AS ano, concluida FROM pessoa_formacao WHERE pessoa_id IN ($em) ORDER BY formacao_id", $registros)
-        ));
-        $numerar('vinculo', array_map(
-            static fn(array $v) => ['tipo' => ['codigo' => $v['tipo']]] + $v,
-            $this->banco->linhas("SELECT t.codigo AS tipo, v.escola, v.equipe, v.inicio, v.fim FROM pessoa_vinculo v JOIN tipo_vinculo t USING (tipo_vinculo_id) WHERE v.pessoa_id IN ($em) AND (v.programa_id IS NULL OR v.programa_id = ?) ORDER BY v.vinculo_id", [...$registros, $programaId])
-        ));
-        return $fatos + ($campanhaId === null ? [] : $this->daCampanha($registros, $em, $campanhaId));
-    }
-
-    private function daCampanha(array $registros, string $em, int $campanhaId): array
-    {
         $candidaturas = $this->banco->linhas(
             "SELECT c.candidatura_id, c.rodada_id, r.codigo FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id)
              WHERE i.campanha_id = ? AND c.estado <> 'desistiu' AND i.pessoa_id IN ($em)",

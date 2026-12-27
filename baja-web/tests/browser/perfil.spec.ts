@@ -130,7 +130,7 @@ test('courses from an old spreadsheet: one touch says that they are still right'
 test('the history: adding, correcting and removing their own, and pointing out a mistake in ours', async ({ page }, info) => {
 	await openAs(page, accountOf('perfil', info), '/perfil');
 	const history = cardOf(page, 'Histórico no Baja');
-	const ours = history.getByRole('listitem').filter({ hasText: 'Nacional de Antes' });
+	const ours = history.locator('.event').filter({ hasText: 'Nacional de Antes' });
 	await expect(ours).toContainText('Nos nossos registros');
 	await expect(ours.getByRole('button', { name: 'Remover' })).toHaveCount(0);
 
@@ -138,21 +138,35 @@ test('the history: adding, correcting and removing their own, and pointing out a
 	await history.getByLabel('Evento', { exact: true }).selectOption('Outro evento');
 	await history.getByLabel('Nome do evento').fill('Regional Inventado');
 	await history.getByLabel('Ano').fill('2999');
-	await history.getByLabel('O que você fez').selectOption({ index: 1 });
 	await history.getByRole('button', { name: 'Salvar' }).click();
 	await expect(history.getByLabel('Ano')).toHaveAttribute('aria-invalid', 'true');
+	await expect(history.getByText('Marque pelo menos uma atividade.')).toBeVisible();
 	await history.getByLabel('Ano').fill('2014');
+	// The event once, and two things done there ticked at once.
+	const did = history.getByRole('group', { name: 'Marque tudo o que você fez neste evento' });
+	await did.getByLabel('Projeto', { exact: true }).check();
+	await did.getByLabel('Final', { exact: true }).check();
+	await history.getByRole('button', { name: 'Salvar' }).scrollIntoViewIfNeeded();
+	const tall = (await history.boundingBox())!;
 	await history.getByRole('button', { name: 'Salvar' }).click();
-	const own = history.getByRole('listitem').filter({ hasText: 'Regional Inventado 2014' });
+	const event = history.locator('.event').filter({ hasText: 'Regional Inventado 2014' });
+	await expect(event).toHaveCount(1);
+	await expect(event.getByRole('listitem')).toHaveCount(2);
+	// The long form leaves no empty room, and what is below it stays where it was on the screen.
+	const short = (await history.boundingBox())!;
+	expect(short.height).toBeLessThan(tall.height);
+	expect(Math.abs(short.y + short.height - (tall.y + tall.height))).toBeLessThan(2);
+	const own = event.getByRole('listitem').filter({ hasText: 'Projeto' });
 	await expect(own).toContainText('Você informou');
 
 	await own.getByRole('button', { name: 'Corrigir' }).click();
 	await expect(history.getByLabel('Nome do evento')).toHaveValue('Regional Inventado');
 	await history.getByLabel('Ano').fill('2013');
 	await history.getByRole('button', { name: 'Salvar' }).click();
-	const corrected = history.getByRole('listitem').filter({ hasText: 'Regional Inventado 2013' });
-	await expect(corrected).toBeVisible();
-	await expect(own).toHaveCount(0);
+	// Only what was corrected goes to the other year.
+	const corrected = history.locator('.event').filter({ hasText: 'Regional Inventado 2013' });
+	await expect(corrected.getByRole('listitem')).toHaveCount(1);
+	await expect(event.getByRole('listitem')).toHaveText([/^Final/]);
 	await corrected.getByRole('button', { name: 'Remover' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Remover' }).click();
 	await expect(corrected).toHaveCount(0);

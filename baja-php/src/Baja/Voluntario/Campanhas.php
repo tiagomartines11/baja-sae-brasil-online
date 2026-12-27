@@ -62,7 +62,7 @@ final class Campanhas
              WHERE r.estado = 'aberta' AND r.campanha_id IN (" . Banco::marcas($ids) . ') ORDER BY r.ordem, r.rodada_id',
             $ids
         ) as $r) {
-            $rodadas[$r['campanha_id']][] = ['rodada_id' => (int) $r['rodada_id']] + array_diff_key($r, ['campanha_id' => 0]);
+            $rodadas[$r['campanha_id']][] = array_replace(array_diff_key($r, ['campanha_id' => 0]), ['rodada_id' => (int) $r['rodada_id'], 'evento' => NomeEvento::limpo($r['evento'])]);
         }
         return array_values(array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + array_intersect_key($c, array_flip(['codigo', 'nome', 'programa_id', 'abre_em', 'fecha_em', 'publico']))
             + ['publico_rotulo' => Publico::from($c['publico'])->rotulo(), 'rodadas' => $rodadas[$c['campanha_id']] ?? []], $abertas));
@@ -219,12 +219,7 @@ final class Campanhas
             });
         }
         // The profile of whoever signs up needs the program's privacy notice.
-        $tentar(function () use ($c): void {
-            $formulario = $this->programas->cadastro((string) $c['programa_id'])['formulario_id'];
-            if ($formulario !== null) {
-                $this->programas->conferirFormulario((int) $formulario);
-            }
-        });
+        $tentar(fn() => $this->programas->cadastro((string) $c['programa_id']));
         foreach (Modelos::obrigatorios() as $codigo) {
             $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo, $campanhaId));
         }

@@ -78,10 +78,11 @@
 				</select>
 			</label>
 			<label>
-				<span>Cargo</span>
-				<select class="input" value={list.filters.rank} onchange={(change) => list.filter({ rank: change.currentTarget.value })}>
+				<span>Papel no evento</span>
+				<select class="input" value={list.filters.role} onchange={(change) => list.filter({ role: change.currentTarget.value })}>
 					<option value="">Todos</option>
 					<option value="sem">Sem cargo</option>
+					<option value="comite">Comitê</option>
 					{#each program.ranks as { code, name } (code)}<option value={code}>{name}</option>{/each}
 				</select>
 			</label>
