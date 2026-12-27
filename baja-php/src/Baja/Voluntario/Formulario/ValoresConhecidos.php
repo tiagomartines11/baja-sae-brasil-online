@@ -17,7 +17,7 @@ use DateTimeImmutable;
  *
  * WHICH ONE WINS. A draft is the newest thing the person typed, so it wins
  * over the days and the preferences on record. A form that was sent does not:
- * HR may have corrected the record since.
+ * HR may have corrected the record since, or the person their shirt size.
  */
 final class ValoresConhecidos
 {
@@ -33,6 +33,9 @@ final class ValoresConhecidos
     public function para(array $perguntas, int $pessoaId, int $campanhaId, ?array $envio): array
     {
         $fatos = $this->fatos($this->pessoas->registros($pessoaId), $campanhaId);
+        if (in_array(Fatos::CAMISETA, array_column($perguntas, 'fato'), true)) {
+            $fatos[Fatos::CAMISETA] = ['codigo' => $this->pessoas->dados($pessoaId)['camiseta'] ?? ''];
+        }
         $dadas = $envio === null ? [] : array_column($this->envios->ler((int) $envio['envio_id']), 'valor', 'codigo');
         $valores = [];
         foreach ($perguntas as $p) {

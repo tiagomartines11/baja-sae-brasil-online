@@ -9,6 +9,7 @@ use Baja\Pessoa\Pessoas;
 use Baja\Voluntario\Cadastros;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\LinhasDemanda;
+use Baja\Voluntario\Papel;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Regras;
 
@@ -59,20 +60,22 @@ final class Retratos
     /**
      * Everybody with a place in the round, also after it is over, by name.
      *
-     * @return array<int, array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, estado: string, cargo: ?string}> by candidatura_id. cargo: its name, on the first day of the round
+     * @return array<int, array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, estado: string, cargo: ?string, papel: ?array{codigo: string, nome: string}}> by candidatura_id. papel: what they are at the event, see Papel. cargo: the name of their rank, on the first day of the round
      */
     public function gente(array $rodada): array
     {
         $estados = array_column(array_filter(EstadoCandidatura::cases(), static fn(EstadoCandidatura $e) => in_array($e, EstadoCandidatura::COM_LUGAR, true) || $e->conclusao() !== null), 'value');
         $programas = $this->cadastros->programaEAcima((string) $rodada['programa_id']);
         $gente = [];
+        $comites = Papel::comites($this->banco, (int) $rodada['rodada_id']);
         foreach ($this->banco->linhas(
-            Pessoas::DONO . ', cargos AS (' . FichaPessoa::cargosSql(Banco::marcas($programas)) . ') SELECT c.candidatura_id, p.pessoa_id, p.nome, p.apelido, p.telefone, c.estado, k.nome AS cargo
+            Pessoas::DONO . ', cargos AS (' . FichaPessoa::cargosSql(Banco::marcas($programas)) . ') SELECT c.candidatura_id, p.pessoa_id, p.nome, p.apelido, p.telefone, c.estado, k.nome AS cargo, k.codigo AS cargo_codigo
              FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id) JOIN pessoa p ON p.pessoa_id = d.raiz LEFT JOIN cargos k ON k.raiz = d.raiz AND k.lugar = 1
              WHERE c.rodada_id = ? AND c.estado IN (' . Banco::marcas($estados) . ') ORDER BY p.nome, c.candidatura_id',
             [...$programas, $rodada['inicio'], $rodada['inicio'], $rodada['rodada_id'], ...$estados]
         ) as $p) {
-            $gente[(int) $p['candidatura_id']] = ['candidatura_id' => (int) $p['candidatura_id'], 'pessoa_id' => (int) $p['pessoa_id']] + $p;
+            $papel = Papel::de(isset($comites[$p['pessoa_id']]), $p['cargo'] === null ? null : ['codigo' => $p['cargo_codigo'], 'nome' => $p['cargo']]);
+            $gente[(int) $p['candidatura_id']] = ['candidatura_id' => (int) $p['candidatura_id'], 'pessoa_id' => (int) $p['pessoa_id'], 'papel' => $papel] + array_diff_key($p, ['cargo_codigo' => 0]);
         }
         return $gente;
     }

@@ -152,11 +152,17 @@ abstract class SelecaoDbTestCase extends InscricaoDbTestCase
         return $this->s->selecoes->candidato($selecao, $candidatura, $this->rh)['motivo'];
     }
 
+    /** Reads the result as it is now, and approves that one. */
+    protected function aprovarSelecao(int $selecao, User $quem): bool
+    {
+        return $this->s->selecoes->aprovar($selecao, $quem, $this->s->selecoes->ler($selecao, $this->rh)['impressao']);
+    }
+
     /** Runs the selection, approves it and publishes the round. @return int selecao_id */
     protected function selecionarEPublicar(): int
     {
         $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh, 'semente');
-        $this->assertTrue($this->s->selecoes->aprovar($selecao, $this->rh));
+        $this->assertTrue($this->aprovarSelecao($selecao, $this->rh));
         $this->s->publicacao->publicar($this->rodada, $this->rh);
         return $selecao;
     }

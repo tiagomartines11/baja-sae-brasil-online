@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS `voluntario_regra_versao` (
     `definicao` TEXT NOT NULL COMMENT 'JSON, see Baja\Voluntario\Selecao\DefinicaoRegras',
     `publicada_em` DATETIME NULL COMMENT 'empty: still a draft',
     `publicada_por` INT NULL,
+    `descartada_em` DATETIME NULL COMMENT 'a draft HR gave up on. It counts for nothing, and stays because runs may point at it',
     `autor_id` INT NULL COMMENT 'who did it, empty when that login is deleted',
     `criado_em` DATETIME NOT NULL,
     `atualizado_em` DATETIME NOT NULL,
@@ -246,4 +247,5 @@ FROM `role` WHERE `code` IN ('activity_leader');
 
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798700000),
-  (NULL, 1798700100);
+  (NULL, 1798700100),
+  (NULL, 1798700200);

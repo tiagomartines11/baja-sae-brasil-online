@@ -31,7 +31,7 @@
     ]},
     {"codigo": "camiseta", "nome": "Camiseta e hotel", "publicar": true, "secoes": [
       {"titulo": "Camiseta e hotel", "perguntas": [
-        {"codigo": "tamanho", "tipo": "escolha", "enunciado": "Tamanho da camiseta", "obrigatoria": true, "opcoes": [
+        {"codigo": "tamanho", "tipo": "escolha", "enunciado": "Tamanho da camiseta", "obrigatoria": true, "fato": "pessoa.camiseta", "opcoes": [
           {"codigo": "P", "rotulo": "P"}, {"codigo": "M", "rotulo": "M"}, {"codigo": "G", "rotulo": "G"}, {"codigo": "GG", "rotulo": "GG"}
         ]},
         {"codigo": "noites", "tipo": "dias", "enunciado": "Em que noites precisa de hotel?", "rodada": "presencial"}

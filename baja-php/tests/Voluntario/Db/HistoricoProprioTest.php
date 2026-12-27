@@ -30,13 +30,13 @@ final class HistoricoProprioTest extends InscricaoDbTestCase
         parent::setUp();
         $this->ana = $this->novata('Ana Teste');
         // The event of the tests happened last year.
-        $this->con->exec("UPDATE evento SET ano = 2098, nome = 'Competição Nacional 2098' WHERE evento_id = '96ZX'");
+        $this->con->exec("UPDATE evento SET ano = 2098, titulo = 'Competição Nacional 2098', nome = '99ª Competição&nbsp;Nacional' WHERE evento_id = '96ZX'");
         [$this->projeto, $this->final] = array_map(fn(string $c) => (int) $this->banco->valor("SELECT atividade_catalogo_id FROM atividade_catalogo WHERE programa_id = 'ZZEXEMPLO' AND codigo = ?", [$c]), ['projeto', 'final']);
     }
 
     private function adicionar(array $fato): int
     {
-        return $this->s->historicoProprio->adicionar($this->ana, 'ZZEXEMPLO', $fato + ['atividade' => $this->projeto]);
+        return $this->s->historicoProprio->adicionar($this->ana, 'ZZEXEMPLO', $fato + ['atividade' => $this->projeto])[0];
     }
 
     private function ler(): array
@@ -62,6 +62,41 @@ final class HistoricoProprioTest extends InscricaoDbTestCase
         $this->assertSame([true, true], array_column($h['fatos'], 'minha'));
         $this->assertSame(2, $h['eventos']);
         $this->assertFalse($h['novato']);
+    }
+
+    /**
+     * The event has two names. She sees the short one, "titulo". The long one
+     * was written for a web page, with "&nbsp;" in it. If she types either of
+     * them, it is that event.
+     */
+    public function testTheNameOfTheEvent(): void
+    {
+        $this->con->exec("UPDATE evento SET titulo = 'Baja&nbsp;SAE &amp; Teste - 2098' WHERE evento_id = '96ZX'");
+        $this->assertSame(['Baja SAE & Teste - 2098'], array_column($this->s->historicoProprio->opcoes('ZZEXEMPLO')['eventos'], 'nome'));
+        $this->adicionar(['evento_texto' => 'baja sae & teste - 2098', 'ano' => 2098]);
+        $this->adicionar(['evento_texto' => '99ª competição nacional', 'ano' => 2098, 'atividade' => $this->final]);
+        $this->assertSame([['Baja SAE & Teste - 2098', '96ZX'], ['Baja SAE & Teste - 2098', '96ZX']], array_map(static fn(array $f) => [$f['evento'], $f['evento_codigo']], $this->ler()['fatos']));
+
+        $this->con->exec("UPDATE evento SET titulo = '&nbsp;' WHERE evento_id = '96ZX'");
+        $this->assertSame('99ª Competição Nacional', $this->ler()['fatos'][0]['evento'], 'With no short name, the long one.');
+    }
+
+    /** Two activities in the same event are saved together. If one of them is already there, or does not exist, none is saved. */
+    public function testSeveralActivitiesAtOnce(): void
+    {
+        $varias = fn(mixed $atividades) => $this->s->historicoProprio->adicionar($this->ana, 'ZZEXEMPLO', ['evento' => '96ZX', 'atividades' => $atividades]);
+        $ids = $varias([$this->final, $this->projeto, $this->final]);
+        $this->assertCount(2, $ids, 'Final came twice, and counts once.');
+        $this->assertSame([2, 1], [count($this->ler()['fatos']), $this->ler()['eventos']]);
+
+        $seguranca = (int) $this->banco->valor("SELECT atividade_catalogo_id FROM atividade_catalogo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'seguranca'");
+        $erros = $this->errosDe(fn() => $varias([$seguranca, $this->projeto]));
+        $this->assertSame(['atividades'], array_keys($erros));
+        $this->assertStringContainsString('Projeto', $erros['atividades']);
+        foreach ([[$seguranca, 999999999], [], 'projeto', null, [[$seguranca]]] as $ruim) {
+            $this->assertSame(['atividades'], array_keys($this->errosDe(fn() => $varias($ruim))), json_encode($ruim));
+        }
+        $this->assertCount(2, $this->ler()['fatos']);
     }
 
     /** The list offers past events only, and the activities as a tree. */

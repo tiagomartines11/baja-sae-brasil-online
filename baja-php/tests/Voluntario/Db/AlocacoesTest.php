@@ -180,6 +180,28 @@ final class AlocacoesTest extends AlocacaoDbTestCase
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $quem(['cidade' => 'x']));
     }
 
+    /**
+     * Ana has the rank Assessor Técnico and a seat in the national committee.
+     * At this event she is shown as "Comitê", with her rank next to it. A line
+     * that asks for a Juiz still says that she does not have the rank: the
+     * seat never stands for one. Bia has no seat, so she is what her rank says.
+     */
+    public function testComiteInTheAllocation(): void
+    {
+        ['Ana' => $ana, 'Bia' => $bia] = $this->comLugar(['Ana' => null, 'Bia' => null]);
+        $c = $this->s->cadastros;
+        $this->s->ficha->darAssento($this->pessoaDe($ana), $c->idDoCodigo('comite', 'ZZEXEMPLO', 'nacional'), $c->idDoCodigo('comite_funcao', null, 'membro'), '2099-01-01', null, null);
+        $esperado = [$ana => ['Comitê', 'Assessor Técnico'], $bia => ['Assessor Técnico', 'Assessor Técnico']];
+        $linha = $this->linha('final', self::QUI, 1, ['cargo_id' => $this->cargo('juiz'), 'cargo_exato' => true]);
+        foreach ([$this->s->alocacoes->pessoas($this->rodada, [], $this->gerente), $pode = $this->s->alocacoes->quemPode($linha, $this->gerente)] as $lista) {
+            $lidos = array_map(static fn(array $p) => [$p['papel']['nome'], $p['cargo']], array_column($lista->itens, null, 'candidatura_id'));
+            ksort($lidos);
+            $this->assertSame($esperado, $lidos);
+        }
+        $this->assertSame(['Não tem o cargo que o lugar pede.'], array_column($pode->itens, 'avisos', 'candidatura_id')[$ana]);
+        $this->assertArrayNotHasKey('papel', $this->s->enviosAlocacao->previa($this->rodada, null, $this->gerente)->itens[0]);
+    }
+
     /** For a line on Thursday: Bia fits and did Projeto before, Ana fits, Caio cannot come that day, Davi is already busy. */
     public function testWhoCouldBePutHere(): void
     {

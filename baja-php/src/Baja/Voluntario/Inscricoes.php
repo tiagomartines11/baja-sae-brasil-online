@@ -175,7 +175,11 @@ final class Inscricoes
             $this->exigirPublico($campanha, $pessoaId, $this->interna($campanhaId, $pessoaId), mesmoSemSaber: false);
             $this->envios->gravar(Dono::inscricao($inscricaoId), $versaoId, $perguntas, $respostas, rascunho: false);
             $this->textos->registrar($pessoaId, $privacidadeId, 'ciencia', $inscricaoId);
-            $this->candidatar($campanhaId, $pessoaId, $inscricaoId, Fatos::em($perguntas, $respostas), (string) (array_column($perguntas, 'codigo', 'fato')['rodadas'] ?? 'rodadas'));
+            $fatos = Fatos::em($perguntas, $respostas);
+            if ($fatos['camiseta'] !== null) {
+                $this->pessoas->definir($pessoaId, ['camiseta' => $fatos['camiseta']]);
+            }
+            $this->candidatar($campanhaId, $pessoaId, $inscricaoId, $fatos, (string) (array_column($perguntas, 'codigo', 'fato')['rodadas'] ?? 'rodadas'));
             $this->banco->executar("UPDATE voluntario_inscricao SET estado = 'enviada', enviada_em = ? WHERE inscricao_id = ?", [$agora, $inscricaoId]);
             // Once per sign-up: correcting an answer does not send another e-mail.
             $this->fila->colocar("inscricao_recebida:$inscricaoId", Modelos::INSCRICAO_RECEBIDA, (string) $campanha['programa_id'], $pessoaId, ['campanha_id' => $campanhaId]);
@@ -256,7 +260,7 @@ final class Inscricoes
             return [
                 'candidatura_id' => (int) $c['candidatura_id'], 'rodada_id' => (int) $c['rodada_id'], 'codigo' => $c['codigo'], 'nome' => $c['nome'], 'estado' => $estado->value, 'rotulo' => $estado->rotulo(),
                 'contato' => $estado === EstadoPublico::RECUSADO ? $this->modelos->remetente((string) $this->campanhas->ler($campanhaId)['programa_id'])['responder_a'] : null,
-                'inicio' => $c['inicio'], 'fim' => $c['fim'], 'conclusao' => $c['conclusao'], 'evento' => $c['evento'],
+                'inicio' => $c['inicio'], 'fim' => $c['fim'], 'conclusao' => $c['conclusao'], 'evento' => NomeEvento::limpo($c['evento']),
                 'explicacao' => $estado === EstadoPublico::NAO_ELEGIVEL ? $explicacoes[$c['candidatura_id']] ?? null : null,
             ];
         }, $i['candidaturas']);

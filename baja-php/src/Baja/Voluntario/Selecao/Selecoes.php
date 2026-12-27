@@ -15,6 +15,7 @@ use Baja\Voluntario\Datas;
 use Baja\Voluntario\EstadoCadastro;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Pagina;
+use Baja\Voluntario\Papel;
 use Baja\Voluntario\RelacoesEquipe;
 use Baja\Voluntario\Rodadas;
 
@@ -109,12 +110,12 @@ final class Selecoes
     /**
      * The head of a run: everything but the people.
      *
-     * @return array{selecao_id: int, rodada_id: int, estado: string, criado_em: string, por: ?string, semente: string, regra_versao: int, regra_publicada: bool,
+     * @return array{selecao_id: int, rodada_id: int, estado: string, impressao: string, criado_em: string, por: ?string, semente: string, regra_versao: int, regra_publicada: bool,
      *         contagem: array{selecionado: int, lista_de_espera: int, nao_elegivel: int, decidir: int}, limite: int, reservadas: array{lugares: int, ocupadas: int},
      *         faltas: list<array{demanda_id: int, dia: ?string, atividades: string[], quantidade: int, faltam: int}>,
      *         aprovacoes: list<array{quem: ?string, quando: string, vale: bool}>, aprovacoes_necessarias: int, aprovada_em: ?string,
      *         desatualizada: string[]}
-     *         faltas: lines with places nobody fills. desatualizada: what changed since the run, in words; not empty: it cannot be approved, run again
+     *         impressao: which result this is, for aprovar(). faltas: lines with places nobody fills. desatualizada: what changed since the run, in words; not empty: it cannot be approved, run again
      */
     public function ler(int $selecaoId, User $leitor): array
     {
@@ -140,7 +141,7 @@ final class Selecoes
         }
         $mudou = $this->mudou($s, $r);
         return [
-            'selecao_id' => $selecaoId, 'rodada_id' => (int) $s['rodada_id'], 'estado' => $s['estado'], 'criado_em' => $s['criado_em'], 'por' => $s['por'], 'semente' => $s['semente'],
+            'selecao_id' => $selecaoId, 'rodada_id' => (int) $s['rodada_id'], 'estado' => $s['estado'], 'impressao' => $s['resultado_sha256'], 'criado_em' => $s['criado_em'], 'por' => $s['por'], 'semente' => $s['semente'],
             'regra_versao' => (int) $versao['numero'], 'regra_publicada' => $versao['publicada_em'] !== null, 'contagem' => $contagem, 'limite' => $s['configuracao']['rodada']['limite'],
             'reservadas' => ['lugares' => Motor::reserva($s['configuracao']), 'ocupadas' => $reservadas], 'faltas' => $faltas,
             'aprovacoes' => array_map(static fn(array $a) => ['quem' => $a['quem'], 'quando' => $a['quando'], 'vale' => $a['resultado_sha256'] === $s['resultado_sha256'] && $mudou === [] && $s['estado'] !== 'substituida'], $this->banco->linhas(
@@ -157,7 +158,7 @@ final class Selecoes
      * @param array{resultado?: string, texto?: string, faixa?: string, dia?: string, atividade?: string, alterado?: string, reservado?: string} $filtros
      *        resultado: selecionado, lista_de_espera, nao_elegivel or decidir; texto: part of a name, nickname or e-mail; faixa: number of the priority, or "sem";
      *        dia: AAAA-MM-DD, counted on a line of that day; atividade: atividade_id, counted there or below; alterado, reservado: "sim"
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, cargo (name),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, bloqueios (what is in the way of a place, as codes: see Motor::bloqueios), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
      *         equipes_vedadas (names: HR keeps them away from these teams, and no line says which team it is about), lugares (demanda_id, dia, atividades), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
      */
     public function candidatos(int $selecaoId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -217,21 +218,25 @@ final class Selecoes
         );
         $demanda = array_column($s['configuracao']['demanda'], null, 'demanda_id');
         $cargos = array_column($this->banco->linhas('SELECT codigo, nome FROM cargo'), 'nome', 'codigo');
-        return new Pagina(array_map(static function (array $l) use ($s, $demanda, $cargos): array {
-            $dados = json_decode($l['dados'], true);
+        $comites = Papel::comites($this->banco, (int) $s['rodada_id']);
+        $todos = array_map(static fn(string $json) => json_decode($json, true, 32, JSON_THROW_ON_ERROR), array_column($linhas, 'dados', 'candidatura_id'));
+        $bloqueios = Motor::bloqueios($s['configuracao'], $todos, array_filter(array_column($linhas, 'alteracao_id', 'candidatura_id')));
+        return new Pagina(array_map(static function (array $l) use ($s, $demanda, $cargos, $comites, $todos, $bloqueios): array {
+            $dados = $todos[$l['candidatura_id']];
             $cargo = $dados['fatos']['cargo'];
             return [
                 'candidatura_id' => (int) $l['candidatura_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'resultado' => $l['resultado'],
                 'ordem' => $l['ordem'] === null ? null : (int) $l['ordem'],
                 'faixa' => $l['faixa'] === null ? null : ['numero' => (int) $l['faixa'], 'nome' => $s['configuracao']['regras']['prioridades'][$l['faixa'] - 1]['nome']],
-                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo, 'equipes_vedadas' => $dados['relacao']['equipes'] ?? [],
+                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'bloqueios' => $bloqueios[$l['candidatura_id']],
+                'papel' => Papel::de(isset($comites[$l['pessoa_id']]), $cargo === null ? null : ['codigo' => $cargo, 'nome' => $cargos[$cargo] ?? $cargo]), 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo, 'equipes_vedadas' => $dados['relacao']['equipes'] ?? [],
                 'lugares' => array_map(static fn(int $d) => ['demanda_id' => $d, 'dia' => $demanda[$d]['dia'], 'atividades' => array_column($demanda[$d]['atividades'], 'nome')], json_decode((string) $l['lugares'], true) ?? []),
                 'alteracao' => $l['alteracao_id'] === null ? null : ['alteracao_id' => (int) $l['alteracao_id'], 'decisao' => $l['decisao'], 'motivo' => $l['porque'], 'quem' => $l['quem'], 'quando' => $l['quando']],
             ];
         }, $linhas), $total, $pagina);
     }
 
-    /** @return array<string, mixed> resultado, ordem, motivo, explicacao (what the person will read), cadastro, relacao (what HR decided about their answer on teams when it ran: resultado, equipes, atividades (atividade_id); null: never asked), and "fatos": what the rules read about the person (codigo, nome, valor; null: not known) */
+    /** @return array<string, mixed> resultado, ordem, motivo, bloqueios (as in candidatos()), explicacao (what the person will read), cadastro, relacao (what HR decided about their answer on teams when it ran: resultado, equipes, atividades (atividade_id); null: never asked), and "fatos": what the rules read about the person (codigo, nome, valor; null: not known) */
     public function candidato(int $selecaoId, int $candidaturaId, User $leitor): array
     {
         $s = $this->selecao($selecaoId);
@@ -240,7 +245,8 @@ final class Selecoes
         $nomes = array_column($this->regras->fatos((int) $r['rodada_id'], $leitor), 'nome', 'codigo');
         $dados = json_decode($c['dados'], true);
         return [
-            'candidatura_id' => $candidaturaId, 'resultado' => $c['resultado'], 'ordem' => $c['ordem'] === null ? null : (int) $c['ordem'], 'motivo' => $c['motivo'], 'explicacao' => $c['explicacao'], 'cadastro' => $dados['cadastro'],
+            'candidatura_id' => $candidaturaId, 'resultado' => $c['resultado'], 'ordem' => $c['ordem'] === null ? null : (int) $c['ordem'], 'motivo' => $c['motivo'],
+            'bloqueios' => Motor::bloqueios($s['configuracao'], [$candidaturaId => $dados], $this->alteracoes($selecaoId))[$candidaturaId], 'explicacao' => $c['explicacao'], 'cadastro' => $dados['cadastro'],
             'relacao' => $dados['relacao'],
             'fatos' => array_map(static fn(string $codigo, mixed $valor) => ['codigo' => $codigo, 'nome' => $nomes[$codigo] ?? $codigo, 'valor' => $valor], array_keys($dados['fatos']), $dados['fatos']),
         ];
@@ -309,14 +315,18 @@ final class Selecoes
     }
 
     /**
+     * @param string $impressao what ler() gave to the page this user is looking at. So nobody approves a result that a colleague changed a second earlier
      * @return bool true: it had enough approvals and took effect. False: waiting for others
-     * @throws Recusado ESTADO: somebody still needs a decision, the rules are a draft, or something changed since the run. EM_USO: this user already approved it
+     * @throws Recusado DESATUALIZADO: the result is another one now, show it again. ESTADO: somebody still needs a decision, the rules are a draft, or something changed since the run. EM_USO: this user already approved it
      */
-    public function aprovar(int $selecaoId, User $autor): bool
+    public function aprovar(int $selecaoId, User $autor, string $impressao): bool
     {
         $rodadaId = (int) $this->selecao($selecaoId)['rodada_id'];
-        return $this->banco->transacao(function () use ($rodadaId, $selecaoId, $autor): bool {
+        return $this->banco->transacao(function () use ($rodadaId, $selecaoId, $autor, $impressao): bool {
             $s = $this->proposta($rodadaId, $selecaoId, $autor);
+            if ($impressao !== $s['resultado_sha256']) {
+                throw new Recusado(Recusado::DESATUALIZADO, 'O resultado mudou depois que você abriu a página. Confira de novo antes de aprovar.');
+            }
             $r = (array) AcessoRodada::ler($this->banco, (int) $s['rodada_id']);
             $indecisos = (int) $this->banco->valor("SELECT COUNT(*) FROM voluntario_selecao_candidato WHERE selecao_id = ? AND resultado = 'decidir'", [$selecaoId]);
             $impede = $indecisos > 0 ? ["$indecisos pessoa(s) ainda precisam de uma decisão."] : [];
@@ -487,8 +497,8 @@ final class Selecoes
                 'A demanda mudou.' => self::semDiaNormal($antes['demanda']) !== self::semDiaNormal($agora['demanda']),
             ]));
         }
-        $versao = $this->banco->linha('SELECT numero, definicao, publicada_em FROM voluntario_regra_versao WHERE versao_id = ?', [$s['regra_versao_id']]);
-        if (json_decode($versao['definicao'], true) !== $antes['regras'] || ($this->regras->publicada((int) $rodada['rodada_id'])['numero'] ?? 0) > (int) $versao['numero']) {
+        $versao = $this->banco->linha('SELECT numero, definicao, publicada_em, descartada_em FROM voluntario_regra_versao WHERE versao_id = ?', [$s['regra_versao_id']]);
+        if ($versao['descartada_em'] !== null || json_decode($versao['definicao'], true) !== $antes['regras'] || ($this->regras->publicada((int) $rodada['rodada_id'])['numero'] ?? 0) > (int) $versao['numero']) {
             $mudou[] = 'As regras mudaram.';
         }
         if ($s['estado'] === 'proposta') {

@@ -44,6 +44,9 @@ final class Cadastros
         if (trim((string) ($dados['nome'] ?? '')) === '') {
             throw new Recusado(Recusado::VALOR_INVALIDO, "Falta o nome de $codigo em $lista.");
         }
+        if ($lista === 'cargo' && (Papel::ehComite($codigo) || Papel::ehComite((string) $dados['nome']))) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Comitê não é um cargo: é uma nomeação, com datas. Tire-o dos cargos e use os assentos em comitês.');
+        }
         return $this->banco->transacao(function () use ($lista, $programaId, $codigo, $dados, $acima): int {
             $doPrograma = in_array($lista, self::DO_PROGRAMA, true);
             // Every row of the list is locked: two edits at once cannot each pass the loop check and together make a loop.

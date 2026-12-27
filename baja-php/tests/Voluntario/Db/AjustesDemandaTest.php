@@ -205,10 +205,10 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
     }
 
     /**
-     * Ana is counted on Projeto on Wednesday, because of what the line says.
-     * The line may still get more people and another note. Its day, hours,
-     * activity or rank may not change under her, and it cannot be closed.
-     * After the result is published HR may do a little more: see
+     * The result is out, and Ana is counted on Projeto on Wednesday, because
+     * of what the line says. The line may still get more people and another
+     * note. Its day or rank may not change under her, and it cannot be closed.
+     * What HR may do with the hours and the activities is in
      * AlocacaoMudancasTest.
      */
     public function testALineWithPeopleOnIt(): void
@@ -216,9 +216,9 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
         $this->aprovada('Ana Teste');
         $this->preparar(1);
         $linha = $this->linha('projeto', self::QUA);
-        $this->s->selecoes->aprovar($this->s->selecoes->rodar($this->rodada, $this->rh), $this->rh);
+        $this->selecionarEPublicar();
         $agora = ['atividades' => [$this->local('projeto')], 'dia' => self::QUA, 'quantidade' => 1];
-        foreach ([['dia' => self::QUI], ['inicio' => '09:00', 'fim' => '12:00'], ['atividades' => [$this->local('final')]], ['cargo_id' => $this->cargo('juiz')]] as $mudanca) {
+        foreach ([['dia' => self::QUI], ['cargo_id' => $this->cargo('juiz')]] as $mudanca) {
             $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->salvar($this->rodada, $linha, $mudanca + $agora, $this->rh));
         }
         $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->fechar($linha, $this->rh));
@@ -226,6 +226,90 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->demandas->salvar($this->rodada, $linha, ['quantidade' => 0] + $agora, $this->rh));
         $l = $this->s->demandas->listar($this->rodada, $this->rh)[0];
         $this->assertSame([2, 1], [$l['quantidade'], $l['ocupadas']]);
+    }
+
+    /**
+     * The selection was approved and put Ana on Projeto. Nobody knows yet, so
+     * the demand may still change, also making it smaller. But what HR
+     * approved is not true any more: the round cannot be published until
+     * another run is approved, and that one gives everybody a place again.
+     */
+    public function testChangingTheDemandAfterTheApproval(): void
+    {
+        [$ana, $bia] = [$this->aprovada('Ana Teste', [self::QUA]), $this->aprovada('Bia Teste', [self::QUA])];
+        $this->preparar();
+        [$linha, $outra] = [$this->linha('projeto', self::QUA, 2), $this->linha('final', self::QUI)];
+        $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh, 'semente');
+        $this->aprovarSelecao($selecao, $this->rh);
+        $this->assertSame([[$linha], [$linha]], [$this->lugares($ana), $this->lugares($bia)]);
+
+        $dados = ['atividades' => [$this->local('seguranca')], 'dia' => self::QUA, 'quantidade' => 1];
+        $this->s->demandas->salvar($this->rodada, $linha, $dados, $this->rh);
+        $this->assertSame(['A demanda mudou.'], $this->s->selecoes->ler($selecao, $this->rh)['desatualizada']);
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->publicacao->publicar($this->rodada, $this->rh));
+
+        $this->selecionarEPublicar();
+        $lugares = [$this->lugares($ana), $this->lugares($bia)];
+        sort($lugares);
+        $this->assertSame([[], [$linha]], $lugares, 'One place only, and one of them has it.');
+        $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->salvar($this->rodada, $linha, ['quantidade' => 1, 'dia' => self::QUI] + $dados, $this->rh));
+        $this->assertGreaterThan(0, $outra);
+    }
+
+    /** The same, closing the line: after the next run nobody is counted on it. */
+    public function testClosingALineAfterTheApproval(): void
+    {
+        $ana = $this->aprovada('Ana Teste');
+        $this->preparar();
+        [$linha, $outra] = [$this->linha('projeto', self::QUA), $this->linha('final', self::QUI)];
+        $selecao = $this->s->selecoes->rodar($this->rodada, $this->rh, 'semente');
+        $this->aprovarSelecao($selecao, $this->rh);
+        $this->s->demandas->fechar($linha, $this->rh);
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->publicacao->publicar($this->rodada, $this->rh));
+        $this->selecionarEPublicar();
+        $this->assertSame([$outra], $this->lugares($ana));
+    }
+
+    /**
+     * What the page of the demand needs to know, for HR and for Leo, who
+     * leads Projeto: he sees every activity, and which ones he may use. The
+     * ranks and the credentials are the ones a line takes.
+     */
+    public function testWhatALineMayHave(): void
+    {
+        $leo = $this->usuarioCom('leo', 'activity_leader', ScopeNode::atividade($this->local('projeto')));
+        $o = $this->s->demandas->opcoes($this->rodada, $leo);
+        $this->assertSame(['Competição', 'Nacional 2099', 'Teste', 'presenca', [self::QUA, self::QUI, self::SEX, self::SAB], null, false], [$o['nome'], $o['campanha'], $o['evento'], $o['conclusao'], $o['dias'], $o['horas'], $o['publicada']]);
+        $this->assertSame([['Segurança', 0, false], ['Tenda 1', 1, false], ['Projeto', 0, true], ['Suspensão', 1, true], ['Final', 0, false]], array_map(static fn(array $a) => [$a['nome'], $a['nivel'], $a['pode_usar']], $o['atividades']));
+        $this->assertSame([null, $this->local('projeto')], [$o['atividades'][2]['parent_id'], $o['atividades'][3]['parent_id']]);
+        $this->assertSame([['comissario', 'assessor', 'juiz'], ['local']], [array_column($o['cargos'], 'codigo'), array_column($o['credenciais'], 'codigo')]);
+
+        $this->s->ajustes->mudarHoras($this->rodada, '08:00', '18:00', $this->rh);
+        $doRh = $this->s->demandas->opcoes($this->rodada, $this->rh);
+        $this->assertSame([['inicio' => '08:00', 'fim' => '18:00'], [true]], [$doRh['horas'], array_values(array_unique(array_column($doRh['atividades'], 'pode_usar')))]);
+        $this->s->demandas->salvar($this->rodada, null, ['atividades' => [$o['atividades'][3]['atividade_id']], 'dia' => $o['dias'][0], 'quantidade' => 1, 'cargo_id' => $o['cargos'][0]['cargo_id'], 'tipo_credencial_id' => $o['credenciais'][0]['tipo_credencial_id']], $leo);
+
+        $relatorios = $this->s->rodadas->idDaRodada('exemplo-2098', 'relatorio-1');
+        $this->assertSame(['entrega', []], [$this->s->demandas->opcoes($relatorios, $this->rh)['conclusao'], $this->s->demandas->opcoes($relatorios, $this->rh)['dias']]);
+        $juiz = $this->usuarioCom('juiz-comum', 'judge', ScopeNode::evento('96ZX'));
+        foreach ([[$this->rodada, $juiz], [$relatorios, $leo], [999999999, $this->rh]] as [$rodada, $quem]) {
+            $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->demandas->opcoes($rodada, $quem));
+        }
+    }
+
+    /** Leo leads Projeto, and Suspensão is below it. He finds the round, with Projeto. HR finds every round of the program, and somebody with nothing to do with it finds none. */
+    public function testWhereDoIHaveADemand(): void
+    {
+        $leo = $this->usuarioCom('leo', 'activity_leader', ScopeNode::atividade($this->local('projeto')));
+        [$r] = $minhas = $this->s->demandas->minhas($leo);
+        $this->assertCount(1, $minhas);
+        $this->assertSame([$this->rodada, 'Competição', 'Nacional 2099', 'ZZEXEMPLO', 'Programa de teste', 'Teste', false, false], [$r['rodada_id'], $r['nome'], $r['campanha'], $r['programa_id'], $r['programa'], $r['evento'], $r['publicada'], $r['tudo']]);
+        $this->assertSame([['atividade_id' => $this->local('projeto'), 'nome' => 'Projeto']], $r['atividades']);
+
+        $doRh = array_values(array_filter($this->s->demandas->minhas($this->rh), static fn(array $m) => $m['programa_id'] === 'ZZEXEMPLO'));
+        $this->assertSame([['2099-03-18', true], ['2098-03-05', true], ['2097-10-01', true]], array_map(static fn(array $m) => [$m['inicio'], $m['tudo']], $doRh));
+        $this->assertSame(['Segurança', 'Projeto', 'Final'], array_column($doRh[0]['atividades'], 'nome'));
+        $this->assertSame([], $this->s->demandas->minhas($this->usuarioCom('juiz-comum', 'judge', ScopeNode::evento('96ZX'))));
     }
 
     /**

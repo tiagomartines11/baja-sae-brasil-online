@@ -77,7 +77,7 @@ final class EnviosAlocacao
         $pagina = max(1, $pagina);
         return new Pagina(array_map(static function (array $p) use ($retrato): array {
             $versao = $p['versao'];
-            return array_diff_key($p, ['versao' => 0, 'cargo' => 0, 'estado' => 0]) + [
+            return array_diff_key($p, ['versao' => 0, 'papel' => 0, 'cargo' => 0, 'estado' => 0]) + [
                 'impressao' => Conteudo::impressao($p['conteudo']), 'agora' => Conteudo::paraLer($p['conteudo']),
                 'mudancas' => $versao === null ? [] : Conteudo::mudancas($versao['conteudo'], $p['conteudo']),
                 'impede' => self::impede($p, $retrato), 'enviada_em' => $versao['criado_em'] ?? null, 'resposta' => $versao['respostas'][0] ?? null,

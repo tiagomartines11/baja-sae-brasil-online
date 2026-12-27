@@ -78,8 +78,8 @@ final class ExportacaoPessoa
         'Atividades que você lidera' => 'SELECT COALESCE(a.nome, k.nome) AS "Atividade", r.nome AS "Etapa", l.criado_em AS "Desde"
             FROM voluntario_atividade_lider l JOIN voluntario_atividade a USING (atividade_id) JOIN atividade_catalogo k USING (atividade_catalogo_id) JOIN voluntario_rodada r USING (rodada_id) WHERE l.pessoa_id IN ({em}) ORDER BY l.criado_em',
         'Cadastro de voluntário' => 'SELECT g.nome AS "Programa", c.estado AS "#Situação", c.origem AS "#Origem", c.enviado_em AS "Enviado em",
-            c.motivacao AS "Por que quer participar", c.nunca_participou_em AS "Disse que nunca participou em", c.criado_em AS "Criado em"
-            FROM voluntario_cadastro c JOIN programa g USING (programa_id) WHERE c.pessoa_id IN ({em}) ORDER BY c.cadastro_id',
+            c.motivacao AS "Por que quer participar", c.nunca_participou_em AS "Disse que nunca participou em", k.nome AS "Cargo que a planilha sugeriu", c.criado_em AS "Criado em"
+            FROM voluntario_cadastro c JOIN programa g USING (programa_id) LEFT JOIN cargo k ON k.cargo_id = c.cargo_sugerido_id WHERE c.pessoa_id IN ({em}) ORDER BY c.cadastro_id',
         'Cadastro de voluntário: cada mudança' => 'SELECT g.nome AS "Programa", m.criado_em AS "Quando", m.de AS "#De", m.para AS "#Para", m.origem AS "#Por", m.mensagem AS "Mensagem para você", m.motivo AS "!Motivo"
             FROM voluntario_cadastro_mudanca m JOIN voluntario_cadastro c USING (cadastro_id) JOIN programa g USING (programa_id) WHERE c.pessoa_id IN ({em}) ORDER BY m.mudanca_id',
         'Inscrições' => 'SELECT c.nome AS "Evento", i.estado AS "#Situação", i.origem AS "#Origem", i.enviada_em AS "Enviada em", i.equipes_confirmada_em AS "Conferiu a resposta sobre equipes em", i.criado_em AS "Criada em" FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) WHERE i.pessoa_id IN ({em}) ORDER BY i.inscricao_id',

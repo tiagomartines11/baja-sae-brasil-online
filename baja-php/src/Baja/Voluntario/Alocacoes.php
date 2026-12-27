@@ -86,7 +86,7 @@ final class Alocacoes
      * Everybody with a place in the round.
      *
      * @param array{texto?: string, livre_em?: string, sem_lugar?: bool} $filtros texto: part of the name; livre_em: a day (AAAA-MM-DD) on which they can come and have no line; sem_lugar: on no line at all
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, cargo (name), estado (selecionado or confirmado), lugares (demanda_id, dia, inicio, fim, atividades (names), avisos),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), estado (selecionado or confirmado), lugares (demanda_id, dia, inicio, fim, atividades (names), avisos),
      *         livre (days on which they can come, even if only for some hours, and have no line: dia, periodos (inicio, fim, nota))
      */
     public function pessoas(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -123,7 +123,7 @@ final class Alocacoes
     /**
      * Who could be put on this line: everybody with a place in the round, no line on that day, and nothing that forbids it. Whoever fits comes first, by experience and preference.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, cargo (name), experiencia (events in these activities), preferencia (their place for it, or null), lugares (how many days they have already), avisos (empty: they fit)
+     * @return Pagina each item: candidatura_id, nome, apelido, papel, cargo (as in pessoas()), experiencia (events in these activities), preferencia (their place for it, or null), lugares (how many days they have already), avisos (empty: they fit)
      */
     public function quemPode(int $demandaId, User $leitor, int $pagina = 1): Pagina
     {
@@ -137,7 +137,7 @@ final class Alocacoes
                 continue;
             }
             $preferencia = Motor::preferencia($linha, $sabe);
-            $quem[] = ['candidatura_id' => $id, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'cargo' => $p['cargo'], 'experiencia' => Motor::experiencia($linha, $sabe),
+            $quem[] = ['candidatura_id' => $id, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'papel' => $p['papel'], 'cargo' => $p['cargo'], 'experiencia' => Motor::experiencia($linha, $sabe),
                 'preferencia' => $preferencia === PHP_INT_MAX ? null : $preferencia, 'lugares' => count($retrato->lugares()[$id] ?? []), 'avisos' => $retrato->avisos($id, $demandaId)];
         }
         $nota = static fn(array $p) => [count($p['avisos']), -$p['experiencia'], $p['preferencia'] ?? PHP_INT_MAX, $p['lugares'], $p['nome'], $p['candidatura_id']];

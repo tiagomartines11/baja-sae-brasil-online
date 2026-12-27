@@ -230,6 +230,9 @@ final class Itens
             $this->envios->gravar(Dono::item((int) $c['inscricao_id'], $itemId, $candidaturaId), $versaoId, $perguntas, $respostas, rascunho: false);
             $this->guardadas->trocar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas, $guardar);
             $fatos = Fatos::em($perguntas, $respostas);
+            if ($fatos['camiseta'] !== null) {
+                $this->pessoas->definir($pessoaId, ['camiseta' => $fatos['camiseta']]);
+            }
             if (array_key_exists($c['rodada_id'], $fatos['disponibilidade'])) {
                 $this->candidaturas->gravarDisponibilidade($candidaturaId, $fatos['disponibilidade'][$c['rodada_id']]);
             }

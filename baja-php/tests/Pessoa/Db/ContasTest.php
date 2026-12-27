@@ -197,7 +197,7 @@ final class ContasTest extends InscricaoDbTestCase
         $this->antiga('Eva Teste', 'eva@exemplo.invalid');
         $this->s->contas->entrar(self::conta(8, 'eva'), 'ZZEXEMPLO');
         $this->esvaziarFila();
-        foreach (['ninguem@exemplo.invalid', 'casal@exemplo.invalid', 'eva@exemplo.invalid', 'isto não é um e-mail'] as $email) {
+        foreach (['ninguem@exemplo.invalid', 'casal@exemplo.invalid', 'eva@exemplo.invalid'] as $email) {
             $this->s->contas->pedirLink($email, 'ZZEXEMPLO');
         }
         $this->assertSame([], $this->enviarFila());
@@ -207,6 +207,22 @@ final class ContasTest extends InscricaoDbTestCase
             $this->s->contas->pedirLink('bia@exemplo.invalid', 'ZZEXEMPLO');
         }
         $this->assertSame(['enviado' => 1], $this->enviarFila());
+    }
+
+    /**
+     * People type with a phone, and it adds spaces. "Já fui voluntário" reads
+     * the address as the profile does, so the same one works in both. What is
+     * not an address gets an answer, which says nothing about who is on file.
+     */
+    public function testTheAddressIsReadAsInTheProfile(): void
+    {
+        $this->antiga('Bia Teste', 'bia@exemplo.invalid');
+        $this->s->contas->pedirLink(' Bia@ Exemplo.invalid ', 'ZZEXEMPLO');
+        $this->assertSame(['enviado' => 1], $this->enviarFila());
+        $this->assertSame('bia@exemplo.invalid', $this->carteiro->enviados[0]['para']);
+        foreach (['isto não é um e-mail', 'bia@', ''] as $ruim) {
+            $this->assertSame(['email'], array_keys($this->errosDe(fn() => $this->s->contas->pedirLink($ruim, 'ZZEXEMPLO'))));
+        }
     }
 
     /**

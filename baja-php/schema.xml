@@ -2962,11 +2962,15 @@
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="motivacao" phpName="Motivacao" type="VARCHAR" size="1000" description="why they want to take part. Optional, and only asked of who has no history"/>
     <column name="nunca_participou_em" phpName="NuncaParticipouEm" type="TIMESTAMP" sqlType="DATETIME" description="when they ticked &quot;Nunca participei&quot;. Counts only while there is nothing on record"/>
+    <column name="cargo_sugerido_id" phpName="CargoSugeridoId" type="INTEGER" description="the rank an import asks HR to look at. Empty: the first rank for their education is suggested"/>
     <foreign-key foreignTable="pessoa" name="voluntario_cadastro_pessoa_id" phpName="PessoaIdRef" refPhpName="VoluntarioCadastroPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>
     <foreign-key foreignTable="programa" name="voluntario_cadastro_programa_id" phpName="ProgramaIdRef" refPhpName="VoluntarioCadastroProgramaId" onDelete="RESTRICT">
       <reference local="programa_id" foreign="programa_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="cargo" name="voluntario_cadastro_cargo_sugerido_id" phpName="CargoSugeridoIdRef" refPhpName="VoluntarioCadastroCargoSugeridoId" onDelete="SETNULL">
+      <reference local="cargo_sugerido_id" foreign="cargo_id"/>
     </foreign-key>
     <unique name="voluntario_cadastro_pessoa_programa_unique">
       <unique-column name="pessoa_id"/>
@@ -2975,6 +2979,9 @@
     <index name="voluntario_cadastro_programa_estado_idx">
       <index-column name="programa_id"/>
       <index-column name="estado"/>
+    </index>
+    <index name="voluntario_cadastro_cargo_sugerido_id_idx">
+      <index-column name="cargo_sugerido_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
@@ -3261,6 +3268,7 @@
     <column name="definicao" phpName="Definicao" type="LONGVARCHAR" sqlType="TEXT" required="true" description="JSON, see Baja\Voluntario\Selecao\DefinicaoRegras"/>
     <column name="publicada_em" phpName="PublicadaEm" type="TIMESTAMP" sqlType="DATETIME" description="empty: still a draft"/>
     <column name="publicada_por" phpName="PublicadaPor" type="INTEGER"/>
+    <column name="descartada_em" phpName="DescartadaEm" type="TIMESTAMP" sqlType="DATETIME" description="a draft HR gave up on. It counts for nothing, and stays because runs may point at it"/>
     <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="atualizado_em" phpName="AtualizadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
