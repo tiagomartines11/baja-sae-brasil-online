@@ -53,6 +53,9 @@
 	li {
 		line-height: 24px;
 	}
+	.kitchen a {
+		color: var(--link);
+	}
 	.kitchen {
 		margin-bottom: var(--space-4);
 	}
