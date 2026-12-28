@@ -14,7 +14,7 @@ const line = (change: Partial<AllocationLine> = {}): AllocationLine => ({
 	is_closed: false, places: 4, missing: 1, placed: [], ...change
 });
 const on = (person: number, warnings: string[] = []) => ({ person, since: null, warnings, must_move: false });
-const ana: AllocatedPerson = { id: 7, name: 'Ana Téste', nickname: 'Naná', role: 'Juiz', photo: null, phone: null, has_confirmed: true, free: [{ day: SAT, periods: [] }] };
+const ana: AllocatedPerson = { id: 7, name: 'Ana Téste', nickname: 'Naná', role: 'Juiz', photo: null, phone: null, has_confirmed: true, included: null, free: [{ day: SAT, periods: [] }] };
 
 describe('how many people still have to be told', () => {
 	it('says it for one, for several, and when nobody was told anything', () => {
