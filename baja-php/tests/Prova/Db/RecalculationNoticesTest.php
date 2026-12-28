@@ -5,10 +5,10 @@ namespace Baja\Tests\Prova\Db;
 
 use Baja\Notas\Recalculations;
 use Baja\Notas\ScoreRows;
-use Baja\Site\OneSignalClient;
 use Baja\Site\ResultsInTheApp;
 use Baja\Tests\Prova\Db\Support\JudgeWorld;
 use Baja\Tests\Prova\Db\Support\JudgeWorldTestCase;
+use Baja\Tests\Support\WritableTestDatabase;
 
 /**
  * Two things around a recalculation (BAJAAPP-136).
@@ -16,8 +16,8 @@ use Baja\Tests\Prova\Db\Support\JudgeWorldTestCase;
  * The team is told its new points on its phones. The points now exist only
  * after the recalculation, so the notification waits for it: a save leaves
  * the car's number with the prova's mark, and whoever works the points out
- * sends the messages afterwards. (No message leaves these tests: they put a
- * function in the place of the service.)
+ * puts the messages in the queue of phone notifications (Baja\Push), in the
+ * same transaction. (Nothing sends them here; tests/Push has that part.)
  *
  * And the old spreadsheet's "truncate", which deletes every score of a prova.
  */
@@ -25,10 +25,11 @@ final class RecalculationNoticesTest extends JudgeWorldTestCase
 {
     protected const EVENT = '08SE';
 
-    protected function tearDown(): void
+    /** @return list<array<string, mixed>> the messages waiting to be sent */
+    private function messages(): array
     {
-        OneSignalClient::useTransport(null);
-        parent::tearDown();
+        return WritableTestDatabase::separatePdo()
+            ->query("SELECT texto, link, equipes, tipo FROM push_mensagem WHERE evento_id = '08SE' ORDER BY id")->fetchAll(\PDO::FETCH_ASSOC);
     }
 
     /** Three saves, of two cars, wait for one recalculation: each team gets one message, with its new points, that opens its own page in the app. */
@@ -36,44 +37,39 @@ final class RecalculationNoticesTest extends JudgeWorldTestCase
     {
         $this->world->putScore('NOR', 1, ['T' => 10, 'PEN' => 0]);
         $this->world->putScore('NOR', 2, ['T' => 20, 'PEN' => 0]);
-        $sent = $opens = [];
-        OneSignalClient::useTransport(function (array $message) use (&$sent, &$opens): bool {
-            $sent[] = $message['contents']['en'];
-            $opens[] = $message['url'];
-            return true;
-        });
         foreach ([1, 2, 1] as $car) {
             Recalculations::request(self::EVENT, 'NOR', $car);
         }
-        $this->assertSame([], $sent, 'nothing before the points exist');
+        $this->assertSame([], $this->messages(), 'nothing before the points exist');
 
         JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
 
-        $this->assertSame(['#1 - Prova normal: 100', '#2 - Prova normal: 50'], $sent);
-        $this->assertSame([ResultsInTheApp::teamAddress(self::EVENT, 1), ResultsInTheApp::teamAddress(self::EVENT, 2)], $opens);
+        $this->assertSame([
+            ['texto' => '#1 - Prova normal: 100', 'link' => ResultsInTheApp::teamAddress(self::EVENT, 1), 'equipes' => '[1]', 'tipo' => 'nota'],
+            ['texto' => '#2 - Prova normal: 50', 'link' => ResultsInTheApp::teamAddress(self::EVENT, 2), 'equipes' => '[2]', 'tipo' => 'nota'],
+        ], $this->messages());
         Recalculations::request(self::EVENT, 'NOR');
         JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
-        $this->assertCount(2, $sent, 'and nobody is told twice');
+        $this->assertCount(2, $this->messages(), 'and nobody is told twice');
     }
 
-    /** The service does not answer: one try, not one per car, and the points are there all the same. */
-    public function testAServiceThatDoesNotAnswerIsTriedOnce(): void
+    /**
+     * SITUATION: writing one of the messages fails.
+     * EXPECTED: the points are there all the same. A notification never
+     * undoes a score.
+     */
+    public function testAFailedNotificationDoesNotUndoThePoints(): void
     {
-        $tries = 0;
-        OneSignalClient::useTransport(function () use (&$tries): bool {
-            $tries++;
-            return false;
-        });
-        foreach ([1, 2, 3] as $car) {
-            $this->world->putScore('NOR', $car, ['T' => 10 * $car, 'PEN' => 0]);
-            Recalculations::request(self::EVENT, 'NOR', $car);
-        }
+        $this->world->putScore('NOR', 1, ['T' => 10, 'PEN' => 0]);
+        // 0 is not a team: Baja\Push\Audience refuses it, because it would mean everybody.
+        $this->world->putScore('NOR', 0, ['T' => 20, 'PEN' => 0]);
+        Recalculations::request(self::EVENT, 'NOR', 0);
+        Recalculations::request(self::EVENT, 'NOR', 1);
 
         JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
 
-        $this->assertSame(1, $tries);
         $this->assertFalse($this->world->isOutdated('NOR'));
-        $this->assertEquals([1 => 100, 2 => 50, 3 => 33.33], $this->world->points('NOR'));
+        $this->assertSame(['[1]'], array_column($this->messages(), 'equipes'));
     }
 
     /** A judge has car 1 open when the spreadsheet deletes everything: their save is refused, not mixed in. */

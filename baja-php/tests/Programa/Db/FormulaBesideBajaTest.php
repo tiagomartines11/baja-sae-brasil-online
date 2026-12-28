@@ -132,7 +132,6 @@ final class FormulaBesideBajaTest extends TestCase
             'a results table' => $this->page('resultados', '26BR', 'prova.php', ['id' => '26BR_GER']),
             'a results table, no event in the address' => $this->page('resultados', '', 'prova.php', ['id' => '26BR_GER']),
             'official clock' => $this->page('resultados', '', 'clock.php'),
-            'notifications' => $this->page('resultados', '', 'notificacoes.php'),
             'overlay' => $this->page('resultados', '', 'overlay.php', ['evt' => '26BR', 'ovl' => '1']),
             'overlay data' => $this->page('resultados', '', 'overlaydata.php', ['evt' => '26BR', 'mode' => 'json']),
             'judge login' => $this->page('juiz', '', 'login.php'),

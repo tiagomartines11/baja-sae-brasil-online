@@ -192,20 +192,18 @@ final class ApiTest extends FilaDbTestCase
 
     /**
      * SITUATION: the manager calls a car.
-     * EXPECTED: when the answer is ready, no notification has left yet. It
-     * leaves in the work done after the answer.
-     * WHY: OneSignal may take ten seconds. Nobody at the door should wait.
+     * EXPECTED: when the answer is ready, the notification is only in the
+     * queue of phone notifications. Telling the worker is left for after it.
+     * WHY: sending may take seconds. Nobody at the door should wait.
      */
     public function testTheNotificationLeavesAfterTheAnswer(): void
     {
         $this->take(10);
-        // The real clock from here: an old notice would not be sent.
         $answer = $this->call('manager', 'POST', '/api/app/queue/status?evt=96BR&id=1', ['number' => 1, 'seen' => $this->seen(1), 'to' => 'at_door', 'as_next' => true]);
         $this->assertSame('done', $answer->body['outcome']);
-        $this->assertSame([], $this->sent);
+        $this->assertSame('pending', $answer->body['view']['content']['notices'][0]['state']);
         $this->assertCount(1, $answer->afterwards);
-        ($answer->afterwards[0])();
-        $this->assertCount(1, $this->sent);
+        $this->assertSame([['estado' => 'nova', 'equipes' => '[10]']], $this->rows("SELECT estado, equipes FROM push_mensagem WHERE evento_id = '96BR'"));
     }
 
     /** Asked with the last "state", an unchanged queue answers in a few hundred bytes. */

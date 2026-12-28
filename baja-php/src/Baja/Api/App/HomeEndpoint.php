@@ -7,6 +7,9 @@ use Baja\Api\Resultados\Query;
 use Baja\Juiz\Inicio;
 use Baja\Model\Evento;
 use Baja\Model\User;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Url;
 
 /**
@@ -68,6 +71,8 @@ final class HomeEndpoint
             'items' => $items,
             // Whether /configurar has something for this person in this event.
             'can_configure' => $evento !== null && ConfigEndpoints::mayConfigure($user, (string) $evento->getEventoId()),
+            // The same for /notificacoes/enviar and /notificacoes/enviadas.
+            'can_notify' => $evento !== null && Authorization::can($user, Permission::NOTIFICACAO_SEND, ScopeNode::evento((string) $evento->getEventoId())),
         ];
     }
 

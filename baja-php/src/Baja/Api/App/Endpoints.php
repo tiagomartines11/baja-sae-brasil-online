@@ -23,6 +23,8 @@ final class Endpoints
             ...QueueTeamEndpoints::all(),
             ...QueueSettingsEndpoints::all(),
             ...ConfigEndpoints::all(),
+            ...NotificationEndpoints::all(),
+            ...NotificationSendingEndpoints::all(),
         ];
     }
 }

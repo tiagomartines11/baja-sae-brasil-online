@@ -6,6 +6,7 @@ use Baja\Model\ResultadoQuery;
 use Baja\Programa\SitePrograma;
 use Baja\Results\Column;
 use Baja\Results\ResultRow;
+use Baja\Url;
 
 class Template
 {
@@ -14,58 +15,6 @@ class Template
         <!DOCTYPE html>
         <html>
         <head>
-            <link rel="manifest" href="/manifest.json">
-            <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-            <script>
-                var tagPrefix = <?= Html::js(EventoQuery::getCurrentEvent()->getEventoId() . '_') ?>;
-                window.OneSignalDeferred = window.OneSignalDeferred || [];
-                OneSignalDeferred.push(async function(OneSignal) {
-                    console.log("OneSignal context received, starting init...");
-
-                    // Check service worker support
-                    if ('serviceWorker' in navigator) {
-                        console.log("Service Worker is supported");
-
-                        // Check if already registered
-                        const registrations = await navigator.serviceWorker.getRegistrations();
-                        console.log("Existing service worker registrations:", registrations.length);
-
-                        // Try to register manually if needed
-                        if (registrations.length === 0) {
-                            console.log("No service workers found, attempting to register...");
-                            try {
-                                const registration = await navigator.serviceWorker.register('/OneSignalSDKWorker.js', {
-                                    scope: '/'
-                                });
-                                console.log("Service worker registered successfully:", registration);
-                            } catch (err) {
-                                console.error("Service worker registration failed:", err);
-                            }
-                        }
-                    } else {
-                        console.error("Service Worker is not supported in this browser!");
-                    }
-
-                    await OneSignal.init({
-                        appId: "2d1b50b2-362f-49c1-a854-3c8c7e0db587",
-                        serviceWorkerPath: "/OneSignalSDKWorker.js",
-                        allowLocalhostAsSecureOrigin: true,
-                        notifyButton: { enable: false }
-                    });
-                    console.log("OneSignal initialized");
-
-                    // Set up event listener
-                    OneSignal.User.PushSubscription.addEventListener('change', function (subscription) {
-                        console.log("Template: subscriptionChange", subscription);
-                        var optedIn = subscription.current ? subscription.current.optedIn : false;
-                        if (optedIn) {
-                            OneSignal.User.addTag({ [tagPrefix + "psa"]: "1" });
-                        } else {
-                            OneSignal.User.deleteTag(tagPrefix + "psa");
-                        }
-                    });
-                });
-            </script>
             <title><?= Html::e(EventoQuery::getCurrentEvent()->getTitulo() . ($title ? " - ".$title : "")) ?></title>
             <meta name="viewport" content="width=device-width" />
             <meta charset="UTF-8" />
@@ -147,7 +96,7 @@ class Template
                 }
                 ?>
                 <!--li><a id="contato" href="contato.php">Contato</a></li-->
-                <li><a id="notificacoes" href="notificacoes.php">Notificações</a></li>
+                <li><a id="notificacoes" href="<?= Html::e(Url::subdomain('app', '/notificacoes')) ?>">Notificações</a></li>
                 <li><a id="relogio" href="clock.php">Relógio Oficial</a></li>
                 <li><a id="Arquivo" href="#">Arquivo</a><ul>
                 <?php

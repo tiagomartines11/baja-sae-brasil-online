@@ -89,10 +89,6 @@ namespace {
     // script prints. The pages' log records are not what these tests check.
     putenv('LOG_STDOUT=false');
 
-    // No page run by a test sends a phone notification: without the key,
-    // Baja\Site\OneSignalClient does not call OneSignal at all.
-    putenv('ONESIGNAL_AUTH=');
-
     // What src/bootstrap.php does for a page, without the forum login.
     require_once $projectRoot . '/vendor/autoload.php';
     require_once $projectRoot . '/src/config.php';

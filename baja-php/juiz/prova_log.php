@@ -6,7 +6,6 @@ use Baja\Model\ProvaQuery;
 use Baja\Model\LogQuery;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
-use Baja\Site\OneSignalClient;
 use Baja\Session;
 use Baja\Site\Html;
 use Baja\Rbac\Authorization;

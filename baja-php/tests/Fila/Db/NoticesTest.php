@@ -3,25 +3,32 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Fila\Db;
 
-use Baja\Fila\Notices;
 use Baja\Fila\Refused;
 use Baja\Fila\Status;
-use Baja\Site\OneSignalClient;
 use Baja\Url;
 
 /**
- * The phone notifications of a queue. A team subscribes to its car on the
- * results site; here the "phone" is $this->sent.
+ * The phone notifications of a queue. A team follows its car in the app; the
+ * queue writes each notice to the queue of phone notifications, and another
+ * program sends it (tests/Push). Here nothing is sent: messages() is what is
+ * waiting to be, and becomes() pretends that the other program did its work.
  *
  * There are two: "Sua vez está chegando", to the first five in line, and
  * "Cadê você?", to a car that is being waited for at the door.
  */
 final class NoticesTest extends FilaDbTestCase
 {
-    /** What Notices::send() does after the answer went out. */
-    private function send(): void
+    /** @return list<array<string, mixed>> the messages of this event not cancelled, in order */
+    private function messages(): array
     {
-        Notices::send($this->con, self::EVENT, self::QUEUE);
+        return $this->rows("SELECT * FROM push_mensagem WHERE evento_id = '96BR' AND estado <> 'cancelada' ORDER BY id");
+    }
+
+    /** The worker finished with everything there is, this way. */
+    private function becomes(array $counts, string $state = 'terminada'): void
+    {
+        $set = implode('', array_map(static fn(string $column, int $n): string => ", $column = $n", array_keys($counts), $counts));
+        $this->con->exec("UPDATE push_mensagem SET estado = '$state'$set WHERE evento_id = '96BR' AND estado = 'nova'");
     }
 
     /** @return list<string> "vez 3" for each notice stored that was not cancelled, in order */
@@ -67,34 +74,47 @@ final class NoticesTest extends FilaDbTestCase
         $this->take(10);
         $this->take(20);
         $this->set(1, Status::ATTENDED);
-        $this->send();
+        $this->becomes(['aparelhos' => 1, 'entregues' => 1]);
         $this->set(2, Status::ABSENT);
         $this->set(2, Status::WAITING);
-        $this->send();
-        $this->assertCount(1, $this->sent);
+        $this->assertCount(1, $this->messages());
 
         $this->queues->notify(self::EVENT, self::QUEUE, 2, $this->seen(2));
-        $this->send();
+        $this->becomes(['aparelhos' => 1, 'entregues' => 1]);
         $this->assertSame(1, $this->queues->notifyNext(self::EVENT, self::QUEUE));
-        $this->send();
-        $this->assertCount(3, $this->sent);
+        $this->assertCount(3, $this->messages());
     }
 
     /**
      * SITUATION: car 10 is called to the door at 10:00:00 with two minutes.
      * EXPECTED: "Cadê você?" to who follows car 10 in this event, naming the
-     * number, the queue and 10:02:00. Tapping it opens that queue in the app.
+     * number, the queue and 10:02:00, and dropped if it cannot leave by then.
+     * Tapping it opens that queue in the app.
      */
     public function testACalledCarIsToldTheDeadline(): void
     {
         $this->take(10);
         $this->set(1, Status::AT_DOOR);
-        $this->send();
-        $this->assertCount(1, $this->sent);
-        $this->assertSame('⚠️ Cadê você?', $this->sent[0]['headings']['en']);
-        $this->assertSame('Sua senha 1 da fila ICTS foi chamada. Você tem até as 10:02:00 para se apresentar na entrada da prova.', $this->sent[0]['contents']['en']);
-        $this->assertSame('96BR_10', $this->sent[0]['filters'][0]['key']);
-        $this->assertSame(Url::subdomain('app', '/fila?evt=96BR&fila=1'), $this->sent[0]['url']);
+        [$message] = $this->messages();
+        $this->assertSame('⚠️ Cadê você?', $message['titulo']);
+        $this->assertSame('Sua senha 1 da fila ICTS foi chamada. Você tem até as 10:02:00 para se apresentar na entrada da prova.', $message['texto']);
+        $this->assertSame(['fila', '96BR', '[10]'], [$message['tipo'], $message['evento_id'], $message['equipes']]);
+        $this->assertSame(Url::subdomain('app', '/fila?evt=96BR&fila=1'), $message['link']);
+        $this->assertSame(120_000, $message['vale_ate'] - $message['criada_em']);
+    }
+
+    /** With no deadline a call is worth 5 minutes, and "sua vez" 10. */
+    public function testForHowLongANoticeIsWorthSending(): void
+    {
+        $this->configure(['tempo_espera' => null]);
+        $this->take(10);
+        $this->take(20);
+        $this->set(1, Status::AT_DOOR);
+        $lasts = [];
+        foreach ($this->messages() as $message) {
+            $lasts[$message['titulo']] = ($message['vale_ate'] - $message['criada_em']) / 60_000;
+        }
+        $this->assertEquals(['⚠️ Cadê você?' => 5, '🏁 Sua vez está chegando!' => 10], $lasts);
     }
 
     /**
@@ -107,8 +127,17 @@ final class NoticesTest extends FilaDbTestCase
         $this->take(10);
         $this->set(1, Status::AT_DOOR);
         $this->set(1, Status::WAITING);
-        $this->send();
-        $this->assertSame([], $this->sent);
+        $this->assertSame([], array_filter($this->messages(), static fn(array $m): bool => str_contains($m['titulo'], 'Cadê')));
+    }
+
+    /** What already reached the phone cannot be taken back, and the page goes on saying that it was sent. */
+    public function testANoticeThatWasSentStaysSent(): void
+    {
+        $this->take(10);
+        $this->set(1, Status::AT_DOOR);
+        $this->becomes(['aparelhos' => 1, 'entregues' => 1]);
+        $this->set(1, Status::WAITING);
+        $this->assertContains('chamada 1', $this->inTable());
     }
 
     /** A refused action tells nobody anything: its notice was never stored. */
@@ -122,60 +151,62 @@ final class NoticesTest extends FilaDbTestCase
         $this->assertSame($before, $this->inTable());
     }
 
-    /**
-     * SITUATION: OneSignal is down; then nobody is subscribed; then it works.
-     * EXPECTED: the queue changed each time, and the manager's page says what
-     * became of each notice.
-     */
-    public function testTheManagerSeesWhatWasNotDelivered(): void
+    /** @return array{string, ?array<string, mixed>} the state the manager's page shows for number 1's call, and the page's next look */
+    private function shown(?string $state = null): array
     {
-        $answers = [
-            ['failed', static fn() => throw new \RuntimeException('timed out')],
-            ['failed', static fn() => false],
-            ['no_subscriber', static fn() => '{"id":"","errors":["All included players are not subscribed"]}'],
-            ['sent', static fn() => '{"id":"abc"}'],
+        $view = $this->view->forManager(self::EVENT, self::QUEUE, $state);
+        $mine = array_values(array_filter($view['content']['notices'] ?? [], static fn(array $n): bool => $n['number'] === 1 && $n['kind'] === 'called'));
+        return [$mine[0]['state'] ?? 'nothing new', $view['state']];
+    }
+
+    /**
+     * SITUATION: the worker sent the notice, or could not, or nobody follows
+     * the car.
+     * EXPECTED: the manager's page says which, without the queue changing.
+     */
+    public function testTheManagerSeesWhatBecameOfIt(): void
+    {
+        $cases = [
+            'sent' => ['aparelhos' => 3, 'entregues' => 1, 'falharam' => 2],
+            'no_subscriber' => ['aparelhos' => 0],
+            'failed' => ['aparelhos' => 1, 'falharam' => 1],
+            'captured' => ['aparelhos' => 2, 'capturados' => 2],
         ];
-        foreach ($answers as $i => [$expected, $transport]) {
-            OneSignalClient::useTransport($transport);
-            $number = $this->take($i + 1);
-            $this->set($number, Status::AT_DOOR);
-            $before = $this->view->forManager(self::EVENT, self::QUEUE);
-            $this->send();
-            $after = $this->view->forManager(self::EVENT, self::QUEUE, $before['state']);
-            $this->assertNotNull($after['content'], 'the page learns of it without the queue changing');
-            $mine = array_values(array_filter($after['content']['notices'], static fn(array $n): bool => $n['number'] === $number && $n['kind'] === 'called'));
-            $this->assertSame($expected, $mine[0]['state']);
+        $this->take(10);
+        foreach ($cases as $expected => $counts) {
+            $this->set(1, Status::AT_DOOR);
+            [$before, $state] = $this->shown();
+            $this->assertSame('pending', $before);
+            $this->assertSame('nothing new', $this->shown($state)[0]);
+            $this->becomes($counts);
+            $this->assertSame($expected, $this->shown($state)[0], 'the page learns of it');
+            $this->set(1, Status::WAITING);
         }
+        // Gone too late, and only phones that no longer exist.
+        $this->set(1, Status::AT_DOOR);
+        $this->becomes(['aparelhos' => 1, 'descartados' => 1]);
+        $this->assertSame('failed', $this->shown()[0]);
+        $this->con->exec("UPDATE push_mensagem SET descartados = 0, removidos = 1 WHERE evento_id = '96BR'");
+        $this->con->exec("UPDATE push_mensagem SET entregues = 0, falharam = 0, capturados = 0 WHERE evento_id = '96BR'");
+        $this->assertSame('no_subscriber', $this->shown()[0]);
     }
 
     /**
-     * SITUATION: the machine stopped between saving and sending, and somebody
-     * presses something ten minutes later.
-     * EXPECTED: the old notice is not sent late; it counts as failed, also on
-     * the page before anybody tries.
+     * SITUATION: the worker is stopped.
+     * EXPECTED: the notice is "pending" for 15 seconds and then "late", never
+     * "sent". The page learns of the change although nothing else happened.
      */
-    public function testAnOldNoticeIsNotSentLate(): void
+    public function testWithTheWorkerStoppedItNeverLooksSent(): void
     {
         $this->take(10);
         $this->set(1, Status::AT_DOOR);
-        $this->con->exec("UPDATE fila_aviso SET criado_em = 1 WHERE evento_id = '96BR'");
-        $this->assertSame('failed', $this->view->forManager(self::EVENT, self::QUEUE)['content']['notices'][0]['state']);
-        $this->send();
-        $this->assertSame([], $this->sent);
-        $this->assertSame(['chamada 1'], $this->inTable('falhou'));
-    }
-
-    /** While one process is sending for a queue, a second one leaves at once and sends nothing twice. */
-    public function testOnlyOneProcessSends(): void
-    {
-        $this->take(10);
-        $this->set(1, Status::AT_DOOR);
-        $other = \Baja\Tests\Support\WritableTestDatabase::separatePdo();
-        $other->query("SELECT GET_LOCK('fila_aviso:96BR:1', 0)")->fetchAll();
-        $this->send();
-        $this->assertSame([], $this->sent);
-        $other->query("SELECT RELEASE_LOCK('fila_aviso:96BR:1')")->fetchAll();
-        $this->send();
-        $this->assertCount(1, $this->sent);
+        [$first, $state] = $this->shown();
+        $this->assertSame('pending', $first);
+        $this->clock->moveTo('2099-03-01 10:00:14');
+        $this->assertSame('nothing new', $this->shown($state)[0]);
+        $this->clock->moveTo('2099-03-01 10:00:16');
+        $this->assertSame('late', $this->shown($state)[0]);
+        $this->clock->moveTo('2099-03-01 11:00:00');
+        $this->assertSame('late', $this->shown()[0]);
     }
 }

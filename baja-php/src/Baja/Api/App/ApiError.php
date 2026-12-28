@@ -22,6 +22,7 @@ final class ApiError extends \RuntimeException
     public const JSON_REQUIRED = 'json_required';
     public const INVALID_JSON = 'invalid_json';
     public const INVALID_FIELDS = 'invalid_fields';
+    public const REFUSED = 'refused';
     public const RATE_LIMITED = 'rate_limited';
     public const UNAVAILABLE = 'unavailable';
     public const INTERNAL_ERROR = 'internal_error';
@@ -54,6 +55,12 @@ final class ApiError extends \RuntimeException
     public static function forbidden(): self
     {
         return new self(403, self::FORBIDDEN, 'Você não tem acesso a isto, ou o endereço não existe.');
+    }
+
+    /** The request is well formed, and cannot be done: the message says why, to the person. */
+    public static function refused(string $message): self
+    {
+        return new self(422, self::REFUSED, $message);
     }
 
     /** @param non-empty-array<string, string> $fields field name => what is wrong, in Portuguese */

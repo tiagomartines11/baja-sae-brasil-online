@@ -10,7 +10,6 @@ use Baja\Model\Resultado;
 use Baja\Posicoes\EventGraph;
 use Baja\Posicoes\PosicoesRules;
 use Baja\Posicoes\Recalculation;
-use Baja\Site\OneSignalClient;
 use Baja\Session;
 use Baja\Site\Html;
 use DateTimeZone;

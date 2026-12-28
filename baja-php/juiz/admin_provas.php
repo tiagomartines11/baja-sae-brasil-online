@@ -6,7 +6,6 @@ use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
-use Baja\Site\OneSignalClient;
 use Baja\Session;
 use Baja\Site\Html;
 use Baja\Rbac\Authorization;
@@ -27,7 +26,6 @@ if (@$_REQUEST['act'] == 'chstatus' && isset($_REQUEST['prova']) ) {
     $prova = ProvaQuery::create()->filterByEventoId($evento)->findOneByProvaId(@$_REQUEST['prova']);
     $prova->setStatus($prova->getStatus() == "Parcial" ? "Final" : "Parcial");
     $prova->save();
-    //if ($prova->getStatus() == 'Final') OneSignalClient::sendMessage($prova->getNome(), "Prova finalizada! Confira os resultados!!", "index.php?pg=".$prova->getProvaId());
     header("Location: admin_provas.php"); exit;
 }
 

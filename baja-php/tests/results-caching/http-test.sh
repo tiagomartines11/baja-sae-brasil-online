@@ -290,7 +290,6 @@ echo "--- every public page: public without the cookie, no-store with it ---"
 PUBLIC_PAGES=(
     "/clock.php"
     "/29NE/clock.php"
-    "/notificacoes.php"
     "/overlay.php?evt=29NE&ovl=1"
     "/overlaydata.php?evt=29NE&mode=json"
 )

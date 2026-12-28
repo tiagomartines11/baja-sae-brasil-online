@@ -844,10 +844,9 @@
       <parameter name="Engine" value="InnoDB"/>
     </vendor>
   </table>
-  <!-- A phone notification of a queue (Baja\Fila\Notices). Stored with the
-       change that causes it and sent after the answer. estado: pendente,
-       enviado, sem_inscrito (nobody asked for that car's), falhou or
-       cancelado (no longer true before it was sent). -->
+  <!-- A phone notification of a queue (Baja\Fila\Notices), stored with the
+       change that causes it. estado: pendente, or cancelado when it stopped
+       being true. enviado, sem_inscrito and falhou are only in old rows. -->
   <table name="fila_aviso" idMethod="native" phpName="FilaAviso">
     <column name="id" phpName="Id" type="BIGINT" required="true" primaryKey="true" autoIncrement="true"/>
     <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true"/>
@@ -860,6 +859,9 @@
     <column name="criado_em" phpName="CriadoEm" type="BIGINT" required="true"/>
     <column name="estado" phpName="Estado" type="VARCHAR" size="12" required="true" default="pendente"/>
     <column name="terminado_em" phpName="TerminadoEm" type="BIGINT"/>
+    <!-- The message that carries it (push_mensagem), which knows what became of
+         it. Empty for notices from before BAJAAPP-153: those have estado. -->
+    <column name="mensagem_id" phpName="MensagemId" type="BIGINT"/>
     <foreign-key foreignTable="evento" name="fila_aviso_evento" onDelete="CASCADE" onUpdate="CASCADE">
       <reference local="evento_id" foreign="evento_id"/>
     </foreign-key>
@@ -868,6 +870,151 @@
       <index-column name="fila_id"/>
       <index-column name="estado"/>
     </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+    </vendor>
+  </table>
+  <!-- Our own phone notifications (BAJAAPP-153, docs/notificacoes.md). These
+       five tables are read and written with plain SQL by Baja\Push, never
+       through Propel's classes: leave those out after a "propel model:build".
+       Every time is in milliseconds since 1970. -->
+  <!-- A browser that turned notifications on, at one of our addresses.
+       endereco is where its push service receives messages for it. WHOEVER HAS
+       IT CAN ACT AS THE DEVICE: never in a log, on a screen or in an answer of
+       the API. endereco_hash (SHA-256) finds it. p256dh and auth are the keys
+       messages are encrypted with. servico: google, mozilla, apple, microsoft.
+       par: the VAPID pair it was made with (Baja\Push\Settings::pair()); with
+       any other, no push service accepts a message for it. visto_em: when its
+       owner last opened the notifications page. de_verdade: receives even when
+       PUSH_MODO is "captura". -->
+  <table name="push_aparelho" idMethod="native" phpName="PushAparelho">
+    <column name="id" phpName="Id" type="BIGINT" required="true" primaryKey="true" autoIncrement="true"/>
+    <column name="programa_id" phpName="ProgramaId" type="VARCHAR" size="16" required="true"/>
+    <column name="endereco_hash" phpName="EnderecoHash" type="BINARY" size="32" required="true"/>
+    <column name="endereco" phpName="Endereco" type="VARCHAR" size="1000" required="true"/>
+    <column name="p256dh" phpName="P256dh" type="VARCHAR" size="100" required="true"/>
+    <column name="auth" phpName="Auth" type="VARCHAR" size="40" required="true"/>
+    <column name="servico" phpName="Servico" type="VARCHAR" size="10" required="true"/>
+    <column name="par" phpName="Par" type="CHAR" size="16" required="true"/>
+    <column name="criado_em" phpName="CriadoEm" type="BIGINT" required="true"/>
+    <column name="visto_em" phpName="VistoEm" type="BIGINT" required="true"/>
+    <column name="de_verdade" phpName="DeVerdade" type="TINYINT" required="true" default="0"/>
+    <unique name="push_aparelho_endereco">
+      <unique-column name="endereco_hash"/>
+    </unique>
+    <index name="push_aparelho_visto">
+      <index-column name="visto_em"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+    </vendor>
+  </table>
+  <!-- What a device follows: a team of an event, or, with equipe_id 0, the
+       event in general. Deleted 30 days after the event. -->
+  <table name="push_segue" idMethod="none" phpName="PushSegue">
+    <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true" primaryKey="true"/>
+    <column name="equipe_id" phpName="EquipeId" type="INTEGER" required="true" primaryKey="true"/>
+    <column name="aparelho_id" phpName="AparelhoId" type="BIGINT" required="true" primaryKey="true"/>
+    <foreign-key foreignTable="evento" name="push_segue_evento" onDelete="CASCADE" onUpdate="CASCADE">
+      <reference local="evento_id" foreign="evento_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="push_aparelho" name="push_segue_aparelho_id" onDelete="CASCADE">
+      <reference local="aparelho_id" foreign="id"/>
+    </foreign-key>
+    <index name="push_segue_aparelho">
+      <index-column name="aparelho_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+    </vendor>
+  </table>
+  <!-- A message: first in the queue to be sent, then history, for 180 days.
+       tipo and prioridade: Baja\Push\Kind. To whom: aparelho_id, one device;
+       else equipes, the numbers of the teams; else who follows the event.
+       pedido: made by the page that asked, so that asking twice sends once.
+       vale_ate: after it, it is dropped. estado: nova, enviando, terminada or
+       cancelada. modo: real or captura, as it was when it was sent. aparelhos
+       is how many it was for, and the last six add up to it at the end. -->
+  <table name="push_mensagem" idMethod="native" phpName="PushMensagem">
+    <column name="id" phpName="Id" type="BIGINT" required="true" primaryKey="true" autoIncrement="true"/>
+    <column name="programa_id" phpName="ProgramaId" type="VARCHAR" size="16" required="true"/>
+    <column name="evento_id" phpName="EventoId" type="CHAR" size="4"/>
+    <column name="tipo" phpName="Tipo" type="VARCHAR" size="10" required="true"/>
+    <column name="prioridade" phpName="Prioridade" type="TINYINT" required="true"/>
+    <column name="equipes" phpName="Equipes" type="LONGVARCHAR" sqlType="json"/>
+    <column name="aparelho_id" phpName="AparelhoId" type="BIGINT"/>
+    <column name="titulo" phpName="Titulo" type="VARCHAR" size="120" required="true"/>
+    <column name="texto" phpName="Texto" type="VARCHAR" size="400" required="true"/>
+    <column name="link" phpName="Link" type="VARCHAR" size="500" required="true"/>
+    <column name="autor" phpName="Autor" type="VARCHAR" size="255"/>
+    <column name="pedido" phpName="Pedido" type="CHAR" size="36"/>
+    <column name="criada_em" phpName="CriadaEm" type="BIGINT" required="true"/>
+    <column name="vale_ate" phpName="ValeAte" type="BIGINT" required="true"/>
+    <column name="estado" phpName="Estado" type="VARCHAR" size="10" required="true" default="nova"/>
+    <column name="terminada_em" phpName="TerminadaEm" type="BIGINT"/>
+    <column name="modo" phpName="Modo" type="VARCHAR" size="8"/>
+    <column name="aparelhos" phpName="Aparelhos" type="INTEGER" required="true" default="0"/>
+    <column name="entregues" phpName="Entregues" type="INTEGER" required="true" default="0"/>
+    <column name="capturados" phpName="Capturados" type="INTEGER" required="true" default="0"/>
+    <column name="outro_par" phpName="OutroPar" type="INTEGER" required="true" default="0"/>
+    <column name="removidos" phpName="Removidos" type="INTEGER" required="true" default="0"/>
+    <column name="falharam" phpName="Falharam" type="INTEGER" required="true" default="0"/>
+    <column name="descartados" phpName="Descartados" type="INTEGER" required="true" default="0"/>
+    <foreign-key foreignTable="evento" name="push_mensagem_evento_id" onDelete="CASCADE" onUpdate="CASCADE">
+      <reference local="evento_id" foreign="evento_id"/>
+    </foreign-key>
+    <unique name="push_mensagem_pedido">
+      <unique-column name="pedido"/>
+    </unique>
+    <index name="push_mensagem_estado">
+      <index-column name="estado"/>
+      <index-column name="prioridade"/>
+      <index-column name="id"/>
+    </index>
+    <index name="push_mensagem_evento">
+      <index-column name="evento_id"/>
+      <index-column name="id"/>
+    </index>
+    <index name="push_mensagem_criada">
+      <index-column name="criada_em"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+    </vendor>
+  </table>
+  <!-- A message still to be sent to a device. Deleted when it is over, and
+       counted in push_mensagem. proxima_em: when to try. While a process is
+       sending it, that is a minute ahead, so if the process dies another one
+       takes over then. -->
+  <table name="push_envio" idMethod="none" phpName="PushEnvio">
+    <column name="mensagem_id" phpName="MensagemId" type="BIGINT" required="true" primaryKey="true"/>
+    <column name="aparelho_id" phpName="AparelhoId" type="BIGINT" required="true" primaryKey="true"/>
+    <column name="prioridade" phpName="Prioridade" type="TINYINT" required="true"/>
+    <column name="servico" phpName="Servico" type="VARCHAR" size="10" required="true"/>
+    <column name="proxima_em" phpName="ProximaEm" type="BIGINT" required="true"/>
+    <column name="tentativas" phpName="Tentativas" type="TINYINT" required="true" default="0"/>
+    <foreign-key foreignTable="push_mensagem" name="push_envio_mensagem_id" onDelete="CASCADE">
+      <reference local="mensagem_id" foreign="id"/>
+    </foreign-key>
+    <foreign-key foreignTable="push_aparelho" name="push_envio_aparelho_id" onDelete="CASCADE">
+      <reference local="aparelho_id" foreign="id"/>
+    </foreign-key>
+    <index name="push_envio_proxima">
+      <index-column name="prioridade"/>
+      <index-column name="proxima_em"/>
+    </index>
+    <index name="push_envio_aparelho">
+      <index-column name="aparelho_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+    </vendor>
+  </table>
+  <!-- When each process of the worker was last alive: fila, geral. And
+       "limpeza": when old rows were last deleted. -->
+  <table name="push_processo" idMethod="none" phpName="PushProcesso">
+    <column name="nome" phpName="Nome" type="VARCHAR" size="10" required="true" primaryKey="true"/>
+    <column name="visto_em" phpName="VistoEm" type="BIGINT" required="true"/>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
     </vendor>

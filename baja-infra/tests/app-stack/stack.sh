@@ -77,7 +77,7 @@ case "${1:-}" in
         # By name: the other services keep their shared image names, which must
         # not be rebuilt from this checkout.
         compose build mysql redis phpbb-baja baja-app baja-web nginx
-        compose up -d nginx
+        compose up -d nginx push-worker push-teste
         wait_for app /resultados
         wait_for app /api/resultados/eventos.php
         wait_for forum /index.php

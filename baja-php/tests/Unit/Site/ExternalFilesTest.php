@@ -35,12 +35,7 @@ final class ExternalFilesTest extends TestCase
      * What still comes from another server: file => the servers it uses.
      * Before adding a line here, try to keep a copy of the file instead.
      */
-    private const STILL_EXTERNAL = [
-        // Push notifications. OneSignal is the service that sends them, and
-        // it only works with its own script.
-        'resultados/OneSignalSDKWorker.js' => ['cdn.onesignal.com'],
-        'src/Baja/Site/Template.php' => ['cdn.onesignal.com'],
-    ];
+    private const STILL_EXTERNAL = [];
 
     /** Every script, style and page of ours: path from baja-php/ => its text. */
     private static function sources(): array
