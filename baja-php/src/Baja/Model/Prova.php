@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Formula\VariableName;
 use Baja\Model\Base\Prova as BaseProva;
 use Baja\Model\JSON\Field;
 use Baja\Posicoes\DerivedEntries;
@@ -149,6 +150,9 @@ class Prova extends BaseProva
      * at; 0 is a value. A min_max formula that gives null for the teams that
      * don't qualify makes them conditional: with "FIN": "$T < 9999 ? 1 : null",
      * $FINcount is the number of finishers and $FINsum a SUMIF.
+     *
+     * A "min_max" whose name is not a variable's (VariableName) gets no
+     * totals, and the log says so. The others are worked out as usual.
      */
     public function updateTotals()
     {
@@ -187,7 +191,12 @@ class Prova extends BaseProva
     private function totalsSelect(): string
     {
         $varsQuery = [];
-        foreach ((array)$this->getParamsMinMax() as $var => $formula) {
+        $leftOut = [];
+        foreach (array_keys((array)$this->getParamsMinMax()) as $var) {
+            if (!VariableName::isValid((string)$var)) {
+                $leftOut[] = (string)$var;
+                continue;
+            }
             // The team's X, or NULL when it has no value (null, or 9999).
             $value = "IF(vars->>'$.$var'='null' OR vars->>'$.$var'='9999', NULL, vars->'$.$var')";
             $varsQuery[] = "
@@ -198,6 +207,12 @@ class Prova extends BaseProva
             '{$var}sum', COALESCE(SUM($value), 0),
             '{$var}avg', AVG($value)
             ";
+        }
+
+        if ($leftOut !== []) {
+            // As JSON, so that a name with a line break stays on one line.
+            error_log('Prova ' . $this->getFullCode() . ': no totals for these min_max, whose names are not valid: '
+                . json_encode($leftOut, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         }
 
         return "SELECT JSON_OBJECT(" . implode(",", $varsQuery) . ") as v";
