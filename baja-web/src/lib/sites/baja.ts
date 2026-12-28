@@ -10,6 +10,7 @@ export const site: SiteSettings = {
 	sections: [
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
+		{ label: 'Filas', address: '/filas' },
 		{ label: 'Fórum', address: { siblingSite: 'forum' } },
 		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
 	],
