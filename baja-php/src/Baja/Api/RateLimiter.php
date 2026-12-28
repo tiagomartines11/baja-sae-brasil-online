@@ -53,7 +53,14 @@ class RateLimiter
     public const WINDOW_RESULTADOS = 60;
 
     /** @var string[] The endpoints of the public results API, which each have their own bucket. */
-    public const RESULTADOS_ENDPOINTS = ['eventos', 'evento', 'equipes', 'resultado', 'corrida', 'torneio'];
+    public const RESULTADOS_ENDPOINTS = ['eventos', 'evento', 'equipes', 'resultado', 'corrida', 'torneio', 'fila', 'filas'];
+
+    /**
+     * A queue (fila.php). At an event the teams' phones are all behind the
+     * venue's one address: 300 of them asking every 5 seconds are 3600 a
+     * minute. More than twice that, for the moment the queue opens.
+     */
+    public const LIMIT_FILA = 9000;
 
     /** @var string Redis key prefix */
     private const KEY_PREFIX = 'rate_limit:';
@@ -225,8 +232,9 @@ class RateLimiter
 
         // Public results API: every method is a read there (anything else
         // is refused with 405, and still counted here)
-        if (self::resultadosEndpoint($endpoint) !== null) {
-            return [self::LIMIT_RESULTADOS, self::WINDOW_RESULTADOS];
+        $resultados = self::resultadosEndpoint($endpoint);
+        if ($resultados !== null) {
+            return [$resultados === 'fila' ? self::LIMIT_FILA : self::LIMIT_RESULTADOS, self::WINDOW_RESULTADOS];
         }
 
         // Write operations

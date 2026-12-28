@@ -35,6 +35,9 @@ final class Query
     /** A resultado id, which starts with its event's id: 26BR_GER. */
     public const RESULTADO = '/^[0-9A-Za-z]{4}_[0-9A-Za-z]{1,3}$/';
 
+    /** A queue's number inside its event: 2. Never "02": one address for each answer. */
+    public const FILA = '/^[1-9][0-9]{0,3}$/';
+
     /** A switch: present as "=1", or absent. "display=0" is refused. */
     public const FLAG = '/^1$/';
 
