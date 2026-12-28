@@ -100,7 +100,8 @@ export function dayOf(board: Pick<Allocation, 'lines'>, person: AllocatedPerson,
 	const line = lineOf(board, person.id, day);
 	if (line !== undefined) return { text: activitiesOf(line), line, canCome: true };
 	const canCome = day === null || person.free.some((free) => free.day === day);
-	return { text: canCome ? 'Livre' : 'Não pode vir', line: null, canCome };
+	// Whoever HR included was never asked: that is not a "no".
+	return { text: canCome ? 'Livre' : person.free.length === 0 ? 'Não disse se pode' : 'Não pode vir', line: null, canCome };
 }
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -117,6 +118,14 @@ export const namesOf = (names: string[]) => (names.length < 2 ? names.join('') :
 /** João's ready ones. "Outro" has a text of its own. */
 export const REASONS = ['Faltou alguém', 'Mais trabalho que o previsto', 'Pedido do líder da atividade', 'A própria pessoa pediu'];
 export const OTHER_REASON = 'Outro';
+
+/** Where somebody goes who is put on this place. A full one, or an extra one, takes nobody else: an extra place opens beside it. */
+export function placeTarget(place: AllocationLine, normal: Allocation['hours']): AllocationTarget {
+	if (place.kind === 'default' && place.day !== null) return { kind: 'default', day: place.day };
+	if (place.missing > 0) return { kind: 'line', line: place.id };
+	const isNormal = place.from === normal?.from && place.to === normal?.to;
+	return { kind: 'activity', activity: place.activities[0].id, day: place.day, hours: isNormal || place.from === null || place.to === null ? null : { from: place.from, to: place.to } };
+}
 
 /** "Ana e Bia", or "40 pessoas": a sentence with more than four names is not read by anybody. */
 export const fewNames = (people: readonly { name: string }[]) => (people.length > 4 ? `${people.length} pessoas` : namesOf(people.map(({ name }) => firstName(name))));

@@ -177,3 +177,25 @@ describe('when it goes wrong', () => {
 		expect(sent.length).toBe(2); // the rehearsal, and one change
 	});
 });
+
+describe('somebody who never signed up (inclusion.ts)', () => {
+	it('HR always says why, also when nothing is unusual', async () => {
+		const change = new Change(async <Answer>() => answer() as Answer, true);
+		await change.rehearse(WANTED);
+		expect(change.asksReason).toBe(true);
+		await change.save(false);
+		expect([change.step, change.error]).toEqual(['review', 'Escolha o motivo.']);
+	});
+	it('what was typed wrong is said field by field, and forgotten at the next try', async () => {
+		const answers: unknown[] = [new ApiError('Confira os campos.', 422, null, { phone: 'Escreva com o DDD.' }), answer()];
+		const change = new Change(async <Answer>() => {
+			const next = answers.shift();
+			if (next instanceof ApiError) throw next;
+			return next as Answer;
+		}, true);
+		await change.rehearse(WANTED);
+		expect([change.step, change.fields]).toEqual(['choosing', { phone: 'Escreva com o DDD.' }]);
+		await change.rehearse(WANTED);
+		expect([change.step, change.fields]).toEqual(['review', {}]);
+	});
+});

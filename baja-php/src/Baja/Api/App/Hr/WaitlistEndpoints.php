@@ -144,12 +144,18 @@ final class WaitlistEndpoints
     private static function people(HrArea $area, Request $request): array
     {
         $round = RoundArea::read($area, $request);
-        $page = $area->services->candidatos->daRodada((int) $round['rodada_id'], HrArea::filters($request, ['state' => 'estado', 'text' => 'texto']), HrArea::user($request), self::page($request));
+        $filters = HrArea::filters($request, ['state' => 'estado', 'text' => 'texto', 'included' => 'incluida']);
+        if (array_key_exists('incluida', $filters)) {
+            $filters['incluida'] = match ($filters['incluida']) {
+                '' => '', 'all' => 'sim', 'must_complete' => 'falta_completar', default => throw ApiError::invalidFields(['filters' => 'Filtro desconhecido.']),
+            };
+        }
+        $page = $area->services->candidatos->daRodada((int) $round['rodada_id'], $filters, HrArea::user($request), self::page($request));
         $registrations = $area->registrationsOf(array_column($page->itens, 'pessoa_id'), $request);
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
             'items' => array_map(static fn(array $p): array => self::person($p, $registrations, $photos) + [
-                'position' => $p['ordem'], 'state' => $p['estado'], 'places' => array_map(static fn(array $l): array => self::place($l) + ['is_default' => $l['padrao']], $p['lugares']), 'may_become' => self::mayBecome($p['estado']),
+                'position' => $p['ordem'], 'state' => $p['estado'], 'included' => AllocationView::included($p['incluida']), 'places' => array_map(static fn(array $l): array => self::place($l) + ['is_default' => $l['padrao']], $p['lugares']), 'may_become' => self::mayBecome($p['estado']),
             ], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];

@@ -14,7 +14,7 @@ const line = (change: Partial<AllocationLine> = {}): AllocationLine => ({
 	is_closed: false, places: 4, missing: 1, placed: [], ...change
 });
 const on = (person: number, warnings: string[] = []) => ({ person, since: null, warnings, must_move: false });
-const ana: AllocatedPerson = { id: 7, name: 'Ana Téste', nickname: 'Naná', role: 'Juiz', photo: null, phone: null, has_confirmed: true, free: [{ day: SAT, periods: [] }] };
+const ana: AllocatedPerson = { id: 7, name: 'Ana Téste', nickname: 'Naná', role: 'Juiz', photo: null, phone: null, has_confirmed: true, included: null, free: [{ day: SAT, periods: [] }] };
 
 describe('how many people still have to be told', () => {
 	it('says it for one, for several, and when nobody was told anything', () => {
@@ -67,6 +67,8 @@ describe('the board', () => {
 		expect(dayOf(board, ana, FRI).text).toBe('Suspensão');
 		expect(dayOf(board, ana, SAT)).toEqual({ text: 'Livre', line: null, canCome: true });
 		expect(dayOf(board, ana, '2099-03-19').text).toBe('Não pode vir');
+		// HR included them, and nobody asked which days they can come.
+		expect(dayOf(board, { ...ana, free: [] }, '2099-03-19').text).toBe('Não disse se pode');
 		expect(hasProblem(board.lines[0])).toBe(true);
 	});
 });

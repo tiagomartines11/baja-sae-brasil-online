@@ -18,7 +18,7 @@
 
 	let { program, round }: { program: ManagedProgram; round: RoundHead } = $props();
 	// svelte-ignore state_referenced_locally (another round makes another screen: WithRound)
-	const list = new PagedList<RoundCandidate, { state: string; text: string }>(`${API}/round/people?prog=${program.id}`, { state: '', text: '' }, { round: round.id });
+	const list = new PagedList<RoundCandidate, { state: string; included: string; text: string }>(`${API}/round/people?prog=${program.id}`, { state: '', included: '', text: '' }, { round: round.id });
 	let deciding = $state.raw<RoundCandidate | null>(null);
 	let reading = $state.raw<RoundCandidate | null>(null);
 	/** Whose items are open. */
@@ -30,7 +30,7 @@
 	let lists = $state(0);
 
 	onMount(() => void show());
-	const show = async (change?: Partial<{ state: string; text: string }>) => {
+	const show = async (change?: Partial<{ state: string; included: string; text: string }>) => {
 		await (change === undefined ? list.load() : list.filter(change));
 		if (list.error !== '') return;
 		held = {};
@@ -56,6 +56,14 @@
 			{#each Object.entries(PART_STATE) as [state, name] (state)}<option value={state}>{name}</option>{/each}
 		</select>
 	</label>
+	<label>
+		<span>Inscrição</span>
+		<select class="input" value={list.filters.included} onchange={(change) => show({ included: change.currentTarget.value })}>
+			<option value="">Todas</option>
+			<option value="all">Quem entrou sem inscrição</option>
+			<option value="must_complete">Sem inscrição, e falta completar o cadastro</option>
+		</select>
+	</label>
 </FilterBar>
 <ListToolbar {list} nobody="Ninguém, com esses filtros.">
 	{#snippet button()}<button type="button" class="button" disabled={list.isLoading} onclick={() => show()}>Atualizar a lista</button>{/snippet}
@@ -69,6 +77,7 @@
 						{#if person.registration !== null}<a href={registrationAddress(program.id, person.registration)}>{person.name}</a>{:else}<strong>{person.name}</strong>{/if}
 						<span class="line muted">{[person.nickname, person.role ?? 'Sem cargo'].filter((part) => part !== null).join(', ')}</span>
 						<span class="line"><StatusFlag kind={STATE_FLAG[person.state]} text={PART_STATE[person.state]} />{#if person.position !== null}&nbsp;{person.position}º da espera{/if}</span>
+						{#if person.included !== null}<span class="line">Entrou sem inscrição{person.included.must_complete ? ', e falta completar o cadastro' : ''}</span>{/if}
 						{#each person.places as place (place.line)}<span class="line">{placeLine(place)}</span>{/each}
 					{/key}
 				</div>

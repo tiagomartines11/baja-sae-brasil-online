@@ -168,7 +168,7 @@ final class AllocationEndpoints
     }
 
     /** @param mixed $to see AllocationTarget in docs/app-api.yaml */
-    private static function target(HrArea $area, array $round, mixed $to): Lugar
+    public static function target(HrArea $area, array $round, mixed $to): Lugar
     {
         $to = is_array($to) ? $to : [];
         $hours = $to['hours'] ?? null;

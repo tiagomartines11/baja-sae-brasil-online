@@ -32,7 +32,7 @@
 
 {#if change.asksReason}
 	{#if (change.rehearsal?.confirm.length ?? 0) > 0}
-		<div class="warnings"><strong>Confira antes de salvar</strong><ul>{#each change.rehearsal?.confirm ?? [] as warning (warning)}<li>{warning}</li>{/each}</ul></div>
+		<div class="warnings"><strong>Atenção</strong><ul>{#each change.rehearsal?.confirm ?? [] as warning (warning)}<li>{warning}</li>{/each}</ul></div>
 	{/if}
 	<fieldset class="only-hr">
 		<legend>Só o RH lê</legend>
@@ -56,7 +56,7 @@
 		{:else}
 			{#each willRead(person) as day (day.day)}{@render oneDay(day, day.isEarlier)}{/each}
 			{#if mayTell}
-				{#if writing[person.person]}
+				{#if writing[person.person] || change.messages[person.person]}
 					<label class="message"><span>Mensagem para {name} (vai na página e no e-mail)</span><textarea class="input" rows="3" maxlength="500" bind:value={change.messages[person.person]}></textarea></label>
 				{:else}
 					<button type="button" class="as-link" onclick={() => (writing[person.person] = true)}>+ Escrever uma mensagem para {name}</button>
