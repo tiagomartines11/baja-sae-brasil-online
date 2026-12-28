@@ -111,7 +111,7 @@ test('an organiser writes one, and it arrives', async ({ page, browser, isMobile
 	await button(page, 'Revisar').click();
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Confira antes de enviar');
-	await expect(page.locator('main')).toContainText('Vai para');
+	await expect(page.locator('main')).toContainText(/iria para \d+ aparelho/);
 	await expect(page.locator('main')).toContainText('http://app.baja.local/relogio');
 	expect(await phone.arrived()).toEqual([]);
 	await button(page, 'Enviar').click();

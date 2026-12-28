@@ -139,7 +139,7 @@
 		<p>{preview.text}</p>
 		<small>{preview.link}</small>
 	</div>
-	<p class="reach">{sent ? 'Está saindo para' : 'Vai para'} <strong>{devicesText(preview.devices)}</strong></p>
+	<p class="reach">{preview.capture ? 'Fora do modo captura, iria para' : sent ? 'Está saindo para' : 'Vai para'} <strong>{devicesText(preview.devices)}</strong></p>
 	<p class="help">{audienceText(reviewed.body.teams as number[] | null)}, em {preview.event.title}.</p>
 	<p class="wrong" role="status">{problem}</p>
 	<div class="buttons">

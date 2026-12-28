@@ -84,7 +84,6 @@ services:
       FORMULA_ENGINE: ""
       LISTEN_MODE: listen-http
       LOG_LEVEL: ""
-      ONESIGNAL_AUTH: ""
       PHPBB_COOKIE_PREFIX: phpbb3_baja
       PHPBB_DB_HOST: mysql
       PHPBB_DB_NAME: phpbb_baja
@@ -92,6 +91,8 @@ services:
       PHPBB_DB_PORT: "3306"
       PHPBB_DB_USER: resultados
       PRIVACY_NOTICE_URL: ""
+      PUSH_MODO: captura
+      PUSH_VAPID_PUBLIC_KEY: BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU
       RECAPTCHA_KEY: ""
       REDIS_HOST: redis
       REDIS_PORT: "6379"
@@ -230,7 +231,8 @@ services:
       FORMULA_DOMAIN: forum.formula.local
       FORMULA_RESULTS_DOMAIN: resultados.formula.local
       LISTEN_MODE: listen-http
-      NGINX_ENVSUBST_FILTER: ^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$$
+      NGINX_ENVSUBST_FILTER: ^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|OLD_PUSH_WORKER|STAFF_COOKIE_VALUE)$$
+      OLD_PUSH_WORKER: keep
       STAFF_COOKIE_VALUE: devstaffcookie000000000000000000000000000000000
       TZ: America/Sao_Paulo
     image: nginx:1.30.7-alpine
@@ -309,6 +311,46 @@ services:
         source: phpbb_formula_html
         target: /var/www/html
         volume: {}
+  push-worker:
+    cpus: 0.25
+    container_name: baja-push-worker
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - php
+      - scripts/push-worker.php
+    environment:
+      ENV: dev
+      KUMA_PUSH_URL_PUSH: ""
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_PASS: devresultados
+      PHPBB_DB_USER: resultados
+      PUSH_CONTACT: mailto:contato@example.com
+      PUSH_MODO: captura
+      PUSH_VAPID_PRIVATE_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE
+      PUSH_VAPID_PUBLIC_KEY: BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      TZ: America/Sao_Paulo
+    image: baja-app:latest
+    mem_limit: "134217728"
+    networks:
+      baja: null
+    restart: unless-stopped
+    stop_grace_period: 20s
+    user: www-data
+    volumes:
+      - type: bind
+        source: /repo/baja-php
+        target: /var/www/html
+        read_only: true
+        bind: {}
+    working_dir: /var/www/html
   redis:
     command:
       - redis-server

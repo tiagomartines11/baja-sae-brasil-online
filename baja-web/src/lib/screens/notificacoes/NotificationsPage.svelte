@@ -251,6 +251,9 @@
 		font-size: 15px;
 		line-height: 22px;
 	}
+	.buttons + .help {
+		margin-top: var(--space-3);
+	}
 	.buttons {
 		display: flex;
 		flex-wrap: wrap;

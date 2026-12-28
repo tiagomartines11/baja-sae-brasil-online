@@ -28,15 +28,12 @@ app (BAJAAPP-146).
 | Page | Why |
 |---|---|
 | `overlay.php`, `overlaydata.php`, `contagem_feed.php` | The broadcast uses these addresses. |
-| `notificacoes.php`, `OneSignalSDKWorker.js`, `manifest.json` | A phone's subscription belongs to the address it was made on. |
+| `OneSignalSDKWorker.js` | Browsers still ask for it: [notificacoes.md](notificacoes.md#the-old-service-worker). |
 | `prova.php`, `index.php`, `index_juiz.php`, `prova_juiz.php` | Only for a judge who sees past the spoilers; see below. |
 
-The app's menu links to the notifications
-(`menuLinks` in `baja-web/src/lib/sites/baja.ts`).
-
-The icon on a phone's Home Screen opens `start_url` of `manifest.json`. It is
-`/notificacoes.php` because an iPhone only allows notifications inside the icon,
-and `/` leaves for the app, which is another address.
+`notificacoes.php` leads to the app's `/notificacoes`, which says that the old
+notifications must be turned on again. Icons that people put on their Home
+Screen before open it too.
 
 ## Judges and the spoilers
 

@@ -68,7 +68,10 @@ judge area. `forumUserId` is the forum's id, not `user.user_id`.
   nothing to say), up to 1 MB.
 
 A visitor has no token, so nothing can be saved without logging in, not even on
-an `anyone()` endpoint.
+an `anyone()` endpoint. The exception is an endpoint made with `usesLogin: false`:
+it never knows who is calling and asks for no token; the other rules stay. Only
+the notifications of a device use it, which prove whose they are in another way
+([notificacoes.md](notificacoes.md#security)).
 
 ### Loading, on a shared browser
 

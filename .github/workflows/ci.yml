@@ -114,7 +114,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, xml, intl, mysqli, gd, zip
+          extensions: mbstring, xml, intl, mysqli, gd, zip, pcntl
           coverage: none
           tools: composer:v2
 
@@ -219,7 +219,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, xml, dom, intl, pdo_mysql
+          extensions: mbstring, xml, dom, intl, pdo_mysql, redis, pcntl, posix, curl, openssl
           coverage: none
           tools: composer:v2
 
@@ -250,6 +250,7 @@ jobs:
       #   13  programa.manage, for platform_admin only (BAJAAPP-90)
       #   20  judges saving at the same time (BAJAAPP-136)
       #   30  the queues in the new app (BAJAAPP-149)
+      #   32  the phone notifications (BAJAAPP-153)
       # 03 and 04 are the forum databases, which SKIP_AUTH pages never read.
       - name: Load the dev seed
         working-directory: baja-infra/mysql/init
@@ -280,6 +281,7 @@ jobs:
           mysql -uroot -proot < 22-config-historico.sql
           mysql -uroot -proot < 30-filas.sql
           mysql -uroot -proot < 31-evento-link.sql
+          mysql -uroot -proot < 32-notificacoes.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition
@@ -391,6 +393,20 @@ jobs:
           BAJA_TEST_DB_USER: root
           BAJA_TEST_DB_PASS: root
         run: vendor/bin/phpunit --testsuite fila-db --fail-on-skipped
+
+      # The phone notifications (docs/notificacoes.md): who receives, the
+      # queue and its worker, staging's protections, cleaning, the API and the
+      # migration. Nothing leaves this machine: the push service is a made-up
+      # one (tests/Push/Support). The Redis is the one started above.
+      # --fail-on-skipped: a test skipped here would be a check nobody ran.
+      - name: PHPUnit (phone notifications)
+        env:
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6380'
+          BAJA_TEST_DB: '1'
+          BAJA_TEST_DB_USER: root
+          BAJA_TEST_DB_PASS: root
+        run: vendor/bin/phpunit --testsuite push-db --fail-on-skipped
 
       # scripts/formula-engine-compare.php (docs/formula-engine.md): on the
       # seed, eval() and the new formula engine give the same value for every
