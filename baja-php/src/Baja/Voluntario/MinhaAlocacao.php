@@ -28,12 +28,13 @@ final class MinhaAlocacao
     }
 
     /**
-     * @return array{numero: int, enviada_em: string, dias: list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: string[], feito: list<array{inicio: string, fim: string, atividades: string[]}>, orientacoes: list<array{atividade: string, whatsapp: ?string, nota: ?string}>}>, mudancas: list<array{dia: ?string, antes: ?array, agora: ?array}>,
+     * @return array{numero: int, enviada_em: string, mensagem: ?string, mensagens_anteriores: list<array{enviada_em: string, mensagem: string}>, dias: list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: string[], feito: list<array{inicio: string, fim: string, atividades: string[]}>, orientacoes: list<array{atividade: string, whatsapp: ?string, nota: ?string}>}>, mudancas: list<array{dia: ?string, antes: ?array, agora: ?array}>,
      *         resposta: ?string, dias_que_nao_pode: string[], comentario: ?string, respondida_em: ?string, pode_responder: bool}|null null: nothing was sent yet, or they have no place in this part of the event.
      *         dias: one entry a day, the activities in order; dia is null where there are no days (reports); inicio and fim: AAAA-MM-DD HH:MM:SS, null where there are no hours. Empty: they have no activity for now.
      *         feito: what they already did on that day somewhere else, before HR moved them. inicio is then the hour from which they are in the new place. With atividades empty, there is nothing more on that day
      *         orientacoes: the WhatsApp group and the note for who works there that day, as they are now, under the name the person reads; empty when there is neither (see OrientacoesAtividade)
-     *         mudancas: against the version before; empty in the first one. resposta: confirmada, nao_posso or null. pode_responder: false once it is over, or when there is nothing to answer
+     *         mensagem: what HR wrote to them with this version, or null. mensagens_anteriores: the ones that came with the versions before, newest first: a new version does not take away what they were told
+     *         mudancas: against the version before; empty in the first one. resposta: confirmada, nao_posso or null. comentario: their own words; never what HR noted when the answer came by telephone. pode_responder: false once it is over, or when there is nothing to answer
      */
     public function ler(int $candidaturaId, int $pessoaId): ?array
     {
@@ -46,9 +47,11 @@ final class MinhaAlocacao
         $resposta = $versao['respostas'][0] ?? null;
         $c = $this->banco->linha('SELECT c.estado, c.rodada_id, r.fim FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
         return [
-            'numero' => $versao['numero'], 'enviada_em' => $versao['criado_em'], 'dias' => $this->comOrientacoes($candidaturaId, (int) $c['rodada_id'], $versao['conteudo']),
+            'numero' => $versao['numero'], 'enviada_em' => $versao['criado_em'], 'mensagem' => $versao['mensagem'],
+            'mensagens_anteriores' => array_values(array_map(static fn(array $v) => ['enviada_em' => $v['criado_em'], 'mensagem' => $v['mensagem']], array_filter(array_slice($versoes, 1), static fn(array $v) => $v['mensagem'] !== null))),
+            'dias' => $this->comOrientacoes($candidaturaId, (int) $c['rodada_id'], $versao['conteudo']),
             'mudancas' => isset($versoes[1]) ? Conteudo::mudancas($versoes[1]['conteudo'], $versao['conteudo']) : [],
-            'resposta' => $resposta['resposta'] ?? null, 'dias_que_nao_pode' => $resposta['dias'] ?? [], 'comentario' => $resposta['comentario'] ?? null, 'respondida_em' => $resposta['quando'] ?? null,
+            'resposta' => $resposta['resposta'] ?? null, 'dias_que_nao_pode' => $resposta['dias'] ?? [], 'comentario' => ($resposta['origem'] ?? null) === 'pessoa' ? $resposta['comentario'] : null, 'respondida_em' => $resposta['quando'] ?? null,
             'pode_responder' => Versoes::esperaResposta($versao, $c, $this->agora()),
         ];
     }
