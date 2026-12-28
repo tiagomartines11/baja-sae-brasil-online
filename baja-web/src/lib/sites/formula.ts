@@ -12,7 +12,7 @@ export const site: SiteSettings = {
 		// Its forum has an address of another shape in each environment, so nginx sends the visitor there.
 		{ label: 'Fórum', address: '/ir/forum' }
 	],
-	menuLinks: [],
+	menuLinks: [{ label: 'Relógio Oficial', address: '/relogio' }],
 	productionDomain: 'fsaebrasil.net',
 
 	look: 'ciano',

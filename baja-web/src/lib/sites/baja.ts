@@ -15,7 +15,7 @@ export const site: SiteSettings = {
 	],
 	menuLinks: [
 		{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } },
-		{ label: 'Relógio Oficial', address: { siblingSite: 'resultados', path: '/clock.php' } }
+		{ label: 'Relógio Oficial', address: '/relogio' }
 	],
 	productionDomain: 'bajasaebrasil.net',
 

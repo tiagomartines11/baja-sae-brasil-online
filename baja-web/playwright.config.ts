@@ -6,7 +6,7 @@
  *     baja-infra/tests/app-stack/stack.sh browser
  *
  * Every test runs twice: as a phone and as a desktop computer. The tests of
- * the results page run on each site (tests/browser/sites.ts).
+ * the public pages run on each site (tests/browser/sites.ts).
  */
 import { defineConfig, devices } from '@playwright/test';
 import { sites, type SiteOption } from './tests/browser/sites.ts';
@@ -16,7 +16,7 @@ const computer = { ...devices['Desktop Chrome'], viewport: { width: 1366, height
 
 /** A test file of one site only is named after it. */
 const baja = { testIgnore: 'formula.spec.ts', use: { baseURL: sites.baja.address, site: sites.baja } };
-const formula = { testMatch: ['resultados.spec.ts', 'torneio.spec.ts', 'formula.spec.ts'], use: { baseURL: sites.formula.address, site: sites.formula } };
+const formula = { testMatch: ['resultados.spec.ts', 'torneio.spec.ts', 'relogio.spec.ts', 'formula.spec.ts'], use: { baseURL: sites.formula.address, site: sites.formula } };
 
 export default defineConfig<SiteOption>({
 	testDir: 'tests/browser',
