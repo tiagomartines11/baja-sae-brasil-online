@@ -13,35 +13,6 @@ on:
       - "platform/**"
 
 jobs:
-  frontend:
-    name: Frontend (baja-js)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: baja-js
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24.x'
-          cache: 'npm'
-          cache-dependency-path: baja-js/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm run test
-
-      - name: Build
-        run: npm run build
-
   web:
     name: App (baja-web)
     runs-on: ubuntu-latest
@@ -565,17 +536,15 @@ jobs:
       # ports 80 and 443 (docker-compose.staging.yml, LISTEN_MODE=
       # listen-proxied). The script checks, with a staging-like .env, that
       # nginx publishes no host port and is on the external baja-edge
-      # network; that the dev and production compose config is unchanged
-      # from BASELINE_REF (set in the script, moved only for intended
-      # changes; fetched here); and, in throwaway nginx containers, that every listen mode's
-      # config loads and that dev's and production's nginx directives, the
-      # real-IP ones included, are unchanged too.
+      # network; that dev's and production's compose config and nginx
+      # directives, the real-IP ones included, are the ones in the script's
+      # expected/ folder (`run-tests.sh --update` renews them); and, in
+      # throwaway nginx containers, that every listen mode's config loads.
       - name: Listen modes and compose file sets
         run: |
           # docker-compose.staging.yml needs 2.24.4+ (!reset, !override).
           docker compose version
-          git fetch --no-tags --depth=1 origin 5a3f8fa32b3aff5f46e03fde7c2766b61f889897
-          BASELINE_REF=5a3f8fa32b3aff5f46e03fde7c2766b61f889897 baja-infra/tests/listen-modes/run-tests.sh
+          baja-infra/tests/listen-modes/run-tests.sh
 
       # nginx must look its backends up per request, not once at start
       # (BAJAAPP-98, the 11/11 forum swap). In throwaway containers: every

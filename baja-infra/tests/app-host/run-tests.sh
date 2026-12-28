@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests for the web server in front of the sites built from baja-web/: Baja's
-# app (app.<domain>) and Fórmula's results (FORMULA_RESULTS_DOMAIN).
+# app (app.<domain>) and Fórmula's results (FORMULA_RESULTS_DOMAIN). And for
+# the two addresses that send people to the app: the base domain (<domain>),
+# which has no site, and the old results site (resultados.<domain>).
 #
 # SOME BACKGROUND FIRST
 #
@@ -90,6 +92,17 @@ echo json_encode([
     'path_info' => $_SERVER['PATH_INFO'] ?? '',
 ]);
 PHP
+# The old results site's pages. Each says its name and what nginx told it. The
+# pages that are gone are not here, so asking PHP for one would be an error.
+mkdir -p "${TMP}/php/resultados"
+for page in index prova index_juiz prova_juiz clock notificacoes overlay overlaydata contagem_feed; do
+    cat > "${TMP}/php/resultados/${page}.php" <<'PHP'
+<?php
+header('Cache-Control: ' . (empty($_SERVER['SKIP_AUTH']) ? 'private, no-store' : 'public, max-age=10, s-maxage=15'));
+echo basename(__FILE__, '.php'), ' event=', $_SERVER['REDIRECT_EVENT'] ?? '',
+    ' session=', empty($_SERVER['SKIP_AUTH']) ? 'yes' : 'no', ' query=', $_SERVER['QUERY_STRING'];
+PHP
+done
 # The logged-in API's one script. ?crash=1 stands for a PHP that breaks before
 # it can say anything: an error status and an empty page.
 cat > "${TMP}/php/app-api/index.php" <<'PHP'
@@ -137,6 +150,7 @@ test_mode() {
         -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
         -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
         -v "${INFRA}/nginx/templates:/etc/nginx/templates:ro" \
+        -v "${REPO}/baja-php:/var/www/baja-app:ro" \
         -v "${TMP}/letsencrypt:/etc/letsencrypt:ro" "$NGINX_IMAGE" > /dev/null
     port="$(docker port "${net}-nginx" "$inside" | head -1 | sed 's/.*://')"
 
@@ -319,6 +333,141 @@ test_mode() {
     get /ir/forum
     check "and to Fórmula's forum" "$(status) $(header location)" "302 //formula.test/"
     host="app.${DOMAIN}"
+
+    # --- The base domain, which people type and old links have. It has no page
+    # of its own: every address on it opens the app's front page. The path and
+    # the query are dropped, because the site that was there had one page only,
+    # so there is nothing in the app that they could mean.
+    #
+    # 302 and "no-cache" say "for now, ask again next time". With a 301 a
+    # browser would remember the answer for good, and Cloudflare could keep it:
+    # putting a site back on this address would then not reach those visitors.
+    #
+    # Location starts with "//", which means "the same http or https you are
+    # using". On staging nginx sees http while the visitor is on https, so
+    # writing its own scheme there would send them out of https.
+    host="$DOMAIN"
+    for path in / '/?evt=26BR' /vagas /img/Logo_Branca.png /api/vagas /26BR/prova.php //example.com/; do
+        get "$path"
+        check "the base domain sends ${path} to the app" "$(status) $(header location)" "302 //app.${DOMAIN}/"
+        check "and nobody keeps that answer" "$(header cache-control)" "no-cache"
+    done
+
+    # An address that reaches this server and that nobody configured: a
+    # subdomain with a typing mistake, or a stranger's domain pointed here. It
+    # gets the same answer. The target must be our own name, written in the
+    # configuration: made from the address that came in, a stranger could have
+    # our server send people to a place of theirs.
+    for host in "nada.${DOMAIN}" "www.${DOMAIN}" stranger.invalid; do
+        get '/qualquer?x=1'
+        check "an unknown address (${host}) goes to our app too" "$(status) $(header location) $(header cache-control)" "302 //app.${DOMAIN}/ no-cache"
+    done
+
+    # --- The old results site. Its pages are in the app now, but its
+    # addresses are in years of posts, favourites, e-mails and notifications.
+    # Whoever opens one must arrive at the same result, not at an error.
+    #
+    # goes_to OLD_ADDRESS NEW_ADDRESS: who opens the first, with no staff
+    # cookie, is sent to the second, in the app. 302 and "no-cache" as above:
+    # nobody may remember it, so the address can lead elsewhere one day.
+    host="resultados.${DOMAIN}"
+    goes_to() {
+        get "$1"
+        check "the old address ${1:0:70} opens ${2} in the app" \
+            "$(status) $(header location) $(header cache-control)" "302 //app.${DOMAIN}${2} no-cache"
+    }
+    goes_to /                                    /resultados
+    goes_to /index.php                           /resultados
+    goes_to /26BR                                '/resultados?evt=26BR'
+    goes_to /26BR/                               '/resultados?evt=26BR'
+    goes_to /26BR/index.php                      '/resultados?evt=26BR'
+    # What the queues' notifications open: two slashes at the end.
+    goes_to /26SE//                              '/resultados?evt=26SE'
+    goes_to '/26BR/prova.php?id=26BR_GER'        '/resultados?evt=26BR&r=26BR_GER'
+    goes_to '/26BR/torneio.php?id=26BR_SPR'      '/resultados?evt=26BR&r=26BR_SPR'
+    goes_to '/26BR/torneio.php?id=26BR_SPR&overlay=1' '/resultados?evt=26BR&r=26BR_SPR'
+    # No event in the path: the resultado's code starts with it.
+    goes_to '/prova.php?id=25SU_GER'             '/resultados?evt=25SU&r=25SU_GER'
+    goes_to '/torneio.php?id=24SU_SPR'           '/resultados?evt=24SU&r=24SU_SPR'
+    # Two different events: the resultado's is the one that has it.
+    goes_to '/25BR/torneio.php?id=26BR_SPR'      '/resultados?evt=26BR&r=26BR_SPR'
+    # A code without its event in front, as notifications sent before this
+    # change have. Alone it names no resultado: the event opens, or all of them.
+    goes_to '/26BR/prova.php?id=ACE'             '/resultados?evt=26BR'
+    goes_to '/prova.php?id=ACE'                  /resultados
+    # Facebook and others add their own parameters to a link somebody shares.
+    goes_to '/26BR/prova.php?fbclid=IwAR0abc&id=26BR_GER&utm_source=x' '/resultados?evt=26BR&r=26BR_GER'
+    goes_to '/26BR/?fbclid=IwAR0abc'             '/resultados?evt=26BR'
+    # "_" as some programs write it in a link.
+    goes_to '/26BR/prova.php?id=26BR%5FGER'      '/resultados?evt=26BR&r=26BR_GER'
+    # Pages that are gone, pages only the app has, and what never existed.
+    goes_to /20BR/mapa.php                       '/resultados?evt=20BR'
+    goes_to /enduro_dump.php                     /resultados
+    goes_to /t.php                               /resultados
+    goes_to /26BR/nada.php                       '/resultados?evt=26BR'
+    goes_to /26BR/nada/mais                      '/resultados?evt=26BR'
+    goes_to /favorito-antigo                     /resultados
+
+    # Whatever a stranger writes in the address must not go on: a link that
+    # starts with our name could then carry their text, or lead to their site.
+    # %0d%0a is a line break: it would let them add headers to our answer.
+    local strange
+    for strange in '26BR_GER%0d%0aSet-Cookie:%20a=1' '//stranger.invalid' 'https://stranger.invalid/' '26BR_GER%26x=1' \
+                   '26BR_GERAL' '26br_ger' '26BR_' '%22%3E%3Cscript%3E' '../26BR_GER' "26BR_GER'"; do
+        goes_to "/prova.php?id=${strange}"       /resultados
+        goes_to "/26BR/prova.php?id=${strange}"  '/resultados?evt=26BR'
+        check "and gets no header of theirs" "$(header set-cookie)" ""
+    done
+    goes_to '/prova.php?id[]=26BR_GER'           /resultados
+    goes_to //stranger.invalid/                  /resultados
+    goes_to /26br/prova.php                      /resultados
+
+    # What stays on this address: the broadcast, the notifications and the
+    # official clock, as they were, for everybody.
+    local answer
+    for answer in 'overlay evt=26BR&ovl=1' 'overlaydata evt=26BR&mode=json' 'contagem_feed evt=26BR' 'clock ' 'notificacoes '; do
+        get "/26BR/${answer%% *}.php?${answer#* }"
+        check "${answer%% *}.php still answers here" "$(status) ${body}" "200 ${answer%% *} event=26BR session=no query=${answer#* }"
+        check "and may be kept for a moment" "$(header cache-control)" "public, max-age=10, s-maxage=15"
+    done
+    # The notifications' own files. A phone that subscribed at this address
+    # asks for them here, by these names.
+    for path in /manifest.json /OneSignalSDKWorker.js /robots.txt /css/overlay.css /js/overlay.js /img/baja.png; do
+        get "$path"
+        check "the file ${path} is still here" "$(status)" 200
+    done
+
+    # Judges. During an event some numbers are kept secret from the public (the
+    # "spoilers"), and a few judges may see them, on the old page only. nginx
+    # cannot tell who a judge is, only that the browser has the staff cookie:
+    # it then asks PHP, which decides (Baja\Site\ResultsInTheApp).
+    local staff='Cookie: baja_staff=0123456789abcdef0123456789abcdef'
+    get '/26BR/prova.php?id=26BR_GER' -H "$staff"
+    check "with the staff cookie, PHP decides" "$(status) ${body}" "200 prova event=26BR session=yes query=id=26BR_GER"
+    check "and nobody may keep what it says" "$(header cache-control)" "private, no-store"
+    get /26BR/ -H "$staff"
+    check "also on the event's front page" "$(status) ${body}" "200 index event=26BR session=yes query="
+    get /26BR -H "$staff"
+    check "/26BR gets its slash first: the old menu's links need it" "$(status) $(header location) $(header cache-control)" "302 /26BR/ no-cache"
+    get '/26BR/torneio.php?id=26BR_SPR' -H "$staff"
+    check "a bracket is only in the app, for judges too" "$(status) $(header location)" "302 //app.${DOMAIN}/resultados?evt=26BR&r=26BR_SPR"
+    # A cookie with any other value is worth nothing.
+    for path in wrong 0123456789abcdef0123456789abcdefx 0123456789abcdef; do
+        get '/26BR/prova.php?id=26BR_GER' -H "Cookie: baja_staff=${path}"
+        check "a made-up staff cookie (${path}) is the public" "$(status) $(header location)" "302 //app.${DOMAIN}/resultados?evt=26BR&r=26BR_GER"
+    done
+    # The judge area's own links: PHP gives a judge the staff cookie there, so
+    # it is asked even without one.
+    for path in index_juiz prova_juiz; do
+        get "/26BR/${path}.php"
+        check "${path}.php always asks PHP who it is" "$(status) ${body}" "200 ${path} event=26BR session=yes query="
+    done
+
+    # The app must answer by itself. If it also redirected to the app, the
+    # browser would go round in circles and show an error instead of a page.
+    host="app.${DOMAIN}"
+    get /
+    check "the app does not redirect to itself" "$(status) $(header location)" "200 "
 
     # A program that has an address and no site yet. Any page at all would be
     # another competition's.

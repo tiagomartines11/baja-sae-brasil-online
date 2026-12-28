@@ -5,12 +5,106 @@
  * the question is whether the page shows what the server answered, and what it
  * says when there is nothing to show.
  */
-import { expect, expectLoggedInAs, logIn, test } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
+import { barPlaces, expect, expectBarFits, expectLoggedInAs, fillLogin, logIn, resizeWindow, test } from './fixtures';
 
-test('a visitor is invited to log in and sees no error', async ({ page }) => {
+/*
+ * Somebody who is not logged in.
+ *
+ * The page itself has only a welcome and no buttons: it says to use the menu.
+ * So the menu has to work for everybody. If "Entrar" or "Resultados" could not
+ * be reached from here, a visitor would be stuck on the first page they see.
+ * Every test below runs on a phone, where the sections are inside the menu
+ * button, and on a computer, where they are in the bar. Reaching the results
+ * by pressing the link is tested for every site, in resultados.spec.ts.
+ */
+const WELCOME = 'Bem-vindo ao portal Baja SAE BRASIL. Selecione uma opção no menu.';
+
+/** The link to the results that is on the screen; on a phone, only after the menu is opened. */
+const resultsLink = (page: Page) => page.getByRole('link', { name: 'Resultados', exact: true });
+const menuButton = (page: Page) => page.getByRole('button', { name: 'Menu', exact: true });
+
+test('a visitor reads the welcome, and nothing else', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.locator('main').getByRole('link', { name: 'Entrar' })).toBeVisible();
+	await expect(page.locator('main p')).toHaveText(WELCOME);
+	await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible();
+	await expect(page.locator('main').getByRole('link')).toHaveCount(0);
+	await expect(page.locator('main').getByRole('button')).toHaveCount(0);
 	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a visitor reaches the login from the front page, and comes back logged in', async ({ page }) => {
+	// "Entrar" is in the bar at every width, so a phone needs no menu for it.
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Entrar' }).click();
+	await expect(page).toHaveURL(/\/entrar/);
+	await fillLogin(page, 'juiz1');
+	await expect(page).toHaveURL('/');
+	await expectLoggedInAs(page, 'juiz1');
+});
+
+/**
+ * Presses Tab, as somebody without a mouse does, until the keyboard is on the
+ * wanted element. Fails when Tab never gets there.
+ */
+async function tabTo(page: Page, wanted: Locator) {
+	const isThere = () => wanted.evaluate((element) => element === document.activeElement);
+	for (let presses = 0; presses < 15; presses++) {
+		await page.keyboard.press('Tab');
+		if (await isThere()) return;
+	}
+	throw new Error('15 presses of Tab did not reach it');
+}
+
+test('the keyboard alone reaches the results', async ({ page, isMobile }) => {
+	// Some people cannot use a mouse or a touch screen, and screen readers
+	// move the same way: Tab goes to the next link or button, Enter presses it.
+	await page.goto('/');
+	await expect(page.locator('main p')).toHaveText(WELCOME);
+	if (isMobile) {
+		await tabTo(page, menuButton(page));
+		await page.keyboard.press('Enter');
+	}
+	await tabTo(page, resultsLink(page));
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/resultados/);
+});
+
+test('the keyboard alone reaches the login', async ({ page }) => {
+	await page.goto('/');
+	const logInLink = page.getByRole('link', { name: 'Entrar' });
+	await expect(logInLink).toBeVisible();
+	await tabTo(page, logInLink);
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/entrar/);
+});
+
+test('nothing moves for a visitor when a slow answer about the login arrives', async ({ page }) => {
+	// The page is drawn before it knows whether somebody is logged in. When
+	// the answer comes, the welcome takes the place of the grey boxes. The
+	// heading above must not jump, and fixtures.ts fails the test if anything
+	// else on the page is pushed around.
+	await page.route('**/api/app/**', async (route) => {
+		await new Promise((done) => setTimeout(done, 700));
+		await route.continue();
+	});
+	await page.goto('/');
+	const heading = page.getByRole('heading', { name: 'Início' });
+	await expect(page.getByRole('status', { name: 'Carregando' })).toBeVisible();
+	const before = await heading.boundingBox();
+	await expect(page.locator('main p')).toHaveText(WELCOME);
+	expect(await heading.boundingBox()).toEqual(before);
+});
+
+test('the base domain opens the front page of the app', async ({ page }) => {
+	// What people type is baja.local (bajasaebrasil.net in production), and
+	// old links have paths that no longer exist. All of them must end on the
+	// app's front page, and on its address, not only with its content.
+	for (const address of ['http://baja.local/', 'http://baja.local/pagina-antiga?x=1']) {
+		await page.goto(address);
+		await expect(page).toHaveURL('http://app.baja.local/');
+		await expect(page.locator('main p')).toHaveText(WELCOME);
+	}
 });
 
 test('a judge sees the links of their roles, and a link opens', async ({ page }) => {
@@ -75,6 +169,38 @@ test('with the server down, the page says so, and "Tentar de novo" works', async
 	await page.getByRole('button', { name: 'Tentar de novo' }).click();
 	await expect(page.locator('main li a').first()).toBeVisible();
 	await expectLoggedInAs(page, 'juiz1');
+});
+
+test('the certificates open from the menu, on this domain', async ({ page, isMobile }) => {
+	// People who took part in an event look for their certificate here, most of
+	// them on a phone and without an account. It is another site, like the
+	// forum, so the press must really leave the app and arrive there.
+	await page.goto('/');
+	if (isMobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
+	await page.getByRole('link', { name: 'Certificados', exact: true }).click();
+	await expect(page).toHaveURL(/^http:\/\/certificado\.baja\.local\//);
+	await expect(page).toHaveTitle(/Certificados/);
+});
+
+test('in the narrowest window, the bar fits and does not move when the name arrives', async ({ page, isMobile }) => {
+	// The bar is drawn before the server says who is logged in. The name, long
+	// here, then needs room beside links that already fill the bar. It must be
+	// cut short instead of pushing them: somebody may be about to press one.
+	await logIn(page, 'orientador1');
+	await resizeWindow(page, isMobile ? 320 : 720);
+	await page.route('**/api/app/**', async (route) => {
+		await new Promise((done) => setTimeout(done, 700));
+		await route.continue();
+	});
+	await page.goto('/');
+	await expect(page.getByRole('status', { name: 'Carregando' })).toBeVisible();
+	const before = await barPlaces(page);
+	await expectLoggedInAs(page, 'orientador1');
+	await expectBarFits(page);
+	expect(await barPlaces(page)).toEqual(before);
+	// "Sair" is in the bar on a computer; it must not be pushed out of its box.
+	const cutOff = await page.locator('.bar .bar-end > .account').evaluate((box) => box.scrollWidth - box.clientWidth);
+	expect(cutOff).toBe(0);
 });
 
 for (const username of ['juiz1', 'orientador1']) {

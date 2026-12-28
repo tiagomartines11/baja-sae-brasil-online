@@ -66,11 +66,7 @@ map $host $backend_baja_app_contagem {
     default baja-app:9001;
 }
 
-# The Next.js site on the apex domain (baja-js).
-map $host $backend_baja_js {
-    default baja-js:3000;
-}
-
+# The app and the results sites (baja-web): built files.
 map $host $backend_baja_web {
     default baja-web:80;
 }

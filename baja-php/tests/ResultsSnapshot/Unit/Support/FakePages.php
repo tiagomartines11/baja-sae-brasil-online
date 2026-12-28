@@ -5,7 +5,7 @@ namespace Baja\Tests\ResultsSnapshot\Unit\Support;
 
 /**
  * Small, made-up results pages for the tests, printed the way
- * resultados/prova.php and resultados/torneio.php print theirs: the same
+ * resultados/prova.php prints its own: the same
  * table markup (including the page's own quirks, such as `<th ">Equipe`),
  * inside a menu, header and footer that the tests can change.
  *
@@ -64,35 +64,6 @@ final class FakePages
             <tfoot><th colspan="4">Prova Finalizada<br />Última Atualização: $updatedAt</th></tfoot>
             </table>
             </body></html>
-            HTML;
-    }
-
-    /**
-     * A one-match bracket like torneio.php's: "Final", best of 3, the winner
-     * marked by a class on its row.
-     */
-    public static function torneio(string $winnerClassOn = 'first'): string
-    {
-        $first = $winnerClassOn === 'first' ? ' tournament-bracket__team--winner' : '';
-        $second = $winnerClassOn === 'second' ? ' tournament-bracket__team--winner' : '';
-        return <<<HTML
-            <html><head><meta http-equiv="refresh" content="5" /></head><body>
-            <div class="container"><h1>Super Prime</h1>
-            <div class="tournament-bracket tournament-bracket--rounded">
-            <div class="tournament-bracket__round tournament-bracket__round--0">
-              <h3 class="tournament-bracket__round-title">Final</h3>
-              <ul class="tournament-bracket__list"><li class="tournament-bracket__item"><div class="tournament-bracket__match">
-                <table class="tournament-bracket__table">
-                  <caption class="tournament-bracket__caption"><time>Melhor de 3</time></caption>
-                  <thead class="sr-only"><tr><th>Vitórias</th><th>Equipe</th></tr></thead>
-                  <tbody class="tournament-bracket__content">
-                    <tr class="tournament-bracket__team$first"><td class="tournament-bracket__score"><abbr>12 - Alfa</abbr></td><td class="tournament-bracket__score">2</td></tr>
-                    <tr class="tournament-bracket__team$second"><td class="tournament-bracket__score"><abbr>7 - Beta</abbr></td><td class="tournament-bracket__score">1</td></tr>
-                  </tbody>
-                </table>
-              </div></li></ul>
-            </div>
-            </div></div>
             HTML;
     }
 }

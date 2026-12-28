@@ -20,9 +20,11 @@ runs `--check` on every PR against the dev seed.
 For every event with `finalizado = 1` (14 of the 17 events in the seed):
 
 - **`<RESULTADO>.json`**: `resultados/prova.php?id=<RESULTADO>`, as the public
-  sees it. For a tournament resultado this is the redirect to `torneio.php`.
-- **`<RESULTADO>.torneio.json`**: `resultados/torneio.php`, for resultados
-  with `colunas.type == "tournament"`.
+  saw it. For a tournament resultado this is the redirect to the app.
+- **`<RESULTADO>.torneio.json`**: the bracket as the results API gives it to the
+  app (`Baja\ResultsSnapshot\Jobs\BracketJob`), for resultados with
+  `colunas.type == "tournament"`. The files were made from the old bracket page,
+  so the job writes them the way that page showed it.
 - **`<RESULTADO>.spoilers.json`**: `prova.php` again, for resultados whose
   columns have a `val_spoilers`, with the event shown as running
   (`spoilers = 1`, `finalizado = 0`).
@@ -31,9 +33,15 @@ For every event with `finalizado = 1` (14 of the 17 events in the seed):
 - **`formulas.<PROVA>.json`**: each team's vars and pontos, recomputed by
   `Input::updateVars()` and `Input::updatePontos()`.
 
+**Nobody opens `prova.php` as the public any more.** The app shows the tables,
+from the results API ([`results-address.md`](results-address.md)). The page's
+code stays because these snapshots, made from it, are the record of what was
+published. The API is held to them by `tests/Api/Resultados/Db/AgainstSeedTest`
+(CI, `results-api-db`): each of its tables must equal the results builder's, the
+one `prova.php` prints.
+
 Not snapshotted: `prova.php` as a judge sees it. The snapshots run the
-public path (no forum session, as nginx serves the page to everybody
-without the staff cookie). The session path, which lets users in
+public path (no forum session). The session path, which lets users in
 `authorized_users` see past spoilers on the same URL, needs a logged-in
 user; it is covered by the unit tests of the shared results builder
 (BAJAAPP-54) and by `baja-php/tests/results-caching/http-test.sh`
@@ -169,9 +177,6 @@ PHP warnings (report only, never compared): 21 distinct, in 73 snapshots.
 
 Warning: Undefined property: stdClass::$highlight in resultados/prova.php:78   (55 snapshots)
     22BR/22BR_ABS.json
-    ...
-Warning: Undefined array key "overlay" in resultados/torneio.php:23   (5 snapshots)
-    23SU/23SU_SPR.torneio.json
     ...
 ```
 

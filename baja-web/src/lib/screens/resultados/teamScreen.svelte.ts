@@ -1,6 +1,6 @@
 /**
  * Loads what the team page shows: one team's rows from every results table
- * of an event.
+ * of an event, and its matches in every tournament.
  *
  * TEMPORARY WAY OF GETTING THE DATA. The API has no "one team" endpoint yet,
  * so this fetches every table of the event (a few at a time) and keeps the
@@ -9,9 +9,10 @@
  * For the same reason the team page does not refresh itself during a live
  * event.
  */
-import { fetchResultTable } from '#lib/api/client.ts';
+import { fetchResultTable, fetchTournament } from '#lib/api/client.ts';
 import { runLimited } from '#lib/api/runLimited.ts';
 import type { EventAnswer } from '#lib/api/types.ts';
+import { teamInTournament, type TeamTournament } from './bracket';
 import { buildDisplayTable } from './tableModel';
 import {
 	teamCountInTable,
@@ -24,9 +25,10 @@ import {
 /** How many tables are requested at the same time. */
 const REQUESTS_AT_ONCE = 4;
 
-/** What is known about the team in one results table. */
-export type TeamTableOutcome =
+/** What is known about the team in one resultado. */
+export type TeamOutcome =
 	| { status: 'loaded'; rows: TeamResultRow[]; teamCount: number }
+	| { status: 'tournament'; tournament: TeamTournament }
 	| { status: 'failed' };
 
 export class TeamScreen {
@@ -38,7 +40,7 @@ export class TeamScreen {
 	/** The team's name and school, from the first table that has the team. */
 	identity = $state<TeamIdentity | null>(null);
 	/** Outcome per resultado id. */
-	outcomes = $state<Record<string, TeamTableOutcome>>({});
+	outcomes = $state<Record<string, TeamOutcome>>({});
 
 	async load(event: EventAnswer, carNumber: number, abortSignal: AbortSignal): Promise<void> {
 		this.isLoaded = false;
@@ -46,15 +48,17 @@ export class TeamScreen {
 		this.identity = null;
 		this.outcomes = {};
 
-		// Tournaments are drawn as brackets, not tables: they are left out.
 		const tables = event.resultados.filter((resultado) => resultado.type === 'table');
-		this.tablesTotal = tables.length;
+		const tournaments = event.resultados.filter((resultado) => resultado.type === 'tournament');
+		this.tablesTotal = tables.length + tournaments.length;
 
 		// Collected here and shown all together at the end, so the page goes
 		// from "loading" to complete in one step and nothing shifts as
 		// answers trickle in.
-		const collected: Record<string, TeamTableOutcome> = {};
+		const collected: Record<string, TeamOutcome> = {};
 		let foundIdentity: TeamIdentity | null = null;
+		// Only for a team that is in no table: a tournament has just its short names.
+		let shortIdentity: TeamIdentity | null = null;
 
 		const jobs = tables.map((resultado) => async () => {
 			try {
@@ -71,11 +75,23 @@ export class TeamScreen {
 			this.tablesDone += 1;
 		});
 
-		await runLimited(jobs, REQUESTS_AT_ONCE);
+		const tournamentJobs = tournaments.map((resultado) => async () => {
+			try {
+				const { rounds } = await fetchTournament(event.event.id, resultado.id, abortSignal);
+				const tournament = teamInTournament(rounds, carNumber);
+				collected[resultado.id] = { status: 'tournament', tournament };
+				shortIdentity ??= tournament.car;
+			} catch {
+				collected[resultado.id] = { status: 'failed' };
+			}
+			this.tablesDone += 1;
+		});
+
+		await runLimited([...jobs, ...tournamentJobs], REQUESTS_AT_ONCE);
 		if (abortSignal.aborted) return;
 
 		this.outcomes = collected;
-		this.identity = foundIdentity;
+		this.identity = foundIdentity ?? shortIdentity;
 		this.isLoaded = true;
 	}
 }

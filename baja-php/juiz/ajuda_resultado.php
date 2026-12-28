@@ -27,12 +27,12 @@ Ajuda::secao('visao-geral', 'Visão geral');
 <tr><td>
     <p>Um <strong>resultado</strong> é uma tabela pública no site de resultados. Ele junta os dados de uma ou mais <a href="ajuda_prova.php">provas</a>
     e define quais colunas mostrar e como classificar as equipes.</p>
-    <p>A página de resultados, a cópia dos juízes, as premiações e a API seguem as mesmas regras de cálculo e de classificação,
+    <p>A página de resultados, a dos juízes, as premiações e a API seguem as mesmas regras de cálculo e de classificação,
     descritas com exemplos em <a href="https://github.com/tiagomartines11/baja-sae-brasil-online/blob/develop/docs/results-rules.md" target="_blank">Regras dos resultados</a> (em inglês).</p>
     <p><strong>Campos do formulário:</strong></p>
     <ul>
         <li><strong>ID Resultado</strong> &mdash; até 8 caracteres, <strong>único entre todos os eventos</strong>. Por convenção, o ID do evento + <code>_</code> + código:
-            <code>26BR_ACE</code>, <code>26BR_GER</code>. É o ID usado no <a href="ajuda_menu.php">menu do evento</a> e na URL (<code>prova.php?id=26BR_ACE</code>). Não pode ser alterado depois de criado.</li>
+            <code>26BR_ACE</code>, <code>26BR_GER</code>. É o ID usado no <a href="ajuda_menu.php">menu do evento</a> e no endereço da página (<code>/resultados?evt=26BR&amp;r=26BR_ACE</code>). Não pode ser alterado depois de criado.</li>
         <li><strong>Título Resultado</strong> &mdash; até 45 caracteres; aparece no menu e no título da página.</li>
         <li><strong>Inputs</strong> &mdash; IDs das provas, separados por vírgula. Veja <a href="#inputs">Inputs</a>.</li>
         <li><strong>Colunas</strong> &mdash; JSON descrito nesta página.</li>
@@ -279,7 +279,7 @@ Ajuda::secao('torneio', 'Torneio (type: "tournament")');
     <?= Ajuda::exemplo(<<<'JSON'
 {"type": "tournament"}
 JSON, 'Exemplo: Super Prime (26BR_SPR, Inputs: SPR)') ?>
-    <p>A página <code>prova.php</code> redireciona automaticamente para a visualização do chaveamento, que se atualiza sozinha a cada 5 segundos. Resultados de torneio não podem ser usados em premiações.</p>
+    <p>A página de resultados mostra o chaveamento, que se atualiza sozinho durante o evento. Resultados de torneio não podem ser usados em premiações.</p>
 </td></tr>
 <?php
 Ajuda::fimSecao();

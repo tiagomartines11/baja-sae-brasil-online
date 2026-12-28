@@ -16,7 +16,7 @@ use Baja\Model\ResultadoQuery;
  * finished), or for the events asked for, finished or not:
  *
  *   every resultado     prova.php
- *   tournament ones     also torneio.php
+ *   tournament ones     also the bracket, from the API
  *   spoiler ones        also prova.php as seen during the event
  *   every premiação     Resolver::resolve()
  *   every prova         the formulas, recomputed
@@ -47,12 +47,12 @@ final class Catalogue
 
             foreach (ResultadoQuery::create()->filterByEventoId($eventoId)->orderByResultadoId()->find() as $resultado) {
                 $id = $resultado->getResultadoId();
-                $tasks[] = new PageTask('prova.php', $eventoId, $id);
+                $tasks[] = new PageTask($eventoId, $id);
                 if (self::isTournament($resultado)) {
-                    $tasks[] = new PageTask('torneio.php', $eventoId, $id);
+                    $tasks[] = JobTask::bracket($eventoId, $id);
                 }
                 if (self::usesSpoilers($resultado)) {
-                    $tasks[] = new PageTask('prova.php', $eventoId, $id, duringEvent: true);
+                    $tasks[] = new PageTask($eventoId, $id, duringEvent: true);
                 }
             }
 
@@ -67,7 +67,7 @@ final class Catalogue
         return $tasks;
     }
 
-    /** Same test as prova.php and torneio.php: colunas.type == "tournament". */
+    /** Same test as prova.php: colunas.type == "tournament". */
     public static function isTournament(Resultado $resultado): bool
     {
         $colunas = $resultado->getColunas();

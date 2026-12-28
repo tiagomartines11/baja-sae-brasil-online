@@ -215,7 +215,7 @@ make_php_site() {
         mkdir -p "${TMP}/site/${site}"
     done
     printf '<?php\n' > "${TMP}/site/src/bootstrap.php"
-    for site in resultados/index resultados/prova resultados/contagem_feed juiz/index fila/index api/resultados/eventos certificado/index; do
+    for site in resultados/clock resultados/contagem_feed juiz/index fila/index api/resultados/eventos certificado/index; do
         printf '<?php echo "%s program=", $_SERVER["SITE_PROGRAMA"] ?? "(none)", " event=", $_SERVER["REDIRECT_EVENT"] ?? "", "\\n";\n' "$site" \
             > "${TMP}/site/${site}.php"
     done
@@ -251,7 +251,7 @@ start_stack() {
     # Up to 30 seconds for both to answer.
     for which in today formula; do
         for (( i = 0; i < 30; i++ )); do
-            [[ "$(ask "$which" resultados.baja.local /)" == *program=* ]] && break
+            [[ "$(ask "$which" resultados.baja.local /clock.php)" == *program=* ]] && break
             sleep 1
         done
     done
@@ -267,7 +267,7 @@ ask() {
 }
 
 test_todays_addresses_are_bajas() {
-    same "$(ask today resultados.baja.local /)"        "resultados/index program=BAJA event=" "results"
+    same "$(ask today resultados.baja.local /clock.php)" "resultados/clock program=BAJA event=" "official clock"
     same "$(ask today juiz.baja.local /)"              "juiz/index program=BAJA event=" "judge area"
     same "$(ask today fila.baja.local /)"              "fila/index program=BAJA event=" "queues"
     same "$(ask today certificado.baja.local /)"       "certificado/index program=BAJA event=" "certificates"
@@ -282,49 +282,53 @@ test_formulas_site_asks_for_its_own_events() {
 }
 
 test_formulas_site_has_no_old_pages() {
-    # Every one of these runs a PHP page on resultados.baja.local. On
-    # Fórmula's address none may reach PHP: the stand-in would answer with a
-    # line that has "program=" in it.
+    # Every one of these is an address of resultados.baja.local, which runs
+    # them in PHP or sends them to Baja's app. On Fórmula's address none may
+    # reach PHP: the stand-in would answer with a line that has "program=" in it.
     local path answer
     for path in / /index.php /prova.php '/prova.php?id=26BR_GER' /26BR/ /26BR/prova.php /27FO/prova.php \
-                /contagem_feed.php /resultados/eventos.php /juiz/index.php /api/app/session /api/index.php; do
+                /26BR/clock.php /contagem_feed.php /resultados/eventos.php /juiz/index.php /api/app/session /api/index.php; do
         answer="$(ask today resultados.formula.local "$path")"
         [[ "$answer" != *program=* ]] || fail "${path} ran a PHP page: ${answer}"
     done
     # The loop proves something only if such an answer can be told apart.
-    [[ "$(ask today resultados.baja.local /26BR/prova.php)" == *program=* ]] || fail "the stand-in did not answer on Baja's address"
+    [[ "$(ask today resultados.baja.local /26BR/clock.php)" == *program=* ]] || fail "the stand-in did not answer on Baja's address"
 }
 
 test_one_line_makes_an_address_formulas() {
-    # Every way of reaching PHP on the new address: the front page, a page, a
-    # page with its own location, and the API.
-    same "$(ask formula resultados.outro.local /)"                  "resultados/index program=FORMULA event=" "front page"
-    same "$(ask formula resultados.outro.local /27FO/prova.php)"    "resultados/prova program=FORMULA event=27FO" "a page"
+    # Every way of reaching PHP on the new address: a page, one with an event
+    # in the address, one with its own location, and the API.
+    same "$(ask formula resultados.outro.local /clock.php)"         "resultados/clock program=FORMULA event=" "a page"
+    same "$(ask formula resultados.outro.local /27FO/clock.php)"    "resultados/clock program=FORMULA event=27FO" "a page of an event"
     same "$(ask formula resultados.outro.local /contagem_feed.php)" "resultados/contagem_feed program=FORMULA event=" "the feed"
     same "$(ask formula api.outro.local /resultados/eventos.php)"   "api/resultados/eventos program=FORMULA event=" "API"
     # Baja's, served by the same blocks, stay Baja's.
-    same "$(ask formula resultados.baja.local /)"                     "resultados/index program=BAJA event=" "Baja's front page"
+    same "$(ask formula resultados.baja.local /clock.php)"            "resultados/clock program=BAJA event=" "Baja's page"
     same "$(ask formula api.baja.local /resultados/eventos.php)"      "api/resultados/eventos program=BAJA event=" "Baja's API"
 }
 
 test_the_visitor_cannot_choose_the_program() {
     # Each of these is a visitor asking for Fórmula's program on Baja's
     # address, one way after another. The answer is Baja's every time.
-    local expected="resultados/index program=BAJA event="
-    same "$(ask formula resultados.baja.local '/?SITE_PROGRAMA=FORMULA&site_programa=FORMULA&programa=FORMULA')" "$expected" "in the query string"
-    same "$(ask formula resultados.baja.local / 'Cookie: SITE_PROGRAMA=FORMULA; site_programa=FORMULA')"        "$expected" "in a cookie"
-    same "$(ask formula resultados.baja.local / 'SITE-PROGRAMA: FORMULA' 'Site-Programa: FORMULA')"              "$expected" "in a header"
-    same "$(ask formula resultados.baja.local / 'X-Forwarded-Host: resultados.outro.local')"                 "$expected" "in X-Forwarded-Host"
+    local expected="resultados/clock program=BAJA event="
+    same "$(ask formula resultados.baja.local '/clock.php?SITE_PROGRAMA=FORMULA&site_programa=FORMULA&programa=FORMULA')" "$expected" "in the query string"
+    same "$(ask formula resultados.baja.local /clock.php 'Cookie: SITE_PROGRAMA=FORMULA; site_programa=FORMULA')"        "$expected" "in a cookie"
+    same "$(ask formula resultados.baja.local /clock.php 'SITE-PROGRAMA: FORMULA' 'Site-Programa: FORMULA')"              "$expected" "in a header"
+    same "$(ask formula resultados.baja.local /clock.php 'X-Forwarded-Host: resultados.outro.local')"                 "$expected" "in X-Forwarded-Host"
 }
 
 test_event_codes_of_every_competition() {
     # The address used to accept only codes ending in BR, SE, SU or NE. Now any
     # event code does: two digits, then two capitals or digits.
-    local code site
+    local code site page
     for site in resultados juiz fila; do
+        page=index
+        [[ "$site" == resultados ]] && page=clock  # its front page is in the app
         for code in 26BR 25SU 27FO 24H2; do
-            same "$(ask today "${site}.baja.local" "/${code}/")" "${site}/index program=BAJA event=${code}" "${site} /${code}/"
+            same "$(ask today "${site}.baja.local" "/${code}/${page}.php")" "${site}/${page} program=BAJA event=${code}" "${site} /${code}/"
         done
+    done
+    for site in juiz fila; do
         # Not event codes: PHP hears of no event.
         for code in 27fo 7FOR 127FO; do
             same "$(ask today "${site}.baja.local" "/${code}/")" "${site}/index program=BAJA event=" "${site} /${code}/"

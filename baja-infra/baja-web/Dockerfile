@@ -1,7 +1,7 @@
 # The sites (baja-web/): plain files built once and served by nginx, one folder
 # for each site (html/baja/, html/formula/).
-# Build context is the monorepo root (compose sets context: ..), as for
-# baja-js, so the paths below are relative to it.
+# Build context is the monorepo root (compose sets context: ..), so the paths
+# below are relative to it.
 
 # Stage 1: build the files. Nothing of this stage reaches production except
 # build/ and csp/.

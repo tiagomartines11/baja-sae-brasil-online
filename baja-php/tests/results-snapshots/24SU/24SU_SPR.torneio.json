@@ -1,5 +1,5 @@
 {
-    "page": "resultados/torneio.php",
+    "page": "api/resultados/torneio.php",
     "evento": "24SU",
     "id": "24SU_SPR",
     "spoilers": false,
@@ -25,7 +25,7 @@
                         },
                         {
                             "Vitórias": "<span class=\"tournament-bracket__number\"><abbr class=\"tournament-bracket__code\">WO</abbr></span>",
-                            "Equipe": "<span class=\"tournament-bracket__number\">0</span>",
+                            "Equipe": "<span class=\"tournament-bracket__number\"></span>",
                             "td.class": {
                                 "Vitórias": "tournament-bracket__score",
                                 "Equipe": "tournament-bracket__score"
@@ -81,7 +81,7 @@
                         },
                         {
                             "Vitórias": "<span class=\"tournament-bracket__number\"><abbr class=\"tournament-bracket__code\">WO</abbr></span>",
-                            "Equipe": "<span class=\"tournament-bracket__number\">0</span>",
+                            "Equipe": "<span class=\"tournament-bracket__number\"></span>",
                             "td.class": {
                                 "Vitórias": "tournament-bracket__score",
                                 "Equipe": "tournament-bracket__score"
@@ -109,7 +109,7 @@
                         },
                         {
                             "Vitórias": "<span class=\"tournament-bracket__number\"><abbr class=\"tournament-bracket__code\">WO</abbr></span>",
-                            "Equipe": "<span class=\"tournament-bracket__number\">0</span>",
+                            "Equipe": "<span class=\"tournament-bracket__number\"></span>",
                             "td.class": {
                                 "Vitórias": "tournament-bracket__score",
                                 "Equipe": "tournament-bracket__score"
@@ -137,7 +137,7 @@
                         },
                         {
                             "Vitórias": "<span class=\"tournament-bracket__number\"><abbr class=\"tournament-bracket__code\">WO</abbr></span>",
-                            "Equipe": "<span class=\"tournament-bracket__number\">0</span>",
+                            "Equipe": "<span class=\"tournament-bracket__number\"></span>",
                             "td.class": {
                                 "Vitórias": "tournament-bracket__score",
                                 "Equipe": "tournament-bracket__score"
@@ -193,7 +193,7 @@
                         },
                         {
                             "Vitórias": "<span class=\"tournament-bracket__number\"><abbr class=\"tournament-bracket__code\">WO</abbr></span>",
-                            "Equipe": "<span class=\"tournament-bracket__number\">0</span>",
+                            "Equipe": "<span class=\"tournament-bracket__number\"></span>",
                             "td.class": {
                                 "Vitórias": "tournament-bracket__score",
                                 "Equipe": "tournament-bracket__score"

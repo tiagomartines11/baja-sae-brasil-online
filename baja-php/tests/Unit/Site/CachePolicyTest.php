@@ -54,7 +54,7 @@ final class CachePolicyTest extends TestCase
         $this->assertSame(self::FINISHED, CachePolicy::publicHeader(finished: true));
     }
 
-    // --- Race data: overlaydata.php and enduro_dump.php ------------------------
+    // --- Race data: overlaydata.php ---------------------------------------------
     //
     // The broadcast overlays read lap counts every second or two, so until
     // the event is finished these get seconds, not the results pages'
