@@ -13,7 +13,8 @@ use Baja\Pessoa\Banco;
  * Only about robots: every question starts from "robos", which has nobody
  * else. The answer is a robot's account and never a name.
  *
- * The rules seen from outside are in robos/diario.ts.
+ * The rules seen from outside are in robos/diario.ts. The ones about places and
+ * about who works where are in RegrasDaSelecao.php and RegrasDaAlocacao.php.
  */
 final class Regras
 {
@@ -28,7 +29,7 @@ final class Regras
         comida AS (SELECT r.robo, i.inscricao_id, i.estado, s.valor_cifrado FROM registros r JOIN voluntario_inscricao i USING (pessoa_id) JOIN voluntario_envio e USING (inscricao_id) JOIN voluntario_resposta_sigilosa s USING (envio_id)),
         equipes AS (SELECT r.robo, e.*, (SELECT a.resultado FROM pessoa_relacao_avaliacao a WHERE a.relacao_id = e.relacao_id ORDER BY a.avaliacao_id DESC LIMIT 1) AS resultado
                     FROM robos r JOIN pessoa_relacao_equipe e USING (pessoa_id) WHERE e.substituida_em IS NULL),
-        mensagens AS (SELECT r.robo, m.codigo, e.* FROM robos r JOIN voluntario_email e USING (pessoa_id) JOIN voluntario_email_modelo m USING (modelo_id))";
+        mensagens AS (SELECT r.robo, m.codigo, e.* FROM robos r JOIN voluntario_email e USING (pessoa_id) JOIN voluntario_email_modelo m USING (modelo_id))" . RegrasDaSelecao::LISTAS . RegrasDaAlocacao::LISTAS;
 
     /** @var array<string, array{0: string, 1: string, 2: string}> the rule => what is looked at, who breaks it (column "robo"), what is wrong */
     private const LISTA = [
@@ -72,9 +73,9 @@ final class Regras
              AND EXISTS (SELECT 1 FROM registros r JOIN pessoa_formacao f USING (pessoa_id) WHERE r.robo = k.robo AND (f.nivel IN ('especializacao', 'mestrado', 'doutorado') OR (f.nivel = 'graduacao' AND f.concluida = 1)))",
             'está em um evento que não é para ela',
         ],
-        'Ninguém leu a resposta sobre comida: aqui ninguém tem vaga ainda' => [
-            'SELECT COUNT(DISTINCT robo) FROM comida',
-            "SELECT r.robo FROM registros r JOIN pessoa_acesso_restrito a USING (pessoa_id) WHERE a.tipo = 'resposta_sigilosa'",
+        'Ninguém leu a resposta sobre comida de quem não tem vaga' => [
+            'SELECT COUNT(DISTINCT robo) FROM comida WHERE robo NOT IN (SELECT robo FROM com_vaga)',
+            "SELECT r.robo FROM registros r JOIN pessoa_acesso_restrito a USING (pessoa_id) WHERE a.tipo = 'resposta_sigilosa' AND r.robo NOT IN (SELECT robo FROM com_vaga)",
             'teve a resposta sobre comida lida por alguém',
         ],
         'A resposta sobre comida só existe cifrada' => [
@@ -117,7 +118,7 @@ final class Regras
         ],
         'Cada e-mail entrou na fila uma vez só' => [
             'SELECT COUNT(*) FROM mensagens',
-            "SELECT robo FROM mensagens WHERE codigo IN ('convite', 'inscricao_recebida') GROUP BY robo, codigo, campanha_id HAVING COUNT(*) > 1
+            "SELECT robo FROM mensagens WHERE codigo IN ('convite', 'inscricao_recebida', 'resultado_selecionado', 'resultado_publicado') GROUP BY robo, codigo, campanha_id HAVING COUNT(*) > 1
              UNION SELECT robo FROM mensagens m WHERE codigo = 'cadastro_novidade' GROUP BY robo HAVING COUNT(*) > (SELECT COUNT(*) FROM mudancas d WHERE d.robo = m.robo)",
             'tem um e-mail repetido na fila',
         ],
@@ -135,16 +136,17 @@ final class Regras
         $this->fotos = new FotosEmDisco($banco, $armazens);
     }
 
-    /** @return list<array{frase: string, vezes: int, falhas: list<array{robo: string, passo: string, detalhe: string}>}> as robos/relatorio.ts reads it */
+    /** @return list<array{frase: string, vezes: int, da_temporada: bool, falhas: list<array{robo: string, passo: string, detalhe: string}>}> as robos/relatorio.ts reads it. da_temporada: only a whole season gets there */
     public function conferir(): array
     {
         $regras = [];
-        foreach (self::LISTA as $frase => [$quantas, $quem, $detalhe]) {
+        foreach (self::LISTA + RegrasDaSelecao::LISTA + RegrasDaAlocacao::LISTA as $frase => [$quantas, $quem, $detalhe]) {
             $robos = array_unique($this->banco->coluna(self::ROBOS . $quem));
             sort($robos);
             $regras[] = [
                 'frase' => $frase,
                 'vezes' => (int) $this->banco->valor(self::ROBOS . $quantas),
+                'da_temporada' => !isset(self::LISTA[$frase]),
                 'falhas' => array_map(static fn(string $robo): array => ['robo' => $robo, 'passo' => 'no banco, no fim', 'detalhe' => $detalhe], $robos),
             ];
         }
@@ -159,6 +161,7 @@ final class Regras
         return [
             'frase' => 'A foto guardada de cada pessoa é a que ela mandou, nos dois tamanhos',
             'vezes' => count($linhas),
+            'da_temporada' => false,
             'falhas' => array_map(static fn(array $f): array => ['robo' => $f['robo'], 'passo' => 'no disco, no fim', 'detalhe' => 'falta um arquivo da foto, ou é a de outra pessoa'], array_values($erradas)),
         ];
     }
@@ -171,6 +174,7 @@ final class Regras
         return [
             'frase' => 'Só robôs receberam e-mails sobre os eventos dos robôs',
             'vezes' => (int) $this->banco->valor("SELECT COUNT(*) $dosEventos", Robo::EVENTOS),
+            'da_temporada' => false,
             'falhas' => $deFora === 0 ? [] : [['robo' => '(ninguém dos robôs)', 'passo' => 'no banco, no fim', 'detalhe' => "$deFora mensagem(ns) para quem não é robô"]],
         ];
     }

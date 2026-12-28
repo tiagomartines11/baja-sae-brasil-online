@@ -11,7 +11,7 @@
 export const REGRAS = {
   sem_erro_500: 'Nenhuma resposta foi um erro do sistema (500)',
   dados_alheios: 'Ninguém recebeu dados de outra pessoa',
-  nota_interna: 'O que o RH escreve só para si não chegou à pessoa',
+  nota_interna: 'O que o RH escreve só para si não chegou à pessoa, nem na página nem nos e-mails',
   resultado_escondido: 'O que a pessoa vê não mudou por causa do que o RH decidiu sobre equipes',
   porta_fechada: 'Quem não é do RH não conseguiu abrir nem mudar nada nas páginas do RH',
   conta_criada: 'Quem criou a conta na página do fórum recebeu o e-mail de confirmação e conseguiu usá-la',
@@ -42,8 +42,41 @@ export const REGRAS = {
   nome_da_lista: 'Curso ou escola da lista, escrito sem acento, ficou com o nome da lista',
   evento_certo: 'Cada pessoa só viu, e só conseguiu entrar, nos eventos que são para ela',
   eventos_separados: 'Com dois eventos abertos, mexer em um não mudou o outro',
+
+  // The selection (selecao.ts, temporada.ts).
+  selecao_escondida: 'Antes da publicação, nada na página da pessoa mostrou o resultado da seleção',
+  resultado_certo: 'Depois da publicação, cada pessoa leu o próprio resultado',
+  confirma_vaga: 'Quem tem vaga conseguiu confirmar que vai, e quem não tem não conseguiu',
+  lider_no_seu: 'Quem lidera uma atividade só mexeu na demanda dela',
+  limite_de_pedidos: 'Os pedidos de chefes de prova pararam no limite das regras',
+  decidir_antes: 'A seleção não foi aprovada enquanto faltava decidir sobre alguém',
+  sem_atalho: 'O RH não conseguiu dar vaga a quem não tem cadastro aprovado, ou cuja resposta sobre equipes ninguém avaliou',
+  aprovacao_a_dois: 'A seleção só valeu com a aprovação de duas pessoas diferentes',
+  aprovacao_cai: 'Mudar a demanda depois da aprovação fez a aprovação deixar de valer',
+  publica_uma_vez: 'O resultado só foi publicado uma vez, e só por quem digitou o nome certo',
+  previa_certa: 'Os números que o RH viu antes de publicar foram os do resultado',
+  ultimo_lugar: 'O último lugar não foi dado a duas pessoas ao mesmo tempo',
+  rodada_cheia: 'Com a rodada cheia, ninguém mais foi chamado',
+
+  // The allocation (alocacao.ts).
+  um_lugar: 'Ninguém ficou em dois lugares no mesmo dia, nem quando o RH tentou',
+  ensaio_nao_salva: 'Ver o que uma mudança faria não mudou nada',
+  so_quem_foi_tocado: 'Cada mudança só mexeu com quem ela dizia que ia mexer',
+  lugar_vazio: 'Um lugar a mais sumiu do quadro quando a pessoa saiu dele',
+  so_tocados_avisados: 'Só foi avisado quem a mudança tocou, ou quem o RH escolheu avisar',
+  nada_antes_do_aviso: 'Ninguém viu uma mudança antes de ser avisado',
+  tela_velha: 'Com a tela desatualizada, ou dois do RH ao mesmo tempo, só uma mudança valeu',
+  longe_da_equipe: 'O RH não conseguiu pôr ninguém na atividade de que o afastou',
+  resposta_certa: 'A resposta sobre as atividades ficou guardada, e "não posso" não tirou o lugar de ninguém',
+  meio_do_dia: 'Quem mudou de lugar no meio do dia continuou com o que já tinha feito',
+  atividades_certas: 'Cada pessoa leu na própria página os dias, as horas e as atividades que o RH mandou',
+  pagina_velha: 'Quem estava com a página antiga aberta não confirmou o que não tinha lido',
+  nada_a_ler: 'Quem não tem vaga, ou ainda não foi avisado, só leu que ainda não há atividades',
+  recado_certo: 'O recado que o RH mandou junto chegou à pessoa, no e-mail e na página',
 } as const
 export type Regra = keyof typeof REGRAS
+/** Only a whole season gets to these: from here to the end of the list. */
+const DA_TEMPORADA = (Object.keys(REGRAS) as Regra[]).slice(Object.keys(REGRAS).indexOf('selecao_escondida'))
 
 export interface Caso {
   robo: string
@@ -58,7 +91,7 @@ export interface Tempo {
   pior_ms: number
 }
 export interface Resultado {
-  regras: { codigo: string; frase: string; vezes: number; falhas: Caso[] }[]
+  regras: { codigo: string; frase: string; vezes: number; da_temporada: boolean; falhas: Caso[] }[]
   tempos: (Tempo & { passo: string })[]
   /** Opening day: from arriving to signed up, for who does not have to wait for an e-mail. */
   jornada: Tempo | null
@@ -160,7 +193,7 @@ export class Diario {
     return {
       robos,
       // Every rule, also the ones nobody checked: "0 times" must be seen, not hidden.
-      regras: (Object.keys(REGRAS) as Regra[]).map((codigo) => ({ codigo, frase: REGRAS[codigo], ...(this.#regras.get(codigo) ?? { vezes: 0, falhas: [] }) })),
+      regras: (Object.keys(REGRAS) as Regra[]).map((codigo) => ({ codigo, frase: REGRAS[codigo], da_temporada: DA_TEMPORADA.includes(codigo), ...(this.#regras.get(codigo) ?? { vezes: 0, falhas: [] }) })),
       tempos: [...this.#tempos]
         .map(([passo, ms]) => ({ passo, ...medir(ms) }))
         .sort((a, b) => b.pior_ms - a.pior_ms),

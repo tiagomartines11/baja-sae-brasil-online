@@ -79,6 +79,7 @@ abstract class ComBanco extends TestCase
             }
         }
         $this->banco->executar('SET FOREIGN_KEY_CHECKS = 1');
+        $this->banco->executar('DELETE FROM evento WHERE evento_id = ?', [Robo::COMPETICAO]);
         $this->banco->executar("DELETE FROM user_role WHERE user_id IN (SELECT user_id FROM user WHERE username LIKE 'robo-%')");
         $this->banco->executar("DELETE FROM user WHERE username LIKE 'robo-%'");
         $this->banco->executar('DELETE FROM phpbb_baja.phpbb_users WHERE user_id >= 800000');

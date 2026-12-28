@@ -10,7 +10,7 @@
 #   <comando>    conferir   may the robots run here? Changes nothing
 #                popular    fills the site up to a point and stops there, for you to look at
 #                abertura   opening day: everybody arrives in a few minutes. Says how long each step took and how the server was
-#                temporada  also what comes after: HR decides everything and removes some photos, and people come back (only teste)
+#                temporada  the whole season: also HR deciding everything, the selection, the result, and who works where
 #                limpar     shows what the robots left; with --apagar, deletes it, with the files of the photos
 #                pilha up|down   starts or deletes the test stack (only teste)
 #
@@ -28,7 +28,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NODE=node:24-alpine
 export APP_STACK_PROJECT="${APP_STACK_PROJECT:-bajaapp133}"
-export APP_STACK_PORT="${APP_STACK_PORT:-8133}"
+export APP_STACK_PORT="${APP_STACK_PORT:-8173}"
 export APP_STACK_EXTRA="${HERE}/docker-compose.robos.yml"
 
 die() { echo "$*" >&2; exit 1; }
@@ -60,7 +60,7 @@ for option in "$@"; do
     case "$option" in
         --quantos=*) HOW_MANY="${option#*=}" ;;
         --semente=*) SEED="${option#*=}" ;;
-        # The only point there is. The selection (PR #182) will bring others.
+        # The only point there is: what comes after it is what `temporada` does.
         --ate=inscritos) [[ "$COMMAND" == popular ]] || usage ;;
         --juntos=*) TOGETHER="${option#*=}" ;;
         --minutos=*) [[ "$COMMAND" == abertura ]] || usage; MINUTES="${option#*=}" ;;
@@ -210,7 +210,7 @@ look_at_logs() {
 }
 
 run() {
-    local mode="$1" began since scheme=https address report how=
+    local mode="$1" began since scheme=https address report how='' season=()
     # On the test stack a few create their own account on the forum's page (see robos/conta-forum.ts),
     # and one more robot of HR may read sensitive answers. On staging, neither.
     [[ "$PLACE" == staging ]] || how=na-pilha
@@ -224,8 +224,10 @@ run() {
     node_alone planejar.ts "$SEED" "$HOW_MANY" "$how" > "$TMP/plan"
     echo "\"$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')\"" > "$TMP/password"
     [[ "$mode" == abertura ]] || HR_IN=yes
+    # What the selection needs from the real HR is asked for before anybody signs up.
+    [[ "$mode" != temporada ]] || season=(--temporada)
     # All or nothing: when it refuses, there is no role to take back.
-    backstage preparar "--autor=$AUTHOR" < "$TMP/plan" > "$TMP/context" || { HR_IN=no; exit 1; }
+    backstage preparar "--autor=$AUTHOR" "${season[@]}" < "$TMP/plan" > "$TMP/context" || { HR_IN=no; exit 1; }
     cat "$TMP/plan" "$TMP/password" | node_alone juntar.ts contas | forum criar > /dev/null
     cat "$TMP/plan" "$TMP/password" "$TMP/context" \
         | node_alone juntar.ts pedido "modo=$mode" "juntos=$TOGETHER" "minutos=$MINUTES" "alvo=http://$address" "dominio=$DOMAIN" "esquema=$scheme" > "$TMP/request"
@@ -263,10 +265,7 @@ case "$COMMAND" in
     conferir) ;; # Already done above.
     popular) run popular ;;
     abertura) run abertura ;;
-    temporada)
-        [[ "$PLACE" == teste ]] || die "A temporada inteira é só na pilha de teste. No staging: popular."
-        run temporada
-        ;;
+    temporada) run temporada ;;
     limpar) clean ;;
     *) usage ;;
 esac

@@ -91,10 +91,14 @@ final class Limpeza
         // The conditions of the event's parts look at the event, so it goes last of its own.
         $apagarDe('pessoa');
         in_array(self::REGISTRO, $nossas->tabelas(), true) && $apagarDe(self::REGISTRO);
-        $apagarDe('voluntario_item');
+        // Of the selection, who approved it goes before it, and it before its rules.
+        foreach (['voluntario_selecao_aprovacao', 'voluntario_selecao', 'voluntario_regra_versao', 'voluntario_demanda', 'voluntario_item'] as $tabela) {
+            $apagarDe($tabela);
+        }
         $this->apagarAtividades((string) $nossas->nossas('voluntario_atividade'));
         $apagarDe('voluntario_rodada');
         $apagarDe('voluntario_campanha');
+        $apagarDe('evento');
         $apagarDe('user_role');
         $apagarDe('user');
         return $this->conferir($antes);
@@ -154,6 +158,8 @@ final class Limpeza
     {
         $usuarios = self::lista($this->banco->coluna('SELECT user_id FROM user WHERE username REGEXP ?', [Robo::NOME_SQL]));
         return new MapaDoBanco($this->banco, [
+            // Both, in case somebody makes a real one with this code some day.
+            'evento' => "(evento_id = '" . Robo::COMPETICAO . "' AND titulo = '" . Robo::TITULO . "')",
             'pessoa' => self::condicao($this->pessoas()),
             'user' => "user_id IN $usuarios",
             'user_role' => "user_id IN $usuarios", // It has no foreign key to user.

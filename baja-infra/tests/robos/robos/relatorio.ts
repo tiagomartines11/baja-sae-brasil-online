@@ -16,6 +16,8 @@ export interface RegraConferida {
   frase: string
   vezes: number
   falhas: Caso[]
+  /** About places and who works where: only the mode "temporada" gets there. */
+  da_temporada?: boolean
 }
 export interface Tudo {
   semente: number
@@ -37,7 +39,11 @@ const LENTO_MS = 2000
 export function relatorio(t: Tudo): string {
   const regras = [...t.robos.regras, ...t.banco]
   const quebradas = regras.filter((r) => r.falhas.length > 0)
-  const semTeste = regras.filter((r) => r.vezes === 0).map((r) => r.frase)
+  // Without a season there is no selection, and saying it once is enough.
+  const naoChega = (r: RegraConferida): boolean => t.modo !== 'temporada' && r.da_temporada === true
+  const semTeste = regras.filter((r) => r.vezes === 0 && !naoChega(r)).map((r) => r.frase)
+  const deFora = regras.filter((r) => r.vezes === 0 && naoChega(r)).length
+  if (deFora > 0) semTeste.push(`As ${deFora} sobre a seleção e a alocação, a que o modo "${t.modo}" não chega`)
   const valeram = regras.filter((r) => r.vezes > 0 && r.falhas.length === 0)
   return [
     `# Robôs voluntários: ${t.lugar}`,

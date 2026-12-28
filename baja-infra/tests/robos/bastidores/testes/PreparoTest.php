@@ -32,7 +32,7 @@ final class PreparoTest extends ComBanco
         $this->preparo()->fazer(self::plano(), $this->quemRoda);
         [$um, $outro] = array_map(fn(string $codigo): array => $this->banco->linha('SELECT publico, MIN(inicio) AS comeca, MAX(fim) AS acaba FROM voluntario_campanha JOIN voluntario_rodada USING (campanha_id) WHERE voluntario_campanha.codigo = ? GROUP BY campanha_id', [$codigo]), Robo::EVENTOS);
         self::assertSame(['todos', 'nao_formados'], [$um['publico'], $outro['publico']]);
-        self::assertGreaterThan(date('Y-m-d'), $um['comeca']);
+        self::assertSame(date('Y-m-d'), $um['comeca'], 'the first is on today, so that HR can also change places in the middle of it');
         self::assertGreaterThan($um['acaba'], $outro['comeca']);
     }
 
@@ -99,6 +99,35 @@ final class PreparoTest extends ComBanco
     {
         $this->banco->executar('UPDATE voluntario_campanha SET formulario_id = NULL');
         $this->recusa('nenhum evento com formulário', self::plano());
+    }
+
+    /** HR writes the texts of the e-mails about the result. Without them the robots would only stop after half an hour. */
+    public function testForAWholeSeasonRefusesWhileATextOrTheConfirmationIsMissing(): void
+    {
+        $falta = function (string $motivo): void {
+            try {
+                $this->preparo()->fazer(self::plano(), $this->quemRoda, temporada: true);
+                self::fail('It should have refused.');
+            } catch (RuntimeException $e) {
+                self::assertStringContainsString($motivo, $e->getMessage());
+            }
+        };
+        $this->banco->executar("UPDATE voluntario_item SET ativo = 0 WHERE tipo = 'confirmacao'");
+        $falta('um item do tipo "confirmacao"');
+        $this->banco->executar("UPDATE voluntario_item SET ativo = 1 WHERE tipo = 'confirmacao'");
+        $this->banco->executar("DELETE FROM voluntario_email_modelo WHERE codigo = 'alocacao'");
+        $falta('o texto do e-mail "alocacao"');
+        self::assertNotSame([], $this->preparo()->fazer(self::plano(), $this->quemRoda), 'only for signing people up, that is not needed');
+    }
+
+    /** What the selected must do is copied too, with a deadline that did not pass; and the site's list of competitions gets one that is not public. */
+    public function testTheEventHasWhatComesAfterTheResult(): void
+    {
+        $cena = $this->preparo()->fazer(self::plano(), $this->quemRoda, temporada: true);
+        $itens = $this->banco->linhas('SELECT i.tipo, i.prazo FROM voluntario_item i JOIN voluntario_rodada USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id) WHERE c.codigo = ?', [Robo::EVENTO]);
+        self::assertContains('confirmacao', array_column($itens, 'tipo'));
+        self::assertGreaterThan(date('Y-m-d'), min(array_filter(array_column($itens, 'prazo'))));
+        self::assertSame(0, (int) $this->banco->valor('SELECT ativo FROM evento WHERE evento_id = ?', [$cena['competicao']]));
     }
 
     public function testDoesNotSendTheEmailsOfRealPeople(): void

@@ -21,7 +21,10 @@ use LogicException;
 final class MapaDoBanco
 {
     /** table => the table it is a part of */
-    private const PARTES = ['voluntario_rodada' => 'voluntario_campanha', 'voluntario_atividade' => 'voluntario_rodada', 'voluntario_item' => 'voluntario_rodada'];
+    private const PARTES = [
+        'voluntario_rodada' => 'voluntario_campanha', 'voluntario_atividade' => 'voluntario_rodada', 'voluntario_item' => 'voluntario_rodada',
+        'voluntario_demanda' => 'voluntario_rodada', 'voluntario_regra_versao' => 'voluntario_rodada', 'voluntario_selecao' => 'voluntario_rodada', 'voluntario_selecao_aprovacao' => 'voluntario_selecao',
+    ];
 
     /** @var list<array{filha: string, colunas: string, mae: string, chave: string, dona: bool}> */
     private array $setas;

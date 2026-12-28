@@ -117,7 +117,7 @@ export class Sessao {
     }
     const texto = JSON.stringify(dados)
     if (this.#voluntario) this.#procurarDadosAlheios(passo, texto)
-    // Nobody has a place yet, so HR has no answer about food to read, in any page.
+    // The answers about food are only read on purpose, one by one, and the robots never do. No other page of HR's may have one.
     else diario.conferir('comida_fechada', this.conta, passo, !texto.includes(COMIDA), 'veio a resposta de alguém sobre comida')
     const codigo = r.status === 200 ? null : (dados.code ?? 'sem código')
     // Which fields, and not what the system says about them: a text could quote somebody.

@@ -1,6 +1,7 @@
 /**
  * The two HR robots: read the answers about teams, solve duplicates,
- * approve, ask or refuse, and look at photos. On the test stack there is a
+ * approve, ask or refuse, and look at photos. What they do about the whole
+ * event is in selecao.ts and alocacao.ts. On the test stack there is a
  * third, who may also read sensitive answers, and must find none to read.
  *
  * HR'S LISTS ALSO SHOW REAL PEOPLE. So:
@@ -67,6 +68,11 @@ export class Rh {
     this.#todas.forEach((s) => s.sair())
   }
 
+  /** For what is about the whole round: selecao.ts and alocacao.ts. */
+  get duas(): readonly Sessao[] {
+    return this.#duas
+  }
+
   get #todas(): Sessao[] {
     return this.#leitor === null ? this.#duas : [...this.#duas, this.#leitor]
   }
@@ -124,7 +130,7 @@ export class Rh {
   }
 
   /**
-   * Nobody has a place yet, so there is no answer about food for HR to read:
+   * Before the selection. Nobody has a place yet, so there is no answer about food for HR to read:
    * not for these two, and not for who may read those of the people who have one.
    */
   async tentarLerComida(quem: readonly Pessoa[]): Promise<void> {
@@ -201,11 +207,12 @@ export class Rh {
       const { dados } = await this.#duas[0]!.pedir<{ results: { marked: boolean }[] }>('RH: marcar "sem impedimento" em lote', 'POST', this.#url('relations/clear'), { items })
       dados.results.forEach((r) => this.#cena.diario.feito(r.marked ? 'equipes: sem impedimento' : 'equipes: não marcadas no lote'))
     })
-    const atividades = (await this.#duas[0]!.pedir<{ activities: { id: number }[] }>('RH: ver as atividades', 'GET', this.#url('relations/activities'))).dados.activities
+    const atividades = (await this.#duas[0]!.pedir<{ activities: { id: number; name: string }[] }>('RH: ver as atividades', 'GET', this.#url('relations/activities'))).dados.activities
     await this.#dividir(faltam.filter((c) => c.pessoa.rh.equipe !== 'sem_impedimento'), async (s, { pessoa, linha }) => {
       const result = pessoa.rh.equipe!
-      const fora = atividades.filter((_, i) => i % 2 === pessoa.numero % 2).map((a) => a.id)
-      const restricoes = result === 'restrito' ? { teams: ['Equipe Inventada'], activities: fora } : {}
+      const fora = atividades.filter((_, i) => i % 2 === pessoa.numero % 2)
+      const restricoes = result === 'restrito' ? { teams: ['Equipe Inventada'], activities: fora.map((a) => a.id) } : {}
+      if (result === 'restrito') pessoa.rh.longe_de = fora.map((a) => a.name)
       await s.pedir('RH: avaliar a resposta sobre equipes', 'POST', this.#url('registration/evaluate-relation'), { id: linha.id, relation: linha.relation!.id, seen: null, result, reason: `${NOTA_INTERNA}: motivo inventado (${result})`, ...restricoes })
       this.#cena.diario.feito(`equipes: ${result}`)
     })

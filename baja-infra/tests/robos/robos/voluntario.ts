@@ -1,12 +1,13 @@
 /** What a volunteer does, in order: arrives, asks to be one, signs up, comes back after HR has looked. */
-import { Cadastro, type Inscricao } from './cadastro.ts'
+import { Atividades } from './atividades.ts'
+import { Cadastro, type Inscricao, type Parte } from './cadastro.ts'
 import type { Cena } from './cena.ts'
 import { criarConta } from './conta-forum.ts'
-import { outrosDias } from './formulario.ts'
+import { outrosDias, preencher, type Formulario, type Respostas } from './formulario.ts'
 import type { Evento, Pessoa } from './pessoas.ts'
 import { Sessao } from './sessao.ts'
 import { Sorte } from './sorte.ts'
-import { Tela } from './tela.ts'
+import { Tela, diferentes } from './tela.ts'
 
 export class Voluntario {
   readonly pessoa: Pessoa
@@ -108,6 +109,54 @@ export class Voluntario {
 
   oQueVe(): ReturnType<Cadastro['oQueVe']> {
     return this.#entrarE(() => this.#cadastro.oQueVe())
+  }
+
+  // ---- After the result ---------------------------------------------------------
+
+  /** "Confirmar que vou", and then what HR still asks of who has a place. */
+  confirmarVaga(parte: string, temVaga: boolean): Promise<void> {
+    return this.#entrarE(async () => {
+      const { diario } = this.#cena
+      const { status, dados } = await this.#sessao.pedir<{ signup: Inscricao }>('confirmar que vai', 'POST', `volunteer/signup/confirm?${this.#noEvento}`, { part: parte }, [200, 404, 409])
+      const minha = status === 200 ? dados.signup.parts.find((p) => p.code === parte) : undefined
+      const certo = temVaga ? minha?.state === 'confirmado' && minha.confirm === null : status !== 200
+      diario.conferir('confirma_vaga', this.pessoa.conta, 'confirmar que vai', certo, temVaga ? `resposta ${status}, e está "${minha?.state}"` : 'não tem vaga, e conseguiu')
+      if (!temVaga || minha === undefined) return
+      diario.feito('confirmaram que vão')
+      for (const item of minha.to_do.filter((i) => i.kind === 'questions')) await this.#responderItem(minha, item.code)
+    })
+  }
+
+  async #responderItem({ code }: Parte, item: string): Promise<void> {
+    const { diario } = this.#cena
+    const endereco = `volunteer/signup/item?${this.#noEvento}&part=${code}&item=${item}`
+    type Item = { form: Formulario; answers: Respostas; may_keep: boolean; item: { is_done: boolean } }
+    const { form, may_keep } = (await this.#sessao.pedir<Item>('abrir o que falta responder', 'GET', endereco)).dados
+    const respostas = preencher(form, {}, this.pessoa, this.#sorte)
+    await this.#sessao.pedir('responder o que falta', 'POST', endereco, { version_id: form.version_id, answers: respostas, keep: may_keep })
+    const depois = (await this.#sessao.pedir<Item>('abrir o que falta responder', 'GET', endereco)).dados
+    const mudou = diferentes(form, respostas, depois.answers)
+    diario.conferir('guardou_certo', this.pessoa.conta, 'reler o que respondeu depois do resultado', depois.item.is_done && mudou.length === 0, `diferente do que mandou, ou ainda falta: ${mudou.join(', ')}`)
+    diario.feito('respostas ao que o RH pede de quem tem vaga')
+  }
+
+  /** Leaves one part of the event; the others stay. */
+  desistirDe(parte: string): Promise<void> {
+    return this.#entrarE(async () => {
+      const { dados } = await this.#sessao.pedir<{ signup: Inscricao }>('desistir da vaga', 'POST', `volunteer/signup/withdraw?${this.#noEvento}`, { part: parte })
+      const estado = dados.signup.parts.find((p) => p.code === parte)?.state
+      if (estado !== 'desistiu') this.#cena.diario.surpresa(this.pessoa.conta, 'desistir da vaga', `ficou "${estado}"`)
+      this.#cena.diario.feito('desistiram depois do resultado')
+    })
+  }
+
+  /** Something on "Minhas atividades", about one part of the event. */
+  emAtividades<T>(parte: string, fazer: (a: Atividades) => Promise<T>): Promise<T> {
+    return this.#entrarE(() => fazer(new Atividades(this.#cena, this.pessoa, this.#sessao, parte)))
+  }
+
+  get #noEvento(): string {
+    return `event=${this.#cena.eventos.primeiro}`
   }
 
   async #entrarE<T>(fazer: () => Promise<T>): Promise<T> {

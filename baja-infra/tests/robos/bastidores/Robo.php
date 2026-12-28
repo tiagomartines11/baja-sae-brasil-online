@@ -21,6 +21,9 @@ final class Robo
     public const EVENTO = 'teste-robos';
     public const SEGUNDO_EVENTO = 'teste-robos-2';
     public const EVENTOS = [self::EVENTO, self::SEGUNDO_EVENTO];
+    /** The first of them in the table of the competitions ("evento"), which HR links to the sign-up before selecting. Never active: it is on no public page. */
+    public const COMPETICAO = 'ROBO';
+    public const TITULO = 'Teste com robôs';
 
     public static function ehConta(string $nome, string $email): bool
     {

@@ -25,7 +25,7 @@ switch (oQue) {
   case 'pedido': {
     const [plano, senha, contexto] = linhas
     const lugar = { alvo: opcao.alvo, dominio: opcao.dominio, esquema: opcao.esquema }
-    console.log(JSON.stringify({ modo: opcao.modo, juntos: Number(opcao.juntos), minutos: Number(opcao.minutos), mailpit: 'http://mailpit:8025', cena: { comPaginas: opcao.modo === 'abertura', lugar, plano, senha, eventos: contexto.eventos, dias_entre_eventos: contexto.dias_entre_eventos, programa: contexto.programa, fatos: contexto.fatos, pede: contexto.pede } }))
+    console.log(JSON.stringify({ modo: opcao.modo, juntos: Number(opcao.juntos), minutos: Number(opcao.minutos), mailpit: 'http://mailpit:8025', cena: { comPaginas: opcao.modo === 'abertura', lugar, plano, senha, eventos: contexto.eventos, nome_do_evento: contexto.nome_do_evento, competicao: contexto.competicao, dias_entre_eventos: contexto.dias_entre_eventos, programa: contexto.programa, fatos: contexto.fatos, pede: contexto.pede } }))
     break
   }
   /** what rodar.ts found, what Regras.php found, what the logs had, and on opening day what medidas.ts made => what relatorio.ts needs */

@@ -6,6 +6,7 @@ namespace Robos;
 use Baja\Arquivo\Armazens;
 use Baja\Model\User;
 use Baja\Pessoa\Banco;
+use Baja\Pessoa\Recusado;
 use Baja\Rbac\RbacServices;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\CadastroBase;
@@ -30,10 +31,13 @@ use RuntimeException;
 final class Preparo
 {
     private const PAPEL = 'volunteer_hr';
+    private const NOME = 'Teste com robôs (não se inscreva)';
     /** Who has it may also read what people with a place cannot eat. Nobody has a place here, so there must be nothing to read. */
     private const PAPEL_DO_LEITOR = 'volunteer_sensitive_reader';
-    /** In how many days each event is. */
-    private const COMECAM = [60, 100];
+    /** In how many days each event is. The first begins today, so that HR can also change places in the middle of it. */
+    private const COMECAM = [0, 40];
+    /** The deadline of what the selected have to do. */
+    private const PRAZO = '+20 days';
     /** If a run dies, the role ends by itself. */
     private const PAPEL_DURA = '+12 hours';
 
@@ -70,16 +74,18 @@ final class Preparo
     /**
      * @param array<string, mixed> $plano who the robots are, made by robos/planejar.ts
      * @param User|null $autor who runs it: the HR robots' role is given in their name. Null only for a plan without HR
+     * @param bool $temporada will HR also select and allocate? That needs more from the real HR
      * @return array<string, mixed> what a robot cannot see on the pages
      */
-    public function fazer(array $plano, ?User $autor): array
+    public function fazer(array $plano, ?User $autor, bool $temporada = false): array
     {
         self::conferirPlano($plano);
-        return $this->s->banco->transacao(function () use ($plano, $autor): array {
+        return $this->s->banco->transacao(function () use ($plano, $autor, $temporada): array {
             if (array_sum(array_column((new Limpeza($this->s->banco, new Armazens()))->olhar()['tabelas'], 'robos')) > 0) {
                 throw new RuntimeException('Já há robôs aqui, de uma execução anterior. Limpe antes de começar outra.');
             }
             $this->conferirCpfs(array_filter(array_column($plano['pessoas'], 'cpf')));
+            $temporada && $this->conferirTemporada();
             $cena = $this->criarEventos($autor?->getUserId());
             foreach ($plano['pessoas'] as $p) {
                 if ($p['chegada'] !== 'nova') {
@@ -94,6 +100,29 @@ final class Preparo
             }
             return $cena;
         });
+    }
+
+    /** Better to know it now than after half an hour of robots signing up. */
+    private function conferirTemporada(): void
+    {
+        $falta = array_map(static fn(string $codigo): string => "o texto do e-mail \"$codigo\"", array_filter(Modelos::DEPOIS_DA_INSCRICAO, function (string $codigo): bool {
+            try {
+                $this->s->modelos->id(Robo::PROGRAMA, $codigo);
+                return false;
+            } catch (Recusado) {
+                return true;
+            }
+        }));
+        $modelo = $this->eventoModelo();
+        if ($modelo !== null && $this->s->banco->valor(
+            "SELECT 1 FROM voluntario_rodada r JOIN voluntario_item i USING (rodada_id) WHERE r.campanha_id = ? AND r.conclusao = 'presenca' AND i.tipo = ? AND i.ativo = 1 LIMIT 1",
+            [$modelo['campanha_id'], 'confirmacao']
+        ) === null) {
+            $falta[] = 'um item do tipo "confirmacao" na parte presencial do evento mais novo';
+        }
+        if ($falta !== []) {
+            throw new RuntimeException("Para a temporada inteira, o RH precisa cadastrar antes:\n- " . implode("\n- ", $falta));
+        }
     }
 
     /** @param string[] $papeis */
@@ -137,8 +166,8 @@ final class Preparo
 
     /**
      * Two copies of the newest event that has a sign-up form: the same form,
-     * the same notice, the same parts and activities. The robots then meet
-     * what volunteers will meet.
+     * the same notice, the same parts, activities and things to do after the
+     * result. The robots then meet what volunteers will meet.
      *
      * The second is on other days, because nobody may sign up for two
      * competitions on the same ones.
@@ -153,13 +182,15 @@ final class Preparo
         $programas = $this->s->programas;
         $modelo = $this->eventoModelo() ?? throw new RuntimeException('Não há nenhum evento com formulário de inscrição para copiar. O RH precisa carregar um antes.');
         $programas->cadastro(Robo::PROGRAMA); // Refuses when HR has not set the registration up.
-        $id = $this->criarEvento($modelo, Robo::EVENTO, 'Teste com robôs (não se inscreva)', Publico::TODOS, self::COMECAM[0], $autorId);
+        $id = $this->criarEvento($modelo, Robo::EVENTO, self::NOME, Publico::TODOS, self::COMECAM[0], $autorId);
+        $this->criarCompeticao();
         $this->criarEvento($modelo, Robo::SEGUNDO_EVENTO, 'Teste com robôs, só para quem não é formado (não se inscreva)', Publico::NAO_FORMADOS, self::COMECAM[1], $autorId);
 
         $formulario = (int) $modelo['formulario_id'];
         $perguntas = Formularios::perguntas($this->s->formularios->montar($this->s->formularios->versaoAtual($formulario), $id));
         return [
             'eventos' => ['primeiro' => Robo::EVENTO, 'segundo' => Robo::SEGUNDO_EVENTO], 'dias_entre_eventos' => self::COMECAM[1] - self::COMECAM[0], 'programa' => Robo::PROGRAMA,
+            'nome_do_evento' => self::NOME, 'competicao' => Robo::COMPETICAO,
             // The pages do not say what a question is for (its "fato"), and a robot needs to know which one is the phone.
             'fatos' => array_filter(array_column($perguntas, 'fato', 'codigo')),
             'pede' => [
@@ -186,10 +217,39 @@ final class Preparo
             $datas = ['inicio' => $dia("+$comeca days"), 'fim' => $dia('+' . ($comeca + $dias) . ' days')];
             $rodada = $rodadas->salvarRodada($id, $r['codigo'], $datas + $r, $autorId);
             $rodadas->clonarAtividades((int) $r['rodada_id'], $rodada, $autorId);
+            $this->copiarItens((int) $r['rodada_id'], $rodada, $autorId);
             $this->s->campanhas->mudarEstadoDaRodada($rodada, 'aberta', $autorId);
         }
         $this->s->campanhas->mudarEstado($id, 'aberta', $autorId); // The system checks here that nothing is missing.
         return $id;
+    }
+
+    /** What the selected are asked to do: confirm, say the size of their shirt. With a deadline that did not pass. */
+    private function copiarItens(int $de, int $para, ?int $autorId): void
+    {
+        $itens = $this->s->banco->linhas(
+            'SELECT i.*, f.codigo AS formulario, t.codigo AS texto FROM voluntario_item i LEFT JOIN voluntario_formulario f USING (formulario_id) LEFT JOIN voluntario_texto t USING (texto_id)
+             WHERE i.rodada_id = ? AND i.ativo = 1 ORDER BY i.ordem, i.item_id',
+            [$de]
+        );
+        foreach ($itens as $i) {
+            $prazo = $i['prazo'] === null ? null : (new DateTimeImmutable(self::PRAZO))->format('Y-m-d') . ' 23:59:59';
+            $numeros = ['ordem' => (int) $i['ordem'], 'dias_para_chamados' => $i['dias_para_chamados'] === null ? null : (int) $i['dias_para_chamados']];
+            $this->s->itens->salvar($para, $i['codigo'], $numeros + ['prazo' => $prazo] + array_intersect_key($i, array_flip(['nome', 'tipo', 'ajuda', 'lembretes', 'formulario', 'texto'])), $autorId);
+        }
+    }
+
+    /**
+     * In real life the site already has the competition, and HR chooses it on
+     * a list. There is no page to make one that is not active, and an active
+     * one would be on the public pages.
+     */
+    private function criarCompeticao(): void
+    {
+        if ($this->s->banco->valor('SELECT 1 FROM evento WHERE evento_id = ?', [Robo::COMPETICAO]) !== null) {
+            throw new RuntimeException('Já existe uma competição com o código ' . Robo::COMPETICAO . ', e não é dos robôs.');
+        }
+        $this->s->banco->inserir('evento', ['evento_id' => Robo::COMPETICAO, 'titulo' => Robo::TITULO, 'nome' => Robo::TITULO, 'ativo' => 0, 'programa_id' => Robo::PROGRAMA]);
     }
 
     /** @return array<string, mixed>|null */

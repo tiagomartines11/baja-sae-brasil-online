@@ -1,0 +1,59 @@
+/**
+ * HR's board of who works where. Do the robots read it well?
+ *
+ * The board of these tests has two days and three people: 1 and 2 work on the
+ * first day, each on a line of their own, and 3 only on the second.
+ */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { dupla, emDoisDias, emDoisLugares, emVoltaDeAgora, lugarDe, mudaram, souberam, type Aviso, type Lugar, type Quadro } from '../quadro.ts'
+
+const linha = (id: number, day: string, ...pessoas: number[]): Lugar => ({ id, kind: 'asked', day, from: null, to: null, activities: [], is_closed: false, missing: 0, placed: pessoas.map((person) => ({ person, must_move: false })) })
+const quadro = (...lines: Lugar[]): Quadro => ({ now: { day: '2027-01-02', time: '10:00' }, days: ['2027-01-02', '2027-01-03'], activities: [], lines, people: [1, 2, 3].map((id) => ({ id, name: `Robô ${id}`, has_confirmed: false, free: [] })) })
+const normal = quadro(linha(10, '2027-01-02', 1), linha(11, '2027-01-02', 2), linha(12, '2027-01-03', 3))
+
+test('the same board twice: nobody moved', () => {
+  assert.deepEqual(mudaram(normal, structuredClone(normal)), [])
+})
+
+test('sees who moved, who left, and who only now has something to do', () => {
+  assert.deepEqual(mudaram(normal, quadro(linha(10, '2027-01-02', 2), linha(11, '2027-01-02', 1), linha(12, '2027-01-03', 3))), [1, 2], 'they changed places')
+  assert.deepEqual(mudaram(normal, quadro(linha(10, '2027-01-02', 1), linha(11, '2027-01-02', 2), linha(12, '2027-01-03'))), [3], 'the third has nothing to do now')
+  assert.deepEqual(mudaram(normal, quadro(linha(10, '2027-01-02', 1), linha(11, '2027-01-02', 2), linha(12, '2027-01-03', 3, 1))), [1], 'the first works on both days now')
+})
+
+test('two lines on one day are two places; on two days they are not', () => {
+  assert.deepEqual(emDoisLugares(quadro(linha(10, '2027-01-02', 1), linha(11, '2027-01-02', 1))), [1])
+  assert.deepEqual(emDoisLugares(quadro(linha(10, '2027-01-02', 1), linha(12, '2027-01-03', 1))), [])
+})
+
+test('finds where somebody is on a day', () => {
+  assert.equal(lugarDe(normal, 3, '2027-01-03')?.id, 12)
+  assert.equal(lugarDe(normal, 3, '2027-01-02'), undefined)
+})
+
+test('finds two people to change places: on one day, on two different lines', () => {
+  assert.deepEqual(dupla(normal), { dia: '2027-01-02', um: 1, outro: 2, linhas: [10, 11] })
+  assert.equal(dupla(quadro(linha(10, '2027-01-02', 1, 2), linha(12, '2027-01-03', 3))), null, 'two on the same line have nothing to change')
+})
+
+test('finds somebody who works on two days', () => {
+  assert.equal(emDoisDias(normal), null)
+  assert.deepEqual(emDoisDias(quadro(linha(10, '2027-01-02', 1, 2), linha(12, '2027-01-03', 2))), { pessoa: 2, linhas: [10, 12] })
+})
+
+const aviso = (id: number, told_at: string | null): Aviso => ({ id, name: `Robô ${id}`, situation: 'no_answer', mark: 'x', days: [], cannot_tell: null, told_at, answer: null })
+
+test('sees who was told between two looks at the list: for the first time, or again', () => {
+  const antes = [aviso(1, null), aviso(2, '2027-01-02T10:00:00'), aviso(3, '2027-01-02T10:00:00')]
+  assert.deepEqual(souberam(antes, antes), [])
+  assert.deepEqual(souberam(antes, [aviso(1, '2027-01-02T10:05:00'), aviso(2, '2027-01-02T10:05:00'), antes[2]!]), [1, 2])
+  assert.deepEqual(souberam(antes, [aviso(1, null), aviso(2, null)]), [], 'nobody is told by losing their place')
+})
+
+test('an hour before and after now, always on the same day', () => {
+  assert.deepEqual(emVoltaDeAgora('17:05'), { from: '16:05', to: '18:05' })
+  assert.deepEqual(emVoltaDeAgora('00:20'), { from: '00:00', to: '01:20' })
+  assert.deepEqual(emVoltaDeAgora('23:15'), { from: '22:15', to: '23:59' })
+  assert.equal(emVoltaDeAgora('23:45'), null, 'too close to midnight to be sure')
+})

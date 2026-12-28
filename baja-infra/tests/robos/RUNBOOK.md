@@ -1,9 +1,14 @@
 # Runbook: the volunteer robots on staging
 
-For whoever runs staging. It fills staging with 300 made-up volunteers, for
-you to try HR's pages, and then deletes them. It can also try opening day, to
-see whether staging keeps up. Never in production: there the
-robots refuse to run.
+For whoever runs staging. Three things can be done, one at a time, and after
+each one everything is deleted:
+
+- **a whole season** (step 7): from the sign-up to who works where during the
+  event, played by the robots alone, with a report at the end;
+- **300 made-up volunteers for you to try HR's pages** (step 5);
+- **opening day** (step 8), to see whether staging keeps up.
+
+Never in production: there the robots refuse to run.
 
 The outputs below come from real runs on the test stack, which has the same
 proxy mode as staging. On staging, `teste` reads `staging`, and the numbers
@@ -174,8 +179,6 @@ With 20 robots there may be one or two more. **If a rule about the photo, the
 rules or food is there, HR has not turned it on on staging.** That is worth
 finding out before 8 January.
 
-`temporada` is only for the test stack, and the robots refuse to run it here.
-
 Now try HR's pages with your own account. Search for `@robos.invalid` to see
 only robots. There are people waiting for approval, answers about teams to
 evaluate, photos to look at and to remove, and a few duplicates.
@@ -244,7 +247,125 @@ docker exec baja-app sh -c 'find /var/lib/baja-arquivos/fotos -type f | wc -l'
 If somebody real sent or changed a photo in the meantime, that number is
 different, and rightly so.
 
-## 7. Opening day
+## 7. The whole season
+
+The robots do everything here, HR's work included. Do it with nothing of the
+robots there (step 3), and not together with step 5: **a season needs the
+robots' event for itself.** Don't open the robots' event with your own account to
+change something in the meantime: the robots would report it as a mistake.
+
+**What HR must have loaded before,** for the newest event with a sign-up form:
+
+- the texts of the e-mails `resultado_selecionado`, `resultado_publicado` and
+  `alocacao`, the last one with `{mensagem}` on a line of its own;
+- in the part of the event that people come to, something to do of the kind
+  `confirmacao`.
+
+Without one of them the robots stop before anybody signs up, change nothing, and say
+which:
+
+```
+Para a temporada inteira, o RH precisa cadastrar antes:
+- o texto do e-mail "alocacao"
+```
+
+What else to know:
+
+- The robots' event begins on the day of the run, so that HR can also change
+  places in the middle of it. **Start in the morning or the afternoon.** If
+  midnight comes during the run, that step is left out and some rules may fail
+  for that reason only.
+- HR's list of competitions shows one more, "Teste com robôs", until you clean.
+  It is not active, so it is not on the public pages.
+- The robots select, publish and send e-mails only while everybody in their
+  event is a robot. If somebody real signs up for it, they stop with `há alguém
+  que não é robô, e ninguém mexeu em mais nada`. Nothing was sent to that
+  person. Ask them to cancel, clean, and start again.
+
+Start small:
+
+```bash
+baja-infra/tests/robos/robos.sh staging temporada --quantos=20 --autor=<your username>
+```
+
+It took 2 to 3 minutes on our computer. It says what is happening:
+
+```
+  20 voluntários se inscrevendo, até 8 ao mesmo tempo...
+  O RH olhando os cadastros...
+  Quem teve o cadastro devolvido voltando para corrigir...
+  O RH retirando algumas fotos, e tentando ler as respostas sobre comida...
+  O RH escolhendo quem vem...
+  Todos olhando a própria página, sem o resultado...
+  O RH publicando o resultado, e todos lendo o seu...
+  Quem tem vaga confirmando, respondendo o que falta, ou desistindo...
+  O RH chamando a lista de espera...
+  O RH dizendo quem trabalha onde, em cada dia...
+  Mudanças no meio do evento...
+  Todos lendo os próprios e-mails...
+  Todos olhando a própria página...
+Conferindo as regras...
+```
+
+Expected: a report that begins with ✅ and has, among other lines, these. On
+staging the numbers will be a little different, because they depend on the days and
+the activities of HR's event.
+
+```
+- aprovados: 8
+- selecionados: 3
+- na lista de espera: 6
+- não elegíveis: 4
+- seleções rodadas: 2
+- confirmaram que vão: 2
+- desistiram depois do resultado: 2
+- chamados da lista de espera: 1
+- avisados das atividades no primeiro envio: 3
+- trocas de duas pessoas: 1
+- mudaram de lugar no meio do dia: 1
+- tirados de um lugar: 2
+- avisados no último envio: 1
+```
+
+"Regras que ninguém chegou a testar" should have only what depends on
+staging's configuration (see step 5), and:
+
+```
+- Quem criou a conta na página do fórum recebeu o e-mail de confirmação e conseguiu usá-la
+```
+
+With so few people another rule may be there by chance, for example because
+nobody was free on the right day. Try `--semente=2`, after cleaning.
+
+Clean (step 6), and then the big one:
+
+```bash
+baja-infra/tests/robos/robos.sh staging temporada --quantos=300 --autor=<your username>
+```
+
+We have not measured how long this one takes. HR's two robots do the work of many
+people, so they often reach the limit of requests per minute and wait: that is
+normal, and the report says how many times. Leave it running, and don't close the
+connection.
+
+With 300, Mailpit does not hold every message of the season (it keeps the
+newest 500). So "Ninguém recebeu dados de outra pessoa" and the rule about
+HR's own notes only looked at the e-mails that were still there. What was
+sent is also checked in the database, for everybody.
+
+Then clean (step 6). The table has more lines than in step 6, among them:
+
+```
+  evento                                     1          18          18
+  voluntario_alocacao                       42           0           0
+  voluntario_demanda                        24           0           0
+  voluntario_selecao                         2           0           0
+```
+
+**Not in it yet,** because HR has no page for it yet: including somebody who
+never signed up, and the caterer's numbers.
+
+## 8. Opening day
 
 Do this apart from step 5, with nothing of the robots there (step 3). **It is
 meant to make staging busy**, so choose a time when nobody needs it, and
@@ -316,7 +437,7 @@ Send the report on. What to look at first:
 | `memória livre` | Near zero, the server starts to stop programs |
 | `os próprios robôs` | What the robots themselves used. With real people this is not there |
 
-## 8. Afterwards
+## 9. Afterwards
 
 Take `@robos.invalid` out of `VOLUNTARIO_EMAIL_PERMITIDOS`, if no other run is
 planned, and `docker compose up -d baja-app`. `conferir` then refuses, as it
@@ -331,6 +452,8 @@ should.
 | `CUIDADO: os robôs foram apagados, mas N arquivo(s) de fotos que não são de robô sumiram` | It should never happen. The robots are gone, but photos of real people were lost while it ran: look at the backup, and report the whole output |
 | The connection to the server dropped, or the command was killed | The robots may still be working. `limpar --apagar` stops them first, and then cleans |
 | `Já há robôs aqui, de uma execução anterior` | Clean (step 6) |
+| `Para a temporada inteira, o RH precisa cadastrar antes` | HR has to load what the list says (step 7). Nothing was changed |
+| `Já existe uma competição com o código ROBO, e não é dos robôs` | Somebody made a competition with that code. The robots will not touch it: tell João |
 | `CPF(s) inventado(s) já são de alguém daqui` | Add `--semente=2`, or any other number |
 | `Não há nenhum evento com formulário de inscrição para copiar` | HR's form was not loaded on staging yet |
 | `O usuário de --autor não existe na área de juízes` | Check the username you typed. Nothing was changed |

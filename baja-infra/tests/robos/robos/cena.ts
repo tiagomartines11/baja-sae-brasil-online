@@ -12,6 +12,9 @@ export interface Cena {
   senha: string
   /** From bastidores/Preparo.php: the codes of the robots' two events. */
   eventos: Record<Evento, string>
+  /** The first one, as HR's lists show it, and its code in the list of competitions. */
+  nome_do_evento: string
+  competicao: string
   /** The second starts this many days after the first. */
   dias_entre_eventos: number
   programa: string

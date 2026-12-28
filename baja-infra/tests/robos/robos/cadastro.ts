@@ -36,7 +36,21 @@ type Estado = { state: string; label: string; sent_at: string | null; message: s
 export interface Inscricao {
   event: { code: string }
   state: string
-  parts: { code: string; state: string; label: string }[]
+  parts: Parte[]
+}
+/** A part of the event ("presencial"), as the person reads it. The last four are empty until the result is out. */
+export interface Parte {
+  code: string
+  name: string
+  state: string
+  label: string
+  /** Why not, for who is not eligible. */
+  explanation: string | null
+  /** There is a place to confirm. */
+  confirm: { deadline: string | null; is_late: boolean } | null
+  to_do: { code: string; kind: 'questions' | 'document'; is_done: boolean }[]
+  /** "There is something to read in Minhas atividades". Null until HR tells them. */
+  activities: { sent_at: string | null; answer: string | null; may_answer: boolean; has_changed: boolean } | null
 }
 interface Visao {
   open_events: { code: string }[]
@@ -246,7 +260,7 @@ export class Cadastro {
     const { cards } = await this.#perfil()
     return [
       me?.registration ? { ...me.registration, sent_at: me.registration.sent_at !== null } : null,
-      (me?.signups ?? []).map((i) => ({ ...i, sent_at: null })),
+      (me?.signups ?? []).map((i) => ({ ...i, sent_at: null, parts: i.parts.map((p) => ({ ...p, activities: p.activities && { ...p.activities, sent_at: null } })) })),
       cards.map((c) => ({ code: c.code, fields: c.fields, asks: Object.keys(c.data).sort(), problems: c.problems })),
     ]
   }
