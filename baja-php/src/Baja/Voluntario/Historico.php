@@ -126,7 +126,7 @@ final class Historico
         if ($certezas === [] || array_diff($certezas, self::CERTEZAS) !== []) {
             throw self::semCerteza();
         }
-        return (new Cadastros($this->banco))->arvoreDoCatalogo()->experiencia(self::valem($this->vigentes($pessoaId, self::CERTEZAS), $certezas));
+        return $this->cadastros->arvoreDoCatalogo()->experiencia(self::valem($this->vigentes($pessoaId, self::CERTEZAS), $certezas));
     }
 
     /**
