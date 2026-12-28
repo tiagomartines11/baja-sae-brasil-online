@@ -8,6 +8,7 @@
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Notice from '#lib/components/Notice.svelte';
+	import { activitiesPath } from '#lib/screens/voluntarios/activities.ts';
 	import EventInvitation from '#lib/screens/voluntarios/components/EventInvitation.svelte';
 	import PartList from '#lib/screens/voluntarios/components/PartList.svelte';
 	import RegistrationClosed from '#lib/screens/voluntarios/components/RegistrationClosed.svelte';
@@ -131,6 +132,9 @@
 		<section class="card">
 			<h3>{signup.event.name}</h3>
 			{#if signup.state === 'withdrawn'}<p>Você desistiu desta inscrição.</p>{:else}<PartList parts={signup.parts} />{/if}
+			{#each signup.parts.filter((part) => part.activities !== null) as part (part.code)}
+				<p><a class="link" href={activitiesPath(signup.event.code, part.code)}>Ver minhas atividades<span class="visually-hidden">: {part.name}</span></a></p>
+			{/each}
 			{#if signup.state === 'sent' && me.registration?.state !== 'aprovado' && me.registration?.state !== 'recusado'}
 				<p class="note">A inscrição só vale depois que o seu cadastro for aprovado.</p>
 			{/if}

@@ -72,6 +72,7 @@ final class SignupEndpoints
                 'explanation' => $c['explicacao'],
                 'confirm' => ($item = self::toConfirm($items[$c['candidatura_id']] ?? [])) === null ? null : ['deadline' => VolunteerArea::moment($item['prazo']), 'is_late' => $item['atrasado']],
                 'to_do' => ItemEndpoints::toDo($area, $items[$c['candidatura_id']] ?? []),
+                'activities' => ActivitiesEndpoints::inShort($area, $c['candidatura_id'], $personId, $items[$c['candidatura_id']] ?? []),
             ], $signup['candidaturas']),
         ];
     }

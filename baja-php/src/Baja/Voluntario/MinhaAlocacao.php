@@ -45,7 +45,7 @@ final class MinhaAlocacao
         }
         $versao = $versoes[0];
         $resposta = $versao['respostas'][0] ?? null;
-        $c = $this->banco->linha('SELECT c.estado, c.rodada_id, r.fim FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
+        $c = $this->candidatura($candidaturaId);
         return [
             'numero' => $versao['numero'], 'enviada_em' => $versao['criado_em'], 'mensagem' => $versao['mensagem'],
             'mensagens_anteriores' => array_values(array_map(static fn(array $v) => ['enviada_em' => $v['criado_em'], 'mensagem' => $v['mensagem']], array_filter(array_slice($versoes, 1), static fn(array $v) => $v['mensagem'] !== null))),
@@ -53,6 +53,23 @@ final class MinhaAlocacao
             'mudancas' => isset($versoes[1]) ? Conteudo::mudancas($versoes[1]['conteudo'], $versao['conteudo']) : [],
             'resposta' => $resposta['resposta'] ?? null, 'dias_que_nao_pode' => $resposta['dias'] ?? [], 'comentario' => ($resposta['origem'] ?? null) === 'pessoa' ? $resposta['comentario'] : null, 'respondida_em' => $resposta['quando'] ?? null,
             'pode_responder' => Versoes::esperaResposta($versao, $c, $this->agora()),
+        ];
+    }
+
+    /**
+     * In short, for the page that lists their sign-ups: is there something to
+     * read, and something to answer? Without the days, so it is quick.
+     *
+     * @return array{enviada_em: string, resposta: ?string, pode_responder: bool, mudou: bool}|null null as in ler(). mudou: a day is not what they had read in the version before
+     */
+    public function resumo(int $candidaturaId, int $pessoaId): ?array
+    {
+        $this->inscricoes->exigirDona($candidaturaId, $pessoaId);
+        $versoes = $this->versoes->de([$candidaturaId])[$candidaturaId] ?? [];
+        return $versoes === [] ? null : [
+            'enviada_em' => $versoes[0]['criado_em'], 'resposta' => $versoes[0]['respostas'][0]['resposta'] ?? null,
+            'pode_responder' => Versoes::esperaResposta($versoes[0], $this->candidatura($candidaturaId), $this->agora()),
+            'mudou' => isset($versoes[1]) && $versoes[1]['impressao'] !== $versoes[0]['impressao'],
         ];
     }
 
@@ -114,6 +131,12 @@ final class MinhaAlocacao
     {
         $this->inscricoes->exigirDona($candidaturaId, $pessoaId);
         $this->banco->transacao(fn() => $this->versoes->registrar($this->candidaturas, $candidaturaId, $numero, $resposta, $dias, $comentario, null, $this->agora()), concorrida: true);
+    }
+
+    /** @return array{estado: string, rodada_id: int|string, fim: string} fim: the last day of its round */
+    private function candidatura(int $candidaturaId): array
+    {
+        return (array) $this->banco->linha('SELECT c.estado, c.rodada_id, r.fim FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$candidaturaId]);
     }
 
     private function agora(): string
