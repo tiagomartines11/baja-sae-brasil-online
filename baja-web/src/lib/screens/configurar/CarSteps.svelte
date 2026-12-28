@@ -24,7 +24,8 @@
 	{#if car.steps.length === 0}
 		<p>{car.has_score ? 'Esta prova não tem fórmulas.' : 'Este carro não tem nota. Digite números em "Tela do juiz" para ver a conta.'}</p>
 	{/if}
-	{#each GROUP_KEYS as group (group)}
+	<!-- Another answer, other elements: a longer line does not push what somebody is reading, it takes its place. -->
+	{#key car}{#each GROUP_KEYS as group (group)}
 		{@const steps = car.steps.filter((step) => step.group === group)}
 		{#if steps.length > 0}
 			<h3>{GROUPS[group]}</h3>
@@ -38,7 +39,7 @@
 				{/each}
 			</ol>
 		{/if}
-	{/each}
+	{/each}{/key}
 	{#if car.disqualified}<p>Carro desclassificado: não recebe pontos.</p>{/if}
 </div>
 

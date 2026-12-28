@@ -28,7 +28,8 @@
 	<!-- tabindex: with the keyboard alone, the list must scroll too. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div class="list" tabindex="0" role="group" aria-label="Lista de problemas">
-		<ul>
+		<!-- Another answer, another list: nothing in it slides. -->
+		{#key problems}<ul>
 			{#each inOrder(problems ?? []) as problem, index (index)}
 				<li class={problem.severity} class:blocks={problem.blocks}>
 					<p class="head">
@@ -42,7 +43,7 @@
 					<p>{problem.message}</p>
 				</li>
 			{/each}
-		</ul>
+		</ul>{/key}
 	</div>
 </section>
 

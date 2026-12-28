@@ -21,6 +21,7 @@
 		type Problem
 	} from './configApi.ts';
 	import ConfigForm from './ConfigForm.svelte';
+	import type { Ask } from './liveCheck.svelte.ts';
 	import ReviewDialog from './ReviewDialog.svelte';
 	import { problemsSummary, TYPED_MEANWHILE } from './texts.ts';
 	import { askBeforeLosing, clock, sameContent } from './unsaved.ts';
@@ -146,8 +147,7 @@
 			}
 			review = null;
 			message = `Nada foi criado: ${problemsSummary(answer.problems)}.`;
-			const line = blocking.find((problem) => problem.line !== null)?.line;
-			if (line) form?.goToLine(line);
+			form?.goToProblem(blocking.find((problem) => problem.line !== null) ?? blocking[0]);
 		} catch (cause) {
 			if (cause instanceof ApiError) errors = cause.fields;
 			if (review !== null) saveError = messageOf(cause);
@@ -156,6 +156,16 @@
 			busy = false;
 		}
 	}
+	/** The prova editor asks while somebody types, also before the prova has a code and a name. */
+	const ask: Ask = ({ text: about, asked }) =>
+		session.problem !== null
+			? Promise.reject(new Error('the login window would open by itself'))
+			: session.send<ConfigAnswer>('POST', newPath(list.event.id, kind), { action: 'check', id: null, name: '', provas: [], text: about, copied_from: copied, preview: asked });
+	function onlive(found: Problem[], about: string) {
+		problems = found;
+		note = about === text ? `Conferido às ${clock()}.` : 'O texto mudou depois desta conferência.';
+	}
+
 	const title = $derived(kind === 'prova' ? 'Nova prova' : 'Novo resultado');
 </script>
 
@@ -200,7 +210,7 @@
 	</div>
 </div>
 
-<ConfigForm bind:this={form} event={list.event.id} {kind} bind:name bind:provas bind:text eventProvas={list.event_provas} {problems} {note} nameError={errors.name ?? ''} />
+<ConfigForm bind:this={form} event={list.event.id} {kind} id={null} preview={null} {ask} {onlive} bind:name bind:provas bind:text eventProvas={list.event_provas} {problems} {note} nameError={errors.name ?? ''} />
 
 <div class="save">
 	<button type="button" class="button primary" aria-disabled={busy} onclick={() => send('check')}>{busy && review === null ? 'Conferindo…' : 'Conferir e criar'}</button>

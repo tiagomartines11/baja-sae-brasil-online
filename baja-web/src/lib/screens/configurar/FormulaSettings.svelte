@@ -23,7 +23,7 @@
 
 <script lang="ts">
 	import type { Problem } from './configApi.ts';
-	import { keyOf, type FormulaItem } from './provaModel.ts';
+	import { keyOf, type FormulaItem, type UsableNames } from './provaModel.ts';
 
 	let {
 		item,
@@ -44,7 +44,7 @@
 		isWaiting: boolean;
 		hasFailed: boolean;
 		/** What it can read, in groups, each name with what it is. */
-		names: { title: string; names: { name: string; help: string }[] }[];
+		names: UsableNames[];
 		nameError: string;
 		used: string;
 		onformula: (formula: string) => void;
@@ -54,6 +54,7 @@
 
 	const id = $props.id();
 	let field = $state<HTMLTextAreaElement>();
+	let nameBox = $state<HTMLInputElement>();
 
 	const own = $derived(problems.filter((problem) => problem.paths.some((path) => keyOf(path) === keyOf(item.path))));
 	const worst = $derived(own.find((problem) => problem.severity === 'error') ?? own[0]);
@@ -76,6 +77,10 @@
 	export function focus() {
 		field?.focus();
 	}
+	/** Shows the name the formula has, in the place of what was typed. */
+	export function resetName() {
+		if (nameBox) nameBox.value = item.name;
+	}
 </script>
 
 {#if item.formula === null}
@@ -83,13 +88,13 @@
 {:else}
 	<label for="{id}-name">Nome</label>
 	<input
+		bind:this={nameBox}
 		id="{id}-name"
 		type="text"
 		autocomplete="off"
 		autocapitalize="characters"
 		spellcheck="false"
 		value={item.name}
-		onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
 		onchange={(event) => onname(event.currentTarget.value.trim())}
 		aria-invalid={nameError !== ''}
 		aria-describedby="{id}-name-help"
@@ -99,6 +104,11 @@
 	<textarea id="{id}-formula" bind:this={field} rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" value={item.formula} oninput={(event) => onformula(event.currentTarget.value)} aria-describedby="{id}-status"></textarea>
 	<p class="status {status.kind}" id="{id}-status" role="status" title={status.text}>{status.text}</p>
 	<h3>O que pode usar aqui <span>(toque para inserir)</span></h3>
+	<!-- First what never changes: the names come from the server, a moment later. -->
+	<h4>Funções</h4>
+	<div class="chips">
+		{#each FUNCTIONS as [what, help] (what)}<button type="button" title={help} onclick={() => insert(what)}>{what.replace('|', what.startsWith('|') ? '…' : '')}</button>{/each}
+	</div>
 	{#each names as group (group.title)}
 		{#if group.names.length > 0}
 			<h4>{group.title}</h4>
@@ -107,10 +117,6 @@
 			</div>
 		{/if}
 	{/each}
-	<h4>Funções</h4>
-	<div class="chips">
-		{#each FUNCTIONS as [what, help] (what)}<button type="button" title={help} onclick={() => insert(what)}>{what.replace('|', what.startsWith('|') ? '…' : '')}</button>{/each}
-	</div>
 {/if}
 
 <style>

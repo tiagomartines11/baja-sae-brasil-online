@@ -1,5 +1,6 @@
 /** What the config editor says, in Portuguese, where it takes more than a fixed sentence. */
 import type { ConfigAnswer, ConfigPage, HistoryLine, Problem } from './configApi.ts';
+import type { Use } from './provaModel.ts';
 
 /** "2026-03-08 14:02:11", São Paulo's time as the server sends it => "08/03/2026 14:02". */
 export function when(time: string): string {
@@ -57,4 +58,32 @@ export function problemsSummary(problems: Problem[]): string {
 		warnings > 0 && count(warnings, 'aviso', 'avisos')
 	].filter(Boolean);
 	return parts.length === 0 ? 'Nenhum problema' : parts.join(', ');
+}
+
+// ---- The prova editor --------------------------------------------------------
+
+const list = (parts: (string | false)[]) => new Intl.ListFormat('pt-BR').format(parts.filter((part) => part !== false));
+
+/** "$T_1, $T_2 e $T_lista" */
+export const namesList = (names: string[]) => list(names.map((name) => `$${name}`));
+
+/** "T_3 (12 carros) e C_3 (1 carro)" */
+export const scoresList = (scores: Use['scores']) => list(Object.entries(scores).map(([name, cars]) => `${name} (${count(cars, 'carro', 'carros')})`));
+
+/** "1 resultado e 1 chaveamento" */
+export function usePlaces(elsewhere: Use['elsewhere']): string {
+	const of = (kind: Use['elsewhere'][number]['kind']) => elsewhere.filter((place) => place.kind === kind).length;
+	return list([
+		of('resultado') > 0 && count(of('resultado'), 'resultado', 'resultados'),
+		of('prova') > 0 && count(of('prova'), 'chaveamento', 'chaveamentos'),
+		of('contagem') > 0 && 'a contagem de voltas'
+	]);
+}
+
+/** "Usado em 2 fórmulas e em 1 resultado. 38 carros têm nota nele." */
+export function useText(use: Use, isField: boolean): string {
+	const places = [use.formulas.length > 0 && count(use.formulas.length, 'fórmula', 'fórmulas'), use.elsewhere.length > 0 && usePlaces(use.elsewhere)].filter((part) => part !== false);
+	const used = places.length === 0 ? 'Nada usa ainda.' : `Usad${isField ? 'o' : 'a'} em ${places.join(' e em ')}.`;
+	if (!isField) return used;
+	return `${used} ${use.cars === 0 ? 'Nenhum carro tem nota nele.' : `${count(use.cars, 'carro tem', 'carros têm')} nota nele.`}`;
 }

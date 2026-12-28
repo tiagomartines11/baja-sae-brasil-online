@@ -15,6 +15,7 @@
 	import { configPath, KINDS, listAddress, newAddress, type ConfigAnswer, type ConfigPage, type Content, type Kind, type Problem } from './configApi.ts';
 	import ConfigForm from './ConfigForm.svelte';
 	import ConflictDialog from './ConflictDialog.svelte';
+	import type { Ask } from './liveCheck.svelte.ts';
 	import HistoryDialog from './HistoryDialog.svelte';
 	import ReviewDialog from './ReviewDialog.svelte';
 	import { problemsSummary, savedText, TYPED_MEANWHILE } from './texts.ts';
@@ -93,8 +94,7 @@
 				return;
 			}
 			sayRefused(answer.problems);
-			const line = blocking.find((problem) => problem.line !== null)?.line;
-			if (line) form?.goToLine(line);
+			form?.goToProblem(blocking.find((problem) => problem.line !== null) ?? blocking[0]);
 		} catch (cause) {
 			if (cause instanceof ApiError && cause.fields.name) nameError = cause.fields.name;
 			say(messageOf(cause), 'bad');
@@ -103,6 +103,13 @@
 		}
 	}
 	const sayRefused = (found: Problem[]) => say(`Nada foi salvo: ${problemsSummary(found)}.`, 'bad');
+
+	/** The prova editor asks the same while somebody types. Without the version: a conflict is only news when saving. */
+	const ask: Ask = ({ text: about, asked }) =>
+		session.problem !== null
+			? Promise.reject(new Error('the login window would open by itself'))
+			: session.send<ConfigAnswer>('POST', path, { action: 'check', name: base.name || config.id, provas: [], text: about, version: null, preview: asked });
+	const onlive = (found: Problem[], about: string) => show(found, { name, provas, text: about });
 
 	async function save() {
 		if (busy !== '') return;
@@ -229,12 +236,31 @@
 	{/if}
 </div>
 
-<ConfigForm bind:this={form} event={config.event.id} {kind} bind:name bind:provas bind:text eventProvas={config.event_provas} {problems} {note} {nameError} />
-
-<div class="save">
-	<button type="button" class="button primary" aria-disabled={busy === 'check'} onclick={check}>{busy === 'check' ? 'Conferindo…' : 'Conferir e salvar'}</button>
-	<p class={messageKind} role="status">{message || (isChanged ? 'Há mudanças que ainda não foram salvas.' : '')}</p>
-</div>
+{#snippet saving()}
+	<div class="save">
+		<button type="button" class="button primary" aria-disabled={busy === 'check'} onclick={check}>{busy === 'check' ? 'Conferindo…' : 'Conferir e salvar'}</button>
+		<p class={messageKind} role="status">{message || (isChanged ? 'Há mudanças que ainda não foram salvas.' : '')}</p>
+	</div>
+{/snippet}
+<!-- The prova editor is taller than most screens: its button stays on top. -->
+{#if kind === 'prova'}{@render saving()}{/if}
+<ConfigForm
+	bind:this={form}
+	event={config.event.id}
+	{kind}
+	id={config.id}
+	bind:name
+	bind:provas
+	bind:text
+	eventProvas={config.event_provas}
+	{problems}
+	{note}
+	{nameError}
+	preview={first.preview}
+	{ask}
+	{onlive}
+/>
+{#if kind !== 'prova'}{@render saving()}{/if}
 
 <ReviewDialog answer={review} {kind} before={base} after={typed} finished={config.event.finished} bind:reason busy={busy === 'save'} error={saveError} onsave={save} onclose={() => (review = null)} />
 <ConflictDialog {conflict} opened={base} {typed} onkeep={keepMine} ondiscard={openStored} onclose={() => (conflict = null)} />

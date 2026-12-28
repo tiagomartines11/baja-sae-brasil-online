@@ -52,9 +52,12 @@
 	}
 	const setOption = (index: number, value: string, part?: 0 | 1) =>
 		onchange(json.replace(part === undefined ? [...list, index] : [...list, index, part], part === 1 ? valueJson(value) : JSON.stringify(value)), mark(`option${index}.${part}`));
-	const keep = (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
-		if (event.key === 'Enter') event.currentTarget.blur();
-	};
+
+	let codeBox = $state<HTMLInputElement>();
+	/** Shows the code the field has, in the place of what was typed. */
+	export function resetCode() {
+		if (codeBox) codeBox.value = item.code;
+	}
 </script>
 
 {#if item.kind === 'other'}
@@ -79,8 +82,9 @@
 	<div class="grid">
 		<div>
 			<label for="{id}-code">Código</label>
-			<!-- Taken when the person leaves it: letter by letter, every half code would be a change of its own. -->
+			<!-- Taken when the person leaves it: or presses Enter: letter by letter, every half code would be a change of its own. -->
 			<input
+				bind:this={codeBox}
 				id="{id}-code"
 				class="code"
 				type="text"
@@ -89,7 +93,6 @@
 				spellcheck="false"
 				value={item.code}
 				readonly={isCounted}
-				onkeydown={keep}
 				onchange={(event) => oncode(event.currentTarget.value.trim())}
 				aria-invalid={codeError !== ''}
 				aria-describedby="{id}-code-help"
@@ -158,7 +161,7 @@
 					<li>
 						<input type="text" aria-label="Opção {index + 1}" autocomplete="off" value={row.label} oninput={(event) => setOption(index, event.currentTarget.value, item.type === 'enum' ? undefined : 0)} />
 						{#if item.type === 'enum-assoc'}
-							<input type="text" class="value" aria-label="Valor da opção {index + 1}" autocomplete="off" value={row.value} onkeydown={keep} onchange={(event) => setOption(index, event.currentTarget.value, 1)} />
+							<input type="text" class="value" aria-label="Valor da opção {index + 1}" autocomplete="off" value={row.value} onchange={(event) => setOption(index, event.currentTarget.value, 1)} />
 						{/if}
 						<button type="button" class="small" aria-label="Subir a opção {index + 1}" disabled={index === 0} onclick={() => onchange(moveItem(json, [...list, index], -1).text, '')}>↑</button>
 						<button type="button" class="small" aria-label="Descer a opção {index + 1}" disabled={index === rows.length - 1} onclick={() => onchange(moveItem(json, [...list, index], 1).text, '')}>↓</button>

@@ -72,6 +72,12 @@ export function fieldItems(json: JsonDocument): FieldItem[] {
 	});
 }
 
+/** Whether a problem's path is in this field. What is in a group's fields is theirs. */
+export function isAbout(path: Path, item: FieldItem): boolean {
+	const [whole, own] = [keyOf(path), keyOf(item.path)];
+	return whole === own || (whole.startsWith(`${own}/`) && !(item.kind === 'group' && whole.startsWith(`${own}/inputs/`)));
+}
+
 /** PHP reads "false", with quotes, as true. */
 export const isOn = (value: unknown) => ![undefined, null, false, 0, '', '0'].includes(value as never);
 
@@ -265,6 +271,48 @@ export function rename(json: JsonDocument, path: Path, from: string, to: string,
 		json = readJson(json.replace(formula, JSON.stringify(replaceNames(text, (name) => (names.includes(name) ? `$${to}${name.slice(from.length)}` : null)))));
 	}
 	return path[0] === 'inputs' ? json.setKey(path, 'code', JSON.stringify(to)) : json.renameKey(path, to);
+}
+
+/** What a name is, for the lists of "O que pode usar aqui". The totals leave out who has no value, and the lowest also leaves out zeros. */
+const TOTALS: Record<string, string> = {
+	min: 'O menor valor de todos os carros, sem contar zeros',
+	max: 'O maior valor de todos os carros',
+	avg: 'A média de todos os carros',
+	sum: 'A soma de todos os carros',
+	count: 'Quantos carros têm um valor',
+	com: 'Metade da fração de carros com 9999'
+};
+
+export interface UsableNames {
+	title: string;
+	names: { name: string; help: string }[];
+}
+
+/** The names the server says a formula can read, each under what it is. */
+export function usableNames(names: string[], fields: FieldItem[], formulas: FormulaItem[]): UsableNames[] {
+	const help = new Map<string, string>();
+	const totals = new Map<string, string>();
+	for (const field of fields) for (const code of codesOf(field, fields)) help.set(code, code.endsWith('_lista') && field.isInner ? `Todos os valores de: ${field.name}` : field.name);
+	for (const { group, name } of formulas) {
+		help.set(name, `A conta ${name}`);
+		if (group === 'min_max') for (const [total, what] of Object.entries(TOTALS)) totals.set(name + total, `${what}: ${name}`);
+	}
+	const isTotal = (name: string) => totals.has(name) && !help.has(name);
+	return [
+		{ title: 'Deste carro', names: names.filter((name) => !isTotal(name)).map((name) => ({ name, help: help.get(name) ?? '' })) },
+		{ title: 'De todos os carros', names: names.filter(isTotal).map((name) => ({ name, help: totals.get(name)! })) }
+	];
+}
+
+/** The parts of a prova that "Campos" and "Fórmulas" do not show, each with what to say about it. */
+export function hiddenParts(json: JsonDocument): { path: Path; what: string }[] {
+	const SAID: Record<string, string> = {
+		posicoes: 'Esta prova lê a posição de um resultado (posicoes).',
+		seeding: 'Esta prova é um chaveamento: a ordem dos carros (seeding) só aparece no JSON.',
+		tournament: 'As baterias do chaveamento (tournament) só aparecem no JSON.'
+	};
+	const SHOWN = ['type', 'inputs', 'contagem', 'contagem_salvo', ...GROUP_KEYS];
+	return json.names([]).filter((key) => !SHOWN.includes(key)).map((key) => ({ path: [key], what: SAID[key] ?? `"${key}" só aparece no JSON.` }));
 }
 
 /** A value as it is shown in the place of its name in "Conta". */
