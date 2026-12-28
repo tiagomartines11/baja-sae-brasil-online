@@ -8,11 +8,17 @@ links that were in the menu of the old results site (BAJAAPP-148).
 |---|---|
 | Name, dates, place, "Em andamento" or "Encerrado" | the event (`evento.php`) |
 | "Ver os resultados" | always there |
+| Filas | the queues that are open, have an opening time, or still have cars in them (`filas.php?evt=`, [filas.md](filas.md)) |
 | Regulamento, Informativos, Almanaque, Mapas, Outros | the links the organisers put there |
 | "Notificações" (Baja's only), "Relógio Oficial" | the site's settings (`menuLinks` in `baja-web/src/lib/sites/`) |
 
 "Evento" in the menu button's panel opens it, and so does "Página do evento" on
 every results page.
+
+While the page is on the screen it asks for the queues again once a minute, and
+only if the event has any and is not finished. A queue that closes meanwhile
+stays there until the page is opened again, saying so. Each leads to its page in
+Baja's app, also from Fórmula's site (`/ir/fila` in nginx).
 
 ## The links
 
@@ -165,5 +171,6 @@ dc up -d --no-deps --force-recreate nginx
 | Saving, two people, history, cloning, importing twice, permissions | `baja-php/tests/Prova/Db/EventLinksTest.php` |
 | The clone page | `baja-php/tests/Rbac/Db/EventoPageTest.php` |
 | The buttons of the screen, and a change told in words | `baja-web/src/lib/screens/configurar/links/links.spec.ts` |
+| Which queues it shows | `baja-web/src/lib/screens/evento/queues.spec.ts` |
 | The page on each site, on a phone and a computer | `baja-web/tests/browser/evento.spec.ts` |
 | The screen, also with the keyboard alone and with two people | `baja-web/tests/browser/evento-links.spec.ts` |

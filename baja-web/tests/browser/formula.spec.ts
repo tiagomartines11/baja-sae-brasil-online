@@ -99,5 +99,6 @@ test('the links to the other sites lead there', async ({ request, site }) => {
 		return new URL(answer.headers().location, site.address).href;
 	};
 	expect(await goesTo('/ir/forum')).toBe('http://forum.formula.local/');
+	expect(await goesTo('/ir/fila?evt=98FO&fila=1')).toBe('http://app.baja.local/fila?evt=98FO&fila=1');
 	expect(await goesTo('/ir/baja?evt=26BR')).toBe('http://app.baja.local/resultados?evt=26BR');
 });

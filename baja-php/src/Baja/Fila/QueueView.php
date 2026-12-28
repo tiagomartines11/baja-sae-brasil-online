@@ -175,6 +175,24 @@ final class QueueView
         return $list;
     }
 
+    /**
+     * How many cars each queue of an event has in line and at the door, for
+     * the event's page. A queue without any is not in the answer.
+     *
+     * @return array<int, array{waiting: int, at_door: int}> by the queue's id
+     */
+    public function counts(string $eventoId): array
+    {
+        $counts = [];
+        foreach ($this->select(
+            'SELECT fila_id, SUM(status = ?) AS waiting, SUM(status = ?) AS at_door FROM senha WHERE evento_id = ? AND status IN (?, ?) GROUP BY fila_id',
+            [Status::WAITING->value, Status::AT_DOOR->value, $eventoId, Status::WAITING->value, Status::AT_DOOR->value]
+        ) as $row) {
+            $counts[(int) $row['fila_id']] = ['waiting' => (int) $row['waiting'], 'at_door' => (int) $row['at_door']];
+        }
+        return $counts;
+    }
+
     /** Who changed this number last, to say so to whom was refused. @return ?array<string, mixed> */
     public function lastChange(string $eventoId, int $filaId, ?int $number): ?array
     {

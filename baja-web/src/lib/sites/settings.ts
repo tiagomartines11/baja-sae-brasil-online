@@ -31,6 +31,8 @@ export interface SiteSettings {
 	pages: 'app' | 'results';
 	/** The path of its results page. */
 	resultsPath: string;
+	/** The page of a queue, without what comes after "?". The queues are in Baja's app, for every program. */
+	queuePath: string;
 	/** The links in the bar, in order. */
 	sections: SiteSection[];
 	/** The links that are only in the menu's panel, at every width, in order. */

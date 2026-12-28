@@ -7,6 +7,7 @@ export const site: SiteSettings = {
 	program: 'BAJA',
 	pages: 'app',
 	resultsPath: '/resultados',
+	queuePath: '/fila',
 	sections: [
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },

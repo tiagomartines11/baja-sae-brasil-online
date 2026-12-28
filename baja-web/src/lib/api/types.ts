@@ -190,8 +190,16 @@ export interface Queue {
 	wait_seconds: number | null;
 }
 
+/** An entry of filas.php. The counts are only there when the list is of one event. */
+export interface ListedQueue extends Queue {
+	/** Cars in line. */
+	waiting_count?: number;
+	/** Cars called to the door and awaited. */
+	at_door_count?: number;
+}
+
 export interface QueueListAnswer {
-	queues: Queue[];
+	queues: ListedQueue[];
 }
 
 export interface QueuedCar {

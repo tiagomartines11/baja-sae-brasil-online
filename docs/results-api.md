@@ -526,6 +526,13 @@ an entry of that list. What the states mean: [`filas.md`](filas.md).
 | `open` | right now; `opens_at_ms` and `closes_at_ms` are when it will change by itself, or null |
 | `allows_swap`, `allows_multiple`, `calls_while_waiting`, `wait_seconds` | how it is set up |
 
+Only in `filas.php?evt=`, the list of one event:
+
+| Field | Meaning |
+|---|---|
+| `waiting_count` | how many cars are in line |
+| `at_door_count` | how many were called and are awaited at the door |
+
 Only in `fila.php`:
 
 | Field | Meaning |

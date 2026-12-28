@@ -69,3 +69,49 @@ test('an event that is not there, and one of another competition', async ({ page
 	await expect(page.getByText(site.foreign.message)).toBeVisible();
 	await expect(page.getByRole('link', { name: site.foreign.link }).last()).toHaveAttribute('href', site.foreign.address);
 });
+
+/**
+ * SITUATION: the event has three queues. One is open with cars in it, one opens
+ * tomorrow, and one is closed and empty. A minute later the open one has closed.
+ * The answers are invented here, because no event on both sites has queues, and
+ * so is the browser's clock, so that the test does not wait a minute.
+ */
+test('the queues that matter now, and what changed in them a minute later', async ({ page, site }) => {
+	await page.clock.install();
+	const start = await page.evaluate(() => Date.now());
+	let asked = 0;
+	let isOpen = true;
+	await page.route('**/api/resultados/filas.php*', async (route) => {
+		asked++;
+		const queue = (id: number, name: string, changes: object) => ({
+			event: { id: site.event, title: 'Evento', finished: false }, id, name, open: false, opens_at_ms: null, closes_at_ms: null,
+			allows_swap: true, allows_multiple: false, calls_while_waiting: true, wait_seconds: 120, waiting_count: 0, at_door_count: 0, ...changes
+		});
+		await route.fulfill({
+			json: { queues: [queue(1, 'Combustível', isOpen ? { open: true, waiting_count: 3, at_door_count: 1 } : {}), queue(2, 'Freios', { opens_at_ms: start + 86_400_000 }), queue(3, 'Ruído', {})] }
+		});
+	});
+	await page.goto(`/evento?evt=${site.event}`);
+	const queues = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Filas', exact: true }) });
+	await expect(queues.getByRole('listitem')).toHaveCount(2);
+	const fuel = queues.getByRole('link', { name: 'Combustível' });
+	await expect(fuel).toContainText('Fila aberta · 3 carros na fila, 1 na porta');
+	await expect(queues.getByRole('link', { name: 'Freios' })).toContainText('Fila fechada. Abre: ');
+	// The queues are in Baja's app, also for a Fórmula event.
+	const address = `${site.program === 'BAJA' ? '/fila' : '/ir/fila'}?evt=${site.event}&fila=1`;
+	await expect(fuel).toHaveAttribute('href', address);
+
+	isOpen = false;
+	const before = asked;
+	await page.clock.runFor(50_000);
+	expect(asked).toBe(before);
+	await page.clock.runFor(20_000);
+	await expect(fuel).toContainText('Fila fechada');
+	expect(asked).toBe(before + 1);
+
+	// Without signal the last state stays, and says when it was seen.
+	await page.route('**/api/resultados/filas.php*', (route) => route.abort());
+	await page.clock.runFor(70_000);
+	await expect(queues.getByRole('status')).toContainText('Sem sinal. Como estava às');
+	await expect(queues.getByRole('listitem')).toHaveCount(2);
+});

@@ -350,6 +350,8 @@ test_mode() {
     check "its results API is asked for Fórmula's program" "$(status) ${body}" '200 {"program":"FORMULA","skip_auth":"1","forwarded":"","path_info":""}'
     get '/ir/baja?evt=26BR'
     check "it sends a Baja event's visitor to Baja's site" "$(status) $(header location)" "302 //app.${DOMAIN}/resultados?evt=26BR"
+    get '/ir/fila?evt=26FO&fila=1'
+    check "a queue's page is in Baja's app, for every program" "$(status) $(header location)" "302 //app.${DOMAIN}/fila?evt=26FO&fila=1"
     get /ir/forum
     check "and to Fórmula's forum" "$(status) $(header location)" "302 //formula.test/"
     host="app.${DOMAIN}"
