@@ -17,6 +17,8 @@ final class Endpoints
             SessionEndpoint::endpoint(),
             LogoutEndpoint::endpoint(),
             HomeEndpoint::endpoint(),
+            ScoresEndpoint::endpoint(),
+            SaveScoreEndpoint::endpoint(),
         ];
     }
 }

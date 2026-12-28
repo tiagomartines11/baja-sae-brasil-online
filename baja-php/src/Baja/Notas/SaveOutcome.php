@@ -16,28 +16,34 @@ final class SaveOutcome
     public const INVALID = 'invalid';
     /** Somebody saved the car since it was opened; see $conflict. */
     public const CONFLICT = 'conflict';
+    /** The prova's fields are not the ones the form was opened with; see ScoreSaver::fieldsMark(). */
+    public const FORM_CHANGED = 'form_changed';
     /** The lap counting kept its lock for too long. */
     public const BUSY = 'busy';
     /** Something broke. Nothing was stored. */
     public const FAILED = 'failed';
 
-    /** @param array<string, string> $errors field code => message for the judge */
+    /**
+     * @param array<string, string> $errors field code => message for the judge
+     * @param int|null $version the car's version now, when the save was accepted
+     */
     private function __construct(
         public readonly string $status,
         public readonly array $errors = [],
         public readonly ?Conflict $conflict = null,
         public readonly bool $clearing = false,
+        public readonly ?int $version = null,
     ) {
     }
 
-    public static function saved(): self
+    public static function saved(int $version): self
     {
-        return new self(self::SAVED);
+        return new self(self::SAVED, version: $version);
     }
 
-    public static function unchanged(): self
+    public static function unchanged(int $version): self
     {
-        return new self(self::UNCHANGED);
+        return new self(self::UNCHANGED, version: $version);
     }
 
     /** @param array<string, string> $errors */
@@ -49,6 +55,11 @@ final class SaveOutcome
     public static function conflict(Conflict $conflict, bool $clearing): self
     {
         return new self(self::CONFLICT, conflict: $conflict, clearing: $clearing);
+    }
+
+    public static function formChanged(): self
+    {
+        return new self(self::FORM_CHANGED);
     }
 
     public static function busy(bool $clearing): self
@@ -72,7 +83,7 @@ final class SaveOutcome
     {
         return match ($this->status) {
             self::INVALID => 422,
-            self::CONFLICT => 409,
+            self::CONFLICT, self::FORM_CHANGED => 409,
             self::BUSY => 503,
             self::FAILED => 500,
             default => 200,

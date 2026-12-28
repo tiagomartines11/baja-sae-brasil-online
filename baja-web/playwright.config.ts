@@ -30,7 +30,12 @@ export default defineConfig<SiteOption>({
 	use: {
 		locale: 'pt-BR',
 		timezoneId: 'America/Sao_Paulo',
-		trace: 'retain-on-failure'
+		trace: 'retain-on-failure',
+		// The tests' stack has no https, and a browser gives service workers
+		// (opening without signal) only to https sites. Production has it.
+		// It takes the whole Chromium: the small one tests use by default ignores this.
+		channel: 'chromium',
+		launchOptions: { args: ['--unsafely-treat-insecure-origin-as-secure=http://app.baja.local'] }
 	},
 	projects: [
 		{ name: 'celular', ...baja, use: { ...phone, ...baja.use } },

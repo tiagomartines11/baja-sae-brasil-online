@@ -127,6 +127,7 @@ services:
       dockerfile: baja-infra/baja-web/Dockerfile
     container_name: baja-web
     environment:
+      APP_OFFLINE: "on"
       BAJA_DOMAIN: baja.local
       TZ: America/Sao_Paulo
     image: baja-web:latest

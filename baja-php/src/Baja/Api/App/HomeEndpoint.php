@@ -54,6 +54,9 @@ final class HomeEndpoint
                     'section' => self::SECTIONS[$item['grupo']],
                     'label' => $item['nome'],
                     'url' => Url::subdomain('juiz', "/$eventoId/{$item['pagina']}"),
+                    // The app's own screen for the same work, when it has one.
+                    'scores_prova' => $item['notas'] ?? null,
+                    'counts_laps' => str_starts_with($item['pagina'], 'contagem.php'),
                 ];
             }
         }

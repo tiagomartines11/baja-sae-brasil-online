@@ -229,6 +229,8 @@ services:
       TZ: America/Sao_Paulo
       # The Content-Security-Policy names the forum of this domain.
       BAJA_DOMAIN: ${BAJA_DOMAIN}
+      # "off" turns off opening the score screens without signal (docs/notas.md).
+      APP_OFFLINE: ${APP_OFFLINE:-on}
     networks:
       - baja
 

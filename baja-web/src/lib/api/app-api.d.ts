@@ -55,10 +55,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything the score screens show of one prova
+         * @description An open screen asks again every 10 seconds, with the state it has. "sheet" is then null when nothing changed.
+         */
+        get: operations["getScores"];
+        put?: never;
+        /**
+         * One save of one car
+         * @description A refused save is a normal answer: see "result". Any error means the save was not judged; send it again with the same id, and it counts once.
+         */
+        post: operations["saveScore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description In the event's time zone (São Paulo) */
+        LocalTime: string;
+        ScoreSheet: {
+            name: string;
+            /**
+             * @description normal, one form per car; rolling, every save adds an entry to the car's list; laps, as normal, but some fields are written by the lap counting ("counted")
+             * @enum {unknown}
+             */
+            kind: "normal" | "rolling" | "laps";
+            /** @description Today's page of the judge area */
+            old_page_url: string;
+            /** @description Changes when the fields do. Send it back with each save. */
+            form: string;
+            fields: components["schemas"]["ScoreField"][];
+            /** @description The groups ("pass") of which at least one must be complete to save */
+            passes: string[];
+            /** @description The cars that are present, by number */
+            cars: {
+                number: number;
+                team: string;
+                school: string;
+                version: components["schemas"]["ScoreVersion"];
+                exists: boolean;
+                values: components["schemas"]["ScoreValues"];
+                entries: components["schemas"]["ScoreEntry"][];
+            }[];
+        };
+        /** @description How many times a person saved the car. A save is refused when it is not the one it was opened with. */
+        ScoreVersion: number;
+        /** @description Field code to value, as text. A field without a value is not there. Several options are joined with commas. */
+        ScoreValues: {
+            [key: string]: string;
+        };
+        ScoreEntry: {
+            /** @description Names this entry while the car's version is the same */
+            id: string;
+            at: components["schemas"]["LocalTime"] | null;
+            values: components["schemas"]["ScoreValues"];
+        };
+        /** @description What is stored for the car now */
+        StoredScore: {
+            version: components["schemas"]["ScoreVersion"];
+            exists: boolean;
+            values: components["schemas"]["ScoreValues"];
+            entries: components["schemas"]["ScoreEntry"][];
+        };
+        ScoreField: {
+            code: string;
+            name: string;
+            /** @enum {unknown} */
+            type: "number" | "enum" | "time";
+            options: {
+                label: string;
+                value: string;
+            }[];
+            multiple: boolean;
+            /** @description Only zero or less; otherwise only zero or more */
+            negative: boolean;
+            /** @description Decimal places */
+            precision: number;
+            pass: string;
+            /** @description Of the fields with the same letter, only one may be filled in */
+            xor: string | null;
+            /** @description Written by the lap counting; shown and never typed */
+            counted: boolean;
+            repetition: {
+                group: number;
+                number: number;
+                total: number;
+                title: string;
+            } | null;
+        };
+        JudgePhone: {
+            username: string;
+            /** @description Saves it said it had not sent, when it last called */
+            waiting: number;
+            attention: number;
+            seconds_ago: number;
+            this_phone: boolean;
+        };
+        ScoreSave: {
+            /**
+             * Format: uuid
+             * @description Made by the phone. The same id counts once.
+             */
+            id: string;
+            /**
+             * @description save and clear, in a normal or lap counting prova; the others, in a rolling one
+             * @enum {unknown}
+             */
+            action: "save" | "clear" | "add" | "correct" | "remove";
+            car: number;
+            /** @description ScoreSheet.form of the form it was typed in */
+            form: string;
+            /** @description The one the car was opened with. Only "add" goes without it. */
+            version?: number | null;
+            /** @description For correct and remove: ScoreEntry.id */
+            entry?: string | null;
+            /** @description What the form holds, every field, as an HTML form would send it. A number has a dot. */
+            values?: {
+                [key: string]: string | string[];
+            };
+            phone?: string | null;
+            /** @description As in getScores, without this save */
+            waiting?: number;
+            attention?: number;
+        };
+        ScoreSaved: {
+            /**
+             * @description saved; unchanged, everything was already stored; invalid, see errors; conflict, somebody saved the car since it was opened; form_changed, the prova's fields changed since the form was opened; busy, the lap counting did not let go, try again
+             * @enum {unknown}
+             */
+            result: "saved" | "unchanged" | "invalid" | "conflict" | "form_changed" | "busy";
+            now: components["schemas"]["LocalTime"];
+            /** @description The car's version after this save; null when it was refused */
+            version: number | null;
+            /** @description Field code to message; "" is about the whole save, "team" about the car */
+            errors: {
+                [key: string]: string;
+            };
+            conflict: components["schemas"]["ScoreConflict"] | null;
+            stored: components["schemas"]["StoredScore"];
+        };
+        ScoreConflict: {
+            /** @description Who saved it */
+            by: string | null;
+            at: components["schemas"]["LocalTime"] | null;
+            /** @description The score, or the entry, is gone */
+            deleted: boolean;
+            /** @description The id the entry has now */
+            entry: string | null;
+            /** @description The fields that differ */
+            fields: {
+                [key: string]: {
+                    typed: string | null;
+                    stored: string | null;
+                };
+            };
+        };
         HomeEvent: {
             id: string;
             title: string;
@@ -224,9 +387,82 @@ export interface operations {
                             /** @enum {unknown} */
                             section: "work" | "manage";
                             label: string;
+                            /** @description The page of the judge area */
                             url: string;
+                            /** @description The prova whose scores this person may type in the app (/notas?evt=...&p=...). In a lap counting prova that is only the typed fields; url opens the count. */
+                            scores_prova: string | null;
+                            counts_laps: boolean;
                         }[];
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getScores: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+                /** @description The state of the last answer */
+                state?: string;
+                /** @description A random id the browser made for itself, for the list of phones */
+                phone?: string;
+                /** @description Saves of this person in this prova that the phone has not sent yet */
+                waiting?: string;
+                /** @description How many of those were refused and wait for the person */
+                attention?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The prova. 404 when the app has no form for it (a tournament, or nothing to type) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        now: components["schemas"]["LocalTime"];
+                        state: string;
+                        sheet: components["schemas"]["ScoreSheet"] | null;
+                        /** @description Null when it cannot be known right now */
+                        phones: components["schemas"]["JudgePhone"][] | null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveScore: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScoreSave"];
+            };
+        };
+        responses: {
+            /** @description The save was judged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreSaved"];
                 };
             };
             default: components["responses"]["Error"];

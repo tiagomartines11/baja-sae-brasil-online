@@ -43,6 +43,8 @@ export class Session {
 	/** Whether the dialog about the problem is open. Closing it does not solve the problem. */
 	isDialogOpen = $state(false);
 	isLoggingOut = $state(false);
+	/** Asked before logging out; false stops it. Used by the score screens, which may hold saves not sent. */
+	beforeLogOut: (() => Promise<boolean>) | null = null;
 
 	#answer = $state.raw<SessionAnswer | null>(null);
 	#owner: string | null = null;
@@ -213,6 +215,7 @@ export class Session {
 		const forumLogout = this.#answer?.logout_url;
 		const token = this.#answer?.csrf_token;
 		if (!forumLogout || !token || this.isLoggingOut) return;
+		if (this.beforeLogOut !== null && !(await this.beforeLogOut())) return;
 		this.isLoggingOut = true;
 		try {
 			await callApp('/logout', { method: 'POST', body: {}, token, signal: AbortSignal.timeout(LOGOUT_WAIT_MS) });

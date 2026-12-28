@@ -1,0 +1,3066 @@
+[
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 2,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "V",
+                "name": "V",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "V",
+                "name": "V",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "PEN",
+                "name": "PEN",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": true,
+                "precision": 1,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "PEN",
+                "name": "PEN",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": true,
+                "precision": 1,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "PEN",
+                "name": "PEN",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": true,
+                "precision": 1,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "MOT",
+                "name": "MOT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "Excesso",
+                        "value": "Excesso"
+                    },
+                    {
+                        "label": "Bandeira",
+                        "value": "Bandeira"
+                    }
+                ],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "MOT",
+                "name": "MOT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "Excesso",
+                        "value": "Excesso"
+                    },
+                    {
+                        "label": "Bandeira",
+                        "value": "Bandeira"
+                    }
+                ],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "MOT",
+                "name": "MOT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "Excesso",
+                        "value": "Excesso"
+                    },
+                    {
+                        "label": "Bandeira",
+                        "value": "Bandeira"
+                    }
+                ],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "IT",
+                "name": "IT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "A",
+                        "value": "A"
+                    },
+                    {
+                        "label": "B",
+                        "value": "B"
+                    },
+                    {
+                        "label": "C",
+                        "value": "C"
+                    }
+                ],
+                "multiple": true,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "IT",
+                "name": "IT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "A",
+                        "value": "A"
+                    },
+                    {
+                        "label": "B",
+                        "value": "B"
+                    },
+                    {
+                        "label": "C",
+                        "value": "C"
+                    }
+                ],
+                "multiple": true,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "NT",
+                "name": "NT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "Bom",
+                        "value": "10"
+                    },
+                    {
+                        "label": "Ruim",
+                        "value": "0"
+                    }
+                ],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "NT",
+                "name": "NT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "Bom",
+                        "value": "10"
+                    },
+                    {
+                        "label": "Ruim",
+                        "value": "0"
+                    }
+                ],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "NT",
+                "name": "NT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "Bom",
+                        "value": "10"
+                    },
+                    {
+                        "label": "Ruim",
+                        "value": "0"
+                    }
+                ],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "H",
+                "name": "H",
+                "type": "time",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "H",
+                "name": "H",
+                "type": "time",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "H",
+                "name": "H",
+                "type": "time",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "H",
+                "name": "H",
+                "type": "time",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "H",
+                "name": "H",
+                "type": "time",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "H",
+                "name": "H",
+                "type": "time",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "B",
+                "name": "B",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "B",
+                "name": "B",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "B",
+                "name": "B",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "B",
+                "name": "B",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "C",
+                "name": "C",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "B",
+                "name": "B",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "C",
+                "name": "C",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "B",
+                "name": "B",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "C",
+                "name": "C",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "B",
+                "name": "B",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "C",
+                "name": "C",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "B",
+                "name": "B",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "C",
+                "name": "C",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": "A",
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": "A",
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "P",
+                "name": "P",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": "A",
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": "A",
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "P",
+                "name": "P",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": "A",
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": "A",
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "P",
+                "name": "P",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T",
+                "name": "T",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "D",
+                "name": "D",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T_1",
+                "name": "T (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "D_1",
+                "name": "D (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "C_1",
+                "name": "C (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "T_2",
+                "name": "T (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "D_2",
+                "name": "D (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "C_2",
+                "name": "C (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "T_3",
+                "name": "T (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "D_3",
+                "name": "D (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "C_3",
+                "name": "C (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "3",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T_1",
+                "name": "T (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "D_1",
+                "name": "D (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "C_1",
+                "name": "C (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "T_2",
+                "name": "T (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "D_2",
+                "name": "D (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "C_2",
+                "name": "C (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "T_3",
+                "name": "T (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "D_3",
+                "name": "D (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "C_3",
+                "name": "C (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "3",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T_1",
+                "name": "T (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "D_1",
+                "name": "D (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "C_1",
+                "name": "C (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "T_2",
+                "name": "T (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "D_2",
+                "name": "D (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "C_2",
+                "name": "C (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "T_3",
+                "name": "T (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "D_3",
+                "name": "D (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "C_3",
+                "name": "C (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "3",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T_1",
+                "name": "T (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "D_1",
+                "name": "D (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "C_1",
+                "name": "C (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "T_2",
+                "name": "T (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "D_2",
+                "name": "D (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "C_2",
+                "name": "C (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "T_3",
+                "name": "T (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "D_3",
+                "name": "D (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "C_3",
+                "name": "C (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "3",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T_1",
+                "name": "T (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "D_1",
+                "name": "D (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "C_1",
+                "name": "C (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "T_2",
+                "name": "T (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "D_2",
+                "name": "D (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "C_2",
+                "name": "C (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "T_3",
+                "name": "T (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "D_3",
+                "name": "D (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "C_3",
+                "name": "C (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "3",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "normal",
+        "fields": [
+            {
+                "code": "T_1",
+                "name": "T (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "D_1",
+                "name": "D (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "1",
+                "xor": "A_1",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "C_1",
+                "name": "C (Tentativa 1)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 1,
+                    "total": 3,
+                    "title": "Tentativa 1"
+                }
+            },
+            {
+                "code": "T_2",
+                "name": "T (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "D_2",
+                "name": "D (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "2",
+                "xor": "A_2",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "C_2",
+                "name": "C (Tentativa 2)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "2",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 2,
+                    "total": 3,
+                    "title": "Tentativa 2"
+                }
+            },
+            {
+                "code": "T_3",
+                "name": "T (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "D_3",
+                "name": "D (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 1,
+                "pass": "3",
+                "xor": "A_3",
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            },
+            {
+                "code": "C_3",
+                "name": "C (Tentativa 3)",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "3",
+                "xor": null,
+                "counted": false,
+                "repetition": {
+                    "group": 1,
+                    "number": 3,
+                    "total": 3,
+                    "title": "Tentativa 3"
+                }
+            }
+        ],
+        "passes": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+        ]
+    },
+    {
+        "kind": "rolling",
+        "fields": [
+            {
+                "code": "PTS",
+                "name": "PTS",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "MOT",
+                "name": "MOT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "Excesso",
+                        "value": "Excesso"
+                    }
+                ],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2"
+        ]
+    },
+    {
+        "kind": "rolling",
+        "fields": [
+            {
+                "code": "PTS",
+                "name": "PTS",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            },
+            {
+                "code": "MOT",
+                "name": "MOT",
+                "type": "enum",
+                "options": [
+                    {
+                        "label": "Excesso",
+                        "value": "Excesso"
+                    }
+                ],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "1",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2"
+        ]
+    },
+    {
+        "kind": "rolling",
+        "fields": [
+            {
+                "code": "A",
+                "name": "A",
+                "type": "number",
+                "options": [],
+                "multiple": false,
+                "negative": false,
+                "precision": 0,
+                "pass": "3",
+                "xor": null,
+                "counted": false,
+                "repetition": null
+            }
+        ],
+        "passes": [
+            "1",
+            "2"
+        ]
+    }
+]

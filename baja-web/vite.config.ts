@@ -29,12 +29,19 @@ export default defineConfig({
 				// The current Svelte 5 syntax ("runes") everywhere, except in libraries.
 				runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true)
 			},
-			files: { ...prepareSite(site), routes: site.pages === 'app' ? 'src/routes' : `src/routes-${site.pages}` },
+			files: {
+				...prepareSite(site),
+				routes: site.pages === 'app' ? 'src/routes' : `src/routes-${site.pages}`,
+				// Opens the score screens without signal. A site without them has no such folder, so it gets none.
+				serviceWorker: site.pages === 'app' ? 'src/service-worker' : `src/service-worker-${site.pages}`
+			},
 			// A folder for each site: building one does not touch what the other's `npm run dev` is using.
 			outDir: site.id === 'baja' ? '.svelte-kit' : `.svelte-kit-${site.id}`,
 			// 404.html is what nginx shows for an address that does not exist
 			// (src/routes/+error.svelte draws it).
-			adapter: adapter({ pages: `build/${site.id}`, fallback: '404.html' })
+			adapter: adapter({ pages: `build/${site.id}`, fallback: '404.html' }),
+			// Registered by the score screens, for themselves only (offline.ts).
+			serviceWorker: { register: false }
 		})
 	],
 	server: {

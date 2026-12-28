@@ -54,6 +54,16 @@ wait_for() {
     return 1
 }
 
+# Runs a command of the tests in the PHP container. They delete things that the
+# app's own MySQL user may not, such as forum sessions, hence root (this
+# stack's own, from .env.example).
+run_php() {
+    local root_password
+    root_password="$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "${INFRA}/.env.example")"
+    compose exec -T -e BAJA_TEST_DB=1 -e BAJA_TEST_DB_USER=root -e BAJA_TEST_DB_PASS="$root_password" \
+        baja-app "$@" < /dev/null
+}
+
 case "${1:-}" in
     up)
         # Made here first: a container running as root would otherwise make
@@ -80,15 +90,13 @@ case "${1:-}" in
         ;;
     browser)
         shift
+        # The invented event the score screens are tested in.
+        run_php php tests/Support/score-screens-world.php
         compose run --rm browser npx playwright test "$@"
         ;;
     php)
         shift
-        # The tests age and delete forum sessions, which the app's own MySQL
-        # user may not do, hence root (this stack's own, from .env.example).
-        root_password="$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "${INFRA}/.env.example")"
-        compose exec -T -e BAJA_TEST_DB=1 -e BAJA_TEST_DB_USER=root -e BAJA_TEST_DB_PASS="$root_password" \
-            baja-app vendor/bin/phpunit --testsuite app-api --fail-on-skipped "$@" < /dev/null
+        run_php vendor/bin/phpunit --testsuite app-api --fail-on-skipped "$@"
         ;;
     compose)
         shift

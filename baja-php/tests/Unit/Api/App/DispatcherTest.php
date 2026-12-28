@@ -11,6 +11,7 @@ use Baja\Api\App\Dispatcher;
 use Baja\Api\App\SessionToken;
 use Baja\Model\User;
 use Baja\Rbac\Permission\Permission;
+use Baja\Tests\Support\AppTestEndpoints;
 
 /**
  * What every endpoint of the app's API gets without writing it: login,
@@ -193,5 +194,23 @@ final class DispatcherTest extends AppApiTestCase
         );
         $answer = $dispatcher->respond(['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/api/app/test/open']);
         $this->assertSame([503, 'unavailable'], [$answer->status, $answer->body['code']]);
+    }
+
+    /**
+     * Working out a prova's points takes a while, and the judge should not
+     * wait for it. An endpoint can leave work for after its answer: when the
+     * answer is ready the work has not run yet. serve() sends one and then
+     * does the other.
+     */
+    public function testWorkCanBeLeftForAfterTheAnswer(): void
+    {
+        $answer = $this->save(address: '/api/app/test/later');
+
+        $this->assertSame(200, $answer->status);
+        $this->assertSame(0, AppTestEndpoints::$saved, 'the answer did not wait for it');
+        foreach ($answer->afterwards as $work) {
+            $work();
+        }
+        $this->assertSame(1, AppTestEndpoints::$saved);
     }
 }

@@ -8,6 +8,7 @@
 	import { browser } from '$app/env';
 	import AccountArea from '#lib/components/AccountArea.svelte';
 	import MenuAccount from '#lib/components/MenuAccount.svelte';
+	import PendingSaves from '#lib/screens/notas/PendingSaves.svelte';
 	import SessionDialog from '#lib/session/SessionDialog.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 	import SiteFrame from '#lib/site/SiteFrame.svelte';
@@ -33,3 +34,4 @@
 </SiteFrame>
 
 <SessionDialog />
+<PendingSaves />

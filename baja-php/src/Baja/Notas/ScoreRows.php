@@ -96,7 +96,7 @@ final class ScoreRows
                     [...$key, $json, $read->version + 1, ...$key, $read->version]
                 );
             } catch (Throwable $error) {
-                throw self::mysqlError($error) === 1062 ? new RowMoved() : $error;  // the table's key let another first score in
+                throw self::isDuplicateKey($error) ? new RowMoved() : $error;  // the table's key let another first score in
             }
         }
         if ($written !== 1) {
@@ -151,6 +151,11 @@ final class ScoreRows
     private static function isDeadlock(Throwable $error): bool
     {
         return in_array(self::mysqlError($error), [1213, 1205], true);
+    }
+
+    public static function isDuplicateKey(Throwable $error): bool
+    {
+        return self::mysqlError($error) === 1062;
     }
 
     private static function mysqlError(Throwable $error): ?int

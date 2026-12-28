@@ -167,7 +167,7 @@
     </vendor>
   </table>
 
-  <!-- The version of a car whose score was deleted (BAJAAPP-136, Baja\Notas\Versions).
+  <!-- The version of a car whose score was deleted (BAJAAPP-136, Baja\Notas\ScoreRows).
        Deleting removes the input row, and its "versao" with it; an empty row left
        behind would list the car in the results. So the number goes on from here
        and is never used twice. The row stays after a new score is saved. -->
@@ -184,6 +184,39 @@
       <reference local="evento_id" foreign="evento_id"/>
       <reference local="equipe_id" foreign="equipe_id"/>
     </foreign-key>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="latin1"/>
+    </vendor>
+  </table>
+
+  <!-- Saves accepted from the app (BAJAAPP-136, Baja\Notas\SentSaves). On a bad
+       connection the answer to a save can be lost, and the phone sends it again:
+       with its id here, the second one gets the first one's answer and changes
+       nothing. Refused saves are not kept. scripts/notas-recalculo.php deletes the
+       lines after 30 days. Plain SQL, like the two tables above. -->
+  <table name="nota_envio" idMethod="native" phpName="NotaEnvio">
+    <!-- A random UUID made by the phone. -->
+    <column name="envio_id" phpName="EnvioId" type="CHAR" size="36" primaryKey="true" required="true" sqlType="char(36) CHARACTER SET ascii COLLATE ascii_bin"/>
+    <column name="user" phpName="User" type="VARCHAR" size="45" required="true"/>
+    <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true"/>
+    <column name="prova_id" phpName="ProvaId" type="CHAR" size="3" required="true"/>
+    <column name="equipe_id" phpName="EquipeId" type="INTEGER" required="true"/>
+    <!-- SaveOutcome::SAVED or UNCHANGED, and the car's version after it. -->
+    <column name="resultado" phpName="Resultado" type="VARCHAR" size="10" required="true"/>
+    <column name="versao" phpName="Versao" type="INTEGER" sqlType="int unsigned" required="true"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="datetime" required="true" defaultExpr="CURRENT_TIMESTAMP"/>
+    <foreign-key foreignTable="prova" name="nota_envio_prova" onDelete="CASCADE" onUpdate="CASCADE">
+      <reference local="evento_id" foreign="evento_id"/>
+      <reference local="prova_id" foreign="prova_id"/>
+    </foreign-key>
+    <index name="nota_envio_criado_em">
+      <index-column name="criado_em"/>
+    </index>
+    <index name="nota_envio_prova">
+      <index-column name="evento_id"/>
+      <index-column name="prova_id"/>
+    </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
       <parameter name="Charset" value="latin1"/>

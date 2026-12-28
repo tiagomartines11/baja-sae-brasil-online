@@ -124,12 +124,15 @@ test_mode() {
     local mode="$1"
     local net="${RUN_ID}-${mode}" failed=0 port scheme=http inside=80
     [[ "$mode" == listen-tls ]] && { scheme=https; inside=443; }
+    # One mode with "opening without signal" turned off (docs/notas.md).
+    local offline=on
+    [[ "$mode" == listen-proxied ]] && offline=off
 
     docker network create --label "$LABEL" "$net" > /dev/null
     docker run -d --label "$LABEL" --name "${net}-php" --network "$net" --network-alias baja-app \
         -v "${TMP}/php:/var/www/html:ro" "$PHP_IMAGE" > /dev/null
     docker run -d --label "$LABEL" --network "$net" --network-alias baja-web \
-        -e BAJA_DOMAIN="$DOMAIN" "$WEB_IMAGE" > /dev/null
+        -e BAJA_DOMAIN="$DOMAIN" -e APP_OFFLINE="$offline" "$WEB_IMAGE" > /dev/null
     docker run -d --label "$LABEL" --name "${net}-nginx" --network "$net" -p "127.0.0.1::${inside}" \
         -e BAJA_DOMAIN="$DOMAIN" -e FORMULA_DOMAIN=formula.test -e FORMULA_RESULTS_DOMAIN="$FORMULA_SITE" -e LISTEN_MODE="$mode" \
         -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
@@ -199,6 +202,15 @@ test_mode() {
     check "nobody may frame the app" "$(header x-frame-options)" "DENY"
     check "file types are not guessed" "$(header x-content-type-options)" "nosniff"
 
+    # --- The script that opens the score screens without signal. A copy of it
+    # kept anywhere would make it impossible to turn off.
+    get /service-worker.js
+    check "the service worker is found" "$(status)" 200
+    check "the service worker is never kept" "$(header cache-control)" "no-store"
+    check "the service worker is a script" "$(header content-type)" "application/javascript"
+    check "with APP_OFFLINE=$offline, it is the right one" "$(grep -c 'registration.unregister' <<< "$body" || true)" "$([[ $offline == off ]] && echo 1 || echo 0)"
+
+    get /resultados
     # --- Files with a fingerprint in the name: kept for a year.
     local asset page="$body"
     asset="$(grep -o '_app/immutable/[^"]*\.js' <<< "$page" | head -1)"

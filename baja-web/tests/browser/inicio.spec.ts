@@ -112,12 +112,18 @@ test('a judge sees the links of their roles, and a link opens', async ({ page })
 	await page.goto('/?evt=26BR');
 	const { items } = await (await page.request.get('/api/app/home?evt=26BR')).json();
 	expect(items.length).toBeGreaterThan(0);
-	await expect(page.locator('main li a')).toHaveText(items.map((item: { label: string }) => item.label));
+	await expect(page.locator('main li a:not(.second)')).toHaveText(items.map((item: { label: string }) => item.label));
 
-	// The link leads to the judge area, on another host. The same login must
-	// be good there: nobody should type the password twice.
-	await page.locator('main li a').first().click();
-	await expect(page).toHaveURL(items[0].url);
+	// A prova whose scores are typed in the app opens there, and today's page
+	// stays one press away.
+	const scored = items.find((item: { scores_prova: string | null; counts_laps: boolean }) => item.scores_prova !== null && !item.counts_laps);
+	const row = page.locator('main li').filter({ has: page.getByRole('link', { name: scored.label, exact: true }) }).first();
+	await expect(row.getByRole('link', { name: scored.label, exact: true })).toHaveAttribute('href', `/notas?evt=26BR&p=${scored.scores_prova}`);
+
+	// The other link leads to the judge area, on another host. The same login
+	// must be good there: nobody should type the password twice.
+	await row.getByRole('link', { name: 'Página antiga' }).click();
+	await expect(page).toHaveURL(scored.url);
 	await expect(page.getByLabel('Senha', { exact: true })).toHaveCount(0);
 	await expect(page.locator('body')).toContainText('Voltar');
 });

@@ -15,8 +15,8 @@ RUN npm run build
 # Stage 2: nginx with the files. The same nginx version as the main one
 # (docker-compose.yml).
 FROM nginx:1.30.7-alpine
-# Only BAJA_DOMAIN is filled in at start; nginx's own $variables are left alone.
-ENV NGINX_ENVSUBST_FILTER="^BAJA_DOMAIN$"
+# Only these two are filled in at start; nginx's own $variables are left alone.
+ENV NGINX_ENVSUBST_FILTER="^(BAJA_DOMAIN|APP_OFFLINE)$" APP_OFFLINE=on
 RUN rm /etc/nginx/conf.d/default.conf
 COPY baja-infra/baja-web/nginx/templates/ /etc/nginx/templates/
 COPY --from=builder /app/csp/00-sites.conf /etc/nginx/conf.d/

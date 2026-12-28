@@ -69,6 +69,9 @@ final class Dispatcher
         $answer = $this->respond($_SERVER, (string) file_get_contents('php://input'));
         $answered = true;
         self::send($answer);
+        foreach ($answer->afterwards as $work) {
+            $work();
+        }
     }
 
     /**
@@ -79,7 +82,7 @@ final class Dispatcher
     {
         ob_start();
         try {
-            return new Answer(200, $this->run($server, $rawBody));
+            return $this->run($server, $rawBody);
         } catch (ApiError $error) {
             return new Answer($error->status, $error->body(), $error->headers);
         } catch (ResultadosApiError $error) {
@@ -99,9 +102,8 @@ final class Dispatcher
 
     /**
      * @param array<string, mixed> $server
-     * @return array<string, mixed>
      */
-    private function run(array $server, string $rawBody): array
+    private function run(array $server, string $rawBody): Answer
     {
         $endpoint = $this->find((string) ($server['REQUEST_URI'] ?? ''), (string) ($server['REQUEST_METHOD'] ?? ''));
 
@@ -131,7 +133,9 @@ final class Dispatcher
             $body = SavingRules::body($rawBody);
         }
 
-        return ($endpoint->handler)(new Request($caller, $place, $query, $body));
+        $request = new Request($caller, $place, $query, $body);
+        $answer = ($endpoint->handler)($request);
+        return new Answer(200, $answer, afterwards: $request->afterwards());
     }
 
     private function find(string $uri, string $method): Endpoint

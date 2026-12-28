@@ -99,11 +99,79 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [section, label, url]
+                      required: [section, label, url, scores_prova, counts_laps]
                       properties:
                         section: { enum: [work, manage] }
                         label: { type: string, minLength: 1 }
-                        url: { type: string }
+                        url: { type: string, description: The page of the judge area }
+                        scores_prova:
+                          type: [string, 'null']
+                          description: >-
+                            The prova whose scores this person may type in the
+                            app (/notas?evt=...&p=...). In a lap counting prova
+                            that is only the typed fields; url opens the count.
+                        counts_laps: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/scores:
+    get:
+      summary: Everything the score screens show of one prova
+      description: >-
+        An open screen asks again every 10 seconds, with the state it has.
+        "sheet" is then null when nothing changed.
+      operationId: getScores
+      x-access: permission:prova.enter_scores
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: p, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{1,3}$' } }
+        - { name: state, in: query, required: false, description: The state of the last answer, schema: { type: string, pattern: '^[0-9a-f]{16}$' } }
+        - { name: phone, in: query, required: false, description: 'A random id the browser made for itself, for the list of phones', schema: { type: string, pattern: '^[0-9a-f]{16}$' } }
+        - { name: waiting, in: query, required: false, description: Saves of this person in this prova that the phone has not sent yet, schema: { type: string, pattern: '^[0-9]{1,3}$' } }
+        - { name: attention, in: query, required: false, description: How many of those were refused and wait for the person, schema: { type: string, pattern: '^[0-9]{1,3}$' } }
+      responses:
+        '200':
+          description: The prova. 404 when the app has no form for it (a tournament, or nothing to type)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [now, state, sheet, phones]
+                properties:
+                  now: { $ref: '#/components/schemas/LocalTime' }
+                  state: { type: string }
+                  sheet:
+                    oneOf:
+                      - $ref: '#/components/schemas/ScoreSheet'
+                      - { type: 'null' }
+                  phones:
+                    description: Null when it cannot be known right now
+                    oneOf:
+                      - type: array
+                        items: { $ref: '#/components/schemas/JudgePhone' }
+                      - { type: 'null' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: One save of one car
+      description: >-
+        A refused save is a normal answer: see "result". Any error means the
+        save was not judged; send it again with the same id, and it counts once.
+      operationId: saveScore
+      x-access: permission:prova.enter_scores
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: p, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{1,3}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScoreSave' }
+      responses:
+        '200':
+          description: The save was judged
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScoreSaved' }
         default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
@@ -120,6 +188,191 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    LocalTime:
+      type: string
+      description: In the event's time zone (São Paulo)
+      pattern: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
+    ScoreSheet:
+      type: object
+      additionalProperties: false
+      required: [name, kind, old_page_url, form, fields, passes, cars]
+      properties:
+        name: { type: string }
+        kind:
+          enum: [normal, rolling, laps]
+          description: >-
+            normal, one form per car; rolling, every save adds an entry to the
+            car's list; laps, as normal, but some fields are written by the lap
+            counting ("counted")
+        old_page_url: { type: string, description: Today's page of the judge area }
+        form: { type: string, description: 'Changes when the fields do. Send it back with each save.' }
+        fields:
+          type: array
+          items: { $ref: '#/components/schemas/ScoreField' }
+        passes:
+          type: array
+          description: The groups ("pass") of which at least one must be complete to save
+          items: { type: string }
+        cars:
+          type: array
+          description: The cars that are present, by number
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, team, school, version, exists, values, entries]
+            properties:
+              number: { type: integer }
+              team: { type: string }
+              school: { type: string }
+              version: { $ref: '#/components/schemas/ScoreVersion' }
+              exists: { type: boolean }
+              values: { $ref: '#/components/schemas/ScoreValues' }
+              entries: { type: array, items: { $ref: '#/components/schemas/ScoreEntry' } }
+    ScoreVersion:
+      type: integer
+      minimum: 0
+      description: How many times a person saved the car. A save is refused when it is not the one it was opened with.
+    ScoreValues:
+      type: object
+      description: Field code to value, as text. A field without a value is not there. Several options are joined with commas.
+      additionalProperties: { type: string }
+    ScoreEntry:
+      type: object
+      additionalProperties: false
+      required: [id, at, values]
+      properties:
+        id: { type: string, description: Names this entry while the car's version is the same }
+        at:
+          oneOf:
+            - $ref: '#/components/schemas/LocalTime'
+            - { type: 'null' }
+        values: { $ref: '#/components/schemas/ScoreValues' }
+    StoredScore:
+      type: object
+      description: What is stored for the car now
+      additionalProperties: false
+      required: [version, exists, values, entries]
+      properties:
+        version: { $ref: '#/components/schemas/ScoreVersion' }
+        exists: { type: boolean }
+        values: { $ref: '#/components/schemas/ScoreValues' }
+        entries: { type: array, items: { $ref: '#/components/schemas/ScoreEntry' } }
+    ScoreField:
+      type: object
+      additionalProperties: false
+      required: [code, name, type, options, multiple, negative, precision, pass, xor, counted, repetition]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        type: { enum: [number, enum, time] }
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, value]
+            properties:
+              label: { type: string }
+              value: { type: string }
+        multiple: { type: boolean }
+        negative: { type: boolean, description: 'Only zero or less; otherwise only zero or more' }
+        precision: { type: integer, description: Decimal places }
+        pass: { type: string }
+        xor:
+          type: [string, 'null']
+          description: Of the fields with the same letter, only one may be filled in
+        counted: { type: boolean, description: Written by the lap counting; shown and never typed }
+        repetition:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [group, number, total, title]
+              properties:
+                group: { type: integer }
+                number: { type: integer }
+                total: { type: integer }
+                title: { type: string }
+            - { type: 'null' }
+    JudgePhone:
+      type: object
+      additionalProperties: false
+      required: [username, waiting, attention, seconds_ago, this_phone]
+      properties:
+        username: { type: string }
+        waiting: { type: integer, description: 'Saves it said it had not sent, when it last called' }
+        attention: { type: integer }
+        seconds_ago: { type: integer }
+        this_phone: { type: boolean }
+    ScoreSave:
+      type: object
+      additionalProperties: false
+      required: [id, action, car, form]
+      properties:
+        id: { type: string, format: uuid, description: Made by the phone. The same id counts once. }
+        action:
+          enum: [save, clear, add, correct, remove]
+          description: save and clear, in a normal or lap counting prova; the others, in a rolling one
+        car: { type: integer }
+        form: { type: string, description: ScoreSheet.form of the form it was typed in }
+        version: { type: [integer, 'null'], description: The one the car was opened with. Only "add" goes without it. }
+        entry: { type: [string, 'null'], description: 'For correct and remove: ScoreEntry.id' }
+        values:
+          type: object
+          description: What the form holds, every field, as an HTML form would send it. A number has a dot.
+          additionalProperties:
+            oneOf:
+              - { type: string }
+              - { type: array, items: { type: string } }
+        phone: { type: [string, 'null'] }
+        waiting: { type: integer, description: 'As in getScores, without this save' }
+        attention: { type: integer }
+    ScoreSaved:
+      type: object
+      additionalProperties: false
+      required: [result, now, version, errors, conflict, stored]
+      properties:
+        result:
+          enum: [saved, unchanged, invalid, conflict, form_changed, busy]
+          description: >-
+            saved; unchanged, everything was already stored; invalid, see
+            errors; conflict, somebody saved the car since it was opened;
+            form_changed, the prova's fields changed since the form was
+            opened; busy, the lap counting did not let go, try again
+        now: { $ref: '#/components/schemas/LocalTime' }
+        version:
+          description: The car's version after this save; null when it was refused
+          type: [integer, 'null']
+        errors:
+          type: object
+          description: 'Field code to message; "" is about the whole save, "team" about the car'
+          additionalProperties: { type: string }
+        conflict:
+          oneOf:
+            - $ref: '#/components/schemas/ScoreConflict'
+            - { type: 'null' }
+        stored: { $ref: '#/components/schemas/StoredScore' }
+    ScoreConflict:
+      type: object
+      additionalProperties: false
+      required: [by, at, deleted, entry, fields]
+      properties:
+        by: { type: [string, 'null'], description: Who saved it }
+        at:
+          oneOf:
+            - $ref: '#/components/schemas/LocalTime'
+            - { type: 'null' }
+        deleted: { type: boolean, description: 'The score, or the entry, is gone' }
+        entry: { type: [string, 'null'], description: The id the entry has now }
+        fields:
+          type: object
+          description: The fields that differ
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [typed, stored]
+            properties:
+              typed: { type: [string, 'null'] }
+              stored: { type: [string, 'null'] }
     HomeEvent:
       type: object
       additionalProperties: false
