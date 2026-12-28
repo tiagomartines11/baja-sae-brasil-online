@@ -10,11 +10,11 @@ export const site: SiteSettings = {
 	sections: [
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
-		{ label: 'Filas', address: '/filas' },
 		{ label: 'Fórum', address: { siblingSite: 'forum' } },
 		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
 	],
 	menuLinks: [
+		{ label: 'Filas', address: '/filas' },
 		{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } },
 		{ label: 'Relógio Oficial', address: { siblingSite: 'resultados', path: '/clock.php' } }
 	],

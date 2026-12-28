@@ -437,6 +437,19 @@ test('a visitor opens a queue without a login and reads no names of people', asy
 	await expect(page.locator('main')).toContainText('Capivara');
 });
 
+test('the queues open from the menu, at every width', async ({ page }) => {
+	// The bar has no room for them, so they are in the menu's panel only.
+	await page.goto('/resultados');
+	const link = page.getByRole('link', { name: 'Filas', exact: true });
+	await expect(link).toBeHidden();
+	await page.getByRole('button', { name: 'Menu', exact: true }).click();
+	await link.click();
+	await expect(page).toHaveURL('/filas');
+	await expect(page.getByRole('heading', { name: 'Filas', exact: true })).toBeVisible();
+	// The panel closed, and does not cover the page.
+	await expect(link).toBeHidden();
+});
+
 test('an address with a mistake says so, and leads to the list', async ({ page }) => {
 	await page.goto(`/fila?evt=${EVENT}&fila=9999`);
 	await expect(page.locator('main')).toContainText('Esta fila não existe');

@@ -161,13 +161,13 @@
 		--account-width: 104px;
 		width: calc(44px + var(--space-2) + var(--account-width));
 	}
-	/* 240px, or what the sections leave on a window under 840px: 120px on the
+	/* 240px, or what the sections leave on a window under 788px: 172px on the
 	   narrowest one. It follows the window and never the name, so nothing moves
 	   when the name arrives. A longer list of sections needs another number;
 	   the browser tests measure whether the bar fits. */
 	@media (min-width: 720px) {
 		.with-account {
-			--account-width: min(240px, 100vw - 600px);
+			--account-width: min(240px, 100vw - 548px);
 		}
 	}
 

@@ -24,6 +24,8 @@ nothing else gives or changes a number.
 | `/fila/gerenciar?evt=26BR&fila=2` | who manages the queue |
 | `/filas/configurar?evt=26BR` | who manages the event's queues: create, schedule, delete |
 
+"Filas", in the panel of the menu button, opens the first one.
+
 To link to a queue from anywhere, use the second one. In an event's menu, inside
 a submenu, a link needs `php` in it (`EventoEndpoint`), so there use the old
 address below.
