@@ -33,6 +33,8 @@ const ALLOCATIONS = [
     'agora' => ['Evento de Hoje', true, ['agora1' => 'Gina Agora', 'agora2' => 'Hugo Agora', 'agora3' => 'Iris Agora']],
     'aviso' => ['Avisos', false, ['aviso1' => 'Jonas Avisado', 'aviso2' => 'Kátia Avisada', 'aviso3' => 'Leila Avisada']],
     'lugar' => ['Lugares Vazios', false, ['lugar1' => 'Olga Ocupada', 'lugar2' => 'Pedro Ocupado', 'lugar3' => 'Quim Livre', 'lugar4' => 'Rosa Livre']],
+    'impede' => ['Alocação com Impedimento', false, ['impede1' => 'Vilma Impedida', 'impede2' => 'Xavier Avisado']],
+    'sinal' => ['Balcão sem Sinal', false, ['sinal1' => 'Yara Escalada', 'sinal2' => 'Zeca Escalado']],
     'balcao' => ['Balcão', false, ['balcao1' => 'Sara Escalada', 'balcao2' => 'Tomé Escalado']],
     'tecla' => ['Alocação sem Mouse', false, ['tecla1' => 'Mara Teclado', 'tecla2' => 'Noel Teclado']],
 ];
@@ -90,6 +92,11 @@ return [
             $candidacies = array_column(array_values($people), 1);
             foreach ([$project, $final] as $i => $line) {
                 $s->alocacoes->colocar($candidacies[$i], Lugar::linha($line), new Mudanca($hr, mesmoAssim: true, motivo: 'Preparado para o teste'));
+            }
+            if ($code === 'impede') {
+                // She works in Segurança on the second day, and then HR decided that she may not. Nobody can tell her anything until that is solved.
+                $s->alocacoes->colocar($candidacies[0], Lugar::linha($ask('seguranca', $days[1], 1)), new Mudanca($hr, mesmoAssim: true, motivo: 'Preparado para o teste'));
+                $s->relacoes->restringir($s->relacoes->ler($people['impede1'][0], PROGRAM)['relacao_id'], 'Preparado para o teste', $hr, [], [$s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'seguranca')]);
             }
         }
     },

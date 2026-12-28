@@ -250,6 +250,8 @@ wait in the queue and shows them, with their links.
 | `/gestao/voluntarios/selecao?prog=BAJA&rodada=…` | the selection of a round: each step in order, where it stands, and what is missing |
 | `…/selecao/ajustes`, `…/pedidos`, `…/regras` | its steps: hours and limits; the people head judges asked for; the rules, with the draft and the version that applies |
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
+| `…/selecao/alocacao`, `…/alocacao/pessoas` | once the result is out: who works where on each day, by place and by person; changing it, and including somebody who never signed up |
+| `…/alocacao/avisos`, `…/preencher`, `…/grupos` | telling people, and their answers; filling several places at once; the WhatsApp group and the note of each activity |
 | `…/selecao/alocacao/papeis`, `…/alocacao/historico` | roles of the judge area to give or to take away; after the event, what each person did goes into their history |
 | `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
 | `/gestao/cozinha?rodada=…`, `/gestao/cozinha/nomes?rodada=…` | what the caterer cooks, by restriction and day, with nobody's name; and who wrote what, to give it a name |
@@ -271,11 +273,17 @@ wait in the queue and shows them, with their links.
   API decides what each gets: a leader only the lines with an activity of theirs,
   and no limit nor who has a place before the result is out. A line keeps its
   place until the page is opened again (`demandBoard.svelte.ts`).
+- **Every change of the allocation goes the same way:** the server says what would
+  happen, HR reads it, and it is saved with the mark of what they read
+  (`allocationChange.svelte.ts`, `components/StepDialog.svelte`). What only HR reads
+  and what the person will read are two boxes that look different on purpose.
+  `inclusion.ts` makes the same steps work for somebody who never signed up.
 - **Beside a phone goes `WhatsAppButton.svelte`.** It shows nothing when the phone
   is missing or does not work. The number goes only to WhatsApp's address.
 
 In the test stack, log in as `vol-rh-computador` (decides and reads everything)
 or `vol-gerente-computador` (sees, does not decide), password `123456`.
+`vol-balcao-computador` may also include somebody who never signed up.
 `vol-lider-computador` leads an activity whose result is out.
 
 ## Início, the front page
