@@ -1717,6 +1717,227 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who works where, on each day: every day, every place and everybody */
+        get: operations["getAllocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The places somebody had, and everything they were told and answered */
+        get: operations["getPersonAllocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/who": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who could go to one place, whoever fits first */
+        post: operations["listWhoCouldGo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rehearses a change of the allocation, or makes it. Telling people in the same step needs voluntario.approve too */
+        post: operations["changeAllocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/was-saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The answer to a change was lost on the way: did it work? */
+        post: operations["wasAllocationSaved"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/left": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who has a place and nothing to do on a day, for the default activity */
+        get: operations["getWhoIsLeft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People for the empty places. Only who fits with nothing to confirm */
+        get: operations["suggestAllocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts people in the places HR ticked among the suggestions. They are not told */
+        post: operations["acceptSuggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everybody with a place: what they would read, what changed since they were told, and what they answered */
+        get: operations["getAllocationMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/tell": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends people their activities: they read them and get the e-mail */
+        post: operations["tellAllocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes down an answer that did not come by the page */
+        post: operations["writeDownAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/guidance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The WhatsApp group and the note of each activity this user may write in */
+        get: operations["getGuidance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/guidance/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the WhatsApp group and the note of one activity */
+        post: operations["saveGuidance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/people": {
         parameters: {
             query?: never;
@@ -2756,6 +2977,384 @@ export interface components {
          * @enum {unknown}
          */
         ItemKind: "perguntas" | "confirmacao" | "alocacao" | "documento" | "equipe";
+        /** @description Before the result is published there are no lines and no people */
+        Allocation: {
+            id: number;
+            name: string;
+            event: number;
+            event_name: string;
+            /** @enum {unknown} */
+            kind: "presenca" | "entrega";
+            from: string | null;
+            to: string | null;
+            linked_event: string | null;
+            published_at: string | null;
+            /** @description How many people have something to be told */
+            untold: number;
+            /** @description How many were told anything so far */
+            told: number;
+            /** @description Whether this user may tell people */
+            may_tell: boolean;
+            /** @description On our clock */
+            now: {
+                day: string;
+                time: string;
+            };
+            /** @description Empty for reports */
+            days: string[];
+            hours: components["schemas"]["DayHours"] | null;
+            activities: {
+                id: number;
+                name: string;
+                level: number;
+            }[];
+            lines: components["schemas"]["AllocationLine"][];
+            people: components["schemas"]["AllocatedPerson"][];
+        };
+        /**
+         * @description asked: of the demand. extra: made by hand. default: the default activity of the day
+         * @enum {unknown}
+         */
+        AllocationKind: "asked" | "extra" | "default";
+        AllocationLine: {
+            id: number;
+            kind: components["schemas"]["AllocationKind"];
+            day: string | null;
+            from: string | null;
+            to: string | null;
+            activities: components["schemas"]["IdAndName"][];
+            committee: boolean;
+            rank: {
+                id: number;
+                name: string;
+                only: boolean;
+            } | null;
+            credential: components["schemas"]["IdAndName"] | null;
+            note: string | null;
+            is_closed: boolean;
+            /** @description Of a default activity: its maximum, or null */
+            places: number | null;
+            missing: number;
+            placed: {
+                person: number;
+                /** @description Only when they came in the middle of the day */
+                since: string | null;
+                /** @description What is not right now */
+                warnings: string[];
+                /** @description It can no longer be confirmed */
+                must_move: boolean;
+            }[];
+        };
+        AllocatedPerson: {
+            /** @description Their candidacy in this round */
+            id: number;
+            name: string;
+            nickname: string | null;
+            role: string | null;
+            photo: string | null;
+            phone: string | null;
+            /** @description That they come to the event */
+            has_confirmed: boolean;
+            /** @description Days on which they can come and have nothing to do */
+            free: {
+                day: string;
+                periods: {
+                    from: string;
+                    to: string;
+                    note: string | null;
+                }[];
+            }[];
+        };
+        /** @description One day, as the volunteer reads it */
+        AllocationDay: {
+            day: string | null;
+            from: string | null;
+            to: string | null;
+            activities: string[];
+            /** @description What they already did that day, before a change */
+            done: {
+                from: string;
+                to: string;
+                activities: string[];
+            }[];
+        };
+        AllocationDayChange: {
+            day: string | null;
+            before: components["schemas"]["AllocationDay"] | null;
+            now: components["schemas"]["AllocationDay"] | null;
+        };
+        AllocationAnswer: {
+            /** @enum {unknown} */
+            answer: "confirmed" | "cannot";
+            days: string[];
+            comment: string | null;
+            /** @description Who of HR wrote it down. Null: they answered on their page */
+            written_by: string | null;
+            at: string;
+        };
+        PersonAllocation: {
+            places: {
+                day: string | null;
+                kind: components["schemas"]["AllocationKind"];
+                activities: string[];
+                from_selection: boolean;
+                by: string | null;
+                at: string | null;
+                /** @description Only HR reads it */
+                reason: string | null;
+                worked: {
+                    from: string | null;
+                    to: string | null;
+                } | null;
+                left: {
+                    by: string | null;
+                    at: string | null;
+                    reason: string | null;
+                } | null;
+            }[];
+            /** @description Newest first */
+            told: {
+                number: number;
+                at: string;
+                by: string | null;
+                /** @description What HR wrote to them */
+                message: string | null;
+                days: components["schemas"]["AllocationDay"][];
+                answers: components["schemas"]["AllocationAnswer"][];
+            }[];
+        };
+        WhoCouldGo: {
+            people: {
+                person: number;
+                /** @description Events in these activities */
+                experience: number;
+                /** @description Their first choice is 1 */
+                preference: number | null;
+                /** @description How many they have already */
+                days: number;
+                /** @description Empty: they fit */
+                warnings: string[];
+            }[];
+        };
+        /** @description Where somebody goes. "hours" only when they are not those of a normal day */
+        AllocationTarget: {
+            /** @constant */
+            kind: "line";
+            line: number;
+        } | {
+            /** @constant */
+            kind: "activity";
+            activity: number;
+            day: string | null;
+            hours?: components["schemas"]["DayHours"] | null;
+        } | {
+            /** @constant */
+            kind: "default";
+            day: string;
+        } | {
+            /** @constant */
+            kind: "nowhere";
+        };
+        /** @description Each names the place the person was on, so that an old page is refused */
+        AllocationChange: {
+            /** @constant */
+            kind: "place";
+            person: number;
+            to: components["schemas"]["AllocationTarget"];
+        } | {
+            /** @constant */
+            kind: "move";
+            person: number;
+            line: number;
+            to: components["schemas"]["AllocationTarget"];
+        } | {
+            /** @constant */
+            kind: "remove";
+            person: number;
+            line: number;
+            to: components["schemas"]["AllocationTarget"];
+        } | {
+            /** @constant */
+            kind: "swap";
+            person: number;
+            line: number;
+            other: number;
+            other_line: number;
+        } | {
+            /** @constant */
+            kind: "replace";
+            person: number;
+            line: number;
+            enters: number;
+            /** @description Where the one who leaves goes */
+            to: components["schemas"]["AllocationTarget"];
+        } | {
+            /** @constant */
+            kind: "left";
+            day: string;
+            people: number[];
+        };
+        AllocationChanged: {
+            /** @description False in a rehearsal, and when somebody cannot be told: then nothing was saved, for anybody */
+            saved: boolean;
+            mark: string;
+            at: string;
+            /** @description The hour on our clock */
+            time: string;
+            /** @description What HR has to read and confirm */
+            confirm: string[];
+            /** @description It makes an extra place: a reason is required */
+            is_extra: boolean;
+            people: {
+                person: number;
+                name: string;
+                nickname: string | null;
+                photo: string | null;
+                phone: string | null;
+                changes: components["schemas"]["AllocationDayChange"][];
+                /** @description They were never told these: a new sending tells them too */
+                earlier_changes: components["schemas"]["AllocationDayChange"][];
+                confirm: string[];
+                /** @description Ask until when they worked, with this hour filled in. Null: do not ask */
+                worked_until: string | null;
+                /** @description Telling them sends something new. Only then a message can go */
+                would_be_told: boolean;
+                told: boolean;
+                /** @description Why */
+                cannot_tell: string | null;
+            }[];
+            board: components["schemas"]["Allocation"] | null;
+        };
+        AllocationWasSaved: {
+            saved: boolean;
+            told_people: number[];
+            board: components["schemas"]["Allocation"];
+        };
+        PersonLeft: {
+            person: number;
+            name: string;
+            nickname: string | null;
+            role: string | null;
+            photo: string | null;
+            /** @description Why they do not go there */
+            reasons: string[];
+        };
+        WhoIsLeft: {
+            activity: string;
+            limit: number | null;
+            /** @description How many more it takes. Null: no maximum */
+            room: number | null;
+            fit: components["schemas"]["PersonLeft"][];
+            do_not_fit: components["schemas"]["PersonLeft"][];
+            /** @description How many cannot come that day */
+            cannot_come: number;
+        };
+        AllocationSuggestions: {
+            suggestions: {
+                person: number;
+                line: number;
+                name: string;
+                day: string | null;
+                activities: string[];
+                experience: number;
+                preference: number | null;
+            }[];
+        };
+        AllocationAccepted: {
+            placed: number;
+            refused: {
+                person: number;
+                line: number;
+                why: string;
+            }[];
+            /** @description How many people have something to be told */
+            untold: number;
+            /** @description How many were told anything so far */
+            told: number;
+        };
+        /** @enum {unknown} */
+        AllocationSituation: "nothing_to_do" | "never_told" | "changed" | "cannot" | "no_answer" | "confirmed";
+        AllocationMessage: {
+            id: number;
+            name: string;
+            nickname: string | null;
+            photo: string | null;
+            phone: string | null;
+            situation: components["schemas"]["AllocationSituation"];
+            /** @description There is something to tell them */
+            is_untold: boolean;
+            mark: string;
+            /** @description What they would read now */
+            days: components["schemas"]["AllocationDay"][];
+            /** @description Since they were told last */
+            changes: components["schemas"]["AllocationDayChange"][];
+            /** @description Why */
+            cannot_tell: string | null;
+            told_at: string | null;
+            answer: components["schemas"]["AllocationAnswer"] | null;
+        };
+        AllocationMessages: {
+            id: number;
+            name: string;
+            event: number;
+            event_name: string;
+            /** @enum {unknown} */
+            kind: "presenca" | "entrega";
+            from: string | null;
+            to: string | null;
+            linked_event: string | null;
+            published_at: string | null;
+            may_tell: boolean;
+            /** @description How many people have something to be told */
+            untold: number;
+            /** @description How many were told anything so far */
+            told: number;
+            people: components["schemas"]["AllocationMessage"][];
+        };
+        AllocationTold: {
+            sent: number;
+            id: number;
+            name: string;
+            event: number;
+            event_name: string;
+            /** @enum {unknown} */
+            kind: "presenca" | "entrega";
+            from: string | null;
+            to: string | null;
+            linked_event: string | null;
+            published_at: string | null;
+            may_tell: boolean;
+            /** @description How many people have something to be told */
+            untold: number;
+            /** @description How many were told anything so far */
+            told: number;
+            people: components["schemas"]["AllocationMessage"][];
+        };
+        /** @description Whoever has the link of a group can enter it. Never in a log or an e-mail */
+        Guidance: {
+            id: number;
+            name: string;
+            event: number;
+            event_name: string;
+            /** @enum {unknown} */
+            kind: "presenca" | "entrega";
+            from: string | null;
+            to: string | null;
+            linked_event: string | null;
+            published_at: string | null;
+            activities: {
+                id: number;
+                name: string;
+                level: number;
+                whatsapp: string | null;
+                note: string | null;
+                /** @description What the people there read. It may come from an activity above */
+                read: {
+                    whatsapp: string | null;
+                    note: string | null;
+                };
+            }[];
+        };
         RoundItems: {
             id: number;
             name: string;
@@ -7381,6 +7980,447 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenPlaces"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAllocation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Allocation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPersonAllocation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+                /** @description Their candidacy in this round */
+                person: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAllocation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listWhoCouldGo: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    line: number;
+                };
+            };
+        };
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhoCouldGo"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    changeAllocation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    change: components["schemas"]["AllocationChange"];
+                    /** @description Only says what would happen */
+                    rehearsal: boolean;
+                    /** @description Only HR reads it. Required for an extra place, and with "confirmed" */
+                    reason?: string;
+                    /** @description HR read what is in "confirm", and goes on */
+                    confirmed?: boolean;
+                    /** @description Tells the people it touches, in the same step */
+                    tell?: boolean;
+                    /** @description With "tell": change these, and do not tell them */
+                    without_telling?: number[];
+                    /** @description By person: "10:42", or false for who did not work */
+                    worked_until?: {
+                        [key: string]: string | boolean;
+                    };
+                    /** @description By person, with "tell": what HR writes TO them. On their page and in the e-mail. Refused for whoever would not be told */
+                    messages?: {
+                        [key: string]: string;
+                    };
+                    /** @description Of the rehearsal. Required to save */
+                    mark?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description With "rehearsal", nothing was saved. Without it, look at "saved" */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationChanged"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    wasAllocationSaved: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description "at" of the rehearsal */
+                    since: string;
+                    people: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationWasSaved"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getWhoIsLeft: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhoIsLeft"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    suggestAllocation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationSuggestions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    acceptSuggestions: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    chosen: {
+                        person: number;
+                        line: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description What is not possible any more was left out, and is named */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationAccepted"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAllocationMessages: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationMessages"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    tellAllocation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    people: {
+                        id: number;
+                        /** @description What HR saw that they would read */
+                        mark: string;
+                    }[];
+                    /** @description The same for everybody. They read it */
+                    message?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Everybody was told, or nobody */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationTold"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    writeDownAnswer: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    person: number;
+                    /** @description "told_at" that was on the screen: the answer is about that */
+                    seen: string | null;
+                    /** @enum {unknown} */
+                    answer: "confirmed" | "cannot";
+                    /** @description On which days they cannot */
+                    days?: string[];
+                    /** @description What they said, and to whom. Only HR reads it */
+                    comment: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationMessages"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getGuidance: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Guidance"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveGuidance: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    activity: number;
+                    seen: {
+                        whatsapp: string | null;
+                        note: string | null;
+                    };
+                    /** @description https://chat.whatsapp.com/... or empty */
+                    whatsapp: string;
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Guidance"];
                 };
             };
             default: components["responses"]["Error"];
