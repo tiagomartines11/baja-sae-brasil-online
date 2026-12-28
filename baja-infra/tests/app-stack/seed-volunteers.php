@@ -147,6 +147,12 @@ foreach (['celular', 'computador', 'celular', 'computador'] as $n => $device) {
     }
     unset($campaigns);
 }
+// And the ones whose people HR moves from place to place: see seed-allocation.php.
+$allocation = require __DIR__ . '/seed-allocation.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, $allocation['campaigns']($device, $models[0][0], $base['campanhas'][1]));
+    array_push($signup['campanhas'], ...$allocation['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
+}
 $signup['campanhas'][0]['publico'] = 'formados';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
@@ -351,6 +357,9 @@ foreach (['celular', 'computador'] as $device) {
     $staff($u('rh2'), PROGRAM, 'volunteer_hr');
     $staff($u('gerente'), PROGRAM, 'volunteer_manager');
     $staff($u('aero'), 'AERO', 'volunteer_hr');
+    // At the event's desk, where somebody who never signed up may get a place.
+    $staff($u('balcao'), PROGRAM, 'volunteer_hr', 'volunteer_late_includer');
+    $onFile("Ugo Avulso $device", "avulso-$device@exemplo.invalid");
     $account($u('contanova'));
     $waiting = static function (string $who, string $name, array $change = []) use ($register, $newcomer, $u, $device, $fakeCpf, &$told): int {
         $cpf = $fakeCpf();
@@ -499,6 +508,7 @@ foreach (['celular', 'computador'] as $device) {
         }
     }
     $db->executar('UPDATE pessoa_formacao SET ano_conclusao = ? WHERE pessoa_id = ?', [(int) date('Y') - 1, $three['espera3']]);
+    $allocation['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');

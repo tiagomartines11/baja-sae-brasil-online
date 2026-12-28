@@ -105,6 +105,24 @@ final class WhoMayTest extends HrApiTestCase
             '/round/waitlist' => "&round=$round",
             '/round/waitlist/people' => ['round' => $round, 'line' => 1, 'filters' => (object) [], 'page' => 1],
             '/round/waitlist/call' => ['round' => $round, 'person' => 1, 'lines' => [1], 'reason' => 'Texto', 'warnings' => null],
+            // The allocation (part 5)
+            '/round/allocation' => "&round=$round",
+            '/round/allocation/person' => "&round=$round&person=1",
+            '/round/allocation/who' => ['round' => $round, 'line' => 1],
+            '/round/allocation/change' => ['round' => $round, 'change' => ['kind' => 'place', 'person' => 1, 'to' => ['kind' => 'line', 'line' => 1]], 'rehearsal' => true],
+            '/round/allocation/was-saved' => ['round' => $round, 'since' => '2099-01-10T10:00:00-03:00', 'people' => [1]],
+            '/round/allocation/left' => "&round=$round&day=2099-03-20",
+            '/round/allocation/suggestions' => "&round=$round",
+            '/round/allocation/accept' => ['round' => $round, 'chosen' => [['person' => 1, 'line' => 1]]],
+            '/round/allocation/messages' => "&round=$round",
+            '/round/allocation/tell' => ['round' => $round, 'people' => [['id' => 1, 'mark' => 'x']]],
+            '/round/allocation/answer' => ['round' => $round, 'person' => 1, 'seen' => null, 'answer' => 'confirmed', 'comment' => 'Texto'],
+            // Somebody who never signed up
+            '/round/allocation/include/find' => ['round' => $round, 'by' => 'email', 'typed' => 'ana@exemplo.invalid'],
+            '/round/allocation/include' => ['round' => $round, 'who' => ['record' => 1], 'to' => ['kind' => 'default', 'day' => '2099-03-20'], 'rehearsal' => true],
+            '/round/allocation/include/link' => ['round' => $round, 'person' => 1],
+            '/round/guidance' => "&round=$round",
+            '/round/guidance/save' => ['round' => $round, 'activity' => 1, 'seen' => ['whatsapp' => null, 'note' => null], 'whatsapp' => '', 'note' => ''],
             '/round/people' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
             '/round/people/decide' => ['round' => $round, 'person' => 1, 'seen' => 'inscrito', 'to' => 'recusado', 'reason' => 'Texto'],
             '/round/people/changes' => "&round=$round&person=1",
@@ -142,7 +160,7 @@ final class WhoMayTest extends HrApiTestCase
         $pair = (int) $this->banco->valor('SELECT duplicata_id FROM pessoa_duplicata');
         $volunteer = $this->account('curiosa');
         $elsewhere = $this->with('volunteer_hr', 'AERO', 'fora');
-        foreach (['volunteer_cpf_reader', 'volunteer_sensitive_reader'] as $role) {
+        foreach (['volunteer_cpf_reader', 'volunteer_sensitive_reader', 'volunteer_late_includer'] as $role) {
             $this->with($role, 'AERO', 'fora');
         }
         [$requests, $noOne] = [$this->requests($ana, $this->campanha, $pair, $this->rodada), $this->requests(999999999, 999999999, 999999999, 999999999)];
@@ -246,7 +264,7 @@ final class WhoMayTest extends HrApiTestCase
     /** voluntario.manage exists on events too, but registrations are of a program: each endpoint must ask there. */
     public function testEveryEndpointAsksForAVolunteerPermission(): void
     {
-        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE, Permission::VOLUNTARIO_DEMAND]);
+        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE, Permission::VOLUNTARIO_DEMAND, Permission::VOLUNTARIO_INCLUDE_LATE]);
         foreach (Endpoints::all() as $endpoint) {
             if (str_starts_with($endpoint->path, RegistrationEndpoints::PATH) && !in_array(substr($endpoint->path, strlen(RegistrationEndpoints::PATH)), self::OWN, true)) {
                 $this->assertContains($endpoint->access->name, $permissions, $endpoint->path);

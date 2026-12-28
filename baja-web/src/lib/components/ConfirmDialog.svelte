@@ -13,6 +13,7 @@
 		cancelLabel = 'Cancelar',
 		errorLines = 2,
 		confirm,
+		receipt = '',
 		onclose,
 		children
 	}: {
@@ -25,6 +26,12 @@
 		errorLines?: number;
 		/** What to do. Throws when it was not done. Without it, the dialog is only to read. */
 		confirm?: () => Promise<void>;
+		/**
+		 * What to say once it is done. With it, the dialog stays until the person
+		 * presses "Pronto". For a page where rows change their height: it shows the
+		 * change when the dialog closes, as an answer to a press, and not by itself.
+		 */
+		receipt?: string;
 		/** Closed, whether it was done or not. */
 		onclose: () => void;
 		children: Snippet;
@@ -33,6 +40,10 @@
 	let dialog = $state<HTMLDialogElement>();
 	let isBusy = $state(false);
 	let error = $state('');
+	let isDone = $state(false);
+	let text = $state<HTMLElement>();
+	/** The dialog keeps its size when it is done. */
+	let height = $state(0);
 
 	// It exists only while it is open: whoever uses it puts it in an {#if}.
 	$effect(() => dialog?.showModal());
@@ -42,7 +53,8 @@
 		error = '';
 		try {
 			await confirm?.();
-			dialog?.close();
+			if (receipt === '') dialog?.close();
+			else [height, isDone] = [text?.clientHeight ?? 0, true];
 		} catch (cause) {
 			if (!(cause instanceof ApiError)) error = 'Não deu certo. Tente de novo em instantes.';
 			// With a field or two in the dialog, "confira os campos" is not needed.
@@ -55,12 +67,15 @@
 
 <dialog bind:this={dialog} aria-labelledby="confirm-title" {onclose}>
 	<h2 id="confirm-title">{title}</h2>
-	<div class="text">{@render children()}</div>
+	<div class="text" bind:this={text} style:min-height="{height}px">{#if isDone}<p role="status">{receipt}</p>{:else}{@render children()}{/if}</div>
 	<!-- Always the same height, so that a message does not push the buttons. -->
 	<p class="error" role="alert" style:min-height="{errorLines * 24}px">{error}</p>
 	<div class="actions">
-		{#if confirm !== undefined}<button type="button" class="button primary" disabled={isBusy} onclick={press}>{isBusy ? busyLabel : confirmLabel}</button>{/if}
-		<button type="button" class="button quiet" disabled={isBusy} onclick={() => dialog?.close()}>{cancelLabel}</button>
+		{#if isDone}
+			<!-- svelte-ignore a11y_autofocus (the button that was pressed is gone, and this one took its place) -->
+			<button type="button" class="button primary" autofocus onclick={() => dialog?.close()}>Pronto</button>
+		{:else if confirm !== undefined}<button type="button" class="button primary" disabled={isBusy} onclick={press}>{isBusy ? busyLabel : confirmLabel}</button>{/if}
+		{#if !isDone}<button type="button" class="button quiet" disabled={isBusy} onclick={() => dialog?.close()}>{cancelLabel}</button>{/if}
 	</div>
 </dialog>
 

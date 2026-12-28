@@ -44,7 +44,7 @@ export interface Step {
 }
 
 export function stepsOf(round: RoundOverview): Step[] {
-	return [settingsStep(round), demandStep(round), requestsStep(round), rulesStep(round), selectionStep(round), publishingStep(round), waitlistStep(round), itemsStep(round), peopleStep()];
+	return [settingsStep(round), demandStep(round), requestsStep(round), rulesStep(round), selectionStep(round), publishingStep(round), allocationStep(round), waitlistStep(round), itemsStep(round), peopleStep()];
 }
 
 function settingsStep({ kind, hours, limit }: RoundOverview): Step {
@@ -106,6 +106,11 @@ function publishingStep({ published_at }: RoundOverview): Step {
 }
 
 /** The ones of after the result. They are used until the event ends, so none is ever "done". */
+function allocationStep({ published_at }: RoundOverview): Step {
+	const step = { name: 'Alocação', page: 'alocacao', flag: 'neutral' } as const;
+	return published_at === null ? { ...step, state: 'Depois da publicação', text: 'Para dizer quem faz o quê em cada dia, e avisar as pessoas.' } : { ...step, flag: 'info', state: 'Em uso', text: 'Veja e mude quem faz o quê em cada dia, e avise as pessoas.' };
+}
+
 function waitlistStep({ published_at }: RoundOverview): Step {
 	const step = { name: 'Lista de espera', page: 'espera', flag: 'neutral' } as const;
 	return published_at === null ? { ...step, state: 'Depois da publicação', text: 'Para chamar alguém quando faltar gente.' } : { ...step, flag: 'info', state: 'Em uso', text: 'Chame alguém para cada lugar vazio.' };

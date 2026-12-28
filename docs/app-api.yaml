@@ -2923,6 +2923,411 @@ paths:
               schema:
                 $ref: '#/components/schemas/OpenPlaces'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation:
+    get:
+      summary: 'Who works where, on each day: every day, every place and everybody'
+      operationId: getAllocation
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Allocation'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/person:
+    get:
+      summary: 'The places somebody had, and everything they were told and answered'
+      operationId: getPersonAllocation
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+        - { name: person, in: query, required: true, description: 'Their candidacy in this round', schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonAllocation'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/who:
+    post:
+      summary: 'Who could go to one place, whoever fits first'
+      operationId: listWhoCouldGo
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, line]
+              properties:
+                round: { type: integer }
+                line: { type: integer }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhoCouldGo'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/change:
+    post:
+      summary: 'Rehearses a change of the allocation, or makes it. Telling people in the same step needs voluntario.approve too'
+      operationId: changeAllocation
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, change, rehearsal]
+              properties:
+                round: { type: integer }
+                change: { $ref: '#/components/schemas/AllocationChange' }
+                rehearsal: { type: boolean, description: 'Only says what would happen' }
+                reason: { type: string, maxLength: 500, description: 'Only HR reads it. Required for an extra place, and with "confirmed"' }
+                confirmed: { type: boolean, description: 'HR read what is in "confirm", and goes on' }
+                tell: { type: boolean, description: 'Tells the people it touches, in the same step' }
+                without_telling: { type: array, items: { type: integer }, description: 'With "tell": change these, and do not tell them' }
+                worked_until: { type: object, additionalProperties: { type: [string, boolean] }, description: 'By person: "10:42", or false for who did not work' }
+                messages: { type: object, additionalProperties: { type: string, maxLength: 500 }, description: 'By person, with "tell": what HR writes TO them. On their page and in the e-mail. Refused for whoever would not be told' }
+                mark: { type: string, description: 'Of the rehearsal. Required to save' }
+      responses:
+        '200':
+          description: 'With "rehearsal", nothing was saved. Without it, look at "saved"'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationChanged'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/was-saved:
+    post:
+      summary: 'The answer to a change was lost on the way: did it work?'
+      operationId: wasAllocationSaved
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, since, people]
+              properties:
+                round: { type: integer }
+                since: { type: string, description: '"at" of the rehearsal' }
+                people: { type: array, minItems: 1, items: { type: integer } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationWasSaved'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/left:
+    get:
+      summary: 'Who has a place and nothing to do on a day, for the default activity'
+      operationId: getWhoIsLeft
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+        - { name: day, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhoIsLeft'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/suggestions:
+    get:
+      summary: 'People for the empty places. Only who fits with nothing to confirm'
+      operationId: suggestAllocation
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationSuggestions'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/accept:
+    post:
+      summary: 'Puts people in the places HR ticked among the suggestions. They are not told'
+      operationId: acceptSuggestions
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, chosen]
+              properties:
+                round: { type: integer }
+                chosen: { type: array, minItems: 1, items: { type: object, additionalProperties: false, required: [person, line], properties: { person: { type: integer }, line: { type: integer } } } }
+      responses:
+        '200':
+          description: 'What is not possible any more was left out, and is named'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationAccepted'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/messages:
+    get:
+      summary: 'Everybody with a place: what they would read, what changed since they were told, and what they answered'
+      operationId: getAllocationMessages
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationMessages'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/tell:
+    post:
+      summary: 'Sends people their activities: they read them and get the e-mail'
+      operationId: tellAllocation
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, people]
+              properties:
+                round: { type: integer }
+                people: { type: array, minItems: 1, items: { type: object, additionalProperties: false, required: [id, mark], properties: { id: { type: integer }, mark: { type: string, description: 'What HR saw that they would read' } } } }
+                message: { type: string, maxLength: 500, description: 'The same for everybody. They read it' }
+      responses:
+        '200':
+          description: 'Everybody was told, or nobody'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationTold'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/answer:
+    post:
+      summary: 'Writes down an answer that did not come by the page'
+      operationId: writeDownAnswer
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, person, seen, answer, comment]
+              properties:
+                round: { type: integer }
+                person: { type: integer }
+                seen: { type: [string, 'null'], description: '"told_at" that was on the screen: the answer is about that' }
+                answer: { enum: [confirmed, cannot] }
+                days: { type: array, items: { type: string }, description: 'On which days they cannot' }
+                comment: { type: string, maxLength: 500, description: 'What they said, and to whom. Only HR reads it' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationMessages'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/include/find:
+    post:
+      summary: 'Is somebody who never signed up here already? Needs voluntario.manage too. Few searches a minute'
+      operationId: findSomebodyToInclude
+      x-access: permission:voluntario.include_late
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, by, typed]
+              properties:
+                round: { type: integer }
+                by: { enum: [cpf, email, phone] }
+                typed: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [people]
+                properties:
+                  people: { type: array, items: { $ref: '#/components/schemas/FoundToInclude' }, description: 'Empty: not found, or a record this user may not see' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/include:
+    post:
+      summary: 'Gives a place to somebody who never signed up, or says what would happen. Needs voluntario.manage too, and voluntario.approve to tell them'
+      operationId: includeSomebody
+      x-access: permission:voluntario.include_late
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, who, to, rehearsal]
+              properties:
+                round: { type: integer }
+                who: { $ref: '#/components/schemas/WhoIsIncluded' }
+                teams: { oneOf: [{ type: object, additionalProperties: false, required: [has_ties], properties: { has_ties: { type: boolean }, ties: { type: [string, 'null'] } } }, { type: 'null' }], description: 'What they said about ties with teams. Required for somebody typed in, and with "asks_teams"' }
+                to: { $ref: '#/components/schemas/AllocationTarget' }
+                rehearsal: { type: boolean, description: 'Only says what would happen' }
+                reason: { type: string, maxLength: 500, description: 'Only HR reads it. Required to save' }
+                confirmed: { type: boolean, description: 'HR read what is in "confirm", and goes on' }
+                tell: { type: boolean, description: 'Tells them what they do, in the same step' }
+                message: { type: string, maxLength: 500, description: 'With "tell": what HR writes TO them' }
+                mark: { type: string, description: 'Of the rehearsal. Required to save' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationIncluded'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/include/link:
+    post:
+      summary: 'Sends the link to complete the registration again. The one before stops working. Needs voluntario.include_late or voluntario.approve too'
+      operationId: sendInclusionLink
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, person]
+              properties:
+                round: { type: integer }
+                person: { type: integer }
+                email: { type: string, maxLength: 200, description: 'Only when the address was typed wrong, and nobody used the record yet' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sent]
+                properties:
+                  sent: { const: true }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/guidance:
+    get:
+      summary: 'The WhatsApp group and the note of each activity this user may write in'
+      operationId: getGuidance
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Guidance'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/guidance/save:
+    post:
+      summary: 'Changes the WhatsApp group and the note of one activity'
+      operationId: saveGuidance
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, activity, seen, whatsapp, note]
+              properties:
+                round: { type: integer }
+                activity: { type: integer }
+                seen: { type: object, additionalProperties: false, required: [whatsapp, note], properties: { whatsapp: { type: [string, 'null'] }, note: { type: [string, 'null'] } } }
+                whatsapp: { type: string, description: 'https://chat.whatsapp.com/... or empty' }
+                note: { type: string }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Guidance'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/people:
     post:
       summary: 'Everybody of a round, in whatever state'
@@ -2941,7 +3346,7 @@ paths:
               required: [round, filters, page]
               properties:
                 round: { type: integer }
-                filters: { type: object, additionalProperties: false, properties: { state: { type: string }, text: { type: string, description: 'Part of a name, a nickname or an e-mail' } } }
+                filters: { type: object, additionalProperties: false, properties: { state: { type: string }, included: { enum: ['', all, must_complete], description: 'Only those HR put here without a sign-up: all of them, or who still has to complete the registration' }, text: { type: string, description: 'Part of a name, a nickname or an e-mail' } } }
                 page: { type: integer }
       responses:
         '200':
@@ -4392,6 +4797,298 @@ components:
         page: { type: integer }
         pages: { type: integer }
     ItemKind: { enum: [perguntas, confirmacao, alocacao, documento, equipe], description: 'alocacao: they confirm their activities and days, once these were sent to them. equipe: only staff tick it' }
+    Allocation:
+      type: object
+      additionalProperties: false
+      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, untold, told, may_tell, including, now, days, hours, activities, lines, people]
+      description: 'Before the result is published there are no lines and no people'
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        event: { type: integer }
+        event_name: { type: string }
+        kind: { enum: [presenca, entrega] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        linked_event: { type: [string, 'null'] }
+        published_at: { type: [string, 'null'] }
+        untold: { type: integer, description: 'How many people have something to be told' }
+        told: { type: integer, description: 'How many were told anything so far' }
+        may_tell: { type: boolean, description: 'Whether this user may tell people' }
+        including: { enum: [may, may_not, not_now], description: 'Somebody who never signed up: whether this user may, or it is not the time' }
+        now: { type: object, additionalProperties: false, required: [day, time], properties: { day: { type: string }, time: { type: string } }, description: 'On our clock' }
+        days: { type: array, items: { type: string }, description: 'Empty for reports' }
+        hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
+        activities: { type: array, items: { type: object, additionalProperties: false, required: [id, name, level], properties: { id: { type: integer }, name: { type: string }, level: { type: integer } } } }
+        lines: { type: array, items: { $ref: '#/components/schemas/AllocationLine' } }
+        people: { type: array, items: { $ref: '#/components/schemas/AllocatedPerson' } }
+    AllocationKind: { enum: [asked, extra, default], description: 'asked: of the demand. extra: made by hand. default: the default activity of the day' }
+    AllocationLine:
+      type: object
+      additionalProperties: false
+      required: [id, kind, day, from, to, activities, committee, rank, credential, note, is_closed, places, missing, placed]
+      properties:
+        id: { type: integer }
+        kind: { $ref: '#/components/schemas/AllocationKind' }
+        day: { type: [string, 'null'] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        activities: { type: array, items: { $ref: '#/components/schemas/IdAndName' } }
+        committee: { type: boolean }
+        rank: { oneOf: [{ type: object, additionalProperties: false, required: [id, name, only], properties: { id: { type: integer }, name: { type: string }, only: { type: boolean } } }, { type: 'null' }] }
+        credential: { oneOf: [{ $ref: '#/components/schemas/IdAndName' }, { type: 'null' }] }
+        note: { type: [string, 'null'] }
+        is_closed: { type: boolean }
+        places: { type: [integer, 'null'], description: 'Of a default activity: its maximum, or null' }
+        missing: { type: integer }
+        placed: { type: array, items: { type: object, additionalProperties: false, required: [person, since, warnings, must_move], properties: { person: { type: integer }, since: { type: [string, 'null'], description: 'Only when they came in the middle of the day' }, warnings: { type: array, items: { type: string }, description: 'What is not right now' }, must_move: { type: boolean, description: 'It can no longer be confirmed' } } } }
+    AllocatedPerson:
+      type: object
+      additionalProperties: false
+      required: [id, name, nickname, role, photo, phone, has_confirmed, included, free]
+      properties:
+        id: { type: integer, description: 'Their candidacy in this round' }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        role: { type: [string, 'null'] }
+        photo: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        has_confirmed: { type: boolean, description: 'That they come to the event' }
+        included: { oneOf: [{ $ref: '#/components/schemas/InclusionMark' }, { type: 'null' }] }
+        free: { type: array, items: { type: object, additionalProperties: false, required: [day, periods], properties: { day: { type: string }, periods: { type: array, items: { type: object, additionalProperties: false, required: [from, to, note], properties: { from: { type: string }, to: { type: string }, note: { type: [string, 'null'] } } } } } }, description: 'Days on which they can come and have nothing to do' }
+    AllocationDay:
+      type: object
+      additionalProperties: false
+      required: [day, from, to, activities, done]
+      description: 'One day, as the volunteer reads it'
+      properties:
+        day: { type: [string, 'null'] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        activities: { type: array, items: { type: string } }
+        done: { type: array, items: { type: object, additionalProperties: false, required: [from, to, activities], properties: { from: { type: string }, to: { type: string }, activities: { type: array, items: { type: string } } } }, description: 'What they already did that day, before a change' }
+    AllocationDayChange:
+      type: object
+      additionalProperties: false
+      required: [day, before, now]
+      properties:
+        day: { type: [string, 'null'] }
+        before: { oneOf: [{ $ref: '#/components/schemas/AllocationDay' }, { type: 'null' }] }
+        now: { oneOf: [{ $ref: '#/components/schemas/AllocationDay' }, { type: 'null' }] }
+    AllocationAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, days, comment, written_by, at]
+      properties:
+        answer: { enum: [confirmed, cannot] }
+        days: { type: array, items: { type: string } }
+        comment: { type: [string, 'null'] }
+        written_by: { type: [string, 'null'], description: 'Who of HR wrote it down. Null: they answered on their page' }
+        at: { type: string }
+    PersonAllocation:
+      type: object
+      additionalProperties: false
+      required: [places, told]
+      properties:
+        places: { type: array, items: { type: object, additionalProperties: false, required: [day, kind, activities, from_selection, by, at, reason, worked, left], properties: { day: { type: [string, 'null'] }, kind: { $ref: '#/components/schemas/AllocationKind' }, activities: { type: array, items: { type: string } }, from_selection: { type: boolean }, by: { type: [string, 'null'] }, at: { type: [string, 'null'] }, reason: { type: [string, 'null'], description: 'Only HR reads it' }, worked: { oneOf: [{ type: object, additionalProperties: false, required: [from, to], properties: { from: { type: [string, 'null'] }, to: { type: [string, 'null'] } } }, { type: 'null' }] }, left: { oneOf: [{ type: object, additionalProperties: false, required: [by, at, reason], properties: { by: { type: [string, 'null'] }, at: { type: [string, 'null'] }, reason: { type: [string, 'null'] } } }, { type: 'null' }] } } } }
+        told: { type: array, items: { type: object, additionalProperties: false, required: [number, at, by, message, days, answers], properties: { number: { type: integer }, at: { type: string }, by: { type: [string, 'null'] }, message: { type: [string, 'null'], description: 'What HR wrote to them' }, days: { type: array, items: { $ref: '#/components/schemas/AllocationDay' } }, answers: { type: array, items: { $ref: '#/components/schemas/AllocationAnswer' } } } }, description: 'Newest first' }
+    WhoCouldGo:
+      type: object
+      additionalProperties: false
+      required: [people]
+      properties:
+        people: { type: array, items: { type: object, additionalProperties: false, required: [person, experience, preference, days, warnings], properties: { person: { type: integer }, experience: { type: integer, description: 'Events in these activities' }, preference: { type: [integer, 'null'], description: 'Their first choice is 1' }, days: { type: integer, description: 'How many they have already' }, warnings: { type: array, items: { type: string }, description: 'Empty: they fit' } } } }
+    AllocationTarget:
+      description: 'Where somebody goes. "hours" only when they are not those of a normal day'
+      oneOf:
+        - { type: object, additionalProperties: false, required: [kind, line], properties: { kind: { const: line }, line: { type: integer } } }
+        - { type: object, additionalProperties: false, required: [kind, activity, day], properties: { kind: { const: activity }, activity: { type: integer }, day: { type: [string, 'null'] }, hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] } } }
+        - { type: object, additionalProperties: false, required: [kind, day], properties: { kind: { const: default }, day: { type: string } } }
+        - { type: object, additionalProperties: false, required: [kind], properties: { kind: { const: nowhere } } }
+    AllocationChange:
+      description: 'Each names the place the person was on, so that an old page is refused'
+      oneOf:
+        - { type: object, additionalProperties: false, required: [kind, person, to], properties: { kind: { const: place }, person: { type: integer }, to: { $ref: '#/components/schemas/AllocationTarget' } } }
+        - { type: object, additionalProperties: false, required: [kind, person, line, to], properties: { kind: { const: move }, person: { type: integer }, line: { type: integer }, to: { $ref: '#/components/schemas/AllocationTarget' } } }
+        - { type: object, additionalProperties: false, required: [kind, person, line, to], properties: { kind: { const: remove }, person: { type: integer }, line: { type: integer }, to: { $ref: '#/components/schemas/AllocationTarget' } } }
+        - { type: object, additionalProperties: false, required: [kind, person, line, other, other_line], properties: { kind: { const: swap }, person: { type: integer }, line: { type: integer }, other: { type: integer }, other_line: { type: integer } } }
+        - { type: object, additionalProperties: false, required: [kind, person, line, enters, to], properties: { kind: { const: replace }, person: { type: integer }, line: { type: integer }, enters: { type: integer }, to: { allOf: [{ $ref: '#/components/schemas/AllocationTarget' }], description: 'Where the one who leaves goes' } } }
+        - { type: object, additionalProperties: false, required: [kind, day, people], properties: { kind: { const: left }, day: { type: string }, people: { type: array, items: { type: integer } } } }
+    AllocationChanged:
+      type: object
+      additionalProperties: false
+      required: [saved, mark, at, time, confirm, is_extra, people, board]
+      properties:
+        saved: { type: boolean, description: 'False in a rehearsal, and when somebody cannot be told: then nothing was saved, for anybody' }
+        mark: { type: string }
+        at: { type: string }
+        time: { type: string, description: 'The hour on our clock' }
+        confirm: { type: array, items: { type: string }, description: 'What HR has to read and confirm' }
+        is_extra: { type: boolean, description: 'It makes an extra place: a reason is required' }
+        people: { type: array, items: { type: object, additionalProperties: false, required: [person, name, nickname, photo, phone, changes, earlier_changes, confirm, worked_until, would_be_told, told, cannot_tell], properties: { person: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, photo: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' } }, earlier_changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'They were never told these: a new sending tells them too' }, confirm: { type: array, items: { type: string } }, worked_until: { type: [string, 'null'], description: 'Ask until when they worked, with this hour filled in. Null: do not ask' }, would_be_told: { type: boolean, description: 'Telling them sends something new. Only then a message can go' }, told: { type: boolean }, cannot_tell: { type: [string, 'null'], description: 'Why' } } } }
+        board: { oneOf: [{ $ref: '#/components/schemas/Allocation' }, { type: 'null' }] }
+    AllocationIncluded:
+      type: object
+      additionalProperties: false
+      required: [saved, mark, at, time, confirm, is_extra, people, board, is_new, sends_link, notes, suggestions, similar]
+      properties:
+        saved: { type: boolean, description: 'False in a rehearsal, and when somebody cannot be told: then nothing was saved, for anybody' }
+        mark: { type: string }
+        at: { type: string }
+        time: { type: string, description: 'The hour on our clock' }
+        confirm: { type: array, items: { type: string }, description: 'What HR has to read and confirm' }
+        is_extra: { type: boolean, description: 'It makes an extra place: a reason is required' }
+        people: { type: array, items: { type: object, additionalProperties: false, required: [person, name, nickname, photo, phone, changes, earlier_changes, confirm, worked_until, would_be_told, told, cannot_tell], properties: { person: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, photo: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' } }, earlier_changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'They were never told these: a new sending tells them too' }, confirm: { type: array, items: { type: string } }, worked_until: { type: [string, 'null'], description: 'Ask until when they worked, with this hour filled in. Null: do not ask' }, would_be_told: { type: boolean, description: 'Telling them sends something new. Only then a message can go' }, told: { type: boolean }, cannot_tell: { type: [string, 'null'], description: 'Why' } } } }
+        board: { oneOf: [{ $ref: '#/components/schemas/Allocation' }, { type: 'null' }] }
+        is_new: { type: boolean, description: 'A record is made. In a rehearsal, also for one this user may not see' }
+        sends_link: { type: boolean, description: 'They get an e-mail to complete the registration' }
+        notes: { type: array, items: { type: string }, description: 'To show after it is saved' }
+        suggestions: { type: object, additionalProperties: { type: string }, description: 'By field: what they may have meant to type' }
+        similar: { type: array, items: { type: object, additionalProperties: false, required: [record, name, nickname, state, why, person, asks_teams, must_complete, same], properties: { record: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, state: { enum: [can_include, has_place, signed_up, cannot] }, why: { type: [string, 'null'] }, person: { type: [integer, 'null'] }, asks_teams: { type: boolean }, must_complete: { type: boolean }, same: { type: array, items: { enum: [email, phone] } } } }, description: 'It may be one of these: people with the same e-mail or phone' }
+    FoundToInclude:
+      type: object
+      additionalProperties: false
+      required: [record, name, nickname, state, why, person, asks_teams, must_complete]
+      properties:
+        record: { type: integer, description: 'Sent back in "who"' }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        state: { enum: [can_include, has_place, signed_up, cannot] }
+        why: { type: [string, 'null'], description: 'With "cannot"' }
+        person: { type: [integer, 'null'], description: 'Their candidacy in this round, with "has_place" and "signed_up"' }
+        asks_teams: { type: boolean, description: 'They never answered about ties with teams' }
+        must_complete: { type: boolean, description: 'They will get the link' }
+    WhoIsIncluded:
+      oneOf:
+        - { type: object, additionalProperties: false, required: [record], properties: { record: { type: integer } } }
+        - { type: object, additionalProperties: false, required: [name, phone, email], properties: { name: { type: string }, phone: { type: string }, email: { type: string }, cpf: { type: [string, 'null'] }, without_cpf: { type: boolean } }, description: 'Nobody was found. A CPF, or without_cpf' }
+    InclusionMark:
+      type: object
+      additionalProperties: false
+      required: [by, at, reason, must_complete]
+      description: 'HR put them in the round without a sign-up'
+      properties:
+        by: { type: [string, 'null'] }
+        at: { type: string }
+        reason: { type: string }
+        must_complete: { type: boolean, description: 'They did not complete their registration yet' }
+    AllocationWasSaved:
+      type: object
+      additionalProperties: false
+      required: [saved, told_people, board]
+      properties:
+        saved: { type: boolean }
+        told_people: { type: array, items: { type: integer } }
+        board: { $ref: '#/components/schemas/Allocation' }
+    PersonLeft:
+      type: object
+      additionalProperties: false
+      required: [person, name, nickname, role, photo, reasons]
+      properties:
+        person: { type: integer }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        role: { type: [string, 'null'] }
+        photo: { type: [string, 'null'] }
+        reasons: { type: array, items: { type: string }, description: 'Why they do not go there' }
+    WhoIsLeft:
+      type: object
+      additionalProperties: false
+      required: [activity, limit, room, fit, do_not_fit, cannot_come]
+      properties:
+        activity: { type: string }
+        limit: { type: [integer, 'null'] }
+        room: { type: [integer, 'null'], description: 'How many more it takes. Null: no maximum' }
+        fit: { type: array, items: { $ref: '#/components/schemas/PersonLeft' } }
+        do_not_fit: { type: array, items: { $ref: '#/components/schemas/PersonLeft' } }
+        cannot_come: { type: integer, description: 'How many cannot come that day' }
+    AllocationSuggestions:
+      type: object
+      additionalProperties: false
+      required: [suggestions]
+      properties:
+        suggestions: { type: array, items: { type: object, additionalProperties: false, required: [person, line, name, day, activities, experience, preference], properties: { person: { type: integer }, line: { type: integer }, name: { type: string }, day: { type: [string, 'null'] }, activities: { type: array, items: { type: string } }, experience: { type: integer }, preference: { type: [integer, 'null'] } } } }
+    AllocationAccepted:
+      type: object
+      additionalProperties: false
+      required: [placed, refused, untold, told]
+      properties:
+        placed: { type: integer }
+        refused: { type: array, items: { type: object, additionalProperties: false, required: [person, line, why], properties: { person: { type: integer }, line: { type: integer }, why: { type: string } } } }
+        untold: { type: integer, description: 'How many people have something to be told' }
+        told: { type: integer, description: 'How many were told anything so far' }
+    AllocationSituation: { enum: [nothing_to_do, never_told, changed, cannot, no_answer, confirmed] }
+    AllocationMessage:
+      type: object
+      additionalProperties: false
+      required: [id, name, nickname, photo, phone, situation, is_untold, mark, days, changes, cannot_tell, told_at, answer]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        photo: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        situation: { $ref: '#/components/schemas/AllocationSituation' }
+        is_untold: { type: boolean, description: 'There is something to tell them' }
+        mark: { type: string }
+        days: { type: array, items: { $ref: '#/components/schemas/AllocationDay' }, description: 'What they would read now' }
+        changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'Since they were told last' }
+        cannot_tell: { type: [string, 'null'], description: 'Why' }
+        told_at: { type: [string, 'null'] }
+        answer: { oneOf: [{ $ref: '#/components/schemas/AllocationAnswer' }, { type: 'null' }] }
+    AllocationMessages:
+      type: object
+      additionalProperties: false
+      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, may_tell, untold, told, people]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        event: { type: integer }
+        event_name: { type: string }
+        kind: { enum: [presenca, entrega] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        linked_event: { type: [string, 'null'] }
+        published_at: { type: [string, 'null'] }
+        may_tell: { type: boolean }
+        untold: { type: integer, description: 'How many people have something to be told' }
+        told: { type: integer, description: 'How many were told anything so far' }
+        people: { type: array, items: { $ref: '#/components/schemas/AllocationMessage' } }
+    AllocationTold:
+      type: object
+      additionalProperties: false
+      required: [sent, id, name, event, event_name, kind, from, to, linked_event, published_at, may_tell, untold, told, people]
+      properties:
+        sent: { type: integer }
+        id: { type: integer }
+        name: { type: string }
+        event: { type: integer }
+        event_name: { type: string }
+        kind: { enum: [presenca, entrega] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        linked_event: { type: [string, 'null'] }
+        published_at: { type: [string, 'null'] }
+        may_tell: { type: boolean }
+        untold: { type: integer, description: 'How many people have something to be told' }
+        told: { type: integer, description: 'How many were told anything so far' }
+        people: { type: array, items: { $ref: '#/components/schemas/AllocationMessage' } }
+    Guidance:
+      type: object
+      additionalProperties: false
+      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, activities]
+      description: 'Whoever has the link of a group can enter it. Never in a log or an e-mail'
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        event: { type: integer }
+        event_name: { type: string }
+        kind: { enum: [presenca, entrega] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        linked_event: { type: [string, 'null'] }
+        published_at: { type: [string, 'null'] }
+        activities: { type: array, items: { type: object, additionalProperties: false, required: [id, name, level, whatsapp, note, read], properties: { id: { type: integer }, name: { type: string }, level: { type: integer }, whatsapp: { type: [string, 'null'] }, note: { type: [string, 'null'] }, read: { type: object, additionalProperties: false, required: [whatsapp, note], properties: { whatsapp: { type: [string, 'null'] }, note: { type: [string, 'null'] } }, description: 'What the people there read. It may come from an activity above' } } } }
     RoundItems:
       type: object
       additionalProperties: false
@@ -4511,7 +5208,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, role, phone, position, state, places, may_become]
+            required: [id, registration, name, nickname, role, phone, position, state, included, places, may_become]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'] }
@@ -4521,6 +5218,7 @@ components:
               phone: { type: [string, 'null'] }
               position: { type: [integer, 'null'], description: 'On the waitlist' }
               state: { $ref: '#/components/schemas/InternalState' }
+              included: { oneOf: [{ $ref: '#/components/schemas/InclusionMark' }, { type: 'null' }] }
               places:
                 type: array
                 items:
