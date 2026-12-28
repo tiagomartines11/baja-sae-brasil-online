@@ -1,6 +1,6 @@
 # Volunteer robots
 
-Made-up volunteers, and two made-up people from HR, who use the volunteer
+Made-up volunteers, and made-up people from HR, who use the volunteer
 system as real people do: they log in through the forum and send the same
 requests the app's pages send. At the end a one-page report, in Portuguese,
 says which of the system's rules held and which did not.
@@ -32,44 +32,48 @@ numbers.
 
 | Command | Where | What happens |
 | --- | --- | --- |
-| `temporada` | test stack | Everybody signs up, HR decides about everybody, and those HR sent back return to correct. Then the selection, its result and the waiting list |
+| `temporada` | test stack | Everybody signs up, HR decides about everybody and removes some photos, and those people return to correct what HR asked for |
 | `popular --ate=inscritos` | test stack, staging | Everybody signs up and HR does half of its work. The rest is left for you to try |
 | `abertura` | test stack, staging | Opening day: everybody arrives in a few minutes. The report also says how long each step took and how the server was |
-| `limpar` | test stack, staging | Shows, and with `--apagar` deletes, everything the robots made. Also after a run that was interrupted |
+| `limpar` | test stack, staging | Shows, and with `--apagar` deletes, everything the robots made, with the files of their photos. Also after a run that was interrupted |
 
 On the test stack, three robots also create their forum account on the forum's
 own page. On staging that page asks for a picture to be read, to keep robots
 out, so there all accounts are made by phpBB's own function.
 
-## The selection
+## What they know about the sign-up
 
-After HR has looked at everybody, a season goes on:
+Everything is read from what HR set up in that place. Where HR did not turn
+something on, its rules are listed as not tested.
 
-1. HR writes how many people each day needs and the rules, and the leader of
-   an activity writes that activity's part. Chiefs ask for people by name.
-2. The selection runs, and two people of HR approve it. Before that, the robots
-   try what must be refused: approving with somebody undecided, approving
-   twice alone, publishing after the demand changed.
-3. **Everybody reads their own page, and nobody may notice anything.**
-4. HR publishes, and everybody reads their own result.
-5. One in five of the selected gives up. HR calls people from the waiting
-   list, also two people of HR for the last place at the same instant.
+- **The photo.** Each robot sends its own, made by the computer: a drawing of a
+  robot, never a face ([robos/foto.ts](robos/foto.ts)). The ten squares in the
+  bottom of it are the robot's number, so a photo that ends up with somebody
+  else is noticed. Some send none, a file that is not a photo, or one that is
+  too small or too heavy; some change it later; HR removes a few. The curious
+  try to open the photo of somebody else.
+- **The rules.** Some press "enviar" without the tick.
+- **Teams.** "Não", or "sim" with a text. HR reads only the second. Who changes
+  from "sim" to "não" does wait for HR.
+- **Course and school.** Some take a name from the suggestions, typed without
+  accents; the others write their own. Some forget the school.
+- **Food.** Those who answer write "comida do robo-NNN", so it is easy to find
+  where it should not be. Nobody has a place yet, so nobody may read it.
+- **Two events open at the same time.** `teste-robos` is for everybody, and
+  `teste-robos-2`, 40 days later, only for who has not graduated. Some sign up
+  for both and leave one. Some graduates try the one that is not for them.
 
-**HR's side of this does not go through the site.** The site has no addresses
-for it yet (BAJAAPP-131), so [bastidores/Selecao.php](bastidores/Selecao.php)
-calls the system's services directly. It is the only file that does so, and the
-one to replace when BAJAAPP-131 is ready. What volunteers do and read goes
-through the site as always.
+On the test stack there is a third robot of HR, `robo-903`, who may read
+sensitive answers, and finds none. On staging, next to real people's
+answers, it does not exist. There the rule is checked by the other two, who
+must be refused, and by what the database says was read.
 
-What to know:
+What they do not try:
 
-- Only on the test stack. On staging, `selecao` refuses to run.
-- **The same seed does not select the same people twice.** The system draws lots
-  with a random code that each person gets when they are created. That the draw
-  repeats itself with the same data is checked inside each run.
-- Nobody confirms their place, because the site has no address for that yet.
-- With 20 robots the event may not fill up. The two rules about the last place
-  and the full event are then listed as not tested. From about 100 they are.
+- the selection, the places and what comes after. That is PR #182;
+- a second event on the same days as the first, which the system refuses;
+- the page itself: the browser makes the photo smaller and turns it into a
+  JPEG before sending. The robots send a PNG of about the same weight.
 
 ## Opening day
 
@@ -90,6 +94,9 @@ arrives: the site is already down, and the report says so.
 
 What to know when reading the times:
 
+- Each photo keeps one of the site's 8 PHP processes busy for about 0.4 s. With
+  300 people in 5 minutes on our computer, the way from arriving to signed up
+  took 3.0 s of waiting with photos and 1.9 s without.
 - The robots don't stop to read or type, so each one asks for more per minute
   than a person would. It is a harder day than the real one with as many people.
 - They run on the server that they test, and weigh on it. The report says how
@@ -101,14 +108,18 @@ What to know when reading the times:
 
 ## Who the robots are
 
-Volunteers are `robo-001` to `robo-900`; HR is `robo-901` and `robo-902`. All
-have an address ending in `@robos.invalid`, where no e-mail can arrive. Their
-event is `teste-robos`. The robots change nothing outside these names.
+Volunteers are `robo-001` to `robo-900`; HR is `robo-901` to
+`robo-903`. All have an address ending in `@robos.invalid`, where no e-mail can arrive.
+Their events are `teste-robos` and `teste-robos-2`. The robots change nothing
+outside these names.
 
 `--semente` (seed) chooses the people. The same number gives the same people,
 who take the same decisions, so that a problem can be repeated. What can still
-change from one run to the next is the order in which they arrive, and who is
-selected.
+change from one run to the next is the order in which they arrive.
+
+HR's robots work much faster than people, and may reach the limit of requests
+per minute. Then they wait, as a person would, and the report says how many
+times.
 
 ## When they refuse
 
@@ -129,6 +140,19 @@ right; what it cannot find out counts as wrong.
 On staging it also refuses if no sign-up form was ever loaded, because it
 copies the newest one. On the test stack it uses the repository's example.
 
+## Cleaning, and the photos
+
+Two files are kept on the server for each photo, outside the database.
+`limpar` counts them, deletes the robots', and checks that none of theirs is
+left and that none of the others disappeared.
+
+Only the database knows whose a file is. So the files are deleted before the
+rows are gone for good: if it stops half way, the rows are still there, and
+cleaning again finishes it.
+
+A file that belongs to nobody is never deleted here. `limpar` says how many
+there are, and the system's daily command takes them away.
+
 ## Reading the report
 
 It starts with ✅ (every rule that was tested held) or ❌. The number after a
@@ -148,14 +172,15 @@ that is what CI looks at.
 | --- | --- |
 | [robos.sh](robos.sh) | The only command you type |
 | [robos/](robos/) | The robots, in TypeScript. They reach the site only from outside, and have no database password |
-| [bastidores/](bastidores/) | "Backstage", in PHP: the refusals, the event, HR's role, the rules read from the database, the cleaning. Lent to the site's container during a run and removed afterwards |
+| [bastidores/](bastidores/) | "Backstage", in PHP: the refusals, the two events, HR's roles, the photos' files, the rules read from the database, the cleaning. Lent to the site's container during a run and removed afterwards |
 | [forum/](forum/) | Makes and deletes the forum accounts, with phpBB's own functions |
 
 ## The profile
 
 The registration is "Meu perfil" (BAJAAPP-135). Everything a volunteer does
-with it is in [robos/cadastro.ts](robos/cadastro.ts), and what they write in
-[robos/perfil.ts](robos/perfil.ts), so those are the files to change when it
+with it is in [robos/cadastro.ts](robos/cadastro.ts), what they write in
+[robos/perfil.ts](robos/perfil.ts), and what they do with the photo in
+[robos/minha-foto.ts](robos/minha-foto.ts), so those are the files to change when it
 changes. On HR's side, look at [robos/rh.ts](robos/rh.ts),
 [bastidores/Preparo.php](bastidores/Preparo.php) and
 [bastidores/Regras.php](bastidores/Regras.php).
@@ -175,8 +200,8 @@ that could exist, so `gmial.com` is not there.
 
 Good places: [robos/pessoas.ts](robos/pessoas.ts) (who the
 people are), [robos/voluntario.ts](robos/voluntario.ts) (what they do) and
-[bastidores/Regras.php](bastidores/Regras.php) (the rules; those about places
-are in [bastidores/RegrasDaSelecao.php](bastidores/RegrasDaSelecao.php)).
+[bastidores/Regras.php](bastidores/Regras.php) (the rules read from the
+database; the others are at the top of [robos/diario.ts](robos/diario.ts)).
 
 ## The robots' own tests
 
