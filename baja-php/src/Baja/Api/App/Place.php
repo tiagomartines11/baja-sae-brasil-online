@@ -12,6 +12,7 @@ use Baja\Rbac\Scope\ScopeNode;
  *
  *     Place::evento()   ?evt=26BR
  *     Place::prova()    ?evt=26BR&p=END
+ *     Place::fila()     ?evt=26BR&id=2
  *     Place::programa() ?prog=BAJA_SE
  *     Place::platform() no parameters: the whole system
  *
@@ -57,6 +58,14 @@ final class Place
         return new self(
             ['evt' => [Query::EVENTO, true], 'p' => [Query::PROVA, true]],
             static fn(array $query): ScopeNode => ScopeNode::prova($query['evt'], $query['p'])
+        );
+    }
+
+    public static function fila(): self
+    {
+        return new self(
+            ['evt' => [Query::EVENTO, true], 'id' => [Query::FILA, true]],
+            static fn(array $query): ScopeNode => ScopeNode::fila($query['evt'], (int) $query['id'])
         );
     }
 

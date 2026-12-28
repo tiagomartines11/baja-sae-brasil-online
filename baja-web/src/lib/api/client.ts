@@ -9,6 +9,8 @@ import { API_BASE } from '../config';
 import type {
 	EventAnswer,
 	EventListAnswer,
+	QueueAnswer,
+	QueueListAnswer,
 	RaceAnswer,
 	ResultTableAnswer,
 	TournamentAnswer
@@ -50,16 +52,21 @@ export function buildEndpointUrl(endpoint: string, parameters: Record<string, st
 }
 
 async function getJson<Answer>(url: string, abortSignal?: AbortSignal): Promise<Answer> {
+	return (await getResponse(url, { signal: abortSignal })).json() as Promise<Answer>;
+}
+
+/** A response that is an answer. Anything else throws an ApiError. */
+async function getResponse(url: string, options: RequestInit): Promise<Response> {
 	let response: Response;
 	try {
-		response = await fetch(url, { signal: abortSignal });
+		response = await fetch(url, options);
 	} catch (cause) {
 		// A cancelled request is not a failure: let the caller recognise it.
 		if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
 		throw new ApiError('Sem conexão com o servidor de resultados.', 0, null);
 	}
 
-	if (response.ok) return (await response.json()) as Answer;
+	if (response.ok) return response;
 
 	// Error answers are JSON too, with a code we can test (see "Errors" in the API docs).
 	const errorBody = await response.json().catch(() => null);
@@ -101,4 +108,24 @@ export function fetchTournament(eventId: string, resultadoId: string, abortSigna
 		buildEndpointUrl('torneio', { evt: eventId, id: resultadoId }),
 		abortSignal
 	);
+}
+
+/** The queues that are open or will open, or every queue of one event. */
+export function fetchQueueList(eventId: string | null, abortSignal?: AbortSignal) {
+	const url = eventId === null ? `${API_BASE}/resultados/filas.php` : buildEndpointUrl('filas', { evt: eventId });
+	return getJson<QueueListAnswer>(url, abortSignal);
+}
+
+/**
+ * One queue, as everybody sees it.
+ *
+ * A queue changes while people look at it, so the browser's own copy is never
+ * used. Cloudflare may keep the answer for a moment, and says for how long it
+ * has: `ageMs`.
+ */
+export async function fetchQueue(eventId: string, queueId: number, abortSignal?: AbortSignal): Promise<{ answer: QueueAnswer; ageMs: number }> {
+	const response = await getResponse(buildEndpointUrl('fila', { evt: eventId, id: String(queueId) }), { signal: abortSignal, cache: 'no-store' });
+	const answer = (await response.json()) as QueueAnswer;
+	const age = Number(response.headers.get('Age') ?? 0);
+	return { answer, ageMs: Number.isFinite(age) && age > 0 ? age * 1000 : 0 };
 }

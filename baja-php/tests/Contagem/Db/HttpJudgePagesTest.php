@@ -118,24 +118,23 @@ final class HttpJudgePagesTest extends DbTestCase
     }
 
     /**
-     * Queues: the queue manager (legacy 00NE_FILA_1_ADMIN) runs queue 1 on
-     * the queue site; somebody else is sent to the queue picker. The
-     * queue's settings in the judge area stay for admins.
+     * Queues: the judge area's old addresses lead to the app. Who manages the
+     * event's queues (legacy 'admin') arrives at their settings; the manager
+     * of one queue (legacy 00NE_FILA_1_ADMIN), or anybody else, at the list.
      */
-    public function testTheQueuePages(): void
+    public function testTheQueuePagesLeadToTheApp(): void
     {
         $this->grant(self::CONTROLLER, '00NE_FILA_1_ADMIN');
         $manager = $this->loginAndGetCookies(self::CONTROLLER);
+        $this->assertStringContainsString('admin_filas.php', $this->get('/00NE/', $manager)['body'], 'the link on the start page');
+        foreach (['/00NE/admin_filas.php', '/00NE/fila.php?id=1'] as $page) {
+            $answer = $this->request('GET', $page, $manager);
+            $this->assertSame([302, 'http://app.baja.local/filas?evt=00NE'], [$answer['status'], $answer['location']], $page);
+        }
 
-        $run = $this->request('GET', '/filaadmin.php?evento=00NE&fila=1', $manager, null, 'fila.baja.local');
-        $this->assertSame(200, $run['status']);
-        $this->assertStringContainsString('Fila de teste ZZ', $run['body']);
-
-        $other = $this->request('GET', '/filaadmin.php?evento=00NE&fila=1', $this->loginAndGetCookies(self::NOBODY), null, 'fila.baja.local');
-        $this->assertSame(302, $other['status']);
-        $this->assertStringContainsString('filapicker.php', $other['location']);
-
-        $this->assertStringContainsString(self::REFUSAL, $this->get('/00NE/fila.php?id=1', $manager)['body'], 'settings are for admins');
+        $this->grant(self::CONTROLLER, 'admin');
+        $answer = $this->request('GET', '/00NE/admin_filas.php', $this->loginAndGetCookies(self::CONTROLLER));
+        $this->assertSame([302, 'http://app.baja.local/filas/configurar?evt=00NE'], [$answer['status'], $answer['location']]);
     }
 
     /**

@@ -250,6 +250,216 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The queues this person may use, in events that are not finished */
+        get: operations["getQueues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A queue, for who manages it */
+        get: operations["getQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Call a number, say what became of it, or correct it */
+        post: operations["setQueueStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo a change of a number, while nothing else happened to it */
+        post: operations["undoQueueStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a number for a car */
+        post: operations["takeQueueNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notify the phones of one car, or of the next ones in line */
+        post: operations["notifyQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Let a person take numbers for a car */
+        post: operations["giveQueueAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A queue, for a team
+         * @description 403 for whoever has neither the car's code for this queue nor manages it.
+         */
+        get: operations["getQueueTeam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/team/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a number */
+        post: operations["takeTeamNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/team/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchange the number for one at the end, in one step */
+        post: operations["swapTeamNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/team/give-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave the queue */
+        post: operations["giveUpTeamNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The settings of an event's queues */
+        get: operations["getQueueSettings"];
+        /** Change the settings of a queue */
+        put: operations["updateQueue"];
+        /** Create a queue */
+        post: operations["createQueue"];
+        /** Delete a queue that never gave a number */
+        delete: operations["deleteQueue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -632,6 +842,143 @@ export interface components {
             forum_login_url: string;
             /** @description Only with ?resume=1 and nobody logged in. When not null, send the page there with ?redirect=<this page's address>; the forum brings it back logged in. */
             resume_url: string | null;
+        };
+        /** @enum {string} */
+        QueueStatus: "waiting" | "at_door" | "attended" | "absent" | "gave_up" | "cancelled";
+        /**
+         * @description Why an action was refused; null when it was done
+         * @enum {unknown}
+         */
+        QueueReason: null | "closed" | "event_finished" | "has_number" | "changed" | "not_next" | "someone_at_door" | "swap_off" | "not_allowed" | "no_such_number" | "no_such_car" | "has_numbers";
+        QueueSeen: {
+            number: number;
+            seen: number;
+        };
+        /** @description As in GET /api/resultados/fila.php (docs/results-api.md) */
+        Queue: {
+            event: {
+                id: string;
+                title: string;
+                finished: boolean;
+            };
+            id: number;
+            name: string;
+            open: boolean;
+            opens_at_ms: number | null;
+            closes_at_ms: number | null;
+            allows_swap: boolean;
+            allows_multiple: boolean;
+            calls_while_waiting: boolean;
+            wait_seconds: number | null;
+        };
+        /** @description One line of the history */
+        QueueChange: {
+            id: number;
+            at_ms: number;
+            who: string | null;
+            /** @enum {unknown} */
+            action: "taken" | "gave_up" | "swapped" | "status" | "undone" | "created" | "configured" | "deleted" | "access" | "other";
+            number: number | null;
+            car: number | null;
+            from: components["schemas"]["QueueStatus"] | null;
+            to: components["schemas"]["QueueStatus"] | null;
+            /** @description With swapped */
+            new_number: number | null;
+        };
+        QueueManaged: {
+            queue: components["schemas"]["Queue"];
+            version: number;
+            server_time_ms: number;
+            state: string;
+            /** @description Null when nothing changed since the "state" that was sent */
+            content: null | {
+                /** @description Every number ever given, in order */
+                numbers: {
+                    number: number;
+                    car: number;
+                    team: string | null;
+                    status: components["schemas"]["QueueStatus"];
+                    /** @description Changes with every change of the number; sent back with an action */
+                    seen: number;
+                    taken_at_ms: number | null;
+                    called_at_ms: number | null;
+                    /** @description at_door: until when the car may arrive */
+                    until_ms: number | null;
+                }[];
+                /** @description The last changes, newest first */
+                history: components["schemas"]["QueueChange"][];
+                /** @description What became of the last phone notifications of the numbers still open */
+                notices: {
+                    number: number;
+                    /** @enum {unknown} */
+                    kind: "coming_up" | "called";
+                    /** @enum {unknown} */
+                    state: "pending" | "sent" | "no_subscriber" | "failed";
+                    at_ms: number;
+                }[];
+                teams: {
+                    car: number;
+                    team: string;
+                }[];
+            };
+        };
+        QueueManagerOutcome: {
+            /** @enum {unknown} */
+            outcome: "done" | "refused";
+            reason: components["schemas"]["QueueReason"];
+            /** @description In Portuguese */
+            message: string | null;
+            /** @description When refused, the last thing that happened to that number */
+            last_change: components["schemas"]["QueueChange"] | null;
+            view: components["schemas"]["QueueManaged"];
+        };
+        QueueTeamNumber: {
+            number: number;
+            status: components["schemas"]["QueueStatus"];
+            seen: number;
+            until_ms: number | null;
+        };
+        QueueTeam: {
+            queue: components["schemas"]["Queue"];
+            version: number;
+            server_time_ms: number;
+            car: number;
+            team: string | null;
+            /** @description The open ones */
+            numbers: components["schemas"]["QueueTeamNumber"][];
+            /** @description What became of the last one that ended */
+            last_ended: components["schemas"]["QueueTeamNumber"] | null;
+        };
+        QueueTeamOutcome: {
+            /** @enum {unknown} */
+            outcome: "done" | "refused";
+            reason: components["schemas"]["QueueReason"];
+            message: string | null;
+            view: components["schemas"]["QueueTeam"];
+        };
+        QueueValues: {
+            name: string;
+            /** @enum {unknown} */
+            mode: "closed" | "open" | "opens_at" | "closes_at";
+            /** @description 2027-03-31T08:00, on the clock of São Paulo */
+            opens_at: string | null;
+            closes_at: string | null;
+            allows_swap: boolean;
+            allows_multiple: boolean;
+            calls_while_waiting: boolean;
+            wait_seconds: number | null;
+        };
+        QueueSettings: components["schemas"]["QueueValues"] & {
+            id: number;
+            seen: string;
+            numbers_given: number;
+        };
+        QueueSettingsOutcome: {
+            /** @enum {unknown} */
+            outcome: "done" | "refused";
+            reason: components["schemas"]["QueueReason"];
+            message: string | null;
+            queues: components["schemas"]["QueueSettings"][];
         };
         Error: {
             /** @constant */
@@ -1151,6 +1498,500 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getQueues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empty lists for whoever has none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Those they run */
+                        managed: components["schemas"]["Queue"][];
+                        /** @description Those where they take numbers for a car */
+                        teams: {
+                            queue: components["schemas"]["Queue"];
+                            car: number;
+                            team: string;
+                        }[];
+                        /** @description Events whose queues they may create and change */
+                        configurable_events: {
+                            id: string;
+                            title: string;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getQueue: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                /** @description "state" of the last answer. When nothing changed since, "content" is null. */
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queue now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManaged"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setQueueStatus: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    number: number;
+                    /** @description "seen" of that number, as the screen had it */
+                    seen: number;
+                    to: components["schemas"]["QueueStatus"];
+                    /** @description The person pressed "next": refused when this number is no longer the first */
+                    as_next: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManagerOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    undoQueueStatus: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    history_id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManagerOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    takeQueueNumber: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    car: number;
+                    /** @description The open numbers of the car, as the screen had them */
+                    open: components["schemas"]["QueueSeen"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManagerOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    notifyQueue: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description null for the next ones */
+                    number: number | null;
+                    /** @description With a number */
+                    seen?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManagerOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    giveQueueAccess: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of the forum */
+                    username: string;
+                    car: number;
+                };
+            };
+        };
+        responses: {
+            /** @description They may now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        username: string;
+                        car: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getQueueTeam: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                car: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its numbers now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTeam"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    takeTeamNumber: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                car: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The open numbers of the car, as the screen had them */
+                    open: components["schemas"]["QueueSeen"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTeamOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    swapTeamNumber: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                car: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    number: number;
+                    /** @description "seen" of that number, as the screen had it */
+                    seen: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTeamOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    giveUpTeamNumber: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                car: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    number: number;
+                    /** @description "seen" of that number, as the screen had it */
+                    seen: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTeamOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getQueueSettings: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All of them, and what a new one starts with */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        queues: components["schemas"]["QueueSettings"][];
+                        defaults: components["schemas"]["QueueValues"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateQueue: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueValues"] & {
+                    /** @description "seen" of the settings that were changed */
+                    seen: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueSettingsOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createQueue: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueValues"];
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueSettingsOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteQueue: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueSettingsOutcome"];
                 };
             };
             default: components["responses"]["Error"];

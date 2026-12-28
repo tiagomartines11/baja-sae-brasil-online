@@ -29,7 +29,7 @@ use RecursiveIteratorIterator;
 final class ExternalFilesTest extends TestCase
 {
     /** The folders with pages, and src/, which prints their top and bottom. */
-    private const FOLDERS = ['certificado', 'default', 'fila', 'juiz', 'resultados', 'src'];
+    private const FOLDERS = ['certificado', 'default', 'juiz', 'resultados', 'src'];
 
     /**
      * What still comes from another server: file => the servers it uses.

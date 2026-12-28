@@ -192,6 +192,19 @@ cannot differ.
 A prova whose scores are typed in the app opens in `/notas`, with today's page
 beside it.
 
+## The queues, `/filas` and `/fila`
+
+`src/lib/screens/fila/`. [docs/filas.md](../docs/filas.md) has the rules and the
+addresses; the pieces are:
+
+| File | What |
+|---|---|
+| `feed.svelte.ts` | Asks the server again and again, never lets an older answer replace a newer one, and says when there was no news for 15 seconds |
+| `serverClock.ts` | The server's time, for the countdowns |
+| `settling.svelte.ts` | Stops the buttons for a second when what they act on changes |
+| `managing.ts`, `teamView.ts`, `settingsForm.ts` | What each screen shows and allows |
+| `place.ts`, `texts.ts` | The addresses and the words |
+
 ## Entering scores, `/notas`
 
 `src/lib/screens/notas/`. [docs/notas.md](../docs/notas.md#the-app-notas)

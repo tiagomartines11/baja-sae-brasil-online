@@ -12,6 +12,18 @@ import { ApiError } from './client';
 export type SessionAnswer = components['schemas']['Session'];
 export type LoginFormInfo = components['schemas']['LoginForm'];
 export type HomeAnswer = paths['/api/app/home']['get']['responses']['200']['content']['application/json'];
+export type QueuesAnswer = paths['/api/app/queues']['get']['responses']['200']['content']['application/json'];
+export type ManagedQueue = components['schemas']['QueueManaged'];
+export type ManagerOutcome = components['schemas']['QueueManagerOutcome'];
+export type QueueChange = components['schemas']['QueueChange'];
+export type QueueStatus = components['schemas']['QueueStatus'];
+export type TeamQueue = components['schemas']['QueueTeam'];
+export type TeamOutcome = components['schemas']['QueueTeamOutcome'];
+export type TeamNumber = components['schemas']['QueueTeamNumber'];
+export type QueueValues = components['schemas']['QueueValues'];
+export type QueueSettings = components['schemas']['QueueSettings'];
+export type QueueSettingsAnswer = paths['/api/app/queue/settings']['get']['responses']['200']['content']['application/json'];
+export type QueueSettingsOutcome = components['schemas']['QueueSettingsOutcome'];
 
 export type SavingMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
