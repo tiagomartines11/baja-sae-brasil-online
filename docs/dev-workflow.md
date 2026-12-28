@@ -106,7 +106,7 @@ Before requesting review:
       both create partial batches with overlapping synthetic documents and
       make each other's counts wrong.
 - [ ] If you touched anything that computes or shows results
-      (`baja-php/resultados/prova*.php`, `torneio.php`,
+      (`baja-php/resultados/prova.php`,
       `baja-php/src/Baja/Results/`, `baja-php/src/Baja/Premiacao/`,
       `Input::solveFormula` and the other
       formula code in `src/Baja/Model/Input.php` / `Prova.php`,
@@ -121,7 +121,7 @@ Before requesting review:
       If they differ on purpose, accept with `--update` and say in the PR
       which results change and why. CI runs `--check` too. See
       [`results-snapshots.md`](results-snapshots.md).
-- [ ] If you touched the public results pages (`baja-php/resultados/`),
+- [ ] If you touched the old results site (`baja-php/resultados/`),
       `Template.php`, `src/Baja/Site/CachePolicy.php` / `CleanUrl.php`,
       `src/Baja/Auth/StaffCookie.php`, the session code in
       `src/bootstrap.php` / `src/Baja/Session.php`, or the resultados vhost,
@@ -131,9 +131,10 @@ Before requesting review:
       baja-php/tests/results-caching/http-test.sh http://resultados.baja.local http://juiz.baja.local
       ```
 
-      They check that a visitor without the staff cookie always gets the
-      same cacheable page and no cookie, and that only a judge's session sees
-      past spoilers, never cached. See
+      They check that an old results address leads to the app, that only a
+      judge's session sees past spoilers, never cached, and that a visitor
+      without the staff cookie always gets the same cacheable page and no
+      cookie. See
       [`results-caching.md`](results-caching.md), "Tests".
 - [ ] If you touched the public results API (`baja-php/api/resultados/`,
       `baja-php/src/Baja/Api/`) or anything the results-builder bullet

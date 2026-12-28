@@ -43,6 +43,16 @@ describe('siteLinks (the sections in the bar)', () => {
 		expect(linkNamed('Certificados').isAnotherSite).toBe(true);
 	});
 
+	it('links to one page of another site, on the same domain', () => {
+		// The official clock is a page of the old results site. On staging it
+		// must open staging's.
+		const clock = siteLinks([{ label: 'Relógio Oficial', address: { siblingSite: 'resultados', path: '/clock.php' } }], {
+			protocol: 'https:',
+			hostname: 'app.example.test'
+		});
+		expect(clock).toEqual([{ label: 'Relógio Oficial', address: 'https://resultados.example.test/clock.php', isAnotherSite: true }]);
+	});
+
 	it('knows that an address starting with /ir/ leads to another site', () => {
 		// Fórmula's forum has another address in each environment, so the page
 		// links to /ir/forum and the server sends the visitor on.

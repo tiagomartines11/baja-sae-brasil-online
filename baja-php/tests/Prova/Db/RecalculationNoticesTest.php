@@ -6,6 +6,7 @@ namespace Baja\Tests\Prova\Db;
 use Baja\Notas\Recalculations;
 use Baja\Notas\ScoreRows;
 use Baja\Site\OneSignalClient;
+use Baja\Site\ResultsInTheApp;
 use Baja\Tests\Prova\Db\Support\JudgeWorld;
 use Baja\Tests\Prova\Db\Support\JudgeWorldTestCase;
 
@@ -30,14 +31,15 @@ final class RecalculationNoticesTest extends JudgeWorldTestCase
         parent::tearDown();
     }
 
-    /** Three saves, of two cars, wait for one recalculation: each team gets one message, with its new points. */
+    /** Three saves, of two cars, wait for one recalculation: each team gets one message, with its new points, that opens its own page in the app. */
     public function testEachTeamIsToldOnceAndAfterThePoints(): void
     {
         $this->world->putScore('NOR', 1, ['T' => 10, 'PEN' => 0]);
         $this->world->putScore('NOR', 2, ['T' => 20, 'PEN' => 0]);
-        $sent = [];
-        OneSignalClient::useTransport(function (array $message) use (&$sent): bool {
+        $sent = $opens = [];
+        OneSignalClient::useTransport(function (array $message) use (&$sent, &$opens): bool {
             $sent[] = $message['contents']['en'];
+            $opens[] = $message['url'];
             return true;
         });
         foreach ([1, 2, 1] as $car) {
@@ -48,6 +50,7 @@ final class RecalculationNoticesTest extends JudgeWorldTestCase
         JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
 
         $this->assertSame(['#1 - Prova normal: 100', '#2 - Prova normal: 50'], $sent);
+        $this->assertSame([ResultsInTheApp::teamAddress(self::EVENT, 1), ResultsInTheApp::teamAddress(self::EVENT, 2)], $opens);
         Recalculations::request(self::EVENT, 'NOR');
         JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
         $this->assertCount(2, $sent, 'and nobody is told twice');

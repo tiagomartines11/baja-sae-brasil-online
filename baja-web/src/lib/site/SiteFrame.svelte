@@ -3,8 +3,8 @@
 
 	From left to right: the logo, the site's sections, the menu button and, on a
 	site with login, who is logged in. On a narrow screen the sections do not fit
-	and move into the menu (SiteMenu.svelte), which also holds the choice of
-	colour theme.
+	and move into the menu (SiteMenu.svelte), which also holds a few links that
+	are never in the bar and the choice of colour theme.
 
 	It knows nothing about logins: a site that has one hands in the two pieces
 	that show it (src/routes/+layout.svelte). So a site without login does not
@@ -43,6 +43,7 @@
 		location = window.location;
 	});
 	const links = $derived(siteLinks(site.sections, location));
+	const menuLinks = $derived(siteLinks(site.menuLinks, location));
 
 	const logoStyle = `width: ${site.logo.width}px; --logo-dark: url('${site.logo.dark}'); --logo-light: url('${site.logo.light}')`;
 </script>
@@ -69,7 +70,7 @@
 		</nav>
 
 		<div class="bar-end" class:with-account={account !== undefined}>
-			<SiteMenu {links} {currentPath} account={menuAccount} />
+			<SiteMenu {links} {menuLinks} {currentPath} account={menuAccount} />
 			{@render account?.()}
 		</div>
 	</div>

@@ -1,7 +1,7 @@
 <?php
 use Baja\Model\ProvaQuery;
 use Baja\Site\CachePolicy;
-use Baja\Site\CleanUrl;
+use Baja\Site\ResultsInTheApp;
 use Baja\Site\Template;
 use Baja\Model\EventoQuery;
 use Baja\Model\ResultadoQuery;
@@ -10,42 +10,42 @@ use Baja\Results\ResultsBuilder;
 use Baja\Results\ResultsConfig;
 use Baja\Results\ViewerContext;
 
-// The results page, for the public and for judges, on the same URL
-// (docs/results-caching.md). nginx runs it one of two ways:
+// The old results page. Results are in the app now (docs/results-address.md);
+// this page is left for what the app does not show. It runs one of two ways:
 //
-//   - without the forum session, for everybody without the judges' staff
-//     cookie. The public view, cached by Cloudflare;
-//   - with the forum session, for a browser with the staff cookie. A user in
-//     the resultado's "authorized_users" (or a developer) sees past spoilers,
-//     anybody else gets the public view. Never cached.
-//
-// prova_juiz.php, the judges' former copy, redirects here.
-CleanUrl::enforce(['id']);
+//   - with the forum session, for a browser with the judges' staff cookie. A
+//     user in the resultado's "authorized_users" (or a developer) sees past
+//     the spoilers, while they apply. Anybody else goes to the app. Never
+//     cached;
+//   - without it (SKIP_AUTH=1): the public view. Nobody opens it any more,
+//     because nginx sends the public to the app. The results snapshots run it
+//     to compare every published table (docs/results-snapshots.md).
+$id = $_REQUEST['id'] ?? null;
+$id = is_string($id) ? $id : null;
+$eventoId = EventoQuery::getCurrentEvent()->getEventoId();
 CachePolicy::send(EventoQuery::getCurrentEvent());
 
-$resultado = ResultadoQuery::create()->filterByEventoId(EventoQuery::getCurrentEvent()->getEventoId())->findPk($_REQUEST['id'] ?? null);
-if (!$resultado) {
-    header("Location: index.php");
-    exit;
+$resultado = ResultadoQuery::create()->findPk($id);
+$config = $resultado ? ResultsConfig::fromColunas($resultado->getColunas()) : null;
+if (!$resultado || $config->type == "tournament") {
+    ResultsInTheApp::redirect(ResultsInTheApp::address($eventoId, $id));
 }
-$config = ResultsConfig::fromColunas($resultado->getColunas());
-if ($config->type == "tournament") { header("Location: torneio.php?id=".rawurlencode($resultado->getResultadoId())); exit; }
 $colunas = $config->columns;
 
-$eventStatus = EventStatus::of(EventoQuery::getCurrentEvent());
+$eventStatus = EventStatus::of($resultado->getEvento());
 $viewer = ViewerContext::publicView($eventStatus);
 if (CachePolicy::hasSession()) {
     // $user and $_DEV_MODE come from src/bootstrap.php, which sets $user
     // only when it loaded the session.
-    $authorized = ViewerContext::authorized($eventStatus, $user->data['username'] ?? null, $_DEV_MODE);
-    // Only a user it lets past the spoilers (in authorized_users, or a
-    // developer) gets the authorized view. Anybody else gets exactly the
-    // public page: the authorized view would still rank them while the
-    // public one hides the ranking (R12), and the ranking can give away
-    // what the spoilers hide.
-    if (!$authorized->hidesSpoilers($config->authorizedUsers)) {
-        $viewer = $authorized;
+    $username = $user->data['username'] ?? null;
+    if (!ResultsInTheApp::oldPageShowsMore($eventStatus, $config, $username, $_DEV_MODE)) {
+        ResultsInTheApp::redirect(ResultsInTheApp::address($eventoId, $id));
     }
+    // The page below is about the event in the address.
+    if ($resultado->getEventoId() !== $eventoId) {
+        ResultsInTheApp::redirect('/' . $resultado->getEventoId() . '/prova.php?id=' . rawurlencode($resultado->getResultadoId()));
+    }
+    $viewer = ViewerContext::authorized($eventStatus, $username, $_DEV_MODE);
 }
 $rows = ResultsBuilder::buildFor($resultado, $config, $viewer)->pageOrder();
 

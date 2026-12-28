@@ -1,5 +1,5 @@
 /**
- * Addresses of the other sites of the same domain (the forum, the judge area, the certificates).
+ * Addresses of the other sites of the same domain (the forum, the judge area, the certificates, the old results site).
  *
  * The app is built once and the same files run in development, staging and
  * production. So the domain cannot be written in the code: it is read from
@@ -15,7 +15,7 @@ const APP_HOST_PREFIX = 'app.';
 export type PageLocation = Pick<Location, 'protocol' | 'hostname'>;
 
 /** The first part of the host of each one. */
-export type SiblingSite = 'forum' | 'juiz' | 'certificado';
+export type SiblingSite = 'forum' | 'juiz' | 'certificado' | 'resultados';
 
 /**
  * The address of a sibling site, without a slash at the end.

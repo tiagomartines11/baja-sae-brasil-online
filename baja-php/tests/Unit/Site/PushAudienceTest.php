@@ -5,6 +5,8 @@ namespace Baja\Tests\Unit\Site;
 
 use Baja\Site\OneSignalClient;
 use Baja\Site\PushAudience;
+use Baja\Site\ResultsInTheApp;
+use Baja\Url;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -48,6 +50,27 @@ final class PushAudienceTest extends TestCase
 
         $this->assertSame(['12'], $split['accepted']);
         $this->assertSame(['26BR_psa', '99', ' 12', 'psa', ''], $split['dropped']);
+    }
+
+    /**
+     * What a notification opens. An address of the app, which our own code
+     * makes, goes as it is. Anything else becomes a path of the event's old
+     * results site: an administrator types it, and a notification signed by
+     * the event must not open somebody else's site.
+     */
+    public function testANotificationOnlyOpensOurOwnSites(): void
+    {
+        $team = ResultsInTheApp::teamAddress('26SE', 12);
+        $opens = [
+            $team => $team,
+            'prova.php?id=26SE_ACE' => '/26SE/prova.php?id=26SE_ACE',
+            'https://stranger.invalid/' => '/26SE/https://stranger.invalid/',
+            // Our name with something behind it is another name.
+            rtrim(Url::subdomain('app'), '/') . '.stranger.invalid/' => '/26SE/' . rtrim(Url::subdomain('app'), '/') . '.stranger.invalid/',
+        ];
+        foreach ($opens as $asked => $expected) {
+            $this->assertSame($expected, OneSignalClient::payload('Título', 'Mensagem', $asked, '12', '26SE')['url']);
+        }
     }
 
     /** A team notification asks for the team's tag IN THIS EVENT, and nothing else: no bare "12". */

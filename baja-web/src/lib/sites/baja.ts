@@ -13,6 +13,10 @@ export const site: SiteSettings = {
 		{ label: 'Fórum', address: { siblingSite: 'forum' } },
 		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
 	],
+	menuLinks: [
+		{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } },
+		{ label: 'Relógio Oficial', address: { siblingSite: 'resultados', path: '/clock.php' } }
+	],
 	productionDomain: 'bajasaebrasil.net',
 
 	look: 'baja',

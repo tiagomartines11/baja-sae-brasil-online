@@ -11,12 +11,11 @@ namespace Baja\Results;
  * "val_spoilers" then show that instead of their real value (for example
  * "?" instead of the points), until the event is finished.
  *
- *   publicView()    the results page as the public gets it (resultados/
- *                   prova.php, from the cache or for any session that does
- *                   not get past the spoilers) and the results API. Spoilers
+ *   publicView()    what the public gets: the results API, which the app
+ *                   shows, and the results snapshots. Spoilers
  *                   are hidden whenever the event has them on and is not
  *                   finished. Nobody gets past them here, whoever they are:
- *                   the page is cached publicly. While they are hidden, a
+ *                   the answers are cached publicly. While they are hidden, a
  *                   resultado with a hidden column ranks nobody
  *                   (hidesRanking()).
  *
@@ -25,8 +24,8 @@ namespace Baja\Results;
  *                   (docs/results-caching.md). Same rule, except that a user
  *                   named in the resultado's "authorized_users", or a
  *                   developer, sees the real values, and the ranking.
- *                   prova.php uses it only for those users; anybody else
- *                   with a session gets publicView(). Never cached.
+ *                   prova.php opens only for those users; anybody else is
+ *                   sent to the app. Never cached.
  *
  *   premiacao()     the awards screens (Baja\Premiacao\Resolver). They have
  *                   never hidden spoilers; they only exist for the organisers.

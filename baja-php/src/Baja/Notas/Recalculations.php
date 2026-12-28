@@ -13,6 +13,7 @@ use Baja\Model\Prova;
 use Baja\Model\ProvaQuery;
 use Baja\Posicoes\EventGraph;
 use Baja\Site\OneSignalClient;
+use Baja\Site\ResultsInTheApp;
 use Propel\Runtime\Propel;
 use Throwable;
 
@@ -413,7 +414,7 @@ final class Recalculations
         return OneSignalClient::sendMessage(
             'Pontuação Publicada',
             '#' . $car . ' - ' . $prova->getNome() . ($points === [] ? '' : ': ' . $points[0]),
-            'prova.php?id=' . $prova->getProvaId(),
+            ResultsInTheApp::teamAddress((string) $prova->getEventoId(), $car),
             $car,
             (string) $prova->getEventoId(),
         );
