@@ -81,6 +81,7 @@ alone, so a second run does nothing.
 
 ## Runbook
 
+It needs [the queues' runbook](filas.md#runbook) done first: the page shows them.
 The clock ([relogio.md](relogio.md)) goes to the server with it. Same `dc` and
 `BRANCH` as in [notas.md](notas.md#runbook-1-saving-and-recalculating), all commands from
 `baja-infra/`.
