@@ -250,6 +250,7 @@ wait in the queue and shows them, with their links.
 | `/gestao/voluntarios/selecao?prog=BAJA&rodada=…` | the selection of a round: each step in order, where it stands, and what is missing |
 | `…/selecao/ajustes`, `…/pedidos`, `…/regras` | its steps: hours and limits; the people head judges asked for; the rules, with the draft and the version that applies |
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
+| `…/selecao/alocacao/papeis`, `…/alocacao/historico` | roles of the judge area to give or to take away; after the event, what each person did goes into their history |
 | `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
 | `/gestao/cozinha?rodada=…`, `/gestao/cozinha/nomes?rodada=…` | what the caterer cooks, by restriction and day, with nobody's name; and who wrote what, to give it a name |
 

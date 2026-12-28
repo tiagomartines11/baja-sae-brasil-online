@@ -2066,6 +2066,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The roles of the judge area that the allocation asks for */
+        get: operations["getJudgeRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/roles/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which role an activity needs. Gives none */
+        post: operations["chooseJudgeRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/roles/give": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the role to the people chosen from the list */
+        post: operations["giveJudgeRoles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/roles/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes away roles that were given here and are not needed any more */
+        post: operations["takeJudgeRoles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What writing the allocation into the history of each person would do */
+        get: operations["getAllocationHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/history/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes it, after the event. Again: only what is missing */
+        post: operations["writeAllocationHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/people": {
         parameters: {
             query?: never;
@@ -3611,6 +3713,117 @@ export interface components {
             /** @description How many were told anything so far */
             told: number;
             people: components["schemas"]["AllocationMessage"][];
+        };
+        JudgeRoles: {
+            published_at: string | null;
+            may_choose: boolean;
+            activities: {
+                id: number;
+                name: string;
+                /** @description The code of one of its roles */
+                role: string | null;
+                /** @description Where it would be given. Null with a role: nowhere now, so nobody is asked to give it */
+                place: string | null;
+                /** @description The ones it could need. Empty: the round has no event */
+                roles: {
+                    code: string;
+                    name: string;
+                }[];
+            }[];
+            give: {
+                /** @description Their candidacy */
+                person: number;
+                name: string;
+                activity: number;
+                activity_name: string;
+                role: string;
+                place: string;
+                /** @description It ends by itself */
+                until: string | null;
+                /** @description They confirmed their activities */
+                is_confirmed: boolean;
+                /** @description Why this user cannot give it now, in words */
+                cannot: string | null;
+            }[];
+            take: {
+                grant: number;
+                person: number;
+                name: string;
+                role: string;
+                place: string;
+                until: string | null;
+                may_take: boolean;
+            }[];
+        };
+        JudgeRolesDone: {
+            done: number;
+            refused: {
+                /** @description In the list that was sent */
+                index: number;
+                reason: string;
+            }[];
+            published_at: string | null;
+            may_choose: boolean;
+            activities: {
+                id: number;
+                name: string;
+                /** @description The code of one of its roles */
+                role: string | null;
+                /** @description Where it would be given. Null with a role: nowhere now, so nobody is asked to give it */
+                place: string | null;
+                /** @description The ones it could need. Empty: the round has no event */
+                roles: {
+                    code: string;
+                    name: string;
+                }[];
+            }[];
+            give: {
+                /** @description Their candidacy */
+                person: number;
+                name: string;
+                activity: number;
+                activity_name: string;
+                role: string;
+                place: string;
+                /** @description It ends by itself */
+                until: string | null;
+                /** @description They confirmed their activities */
+                is_confirmed: boolean;
+                /** @description Why this user cannot give it now, in words */
+                cannot: string | null;
+            }[];
+            take: {
+                grant: number;
+                person: number;
+                name: string;
+                role: string;
+                place: string;
+                until: string | null;
+                may_take: boolean;
+            }[];
+        };
+        AllocationHistory: {
+            /** @description Facts to write: one for each person, activity and day */
+            new: number;
+            /** @description Already there */
+            same: number;
+            /** @description There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself */
+            extra: number;
+            /** @description Why not yet, in words */
+            cannot: string | null;
+            may_write: boolean;
+        };
+        AllocationHistoryWritten: {
+            written: number;
+            /** @description Facts to write: one for each person, activity and day */
+            new: number;
+            /** @description Already there */
+            same: number;
+            /** @description There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself */
+            extra: number;
+            /** @description Why not yet, in words */
+            cannot: string | null;
+            may_write: boolean;
         };
         /** @description Whoever has the link of a group can enter it. Never in a log or an e-mail */
         Guidance: {
@@ -8932,6 +9145,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Guidance"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getJudgeRoles: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What each activity needs, and who should get or lose a role. Nothing happens by itself */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeRoles"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    chooseJudgeRole: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    activity: number;
+                    /** @description The one on the screen */
+                    seen: string | null;
+                    /** @description One of its roles, or none */
+                    role: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeRoles"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    giveJudgeRoles: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    people: {
+                        person: number;
+                        activity: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Each one by itself: one refused does not stop the others. Giving the role is checked by the rules of the roles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeRolesDone"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    takeJudgeRoles: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    grants: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description As in give */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeRolesDone"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAllocationHistory: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationHistory"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    writeAllocationHistory: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description How many new ones the page said */
+                    seen: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationHistoryWritten"];
                 };
             };
             default: components["responses"]["Error"];

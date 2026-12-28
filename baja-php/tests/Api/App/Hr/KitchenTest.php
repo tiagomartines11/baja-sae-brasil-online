@@ -165,11 +165,11 @@ final class KitchenTest extends HrApiTestCase
             'only_unnamed' => $this->people($this->reader, ['only_unnamed' => null]),
             'names' => $this->giveNames($this->reader, [['Amendoim']]),
             'form' => $this->giveNames($this->reader, ['Amendoim'], ['form' => null]),
-            'round' => $this->people($this->reader, ['round' => null]),
         ] as $field => $answer) {
             $this->assertRefused(422, 'invalid_fields', $answer);
             $this->assertSame([$field], array_keys($answer->body['fields']));
         }
+        $this->assertRefused(403, 'forbidden', $this->people($this->reader, ['round' => null]));
         $this->assertSame(0, $this->quantas('pessoa_acesso_restrito'));
         // "Outra" is an option of the form that says nothing to a cook. The other one is too long for the caterer's table.
         foreach (['outra', str_repeat('a', 61)] as $bad) {

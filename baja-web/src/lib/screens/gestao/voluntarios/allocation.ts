@@ -30,7 +30,9 @@ export const ALLOCATION_PAGES = [
 	{ page: 'pessoas', name: 'Pessoas' },
 	{ page: 'avisos', name: 'Avisos' },
 	{ page: 'preencher', name: 'Preencher lugares' },
-	{ page: 'grupos', name: 'Grupos de WhatsApp' }
+	{ page: 'grupos', name: 'Grupos de WhatsApp' },
+	{ page: 'papeis', name: 'Papéis dos juízes' },
+	{ page: 'historico', name: 'Depois do evento' }
 ] as const;
 export type AllocationPage = (typeof ALLOCATION_PAGES)[number]['page'];
 export const allocationAddress = (program: string, round: number, page: AllocationPage = '') => roundAddress(program, round, `alocacao${page === '' ? '' : `/${page}`}`);

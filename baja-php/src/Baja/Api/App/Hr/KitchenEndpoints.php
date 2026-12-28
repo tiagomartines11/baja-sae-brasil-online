@@ -57,7 +57,7 @@ final class KitchenEndpoints
 
     private static function list(HrArea $area, Request $request): array
     {
-        $totals = $area->services->cozinha->totais(self::round($request), HrArea::user($request));
+        $totals = $area->services->cozinha->totais(RoundArea::id($request), HrArea::user($request));
         return [
             'days' => $totals['dias'], 'everybody' => self::count($totals['total']),
             'restrictions' => array_map(static fn(array $l): array => ['name' => $l['nome'], 'count' => self::count($l['conta'])], $totals['linhas']),
@@ -65,13 +65,6 @@ final class KitchenEndpoints
             'unnamed' => self::count($totals['sem_nome']), 'untold' => self::count($totals['sem_texto']), 'silent' => self::count($totals['sem_resposta']),
             'unconfirmed' => $totals['nao_confirmadas'],
         ];
-    }
-
-    /** Which round. Whether it exists and is theirs is one answer, the service's. */
-    private static function round(Request $request): int
-    {
-        $id = $request->query['round'] ?? $request->body['round'] ?? null;
-        return is_int($id) || is_string($id) ? (int) $id : throw ApiError::invalidFields(['round' => 'Falta dizer qual é a parte do evento.']);
     }
 
     /** @param array{pessoas: int, dias: array<string, int>, sem_dia: int} $count */
@@ -89,7 +82,7 @@ final class KitchenEndpoints
             throw ApiError::invalidFields(['only_unnamed' => 'Escolha sim ou não.']);
         }
         $purpose = HrArea::requiredText($request, 'purpose', 120, 'Escreva para que você precisa ver isto.');
-        $list = $area->services->cozinha->lista(self::round($request), HrArea::user($request), $purpose, $only);
+        $list = $area->services->cozinha->lista(RoundArea::id($request), HrArea::user($request), $purpose, $only);
         return [
             'names' => $list['nomes'],
             'people' => array_map(static fn(array $p): array => [
@@ -110,7 +103,7 @@ final class KitchenEndpoints
             throw ApiError::invalidFields(['names' => 'Escreva os nomes.']);
         }
         try {
-            return ['names' => $area->services->cozinha->nomear(self::round($request), $form, $question, $names, HrArea::user($request))];
+            return ['names' => $area->services->cozinha->nomear(RoundArea::id($request), $form, $question, $names, HrArea::user($request))];
         } catch (RespostasInvalidas $invalid) {
             throw ApiError::invalidFields(['names' => implode(' ', array_unique($invalid->erros))]);
         }

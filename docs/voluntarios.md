@@ -969,6 +969,9 @@ A role given here **ends with the last day of the event** (`evento.data_fim`),
 and cannot be given while that is empty. If that date changes later, the roles
 already given keep the old one. Roles given in any other way are never touched.
 
+On the site: "Papéis dos juízes", in the allocation. It shows both lists, and gives
+or takes away only for the people somebody marked.
+
 ### After the event
 
 `historicoAlocacao->gravar` writes one fact in each person's history for each
@@ -976,6 +979,9 @@ activity and day, as `alocado`: our records say so, and nobody checked. Who
 changed places during a day has a fact for each one. Somebody recorded as absent
 is left out. Doing it again only adds what is missing. A
 fact that a person corrected or cancelled does not come back.
+
+On the site: "Depois do evento", in the allocation. It says how many facts it would
+write, and refuses when that number changed since the page was opened.
 
 ## The result of a round
 
