@@ -22,8 +22,12 @@ final class WhoMayTest extends HrApiTestCase
     /** These answer with a list, a number or what there is to choose from, in which a person of another program is not. */
     private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/duplicates', '/rounds'];
 
-    /** For anybody logged in: what they get is about themselves. */
-    private const OWN = ['/programs', '/demand/mine'];
+    /**
+     * For anybody logged in: the first two are about themselves. The kitchen has
+     * permissions of its own, also on one event only, which ?prog= cannot say.
+     * KitchenTest goes through who may do what there.
+     */
+    private const OWN = ['/programs', '/demand/mine', '/kitchen', '/kitchen/list', '/kitchen/people', '/kitchen/name'];
 
     /**
      * A complete request for each endpoint, so that nothing but the permission

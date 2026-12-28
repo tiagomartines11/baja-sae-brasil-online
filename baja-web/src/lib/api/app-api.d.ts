@@ -1376,6 +1376,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/kitchen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The parts of an event whose kitchen list I may read */
+        get: operations["listKitchens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/kitchen/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many people cannot eat what, on each day. Nobody by name
+         * @description With voluntario.read_kitchen or voluntario.read_sensitive, on the program or on the event. Each reading is written down
+         */
+        get: operations["getKitchenList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/kitchen/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Who cannot eat what, and the texts that need a name
+         * @description With voluntario.read_sensitive. Written down for each person
+         */
+        post: operations["listKitchenPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/kitchen/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the kitchen calls a text. The text itself never changes
+         * @description With voluntario.read_sensitive
+         */
+        post: operations["nameKitchenText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/demand": {
         parameters: {
             query?: never;
@@ -3056,6 +3133,66 @@ export interface components {
             /** @description How many there are, also the ones left out */
             total: number;
         };
+        Kitchens: {
+            rounds: {
+                id: number;
+                name: string;
+                event_name: string;
+                from: string;
+                to: string;
+                /** @description May also read who, and give names to the texts */
+                may_name: boolean;
+            }[];
+        };
+        KitchenCount: {
+            people: number;
+            /** @description In the order of the days of the list */
+            days: number[];
+            /** @description Have a place, and no work yet */
+            no_day: number;
+        };
+        KitchenList: {
+            days: string[];
+            everybody: components["schemas"]["KitchenCount"];
+            /** @description By name. Somebody with two is in both */
+            restrictions: {
+                name: string;
+                count: components["schemas"]["KitchenCount"];
+            }[];
+            /** @description Wrote something that has no name yet */
+            unnamed: components["schemas"]["KitchenCount"];
+            /** @description Ticked "Outra", and did not write what */
+            untold: components["schemas"]["KitchenCount"];
+            /** @description Said nothing at all */
+            silent: components["schemas"]["KitchenCount"];
+            /** @description Said it when they signed up, and did not confirm it yet. Counted like the others */
+            unconfirmed: number;
+        };
+        KitchenPeople: {
+            /** @description To choose from: the ones in use, and the options of the form */
+            names: string[];
+            people: {
+                /** @description Their candidacy in this round */
+                id: number;
+                name: string;
+                /** @description On which they have work */
+                days: string[];
+                is_confirmed: boolean;
+                ticked: string[];
+                /** @description Ticked "Outra", and did not write what */
+                is_untold: boolean;
+                texts: {
+                    form: number;
+                    question: number;
+                    /** @description As they wrote it */
+                    text: string;
+                    /** @description Empty: it waits for one */
+                    names: string[];
+                    /** @description What the same text of somebody else is called. To be confirmed by a person, never taken as done */
+                    suggestion: string[];
+                }[];
+            }[];
+        };
         MyDemand: {
             rounds: {
                 id: number;
@@ -3533,6 +3670,8 @@ export interface components {
             unconfirmed: number;
             /** @description Said nothing, in either place */
             silent: number;
+            /** @description About food: these totals hide what few people answered, and the caterer needs GET /kitchen/list */
+            is_for_kitchen: boolean;
             questions: {
                 code: string;
                 text: string;
@@ -7425,6 +7564,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyDemand"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listKitchens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only with the result out, the latest first. Empty for who may read none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kitchens"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getKitchenList: {
+        parameters: {
+            query: {
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listKitchenPeople: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description Why. Written down, with who and when */
+                    purpose: string;
+                    /** @description Only who wrote something that has no name yet */
+                    only_unnamed: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The people who answered, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenPeople"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    nameKitchenText: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    form: number;
+                    question: number;
+                    /** @description Empty: it waits for a name again */
+                    names: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The names as they were saved: one in use keeps its spelling */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        names: string[];
+                    };
                 };
             };
             default: components["responses"]["Error"];

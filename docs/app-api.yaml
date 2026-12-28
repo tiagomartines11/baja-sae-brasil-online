@@ -2394,6 +2394,95 @@ paths:
               schema:
                 $ref: '#/components/schemas/MyDemand'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/kitchen:
+    get:
+      summary: 'The parts of an event whose kitchen list I may read'
+      operationId: listKitchens
+      x-access: forum_account
+      responses:
+        '200':
+          description: 'Only with the result out, the latest first. Empty for who may read none'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Kitchens'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/kitchen/list:
+    get:
+      summary: 'How many people cannot eat what, on each day. Nobody by name'
+      description: 'With voluntario.read_kitchen or voluntario.read_sensitive, on the program or on the event. Each reading is written down'
+      operationId: getKitchenList
+      x-access: forum_account
+      parameters:
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'The list'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KitchenList'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/kitchen/people:
+    post:
+      summary: 'Who cannot eat what, and the texts that need a name'
+      description: 'With voluntario.read_sensitive. Written down for each person'
+      operationId: listKitchenPeople
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, purpose, only_unnamed]
+              properties:
+                round: { type: integer }
+                purpose: { type: string, minLength: 1, maxLength: 120, description: 'Why. Written down, with who and when' }
+                only_unnamed: { type: boolean, description: 'Only who wrote something that has no name yet' }
+      responses:
+        '200':
+          description: 'The people who answered, by name'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KitchenPeople'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/kitchen/name:
+    post:
+      summary: 'What the kitchen calls a text. The text itself never changes'
+      description: 'With voluntario.read_sensitive'
+      operationId: nameKitchenText
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, form, question, names]
+              properties:
+                round: { type: integer }
+                form: { type: integer }
+                question: { type: integer }
+                names: { type: array, maxItems: 10, items: { type: string, maxLength: 60 }, description: 'Empty: it waits for a name again' }
+      responses:
+        '200':
+          description: 'The names as they were saved: one in use keeps its spelling'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [names]
+                properties: { names: { type: array, items: { type: string } } }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/demand:
     get:
       summary: 'The demand of a round, and what a line of it may have'
@@ -4781,6 +4870,84 @@ components:
               rank: { type: [string, 'null'] }
               was_asked_for: { type: boolean }
         total: { type: integer, description: 'How many there are, also the ones left out' }
+    Kitchens:
+      type: object
+      additionalProperties: false
+      required: [rounds]
+      properties:
+        rounds:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, event_name, from, to, may_name]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              event_name: { type: string }
+              from: { type: string }
+              to: { type: string }
+              may_name: { type: boolean, description: 'May also read who, and give names to the texts' }
+    KitchenCount:
+      type: object
+      additionalProperties: false
+      required: [people, days, no_day]
+      properties:
+        people: { type: integer }
+        days: { type: array, items: { type: integer }, description: 'In the order of the days of the list' }
+        no_day: { type: integer, description: 'Have a place, and no work yet' }
+    KitchenList:
+      type: object
+      additionalProperties: false
+      required: [days, everybody, restrictions, unnamed, untold, silent, unconfirmed]
+      properties:
+        days: { type: array, items: { type: string } }
+        everybody: { $ref: '#/components/schemas/KitchenCount' }
+        restrictions:
+          type: array
+          description: 'By name. Somebody with two is in both'
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, count]
+            properties:
+              name: { type: string }
+              count: { $ref: '#/components/schemas/KitchenCount' }
+        unnamed: { $ref: '#/components/schemas/KitchenCount', description: 'Wrote something that has no name yet' }
+        untold: { $ref: '#/components/schemas/KitchenCount', description: 'Ticked "Outra", and did not write what' }
+        silent: { $ref: '#/components/schemas/KitchenCount', description: 'Said nothing at all' }
+        unconfirmed: { type: integer, description: 'Said it when they signed up, and did not confirm it yet. Counted like the others' }
+    KitchenPeople:
+      type: object
+      additionalProperties: false
+      required: [names, people]
+      properties:
+        names: { type: array, items: { type: string }, description: 'To choose from: the ones in use, and the options of the form' }
+        people:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, days, is_confirmed, ticked, is_untold, texts]
+            properties:
+              id: { type: integer, description: 'Their candidacy in this round' }
+              name: { type: string }
+              days: { type: array, items: { type: string }, description: 'On which they have work' }
+              is_confirmed: { type: boolean }
+              ticked: { type: array, items: { type: string } }
+              is_untold: { type: boolean, description: 'Ticked "Outra", and did not write what' }
+              texts:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [form, question, text, names, suggestion]
+                  properties:
+                    form: { type: integer }
+                    question: { type: integer }
+                    text: { type: string, description: 'As they wrote it' }
+                    names: { type: array, items: { type: string }, description: 'Empty: it waits for one' }
+                    suggestion: { type: array, items: { type: string }, description: 'What the same text of somebody else is called. To be confirmed by a person, never taken as done' }
     MyDemand:
       type: object
       additionalProperties: false
@@ -5134,13 +5301,14 @@ components:
     ItemTotals:
       type: object
       additionalProperties: false
-      required: [name, answered, unconfirmed, silent, questions]
+      required: [name, answered, unconfirmed, silent, is_for_kitchen, questions]
       description: 'answered, unconfirmed and silent together are everybody with a place'
       properties:
         name: { type: string }
         answered: { type: integer }
         unconfirmed: { type: integer, description: 'Said it when they signed up, and did not confirm it here yet. Already counted in the answers' }
         silent: { type: integer, description: 'Said nothing, in either place' }
+        is_for_kitchen: { type: boolean, description: 'About food: these totals hide what few people answered, and the caterer needs GET /kitchen/list' }
         questions:
           type: array
           items:

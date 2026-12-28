@@ -79,7 +79,7 @@ final class ItemEndpoints
         $totals = $area->services->itens->totais($item['item_id']);
         $kinds = ['(em branco)' => 'blank', '(texto)' => 'text', 'outros' => 'few'];
         return [
-            'name' => $item['nome'], 'answered' => $totals['responderam'], 'unconfirmed' => $totals['nao_confirmadas'], 'silent' => $totals['sem_resposta'],
+            'name' => $item['nome'], 'answered' => $totals['responderam'], 'unconfirmed' => $totals['nao_confirmadas'], 'silent' => $totals['sem_resposta'], 'is_for_kitchen' => $area->services->itens->ehDaCozinha($item['item_id']),
             'questions' => array_map(static fn(string $code, array $q): array => [
                 'code' => $code, 'text' => $q['enunciado'], 'unconfirmed' => $q['nao_confirmadas'],
                 'answers' => array_map(static fn(string $label, int $people): array => ['kind' => $kinds[$label] ?? 'option', 'label' => $label, 'people' => $people], array_map(strval(...), array_keys($q['respostas'])), $q['respostas']),

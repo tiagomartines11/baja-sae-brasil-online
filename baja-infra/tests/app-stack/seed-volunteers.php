@@ -161,6 +161,12 @@ foreach (['celular', 'computador'] as $device) {
     array_splice($base['campanhas'], 1, 0, $allocation['campaigns']($device, $models[0][0], $base['campanhas'][1]));
     array_push($signup['campanhas'], ...$allocation['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
 }
+// And the one the caterer cooks for: see seed-kitchen.php.
+$kitchen = require __DIR__ . '/seed-kitchen.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, [$kitchen['campaign']($device, $models[0][0], $base['campanhas'][1])]);
+    $signup['campanhas'][] = $kitchen['campaign']($device, $models[1][0], $signup['campanhas'][0]);
+}
 $signup['campanhas'][0]['publico'] = 'formados';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
@@ -533,6 +539,7 @@ foreach (['celular', 'computador'] as $device) {
     }
     $db->executar('UPDATE pessoa_formacao SET ano_conclusao = ? WHERE pessoa_id = ?', [(int) date('Y') - 1, $three['espera3']]);
     $allocation['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
+    $kitchen['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');

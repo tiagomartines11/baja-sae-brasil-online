@@ -376,14 +376,26 @@ final class Itens
         $pessoas = array_column($comLugar, 'candidatura_id');
         $envios = array_filter(array_map(static fn(array $porItem) => $porItem[$itemId] ?? null, $this->envios->respondidos($pessoas)));
         $faltam = array_filter($comLugar, static fn(array $c) => !isset($envios[$c['candidatura_id']]));
-        $sensiveis = $item['formulario_id'] === null ? [] : array_column($this->banco->linhas(
-            'SELECT codigo, enunciado FROM voluntario_pergunta WHERE sensivel = 1 AND versao_id = ?', [$this->formularios->versaoAtual((int) $item['formulario_id'])]
-        ), 'enunciado', 'codigo');
+        $sensiveis = $this->sensiveis($item);
         $naoConfirmadas = $this->envios->daInscricao((int) $this->rodada((int) $item['rodada_id'])['campanha_id'], array_map(intval(...), array_values(array_column($faltam, 'pessoa_id'))), array_map(strval(...), array_keys($sensiveis)));
         return [
             'responderam' => count($envios), 'sem_resposta' => count($faltam) - count($naoConfirmadas), 'nao_confirmadas' => count($naoConfirmadas),
             'perguntas' => $this->envios->totais(array_values($envios), array_column($naoConfirmadas, 'valores'), $sensiveis),
         ];
+    }
+
+    /** Does this item ask what people cannot eat? Then Cozinha has the whole list, and totais() leaves out what few people answered. */
+    public function ehDaCozinha(int $itemId): bool
+    {
+        return $this->sensiveis($this->item($itemId)) !== [];
+    }
+
+    /** @return array<string, string> the sensitive questions of an item: code => words */
+    private function sensiveis(array $item): array
+    {
+        return $item['formulario_id'] === null ? [] : array_column($this->banco->linhas(
+            'SELECT codigo, enunciado FROM voluntario_pergunta WHERE sensivel = 1 AND versao_id = ?', [$this->formularios->versaoAtual((int) $item['formulario_id'])]
+        ), 'enunciado', 'codigo');
     }
 
     /**

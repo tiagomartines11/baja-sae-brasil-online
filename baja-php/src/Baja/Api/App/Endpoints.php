@@ -46,6 +46,7 @@ final class Endpoints
             ...Hr\AllocationMessageEndpoints::all(),
             ...Hr\GuidanceEndpoints::all(),
             ...Hr\ItemEndpoints::all(),
+            ...Hr\KitchenEndpoints::all(),
         ];
     }
 }

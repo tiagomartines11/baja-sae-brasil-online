@@ -1123,6 +1123,10 @@ yet is under "ainda sem dia".
 | marcou "Outra" e não escreveu | somebody has to ask them |
 | não respondeu | the same |
 
+On the site: `/gestao/cozinha`, for whoever has the role below. It prints as one
+table. "Ver totais" of an item is not this list: it hides what few people
+answered, and leads here when the item is about food.
+
 ### The kitchen's names
 
 People write the same thing in many ways: "amendoim", "alergia a amendoim". HR
@@ -1138,6 +1142,9 @@ one.
 - **When the person changes the text, its name is gone**, and it waits for HR
   again. When they only confirm the same words, it stays.
 - "Outra" is refused as a name: it would hide what the person cannot eat.
+
+On the site: `/gestao/cozinha/nomes`. It asks what for before it shows anything,
+and opens with only the texts that wait for a name.
 
 ### Who may see it
 
