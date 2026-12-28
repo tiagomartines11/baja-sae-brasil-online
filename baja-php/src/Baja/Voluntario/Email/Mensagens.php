@@ -12,6 +12,7 @@ use Baja\Url;
 use Baja\Voluntario\Campanhas;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Itens;
+use Baja\Voluntario\MarcasInclusao;
 use Baja\Voluntario\Publicos;
 
 /**
@@ -37,7 +38,7 @@ final class Mensagens
     public const PAGINA_INICIAL = '/voluntarios';
     public const PAGINA_EMAIL = '/perfil/email';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos, private MarcasInclusao $marcas)
     {
     }
 
@@ -123,6 +124,7 @@ final class Mensagens
             case Modelos::RESULTADO_SELECIONADO:
             case Modelos::RESULTADO_PUBLICADO:
             case Modelos::ALOCACAO:
+            case Modelos::INCLUSAO:
                 $c = $this->banco->linha('SELECT c.estado, r.nome FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$linha['candidatura_id']]);
                 $estado = EstadoCandidatura::tryFrom((string) ($c['estado'] ?? ''));
                 if ($estado === null || $estado === EstadoCandidatura::DESISTIU) {
@@ -139,6 +141,15 @@ final class Mensagens
                     }
                 }
                 $valores['rodada'] = $c['nome'];
+                if ($modelo['codigo'] === Modelos::INCLUSAO) {
+                    if ($this->marcas->completou($registros, (string) $campanha['programa_id'])) {
+                        return 'ja_completou';
+                    }
+                    $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::INCLUSAO, (int) $linha['campanha_id']);
+                    $linkId = $link['link_id'];
+                    $valores['link'] = self::comSegredo(self::PAGINA_ENTRAR, $link['segredo']);
+                    $valores['validade'] = $link['expira_em']->format('d/m/Y H:i');
+                }
                 break;
         }
         return ['para' => $email['email'], 'remetente' => $remetente, 'link_id' => $linkId, 'pendente_id' => $linha['pendente_id'] === null ? null : (int) $linha['pendente_id']] + $this->modelos->preencher((int) $linha['modelo_id'], $valores);

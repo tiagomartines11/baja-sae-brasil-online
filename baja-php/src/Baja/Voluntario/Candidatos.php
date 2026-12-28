@@ -44,6 +44,7 @@ final class Candidatos
         private Fila $fila,
         private Entrada $entrada,
         private Regras $regras,
+        private MarcasInclusao $marcas,
     ) {
         $this->linhas = new LinhasDemanda($banco);
     }
@@ -52,16 +53,17 @@ final class Candidatos
      * Everybody of a round, in whatever state, also who left and who was refused: to find somebody HR has to decide about. By name;
      * with the filter "lista_de_espera", in the order of the waitlist.
      *
-     * @param array{estado?: string, texto?: string} $filtros estado: an EstadoCandidatura; texto: part of a name, nickname or e-mail
+     * @param array{estado?: string, texto?: string, incluida?: string} $filtros estado: an EstadoCandidatura; texto: part of a name, nickname or e-mail; incluida: who HR put here without a sign-up, "sim" (all) or "falta_completar"
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, estado (the internal one), ordem (on the waitlist; null: not waiting, or no selection put them there), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
-     *         lugares (demanda_id, dia, inicio, fim, atividades, padrao: it is the default activity of the day)
+     *         lugares (demanda_id, dia, inicio, fim, atividades, padrao: it is the default activity of the day), incluida (quem, quando, motivo, falta_completar; null: they signed up. See MarcasInclusao)
      */
     public function daRodada(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
         $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
         [$onde, $valores] = [['1 = 1'], []];
+        $marcas = $this->marcas->daRodada($r);
         foreach ($filtros as $filtro => $valor) {
-            if (!is_string($valor) || !in_array($filtro, ['estado', 'texto'], true)) {
+            if (!is_string($valor) || !in_array($filtro, ['estado', 'texto', 'incluida'], true)) {
                 throw new Recusado(Recusado::VALOR_INVALIDO, 'Filtro desconhecido.');
             }
             if (trim($valor) === '') {
@@ -70,6 +72,13 @@ final class Candidatos
             if ($filtro === 'texto') {
                 [$onde[], $partes] = Pessoas::comTexto($valor);
                 $valores = [...$valores, ...$partes];
+            } elseif ($filtro === 'incluida') {
+                $ids = array_keys(match ($valor) {
+                    'sim' => $marcas, 'falta_completar' => array_filter($marcas, static fn(array $m) => $m['falta_completar']),
+                    default => throw new Recusado(Recusado::VALOR_INVALIDO, 'Filtro desconhecido.'),
+                });
+                $onde[] = $ids === [] ? '1 = 0' : 'candidatura_id IN (' . Banco::marcas($ids) . ')';
+                $valores = [...$valores, ...$ids];
             } else {
                 [$onde[], $valores[]] = ['estado = ?', EstadoCandidatura::tryFrom($valor)->value ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'Filtro desconhecido.')];
             }
@@ -98,7 +107,7 @@ final class Candidatos
         return new Pagina(array_map(static fn(array $p) => [
             'candidatura_id' => (int) $p['candidatura_id'], 'pessoa_id' => (int) $p['pessoa_id'], 'ordem' => $p['ordem'] === null ? null : (int) $p['ordem'],
             'papel' => Papel::de(isset($comites[$p['pessoa_id']]), $p['cargo'] === null ? null : ['codigo' => $p['cargo_codigo'], 'nome' => $p['cargo']]),
-            'lugares' => self::lugares(array_intersect_key($linhas, $onde[$p['candidatura_id']] ?? [])),
+            'lugares' => self::lugares(array_intersect_key($linhas, $onde[$p['candidatura_id']] ?? [])), 'incluida' => $marcas[$p['candidatura_id']] ?? null,
         ] + array_diff_key($p, ['cargo_codigo' => 0]), $pessoas), $total, $pagina);
     }
 

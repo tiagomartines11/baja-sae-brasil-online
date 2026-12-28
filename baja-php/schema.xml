@@ -1830,7 +1830,7 @@
     <column name="duplicata_id" phpName="DuplicataId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="pessoa_a_id" phpName="PessoaAId" type="INTEGER" required="true"/>
     <column name="pessoa_b_id" phpName="PessoaBId" type="INTEGER" required="true"/>
-    <column name="sinais" phpName="Sinais" type="VARCHAR" size="100" required="true" description="codes only: nome, email, cpf, usuario_forum"/>
+    <column name="sinais" phpName="Sinais" type="VARCHAR" size="100" required="true" description="codes only: nome, email, telefone, cpf, usuario_forum"/>
     <column name="decisao" phpName="Decisao" type="VARCHAR" size="12" description="mesma or diferente"/>
     <column name="decidido_por" phpName="DecididoPor" type="INTEGER"/>
     <column name="decidido_em" phpName="DecididoEm" type="TIMESTAMP" sqlType="DATETIME"/>
@@ -2339,7 +2339,7 @@
         <parameter name="Collate" value="ascii_bin"/>
       </vendor>
     </column>
-    <column name="finalidade" phpName="Finalidade" type="VARCHAR" size="12" required="true" description="convite or conta"/>
+    <column name="finalidade" phpName="Finalidade" type="VARCHAR" size="12" required="true" description="convite, conta or inclusao (complete the registration)"/>
     <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
     <column name="email_id" phpName="EmailId" type="INTEGER" required="true" description="the address it was sent to: using the link proves that address"/>
     <column name="campanha_id" phpName="CampanhaId" type="INTEGER"/>
@@ -3667,6 +3667,54 @@
     </foreign-key>
     <index name="voluntario_papel_dado_candidatura_id_idx">
       <index-column name="candidatura_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <table name="voluntario_inclusao" idMethod="native" phpName="VoluntarioInclusao" description="Who HR put in a round, after its result, without a sign-up of their own. The lists mark them. Rows are only added.">
+    <column name="inclusao_id" phpName="InclusaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="candidatura_id" phpName="CandidaturaId" type="INTEGER" required="true"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it"/>
+    <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" required="true" description="why, and what they confirmed. Only HR reads it"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_candidatura" name="voluntario_inclusao_candidatura_id" phpName="CandidaturaIdRef" refPhpName="VoluntarioInclusaoCandidaturaId" onDelete="CASCADE">
+      <reference local="candidatura_id" foreign="candidatura_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_inclusao_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioInclusaoAutorId" onDelete="SET NULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_inclusao_candidatura_id_idx">
+      <index-column name="candidatura_id"/>
+    </index>
+    <index name="voluntario_inclusao_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <table name="voluntario_cozinha_nome" idMethod="native" phpName="VoluntarioCozinhaNome" description="What the kitchen calls something a person wrote about food, encrypted. It goes away with the answer. Left out of the nightly backup, like the answers.">
+    <column name="envio_id" phpName="EnvioId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="pergunta_id" phpName="PerguntaId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="nomes_cifrados" phpName="NomesCifrados" type="LONGVARCHAR" required="true" description="JSON: one or more names"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who gave them"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_resposta_sigilosa" name="voluntario_cozinha_nome_resposta" phpName="RespostaRef" refPhpName="VoluntarioCozinhaNomeResposta" onDelete="CASCADE">
+      <reference local="envio_id" foreign="envio_id"/>
+      <reference local="pergunta_id" foreign="pergunta_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="voluntario_cozinha_nome_autor_id" phpName="AutorIdRef" refPhpName="VoluntarioCozinhaNomeAutorId" onDelete="SET NULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="voluntario_cozinha_nome_autor_id_idx">
+      <index-column name="autor_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>

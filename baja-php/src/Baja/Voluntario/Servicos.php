@@ -34,6 +34,7 @@ use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Mensagens;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\Envios;
+use Baja\Voluntario\Formulario\NomesCozinha;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
@@ -67,6 +68,7 @@ final class Servicos
     public readonly Envios $envios;
     public readonly Itens $itens;
     public readonly ItensRh $itensRh;
+    public readonly Cozinha $cozinha;
     public readonly Modelos $modelos;
     public readonly Fila $fila;
     public readonly Campanhas $campanhas;
@@ -89,6 +91,7 @@ final class Servicos
     public readonly Candidatos $candidatos;
     public readonly Alocacoes $alocacoes;
     public readonly EnviosAlocacao $enviosAlocacao;
+    public readonly Inclusoes $inclusoes;
     public readonly MinhaAlocacao $minhaAlocacao;
     public readonly OrientacoesAtividade $orientacoes;
     public readonly PapeisAlocacao $papeisAlocacao;
@@ -118,6 +121,7 @@ final class Servicos
         $this->historico = new Historico($banco, $relogio, $this->cadastros);
         $this->rodadas = new Rodadas($banco, $relogio, $this->cadastros, $this->registro);
         $porLugar = new SigilosasPorLugar($banco, $relogio);
+        $nomesCozinha = new NomesCozinha($banco);
         $this->candidaturas = new Candidaturas($banco, $relogio, $porLugar);
         $this->fotos = new Fotos($banco, $relogio, $this->pessoas, $this->acesso, new Armazens(), $this->registro);
         $this->exclusao = new ExclusaoPessoa($banco, $relogio, $this->fotos);
@@ -128,7 +132,7 @@ final class Servicos
         $this->programas = new Programas($banco, $relogio, $this->cadastros, $this->textos, $this->registro);
         $this->relacoes = new RelacoesEquipe($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas);
         $this->guardadas = new SigilosasGuardadas($banco, $relogio, $this->pessoas, $this->registro);
-        $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas, $porLugar);
+        $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas, $porLugar, $nomesCozinha);
         $this->exportacao = new ExportacaoPessoa($banco, $this->pessoas, $this->cpf, $this->ficha, $this->envios, $this->guardadas, $this->acesso, $this->fotos);
         $rascunhos = new Rascunhos($this->envios);
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->envios);
@@ -138,7 +142,9 @@ final class Servicos
         $this->itensRh = new ItensRh($banco, $relogio, $this->itens);
         $publicos = new Publicos($banco, $relogio, $this->pessoas);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros, $this->registro);
-        $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos));
+        $this->cozinha = new Cozinha($banco, $relogio, $this->acesso, $this->envios, $nomesCozinha, $this->itens, $this->registro);
+        $marcas = new MarcasInclusao($banco, $this->programas);
+        $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas));
         $this->registroCadastro = new RegistroCadastro($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas, $this->registro);
         $this->campanhas = new Campanhas($banco, $relogio, $this->cadastros, $this->textos, $this->formularios, $this->modelos, $this->programas, $this->pessoas, $publicos, $this->registro);
         $this->contas = new Contas($banco, $relogio, $this->pessoas, $this->links, $this->fila, $this->programas, $this->acesso, $this->guardadas, $this->registro);
@@ -146,7 +152,7 @@ final class Servicos
         $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->pessoas, $this->acesso, $this->cadastros, $this->programas, $this->fila, $porLugar);
         $this->regras = new Regras($banco, $relogio, $this->cadastros);
         $entrada = new Entrada($banco, $relogio, $this->cadastros, $this->programas);
-        $retratos = new Retratos($banco, $this->cadastros, $entrada, $this->regras, $versoes, $this->fotos);
+        $retratos = new Retratos($banco, $this->cadastros, $entrada, $this->regras, $versoes, $this->fotos, $marcas);
         $this->ajustes = new AjustesRodada($banco, $relogio, $retratos);
         $this->demandas = new Demandas($banco, $relogio, $this->cadastros, $retratos);
         $this->lugaresPadrao = new LugaresPadrao($banco, $relogio);
@@ -155,9 +161,12 @@ final class Servicos
         $this->pedidosChefe = new PedidosChefe($banco, $relogio, $this->pessoas, $this->regras);
         $this->selecoes = new Selecoes($banco, $relogio, $entrada, $this->regras, $this->rodadas, $this->candidaturas);
         $this->publicacao = new Publicacao($banco, $relogio, $this->selecoes, $this->candidaturas, $this->fila, $porLugar, $this->registro);
-        $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras);
+        $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras, $marcas);
         $this->enviosAlocacao = new EnviosAlocacao($banco, $relogio, $this->candidaturas, $this->itens, $this->fila, $retratos, $versoes);
         $this->alocacoes = new Alocacoes($banco, $relogio, $retratos, $this->enviosAlocacao);
+        $this->inclusoes = new Inclusoes(
+            $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $cpfInformado, $this->ficha, $this->registroCadastro, $this->relacoes, $this->candidaturas, $this->alocacoes, $this->itens, $publicos, $this->links, $this->fila, $marcas, $this->registro
+        );
         $this->papeisAlocacao = new PapeisAlocacao($banco, $relogio, $this->pessoas, $logins, $retratos, $versoes, $this->registro);
         $this->historicoAlocacao = new HistoricoAlocacao($banco, $relogio, $this->historico, $retratos);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);

@@ -35,15 +35,17 @@ final class Modelos
     public const RESULTADO_PUBLICADO = 'resultado_publicado';
     /** HR sent them their activities, or sent them again because something changed. What they are is on the person's page. It has HR's message to the person, when there is one. */
     public const ALOCACAO = 'alocacao';
+    /** HR put them in a round without a sign-up: the link to connect an account and complete the registration. */
+    public const INCLUSAO = 'inclusao';
     /** Needed for publishing a result or for what comes after it, not for opening a campaign. */
     public const DEPOIS_DA_INSCRICAO = [self::RESULTADO_SELECIONADO, self::RESULTADO_PUBLICADO, self::ALOCACAO];
     /** To an address somebody typed on their profile. It may be a stranger's: the text cannot say who asked. */
     public const CONFIRMAR_EMAIL = 'confirmar_email';
-    /** Without its text, only one button of the profile does not work. Without those that come after the sign-up, no result can be published and no allocation sent. Any other one stops a campaign from opening. */
-    private const OPCIONAIS = [self::CONFIRMAR_EMAIL, ...self::DEPOIS_DA_INSCRICAO];
+    /** Without its text, only one button of the profile does not work. Without those that come after the sign-up, no result can be published and no allocation sent. Without INCLUSAO, nobody can be included. Any other one stops a campaign from opening. */
+    private const OPCIONAIS = [self::CONFIRMAR_EMAIL, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
 
     /** The ones that are about one campaign. */
-    private const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE, ...self::DEPOIS_DA_INSCRICAO];
+    private const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
 
     /** @var array<string, array<string, array{0: string, 1?: bool}>> e-mail => what it may have: an example, and whether it must be there */
     private const CAMPOS = [
@@ -62,6 +64,10 @@ final class Modelos
         self::RESULTADO_SELECIONADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
         self::RESULTADO_PUBLICADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
         self::ALOCACAO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'mensagem' => ['Venha de sapato fechado.', true], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
+        self::INCLUSAO => [
+            'nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'],
+            'link' => ['https://app.exemplo.invalid/voluntarios/entrar#exemplo', true], 'validade' => ['03/02/2099 10:00', true],
+        ],
         self::CONFIRMAR_EMAIL => ['link' => ['https://app.exemplo.invalid/perfil/email#exemplo', true], 'validade' => ['03/01/2099 10:00', true]],
     ];
 

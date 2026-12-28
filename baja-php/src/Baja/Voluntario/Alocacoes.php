@@ -66,12 +66,13 @@ final class Alocacoes
      * The whole round on one page, by day and hour. Not in pages: it is the timetable.
      *
      * @return array{linhas: list<array{demanda_id: int, tipo: string, dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{atividade_id: int, codigo: string, nome: string}>, quantidade: ?int, faltam: int,
-     *             pessoas: list<array{candidatura_id: int, nome: string, apelido: ?string, avisos: string[], impede: bool}>}>,
+     *             pessoas: list<array{candidatura_id: int, nome: string, apelido: ?string, incluida: ?array, avisos: string[], impede: bool}>}>,
      *         faltam: list<array{dia: ?string, atividade_id: int, atividade: string, faltam: int}>,
      *         totais: list<array{dia: ?string, atividade_id: int, atividade: string, pedidas: int, ocupadas: int, a_mao: int, no_padrao: int}>, pessoas: int, sem_lugar: int}
      *         tipo: pedida (the demand), mao (an extra place for one person) or padrao (the default activity of the day; quantidade is its maximum, or null). A default of before is here while somebody is on it.
      *         totais: "20 pedidas, mais 1 à mão, mais 14 no lugar padrão". pedidas and ocupadas: places of the demand, and how many of them have somebody. a_mao and no_padrao: people. A line of two activities counts in both
      *         avisos: what is not right now, in words, also when it became so after they were put there. impede: one of them can no longer be confirmed, so they must be moved.
+     *         incluida: HR put them in the round without a sign-up: quem, quando, motivo and falta_completar, see MarcasInclusao; null: they signed up.
      *         faltam: places nobody has, by day and activity; a line of two activities counts in both. pessoas: with a place in the round. sem_lugar: of these, on no line
      */
     public function quadro(int $rodadaId, User $leitor): array
@@ -84,7 +85,7 @@ final class Alocacoes
             foreach ($retrato->lugares()[$id] ?? [] as $demandaId) {
                 $impede = $retrato->impede($id, $demandaId);
                 $naLinha[$demandaId][] = [
-                    'candidatura_id' => $id, 'nome' => $gente[$id]['nome'], 'apelido' => $gente[$id]['apelido'],
+                    'candidatura_id' => $id, 'nome' => $gente[$id]['nome'], 'apelido' => $gente[$id]['apelido'], 'incluida' => $gente[$id]['incluida'],
                     'avisos' => [...array_filter([$impede]), ...$retrato->avisos($id, $demandaId)], 'impede' => $impede !== null,
                 ];
             }
@@ -120,7 +121,7 @@ final class Alocacoes
      * Everybody with a place in the round.
      *
      * @param array{texto?: string, livre_em?: string, sem_lugar?: bool} $filtros texto: part of the name; livre_em: a day (AAAA-MM-DD) on which they can come and have no line; sem_lugar: on no line at all
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, foto (its code, or null), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), estado (selecionado or confirmado), lugares (demanda_id, tipo, dia, inicio, fim, atividades (names), avisos),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, foto (its code, or null), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), estado (selecionado or confirmado), incluida (as in quadro()), lugares (demanda_id, tipo, dia, inicio, fim, atividades (names), avisos),
      *         livre (days on which they can come, even if only for some hours, and have no line: dia, periodos (inicio, fim, nota))
      */
     public function pessoas(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -157,7 +158,7 @@ final class Alocacoes
     /**
      * Who could be put on this line: everybody with a place in the round, no line on that day, and nothing that forbids it. Whoever fits comes first, by experience and preference.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, foto, papel, cargo (as in pessoas()), experiencia (events in these activities), preferencia (their place for it, or null), lugares (how many days they have already), avisos (empty: they fit)
+     * @return Pagina each item: candidatura_id, nome, apelido, foto, papel, cargo, incluida (as in pessoas()), experiencia (events in these activities), preferencia (their place for it, or null), lugares (how many days they have already), avisos (empty: they fit)
      */
     public function quemPode(int $demandaId, User $leitor, int $pagina = 1): Pagina
     {
@@ -171,7 +172,7 @@ final class Alocacoes
                 continue;
             }
             $preferencia = Motor::preferencia($linha, $sabe);
-            $quem[] = ['candidatura_id' => $id, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'foto' => $p['foto'], 'papel' => $p['papel'], 'cargo' => $p['cargo'], 'experiencia' => Motor::experiencia($linha, $sabe),
+            $quem[] = ['candidatura_id' => $id, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'foto' => $p['foto'], 'papel' => $p['papel'], 'cargo' => $p['cargo'], 'incluida' => $p['incluida'], 'experiencia' => Motor::experiencia($linha, $sabe),
                 'preferencia' => $preferencia === PHP_INT_MAX ? null : $preferencia, 'lugares' => count($retrato->lugares()[$id] ?? []), 'avisos' => $retrato->avisos($id, $demandaId)];
         }
         $nota = static fn(array $p) => [count($p['avisos']), -$p['experiencia'], $p['preferencia'] ?? PHP_INT_MAX, $p['lugares'], $p['nome'], $p['candidatura_id']];
@@ -269,7 +270,7 @@ final class Alocacoes
      * Who has a place in the round and nothing to do on this day, for the default activity. Show the names, and send the chosen ones to colocarQuemSobrou(). Nothing is saved.
      *
      * @param string $dia AAAA-MM-DD
-     * @return array{demanda_id: int, atividade: string, maximo: ?int, vagas: ?int, cabem: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string}>, nao: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string, motivos: string[]}>, outros_dias: int}
+     * @return array{demanda_id: int, atividade: string, maximo: ?int, vagas: ?int, cabem: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string, incluida: ?array}>, nao: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string, incluida: ?array, motivos: string[]}>, outros_dias: int}
      *         vagas: how many more it takes; null: no maximum. nao: can come on this day and does not go there, and why: only part of the day, for example, or kept away from that activity. HR may still place them one by one, when that is possible.
      *         outros_dias: how many cannot come on this day at all. Both lists by name
      * @throws Recusado ESTADO: the day has no default activity
@@ -289,7 +290,7 @@ final class Alocacoes
                 continue;
             }
             $motivos = [...array_filter([$retrato->impede($id, $linha['demanda_id'])]), ...$retrato->avisos($id, $linha['demanda_id'])];
-            $quem = array_intersect_key($p, array_flip(['candidatura_id', 'nome', 'apelido', 'foto', 'papel', 'cargo']));
+            $quem = array_intersect_key($p, array_flip(['candidatura_id', 'nome', 'apelido', 'foto', 'papel', 'cargo', 'incluida']));
             $vem = array_filter($retrato->pessoa($id)['periodos'] ?? [], static fn(array $q) => $q[0] < $linha['fim'] && $q[1] > $linha['inicio']) !== [];
             match (true) {
                 $motivos === [] => $sobrou['cabem'][] = $quem,

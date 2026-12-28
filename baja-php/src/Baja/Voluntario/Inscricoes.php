@@ -228,28 +228,15 @@ final class Inscricoes
      * Nobody can be at two events on the same days. Also when HR let them in:
      * they have to leave the other one first.
      *
-     * Only what the person may know counts: a refusal that HR did not publish
-     * still stops them, or it would tell them.
-     *
      * @param int[] $rodadas the ones they are entering now
      * @throws Recusado ESTADO
      */
     private function exigirDiasLivres(int $campanhaId, int $pessoaId, array $rodadas): void
     {
-        if ($rodadas === []) {
-            return;
-        }
-        $registros = $this->pessoas->registros($pessoaId);
-        foreach ($this->banco->linhas(
-            "SELECT c.nome, r.inicio, r.fim, r.resultado_publicado_em, d.estado FROM voluntario_candidatura d JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c ON c.campanha_id = i.campanha_id
-             WHERE i.campanha_id <> ? AND i.estado = 'enviada' AND r.conclusao = 'presenca' AND i.pessoa_id IN (" . Banco::marcas($registros) . ")
-               AND EXISTS (SELECT 1 FROM voluntario_rodada n WHERE n.rodada_id IN (" . Banco::marcas($rodadas) . ") AND n.conclusao = 'presenca' AND n.inicio <= r.fim AND n.fim >= r.inicio) ORDER BY r.inicio, d.candidatura_id",
-            [$campanhaId, ...$registros, ...$rodadas]
-        ) as $o) {
-            if (!in_array(EstadoPublico::de(EstadoCandidatura::from($o['estado']), $o['resultado_publicado_em'] !== null), [EstadoPublico::DESISTIU, EstadoPublico::RECUSADO, EstadoPublico::NAO_ELEGIVEL], true)) {
-                $dia = static fn(string $d): string => date('d/m/Y', strtotime($d));
-                throw new Recusado(Recusado::ESTADO, "Você já tem inscrição em \"{$o['nome']}\", de {$dia($o['inicio'])} a {$dia($o['fim'])}, e os dias são os mesmos. Para se inscrever aqui, primeiro abra aquela inscrição, em \"Minhas inscrições\", e desista dela.");
-            }
+        $o = $this->candidaturas->nosMesmosDias($campanhaId, $this->pessoas->registros($pessoaId), $rodadas);
+        if ($o !== null) {
+            $dia = static fn(string $d): string => date('d/m/Y', strtotime($d));
+            throw new Recusado(Recusado::ESTADO, "Você já tem inscrição em \"{$o['nome']}\", de {$dia($o['inicio'])} a {$dia($o['fim'])}, e os dias são os mesmos. Para se inscrever aqui, primeiro abra aquela inscrição, em \"Minhas inscrições\", e desista dela.");
         }
     }
 

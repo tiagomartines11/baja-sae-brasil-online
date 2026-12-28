@@ -1,8 +1,8 @@
 -- Volunteers, stage 4 (BAJAAPP-119), for the dev database.
 --
 -- Runs once, on the first boot of the mysql container, after 18. The same SQL
--- as PropelMigration_1798750000 and _1798750100, which explain it, and records
--- them as applied.
+-- as PropelMigration_1798750000, _1798750100, _1798770400, _1798770450,
+-- _1798770500 and _1798770600, which explain it, and records them as applied.
 
 SET NAMES utf8mb4;
 
@@ -90,8 +90,75 @@ ALTER TABLE `voluntario_alocacao`
 ALTER TABLE `voluntario_alocacao_envio`
     ADD COLUMN `mensagem` VARCHAR(500) NULL COMMENT 'what HR wrote to the person with this version: on their page and in the e-mail. Not the reason of the change, which only HR reads' AFTER `impressao`;
 
+CREATE TABLE IF NOT EXISTS `voluntario_inclusao` (
+    `inclusao_id` INT NOT NULL AUTO_INCREMENT,
+    `candidatura_id` INT NOT NULL,
+    `autor_id` INT NULL COMMENT 'who did it',
+    `motivo` VARCHAR(500) NOT NULL COMMENT 'why, and what they confirmed. Only HR reads it',
+    `criado_em` DATETIME NOT NULL,
+    PRIMARY KEY (`inclusao_id`),
+    KEY `voluntario_inclusao_candidatura_id_idx` (`candidatura_id`),
+    KEY `voluntario_inclusao_autor_id_idx` (`autor_id`),
+    CONSTRAINT `voluntario_inclusao_candidatura_id` FOREIGN KEY (`candidatura_id`) REFERENCES `voluntario_candidatura` (`candidatura_id`) ON DELETE CASCADE,
+    CONSTRAINT `voluntario_inclusao_autor_id` FOREIGN KEY (`autor_id`) REFERENCES `user` (`user_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Who HR put in a round, after its result, without a sign-up of their own. The lists mark them. Rows are only added.';
+
+ALTER TABLE `pessoa_link`
+    MODIFY `finalidade` VARCHAR(12) NOT NULL COMMENT 'convite, conta or inclusao (complete the registration)';
+
+ALTER TABLE `pessoa_duplicata`
+    MODIFY `sinais` VARCHAR(100) NOT NULL COMMENT 'codes only: nome, email, telefone, cpf, usuario_forum';
+
+INSERT IGNORE INTO `role` (`code`, `name`, `description`, `is_system`, `allowed_scope_types`) VALUES
+  ('volunteer_late_includer', 'Inclusão de última hora', 'Dar lugar em um evento a quem não se inscreveu, depois do resultado. Só vale junto com um papel de gestão de voluntários.', 0, 'programa');
+
+INSERT IGNORE INTO `role_permission` (`role_id`, `permission`)
+SELECT `role_id`, 'voluntario.include_late' FROM `role` WHERE `code` IN ('volunteer_late_includer', 'platform_admin');
+
+INSERT INTO `role_audit` (`occurred_at`, `actor_user_id`, `action`, `role_id`, `details`)
+SELECT NOW(), NULL, 'role_create', `role_id`,
+       JSON_OBJECT('code', `code`, 'source', 'PropelMigration_1798770500')
+FROM `role` WHERE `code` = 'volunteer_late_includer';
+
+INSERT INTO `role_audit` (`occurred_at`, `actor_user_id`, `action`, `role_id`, `details`)
+SELECT NOW(), NULL, 'role_update', `role_id`,
+       JSON_OBJECT('code', `code`, 'added', JSON_ARRAY('voluntario.include_late'), 'source', 'PropelMigration_1798770500')
+FROM `role` WHERE `code` = 'platform_admin';
+
+CREATE TABLE IF NOT EXISTS `voluntario_cozinha_nome` (
+    `envio_id` INT NOT NULL,
+    `pergunta_id` INT NOT NULL,
+    `nomes_cifrados` TEXT NOT NULL COMMENT 'JSON: one or more names',
+    `autor_id` INT NULL COMMENT 'who gave them',
+    `criado_em` DATETIME NOT NULL,
+    PRIMARY KEY (`envio_id`, `pergunta_id`),
+    KEY `voluntario_cozinha_nome_autor_id_idx` (`autor_id`),
+    CONSTRAINT `voluntario_cozinha_nome_resposta` FOREIGN KEY (`envio_id`, `pergunta_id`) REFERENCES `voluntario_resposta_sigilosa` (`envio_id`, `pergunta_id`) ON DELETE CASCADE,
+    CONSTRAINT `voluntario_cozinha_nome_autor_id` FOREIGN KEY (`autor_id`) REFERENCES `user` (`user_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='What the kitchen calls something a person wrote about food, encrypted. It goes away with the answer. Left out of the nightly backup, like the answers.';
+
+INSERT IGNORE INTO `role` (`code`, `name`, `description`, `is_system`, `allowed_scope_types`) VALUES
+  ('volunteer_kitchen_reader', 'Lista da cozinha', 'Ver as restrições alimentares de um evento, com o número de cada uma por dia e sem o nome das pessoas. Cada leitura fica registrada.', 1, 'programa,evento');
+
+INSERT IGNORE INTO `role_permission` (`role_id`, `permission`)
+SELECT `role_id`, 'voluntario.read_kitchen' FROM `role` WHERE `code` IN ('volunteer_kitchen_reader', 'platform_admin');
+
+INSERT INTO `role_audit` (`occurred_at`, `actor_user_id`, `action`, `role_id`, `details`)
+SELECT NOW(), NULL, 'role_create', `role_id`,
+       JSON_OBJECT('code', `code`, 'source', 'PropelMigration_1798770600')
+FROM `role` WHERE `code` = 'volunteer_kitchen_reader';
+
+INSERT INTO `role_audit` (`occurred_at`, `actor_user_id`, `action`, `role_id`, `details`)
+SELECT NOW(), NULL, 'role_update', `role_id`,
+       JSON_OBJECT('code', `code`, 'added', JSON_ARRAY('voluntario.read_kitchen'), 'source', 'PropelMigration_1798770600')
+FROM `role` WHERE `code` = 'platform_admin';
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798750000),
   (NULL, 1798750100),
   (NULL, 1798770400),
-  (NULL, 1798770450);
+  (NULL, 1798770450),
+  (NULL, 1798770500),
+  (NULL, 1798770600);

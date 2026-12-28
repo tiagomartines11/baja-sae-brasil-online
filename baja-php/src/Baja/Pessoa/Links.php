@@ -20,8 +20,10 @@ final class Links
 {
     public const CONVITE = 'convite';
     public const CONTA = 'conta';
+    /** HR put them in a round without a sign-up: to complete the registration (Inclusoes). */
+    public const INCLUSAO = 'inclusao';
     /** @var array<string, string> purpose => how long it lasts */
-    private const VALIDADE = [self::CONVITE => '+30 days', self::CONTA => '+2 days'];
+    private const VALIDADE = [self::CONVITE => '+30 days', self::CONTA => '+2 days', self::INCLUSAO => '+30 days'];
 
     public function __construct(private Banco $banco, private Clock $relogio)
     {
@@ -71,6 +73,15 @@ final class Links
     public function cancelar(int $linkId): void
     {
         $this->banco->executar('UPDATE pessoa_link SET cancelado_em = ? WHERE link_id = ? AND usado_em IS NULL AND cancelado_em IS NULL', [$this->agora(), $linkId]);
+    }
+
+    /** The ones of one purpose. @param int[] $registros every record of the person */
+    public function cancelarDe(array $registros, string $finalidade): int
+    {
+        return $this->banco->executar(
+            'UPDATE pessoa_link SET cancelado_em = ? WHERE finalidade = ? AND usado_em IS NULL AND cancelado_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')',
+            [$this->agora(), $finalidade, ...$registros]
+        );
     }
 
     /** @param int[] $registros every record of the person */
