@@ -89,6 +89,12 @@ export class JsonDocument {
 		return null;
 	}
 
+	/** The keys of an object, in the order of the text. JSON.parse() would put "1" before "A". */
+	names(object: Path): string[] {
+		const value = this.slice(object);
+		return value?.startsWith('{') ? this.#children(object).map((child) => String(child.at(-1))) : [];
+	}
+
 	/** A value exactly as written; null when it is not there. */
 	slice(path: Path): string | null {
 		const place = this.#places.get(keyOf(path));

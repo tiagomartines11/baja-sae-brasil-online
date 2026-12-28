@@ -3,7 +3,7 @@ import type { ConfigAnswer, Problem } from './configApi.ts';
 import { screenOf, sourceOf } from './configApi.ts';
 import { backupName, inOrder, problemsSummary, savedText, when } from './texts.ts';
 
-const problem = (changes: Partial<Problem>): Problem => ({ severity: 'error', code: 'x', where: '', message: 'm', line: 1, blocks: true, is_new: true, ...changes });
+const problem = (changes: Partial<Problem>): Problem => ({ severity: 'error', code: 'x', where: '', message: 'm', line: 1, paths: [], blocks: true, is_new: true, ...changes });
 const answer = (changes: Partial<ConfigAnswer>): ConfigAnswer => ({ result: 'saved', problems: [], changes: null, preview: null, conflict: null, page: null, recalculated: true, ...changes });
 
 describe('what the editor says', () => {

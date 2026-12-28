@@ -527,8 +527,8 @@ export interface components {
         ConfigNew: {
             /** @enum {unknown} */
             action: "check" | "create";
-            /** @description Of a resultado, only what follows "<event>_" */
-            id: string;
+            /** @description Of a resultado, only what follows "<event>_". With check, null while none was chosen: then the name is not checked either */
+            id: string | null;
             name: string;
             provas: string[];
             text: string;
