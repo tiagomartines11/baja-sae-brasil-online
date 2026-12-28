@@ -221,7 +221,7 @@ $signUp = static fn(int $person, array $change = []): int => (int) $signUpFor($c
 $clear = static fn(int $person) => $s->relacoes->semImpedimento(PROGRAM, [$s->relacoes->ler($person, PROGRAM)['relacao_id']], $hr);
 $registration = static fn(int $person): int => (int) $db->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE programa_id = ? AND pessoa_id = ?', [PROGRAM, $person]);
 /** Without this item nobody can confirm, and the result cannot be published. */
-$canConfirm = static fn(int $round) => $s->itens->salvar($round, 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59']);
+$canConfirm = static fn(int $round) => $s->itens->salvar($round, 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
 /** Runs the selection of a round, approves it and publishes it. */
 $publish = static function (int $round) use ($s, $hr): void {
     $selection = $s->selecoes->rodar($round, $hr);
@@ -478,10 +478,10 @@ foreach (['celular', 'computador'] as $device) {
         $canConfirm($calledRound);
         // In one of them there is more to do than confirming. The deadline of the shirt was yesterday.
         if ($code === 'projeto') {
-            $s->itens->salvar($calledRound, 'alimentacao', ['nome' => 'Restrições alimentares', 'tipo' => 'perguntas', 'formulario' => 'alimentacao', 'ordem' => 2, 'prazo' => $day('+20 days') . ' 23:59:59']);
-            $s->itens->salvar($calledRound, 'camiseta', ['nome' => 'Camiseta e hotel', 'tipo' => 'perguntas', 'formulario' => 'camiseta', 'ordem' => 3, 'prazo' => $day('-1 day') . ' 23:59:59']);
-            $s->itens->salvar($calledRound, 'termo', ['nome' => 'Termo de voluntariado', 'tipo' => 'documento', 'texto' => 'termo', 'ordem' => 4, 'prazo' => $day('+30 days') . ' 23:59:59']);
-            $s->itens->salvar($calledRound, 'camiseta-entregue', ['nome' => 'Camiseta entregue', 'tipo' => 'equipe', 'ordem' => 5]);
+            $s->itens->salvar($calledRound, 'alimentacao', ['nome' => 'Restrições alimentares', 'tipo' => 'perguntas', 'formulario' => 'alimentacao', 'ordem' => 2, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
+            $s->itens->salvar($calledRound, 'camiseta', ['nome' => 'Camiseta e hotel', 'tipo' => 'perguntas', 'formulario' => 'camiseta', 'ordem' => 3, 'prazo' => $day('-1 day') . ' 23:59:59'], $hr->getUserId());
+            $s->itens->salvar($calledRound, 'termo', ['nome' => 'Termo de voluntariado', 'tipo' => 'documento', 'texto' => 'termo', 'ordem' => 4, 'prazo' => $day('+30 days') . ' 23:59:59'], $hr->getUserId());
+            $s->itens->salvar($calledRound, 'camiseta-entregue', ['nome' => 'Camiseta entregue', 'tipo' => 'equipe', 'ordem' => 5], $hr->getUserId());
         }
         $publish($calledRound);
         $s->ajustes->mudarLimite($calledRound, 3, $hr);
