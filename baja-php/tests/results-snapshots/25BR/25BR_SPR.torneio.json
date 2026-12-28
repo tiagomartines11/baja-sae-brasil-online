@@ -1,5 +1,5 @@
 {
-    "page": "resultados/torneio.php",
+    "page": "api/resultados/torneio.php",
     "evento": "25BR",
     "id": "25BR_SPR",
     "spoilers": false,

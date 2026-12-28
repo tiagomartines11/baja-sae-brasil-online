@@ -8,7 +8,7 @@ use Baja\ResultsSnapshot\Capture\ErrorText;
 
 /**
  * A snapshot computed by scripts/results-snapshot/job.php rather than by a
- * page: a premiação, or the formulas of one prova.
+ * page: a premiação, a tournament's bracket, or the formulas of one prova.
  */
 final class JobTask extends Task
 {
@@ -26,6 +26,12 @@ final class JobTask extends Task
     public static function premiacao(string $eventoId, string $premiacaoId): self
     {
         return new self($eventoId, 'premiacao.' . $premiacaoId . '.json', ['premiacao', $premiacaoId]);
+    }
+
+    /** The bracket of a tournament resultado, from the results API. */
+    public static function bracket(string $eventoId, string $resultadoId): self
+    {
+        return new self($eventoId, $resultadoId . '.torneio.json', ['bracket', $eventoId, $resultadoId]);
     }
 
     /** The vars and pontos of one prova, recomputed in memory. */

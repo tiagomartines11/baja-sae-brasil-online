@@ -3,6 +3,7 @@
  * Child process for the snapshots that are not pages:
  *
  *     php job.php premiacao <premiacao_id>
+ *     php job.php bracket   <evento_id> <resultado_id>
  *     php job.php formulas  <evento_id> <prova_id>
  *
  * Started by Baja\ResultsSnapshot\Tasks\JobTask, one
@@ -20,6 +21,7 @@
 
 use Baja\ResultsSnapshot\Capture\ErrorRecorder;
 use Baja\ResultsSnapshot\Capture\ReadOnlyDatabase;
+use Baja\ResultsSnapshot\Jobs\BracketJob;
 use Baja\ResultsSnapshot\Jobs\FormulasJob;
 use Baja\ResultsSnapshot\Jobs\PremiacaoJob;
 
@@ -50,6 +52,7 @@ ReadOnlyDatabase::enforce();
 ob_start();
 $document = match ($argv[1] ?? '') {
     'premiacao' => PremiacaoJob::run((string)($argv[2] ?? '')),
+    'bracket' => BracketJob::run((string)($argv[2] ?? ''), (string)($argv[3] ?? '')),
     'formulas' => FormulasJob::run((string)($argv[2] ?? ''), (string)($argv[3] ?? '')),
     default => throw new InvalidArgumentException('Unknown job: ' . ($argv[1] ?? '(none)')),
 };
