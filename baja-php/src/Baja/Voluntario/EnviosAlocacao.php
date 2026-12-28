@@ -94,12 +94,14 @@ final class EnviosAlocacao
      * Sends to these people, with an e-mail to each. All of them or nobody.
      *
      * @param array<int, string> $quem candidatura_id => the "impressao" HR had on screen
+     * @param string|null $mensagem HR's words to the person, the same for everybody it is sent to: on their page and in the e-mail. Whoever is left out does not get it
      * @return int how many it was sent to; whoever already read exactly this is left out
      * @throws Recusado DESATUALIZADO: somebody's allocation changed since it was on screen. ESTADO: somebody has no place, was told nothing and has no activity, or is on one they are kept away from. NAO_EXISTE: the text of the e-mail is missing
      */
-    public function enviar(int $rodadaId, array $quem, User $autor): int
+    public function enviar(int $rodadaId, array $quem, User $autor, ?string $mensagem = null): int
     {
-        return $this->banco->transacao(function () use ($rodadaId, $quem, $autor): int {
+        $mensagem = Versoes::mensagem($mensagem);
+        return $this->banco->transacao(function () use ($rodadaId, $quem, $autor, $mensagem): int {
             $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $retrato = $this->retratos->de($r);
             $pessoas = array_column($this->situacoes($r, $retrato), null, 'candidatura_id');
@@ -117,7 +119,7 @@ final class EnviosAlocacao
                     $mandar[$id] = $p['pessoa_id'];
                 }
             }
-            $this->mandar($r, $retrato, $mandar, $autor);
+            $this->mandar($r, $retrato, $mandar, array_fill_keys(array_keys($mandar), $mensagem), $autor);
             return count($mandar);
         });
     }
@@ -144,13 +146,14 @@ final class EnviosAlocacao
      * Writes the new versions and puts the e-mails in the queue. Inside the caller's transaction, which already checked everything.
      *
      * @param array<int, int> $pessoas candidatura_id => pessoa_id
+     * @param array<int, ?string> $mensagens candidatura_id => what goes to them with it, from Versoes::mensagem(); whoever is not here gets none
      * @throws Recusado NAO_EXISTE: the text of the e-mail is missing
      */
-    public function mandar(array $rodada, Retrato $retrato, array $pessoas, User $autor): void
+    public function mandar(array $rodada, Retrato $retrato, array $pessoas, array $mensagens, User $autor): void
     {
         $emails = [];
         foreach ($pessoas as $id => $pessoaId) {
-            $envio = $this->versoes->enviar($id, $retrato->conteudo($id), $autor->getUserId(), $this->agora());
+            $envio = $this->versoes->enviar($id, $retrato->conteudo($id), $mensagens[$id] ?? null, $autor->getUserId(), $this->agora());
             $this->itens->darPrazo((int) $rodada['rodada_id'], $id, $autor->getUserId(), 'alocacao');
             $emails["alocacao:$envio"] = ['pessoa_id' => $pessoaId, 'candidatura_id' => $id];
         }
@@ -176,12 +179,12 @@ final class EnviosAlocacao
         });
     }
 
-    /** @return list<array{numero: int, enviada_em: string, por: ?string, encerrada_em: ?string, dias: array, respostas: list<array{resposta: string, dias: string[], comentario: ?string, origem: string, por: ?string, quando: string}>}> everything one person was told and answered, newest first */
+    /** @return list<array{numero: int, enviada_em: string, por: ?string, encerrada_em: ?string, mensagem: ?string, dias: array, respostas: list<array{resposta: string, dias: string[], comentario: ?string, origem: string, por: ?string, quando: string}>}> everything one person was told and answered, newest first */
     public function versoes(int $candidaturaId, User $leitor): array
     {
         AcessoRodada::exigir($this->banco, $this->rodadaDa($candidaturaId), $leitor);
         return array_map(static fn(array $v) => [
-            'numero' => $v['numero'], 'enviada_em' => $v['criado_em'], 'por' => $v['por'], 'encerrada_em' => $v['encerrado_em'], 'dias' => Conteudo::paraLer($v['conteudo']), 'respostas' => $v['respostas'],
+            'numero' => $v['numero'], 'enviada_em' => $v['criado_em'], 'por' => $v['por'], 'encerrada_em' => $v['encerrado_em'], 'mensagem' => $v['mensagem'], 'dias' => Conteudo::paraLer($v['conteudo']), 'respostas' => $v['respostas'],
         ], $this->versoes->de([$candidaturaId], encerradas: true)[$candidaturaId] ?? []);
     }
 

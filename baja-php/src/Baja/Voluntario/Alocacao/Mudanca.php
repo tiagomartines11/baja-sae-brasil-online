@@ -16,6 +16,7 @@ final class Mudanca
      * @param array<int, string|false> $trabalhouAte candidatura_id => until when they worked on the place they leave, "HH:MM", or false: they did not. Only for a place that has started
      * @param bool $ensaio        saves nothing, and answers what would happen
      * @param string|null $impressao the one the ensaio gave: refused if anything changed since. Null: not checked
+     * @param array<int, string> $mensagens candidatura_id => what HR writes TO this person, with $avisar: it is on their page and in the e-mail. Never mix it with $motivo, which only HR reads. Refused for whoever is sent nothing, so that no message is lost
      */
     public function __construct(
         public readonly User $autor,
@@ -26,6 +27,7 @@ final class Mudanca
         public readonly array $trabalhouAte = [],
         public readonly bool $ensaio = false,
         public readonly ?string $impressao = null,
+        public readonly array $mensagens = [],
     ) {
     }
 }

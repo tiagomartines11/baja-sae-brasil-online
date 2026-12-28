@@ -214,6 +214,7 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->assertSame(['confirmada', 'confirmado'], [$this->situacao($ana), $this->estado($ana)]);
         [$resposta] = $this->s->enviosAlocacao->versoes($ana, $this->gerente)[0]['respostas'];
         $this->assertSame(['rh', 'zzrbac_rh', 'Ligou para a Rita'], [$resposta['origem'], $resposta['por'], $resposta['comentario']]);
+        $this->assertSame(['confirmada', null], [$this->minha($ana)['resposta'], $this->minha($ana)['comentario']], 'the note is for HR');
         $mudanca = array_reverse($this->s->candidatos->mudancas($ana, $this->rh))[0];
         $this->assertSame(['confirmado', 'rh', 'zzrbac_rh'], [$mudanca['para'], $mudanca['origem'], $mudanca['quem']]);
     }

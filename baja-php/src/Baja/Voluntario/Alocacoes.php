@@ -15,6 +15,7 @@ use Baja\Voluntario\Alocacao\Mudanca;
 use Baja\Voluntario\Alocacao\Plano;
 use Baja\Voluntario\Alocacao\Retrato;
 use Baja\Voluntario\Alocacao\Retratos;
+use Baja\Voluntario\Alocacao\Versoes;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Motor;
 use Closure;
@@ -48,12 +49,12 @@ use DateTimeImmutable;
  * is published.
  *
  * @phpstan-type Feito array{salvou: bool, impressao: string, agora: string, confirmar: string[], a_mao: bool, pessoas: list<array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, foto: ?string,
- *         antes: list<array>, agora: list<array>, mudancas: list<array>, outras_mudancas: list<array>, confirmar: string[], ate_sugerido: ?string, avisada: bool, nao_avisa: ?string}>}
+ *         antes: list<array>, agora: list<array>, mudancas: list<array>, outras_mudancas: list<array>, confirmar: string[], ate_sugerido: ?string, a_avisar: bool, avisada: bool, nao_avisa: ?string}>}
  *         salvou: false in an ensaio, and also when $avisar was asked and somebody cannot be told: then nothing was saved, and nao_avisa says who and why. Send again with them in $semAvisar.
  *         impressao: to send back. agora: the hour on our clock, "HH:MM". confirmar: what HR has to confirm; empty: nothing. a_mao: it makes an extra place, so a reason is required.
  *         pessoas: everybody it touches. antes and agora: all of their days, before and after, as they would read them (see MinhaAlocacao::ler()). mudancas: the days this step changes, and outras_mudancas, the ones that changed before and they were
  *         never told: a new version tells them both. confirmar: what is about this person. ate_sugerido: the place they leave has started, so ask until when they worked there, with this hour filled in; null: do not ask.
- *         avisada: they were sent a new version. nao_avisa: why they cannot be; null also when what they read did not change
+ *         a_avisar: telling them would send a new version. Only then may they have a message (Mudanca::$mensagens). avisada: they were sent a new version. nao_avisa: why they cannot be; null also when what they read did not change
  */
 final class Alocacoes
 {
@@ -473,6 +474,7 @@ final class Alocacoes
             $plano = new Plano(clone $antes, $como, $estados, $this->agora());
             $passos($plano);
             $feito = $this->feito($r, $antes, $plano);
+            $mensagens = array_filter(array_map(Versoes::mensagem(...), $como->mensagens), static fn(?string $m) => $m !== null);
             if ($como->ensaio) {
                 return $feito;
             }
@@ -486,11 +488,14 @@ final class Alocacoes
             }
             $plano->gravar($this->banco, $rodadaId);
             $comoEstao = $this->envios->comoEstao($plano->retrato, array_column($avisar, 'candidatura_id'));
-            $mandar = array_filter($avisar, static fn(array $p) => $comoEstao[$p['candidatura_id']]['por_avisar']);
-            if ($mandar !== []) {
-                $this->envios->mandar($r, $plano->retrato, array_column($mandar, 'pessoa_id', 'candidatura_id'), $como->autor);
+            $mandar = array_column(array_filter($avisar, static fn(array $p) => $comoEstao[$p['candidatura_id']]['por_avisar']), 'pessoa_id', 'candidatura_id');
+            if (array_diff_key($mensagens, $mandar) !== []) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'A mensagem só vai junto com um aviso, e uma destas pessoas não vai receber nenhum. Apague a mensagem dela, ou avise essa pessoa também.');
             }
-            return ['salvou' => true, 'pessoas' => array_map(static fn(array $p) => ['avisada' => in_array($p['candidatura_id'], array_column($mandar, 'candidatura_id'), true)] + $p, $feito['pessoas'])] + $feito;
+            if ($mandar !== []) {
+                $this->envios->mandar($r, $plano->retrato, $mandar, $mensagens, $como->autor);
+            }
+            return ['salvou' => true, 'pessoas' => array_map(static fn(array $p) => ['avisada' => isset($mandar[$p['candidatura_id']])] + $p, $feito['pessoas'])] + $feito;
         });
     }
 
@@ -505,7 +510,7 @@ final class Alocacoes
             [$era, $fica] = [$antes->conteudo($id), $plano->retrato->conteudo($id)];
             $pessoas[] = array_intersect_key($gente[$id], array_flip(['candidatura_id', 'pessoa_id', 'nome', 'apelido', 'telefone', 'foto'])) + [
                 'antes' => Conteudo::paraLer($era), 'agora' => Conteudo::paraLer($fica), 'mudancas' => Conteudo::mudancas($era, $fica), 'outras_mudancas' => Conteudo::mudancas($envios[$id]['versao']['conteudo'] ?? [], $era),
-                'confirmar' => $p['confirmar'], 'ate_sugerido' => $p['ate_sugerido'], 'avisada' => false, 'nao_avisa' => $envios[$id]['impede'],
+                'confirmar' => $p['confirmar'], 'ate_sugerido' => $p['ate_sugerido'], 'a_avisar' => $envios[$id]['por_avisar'] && $envios[$id]['impede'] === null, 'avisada' => false, 'nao_avisa' => $envios[$id]['impede'],
             ];
             // Without the hours until which they worked: the clock goes on between the ensaio and the button.
             $conferem[] = [$id, Conteudo::impressao($era), $destinos[$id] ?? [], $p['confirmar'], $envios[$id]['impede']];

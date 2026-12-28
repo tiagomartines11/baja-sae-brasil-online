@@ -117,7 +117,7 @@ final class Inclusoes
      * First with $ensaio in $como, which saves nothing: show the answer, ask what "confirmar" says, and send again with its "impressao". Never call it inside a transaction: an ensaio undoes the whole of it.
      *
      * @param int|array{nome: string, telefone: string, email: string, cpf?: ?string, sem_cpf?: bool} $quem a pessoa_id of procurar(), or somebody it did not find. Of these, a cpf or sem_cpf: true
-     * @param Mudanca $como the reason is always required. $semAvisar and $trabalhouAte say nothing here
+     * @param Mudanca $como the reason is always required. $semAvisar and $trabalhouAte say nothing here. $mensagens: [0 => 'text'], for this person, who may have no number yet
      * @param array{tem_vinculo: bool, texto?: ?string}|null $equipes what they said about ties with teams, as in the "equipes" card. Required for somebody typed in, and where procurar() has pede_equipes. An answer already there stays
      * @return array<string, mixed> what Alocacoes::colocar() gives, and:
      *         nova: a record is made. In an ensaio it is also true for a record the user may not see; pessoa_id is then null, and candidatura_id always is
@@ -134,6 +134,9 @@ final class Inclusoes
         if ($para->tipo === 'nenhum') {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha para onde a pessoa vai.');
         }
+        if (!in_array(array_keys($como->mensagens), [[], [0]], true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Há uma mensagem só, para a pessoa que entra.');
+        }
         if (!$como->ensaio && trim($como->motivo) === '') {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Diga por que esta pessoa entra sem ter se inscrito.');
         }
@@ -149,7 +152,7 @@ final class Inclusoes
         }
         if ($recusa !== null || ($como->ensaio && $feito['escondida'])) {
             // About a record the user may not see, they read what they would about somebody new: also when it is the place that is full.
-            $feito = $this->tentar($rodadaId, $quem, $dados, $para, new Mudanca($como->autor, $como->motivo, avisar: $como->avisar, ensaio: true), $equipes, simular: true);
+            $feito = $this->tentar($rodadaId, $quem, $dados, $para, new Mudanca($como->autor, $como->motivo, avisar: $como->avisar, ensaio: true, mensagens: $como->mensagens), $equipes, simular: true);
         }
         return $recusa === null ? array_diff_key($feito, ['escondida' => 0]) : throw $recusa;
     }
@@ -283,8 +286,9 @@ final class Inclusoes
             $this->pessoas->emailPrincipal($pessoaId) === null ? 'Não temos o e-mail desta pessoa: ela não recebe ' . ($falta ? 'o link para completar o cadastro.' : 'o aviso.') : null,
         ]));
 
+        $mensagens = $como->mensagens === [] ? [] : [$candidaturaId => $como->mensagens[0]];
         try {
-            $previa = $this->alocacoes->colocar($candidaturaId, $para, new Mudanca($autor, $como->motivo, avisar: $como->avisar, ensaio: true));
+            $previa = $this->alocacoes->colocar($candidaturaId, $para, new Mudanca($autor, $como->motivo, avisar: $como->avisar, ensaio: true, mensagens: $mensagens));
         } catch (Recusado $recusa) {
             throw $escondida && $recusa->motivo !== Recusado::BANCO ? new Recusado(Recusado::ESTADO, self::NAO_DA) : $recusa; // Kept away from that activity, for example.
         }
@@ -308,7 +312,7 @@ final class Inclusoes
             'candidatura_id' => $candidaturaId, 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora(),
             'motivo' => (string) Confirmacao::motivo($confirmar, $como->motivo, $como->mesmoAssim, self::CONFIRMAR),
         ]);
-        $feito = $this->alocacoes->colocar($candidaturaId, $para, new Mudanca($autor, $como->motivo, mesmoAssim: true, avisar: $como->avisar));
+        $feito = $this->alocacoes->colocar($candidaturaId, $para, new Mudanca($autor, $como->motivo, mesmoAssim: true, avisar: $como->avisar, mensagens: $mensagens));
         return ['avisos' => $avisos] + $mais + ['pessoas' => $feito['salvou'] ? $feito['pessoas'] : self::semNumeros($feito['pessoas'], $nova)] + $feito;
     }
 

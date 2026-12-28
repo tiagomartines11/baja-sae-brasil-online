@@ -183,6 +183,8 @@ the CPFs are lost**: people have to give them again.
    | `1798770200` | the record of every change | yes |
    | `1798770300` | the default activity of a day | |
    | `1798770400` | a place somebody leaves in the middle of a day | |
+   | `1798770450` | the message to a person, with their activities | |
+   | `1798770500` | including somebody who never signed up | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -896,10 +898,28 @@ exactly as they read it.
 - **"Não posso" is about days, not about leaving.** They keep their place and
   their lines, with a flag, until HR decides. Leaving the event is another button.
 - They may change their mind. The last answer counts, and all are kept.
+- When somebody answers by telephone, HR writes down what they said and to whom.
+  The person's page shows the answer, and not that note.
 - **What counts as a change is what they read.** Moving somebody from "Tenda 1" to
   "Tenda 2", which volunteers read as "Segurança", changes nothing for them.
 - Somebody who loses their place and gets one again starts afresh: the old
   versions stay on record and no longer count.
+
+**A message to the person.** HR may write up to 500 letters that go with a
+version: "Leve sapato fechado".
+
+- It is on the person's page and in the e-mail of that sending, and is kept with
+  that version. In a change that touches two people, each may get their own. When
+  HR sends to a list, everybody gets the same one.
+- **It is not the reason of the change.** The reason is for HR, and the person
+  never reads it, on the page, in the e-mail or in the copy of their data (which
+  only says that notes exist, unless whoever makes the copy asks for them).
+- It only goes with a new version. Whoever has nothing new to read gets no
+  message, and a message for them is refused, so that it is never lost in silence.
+- A later version does not take it away: the page still has the earlier messages.
+- The text of the e-mail `alocacao` must have `{mensagem}`, on a line of its own.
+  With no message, the line disappears.
+- It is deleted together with what people wrote in their answers (`logistica`).
 
 ### The WhatsApp group and a note
 
@@ -1146,7 +1166,7 @@ program:
 | `sem_lugar` | dietary restrictions of people without a place | the day after the round's last day. **It has no period to set, and always runs** |
 | `sigilosas` | dietary restrictions | the end of the round |
 | `sigilosas_guardadas` | the diet a person asked to keep for the next event | their last answer |
-| `logistica` | answers to the items: shirt, hotel; and what people wrote when they answered about their activities. The answer itself stays | the end of the round |
+| `logistica` | answers to the items: shirt, hotel; what people wrote when they answered about their activities, and what HR wrote to them with these. The answer itself stays | the end of the round |
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
 | | a registration that was begun and never sent | the last save |
 | `selecao` | what each run copied and decided about each person, and the requests of head judges | the end of the campaign's last round |
@@ -1651,7 +1671,9 @@ and sends it **in the body** of a POST. Do not put it in an address.
 
 9. **What they will do at the event:** `minhaAlocacao->ler($candidaturaId, $pessoaId)`
    has the days, hours and activities that HR last sent, and what changed since
-   the version before; null while nothing was sent. Each day has `orientacoes`:
+   the version before; null while nothing was sent. `mensagem` is what HR wrote to
+   them with it, or null: show it at the top. `mensagens_anteriores` came with
+   the versions before. Each day has `orientacoes`:
    under the name of the activity, the link of its WhatsApp group (`whatsapp`)
    and a short text (`nota`). Either may be null, and the list may be empty. An
    item of the kind `alocacao` in `itens->da()` means: show this, with two buttons. "Confirmar"
@@ -2299,7 +2321,7 @@ Lugar::nenhum()                                       // only to take somebody o
 
 $previa = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, ensaio: true));
 $feito = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, $motivo, mesmoAssim: true,
-    avisar: true, trabalhouAte: [$ana => '12:00'], impressao: $previa['impressao']));
+    avisar: true, trabalhouAte: [$ana => '12:00'], impressao: $previa['impressao'], mensagens: [$ana => 'Leve sapato fechado.']));
 ```
 
 1. **Ask first** with `ensaio: true`. Nothing is saved.
@@ -2320,11 +2342,18 @@ $feito = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, $mot
    nothing was saved, and `nao_avisa` of each person says why. To save without telling
    them, send again with their ids in `semAvisar`.
 6. **`avisada`** says who was told. Offer their WhatsApp button, with `telefone`.
+7. **A message to the person** goes in `mensagens`, by candidacy, and is optional.
+   Offer it only where `a_avisar` is true: telling them would send something new.
+   With "Salvar sem avisar", send no `mensagens`: a message for somebody who is
+   sent nothing is refused (`VALOR_INVALIDO`), and nothing is saved.
 
 Changing needs `voluntario.manage`, and `avisar` needs `voluntario.approve` too.
 
-`motivo` is what HR writes for itself, and `mensagem` is what the person reads.
+`motivo` is what HR writes for itself, and `mensagens` is what each person reads.
 Label the two fields so that nobody mixes them up.
+
+`enviosAlocacao->enviar($rodadaId, $quem, $user, $mensagem)` takes one message,
+the same for everybody it is sent to. `versoes()` has the message of each version.
 
 #### Including somebody who never signed up
 
@@ -2348,6 +2377,9 @@ Label the two fields so that nobody mixes them up.
      be one of these: then send their `pessoa_id`;
    - `sugestoes`: "did you mean", for each field, as on a card of the profile;
    - `avisos`: show them after it is saved.
+
+   With `avisar: true` they are also told what they will do. A message to them goes in
+   `mensagens: [0 => '...']`, because somebody new has no number yet.
 3. **`reenviarLink($candidaturaId, $user, $email)`** sends another link. The e-mail
    is only for one typed wrong, while nobody used that record.
 

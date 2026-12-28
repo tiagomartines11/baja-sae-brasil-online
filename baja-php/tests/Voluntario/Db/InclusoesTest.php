@@ -438,6 +438,34 @@ final class InclusoesTest extends AlocacaoDbTestCase
         $this->assertSame([0, 0, 1], [$lista['incluidas'], $lista['falta_completar'], count($lista['pessoas'])]);
     }
 
+    /**
+     * HR includes Duda and tells Duda in the same step, with a message. Duda
+     * has no number before that, so the message goes under 0. It is on Duda's
+     * page and in the e-mail, and the reason of the inclusion is in neither.
+     * Without telling, the message would be lost: refused, and nobody is made.
+     */
+    public function testAMessageToThem(): void
+    {
+        $this->usuarioCom('chefia', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
+        $chefia = $this->usuarioCom('chefia', 'volunteer_late_includer', ScopeNode::programa('ZZEXEMPLO'));
+        $incluir = fn(bool $avisar, array $mensagens): array => $this->s->inclusoes->incluir($this->rodada, $this->duda(), $this->aqui(), new Mudanca($chefia, 'Faltou gente na prova', mesmoAssim: true, avisar: $avisar, mensagens: $mensagens), ['tem_vinculo' => false]);
+        $antes = $this->quantas('pessoa');
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $incluir(false, [0 => 'Procure o Caio.']));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $incluir(true, [0 => 'Procure o Caio.', 1 => 'Oi']));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $incluir(true, [0 => str_repeat('a', 501)]));
+        $this->assertSame($antes, $this->quantas('pessoa'));
+
+        $this->esvaziarFila();
+        [$p] = $incluir(true, [0 => 'Procure o Caio.'])['pessoas'];
+        $this->assertSame([true, 'Procure o Caio.'], [$p['avisada'], $this->minha($p['candidatura_id'])['mensagem']]);
+        $this->carteiro->enviados = [];
+        $this->enviarFila();
+        $textos = array_column($this->carteiro->enviados, 'corpo');
+        $this->assertCount(2, $textos, 'the link to complete the registration, and what Duda will do');
+        $this->assertCount(1, array_filter($textos, static fn(string $t) => str_contains($t, 'Procure o Caio.')));
+        $this->assertStringNotContainsString('Faltou gente', json_encode([$textos, $this->minha($p['candidatura_id'])], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
     /** Duda's own copy of the data says that the team did it, and the reason only when HR's notes are asked for. */
     public function testThePersonsOwnCopy(): void
     {
