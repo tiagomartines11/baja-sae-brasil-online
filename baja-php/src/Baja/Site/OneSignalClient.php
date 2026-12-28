@@ -2,6 +2,8 @@
 
 namespace Baja\Site;
 
+use Baja\Url;
+
 /**
  * Sends a phone notification through OneSignal.
  *
@@ -25,7 +27,8 @@ class OneSignalClient
     }
 
     /**
-     * @param string     $url       a path inside the event's site, opened when the notification is tapped
+     * @param string     $url       what the notification opens when tapped: an address of the app
+     *                              (ResultsInTheApp), or a path inside the event's old results site
      * @param int|string $carFilter a team number of the event, or 0 / '' for everyone in the event.
      *                              The caller checks it is one of the event's teams (PushAudience::teamsOfEvent).
      * @param string|null $eventoId the event the notification is about; the request's event when null
@@ -101,7 +104,10 @@ class OneSignalClient
             $fields['filters'] = PushAudience::everyoneFilter($eventoId);
         }
 
-        if ($url) {
+        if (str_starts_with($url, Url::subdomain('app'))) {
+            $fields['url'] = $url;
+        } elseif ($url) {
+            // What an administrator types (juiz/admin_push.php) stays on our site.
             $fields['url'] = "/" . $eventoId . "/" . $url;
         }
 
