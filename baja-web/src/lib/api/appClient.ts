@@ -1,0 +1,55 @@
+/**
+ * Talks to the app's own API (/api/app/, docs/app-api.md).
+ *
+ * Screens do not use this file directly: they call `session.get()` and
+ * `session.send()` (src/lib/session/session.svelte.ts), which also know what
+ * to do when the person's session has ended.
+ */
+import { API_BASE } from '../config';
+import type { components, paths } from './app-api';
+import { ApiError } from './client';
+
+export type SessionAnswer = components['schemas']['Session'];
+export type LoginFormInfo = components['schemas']['LoginForm'];
+export type HomeAnswer = paths['/api/app/home']['get']['responses']['200']['content']['application/json'];
+
+export type SavingMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface AppRequest {
+	method?: 'GET' | SavingMethod;
+	/** What to save. Sent as JSON. */
+	body?: Record<string, unknown>;
+	/** csrf_token of the session: which login the page was opened with. */
+	token?: string;
+	signal?: AbortSignal;
+}
+
+/** Makes one call. Returns the answer, or throws an ApiError with a sentence that can be shown. */
+export async function callApp<Answer>(path: string, { method = 'GET', body, token, signal }: AppRequest = {}): Promise<Answer> {
+	const headers: Record<string, string> = {};
+	if (body !== undefined) headers['Content-Type'] = 'application/json';
+	if (token !== undefined) headers['X-CSRF-Token'] = token;
+
+	let response: Response;
+	try {
+		response = await fetch(`${API_BASE}/app${path}`, {
+			method,
+			headers,
+			body: body === undefined ? undefined : JSON.stringify(body),
+			signal
+		});
+	} catch (cause) {
+		if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
+		throw new ApiError('Sem conexão com o servidor. Verifique sua internet e tente de novo.', 0, null);
+	}
+
+	const answer = await response.json().catch(() => null);
+	if (response.ok && answer !== null) return answer as Answer;
+	throw new ApiError(
+		// The API's sentences are in Portuguese and written to be shown.
+		typeof answer?.error === 'string' ? answer.error : 'O servidor não respondeu como esperado. Tente de novo em instantes.',
+		response.status,
+		answer?.code ?? null,
+		answer?.fields ?? {}
+	);
+}

@@ -24,8 +24,16 @@ docker-compose*.yml text eol=lf
 *.tar  binary
 *.gz   binary
 *.zip  binary
+*.woff2 binary
+
+# Kept byte for byte as published (a few of its lines end in CRLF), so that
+# its checksum can be compared with the original's.
+baja-php/default/css/materialize.min.css -text
 
 # Results snapshots are compared as JSON, so line endings would not break
 # --check; keeping them LF keeps "--update twice gives no diff" true on
 # every checkout too.
 baja-php/tests/results-snapshots/** text eol=lf
+
+# Compared line by line with what compose and nginx print.
+baja-infra/tests/listen-modes/expected/** text eol=lf

@@ -197,7 +197,7 @@ Builds separados para não exceder capacidades da VM e esbarrar em erros:
 sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build baja-app
 sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build phpbb-baja
 sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build phpbb-formula
-sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build baja-js
+sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml build baja-web
 ```
 
 4. Up e verificar
@@ -213,7 +213,7 @@ Verificar 9 conatiners inicados corretamente
 - baja-mysql
 - baja-redis
 - baja-app
-- baja-js
+- baja-web
 - baja-phpbb-baja
 - baja-phpbb-baja-cron
 - baja-phpbb-formula

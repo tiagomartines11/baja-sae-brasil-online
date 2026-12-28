@@ -16,54 +16,69 @@
 #
 #   - on staging, nginx publishes NO host port, is on baja-edge as well as
 #     baja, and has exactly base's mounts (the certificates are not mounted);
-#   - the merged compose config for dev and production is byte for byte what
-#     it was at BASELINE_REF (first set before staging moved behind Caddy,
-#     moved since for intended changes listed in the PRs that moved it), so
-#     adding the staging file changed nothing anywhere else;
+#   - the compose config and the nginx configuration of dev and production are
+#     exactly the ones in expected/, next to this script;
 #   - nginx accepts the rendered configuration in every mode (`nginx -t`);
-#   - in dev and production, the rendered nginx configuration has exactly the
-#     directives it had at BASELINE_REF, the real-IP ones in particular;
 #   - in listen-proxied, the ONLY trusted proxy is 10.201.0.0/24, the header
 #     is still CF-Connecting-IP, and there is no TLS and no redirect to https.
 #
-# The nginx part starts throwaway nginx:1.27-alpine containers (the image the
-# stack uses) with no network and no published port. It needs Docker and
-# openssl, makes a self-signed certificate for listen-tls, and removes
-# everything it made when it ends.
+# THE EXPECTED FILES
+#
+# The files people edit (docker-compose*.yml, nginx/templates/) are not what
+# runs: compose merges several files and fills in the .env, and nginx's
+# templates include one another. So a small edit can change more than it
+# seems. expected/ holds the final result, as it should be:
+#
+#   compose-dev.yml, compose-production.yml   every service, with its settings
+#   nginx-dev.conf, nginx-production.conf     every nginx directive, in order
+#
+# If one of them no longer matches, the test fails and shows the lines. Did
+# you mean to change them? Then update the files, read what changed with
+# `git diff`, and commit them with your change:
+#
+#     baja-infra/tests/listen-modes/run-tests.sh --update
+#
+# Never edit them by hand. If git reports a conflict in one, first solve the
+# conflicts in the compose files and templates, then run the same command.
+#
+# The .env used here is .env.example, so a value changed there can show up in
+# the compose files too.
+#
+# It starts throwaway containers with no network and no published port. It
+# needs Docker, jq and openssl, makes a self-signed certificate for
+# listen-tls, and removes everything it made when it ends.
 #
 # HOW TO RUN, from the repository root:
 #
 #     baja-infra/tests/listen-modes/run-tests.sh
-#
-# BASELINE_REF is a commit to compare against; it must be available locally
-# (CI fetches it). When you change the dev or production compose or nginx
-# output ON PURPOSE, this test fails: move BASELINE_REF to a commit that has
-# your change, and say in the PR what changed and why.
 
 set -euo pipefail
 
-BASELINE_REF="${BASELINE_REF:-ff7850a53773700ec14f671f99d163f944d358d2}"
 NGINX_IMAGE="nginx:1.27-alpine"
+# The Docker Compose that writes the expected files. One fixed version,
+# because each prints the same config a little differently: with everybody's
+# own, the files would be right on one machine and wrong on the next. After
+# changing it, run --update.
+COMPOSE_IMAGE="docker/compose-bin:v5.1.3"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INFRA="$(cd "${HERE}/../.." && pwd)"
 REPO="$(dirname "$INFRA")"
+EXPECTED="${HERE}/expected"
 
-for tool in docker git jq openssl; do
+UPDATE=0
+case "${1:-}" in
+    "") ;;
+    --update) UPDATE=1 ;;
+    *) echo "usage: $0 [--update]" >&2; exit 2 ;;
+esac
+
+for tool in docker jq openssl; do
     command -v "$tool" >/dev/null 2>&1 || { echo "missing tool: ${tool}" >&2; exit 2; }
 done
-git -C "$REPO" cat-file -e "${BASELINE_REF}^{commit}" 2>/dev/null \
-    || { echo "BASELINE_REF ${BASELINE_REF} is not in this clone (git fetch origin ${BASELINE_REF})" >&2; exit 2; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf -- "$TMP"' EXIT
-
-# The baseline's baja-infra/, unpacked at the same depth below a folder of
-# the same name, so that compose gives it the same project name and the
-# same relative paths as the real one.
-mkdir -p "${TMP}/old"
-git -C "$REPO" archive "$BASELINE_REF" baja-infra | tar -x -C "${TMP}/old"
-OLD_INFRA="${TMP}/old/baja-infra"
 
 # ----- A tiny test runner (as in tests/backup/run-tests.sh) -----
 PASSED=0
@@ -75,7 +90,7 @@ run_test() {
         PASSED=$(( PASSED + 1 ))
     else
         echo "  FAIL ${name}"
-        printf '%s\n' "$out" | tail -25 | sed 's/^/         /'
+        printf '%s\n' "$out" | tail -60 | sed 's/^/         /'
         FAILED=$(( FAILED + 1 ))
     fi
 }
@@ -84,9 +99,7 @@ same() { [[ "$1" == "$2" ]] || fail "${3:-value}: got '$1', expected '$2'"; }
 
 # ----- The three environments' .env files -----
 #
-# All made from this branch's .env.example and used for the baseline too, so
-# that the only difference between "before" and "after" is the compose and
-# template files themselves.
+# All made from .env.example.
 sed -e 's/^ENV=.*/ENV=dev/' "${INFRA}/.env.example" > "${TMP}/dev.env"
 sed -e 's/^ENV=.*/ENV=prod/' -e 's/^LISTEN_MODE=.*/LISTEN_MODE=listen-tls/' \
     "${INFRA}/.env.example" > "${TMP}/prod.env"
@@ -141,22 +154,55 @@ test_staging_nginx_has_no_host_port() {
         || fail "staging lost the prod overlay's /srv/baja/mysql mount"
 }
 
-# same_config_as_baseline LABEL ENV_FILE ARGS...: the merged config from this
-# branch and from BASELINE_REF must be identical. The baseline's folder name
-# is swapped for the real one first, since compose prints absolute paths.
-same_config_as_baseline() {
-    local label="$1" env_file="$2"
-    shift 2
-    compose_config "$INFRA" "$env_file" yaml "$@" > "${TMP}/${label}.new.yml"
-    compose_config "$OLD_INFRA" "$env_file" yaml "$@" | sed "s#${TMP}/old#${REPO}#g" > "${TMP}/${label}.old.yml"
-    diff -u "${TMP}/${label}.old.yml" "${TMP}/${label}.new.yml" || fail "${label}: compose config differs from ${BASELINE_REF}"
+# fixed_compose ENV_NAME ARGS...: docker compose, in the fixed version, on
+# this checkout. The checkout is always /repo in there, so the full paths
+# compose prints are the same on every machine, and so are the results: the
+# container sees none of your own environment variables.
+fixed_compose() {
+    local env_name="$1"
+    shift
+    docker run --rm --network none -v "${REPO}:/repo:ro" -v "${TMP}/${env_name}.env:/test.env:ro" \
+        -w /repo/baja-infra "$COMPOSE_IMAGE" /docker-compose --env-file /test.env "$@"
 }
 
-test_dev_and_prod_compose_unchanged() {
-    same_config_as_baseline dev "${TMP}/dev.env"
-    same_config_as_baseline dev-tools "${TMP}/dev.env" --profile tools
-    same_config_as_baseline prod "${TMP}/prod.env" -f docker-compose.yml -f docker-compose.prod.yml
-    same_config_as_baseline prod-tools "${TMP}/prod.env" -f docker-compose.yml -f docker-compose.prod.yml --profile tools
+# made_by: the first lines of every expected file.
+made_by() {
+    echo "# Made by baja-infra/tests/listen-modes/run-tests.sh --update. Do not edit by hand."
+    echo "# $1"
+}
+
+# expected_compose NAME: what expected/compose-NAME.yml must hold. All the
+# services at once, those that only start with a --profile too (their
+# "profiles:" line says which). Compose prints everything in ABC order.
+expected_compose() {
+    local env_name files=(-f docker-compose.yml)
+    case "$1" in
+        dev)        env_name=dev ;;
+        production) env_name=prod; files+=(-f docker-compose.prod.yml) ;;
+    esac
+    # The ways it is really started must work as well: a service may not
+    # need one that only starts with a profile.
+    fixed_compose "$env_name" "${files[@]}" config --quiet || return 1
+    fixed_compose "$env_name" "${files[@]}" --profile tools config --quiet || return 1
+    made_by "Compose config of $1: ${files[*]}, every profile."
+    fixed_compose "$env_name" "${files[@]}" --profile '*' config
+}
+
+# is_expected FILE NEW: NEW must be the same as expected/FILE. Says what to do
+# when it is not.
+is_expected() {
+    diff -u --label "expected/$1" --label "this branch" "${EXPECTED}/$1" "$2" && return 0
+    echo "expected/$1 does not match. If the change is intended: baja-infra/tests/listen-modes/run-tests.sh --update"
+    return 1
+}
+
+test_dev_and_prod_compose_as_expected() {
+    local name bad=()
+    for name in dev production; do
+        expected_compose "$name" > "${TMP}/compose-${name}.yml" || fail "${name}: compose refused the config"
+        is_expected "compose-${name}.yml" "${TMP}/compose-${name}.yml" || bad+=("$name")
+    done
+    (( ${#bad[@]} == 0 )) || fail "compose config changed in: ${bad[*]}"
 }
 
 # ======================================================================
@@ -181,61 +227,98 @@ make_certs() {
 # LISTEN_MODE=MODE, exactly as the container renders them at start. Fails
 # when nginx refuses the configuration.
 #
+# nginx's messages ("syntax is ok", or the error) go to stderr. Keep them
+# apart from the configuration: joined with 2>&1, they land in the middle of
+# it or after it, depending on how busy the machine is.
+#
 # --network none: nothing can reach it, and it reaches nothing. The
-# upstreams (baja-app, phpbb-*, baja-js) are named in --add-host only
+# upstreams (baja-app, phpbb-*) are named in --add-host only
 # because nginx looks them up once when it loads the configuration.
 render() {
     local templates="$1" mode="$2"
     docker run --rm --network none \
-        --add-host baja-app:127.0.0.1 --add-host baja-js:127.0.0.1 \
+        --add-host baja-app:127.0.0.1 \
         --add-host phpbb-baja:127.0.0.1 --add-host phpbb-formula:127.0.0.1 \
-        -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local \
+        -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local \
         -e LISTEN_MODE="$mode" -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
-        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
+        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
         -e NGINX_ENTRYPOINT_QUIET_LOGS=1 \
         -v "${templates}:/etc/nginx/templates:ro" \
         -v "${TMP}/letsencrypt:/etc/letsencrypt:ro" \
-        "$NGINX_IMAGE" nginx -T 2>&1
+        "$NGINX_IMAGE" nginx -T
 }
 
 # directives: the directives of a `nginx -T` output, one per line, sorted.
 # Comments, blank lines, the "# configuration file" headers and the include
-# lines are dropped: those differ when a directive moves from one file to
-# another, which is all this change does in dev and production.
+# lines are dropped.
 directives() {
     sed -e 's/#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[[:space:]][[:space:]]*/ /g' \
         | grep -v -e '^$' -e '^include ' -e '^nginx: ' | LC_ALL=C sort
 }
 
 # real_ip: just the real-IP module's directives, sorted. Sorted because the
-# order means nothing to nginx (set_real_ip_from builds a set of trusted
-# addresses) while `nginx -T` prints files in the order it opens them, which
-# moving the list into a snippet changed.
+# order means nothing to nginx: set_real_ip_from builds a set of trusted
+# addresses.
 real_ip() {
     grep -E '^[[:space:]]*(set_real_ip_from|real_ip_header|real_ip_recursive)[[:space:]]' \
         | sed -e 's/^[[:space:]]*//' | LC_ALL=C sort
 }
 
+# our_directives: a `nginx -T` output as the expected files hold it: only our
+# own files (conf.d/), in the order nginx reads them, without comments and
+# blank lines, and indented by its braces, so that only what nginx sees
+# counts. The files that come with the nginx image are left out: no change
+# here can touch them.
+our_directives() {
+    awk '
+        /^# configuration file .*:$/ {
+            path = $4; sub(/:$/, "", path)
+            ours = (path ~ /^\/etc\/nginx\/conf\.d\//)
+            if (ours) { sub(/^\/etc\/nginx\//, "", path); print ""; print "# " path }
+            depth = 0
+            next
+        }
+        !ours { next }
+        /^[ \t]*(#|$)/ { next }
+        {
+            sub(/[;{}][ \t]+#.*$/, substr($0, match($0, /[;{}][ \t]+#/), 1))
+            gsub(/[ \t\r]+/, " "); sub(/^ /, ""); sub(/ $/, "")
+            if ($0 ~ /^[}]/) depth--
+            printf "%*s%s\n", depth * 4, "", $0
+            if ($0 ~ /[{]$/) depth++
+        }
+    '
+}
+
+# expected_nginx NAME: what expected/nginx-NAME.conf must hold.
+expected_nginx() {
+    local mode
+    case "$1" in
+        dev)        mode=listen-http ;;
+        production) mode=listen-tls ;;
+    esac
+    [[ -s "${TMP}/${mode}.new.conf" ]] || return 1
+    made_by "What nginx loads in $1 (LISTEN_MODE=${mode}), without comments."
+    our_directives < "${TMP}/${mode}.new.conf"
+}
+
 test_nginx_accepts_every_mode() {
     local mode out
     for mode in listen-http listen-tls listen-proxied; do
-        out="$(render "${INFRA}/nginx/templates" "$mode")" || { printf '%s\n' "$out"; fail "nginx -T refused ${mode}"; }
-        grep -q 'syntax is ok' <<< "$out" || fail "${mode}: no 'syntax is ok'"
+        out="$(render "${INFRA}/nginx/templates" "$mode" 2> "${TMP}/${mode}.messages")" \
+            || { cat "${TMP}/${mode}.messages"; fail "nginx -T refused ${mode}"; }
+        grep -q 'syntax is ok' "${TMP}/${mode}.messages" || fail "${mode}: no 'syntax is ok'"
         printf '%s\n' "$out" > "${TMP}/${mode}.new.conf"
     done
 }
 
-test_dev_and_prod_nginx_unchanged() {
-    local mode
-    for mode in listen-http listen-tls; do
-        [[ -s "${TMP}/${mode}.new.conf" ]] || fail "${mode}: not rendered (see the test above)"
-        render "${OLD_INFRA}/nginx/templates" "$mode" > "${TMP}/${mode}.old.conf" \
-            || fail "${mode}: the baseline does not render"
-        diff -u <(real_ip < "${TMP}/${mode}.old.conf") <(real_ip < "${TMP}/${mode}.new.conf") \
-            || fail "${mode}: real-IP directives differ from ${BASELINE_REF}"
-        diff -u <(directives < "${TMP}/${mode}.old.conf") <(directives < "${TMP}/${mode}.new.conf") \
-            || fail "${mode}: nginx directives differ from ${BASELINE_REF}"
+test_dev_and_prod_nginx_as_expected() {
+    local name bad=()
+    for name in dev production; do
+        expected_nginx "$name" > "${TMP}/nginx-${name}.conf" || fail "${name}: not rendered (see the test above)"
+        is_expected "nginx-${name}.conf" "${TMP}/nginx-${name}.conf" || bad+=("$name")
     done
+    (( ${#bad[@]} == 0 )) || fail "nginx configuration changed in: ${bad[*]}"
 }
 
 test_proxied_trusts_only_baja_edge() {
@@ -266,11 +349,11 @@ test_proxied_redirects_stay_on_https() {
     # wget, from inside the throwaway container: no port is published.
     local out
     out="$(docker run --rm --network none \
-        --add-host baja-app:127.0.0.1 --add-host baja-js:127.0.0.1 \
+        --add-host baja-app:127.0.0.1 \
         --add-host phpbb-baja:127.0.0.1 --add-host phpbb-formula:127.0.0.1 \
-        -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local \
+        -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local \
         -e LISTEN_MODE=listen-proxied -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
-        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
+        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
         -e NGINX_ENTRYPOINT_QUIET_LOGS=1 \
         -v "${INFRA}/nginx/templates:/etc/nginx/templates:ro" \
         "$NGINX_IMAGE" sh -c '/docker-entrypoint.sh nginx >/dev/null 2>&1; sleep 1;
@@ -278,18 +361,32 @@ test_proxied_redirects_stay_on_https() {
     same "$(sed -e 's/^[[:space:]]*//' -e 's/\r$//' <<< "$out" | head -1)" "Location: /26BR/" "Location header"
 }
 
+# Both images are pulled here, once, and not in the middle of a test.
+docker pull -q "$NGINX_IMAGE" > /dev/null
+docker pull -q "$COMPOSE_IMAGE" > /dev/null
+make_certs
+
+if (( UPDATE )); then
+    # Everything is made in a temporary folder first: if one of them fails,
+    # none of the files in the repo changes.
+    ( test_nginx_accepts_every_mode )
+    for name in dev production; do
+        expected_compose "$name" > "${TMP}/compose-${name}.yml"
+        expected_nginx "$name" > "${TMP}/nginx-${name}.conf"
+    done
+    mkdir -p "$EXPECTED"
+    cp "${TMP}"/compose-{dev,production}.yml "${TMP}"/nginx-{dev,production}.conf "$EXPECTED/"
+    echo "updated ${EXPECTED#"${REPO}/"}/: read what changed with git diff before you commit it"
+    exit 0
+fi
+
 echo
-echo "listen modes and compose file sets (baseline ${BASELINE_REF:0:12})"
+echo "listen modes and compose file sets"
 echo
 run_test "staging: nginx publishes no host port, joins baja-edge, mounts no certificates" test_staging_nginx_has_no_host_port
-run_test "dev and production: compose config is unchanged"                           test_dev_and_prod_compose_unchanged
-make_certs
-# Pulled here, once, so that `docker run` never pulls it inside render(): the
-# pull progress it would print lands in the rendered output and makes the
-# first render differ from the second.
-docker pull -q "$NGINX_IMAGE" > /dev/null
+run_test "dev and production: compose config is the one in expected/"                  test_dev_and_prod_compose_as_expected
 run_test "nginx accepts the configuration in listen-http, listen-tls and listen-proxied" test_nginx_accepts_every_mode
-run_test "dev and production: nginx directives, real-IP ones included, are unchanged"  test_dev_and_prod_nginx_unchanged
+run_test "dev and production: nginx configuration is the one in expected/"             test_dev_and_prod_nginx_as_expected
 run_test "listen-proxied: trusts only baja-edge, plain HTTP on 80, no redirect"        test_proxied_trusts_only_baja_edge
 run_test "listen-proxied: nginx's own redirects keep the visitor on https"             test_proxied_redirects_stay_on_https
 echo

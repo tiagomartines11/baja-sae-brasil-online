@@ -4,6 +4,7 @@ namespace Baja\Juiz;
 use Baja\Auth\Csrf;
 use Baja\Model\EventoQuery;
 use Baja\Model\TimerQuery;
+use Baja\Programa\SitePrograma;
 use Baja\Session;
 
 // Usage page: runs a timer, never edits it. Reachable with a session (pick
@@ -43,7 +44,7 @@ elseif (!$timer && isset($_REQUEST['id'])) $erro = $usuario ? 'Timer não encont
     <?php // Opened by id, timer_action.php wants the session's token with every action (Baja\Auth\Csrf); by key, the key is enough. ?>
     <?php if (!$porChave) { ?><meta name="csrf-token" content="<?= $h(Csrf::token()) ?>"><?php } ?>
     <link rel="icon" href="img/baja.png" type="image/png">
-    <title><?= $timer ? $h($timer->getNome()) . ' - ' : '' ?>Timer Baja SAE BRASIL</title>
+    <title><?= $timer ? $h($timer->getNome()) . ' - ' : '' ?>Timer <?= $h(($timer ? SitePrograma::doEvento((string) $timer->getEventoId()) : SitePrograma::doEndereco())->nome()) ?></title>
     <style>
         :root {
             --bg: #10151c; --panel: #1a222d; --line: #2b3746; --text: #eef2f6; --muted: #8fa0b3;
