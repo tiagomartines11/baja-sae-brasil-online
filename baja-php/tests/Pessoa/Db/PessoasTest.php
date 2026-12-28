@@ -139,7 +139,7 @@ final class PessoasTest extends VoluntarioDbTestCase
     /** Ana was promoted: the rank of a day is the newest that had started. The first rank to suggest depends on having graduated, and is the program's setting. */
     public function testRanks(): void
     {
-        $cargo = fn(string $codigo, ?string $para) => $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', $codigo, ['nome' => $codigo, 'inicial_para' => $para]);
+        $cargo = fn(string $codigo, ?string $para) => $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', $codigo, ['nome' => $codigo, 'inicial_para' => $para], null);
         [$comissario, $assessor, $juiz] = [$cargo('comissario', 'estudante'), $cargo('assessor', 'formado'), $cargo('juiz', null)];
         $f = $this->s->ficha;
         $ana = $this->pessoa('Ana Teste');
@@ -154,7 +154,7 @@ final class PessoasTest extends VoluntarioDbTestCase
     /** A credential counts from its first day to its last, both included. */
     public function testACredentialHasDates(): void
     {
-        $local = $this->s->cadastros->salvar('tipo_credencial', 'BAJA', 'zz-local', ['nome' => 'Equipe local']);
+        $local = $this->s->cadastros->salvar('tipo_credencial', 'BAJA', 'zz-local', ['nome' => 'Equipe local'], null);
         $ana = $this->pessoa('Ana Teste');
         $this->s->ficha->darCredencial($ana, $local, '2099-01-01', '2099-01-31', null);
         $this->assertSame([false, true, true, false], array_map(fn($dia) => $this->s->ficha->temCredencialEm($ana, $local, $dia), ['2098-12-31', '2099-01-01', '2099-01-31', '2099-02-01']));
@@ -175,7 +175,7 @@ final class PessoasTest extends VoluntarioDbTestCase
     public function testWhoSeesAPerson(): void
     {
         $campanha = $this->s->rodadas->salvarCampanha('BAJA_SU', 'zz-sul', 'Sul', null, null, null);
-        $rodada = $this->s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'Sul', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12']);
+        $rodada = $this->s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'Sul', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12'], null);
         $this->s->rodadas->gravarEvento($rodada, '96SU');
         [$ana, $bia] = [$this->pessoa('Ana Teste'), $this->pessoa('Bia Teste')];
         $this->s->candidaturas->importar($ana, $rodada, \Baja\Voluntario\EstadoCandidatura::INSCRITO, null);
@@ -205,7 +205,7 @@ final class PessoasTest extends VoluntarioDbTestCase
      */
     public function testTheLastDecisionAboutARankCounts(): void
     {
-        [$assessor, $juiz] = array_map(fn($c) => $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', $c, ['nome' => $c]), ['assessor', 'juiz']);
+        [$assessor, $juiz] = array_map(fn($c) => $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', $c, ['nome' => $c], null), ['assessor', 'juiz']);
         $f = $this->s->ficha;
         $ana = $this->pessoa('Ana Teste');
         foreach ([$assessor, $juiz, $assessor] as $cargo) {
@@ -224,8 +224,8 @@ final class PessoasTest extends VoluntarioDbTestCase
      */
     public function testAnEndLearnedLaterIsFilledIn(): void
     {
-        $comite = $this->s->cadastros->salvar('comite', 'BAJA', 'zz-nacional', ['nome' => 'Nacional', 'abrangencia' => 'nacional']);
-        $membro = $this->s->cadastros->salvar('comite_funcao', null, 'zz-membro', ['nome' => 'Membro']);
+        $comite = $this->s->cadastros->salvar('comite', 'BAJA', 'zz-nacional', ['nome' => 'Nacional', 'abrangencia' => 'nacional'], null);
+        $membro = $this->s->cadastros->salvar('comite_funcao', null, 'zz-membro', ['nome' => 'Membro'], null);
         $ana = $this->pessoa('Ana Teste');
         $dar = fn(?string $fim) => $this->s->ficha->darAssento($ana, $comite, $membro, '2098-01-01', $fim, null);
         $this->assertSame([Gravacao::NOVO, Gravacao::IGUAL, Gravacao::COMPLETADO, Gravacao::IGUAL, Gravacao::DIFERENTE], array_map($dar, [null, null, '2098-12-31', '2098-12-31', '2099-12-31']));
@@ -235,7 +235,7 @@ final class PessoasTest extends VoluntarioDbTestCase
     /** The first rank of a graduate was Juiz and becomes Assessor. The setting moves, there is never two of it, and an inactive rank is not suggested. */
     public function testTheFirstRankSettingMoves(): void
     {
-        $salvar = fn(string $codigo, ?string $para, int $ativo = 1) => $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', $codigo, ['nome' => $codigo, 'inicial_para' => $para, 'ativo' => $ativo]);
+        $salvar = fn(string $codigo, ?string $para, int $ativo = 1) => $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', $codigo, ['nome' => $codigo, 'inicial_para' => $para, 'ativo' => $ativo], null);
         $salvar('juiz', 'formado');
         $assessor = $salvar('assessor', 'formado');
         $this->assertSame($assessor, $this->s->ficha->cargoSugerido('ZZEXEMPLO', true));
@@ -248,8 +248,8 @@ final class PessoasTest extends VoluntarioDbTestCase
     {
         [$certa, $repetida] = [$this->pessoa('Bia Teste'), $this->pessoa('Bia Teste')];
         $f = $this->s->ficha;
-        $cargo = $this->s->cadastros->salvar('cargo', 'BAJA', 'zz-juiz', ['nome' => 'Juiz']);
-        $local = $this->s->cadastros->salvar('tipo_credencial', 'BAJA', 'zz-local', ['nome' => 'Equipe local']);
+        $cargo = $this->s->cadastros->salvar('cargo', 'BAJA', 'zz-juiz', ['nome' => 'Juiz'], null);
+        $local = $this->s->cadastros->salvar('tipo_credencial', 'BAJA', 'zz-local', ['nome' => 'Equipe local'], null);
         $f->mudarSituacao($repetida, 'BAJA', 'suspenso', '2099-01-01', 'Motivo inventado', null);
         $f->darCargo($repetida, $cargo, '2099-01-01', 'motivo', null);
         $f->darCredencial($repetida, $local, '2099-01-01', null, null);
@@ -267,13 +267,13 @@ final class PessoasTest extends VoluntarioDbTestCase
     {
         $s = $this->s;
         $campanha = $s->rodadas->salvarCampanha('BAJA', 'zz-2099', 'C', null, null, null);
-        $rodada = $s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'R', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12']);
+        $rodada = $s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'R', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12'], null);
         $atividade = $this->atividade('projeto');
-        $naRodada = $s->rodadas->salvarAtividade($rodada, $atividade);
-        $cargo = $s->cadastros->salvar('cargo', 'BAJA', 'zz-juiz', ['nome' => 'Juiz']);
-        $local = $s->cadastros->salvar('tipo_credencial', 'BAJA', 'zz-local', ['nome' => 'Local']);
-        $comite = $s->cadastros->salvar('comite', 'BAJA', 'zz-nacional', ['nome' => 'Nacional', 'abrangencia' => 'nacional']);
-        $membro = $s->cadastros->salvar('comite_funcao', null, 'zz-membro', ['nome' => 'Membro']);
+        $naRodada = $s->rodadas->salvarAtividade($rodada, $atividade, [], null);
+        $cargo = $s->cadastros->salvar('cargo', 'BAJA', 'zz-juiz', ['nome' => 'Juiz'], null);
+        $local = $s->cadastros->salvar('tipo_credencial', 'BAJA', 'zz-local', ['nome' => 'Local'], null);
+        $comite = $s->cadastros->salvar('comite', 'BAJA', 'zz-nacional', ['nome' => 'Nacional', 'abrangencia' => 'nacional'], null);
+        $membro = $s->cadastros->salvar('comite_funcao', null, 'zz-membro', ['nome' => 'Membro'], null);
         $lacos = [
             'sign-up' => fn(int $p) => $s->candidaturas->importar($p, $rodada, \Baja\Voluntario\EstadoCandidatura::INSCRITO, null),
             'history' => fn(int $p) => $s->historico->registrar($p, ['atividade_catalogo_id' => $atividade, 'certeza' => 'declarado', 'evento_texto' => 'Nacional', 'ano' => 2098], null),
@@ -282,7 +282,7 @@ final class PessoasTest extends VoluntarioDbTestCase
             'credential' => fn(int $p) => $s->ficha->darCredencial($p, $local, '2099-01-01', null, null),
             'standing' => fn(int $p) => $s->ficha->mudarSituacao($p, 'BAJA', 'regular', '2099-01-01', 'motivo', null),
             'participations' => fn(int $p) => $s->ficha->declararParticipacoes($p, 'BAJA', 2, '2099-01-01'),
-            'leader' => fn(int $p) => $s->rodadas->definirLideres($naRodada, [$p]),
+            'leader' => fn(int $p) => $s->rodadas->definirLideres($naRodada, [$p], null),
         ];
         $pessoas = [];
         foreach ($lacos as $qual => $atar) {

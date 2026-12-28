@@ -18,6 +18,9 @@ use Baja\Rbac\Role\Role;
 use Baja\Rbac\Scope\ProvaTypes;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Rbac\Scope\ScopeType;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Alocacao\Retratos;
 use Baja\Voluntario\Alocacao\Versoes;
 use DateTimeImmutable;
@@ -39,7 +42,7 @@ use DateTimeImmutable;
  */
 final class PapeisAlocacao
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private LoginsJuizes $logins, private Retratos $retratos, private Versoes $versoes)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private LoginsJuizes $logins, private Retratos $retratos, private Versoes $versoes, private Registro $registro)
     {
     }
 
@@ -71,7 +74,7 @@ final class PapeisAlocacao
             if ($papel !== null && ($escolhido === null || $escolhido->isSystem || self::onde($this->atividades($rodadaId)[$atividadeId], $escolhido) === null)) {
                 throw new Recusado(Recusado::VALOR_INVALIDO, 'Este papel não serve para esta atividade. Confira se a rodada está ligada ao evento, e a atividade à prova ou à fila.');
             }
-            $this->banco->executar('UPDATE voluntario_atividade SET papel_id = ? WHERE atividade_id = ?', [$escolhido?->id, $atividadeId]);
+            $this->registro->mudanca(Assunto::ATIVIDADE, $atividadeId, Quem::usuario($autor->getUserId()), fn() => $this->banco->executar('UPDATE voluntario_atividade SET papel_id = ? WHERE atividade_id = ?', [$escolhido?->id, $atividadeId]));
         });
     }
 

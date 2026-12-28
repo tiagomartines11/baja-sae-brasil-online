@@ -98,7 +98,7 @@ final class RelationsTest extends HrApiTestCase
      */
     public function testARestriction(): void
     {
-        $project = $this->s->cadastros->salvar('atividade_catalogo', self::PROGRAM, 'zz-projeto', ['nome' => 'Projeto de teste']);
+        $project = $this->s->cadastros->salvar('atividade_catalogo', self::PROGRAM, 'zz-projeto', ['nome' => 'Projeto de teste'], null);
         $caller = $this->newcomer('Ana Teste');
         $this->askToVolunteer($caller, ['teams' => self::BROTHER]);
         $ana = $this->registrationOf($caller);
@@ -211,7 +211,7 @@ final class RelationsTest extends HrApiTestCase
     public function testAPastTieDoesNotCount(): void
     {
         $ana = $this->waiting('Ana Teste');
-        $this->s->ficha->registrarVinculo($this->personOf($ana), $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro']), self::PROGRAM, ['equipe' => 'Equipe Inventada'], 'importacao');
+        $this->s->ficha->registrarVinculo($this->personOf($ana), $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro'], null), self::PROGRAM, ['equipe' => 'Equipe Inventada'], 'importacao');
         $this->assertSame([], $this->record($this->hr(), $ana)->body['to_check']);
     }
 

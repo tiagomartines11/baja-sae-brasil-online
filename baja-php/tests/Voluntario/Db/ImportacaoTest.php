@@ -320,6 +320,7 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
         $this->assertStringContainsString('tudo já estava no sistema', $this->saida);
         $this->assertSame(Comando::OK, $this->cadastroBase('--gravar'), $this->saida);
+        $antes['voluntario_registro']++; // That the file with the lists was loaded again, by whom, and nothing under it.
         $this->assertSame($antes, $this->contagens());
     }
 

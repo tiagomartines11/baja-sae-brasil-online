@@ -40,7 +40,7 @@ final class EsquemaTest extends VoluntarioDbTestCase
     public function testTheColumnsAreTheOnesInSchemaXml(): void
     {
         $tabelas = self::tabelas();
-        $this->assertCount(80, $tabelas);
+        $this->assertCount(81, $tabelas);
         foreach ($tabelas as $nome => $tabela) {
             $esperado = [];
             foreach ($tabela->column as $coluna) {

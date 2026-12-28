@@ -175,8 +175,8 @@ final class PapeisAlocacaoTest extends AlocacaoDbTestCase
         }
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->papeisAlocacao->definir($this->local('final'), 'timer_operator', $this->gerente));
         // Next year's round begins as a copy: the role comes along, and waits for the new event and its prova.
-        $nova = $this->s->rodadas->salvarRodada($this->campanha, 'zz-nova', ['nome' => 'Nova', 'conclusao' => 'presenca', 'inicio' => '2099-05-01', 'fim' => '2099-05-02']);
-        $this->s->rodadas->clonarAtividades($this->rodada, $nova);
+        $nova = $this->s->rodadas->salvarRodada($this->campanha, 'zz-nova', ['nome' => 'Nova', 'conclusao' => 'presenca', 'inicio' => '2099-05-01', 'fim' => '2099-05-02'], null);
+        $this->s->rodadas->clonarAtividades($this->rodada, $nova, null);
         $suspensao = array_column($this->s->papeisAlocacao->daRodada($nova, $this->rh), null, 'nome')['Suspensão'];
         $this->assertSame(['judge', null, []], [$suspensao['papel'], $suspensao['onde'], $suspensao['papeis']]);
         $this->s->papeisAlocacao->definir($this->local('projeto-suspensao'), null, $this->rh);

@@ -32,10 +32,10 @@ final class PlaceInUsePageTest extends RbacPageTestCase
         $this->banco = new Banco(WritableTestDatabase::propel());
         $s = new Servicos($this->banco, $this->clock);
         $campanha = $s->rodadas->salvarCampanha('BAJA', 'zz-uso', 'Campanha <b>2099</b>', null, null, null);
-        $rodada = $s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'Presencial', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12']);
+        $rodada = $s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'Presencial', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12'], null);
         $s->rodadas->gravarEvento($rodada, '96BR');
         foreach (['zz-seguranca' => ['prova_id' => 'ZZA'], 'zz-portaria' => ['fila_id' => 1]] as $codigo => $lugar) {
-            $s->rodadas->salvarAtividade($rodada, $s->cadastros->salvar('atividade_catalogo', 'BAJA', $codigo, ['nome' => $codigo]), $lugar);
+            $s->rodadas->salvarAtividade($rodada, $s->cadastros->salvar('atividade_catalogo', 'BAJA', $codigo, ['nome' => $codigo], null), $lugar, null);
         }
         $this->giveDirectly($this->user('admin'), 'platform_admin', ScopeNode::platform());
     }

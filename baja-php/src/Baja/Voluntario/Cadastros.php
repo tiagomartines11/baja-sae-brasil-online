@@ -6,6 +6,9 @@ namespace Baja\Voluntario;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Programa\ProgramaResolver;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * The lists a program sets up once: activity catalogue, ranks, kinds of
@@ -25,7 +28,7 @@ final class Cadastros
     private const GERAIS = ['tipo_vinculo', 'comite_funcao'];
     private const EM_ARVORE = ['atividade_catalogo', 'comite'];
 
-    public function __construct(private Banco $banco)
+    public function __construct(private Banco $banco, private Registro $registro)
     {
     }
 
@@ -35,7 +38,7 @@ final class Cadastros
      * @param array<string, mixed> $dados other columns (nome, ordem...)
      * @param string|null $acima code of the item directly above, for the lists that are trees
      */
-    public function salvar(string $lista, ?string $programaId, string $codigo, array $dados, ?string $acima = null): int
+    public function salvar(string $lista, ?string $programaId, string $codigo, array $dados, ?int $autorId, ?string $acima = null): int
     {
         self::conferirLista($lista);
         if (preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', $codigo) !== 1) {
@@ -47,13 +50,15 @@ final class Cadastros
         if ($lista === 'cargo' && (Papel::ehComite($codigo) || Papel::ehComite((string) $dados['nome']))) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Comitê não é um cargo: é uma nomeação, com datas. Tire-o dos cargos e use os assentos em comitês.');
         }
-        return $this->banco->transacao(function () use ($lista, $programaId, $codigo, $dados, $acima): int {
+        return $this->banco->transacao(function () use ($lista, $programaId, $codigo, $dados, $autorId, $acima): int {
             $doPrograma = in_array($lista, self::DO_PROGRAMA, true);
             // Every row of the list is locked: two edits at once cannot each pass the loop check and together make a loop.
             $linhas = $this->banco->linhas("SELECT * FROM `$lista` FOR UPDATE");
             if (($dados['inicial_para'] ?? null) !== null) {
                 // Only one rank is the first one of a graduate: the setting moves here from the rank that had it.
-                $this->banco->executar('UPDATE cargo SET inicial_para = NULL WHERE programa_id = ? AND inicial_para = ? AND codigo <> ?', [$programaId, $dados['inicial_para'], $codigo]);
+                foreach ($this->banco->coluna('SELECT cargo_id FROM cargo WHERE programa_id = ? AND inicial_para = ? AND codigo <> ?', [$programaId, $dados['inicial_para'], $codigo]) as $outro) {
+                    $this->registro->mudanca(Assunto::CARGO, (int) $outro, Quem::usuario($autorId), fn() => $this->banco->executar('UPDATE cargo SET inicial_para = NULL WHERE cargo_id = ?', [$outro]));
+                }
             }
             $id = null;
             foreach ($linhas as $linha) {
@@ -68,12 +73,16 @@ final class Cadastros
                     throw new Recusado(Recusado::LACO, "$codigo não pode ficar abaixo de $acima: $acima é ele mesmo ou já está abaixo dele.");
                 }
             }
-            if ($id === null) {
-                return $this->banco->inserir($lista, ['codigo' => $codigo] + ($doPrograma ? ['programa_id' => $programaId] : []) + $dados);
-            }
-            $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($dados)));
-            $this->banco->executar("UPDATE `$lista` SET $atribuicoes WHERE `{$lista}_id` = ?", [...array_values($dados), $id]);
-            if ($lista === 'atividade_catalogo') {
+            $nova = $id === null;
+            $id = $this->registro->mudanca(Assunto::from($lista), $id, Quem::usuario($autorId), function () use ($id, $lista, $programaId, $codigo, $dados, $doPrograma): int {
+                if ($id === null) {
+                    return $this->banco->inserir($lista, ['codigo' => $codigo] + ($doPrograma ? ['programa_id' => $programaId] : []) + $dados);
+                }
+                $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($dados)));
+                $this->banco->executar("UPDATE `$lista` SET $atribuicoes WHERE `{$lista}_id` = ?", [...array_values($dados), $id]);
+                return $id;
+            });
+            if ($lista === 'atividade_catalogo' && !$nova) {
                 // Rounds that already use what moved, or anything below it, follow.
                 $movidas = [$id, ...$this->arvoreDoCatalogo()->abaixoDe($id)];
                 foreach ($this->banco->coluna('SELECT DISTINCT rodada_id FROM voluntario_atividade WHERE atividade_catalogo_id IN (' . Banco::marcas($movidas) . ')', $movidas) as $rodadaId) {

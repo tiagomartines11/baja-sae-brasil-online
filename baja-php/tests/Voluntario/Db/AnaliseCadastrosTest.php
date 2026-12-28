@@ -144,8 +144,8 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
     public function testApprovingNeedsARank(): void
     {
         [$ana, $id] = $this->cadastrada('Ana Teste');
-        $deOutro = $this->s->cadastros->salvar('cargo', 'AERO', 'zz-piloto', ['nome' => 'Piloto']);
-        $parado = $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', 'antigo', ['nome' => 'Antigo', 'ativo' => 0]);
+        $deOutro = $this->s->cadastros->salvar('cargo', 'AERO', 'zz-piloto', ['nome' => 'Piloto'], null);
+        $parado = $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', 'antigo', ['nome' => 'Antigo', 'ativo' => 0], null);
         foreach ([null, $deOutro, $parado, 999999999] as $cargo) {
             $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->analiseCadastros->aprovar($id, $cargo, $this->rh, semCpf: true));
         }

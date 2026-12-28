@@ -206,13 +206,31 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->orientacoes->listar($this->rodada, $outro));
     }
 
+    /**
+     * Rosa adds a group and a note to Final, corrects both, and takes them
+     * away. The record of every change has three rows, with what the note said
+     * and never the link: whoever has the link is in the group.
+     */
+    public function testTheRecordHasNoLink(): void
+    {
+        $link = 'https://chat.whatsapp.com/ZZsegredo0000000000000';
+        foreach ([[$link . '1', 'Traga água'], [$link . '2', 'Traga chapéu'], [null, null]] as [$whatsapp, $nota]) {
+            $this->s->orientacoes->salvar($this->local('final'), $whatsapp, $nota, $this->rh);
+        }
+        $linhas = $this->banco->linhas("SELECT * FROM voluntario_registro WHERE acao = 'atividade.mudar' AND JSON_CONTAINS_PATH(campos, 'one', '$.grupo_whatsapp') ORDER BY registro_id");
+        $this->assertSame(['entrou', 'mudou', 'saiu'], array_map(static fn(array $l) => json_decode($l['campos'], true)['grupo_whatsapp'], $linhas));
+        $this->assertSame([['nota' => 'Traga água'], ['nota' => 'Traga chapéu'], ['nota' => null]], array_map(static fn(array $l) => json_decode($l['depois'], true), $linhas));
+        $this->assertSame([(int) $this->rh->getUserId()], array_values(array_unique(array_map(intval(...), array_column($linhas, 'autor_id')))));
+        $this->assertStringNotContainsString('ZZsegredo', json_encode($linhas));
+    }
+
     /** Next year's round copies the activities of this one. The notes come along. The groups do not: the people in them are this year's. */
     public function testCopyingARound(): void
     {
         $this->escrever();
         $r = $this->s->rodadas;
-        $nova = $r->salvarRodada($this->campanha, 'nova', ['nome' => 'Nova', 'conclusao' => 'presenca', 'inicio' => '2099-05-01', 'fim' => '2099-05-02']);
-        $r->clonarAtividades($this->rodada, $nova);
+        $nova = $r->salvarRodada($this->campanha, 'nova', ['nome' => 'Nova', 'conclusao' => 'presenca', 'inicio' => '2099-05-01', 'fim' => '2099-05-02'], null);
+        $r->clonarAtividades($this->rodada, $nova, null);
         $this->assertSame([[null, null, 'Chegue às 7h', 'Traga trena', null], []], [
             array_column($this->s->orientacoes->listar($nova, $this->rh), 'nota'), array_values(array_filter(array_column($this->s->orientacoes->listar($nova, $this->rh), 'whatsapp'))),
         ]);

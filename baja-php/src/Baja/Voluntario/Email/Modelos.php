@@ -6,6 +6,9 @@ namespace Baja\Voluntario\Email;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Cadastros;
 
 /**
@@ -68,7 +71,7 @@ final class Modelos
         return array_values(array_diff(self::codigos(), self::OPCIONAIS));
     }
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Registro $registro)
     {
     }
 
@@ -102,10 +105,10 @@ final class Modelos
         }
         $valores = ['assunto' => $assunto, 'corpo' => $corpo, 'autor_id' => $autorId, 'atualizado_em' => $this->relogio->now()->format('Y-m-d H:i:s')];
         $atual = $this->banco->linha('SELECT modelo_id, assunto, corpo FROM voluntario_email_modelo WHERE programa_id = ? AND codigo = ? AND campanha_id <=> ?', [$programaId, $codigo, $campanhaId]);
-        if ($atual === null) {
-            $this->banco->inserir('voluntario_email_modelo', ['programa_id' => $programaId, 'codigo' => $codigo, 'campanha_id' => $campanhaId] + $valores);
-        } elseif ($atual['assunto'] !== $assunto || $atual['corpo'] !== $corpo) {
-            $this->banco->executar('UPDATE voluntario_email_modelo SET assunto = ?, corpo = ?, autor_id = ?, atualizado_em = ? WHERE modelo_id = ?', [...array_values($valores), $atual['modelo_id']]);
+        if ($atual === null || $atual['assunto'] !== $assunto || $atual['corpo'] !== $corpo) {
+            $this->registro->mudanca(Assunto::EMAIL, $atual['modelo_id'] ?? null, Quem::usuario($autorId), fn(): int => $atual === null
+                ? $this->banco->inserir('voluntario_email_modelo', ['programa_id' => $programaId, 'codigo' => $codigo, 'campanha_id' => $campanhaId] + $valores)
+                : $this->banco->executar('UPDATE voluntario_email_modelo SET assunto = ?, corpo = ?, autor_id = ?, atualizado_em = ? WHERE modelo_id = ?', [...array_values($valores), $atual['modelo_id']]));
         }
     }
 
@@ -147,16 +150,16 @@ final class Modelos
         }
     }
 
-    public function salvarRemetente(string $programaId, string $nome, string $responderA): void
+    public function salvarRemetente(string $programaId, string $nome, string $responderA, ?int $autorId): void
     {
         $nome = trim($nome);
         if ($nome === '' || mb_strlen($nome) > 120 || preg_match('/[\r\n]/', $nome) === 1 || !\Baja\Util\Mailer::enderecoValido($responderA)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'O remetente precisa de nome (até 120 caracteres) e de um endereço de resposta válido.');
         }
-        $this->banco->executar(
+        $this->registro->mudanca(Assunto::REMETENTE, $programaId, Quem::usuario($autorId), fn() => $this->banco->executar(
             'INSERT INTO voluntario_remetente (programa_id, nome, responder_a) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE nome = VALUES(nome), responder_a = VALUES(responder_a)',
             [$programaId, $nome, $responderA]
-        );
+        ));
     }
 
     /** @return array{assunto: string, corpo: string} the e-mail as it would arrive, with invented values */

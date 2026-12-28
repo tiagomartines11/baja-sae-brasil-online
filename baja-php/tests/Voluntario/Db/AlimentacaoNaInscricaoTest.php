@@ -274,7 +274,7 @@ final class AlimentacaoNaInscricaoTest extends InscricaoDbTestCase
         $pessoa = $this->pessoaDe($ana);
         $relatorios = $this->s->rodadas->idDaRodada('exemplo-2099', 'relatorios');
         $this->s->rodadas->gravarEvento($relatorios, '96ZX');
-        $this->s->itens->salvar($relatorios, 'confirmar', ['nome' => 'Confirmar', 'tipo' => 'confirmacao', 'prazo' => '2099-02-10 23:59:59']);
+        $this->s->itens->salvar($relatorios, 'confirmar', ['nome' => 'Confirmar', 'tipo' => 'confirmacao', 'prazo' => '2099-02-10 23:59:59'], null);
         $this->selecionar($this->em('relatorios', $pessoa));
         $this->s->publicacao->publicar($relatorios, $this->rh);
         $this->assertSame([2, null], [$this->guardadas($ana), $this->lida($ana)]);

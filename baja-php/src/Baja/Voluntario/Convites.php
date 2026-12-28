@@ -9,6 +9,8 @@ use Baja\Pessoa\Links;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
 
@@ -40,6 +42,7 @@ final class Convites
         private Links $links,
         private Fila $fila,
         private Publicos $publicos,
+        private Registro $registro,
     ) {
     }
 
@@ -99,13 +102,13 @@ final class Convites
     /** From the person's own page. */
     public function pararDe(int $pessoaId): void
     {
-        $this->banco->executar('UPDATE pessoa SET sem_convites_em = ? WHERE pessoa_id = ? AND sem_convites_em IS NULL', [$this->relogio->now()->format('Y-m-d H:i:s'), $this->pessoas->sobrevivente($pessoaId)]);
+        $this->registro->pessoa($pessoaId, Quem::pessoa(), fn() => $this->banco->executar('UPDATE pessoa SET sem_convites_em = ? WHERE pessoa_id = ? AND sem_convites_em IS NULL', [$this->relogio->now()->format('Y-m-d H:i:s'), $this->pessoas->sobrevivente($pessoaId)]));
     }
 
     public function voltarAConvidar(int $pessoaId): void
     {
         $registros = $this->pessoas->registros($pessoaId);
-        $this->banco->executar('UPDATE pessoa SET sem_convites_em = NULL WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
+        $this->registro->pessoa($pessoaId, Quem::pessoa(), fn() => $this->banco->executar('UPDATE pessoa SET sem_convites_em = NULL WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros));
     }
 
     /** @return int[] */

@@ -112,11 +112,11 @@ final class ItensTest extends InscricaoDbTestCase
     {
         $ana = $this->selecionada('Ana Teste');
         $this->s->itens->documento($this->item('termo'), $ana, 'assinado', null, '2099-02-01', null);
-        $this->recusa(Recusado::EM_USO, fn() => $this->s->itens->salvar($this->rodada, 'termo', ['nome' => 'Termo', 'tipo' => 'equipe']));
-        $this->s->itens->salvar($this->rodada, 'termo', ['nome' => 'Termo novo', 'tipo' => 'documento', 'texto' => 'termo', 'prazo' => '2099-03-05 12:00:00']);
+        $this->recusa(Recusado::EM_USO, fn() => $this->s->itens->salvar($this->rodada, 'termo', ['nome' => 'Termo', 'tipo' => 'equipe'], null));
+        $this->s->itens->salvar($this->rodada, 'termo', ['nome' => 'Termo novo', 'tipo' => 'documento', 'texto' => 'termo', 'prazo' => '2099-03-05 12:00:00'], null);
         $this->assertSame('Termo novo', array_column($this->s->itens->da($ana), 'nome', 'codigo')['termo']);
         foreach ([['tipo' => 'foto'], ['tipo' => 'equipe', 'formulario' => 'camiseta'], ['tipo' => 'equipe', 'prazo' => 'amanhã'], ['tipo' => 'equipe', 'lembretes' => '7'], ['tipo' => 'equipe', 'prazo' => '2099-03-05 12:00:00', 'lembretes' => '7;3']] as $ruim) {
-            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->itens->salvar($this->rodada, 'novo', $ruim + ['nome' => 'Novo']));
+            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->itens->salvar($this->rodada, 'novo', $ruim + ['nome' => 'Novo'], null));
         }
     }
 }

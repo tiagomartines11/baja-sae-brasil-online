@@ -9,6 +9,9 @@ use Baja\Pessoa\Recusado;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * What the people of an activity need to find each other (BAJAAPP-119): the
@@ -35,7 +38,7 @@ final class OrientacoesAtividade
     /** What WhatsApp makes when somebody taps "Convidar via link". The rest of the address, if any, only says how it was shared. */
     private const LINK = '~^(https://chat\.whatsapp\.com/(?:invite/)?[A-Za-z0-9_-]{10,60})/?(?:\?[^\s#]*)?$~D';
 
-    public function __construct(private Banco $banco, private Demandas $demandas)
+    public function __construct(private Banco $banco, private Demandas $demandas, private Registro $registro)
     {
     }
 
@@ -78,7 +81,10 @@ final class OrientacoesAtividade
         if (mb_strlen($nota) > self::NOTA_ATE) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'O recado tem até ' . self::NOTA_ATE . ' caracteres.');
         }
-        $this->banco->executar('UPDATE voluntario_atividade SET grupo_whatsapp = ?, orientacao = ? WHERE atividade_id = ?', [$whatsapp === '' ? null : $partes[1], $nota === '' ? null : $nota, $atividadeId]);
+        $this->registro->mudanca(Assunto::ATIVIDADE, $atividadeId, Quem::usuario($autor->getUserId()), fn() => $this->banco->executar(
+            'UPDATE voluntario_atividade SET grupo_whatsapp = ?, orientacao = ? WHERE atividade_id = ?',
+            [$whatsapp === '' ? null : $partes[1], $nota === '' ? null : $nota, $atividadeId]
+        ));
     }
 
     /**
