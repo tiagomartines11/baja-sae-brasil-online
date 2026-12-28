@@ -30,12 +30,15 @@ export type Screen =
 	| { name: 'edit'; kind: Kind; id: string }
 	/** `from`: the config to copy, as "26BR_AVF". */
 	| { name: 'new'; kind: NewKind; from: string | null }
+	/** The links of the event's page: links/LinksEditor.svelte. */
+	| { name: 'links' }
 	| { name: 'unknown' };
 
 export function screenOf(parameters: URLSearchParams): Screen {
 	const kind = parameters.get('tipo');
 	const id = parameters.get('id') ?? '';
 	if (kind === null) return { name: 'list' };
+	if (kind === 'links') return { name: 'links' };
 	if (kind === 'menu') return { name: 'edit', kind, id: '' };
 	if (kind !== 'prova' && kind !== 'resultado') return { name: 'unknown' };
 	if (parameters.has('novo')) return { name: 'new', kind, from: parameters.get('de') };

@@ -277,6 +277,7 @@ jobs:
           mysql -uroot -proot < 20-notas.sql
           mysql -uroot -proot < 21-notas-envio.sql
           mysql -uroot -proot < 22-config-historico.sql
+          mysql -uroot -proot < 31-evento-link.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition

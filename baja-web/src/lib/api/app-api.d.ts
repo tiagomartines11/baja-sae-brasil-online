@@ -250,6 +250,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/event/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The links of an event's page, the hidden ones too */
+        get: operations["getEventLinks"];
+        put?: never;
+        /**
+         * Store the whole list over the one that is there
+         * @description A refused save is a normal answer: see "result". Links copied from another event count as checked after any save, also one that changes nothing in them.
+         */
+        post: operations["saveEventLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/event/links/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getEventLinksLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -589,6 +627,78 @@ export interface components {
             name: string;
             before: string | null;
             after: string | null;
+        };
+        EventLink: {
+            /** @enum {unknown} */
+            section: "regulation" | "bulletins" | "almanac" | "maps" | "other";
+            /** @description Plain text, never HTML. Up to 80 characters */
+            name: string;
+            /** @description https:// only. Up to 2000 characters */
+            address: string;
+            /** @description Whether the public sees it */
+            visible: boolean;
+        };
+        /** @description By section, and in each one in the order of the page */
+        EventLinks: components["schemas"]["EventLink"][];
+        /** @description The event they were cloned from, until somebody saves. The public does not see them before that */
+        EventLinksCopiedFrom: string | null;
+        EventLinksPage: {
+            event: {
+                id: string;
+                title: string;
+            };
+            links: components["schemas"]["EventLinks"];
+            copied_from: components["schemas"]["EventLinksCopiedFrom"];
+            version: components["schemas"]["ConfigVersionId"];
+            /** @description The newest first */
+            history: {
+                id: number;
+                /** @enum {unknown} */
+                action: "salvar" | "conferir" | "copiar" | "importar";
+                username: string;
+                at: components["schemas"]["LocalTime"];
+                /** @description The event they were copied from, or "menu" */
+                origin: string | null;
+            }[];
+        };
+        EventLinksSave: {
+            links: components["schemas"]["EventLinks"];
+            version: components["schemas"]["ConfigVersionId"];
+        };
+        EventLinksContent: {
+            links: components["schemas"]["EventLinks"];
+            copied_from: components["schemas"]["EventLinksCopiedFrom"];
+        };
+        EventLinksLine: {
+            /** @description Null in the first line */
+            before: components["schemas"]["EventLinksContent"] | null;
+            after: components["schemas"]["EventLinksContent"];
+        };
+        EventLinksAnswer: {
+            /**
+             * @description conflict, somebody saved since they were opened; refused, a name or an address is wrong
+             * @enum {unknown}
+             */
+            result: "saved" | "unchanged" | "conflict" | "refused";
+            problems: {
+                /** @description Which of those sent, from 0 */
+                link: number;
+                /** @enum {unknown} */
+                field: "name" | "address";
+                /** @description In Portuguese */
+                message: string;
+            }[];
+            conflict: {
+                by: string | null;
+                at: components["schemas"]["LocalTime"] | null;
+                stored: {
+                    links: components["schemas"]["EventLinks"];
+                    copied_from: components["schemas"]["EventLinksCopiedFrom"];
+                    version: components["schemas"]["ConfigVersionId"];
+                };
+            } | null;
+            /** @description After saved and unchanged, the links as they are now */
+            page: components["schemas"]["EventLinksPage"] | null;
         };
         Session: components["schemas"]["LoggedIn"] | components["schemas"]["LoggedOut"];
         LoggedIn: {
@@ -1151,6 +1261,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventLinks: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The links as they are stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveEventLinks: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventLinksSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventLinksLine: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The links before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksLine"];
                 };
             };
             default: components["responses"]["Error"];

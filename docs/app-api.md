@@ -134,6 +134,10 @@ and check it, save it or change its named backups (`POST`, with `action`).
 A refused save is a normal answer (200): `result` says `refused`, `conflict` or
 `reason_needed`. The rules are in [configuracao.md](configuracao.md).
 
+**`/api/app/event/links`** gives and stores the links of an event's page, as one
+list. Its results are `saved`, `unchanged`, `conflict` and `refused`. The rules
+are in [evento.md](evento.md).
+
 ## How to add an endpoint
 
 The example shows a prova's name to whoever may enter its scores.

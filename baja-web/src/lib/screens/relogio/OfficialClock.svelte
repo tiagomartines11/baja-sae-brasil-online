@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { site } from '#site';
+	import { onMount } from 'svelte';
 	import { API_BASE } from '#lib/config.ts';
 	import { ClockKeeper } from './clockKeeper.ts';
 	import { shownAt, type Shown } from './texts.ts';
@@ -22,7 +23,9 @@
 		return seconds * 1000;
 	}
 
-	$effect(() => {
+	// Not an $effect: it would start over, with a new clock and new questions,
+	// each time the text it has just written changes.
+	onMount(() => {
 		const keeper = new ClockKeeper({
 			monotonic: () => performance.now(),
 			phoneClock: () => Date.now(),
@@ -55,12 +58,14 @@
 	<h1>Horário oficial de Brasília</h1>
 	<p class="time" class:doubtful={shown.isDoubtful} role="timer">
 		<span class="visually-hidden">{shown.time}</span>
-		<!-- One box for each figure, all as wide: a 1 takes the room of an 8. -->
+		<!-- One box for each figure, all as wide: a 1 takes the room of an 8. A new
+		     figure is drawn, and not the old one changed: in the middle of its box
+		     a 1 begins further right than an 8, and that would be a movement. -->
 		<span class="figures" aria-hidden="true">
-			{#each shown.time as figure, place (place)}<span class:colon={figure === ':'}>{figure}</span>{/each}
+			{#each shown.time as figure, place (place)}<span class:colon={figure === ':'}>{#key figure}<i>{figure}</i>{/key}</span>{/each}
 		</span>
 	</p>
-	<p class="note" role="status">{shown.note}</p>
+	<p class="note" role="status">{#key shown.note}<span>{shown.note}</span>{/key}</p>
 </div>
 
 <style>
@@ -81,9 +86,12 @@
 		font: 700 min(23vw, 46svh) / 1.15 var(--font-display);
 		white-space: nowrap;
 	}
-	.figures span {
+	.figures > span {
 		display: inline-block;
 		width: 0.5em;
+	}
+	.figures i {
+		font-style: normal;
 	}
 	.figures .colon {
 		width: 0.24em;
@@ -93,7 +101,8 @@
 		opacity: 0.6;
 	}
 	.note {
-		/* Two lines, always there. */
+		/* The whole width and two lines, always, whatever it says. */
+		width: 100%;
 		min-height: 2.8em;
 		color: var(--ink-muted);
 		font: 600 clamp(16px, 2.2vw, 32px) / 1.4 var(--font-data);

@@ -61,6 +61,9 @@ nginx tells the container which program the address is about, and the
 container serves that program's files. A program without a site gets a
 "not found", never another program's page.
 
+Besides the results it has the event's page ([evento.md](evento.md)) and the
+official clock ([relogio.md](relogio.md)).
+
 What such a site answers is in `results-sites.conf.template`: the public
 API (`/api/resultados/`), its files, and `/ir/...`, which sends a visitor to
 the other sites. Not there on purpose: `/api/app/`, the judge area, and the

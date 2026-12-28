@@ -1,21 +1,28 @@
 <!--
-	The event's name, where and when it happens, and whether it is running.
+	The event's name, where and when it happens, and whether it is running. At
+	the top of the results and of the event's own page.
 	The block has a fixed minimum height, so the page under it stays where it
 	is while the event loads.
 -->
 <script lang="ts">
 	import type { EventAnswer } from '#lib/api/types.ts';
+	import { eventPageAddress } from '#lib/site/navigation.ts';
 	import { cleanName } from '#lib/screens/resultados/formatting.ts';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 
 	let {
 		event,
-		hasFailed
+		hasFailed,
+		title,
+		linksToEventPage = false
 	}: {
 		/** Null until loaded. */
 		event: EventAnswer | null;
 		/** The event could not be loaded, so there is no point in showing "loading". */
 		hasFailed: boolean;
+		/** What the page is, for when there is no event to name. */
+		title: string;
+		linksToEventPage?: boolean;
 	} = $props();
 
 	const whenAndWhere = $derived(
@@ -28,7 +35,7 @@
 
 <header>
 	{#if hasFailed}
-		<h1>Resultados</h1>
+		<h1>{title}</h1>
 	{:else if event === null}
 		<span class="placeholder" style="width: min(420px, 90%); height: 30px; margin: 2px 0"></span>
 		<span class="placeholder" style="width: min(300px, 70%); height: 16px; margin-top: 10px"></span>
@@ -42,6 +49,7 @@
 			{:else}
 				<StatusFlag kind="ok" text="Em andamento" />
 			{/if}
+			{#if linksToEventPage}<a href={eventPageAddress(event.event.id)}>Página do evento</a>{/if}
 			<!-- Old events may have no recorded dates or place: show what there is. -->
 			{#if whenAndWhere}<span>{whenAndWhere}</span>{/if}
 		</div>
@@ -66,6 +74,12 @@
 		color: var(--ink-muted);
 		font-size: 14px;
 		line-height: 20px;
+	}
+	.facts a {
+		/* As tall as a finger needs, without taking that room in the line. */
+		margin: -12px 0;
+		padding: 12px 0;
+		color: var(--link);
 	}
 	@media (min-width: 600px) {
 		header {

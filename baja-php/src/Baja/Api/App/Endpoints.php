@@ -20,6 +20,7 @@ final class Endpoints
             ScoresEndpoint::endpoint(),
             SaveScoreEndpoint::endpoint(),
             ...ConfigEndpoints::all(),
+            ...EventLinksEndpoints::all(),
         ];
     }
 }

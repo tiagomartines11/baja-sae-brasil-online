@@ -1,0 +1,169 @@
+# An event's page
+
+`/evento?evt=26BR`, on Baja's app and on Fórmula's results site, is the public
+page of an event. Without `evt` it is the site's default event. It replaces the
+links that were in the menu of the old results site (BAJAAPP-148).
+
+| On the page | Where it comes from |
+|---|---|
+| Name, dates, place, "Em andamento" or "Encerrado" | the event (`evento.php`) |
+| "Ver os resultados" | always there |
+| Regulamento, Informativos, Almanaque, Mapas, Outros | the links the organisers put there |
+| "Notificações" (Baja's only), "Relógio Oficial" | the site's settings (`menuLinks` in `baja-web/src/lib/sites/`) |
+
+"Evento" in the menu button's panel opens it, and so does "Página do evento" on
+every results page.
+
+## The links
+
+Whoever has `evento.manage` on the event edits them at
+`/configurar?evt=26BR&tipo=links` ("Configurar", "Links do evento").
+
+- **Name:** plain text, up to 80 characters. HTML in it is shown as text.
+- **Address:** `https://` only, up to 2000 characters. Refused too: an IP
+  address, and anything before an `@` (in `https://saebrasil.org.br@example.com`
+  the site is example.com). The page shows the site each link leads to, and opens
+  it in another tab.
+- **Section and order:** "Subir" and "Descer" move a link inside its section. A
+  section without a visible link is not on the page.
+- **"Mostrar na página":** a hidden link is never sent to the public.
+
+The browser and the server check the same rules (`baja-web/src/lib/eventLinks/rules.ts`
+and `baja-php/src/Baja/EventLinks/Link.php`), and the tests of both read
+`baja-php/tests/Unit/EventLinks/examples.json`.
+
+Before a save the person sees the page as it will be and what changes. A save
+sends the whole list and the version it was opened with. If somebody else saved
+since then, nothing is stored and the person sees both changes. After a save the
+public sees it within 5 seconds in a running event and 5 minutes in a finished
+one, the time the API's answer is kept.
+
+### A cloned event
+
+Cloning an event copies its links. The public sees none of them until somebody
+opens the screen and saves, with or without changes: last year's regulation on
+this year's page would mislead a team. Until then the screen says which event
+they came from.
+
+### Where they are kept
+
+`evento_link` has one row for each link; `schema.xml` explains the columns. Every
+save writes all the rows of the event again. The history is in `config_historico`
+with `tipo = 'links'`: `salvar`, `conferir` (copied links saved as they were),
+`copiar` (a clone) and `importar`.
+
+`evento_link.tipo` is always `link` today. It is there for files kept here, such
+as maps (BAJAAPP-150).
+
+## Bringing the links of the old menus, once
+
+After the migration, from `baja-infra/`. First a trial, which writes nothing:
+
+```
+docker compose exec baja-app php scripts/importar-links-dos-menus.php
+```
+
+It lists each link it would bring and each one it leaves out, with the reason: the
+queues and other pages of our own, and what is not `https://`. Then:
+
+```
+docker compose exec baja-app php scripts/importar-links-dos-menus.php --apply
+```
+
+The menus do not change. An event whose page has, or ever had, a link is left
+alone, so a second run does nothing.
+
+## Runbook
+
+The clock ([relogio.md](relogio.md)) goes to the server with it. Same `dc` and
+`BRANCH` as in [notas.md](notas.md#runbook-1-saving-and-recalculating), all commands from
+`baja-infra/`.
+
+**The migration comes before the code.** With the code first, `evento.php`
+answers with an error until the table exists, and every results page needs it.
+
+**1. Back up**, and note the version to go back to (`git rev-parse HEAD`), as in
+that runbook's step 1. Keep the app's image too:
+
+```
+docker image tag baja-web:latest baja-web:previous
+```
+
+**2. Migrate**, with the old code still running: the commands of that runbook's
+step 2, with this file:
+
+```
+M=baja-php/generated-migrations/PropelMigration_1799300000.php
+```
+
+Expected from `migration:status`: `PropelMigration_1799300000`, and only it, in
+the list of those that "need to be executed". From `migration:migrate`:
+
+```
+Executing migration PropelMigration_1799300000 up
+evento_link: the links of the page of each event (BAJAAPP-148)
+1 of 1 SQL statements executed successfully on datasource "resultados"
+Migration complete. No further migration to execute.
+```
+
+**3. The new code, the app built from it, and nginx.** nginx only reads its
+templates when its container is created. It is away for some seconds.
+
+```
+rm "../$M"
+git pull
+dc build baja-web && dc up -d baja-web
+dc up -d --no-deps --force-recreate nginx
+```
+
+**4. The clock's answer is not kept.** Run it twice:
+
+```
+curl -s -D - https://app.<domain>/api/hora | grep -iE 'cf-cache-status|cache-control|server_time'
+```
+
+Expected: `cf-cache-status: DYNAMIC` or `BYPASS`, `no-store` in the
+`cache-control`, and a later `server_time_s` the second time. With `HIT`, stop
+and see [relogio.md](relogio.md#cloudflare-must-not-keep-the-answer). And on the
+server, whose clock is now the reference:
+
+```
+timedatectl | grep synchronized
+```
+
+Expected: `System clock synchronized: yes`.
+
+**5. Bring the links of the menus**, as [above](#bringing-the-links-of-the-old-menus-once):
+the trial, read its list, then `--apply`. Expected at the end of the second: `N
+links imported.`, with the N of the trial.
+
+**6. Try it**, as somebody who manages the event:
+
+| Do | Expected |
+|---|---|
+| Open `https://app.<domain>/evento?evt=26BR` | The event's name and dates, "Ver os resultados", the imported links |
+| "Configurar", "Links do evento", add a hidden link, "Conferir e salvar", "Salvar" | "Salvo às ...". The link is not on the event's page |
+| "Histórico" | A line with your user name |
+| Remove the link the same way | A second line |
+| Open `https://resultados.<domain>/clock.php` | The app's clock, running |
+
+**Going back.** Only the code and the image go back; the old code does not use
+the table, so leave it there:
+
+```
+git checkout THE_VERSION_OF_STEP_1
+docker image tag baja-web:previous baja-web:latest
+dc up -d baja-web
+dc up -d --no-deps --force-recreate nginx
+```
+
+## Tests
+
+| What | Where |
+|---|---|
+| What may be a link, the order, hidden and copied ones, reading a menu | `baja-php/tests/Unit/EventLinks/EventLinksTest.php` |
+| Saving, two people, history, cloning, importing twice, permissions | `baja-php/tests/Prova/Db/EventLinksTest.php` |
+| The clone page | `baja-php/tests/Rbac/Db/EventoPageTest.php` |
+| The buttons of the screen, and a change told in words | `baja-web/src/lib/screens/configurar/links/links.spec.ts` |
+| The page on each site, on a phone and a computer | `baja-web/tests/browser/evento.spec.ts` |
+| The screen, also with the keyboard alone and with two people | `baja-web/tests/browser/evento-links.spec.ts` |

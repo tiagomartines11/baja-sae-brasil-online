@@ -14,6 +14,7 @@ export const site: SiteSettings = {
 		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
 	],
 	menuLinks: [
+		{ label: 'Evento', address: '/evento' },
 		{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } },
 		{ label: 'Relógio Oficial', address: '/relogio' }
 	],

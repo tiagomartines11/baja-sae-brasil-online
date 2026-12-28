@@ -42,6 +42,17 @@ export interface EventAnswer {
 	status: { default_event: boolean; finished: boolean; spoilers_active: boolean };
 	resultados: ResultadoSummary[];
 	provas: ProvaSummary[];
+	/** What the organisers put on the event's page, in its order. Missing in answers from before BAJAAPP-148. */
+	links?: EventLink[];
+}
+
+export interface EventLink {
+	/** Its title on the page: src/lib/eventLinks/sections.ts. */
+	section: 'regulation' | 'bulletins' | 'almanac' | 'maps' | 'other' | string;
+	/** Plain text, never HTML. */
+	name: string;
+	/** Always https:// */
+	address: string;
 }
 
 /** One entry of the event's results menu. */
