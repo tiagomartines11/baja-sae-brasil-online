@@ -225,10 +225,10 @@ final class DemandaComiteTest extends SelecaoDbTestCase
         $this->s->demandas->fechar($this->linha('projeto', self::QUI, 9), $this->rh);
 
         $r = $this->s->rodadas;
-        $comissarios = $r->salvarRodada($this->campanha, 'comissarios', ['nome' => 'Comissários', 'conclusao' => 'presenca', 'inicio' => self::SEX, 'fim' => self::SAB]);
-        $relatorios = $r->salvarRodada($this->campanha, 'relatorios', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
-        $final = $r->salvarAtividade($comissarios, $this->catalogo('final'));
-        $projeto = $r->salvarAtividade($relatorios, $this->catalogo('projeto'));
+        $comissarios = $r->salvarRodada($this->campanha, 'comissarios', ['nome' => 'Comissários', 'conclusao' => 'presenca', 'inicio' => self::SEX, 'fim' => self::SAB], null);
+        $relatorios = $r->salvarRodada($this->campanha, 'relatorios', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01'], null);
+        $final = $r->salvarAtividade($comissarios, $this->catalogo('final'), [], null);
+        $projeto = $r->salvarAtividade($relatorios, $this->catalogo('projeto'), [], null);
         $r->gravarEvento($comissarios, '96ZX');
         $r->gravarEvento($relatorios, '96ZX');
         $horas = ['inicio' => '08:00', 'fim' => '18:00'];
