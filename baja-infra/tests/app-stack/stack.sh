@@ -19,6 +19,8 @@
 # for two copies at once. `down` only touches that project's containers and
 # volumes.
 #
+# APP_STACK_EXTRA adds one more compose file (baja-infra/tests/robos uses it).
+#
 # `browser`, `php` and `volunteers` delete the stack's volunteers and start
 # again: do not keep anything of yours there.
 set -euo pipefail
@@ -39,7 +41,8 @@ export HOST_UID HOST_GID PLAYWRIGHT_VERSION
 # read, so the stack is the same on every machine.
 compose() {
     docker compose --project-directory "$INFRA" --env-file "${INFRA}/.env.example" \
-        -f "${INFRA}/docker-compose.yml" -f "${HERE}/docker-compose.override.yml" "$@"
+        -f "${INFRA}/docker-compose.yml" -f "${HERE}/docker-compose.override.yml" \
+        ${APP_STACK_EXTRA:+-f "$APP_STACK_EXTRA"} "$@"
 }
 
 # answers HOST PATH: the HTTP status nginx gives, 000 while nobody answers.
