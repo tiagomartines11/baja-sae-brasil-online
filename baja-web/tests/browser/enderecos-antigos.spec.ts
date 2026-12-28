@@ -1,5 +1,6 @@
 /*
- * The old results site, resultados.<domain>, in a real browser.
+ * The old results site, resultados.<domain>, and the old queue pages,
+ * fila.<domain>, in a real browser.
  *
  * Its pages are in the app now, but years of posts, favourites and
  * notifications link to them. These tests open old links as a visitor does,
@@ -7,7 +8,7 @@
  * What each kind of address gets from the server, strange ones included, is in
  * baja-infra/tests/app-host/run-tests.sh.
  *
- * Only on Baja's site (playwright.config.ts): the old site is Baja's.
+ * Only on Baja's site (playwright.config.ts): both old sites are Baja's.
  */
 import { expect, test } from './fixtures';
 
@@ -69,4 +70,21 @@ test('the notifications and the official clock open from the menu, at every widt
 		await expect(page).toHaveURL(opens);
 		await expect(page.locator('body')).toContainText(shows);
 	}
+});
+
+/*
+ * The old queue pages, fila.<domain>. Their addresses may be on signs printed
+ * for an event.
+ */
+test('the address on a printed sign opens that queue in the app', async ({ page }) => {
+	// 24BR's second queue, of a finished event: its numbers never change.
+	await page.goto('http://fila.baja.local/fila.php?evento=24BR&fila=2');
+	await expect(page).toHaveURL(`${APP}/fila?evt=24BR&fila=2`);
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	// An event's address: its queues.
+	await page.goto('http://fila.baja.local/24BR/');
+	await expect(page).toHaveURL(`${APP}/filas?evt=24BR`);
+	await expect(page.locator('main a[href="/fila?evt=24BR&fila=2"]')).toBeVisible();
 });

@@ -211,11 +211,11 @@ test_an_unknown_address_is_bajas() {
 # The stand-in for the PHP site: on every page, one line with what nginx said.
 make_php_site() {
     local site
-    for site in resultados juiz fila api api/resultados certificado src; do
+    for site in resultados juiz api api/resultados certificado src; do
         mkdir -p "${TMP}/site/${site}"
     done
     printf '<?php\n' > "${TMP}/site/src/bootstrap.php"
-    for site in resultados/clock resultados/contagem_feed juiz/index fila/index api/resultados/eventos certificado/index; do
+    for site in resultados/clock resultados/contagem_feed juiz/index api/resultados/eventos certificado/index; do
         printf '<?php echo "%s program=", $_SERVER["SITE_PROGRAMA"] ?? "(none)", " event=", $_SERVER["REDIRECT_EVENT"] ?? "", "\\n";\n' "$site" \
             > "${TMP}/site/${site}.php"
     done
@@ -269,7 +269,6 @@ ask() {
 test_todays_addresses_are_bajas() {
     same "$(ask today resultados.baja.local /clock.php)" "resultados/clock program=BAJA event=" "official clock"
     same "$(ask today juiz.baja.local /)"              "juiz/index program=BAJA event=" "judge area"
-    same "$(ask today fila.baja.local /)"              "fila/index program=BAJA event=" "queues"
     same "$(ask today certificado.baja.local /)"       "certificado/index program=BAJA event=" "certificates"
     same "$(ask today api.baja.local /resultados/eventos.php)" "api/resultados/eventos program=BAJA event=" "API"
 }
@@ -321,18 +320,16 @@ test_event_codes_of_every_competition() {
     # The address used to accept only codes ending in BR, SE, SU or NE. Now any
     # event code does: two digits, then two capitals or digits.
     local code site page
-    for site in resultados juiz fila; do
+    for site in resultados juiz; do
         page=index
         [[ "$site" == resultados ]] && page=clock  # its front page is in the app
         for code in 26BR 25SU 27FO 24H2; do
             same "$(ask today "${site}.baja.local" "/${code}/${page}.php")" "${site}/${page} program=BAJA event=${code}" "${site} /${code}/"
         done
     done
-    for site in juiz fila; do
-        # Not event codes: PHP hears of no event.
-        for code in 27fo 7FOR 127FO; do
-            same "$(ask today "${site}.baja.local" "/${code}/")" "${site}/index program=BAJA event=" "${site} /${code}/"
-        done
+    # Not event codes: PHP hears of no event.
+    for code in 27fo 7FOR 127FO; do
+        same "$(ask today juiz.baja.local "/${code}/")" "juiz/index program=BAJA event=" "juiz /${code}/"
     done
 }
 

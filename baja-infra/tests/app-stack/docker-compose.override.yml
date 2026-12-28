@@ -44,6 +44,7 @@ services:
           - certificado.baja.local
           - resultados.baja.local
           - app.baja.local
+          - fila.baja.local
           - api.baja.local
           - forum.baja.local
           - juiz.baja.local

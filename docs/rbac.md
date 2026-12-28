@@ -296,7 +296,7 @@ which writes each change in one transaction with its consequences:
 | `evento.php` | event moved to another program | `evento.move` (`from`, `to`) |
 | `evento.php` | event deleted | every grant not yet revoked on it, its provas and queues revoked (a `revoke` row each, `reason` `evento.delete`), then `evento.delete` (`revoked_grants`) |
 | `prova.php` | prova deleted | the same for the prova (`prova.delete`) |
-| `fila.php` | queue deleted | the same for the queue (`fila.delete`) |
+| the queues' settings, in the app | queue deleted | the same for the queue (`fila.delete`) |
 
 The person deleting is recorded as the revoker; no other rule is checked,
 since the page already checked that they may delete the place.
@@ -446,13 +446,12 @@ the prova to be in the request's event, as before.
 
 | Call site | Legacy check | Code | Now |
 |---|---|---|---|
-| `Fila::getFilasUsuario` (`fila/filapicker.php`, `fila/filaadmin.php`, `fila/senha.php`), "ADMIN" entries | codes containing `FILA` in the row | `EVT_FILA_<n>_ADMIN` | fila.manage @ fila, for every queue of an unfinished event |
-| `Fila::checkPermissaoFila` (`fila/filaaction.php`), manager half | `$user->hasPermission(EVT_FILA_<n>_ADMIN)` | `EVT_FILA_<n>_ADMIN` | fila.manage @ fila; with `$check_admin` (`setStatus`, `addPermissao`) **only** that, never a team's code (BAJAAPP-115) |
-| `fila/filaaction.php`, `getSenhas` / `getSenhasCarro` / `filaAtual` (BAJAAPP-115) | none | | `getSenhas`: fila.manage @ fila (only `filaadmin.php` calls it); `getSenhasCarro`: that team's code or fila.manage (only `senha.php`); `filaAtual`: fila.manage or any team's code for the queue (`Fila::podeAcompanharFila`; those two pages). The public `fila.php` reads on the server |
-| `fila/filaadmin.php`, `act=push` | the queue's ADMIN entry | | the same, and only to the queue's event's own teams (`PushAudience`, BAJAAPP-115) |
+| `Fila::getFilasUsuario` (the app's `/filas`), "ADMIN" entries | codes containing `FILA` in the row | `EVT_FILA_<n>_ADMIN` | fila.manage @ fila, for every queue of an unfinished event |
+| `/api/app/queue` and below (`QueueEndpoints`, BAJAAPP-149) | | | fila.manage @ fila |
+| `/api/app/queue/team` and below (`QueueTeamEndpoints`, BAJAAPP-149) | | | `Fila::checkPermissaoFila`: that car's code or fila.manage @ fila |
+| `/api/app/queue/settings` (`QueueSettingsEndpoints`, BAJAAPP-149) | `permissionCheck('admin')` | `admin` | fila.manage @ evento |
 | `Fila::getFilasUsuario` / `checkPermissaoFila`, team half | the team's code in the row | `EVT_FILA_<n>_<team>` | **unchanged** (not a role; teams package) |
-| `admin_filas.php` | `permissionCheck('admin')` | `admin` | fila.manage @ evento EVT |
-| `juiz/fila.php` (a queue's settings) | `permissionCheck('admin')` | `admin` | fila.manage @ evento EVT; creating one also @ the event in the form |
+| `admin_filas.php`, `juiz/fila.php` | `permissionCheck('admin')` | `admin` | only lead to the app, which checks |
 | `admin_fila_acesso.php` (teams' codes in bulk) | `permissionCheck('admin')` | `admin` | fila.manage on an event or above; each queue touched: fila.manage @ fila |
 
 **Admin pages**
@@ -729,8 +728,8 @@ docker compose exec -e BAJA_TEST_DB=1 baja-app vendor/bin/phpunit --testsuite db
 ```
 
 The page tests of BAJAAPP-115 (`EventoPageTest`, `ProvaPageTest`,
-`PushPagesTest`, `UserPagesTest`, `ProgramaMovePageTest`, `FilaActionTest`,
-and BAJAAPP-116's `RolePickerPageTest`, on `RbacPageTestCase`) run the real `juiz/` and `fila/` page files in a PHP
+`PushPagesTest`, `UserPagesTest`, `ProgramaMovePageTest`,
+and BAJAAPP-116's `RolePickerPageTest`, on `RbacPageTestCase`) run the real `juiz/` page files in a PHP
 process each, without a web server or forum, so they are in the rbac group
 and CI runs them. They never send a phone notification: the runner blanks
 the OneSignal key.

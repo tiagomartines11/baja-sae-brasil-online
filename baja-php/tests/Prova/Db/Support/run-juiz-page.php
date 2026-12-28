@@ -24,9 +24,9 @@
  *
  * Argument: a JSON object {page, username, event, get, post}, and
  * optionally:
- *   dir   "juiz" (the default), "fila" for a queue page, or "resultados"
- *         for a public results page (its redirects are not recorded: it is
- *         in no namespace, so header() there is PHP's own);
+ *   dir   "juiz" (the default), or "resultados" for a public results page
+ *         (its redirects are not recorded: it is in no namespace, so
+ *         header() there is PHP's own);
  *   site  the program nginx says the address is about (SITE_PROGRAMA);
  *         left out, nothing is passed, as in any script;
  *   server  more $_SERVER values, such as a request header.
@@ -48,20 +48,11 @@ namespace Baja\Juiz {
     }
 }
 
-namespace Baja\Fila {
-    /** The same for the queue pages (fila/), written in Baja\Fila. */
-    function header(string $header, bool $replace = true, int $responseCode = 0): void
-    {
-        $GLOBALS['__juizPageHeaders'][] = $header;
-        \header($header, $replace, $responseCode);
-    }
-}
-
 namespace {
     $request = json_decode($argv[1] ?? '', true);
     $projectRoot = dirname(__DIR__, 4);
     $dir = (string)($request['dir'] ?? 'juiz');
-    if (!in_array($dir, ['juiz', 'fila', 'resultados'], true)) {
+    if (!in_array($dir, ['juiz', 'resultados'], true)) {
         fwrite(STDERR, "Pasta desconhecida: $dir\n");
         exit(2);
     }
