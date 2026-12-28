@@ -147,6 +147,12 @@ foreach (['celular', 'computador', 'celular', 'computador'] as $n => $device) {
     }
     unset($campaigns);
 }
+// And the ones whose people HR moves from place to place: see seed-allocation.php.
+$allocation = require __DIR__ . '/seed-allocation.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, $allocation['campaigns']($device, $models[0][0], $base['campanhas'][1]));
+    array_push($signup['campanhas'], ...$allocation['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
+}
 $signup['campanhas'][0]['publico'] = 'formados';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
@@ -499,6 +505,7 @@ foreach (['celular', 'computador'] as $device) {
         }
     }
     $db->executar('UPDATE pessoa_formacao SET ano_conclusao = ? WHERE pessoa_id = ?', [(int) date('Y') - 1, $three['espera3']]);
+    $allocation['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');

@@ -12,6 +12,12 @@
 	Nothing is saved before the last step: allocationChange.svelte.ts. The board
 	behind shows the change when the window closes.
 -->
+<script lang="ts" module>
+	import type { AllocatedPerson, Allocation, AllocationChange, AllocationLine } from '../allocation.ts';
+
+	export type Start = { person: AllocatedPerson; day: string | null } | { line: AllocationLine } | { change: AllocationChange };
+</script>
+
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
@@ -19,7 +25,7 @@
 	import { ApiError } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/app-api.d.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { activitiesOf, dayOf, firstName, lineOf, linesOf, namesOf, placeName, whichDay, WHO_TELLS, type AllocatedPerson, type Allocation, type AllocationLine, type AllocationTarget } from '../allocation.ts';
+	import { activitiesOf, dayOf, fewNames, firstName, lineOf, linesOf, placeName, whichDay, WHO_TELLS, type AllocationTarget } from '../allocation.ts';
 	import { Change } from '../allocationChange.svelte.ts';
 	import { API } from '../words.ts';
 	import ChangeReview from './ChangeReview.svelte';
@@ -31,23 +37,23 @@
 		program: string;
 		round: number;
 		board: Allocation;
-		/** Somebody HR pressed, or a place that needs people. */
-		start: { person: AllocatedPerson; day: string | null } | { line: AllocationLine };
+		/** Somebody HR pressed, a place that needs people, or a change that is already chosen. */
+		start: Start;
 		/** @param saved the board after a change, or null: nothing was saved. @param isOld somebody else changed it: look again */
 		onclose: (saved: Allocation | null, outcome: string, isOld: boolean) => void;
 	} = $props();
 
-	type Step = 'person' | 'where' | 'swap' | 'replace' | 'place' | 'leaves' | 'history';
+	type Step = 'person' | 'where' | 'swap' | 'replace' | 'place' | 'leaves' | 'history' | 'chosen';
 	// svelte-ignore state_referenced_locally (what was pressed, while the window is open)
 	const opened = start;
 	const person = 'person' in opened ? opened.person : null;
-	let day = $state('person' in opened ? opened.day : opened.line.day);
+	let day = $state('person' in opened ? opened.day : 'line' in opened ? opened.line.day : null);
 	/** The steps so far. The last one is on the screen. */
-	let steps = $state.raw<Step[]>(['person' in opened ? 'person' : 'place']);
+	let steps = $state.raw<Step[]>(['person' in opened ? 'person' : 'line' in opened ? 'place' : 'chosen']);
 	/** Who takes the place, in a replacement. */
 	let enters = $state.raw<AllocatedPerson | null>(null);
 	const step = $derived(steps[steps.length - 1]);
-	const line = $derived('line' in opened ? opened.line : lineOf(board, opened.person.id, day));
+	const line = $derived('line' in opened ? opened.line : person === null ? undefined : lineOf(board, person.id, day));
 	const name = $derived(person === null ? '' : firstName(person.name));
 
 	const change = new Change((path, body) => session.send('POST', `${API}/round/allocation/${path}?prog=${program}`, { round, ...body }));
@@ -105,10 +111,12 @@
 	}
 	function back() {
 		change.error = '';
-		if (!isChoosing) change.step = 'choosing';
+		if (step === 'chosen') dialog?.close();
+		else if (!isChoosing) change.step = 'choosing';
 		else steps = steps.slice(0, -1);
 	}
 	if ('line' in opened) void loadWho(opened.line);
+	else if ('change' in opened) void change.rehearse(opened.change);
 
 	function choosePlace(to: AllocationTarget) {
 		if (person === null) return;
@@ -141,10 +149,10 @@
 	const title = $derived.by(() => {
 		if (!isChoosing) return { until: 'Este lugar já começou', review: 'Confira antes de salvar', unknown: 'A conexão caiu', old: 'Alguém mudou isto antes de você', done: 'Mudança salva', choosing: '' }[change.step];
 		if (step === 'place') return `Quem vai para ${line === undefined ? '' : activitiesOf(line)}?`;
-		return { person: person?.name ?? '', where: `Para onde ${name} vai?`, swap: `Com quem ${name} troca?`, replace: `Quem fica no lugar de ${name}?`, leaves: `E ${name}, vai para onde?`, history: `Histórico de ${name}` }[step];
+		return { person: person?.name ?? '', where: `Para onde ${name} vai?`, swap: `Com quem ${name} troca?`, replace: `Quem fica no lugar de ${name}?`, leaves: `E ${name}, vai para onde?`, history: `Histórico de ${name}`, chosen: 'Vendo o que muda…' }[step];
 	});
-	const under = $derived(change.step === 'review' || change.step === 'until' || step === 'history' || change.step === 'done' ? '' : [whichDay(day), line === undefined ? '' : placeName(line)].filter((part) => part !== '').join(' · '));
-	const tellLabel = $derived(change.untellable.length === 0 ? 'Salvar e avisar' : `Salvar e avisar só ${namesOf(change.tellable.map((one) => firstName(one.name)))}`);
+	const under = $derived(step === 'chosen' || change.step === 'review' || change.step === 'until' || step === 'history' || change.step === 'done' ? '' : [whichDay(day), line === undefined ? '' : placeName(line)].filter((part) => part !== '').join(' · '));
+	const tellLabel = $derived(change.untellable.length === 0 ? 'Salvar e avisar' : `Salvar e avisar só ${fewNames(change.tellable)}`);
 	/** The line above the buttons. Always there, so the buttons stay where they are. */
 	const note = $derived.by(() => {
 		if (change.busy === 'rehearsing') return 'Vendo o que muda…';
@@ -156,8 +164,8 @@
 	});
 
 	function finish() {
-		const names = namesOf(change.people.map((one) => firstName(one.name)));
-		onclose(change.board, change.step === 'done' ? `Mudança salva: ${names}. ${change.told.length === 0 ? 'Ninguém foi avisado.' : `Aviso enviado para ${namesOf(change.people.filter((one) => change.told.includes(one.person)).map((one) => firstName(one.name)))}.`}` : '', change.step === 'old');
+		const told = change.people.filter((one) => change.told.includes(one.person));
+		onclose(change.board, change.step === 'done' ? `Mudança salva: ${fewNames(change.people)}. ${told.length === 0 ? 'Ninguém foi avisado.' : `Aviso enviado para ${fewNames(told)}.`}` : '', change.boardMayBeOld);
 	}
 </script>
 
@@ -253,6 +261,12 @@
 	<footer>
 		<p class="note" class:error={change.error !== ''} role="status">{change.step === 'old' ? '' : change.error || note}</p>
 		<div class="buttons">
+			<div>
+				{#if (isChoosing && steps.length > 1) || change.step === 'until' || change.step === 'review'}
+					<button type="button" class="button quiet" disabled={change.busy !== ''} onclick={back}>Voltar</button>
+				{/if}
+			</div>
+			<div class="forward">
 			{#if change.step === 'review'}
 				{#if board.may_tell && change.tellable.length > 0}
 					<button type="button" class="button primary" disabled={change.busy !== ''} onclick={() => change.save(true)}>{tellLabel}</button>
@@ -267,9 +281,7 @@
 			{:else if change.step === 'old' || change.step === 'done'}
 				<button type="button" class="button primary" onclick={() => dialog?.close()}>{change.step === 'old' ? 'Ver como está agora' : 'Pronto'}</button>
 			{/if}
-			{#if (isChoosing && steps.length > 1) || change.step === 'until' || change.step === 'review'}
-				<button type="button" class="button quiet" disabled={change.busy !== ''} onclick={back}>Voltar</button>
-			{/if}
+			</div>
 		</div>
 	</footer>
 </dialog>
@@ -348,16 +360,17 @@
 	.error {
 		color: var(--danger);
 	}
-	/* Room for the two buttons of the last step on a phone, also in the others. */
+	/* "Voltar" has a corner of its own, and there is always room for the two buttons of the last step: none of them moves when another appears. */
 	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-		align-content: start;
+		display: grid;
+		grid-template-columns: 88px 1fr;
 		gap: var(--space-2);
 		min-height: 96px;
 	}
-	.buttons .button {
-		flex: 1 1 auto;
+	.forward {
+		display: grid;
+		align-content: start;
+		gap: var(--space-2);
 	}
 	fieldset {
 		margin: var(--space-4) 0 0;

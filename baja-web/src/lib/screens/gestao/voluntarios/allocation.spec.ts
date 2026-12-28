@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-	asksFor, dayLine, dayOf, dayState, FILTERS, fullness, hasProblem, isCalled, isIn, linesOf, mayBeSaved, messagesToSend, namesOf, needsReason, openingDay, untoldLine,
-	type AllocatedPerson, type AllocationLine
+	asksFor, dayLine, dayOf, dayState, FILTERS, fullness, hasProblem, isCalled, isIn, linesOf, mayBeSaved, messagesToSend, namesOf, needsReason, openingDay, untoldLine, willRead,
+	type AllocatedPerson, type AllocationDay, type AllocationLine
 } from './allocation.ts';
 
 /**
@@ -24,7 +24,7 @@ describe('how many people still have to be told', () => {
 		expect(untoldLine({ untold: 3, told: 0 })).toEqual({ text: 'Ninguém foi avisado ainda.', link: 'Avisar as pessoas' });
 	});
 	it('has no link when there is nobody to see', () => {
-		expect(untoldLine({ untold: 0, told: 100 })).toEqual({ text: 'Todo mundo já foi avisado.', link: null });
+		expect(untoldLine({ untold: 0, told: 100 })).toEqual({ text: 'Não há nada para avisar agora.', link: null });
 		expect(untoldLine({ untold: 0, told: 0 }).text).toBe('Ninguém tem atividade ainda.');
 	});
 });
@@ -95,5 +95,23 @@ describe('"Avisos"', () => {
 	it('shows under "Falta avisar" also who said that they cannot, when something changed for them', () => {
 		const said = { situation: 'cannot', is_untold: true } as const;
 		expect(FILTERS.filter(({ value }) => isIn(said, value)).map(({ value }) => value)).toEqual(['avisar', 'cannot', 'todos']);
+	});
+});
+
+describe('what a person will read, when HR changed things before without telling them', () => {
+	const WED = '2099-03-18';
+	const THU = '2099-03-19';
+	const at = (activity: string) => ({ activities: [activity], from: '08:00', to: '18:00', done: [] }) as unknown as AllocationDay;
+	it('the same day twice: only the end of it, against what they were last told', () => {
+		// She was told Projeto. Yesterday HR moved her to Final and told nobody. Now she goes to Segurança. "Final" would only confuse her.
+		const person = { earlier_changes: [{ day: WED, before: at('Projeto'), now: at('Final') }], changes: [{ day: WED, before: at('Final'), now: at('Segurança') }] };
+		expect(willRead(person)).toEqual([{ day: WED, before: at('Projeto'), now: at('Segurança'), isEarlier: false }]);
+	});
+	it('back to where she was told to be: nothing new to read', () => {
+		expect(willRead({ earlier_changes: [{ day: WED, before: at('Projeto'), now: at('Final') }], changes: [{ day: WED, before: at('Final'), now: at('Projeto') }] })).toEqual([]);
+	});
+	it('another day from before goes along, marked, and the days are in order', () => {
+		const read = willRead({ earlier_changes: [{ day: WED, before: null, now: at('Final') }], changes: [{ day: THU, before: null, now: at('Projeto') }] });
+		expect(read.map(({ day, isEarlier }) => [day, isEarlier])).toEqual([[WED, true], [THU, false]]);
 	});
 });
