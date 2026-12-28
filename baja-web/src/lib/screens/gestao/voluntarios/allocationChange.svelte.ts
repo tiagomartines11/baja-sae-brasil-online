@@ -38,6 +38,8 @@ export class Change {
 	/** After it is saved: the board as it is now, and who was told. */
 	board = $state.raw<Allocation | null>(null);
 	told = $state.raw<readonly number[]>([]);
+	/** The server refused something that the board allowed: the board may be old. */
+	boardMayBeOld = $state(false);
 
 	#wanted: AllocationChange | null = null;
 	readonly #post: Post;
@@ -146,6 +148,9 @@ export class Change {
 			return;
 		}
 		this.error = Object.values(known.fields).join(' ') || known.message;
-		if (known.code === 'out_of_date') this.step = 'old';
+		if (known.httpStatus !== 409) return;
+		this.boardMayBeOld = true;
+		// It was possible a moment ago, when HR saw what would happen. So somebody else changed it, whatever the refusal is called.
+		if (what === 'saving') this.step = 'old';
 	}
 }

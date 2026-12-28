@@ -1955,6 +1955,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/allocation/include/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Is somebody who never signed up here already? Needs voluntario.manage too. Few searches a minute */
+        post: operations["findSomebodyToInclude"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/include": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives a place to somebody who never signed up, or says what would happen. Needs voluntario.manage too, and voluntario.approve to tell them */
+        post: operations["includeSomebody"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/include/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends the link to complete the registration again. The one before stops working. Needs voluntario.include_late or voluntario.approve too */
+        post: operations["sendInclusionLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/guidance": {
         parameters: {
             query?: never;
@@ -3138,6 +3189,11 @@ export interface components {
             told: number;
             /** @description Whether this user may tell people */
             may_tell: boolean;
+            /**
+             * @description Somebody who never signed up: whether this user may, or it is not the time
+             * @enum {unknown}
+             */
+            including: "may" | "may_not" | "not_now";
             /** @description On our clock */
             now: {
                 day: string;
@@ -3198,6 +3254,7 @@ export interface components {
             phone: string | null;
             /** @description That they come to the event */
             has_confirmed: boolean;
+            included: components["schemas"]["InclusionMark"] | null;
             /** @description Days on which they can come and have nothing to do */
             free: {
                 day: string;
@@ -3367,6 +3424,93 @@ export interface components {
                 cannot_tell: string | null;
             }[];
             board: components["schemas"]["Allocation"] | null;
+        };
+        AllocationIncluded: {
+            /** @description False in a rehearsal, and when somebody cannot be told: then nothing was saved, for anybody */
+            saved: boolean;
+            mark: string;
+            at: string;
+            /** @description The hour on our clock */
+            time: string;
+            /** @description What HR has to read and confirm */
+            confirm: string[];
+            /** @description It makes an extra place: a reason is required */
+            is_extra: boolean;
+            people: {
+                person: number;
+                name: string;
+                nickname: string | null;
+                photo: string | null;
+                phone: string | null;
+                changes: components["schemas"]["AllocationDayChange"][];
+                /** @description They were never told these: a new sending tells them too */
+                earlier_changes: components["schemas"]["AllocationDayChange"][];
+                confirm: string[];
+                /** @description Ask until when they worked, with this hour filled in. Null: do not ask */
+                worked_until: string | null;
+                /** @description Telling them sends something new. Only then a message can go */
+                would_be_told: boolean;
+                told: boolean;
+                /** @description Why */
+                cannot_tell: string | null;
+            }[];
+            board: components["schemas"]["Allocation"] | null;
+            /** @description A record is made. In a rehearsal, also for one this user may not see */
+            is_new: boolean;
+            /** @description They get an e-mail to complete the registration */
+            sends_link: boolean;
+            /** @description To show after it is saved */
+            notes: string[];
+            /** @description By field: what they may have meant to type */
+            suggestions: {
+                [key: string]: string;
+            };
+            /** @description It may be one of these: people with the same e-mail or phone */
+            similar: {
+                record: number;
+                name: string;
+                nickname: string | null;
+                /** @enum {unknown} */
+                state: "can_include" | "has_place" | "signed_up" | "cannot";
+                why: string | null;
+                person: number | null;
+                asks_teams: boolean;
+                must_complete: boolean;
+                same: ("email" | "phone")[];
+            }[];
+        };
+        FoundToInclude: {
+            /** @description Sent back in "who" */
+            record: number;
+            name: string;
+            nickname: string | null;
+            /** @enum {unknown} */
+            state: "can_include" | "has_place" | "signed_up" | "cannot";
+            /** @description With "cannot" */
+            why: string | null;
+            /** @description Their candidacy in this round, with "has_place" and "signed_up" */
+            person: number | null;
+            /** @description They never answered about ties with teams */
+            asks_teams: boolean;
+            /** @description They will get the link */
+            must_complete: boolean;
+        };
+        WhoIsIncluded: {
+            record: number;
+        } | {
+            name: string;
+            phone: string;
+            email: string;
+            cpf?: string | null;
+            without_cpf?: boolean;
+        };
+        /** @description HR put them in the round without a sign-up */
+        InclusionMark: {
+            by: string | null;
+            at: string;
+            reason: string;
+            /** @description They did not complete their registration yet */
+            must_complete: boolean;
         };
         AllocationWasSaved: {
             saved: boolean;
@@ -8598,6 +8742,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AllocationMessages"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    findSomebodyToInclude: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @enum {unknown} */
+                    by: "cpf" | "email" | "phone";
+                    typed: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Empty: not found, or a record this user may not see */
+                        people: components["schemas"]["FoundToInclude"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    includeSomebody: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    who: components["schemas"]["WhoIsIncluded"];
+                    /** @description What they said about ties with teams. Required for somebody typed in, and with "asks_teams" */
+                    teams?: {
+                        has_ties: boolean;
+                        ties?: string | null;
+                    } | null;
+                    to: components["schemas"]["AllocationTarget"];
+                    /** @description Only says what would happen */
+                    rehearsal: boolean;
+                    /** @description Only HR reads it. Required to save */
+                    reason?: string;
+                    /** @description HR read what is in "confirm", and goes on */
+                    confirmed?: boolean;
+                    /** @description Tells them what they do, in the same step */
+                    tell?: boolean;
+                    /** @description With "tell": what HR writes TO them */
+                    message?: string;
+                    /** @description Of the rehearsal. Required to save */
+                    mark?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationIncluded"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendInclusionLink: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    person: number;
+                    /** @description Only when the address was typed wrong, and nobody used the record yet */
+                    email?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        sent: true;
+                    };
                 };
             };
             default: components["responses"]["Error"];

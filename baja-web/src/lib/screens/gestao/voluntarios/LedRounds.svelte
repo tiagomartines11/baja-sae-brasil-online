@@ -10,12 +10,13 @@
 	import ActivityPeople from './components/ActivityPeople.svelte';
 	import DemandScreen from './DemandScreen.svelte';
 	import EventDemandScreen from './EventDemandScreen.svelte';
+	import GuidanceScreen from './GuidanceScreen.svelte';
 	import { type MyDemand } from './demand.ts';
 	import { API } from './words.ts';
 
-	type Shown = 'people' | 'demand' | 'event';
-	const NAMES: Record<Shown, string> = { people: 'Quem vai trabalhar', demand: 'Demanda', event: 'O evento inteiro' };
-	const shownIn = ({ is_published, has_event }: MyDemand['rounds'][number]): Shown[] => [...(is_published ? ['people' as const] : []), 'demand', ...(has_event ? ['event' as const] : [])];
+	type Shown = 'people' | 'demand' | 'groups' | 'event';
+	const NAMES: Record<Shown, string> = { people: 'Quem vai trabalhar', demand: 'Demanda', groups: 'Grupo e nota', event: 'O evento inteiro' };
+	const shownIn = ({ is_published, has_event }: MyDemand['rounds'][number]): Shown[] => [...(is_published ? ['people' as const] : []), 'demand', 'groups', ...(has_event ? ['event' as const] : [])];
 
 	const screen = loadScreen<MyDemand>(() => `${API}/demand/mine`);
 	let chosen = $state<number | null>(null);
@@ -50,6 +51,8 @@
 			{/if}
 			{#if shows === 'event'}
 				{#key round.id}<EventDemandScreen program={round.program} round={round.id} activity={round.activities[0].id} />{/key}
+			{:else if shows === 'groups'}
+				{#key round.id}<GuidanceScreen program={round.program} round={round.id} activity={round.activities[0].id} />{/key}
 			{:else if shows === 'people'}
 				{@const led = round.activities.find(({ id }) => id === activity) ?? round.activities[0]}
 				{#if round.activities.length > 1}

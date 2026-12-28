@@ -3251,6 +3251,105 @@ paths:
               schema:
                 $ref: '#/components/schemas/AllocationMessages'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/include/find:
+    post:
+      summary: 'Is somebody who never signed up here already? Needs voluntario.manage too. Few searches a minute'
+      operationId: findSomebodyToInclude
+      x-access: permission:voluntario.include_late
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, by, typed]
+              properties:
+                round: { type: integer }
+                by: { enum: [cpf, email, phone] }
+                typed: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [people]
+                properties:
+                  people: { type: array, items: { $ref: '#/components/schemas/FoundToInclude' }, description: 'Empty: not found, or a record this user may not see' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/include:
+    post:
+      summary: 'Gives a place to somebody who never signed up, or says what would happen. Needs voluntario.manage too, and voluntario.approve to tell them'
+      operationId: includeSomebody
+      x-access: permission:voluntario.include_late
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, who, to, rehearsal]
+              properties:
+                round: { type: integer }
+                who: { $ref: '#/components/schemas/WhoIsIncluded' }
+                teams: { oneOf: [{ type: object, additionalProperties: false, required: [has_ties], properties: { has_ties: { type: boolean }, ties: { type: [string, 'null'] } } }, { type: 'null' }], description: 'What they said about ties with teams. Required for somebody typed in, and with "asks_teams"' }
+                to: { $ref: '#/components/schemas/AllocationTarget' }
+                rehearsal: { type: boolean, description: 'Only says what would happen' }
+                reason: { type: string, maxLength: 500, description: 'Only HR reads it. Required to save' }
+                confirmed: { type: boolean, description: 'HR read what is in "confirm", and goes on' }
+                tell: { type: boolean, description: 'Tells them what they do, in the same step' }
+                message: { type: string, maxLength: 500, description: 'With "tell": what HR writes TO them' }
+                mark: { type: string, description: 'Of the rehearsal. Required to save' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationIncluded'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/include/link:
+    post:
+      summary: 'Sends the link to complete the registration again. The one before stops working. Needs voluntario.include_late or voluntario.approve too'
+      operationId: sendInclusionLink
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, person]
+              properties:
+                round: { type: integer }
+                person: { type: integer }
+                email: { type: string, maxLength: 200, description: 'Only when the address was typed wrong, and nobody used the record yet' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sent]
+                properties:
+                  sent: { const: true }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/guidance:
     get:
       summary: 'The WhatsApp group and the note of each activity this user may write in'
@@ -4859,7 +4958,7 @@ components:
     Allocation:
       type: object
       additionalProperties: false
-      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, untold, told, may_tell, now, days, hours, activities, lines, people]
+      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, untold, told, may_tell, including, now, days, hours, activities, lines, people]
       description: 'Before the result is published there are no lines and no people'
       properties:
         id: { type: integer }
@@ -4874,6 +4973,7 @@ components:
         untold: { type: integer, description: 'How many people have something to be told' }
         told: { type: integer, description: 'How many were told anything so far' }
         may_tell: { type: boolean, description: 'Whether this user may tell people' }
+        including: { enum: [may, may_not, not_now], description: 'Somebody who never signed up: whether this user may, or it is not the time' }
         now: { type: object, additionalProperties: false, required: [day, time], properties: { day: { type: string }, time: { type: string } }, description: 'On our clock' }
         days: { type: array, items: { type: string }, description: 'Empty for reports' }
         hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
@@ -4903,7 +5003,7 @@ components:
     AllocatedPerson:
       type: object
       additionalProperties: false
-      required: [id, name, nickname, role, photo, phone, has_confirmed, free]
+      required: [id, name, nickname, role, photo, phone, has_confirmed, included, free]
       properties:
         id: { type: integer, description: 'Their candidacy in this round' }
         name: { type: string }
@@ -4912,6 +5012,7 @@ components:
         photo: { type: [string, 'null'] }
         phone: { type: [string, 'null'] }
         has_confirmed: { type: boolean, description: 'That they come to the event' }
+        included: { oneOf: [{ $ref: '#/components/schemas/InclusionMark' }, { type: 'null' }] }
         free: { type: array, items: { type: object, additionalProperties: false, required: [day, periods], properties: { day: { type: string }, periods: { type: array, items: { type: object, additionalProperties: false, required: [from, to, note], properties: { from: { type: string }, to: { type: string }, note: { type: [string, 'null'] } } } } } }, description: 'Days on which they can come and have nothing to do' }
     AllocationDay:
       type: object
@@ -4984,6 +5085,51 @@ components:
         is_extra: { type: boolean, description: 'It makes an extra place: a reason is required' }
         people: { type: array, items: { type: object, additionalProperties: false, required: [person, name, nickname, photo, phone, changes, earlier_changes, confirm, worked_until, would_be_told, told, cannot_tell], properties: { person: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, photo: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' } }, earlier_changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'They were never told these: a new sending tells them too' }, confirm: { type: array, items: { type: string } }, worked_until: { type: [string, 'null'], description: 'Ask until when they worked, with this hour filled in. Null: do not ask' }, would_be_told: { type: boolean, description: 'Telling them sends something new. Only then a message can go' }, told: { type: boolean }, cannot_tell: { type: [string, 'null'], description: 'Why' } } } }
         board: { oneOf: [{ $ref: '#/components/schemas/Allocation' }, { type: 'null' }] }
+    AllocationIncluded:
+      type: object
+      additionalProperties: false
+      required: [saved, mark, at, time, confirm, is_extra, people, board, is_new, sends_link, notes, suggestions, similar]
+      properties:
+        saved: { type: boolean, description: 'False in a rehearsal, and when somebody cannot be told: then nothing was saved, for anybody' }
+        mark: { type: string }
+        at: { type: string }
+        time: { type: string, description: 'The hour on our clock' }
+        confirm: { type: array, items: { type: string }, description: 'What HR has to read and confirm' }
+        is_extra: { type: boolean, description: 'It makes an extra place: a reason is required' }
+        people: { type: array, items: { type: object, additionalProperties: false, required: [person, name, nickname, photo, phone, changes, earlier_changes, confirm, worked_until, would_be_told, told, cannot_tell], properties: { person: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, photo: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' } }, earlier_changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'They were never told these: a new sending tells them too' }, confirm: { type: array, items: { type: string } }, worked_until: { type: [string, 'null'], description: 'Ask until when they worked, with this hour filled in. Null: do not ask' }, would_be_told: { type: boolean, description: 'Telling them sends something new. Only then a message can go' }, told: { type: boolean }, cannot_tell: { type: [string, 'null'], description: 'Why' } } } }
+        board: { oneOf: [{ $ref: '#/components/schemas/Allocation' }, { type: 'null' }] }
+        is_new: { type: boolean, description: 'A record is made. In a rehearsal, also for one this user may not see' }
+        sends_link: { type: boolean, description: 'They get an e-mail to complete the registration' }
+        notes: { type: array, items: { type: string }, description: 'To show after it is saved' }
+        suggestions: { type: object, additionalProperties: { type: string }, description: 'By field: what they may have meant to type' }
+        similar: { type: array, items: { type: object, additionalProperties: false, required: [record, name, nickname, state, why, person, asks_teams, must_complete, same], properties: { record: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, state: { enum: [can_include, has_place, signed_up, cannot] }, why: { type: [string, 'null'] }, person: { type: [integer, 'null'] }, asks_teams: { type: boolean }, must_complete: { type: boolean }, same: { type: array, items: { enum: [email, phone] } } } }, description: 'It may be one of these: people with the same e-mail or phone' }
+    FoundToInclude:
+      type: object
+      additionalProperties: false
+      required: [record, name, nickname, state, why, person, asks_teams, must_complete]
+      properties:
+        record: { type: integer, description: 'Sent back in "who"' }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        state: { enum: [can_include, has_place, signed_up, cannot] }
+        why: { type: [string, 'null'], description: 'With "cannot"' }
+        person: { type: [integer, 'null'], description: 'Their candidacy in this round, with "has_place" and "signed_up"' }
+        asks_teams: { type: boolean, description: 'They never answered about ties with teams' }
+        must_complete: { type: boolean, description: 'They will get the link' }
+    WhoIsIncluded:
+      oneOf:
+        - { type: object, additionalProperties: false, required: [record], properties: { record: { type: integer } } }
+        - { type: object, additionalProperties: false, required: [name, phone, email], properties: { name: { type: string }, phone: { type: string }, email: { type: string }, cpf: { type: [string, 'null'] }, without_cpf: { type: boolean } }, description: 'Nobody was found. A CPF, or without_cpf' }
+    InclusionMark:
+      type: object
+      additionalProperties: false
+      required: [by, at, reason, must_complete]
+      description: 'HR put them in the round without a sign-up'
+      properties:
+        by: { type: [string, 'null'] }
+        at: { type: string }
+        reason: { type: string }
+        must_complete: { type: boolean, description: 'They did not complete their registration yet' }
     AllocationWasSaved:
       type: object
       additionalProperties: false

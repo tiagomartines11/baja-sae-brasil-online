@@ -136,6 +136,17 @@ describe('when it goes wrong', () => {
 		await change.save(true);
 		expect([change.step, change.error]).toEqual(['old', 'Algo mudou enquanto você conferia.']);
 	});
+	it('a colleague already took the person away: refused with other words, and it is still "a colleague was faster"', async () => {
+		const { change } = withAnswers(answer(), new ApiError('Esta pessoa não está mais neste lugar.', 409, 'conflict'));
+		await change.rehearse(WANTED);
+		await change.save(true);
+		expect([change.step, change.boardMayBeOld]).toEqual(['old', true]);
+	});
+	it('refused before anything was shown: HR may choose something else, and the board is read again afterwards', async () => {
+		const { change } = withAnswers(new ApiError('Esta pessoa não está mais neste lugar.', 409, 'conflict'));
+		await change.rehearse(WANTED);
+		expect([change.step, change.error, change.boardMayBeOld]).toEqual(['choosing', 'Esta pessoa não está mais neste lugar.', true]);
+	});
 	it('the answer was lost, and it had been saved', async () => {
 		const board = { id: 1 };
 		const { change, sent } = withAnswers(answer(), LOST, { saved: true, told_people: [ANA], board });
