@@ -18,6 +18,9 @@ use Propel\Runtime\Propel;
  */
 class Fila
 {
+    /** The database lock held while somebody is given a team's code. */
+    private const TRAVA = 'fila_codigo_de_equipe';
+
     /**
      * The queues this user may use, in events not yet finalized, as
      * ['evento_id', 'fila_id', 'permissao']: 'ADMIN' to run the queue, or
@@ -130,6 +133,11 @@ class Fila
         $codigo = $evento_id.'_FILA_'.$fila_id.'_'.$equipe_id;
         $con = Propel::getWriteConnection('resultados');
         for ($tentativa = 1; ; $tentativa++) {
+            // One at a time. A new user has no row yet to be held, and MySQL
+            // would end all but one of those creating the same one at once.
+            $trava = $con->prepare('SELECT GET_LOCK(?, 10)');
+            $trava->execute([self::TRAVA]);
+            $trava->closeCursor();
             $con->beginTransaction();
             try {
                 self::gravarCodigo($con, $codigo, $novo_usuario);
@@ -137,12 +145,16 @@ class Fila
                 return true;
             } catch (\Throwable $erro) {
                 $con->rollBack();
-                // Two people creating the same user at the same moment: one of
-                // them tries again and finds the user there.
+                // Another page may still be writing to the same row.
                 if ($tentativa < QueueChange::ATTEMPTS && QueueChange::isPassing($erro)) {
+                    usleep(random_int(5_000, 40_000));
                     continue;
                 }
                 throw $erro;
+            } finally {
+                $trava = $con->prepare('SELECT RELEASE_LOCK(?)');
+                $trava->execute([self::TRAVA]);
+                $trava->closeCursor();
             }
         }
     }

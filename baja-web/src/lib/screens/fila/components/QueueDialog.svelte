@@ -11,9 +11,23 @@
 	const id = $props.id();
 
 	onMount(() => dialog?.showModal());
+
+	/**
+	 * Closes and says so at once. The browser's own "close" event comes a
+	 * moment later: a key pressed in between would open a window that this
+	 * event then took away.
+	 */
+	let isClosed = false;
+	function close(event?: Event) {
+		event?.preventDefault();
+		if (isClosed) return;
+		isClosed = true;
+		dialog?.close();
+		onclose();
+	}
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={id} {onclose}>
+<dialog bind:this={dialog} aria-labelledby={id} oncancel={close} onclose={close}>
 	<h2 {id}>{title}</h2>
 	{@render children()}
 </dialog>

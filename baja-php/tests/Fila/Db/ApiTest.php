@@ -39,11 +39,17 @@ final class ApiTest extends FilaDbTestCase
 {
     /** @var array<string, mixed> */
     private array $cookies = [];
+    private string|false $cookiePrefix = false;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->cookies = $_COOKIE;
+        // The forum's cookie names start with this; CI has no forum, so no name.
+        $this->cookiePrefix = getenv('PHPBB_COOKIE_PREFIX');
+        if ((string) $this->cookiePrefix === '') {
+            putenv('PHPBB_COOKIE_PREFIX=fake');
+        }
         $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = 'made-up-session-id';
         $this->giveDirectly($this->user('manager'), 'queue_manager', ScopeNode::fila('96BR', 1));
         $this->giveDirectly($this->user('other'), 'queue_manager', ScopeNode::fila('96BR', 2));
@@ -58,6 +64,7 @@ final class ApiTest extends FilaDbTestCase
     protected function tearDown(): void
     {
         $_COOKIE = $this->cookies;
+        putenv($this->cookiePrefix === false ? 'PHPBB_COOKIE_PREFIX' : 'PHPBB_COOKIE_PREFIX=' . $this->cookiePrefix);
         Authorization::useServices(null);
         parent::tearDown();
     }
