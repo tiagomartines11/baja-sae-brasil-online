@@ -25,6 +25,13 @@
 # below. An older compose refuses the file outright instead of ignoring them.
 # ALWAYS check the merged result with `docker compose config nginx`.
 services:
+  # Lets the made-up volunteers run here (baja-infra/tests/robos). They look for
+  # this mark, among other things, and refuse to run without it. Production
+  # never loads this file, so it never has the mark. DO NOT copy it there.
+  baja-app:
+    environment:
+      ROBOS_PERMITIDOS: staging
+
   nginx:
     # Compose ADDS port lists across files: base publishes 80 and the prod
     # overlay 443. "!reset []" throws away everything the earlier files listed
