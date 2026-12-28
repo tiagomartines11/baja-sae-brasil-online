@@ -51,6 +51,8 @@ test('becoming a volunteer and signing up, with the keyboard only', async ({ pag
 	const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
 	await chooser.setFiles(picture());
 	const cut = page.getByRole('dialog', { name: 'Ajuste a sua foto' });
+	// It opens once the picture is read. A Tab before that would go to the next button of the page, and the focus would come back to that one.
+	await expect(cut).toBeVisible();
 	await pressUntil(page, 'Tab', cut.getByRole('application'));
 	await page.keyboard.press('ArrowDown');
 	await pressUntil(page, 'Tab', cut.getByRole('slider', { name: 'Aproximar' }));
