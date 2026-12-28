@@ -231,10 +231,11 @@
   <table name="config_historico" idMethod="native" phpName="ConfigHistorico">
     <column name="historico_id" phpName="HistoricoId" type="INTEGER" sqlType="int unsigned" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true"/>
-    <!-- prova, resultado or menu, and its id ("" for the menu). -->
+    <!-- prova, resultado or menu, and its id ("" for the menu). Or links: those of
+         the event's page, evento_link, with "". -->
     <column name="tipo" phpName="Tipo" type="VARCHAR" size="10" required="true"/>
     <column name="config_id" phpName="ConfigId" type="VARCHAR" size="8" required="true" defaultValue=""/>
-    <!-- criar, copiar, salvar or restaurar. -->
+    <!-- criar, copiar, salvar or restaurar. Of the links also importar and conferir. -->
     <column name="acao" phpName="Acao" type="VARCHAR" size="10" required="true"/>
     <column name="user" phpName="User" type="VARCHAR" size="255" sqlType="varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" required="true"/>
     <column name="quando" phpName="Quando" type="TIMESTAMP" sqlType="datetime" required="true" defaultExpr="CURRENT_TIMESTAMP"/>
@@ -257,6 +258,40 @@
       <index-column name="tipo"/>
       <index-column name="config_id"/>
       <index-column name="historico_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="latin1"/>
+    </vendor>
+  </table>
+
+  <!--
+    The links of an event's page (BAJAAPP-148, docs/evento.md): the regulation,
+    the bulletins and so on. A save writes all of an event's rows again. Their
+    history is in config_historico, with "links" as its tipo.
+  -->
+  <table name="evento_link" idMethod="native" phpName="EventoLink">
+    <column name="link_id" phpName="LinkId" type="INTEGER" sqlType="int unsigned" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true"/>
+    <!-- regulamento, informativos, almanaque, mapas or outros (Baja\EventLinks\Section). -->
+    <column name="secao" phpName="Secao" type="VARCHAR" size="16" sqlType="varchar(16) CHARACTER SET ascii COLLATE ascii_bin" required="true"/>
+    <!-- From 0, over the whole page and not only the section. -->
+    <column name="ordem" phpName="Ordem" type="SMALLINT" sqlType="smallint unsigned" required="true"/>
+    <!-- Only "link" for now. Room for files kept here (BAJAAPP-150). -->
+    <column name="tipo" phpName="Tipo" type="VARCHAR" size="10" sqlType="varchar(10) CHARACTER SET ascii COLLATE ascii_bin" required="true" defaultValue="link"/>
+    <!-- Plain text, never HTML. -->
+    <column name="nome" phpName="Nome" type="VARCHAR" size="80" sqlType="varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" required="true"/>
+    <column name="endereco" phpName="Endereco" type="VARCHAR" size="2000" sqlType="varchar(2000) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" required="true"/>
+    <!-- 0: hidden from the public. -->
+    <column name="visivel" phpName="Visivel" type="BOOLEAN" size="1" required="true" defaultValue="true"/>
+    <!-- The event it was cloned from, until somebody checks it. The public does not see it before that. -->
+    <column name="copiado_de" phpName="CopiadoDe" type="CHAR" size="4"/>
+    <foreign-key foreignTable="evento" name="evento_link_evento" onDelete="CASCADE" onUpdate="CASCADE">
+      <reference local="evento_id" foreign="evento_id"/>
+    </foreign-key>
+    <index name="evento_link_ordem">
+      <index-column name="evento_id"/>
+      <index-column name="ordem"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>

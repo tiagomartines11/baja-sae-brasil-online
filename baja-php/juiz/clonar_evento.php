@@ -2,6 +2,7 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\EventLinks\LinkStore;
 use Baja\Model\EventoQuery;
 use Baja\Model\Evento;
 use Baja\Model\ProvaQuery;
@@ -126,6 +127,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $novoEvento->setEmAndamento(false);
             $novoEvento->save($con);
 
+            // The public only sees them after somebody has checked them.
+            LinkStore::copy((string) $refEventoId, (string) $novoEventoId, (string) Session::getCurrentUser()->getUsername());
+
             // Clona provas se selecionado
             if ($cloneProvas) {
                 $provas = ProvaQuery::create()
@@ -229,7 +233,7 @@ Template::printHeader("Detalhes do Evento", false);
                     <td><input type="checkbox" name="auto_update_ano" value="1" /></td>
                 </tr>
                 <tr>
-                    <td colspan="2">⚠️ ATENÇÃO!!<br/>Revise com atenção todos os dados do evento, provas e resultados após a clonagem.</td>                    
+                    <td colspan="2">⚠️ ATENÇÃO!!<br/>Revise com atenção todos os dados do evento, provas e resultados após a clonagem.<br/>Os links da página do evento também são copiados, e só aparecem para o público depois de conferidos em Configurar.</td>                    
                 </tr>                
             </tbody>
             <tfoot>                

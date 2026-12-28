@@ -91,4 +91,24 @@ final class PublicApiTest extends FilaDbTestCase
         $this->assertSame([1], $of96BR(''));
         $this->assertSame([1, 2], $of96BR('evt=96BR'));
     }
+
+    /**
+     * SITUATION: queue 1 of 96BR has cars 10, 20 and 30. Ana calls the first to
+     * the door and says the second went in.
+     * EXPECTED: the event's list says one car in line and one at the door. Who
+     * already went in is not counted, and queue 2 has nobody.
+     */
+    public function testAnEventsListCountsWhoIsStillInAQueue(): void
+    {
+        foreach ([10, 20, 30] as $car) {
+            $this->take($car);
+        }
+        $this->set(1, Status::AT_DOOR);
+        $this->set(2, Status::ATTENDED);
+        $queues = json_decode(self::get(FilasEndpoint::class, 'evt=96BR')[2], true)['queues'];
+        $this->assertSame(
+            [1 => [1, 1], 2 => [0, 0]],
+            array_map(static fn(array $queue): array => [$queue['waiting_count'], $queue['at_door_count']], array_column($queues, null, 'id'))
+        );
+    }
 }

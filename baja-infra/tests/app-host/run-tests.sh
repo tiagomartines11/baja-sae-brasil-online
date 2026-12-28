@@ -95,7 +95,7 @@ PHP
 # The old results site's pages. Each says its name and what nginx told it. The
 # pages that are gone are not here, so asking PHP for one would be an error.
 mkdir -p "${TMP}/php/resultados"
-for page in index prova index_juiz prova_juiz clock notificacoes overlay overlaydata contagem_feed; do
+for page in index prova index_juiz prova_juiz notificacoes overlay overlaydata contagem_feed; do
     cat > "${TMP}/php/resultados/${page}.php" <<'PHP'
 <?php
 header('Cache-Control: ' . (empty($_SERVER['SKIP_AUTH']) ? 'private, no-store' : 'public, max-age=10, s-maxage=15'));
@@ -248,6 +248,26 @@ test_mode() {
     get /fonts/barlow-latin-400-normal.woff2
     check "a font is kept for 30 days" "$(status) $(header cache-control)" "200 public, max-age=2592000"
 
+    # --- What time it is, for the official clock. nginx answers alone, on both
+    # sites: the stand-in for PHP knows nothing of this address.
+    local site first second
+    for site in "app.${DOMAIN}" "$FORMULA_SITE"; do
+        host="$site"
+        get /api/hora
+        check "${site} says what time it is" "$(status) $(header content-type)" "200 application/json; charset=utf-8"
+        check "and nobody may keep the answer" "$(header cache-control)" "no-store"
+        # Seconds since 1970 with milliseconds, as this computer counts them.
+        first="$(sed -nE 's/^\{"server_time_s":([0-9]+)\.([0-9]{3})\}$/\1\2/p' <<< "$body")"
+        check "it is the time now" "$([[ -n "$first" ]] && (( $(date +%s%3N) - first < 5000 && first - $(date +%s%3N) < 5000 )) && echo yes)" yes
+        sleep 0.05
+        get /api/hora
+        second="$(tr -dc 0-9 <<< "$body")"
+        check "and later the second time" "$(( second > first ))" 1
+        get /relogio
+        check "and it has the clock's page" "$(status) $(header content-type)" "200 text/html"
+    done
+    host="app.${DOMAIN}"
+
     # --- Addresses that lead elsewhere, or nowhere.
     get '/?evt=26BR'
     check "the front page is a page, re-checked every time" "$(status) $(header content-type) $(header cache-control)" "200 text/html no-cache"
@@ -330,6 +350,8 @@ test_mode() {
     check "its results API is asked for Fórmula's program" "$(status) ${body}" '200 {"program":"FORMULA","skip_auth":"1","forwarded":"","path_info":""}'
     get '/ir/baja?evt=26BR'
     check "it sends a Baja event's visitor to Baja's site" "$(status) $(header location)" "302 //app.${DOMAIN}/resultados?evt=26BR"
+    get '/ir/fila?evt=26FO&fila=1'
+    check "a queue's page is in Baja's app, for every program" "$(status) $(header location)" "302 //app.${DOMAIN}/fila?evt=26FO&fila=1"
     get /ir/forum
     check "and to Fórmula's forum" "$(status) $(header location)" "302 //formula.test/"
     host="app.${DOMAIN}"
@@ -422,10 +444,15 @@ test_mode() {
     goes_to //stranger.invalid/                  /resultados
     goes_to /26br/prova.php                      /resultados
 
-    # What stays on this address: the broadcast, the notifications and the
-    # official clock, as they were, for everybody.
+    # The official clock is a page of the app now, the same for every event.
+    for path in /clock.php /26BR/clock.php '/clock.php?fbclid=IwAR0abc'; do
+        goes_to "$path"                          /relogio
+    done
+
+    # What stays on this address: the broadcast, and the notifications,
+    # as they were, for everybody.
     local answer
-    for answer in 'overlay evt=26BR&ovl=1' 'overlaydata evt=26BR&mode=json' 'contagem_feed evt=26BR' 'clock ' 'notificacoes '; do
+    for answer in 'overlay evt=26BR&ovl=1' 'overlaydata evt=26BR&mode=json' 'contagem_feed evt=26BR' 'notificacoes '; do
         get "/26BR/${answer%% *}.php?${answer#* }"
         check "${answer%% *}.php still answers here" "$(status) ${body}" "200 ${answer%% *} event=26BR session=no query=${answer#* }"
         check "and may be kept for a moment" "$(header cache-control)" "public, max-age=10, s-maxage=15"

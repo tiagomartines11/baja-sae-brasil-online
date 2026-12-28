@@ -23,6 +23,7 @@ final class Endpoints
             ...QueueTeamEndpoints::all(),
             ...QueueSettingsEndpoints::all(),
             ...ConfigEndpoints::all(),
+            ...EventLinksEndpoints::all(),
         ];
     }
 }
