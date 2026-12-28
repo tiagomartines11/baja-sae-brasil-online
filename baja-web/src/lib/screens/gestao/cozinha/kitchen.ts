@@ -37,7 +37,7 @@ export function kitchenTable(list: KitchenList): { hasNoDay: boolean; everybody:
 		everybody: row('everybody', 'Todas as pessoas', list.everybody),
 		restrictions: list.restrictions.map(({ name, count }) => row(name, name, count)),
 		unknown: [
-			row('unnamed', 'Escreveu algo que a organização ainda não leu', list.unnamed),
+			row('unnamed', 'Escreveu algo que a organização ainda vai conferir', list.unnamed),
 			row('untold', 'Marcou “Outra” e não escreveu qual', list.untold),
 			row('silent', 'Não respondeu', list.silent)
 		]

@@ -63,7 +63,7 @@
 	}
 </script>
 
-<p><a href={listAddress(round.id)}>Voltar para a lista da cozinha</a></p>
+<p><a class="back" href={listAddress(round.id)}>Voltar para a lista da cozinha</a></p>
 <p>Cada pessoa escreve do seu jeito. Diga aqui como a cozinha deve ler cada texto, e a lista soma por esses nomes. O que a pessoa escreveu não muda.</p>
 
 <form onsubmit={open}>
@@ -99,7 +99,7 @@
 								{#if text.names.length > 0}
 									<p>Para a cozinha: <strong>{listed(text.names)}</strong></p>
 								{:else if text.suggestion.length > 0}
-									<p>Ainda sem nome. Outro texto igual a este se chama <strong>{listed(text.suggestion)}</strong>. É o mesmo?</p>
+									<p>Ainda sem nome. Outro texto igual é <strong>{listed(text.suggestion)}</strong>. Este também?</p>
 								{:else}
 									<p>Ainda sem nome</p>
 								{/if}
@@ -125,6 +125,12 @@
 {/if}
 
 <style>
+	.back {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--link);
+	}
 	form {
 		display: grid;
 		gap: var(--space-2);
@@ -182,16 +188,18 @@
 	/* As tall with a name, without one, and with a suggestion: naming one text does not move the next. */
 	.names {
 		display: grid;
-		align-content: space-between;
+		align-content: start;
 		gap: var(--space-2);
-		min-height: 156px;
+		min-height: 100px;
 		margin-top: var(--space-2);
 	}
 	.names p {
 		overflow-wrap: anywhere;
 	}
+	/* On a phone, right under what the person wrote: the words below grow without moving them. */
 	.buttons {
 		display: flex;
+		order: -1;
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
@@ -204,6 +212,9 @@
 			grid-template-columns: 1fr 264px;
 			align-content: start;
 			min-height: 56px;
+		}
+		.buttons {
+			order: 0;
 		}
 	}
 </style>

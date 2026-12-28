@@ -236,6 +236,54 @@ test('a name pressed right after the window closes', async ({ page }, info) => {
 	await expect(dialog).toHaveCount(0);
 });
 
+/*
+ * Vilma may not work in Segurança any more, and still has a place there on the
+ * second day: until HR solves that, nobody can tell her anything. HR swaps her
+ * with Xavier on the first day. The page says why she is not told, and the
+ * button says who is.
+ */
+test('one of the two cannot be told', async ({ page }, info) => {
+	const dialog = page.getByRole('dialog');
+	await openBoard(page, 'rh', info, 'Alocação com Impedimento');
+	await button(page, /^Vilma Impedida/).click();
+	await button(dialog, 'Trocar com alguém').click();
+	await button(dialog, /^Xavier Avisado/).click();
+	await expect(reads(dialog, 'Vilma não recebe aviso')).toContainText('o RH decidiu que ela fica fora');
+	await expect(button(dialog, /^Salvar e avisar/)).toHaveText('Salvar e avisar só Xavier');
+	await button(dialog, 'Salvar e avisar só Xavier').click();
+	await expect(dialog.getByRole('listitem').filter({ hasText: 'Xavier' })).toContainText('Aviso enviado');
+	await expect(dialog.getByRole('listitem').filter({ hasText: 'Vilma' })).toContainText('Ainda sem aviso');
+	await button(dialog, 'Pronto').click();
+	await expect(place(page, 'Final')).toContainText('Vilma Impedida');
+});
+
+/*
+ * Livia leads Projeto, and has no role of HR. On her own page she writes the
+ * WhatsApp group and the note of Projeto and of Suspensão, which is part of it,
+ * and of nothing else. What she writes for Projeto is worth for Suspensão too.
+ * A link that is not of a WhatsApp group is refused.
+ */
+test('who leads an activity writes its group and its note', async ({ page }, info) => {
+	await openAs(page, accountOf('lider', info), '/voluntarios/lideranca');
+	await button(page, 'Grupo e nota').click();
+	const change = button(page, /^Mudar o grupo e a nota de/);
+	await expect(change).toHaveText([/Projeto$/, /Suspensão$/]);
+	await change.first().click();
+	const dialog = page.getByRole('dialog', { name: 'Projeto' });
+	await dialog.getByLabel('Link do grupo de WhatsApp').fill('https://exemplo.invalid/grupo');
+	await dialog.getByLabel(/^Nota que/).fill('Encontro às 7h40 na tenda.');
+	await button(dialog, 'Salvar').click();
+	await expect(dialog.getByRole('alert')).toContainText('WhatsApp');
+	await dialog.getByLabel('Link do grupo de WhatsApp').fill('https://chat.whatsapp.com/InventadoParaOTeste01');
+	await button(dialog, 'Salvar').click();
+	await button(dialog, 'Pronto').click();
+	const row = (name: string) => page.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
+	await expect(row('Projeto')).toContainText('Com grupo de WhatsApp');
+	await expect(row('Projeto')).toContainText('“Encontro às 7h40 na tenda.”');
+	await expect(row('Suspensão')).toContainText('(vem da atividade acima)');
+	await expect(page.getByRole('main')).not.toContainText('InventadoParaOTeste01');
+});
+
 /* The manager prepares the allocation, and reads who can tell people. There is no button to press in vain. */
 test('somebody who may change places and may not tell anybody', async ({ page }, info) => {
 	const dialog = page.getByRole('dialog');

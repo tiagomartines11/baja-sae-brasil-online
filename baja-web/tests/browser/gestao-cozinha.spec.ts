@@ -90,8 +90,8 @@ test('giving names: a new one, the suggestion of the same text, and another opin
 	await expect(person('Nara Nozes').getByRole('blockquote')).toHaveText('amendoim');
 
 	// Otto wrote the same: it is suggested, and still counts as waiting. Pilar did not.
-	await expect(person('Otto Omelete')).toContainText('Ainda sem nome. Outro texto igual a este se chama Alergia a amendoim.');
-	await expect(person('Pilar Pimenta')).not.toContainText('se chama');
+	await expect(person('Otto Omelete')).toContainText('Ainda sem nome. Outro texto igual é Alergia a amendoim.');
+	await expect(person('Pilar Pimenta')).not.toContainText('Outro texto igual');
 	await expect(page.getByText('2 textos ainda sem nome.')).toBeVisible();
 	await person('Otto Omelete').getByRole('button', { name: /^Confirmar/ }).click();
 	await expect(message).toContainText('Otto Omelete');
@@ -112,7 +112,7 @@ test('giving names: a new one, the suggestion of the same text, and another opin
 	await page.getByRole('link', { name: 'Voltar para a lista da cozinha' }).click();
 	await expect(line(page, 'Alergia a amendoim').first()).toHaveText('2');
 	await expect(line(page, 'Sem amendoim no prato').first()).toHaveText('1');
-	await expect(line(page, 'Escreveu algo que a organização ainda não leu').first()).toHaveText('0');
+	await expect(line(page, 'Escreveu algo que a organização ainda vai conferir').first()).toHaveText('0');
 });
 
 test('HR without the permission is told so', async ({ page }, info) => {
