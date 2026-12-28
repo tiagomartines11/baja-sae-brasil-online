@@ -182,7 +182,7 @@ final class ItemEndpoints
     private static function item(array $i): array
     {
         return [
-            'id' => $i['item_id'], 'name' => $i['nome'], 'kind' => $i['tipo'], 'deadline' => VolunteerArea::moment($i['prazo']), 'is_done' => $i['feito'], 'is_late' => $i['atrasado'],
+            'id' => $i['item_id'], 'name' => $i['nome'], 'kind' => $i['tipo'], 'deadline' => VolunteerArea::moment($i['prazo']), 'is_done' => $i['feito'], 'is_late' => $i['atrasado'], 'cannot' => $i['estado'] === 'nao_pode',
             'document' => $i['tipo'] !== 'documento' ? null : ['state' => $i['feito'] ? 'assinado' : $i['estado'], 'address' => $i['endereco'], 'received_on' => $i['recebido_em']],
             'mark' => substr(hash('sha256', (string) json_encode([$i['estado'], $i['prazo'], $i['endereco'], $i['recebido_em']])), 0, 16),
         ];

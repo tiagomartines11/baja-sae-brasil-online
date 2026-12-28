@@ -14,6 +14,8 @@ export type DocumentState = Schemas['DocumentState'];
 /** "12 de 160 já fizeram. Faltam 148, e 3 passaram do prazo, 20/02 às 23:59" */
 export function goingLine({ done, missing, late, deadline }: RoundItem): string {
 	const total = done + missing;
+	// The activities are only to confirm once they were sent to somebody.
+	if (total === 0) return 'Ainda não pedimos isto a ninguém.';
 	const start = `${done} de ${total} já ${done === 1 ? 'fez' : 'fizeram'}.`;
 	const until = deadline === null ? 'Sem prazo.' : `Prazo: ${momentLabel(deadline)}.`;
 	if (missing === 0) return `${start} ${until}`;
@@ -44,8 +46,9 @@ export const DOCUMENT: Record<DocumentState, { text: string; what: string }> = {
 export function standing(item: PersonItem): string {
 	const { kind, is_done, is_late, deadline, document } = item;
 	if (document !== null && document.state === 'assinado') return `Assinado${document.received_on === null ? '' : `, voltou ${dayLabel(document.received_on)}`}`;
-	if (is_done) return { perguntas: 'Respondeu', confirmacao: 'Confirmou', documento: 'Assinado', equipe: 'Feito' }[kind];
-	const what = document !== null ? { pendente: 'Falta enviar para assinar', enviado: 'Enviado, falta assinar', recusado: 'Recusou assinar', assinado: '' }[document.state] : { perguntas: 'Falta responder', confirmacao: 'Falta confirmar', documento: 'Falta assinar', equipe: 'Falta' }[kind];
+	if (is_done) return { perguntas: 'Respondeu', confirmacao: 'Confirmou', alocacao: 'Confirmou', documento: 'Assinado', equipe: 'Feito' }[kind];
+	if (item.cannot) return 'Respondeu que não pode em algum dia';
+	const what = document !== null ? { pendente: 'Falta enviar para assinar', enviado: 'Enviado, falta assinar', recusado: 'Recusou assinar', assinado: '' }[document.state] : { perguntas: 'Falta responder', confirmacao: 'Falta confirmar', alocacao: 'Falta confirmar', documento: 'Falta assinar', equipe: 'Falta' }[kind];
 	if (deadline === null) return what;
 	return is_late ? `${what}. Atrasado: o prazo era ${momentLabel(deadline)}` : `${what}. Prazo: ${momentLabel(deadline)}`;
 }

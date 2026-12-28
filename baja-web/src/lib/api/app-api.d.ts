@@ -2752,10 +2752,10 @@ export interface components {
             pages: number;
         };
         /**
-         * @description equipe: only staff tick it
+         * @description alocacao: they confirm their activities and days, once these were sent to them. equipe: only staff tick it
          * @enum {unknown}
          */
-        ItemKind: "perguntas" | "confirmacao" | "documento" | "equipe";
+        ItemKind: "perguntas" | "confirmacao" | "alocacao" | "documento" | "equipe";
         RoundItems: {
             id: number;
             name: string;
@@ -2812,6 +2812,8 @@ export interface components {
             deadline: string | null;
             is_done: boolean;
             is_late: boolean;
+            /** @description alocacao: they answered that they cannot on some day. Not done, and never late: HR decides */
+            cannot: boolean;
             document: {
                 state: components["schemas"]["DocumentState"];
                 address: string | null;

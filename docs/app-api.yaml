@@ -4391,7 +4391,7 @@ components:
         total: { type: integer }
         page: { type: integer }
         pages: { type: integer }
-    ItemKind: { enum: [perguntas, confirmacao, documento, equipe], description: 'equipe: only staff tick it' }
+    ItemKind: { enum: [perguntas, confirmacao, alocacao, documento, equipe], description: 'alocacao: they confirm their activities and days, once these were sent to them. equipe: only staff tick it' }
     RoundItems:
       type: object
       additionalProperties: false
@@ -4454,7 +4454,7 @@ components:
     PersonItem:
       type: object
       additionalProperties: false
-      required: [id, name, kind, deadline, is_done, is_late, document, mark]
+      required: [id, name, kind, deadline, is_done, is_late, cannot, document, mark]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -4462,6 +4462,7 @@ components:
         deadline: { type: [string, 'null'], description: 'Of this person' }
         is_done: { type: boolean }
         is_late: { type: boolean }
+        cannot: { type: boolean, description: 'alocacao: they answered that they cannot on some day. Not done, and never late: HR decides' }
         document:
           oneOf:
             - type: object
