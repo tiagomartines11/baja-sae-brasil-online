@@ -152,6 +152,28 @@ final class LimpezaTest extends ComBanco
         }
     }
 
+    /** With PR #201 every change is written down: about a person, about an event, by somebody. */
+    public function testDeletesFromTheRecordOfChangesOnlyWhatIsAboutTheRobots(): void
+    {
+        $jaTem = $this->banco->valor("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'voluntario_registro'") !== null;
+        $jaTem || $this->banco->executar("CREATE TABLE voluntario_registro (registro_id INT AUTO_INCREMENT PRIMARY KEY, criado_em DATETIME NOT NULL, quem VARCHAR(12) NOT NULL, autor_id INT NULL, acao VARCHAR(40) NOT NULL, alvo VARCHAR(200) NULL, pessoa_id INT NULL, campos JSON NOT NULL,
+            FOREIGN KEY (autor_id) REFERENCES user (user_id) ON DELETE SET NULL, FOREIGN KEY (pessoa_id) REFERENCES pessoa (pessoa_id) ON DELETE CASCADE)");
+        try {
+            $antes = $this->banco->linhas('SELECT * FROM voluntario_registro ORDER BY registro_id');
+            $this->robos();
+            $rh = (int) $this->banco->valor("SELECT user_id FROM user WHERE username = 'robo-901'");
+            foreach ([[$rh, null, null], [null, 'teste-robos-2/presencial', null], [null, null, $this->pessoaDe('robo-001@robos.invalid')], [null, self::EVENTO_REAL, $this->ana()]] as [$autor, $alvo, $pessoa]) {
+                $this->banco->inserir('voluntario_registro', ['criado_em' => '2027-01-02 10:00:00', 'quem' => 'usuario', 'autor_id' => $autor, 'acao' => 'x', 'alvo' => $alvo, 'pessoa_id' => $pessoa, 'campos' => '{}']);
+            }
+            $this->limpeza()->apagar();
+            $ficaram = $this->banco->linhas('SELECT * FROM voluntario_registro ORDER BY registro_id');
+            self::assertSame($antes, array_slice($ficaram, 0, -1));
+            self::assertSame(self::EVENTO_REAL, end($ficaram)['alvo']);
+        } finally {
+            $jaTem || $this->banco->executar('DROP TABLE voluntario_registro');
+        }
+    }
+
     // ---- Mixed with somebody real: nothing may be deleted ----------------------
 
     public function testStopsWhenARealPersonSignedUpForTheRobotsEvent(): void

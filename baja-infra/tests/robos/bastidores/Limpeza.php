@@ -21,6 +21,9 @@ use RuntimeException;
  */
 final class Limpeza
 {
+    /** The record of every change (PR #201). Until it is merged, there is no such table, and nothing to clean in it. */
+    private const REGISTRO = 'voluntario_registro';
+
     private FotosEmDisco $fotos;
 
     public function __construct(private Banco $banco, Armazens $armazens)
@@ -87,6 +90,7 @@ final class Limpeza
         $apagarDe = fn(string $tabela): int => $this->banco->executar("DELETE FROM `$tabela` WHERE " . $nossas->nossas($tabela));
         // The conditions of the event's parts look at the event, so it goes last of its own.
         $apagarDe('pessoa');
+        in_array(self::REGISTRO, $nossas->tabelas(), true) && $apagarDe(self::REGISTRO);
         $apagarDe('voluntario_item');
         $this->apagarAtividades((string) $nossas->nossas('voluntario_atividade'));
         $apagarDe('voluntario_rodada');
@@ -153,6 +157,8 @@ final class Limpeza
             'pessoa' => self::condicao($this->pessoas()),
             'user' => "user_id IN $usuarios",
             'user_role' => "user_id IN $usuarios", // It has no foreign key to user.
+            // What says that something of a person changed goes with the person. This is the rest: about our events ("teste-robos/presencial"), or by our HR.
+            self::REGISTRO => "(autor_id IN $usuarios OR SUBSTRING_INDEX(alvo, '/', 1) IN ('" . implode("', '", Robo::EVENTOS) . "'))",
             'voluntario_campanha' => 'campanha_id IN ' . self::lista($this->banco->coluna('SELECT campanha_id FROM voluntario_campanha WHERE codigo IN (' . Banco::marcas(Robo::EVENTOS) . ')', Robo::EVENTOS)),
         ]);
     }

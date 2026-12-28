@@ -80,7 +80,7 @@ final class Preparo
                 throw new RuntimeException('Já há robôs aqui, de uma execução anterior. Limpe antes de começar outra.');
             }
             $this->conferirCpfs(array_filter(array_column($plano['pessoas'], 'cpf')));
-            $cena = $this->criarEventos();
+            $cena = $this->criarEventos($autor?->getUserId());
             foreach ($plano['pessoas'] as $p) {
                 if ($p['chegada'] !== 'nova') {
                     $this->jaNoCadastro($p, $this->s->campanhas->id(Robo::EVENTO));
@@ -143,15 +143,18 @@ final class Preparo
      * The second is on other days, because nobody may sign up for two
      * competitions on the same ones.
      *
+     * @param int|null $autorId goes to every service that makes something: with
+     *                          the record of changes (PR #201) each of them asks
+     *                          who did it. Until then they ignore it
      * @return array<string, mixed>
      */
-    private function criarEventos(): array
+    private function criarEventos(?int $autorId): array
     {
         $programas = $this->s->programas;
         $modelo = $this->eventoModelo() ?? throw new RuntimeException('Não há nenhum evento com formulário de inscrição para copiar. O RH precisa carregar um antes.');
         $programas->cadastro(Robo::PROGRAMA); // Refuses when HR has not set the registration up.
-        $id = $this->criarEvento($modelo, Robo::EVENTO, 'Teste com robôs (não se inscreva)', Publico::TODOS, self::COMECAM[0]);
-        $this->criarEvento($modelo, Robo::SEGUNDO_EVENTO, 'Teste com robôs, só para quem não é formado (não se inscreva)', Publico::NAO_FORMADOS, self::COMECAM[1]);
+        $id = $this->criarEvento($modelo, Robo::EVENTO, 'Teste com robôs (não se inscreva)', Publico::TODOS, self::COMECAM[0], $autorId);
+        $this->criarEvento($modelo, Robo::SEGUNDO_EVENTO, 'Teste com robôs, só para quem não é formado (não se inscreva)', Publico::NAO_FORMADOS, self::COMECAM[1], $autorId);
 
         $formulario = (int) $modelo['formulario_id'];
         $perguntas = Formularios::perguntas($this->s->formularios->montar($this->s->formularios->versaoAtual($formulario), $id));
@@ -168,24 +171,24 @@ final class Preparo
     }
 
     /** @param array<string, mixed> $modelo @param int $comeca in how many days it is @return int its id */
-    private function criarEvento(array $modelo, string $codigo, string $nome, Publico $publico, int $comeca): int
+    private function criarEvento(array $modelo, string $codigo, string $nome, Publico $publico, int $comeca, ?int $autorId): int
     {
         [$banco, $rodadas] = [$this->s->banco, $this->s->rodadas];
         $dia = static fn(string $quando): string => (new DateTimeImmutable($quando))->format('Y-m-d');
-        $id = $rodadas->salvarCampanha(Robo::PROGRAMA, $codigo, $nome, $dia('-1 day') . ' 00:00:00', $dia('+30 days') . ' 23:59:59', null);
+        $id = $rodadas->salvarCampanha(Robo::PROGRAMA, $codigo, $nome, $dia('-1 day') . ' 00:00:00', $dia('+30 days') . ' 23:59:59', $autorId);
         $banco->executar('UPDATE voluntario_campanha SET formulario_id = ?, privacidade_texto_id = ? WHERE campanha_id = ?', [$modelo['formulario_id'], $modelo['privacidade_texto_id'], $id]);
-        $this->s->campanhas->gravarPublico($id, $publico);
+        $this->s->campanhas->gravarPublico($id, $publico, $autorId);
 
         $partes = $banco->linhas("SELECT * FROM voluntario_rodada WHERE campanha_id = ? AND estado <> 'rascunho' ORDER BY ordem, rodada_id", [$modelo['campanha_id']]);
         foreach ($partes as $r) {
             // As long as the original, but always in the future: nobody signs up for last year.
             $dias = (new DateTimeImmutable($r['inicio']))->diff(new DateTimeImmutable($r['fim']))->days;
             $datas = ['inicio' => $dia("+$comeca days"), 'fim' => $dia('+' . ($comeca + $dias) . ' days')];
-            $rodada = $rodadas->salvarRodada($id, $r['codigo'], $datas + $r);
-            $rodadas->clonarAtividades((int) $r['rodada_id'], $rodada);
-            $this->s->campanhas->mudarEstadoDaRodada($rodada, 'aberta');
+            $rodada = $rodadas->salvarRodada($id, $r['codigo'], $datas + $r, $autorId);
+            $rodadas->clonarAtividades((int) $r['rodada_id'], $rodada, $autorId);
+            $this->s->campanhas->mudarEstadoDaRodada($rodada, 'aberta', $autorId);
         }
-        $this->s->campanhas->mudarEstado($id, 'aberta'); // The system checks here that nothing is missing.
+        $this->s->campanhas->mudarEstado($id, 'aberta', $autorId); // The system checks here that nothing is missing.
         return $id;
     }
 
