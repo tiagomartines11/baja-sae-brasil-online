@@ -14,6 +14,9 @@ use Baja\Rbac\Clock;
 use Baja\Rbac\Delegation\GrantRefused;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * Who leads each activity of a round (BAJAAPP-119). Leading gives the role
@@ -28,7 +31,7 @@ final class Lideres
 {
     private const PAPEL = 'activity_leader';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private ContasForum $forum)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private ContasForum $forum, private Registro $registro)
     {
     }
 
@@ -75,10 +78,12 @@ final class Lideres
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
             $registros = $this->pessoas->travar($pessoaId);
-            if ($this->banco->valor('SELECT 1 FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]) === null) {
-                $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $atividadeId, 'pessoa_id' => $registros[0], 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
-            }
-            $userId = $this->login($registros) ?? $this->criarLogin($registros);
+            $userId = $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $registros[0]], Quem::usuario($autor->getUserId()), function () use ($atividadeId, $registros): ?int {
+                if ($this->ondeLidera($atividadeId, $registros) === []) {
+                    $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $atividadeId, 'pessoa_id' => $registros[0], 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
+                }
+                return $this->login($registros) ?? $this->criarLogin($registros);
+            });
             if ($userId === null) {
                 return false;
             }
@@ -96,12 +101,20 @@ final class Lideres
         $this->banco->transacao(function () use ($rodadaId, $atividadeId, $pessoaId, $autor): void {
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $registros = $this->pessoas->travar($pessoaId);
-            $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]);
+            foreach ($this->ondeLidera($atividadeId, $registros) as $registro) {
+                $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $registro], Quem::usuario($autor->getUserId()), fn() => $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id = ?', [$atividadeId, $registro]));
+            }
             $userId = $this->login($registros);
             foreach ($userId === null ? [] : $this->papeis($atividadeId, $userId) as $grantId) {
                 $this->pelasRegras(static fn() => Authorization::services()->granting->revoke((int) $autor->getUserId(), $grantId));
             }
         });
+    }
+
+    /** @return int[] which of the person's records lead this activity: one, unless two that did were joined */
+    private function ondeLidera(int $atividadeId, array $registros): array
+    {
+        return $this->banco->coluna('SELECT pessoa_id FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]);
     }
 
     private function rodadaDa(int $atividadeId): int

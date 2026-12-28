@@ -110,6 +110,19 @@ final class LideresTest extends SelecaoDbTestCase
         $this->assertSame([$this->local('final')], array_keys($this->s->lideres->daRodada($this->rodada, $this->rh)));
     }
 
+    /** The table of leaders only has who is one now. The record of every change has both days, with who did it; appointing somebody twice is one of them. */
+    public function testTheRecordHasBoth(): void
+    {
+        $leo = $this->comConta('Leo Teste', 'zzrbac_leo');
+        $this->s->lideres->nomear($this->local('projeto'), $leo, $this->rh);
+        $this->s->lideres->nomear($this->local('projeto'), $leo, $this->rh);
+        $this->s->lideres->tirar($this->local('projeto'), $leo, $this->rh);
+        $this->s->lideres->tirar($this->local('projeto'), $leo, $this->rh);
+        $linhas = $this->banco->linhas("SELECT acao, pessoa_id, autor_id FROM voluntario_registro WHERE acao LIKE 'lider.%' ORDER BY registro_id");
+        $this->assertSame(['lider.criar', 'lider.apagar'], array_column($linhas, 'acao'));
+        $this->assertEquals([[$leo, $this->rh->getUserId()]], array_values(array_unique(array_map(static fn(array $l) => [$l['pessoa_id'], $l['autor_id']], $linhas), SORT_REGULAR)));
+    }
+
     /** Eva came from a spreadsheet and never connected an account. She is on the list, HR sees that she has no access, and nobody guesses a login for her. */
     public function testWithoutAForumAccount(): void
     {

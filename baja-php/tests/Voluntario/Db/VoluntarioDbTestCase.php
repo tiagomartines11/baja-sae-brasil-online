@@ -11,6 +11,7 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Rbac\Db\RbacDbTestCase;
 use Baja\Tests\Support\WritableTestDatabase;
+use Baja\Tests\Voluntario\Db\Support\ComandoVigiado;
 use Baja\Util\Env;
 use Baja\Voluntario\Servicos;
 
@@ -34,6 +35,9 @@ use Baja\Voluntario\Servicos;
  * recognised by their date, 2099, and by codes starting with "zz".
  *
  * PHOTOS go to an empty folder made for each test, and never to the real one.
+ *
+ * EVERY WRITE IS WATCHED (ComandoVigiado): a test fails when the service it
+ * called changed something and left no record of it.
  *
  * HOW TO RUN
  *
@@ -73,11 +77,20 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
         $this->con->exec("INSERT INTO programa (programa_id, nome) VALUES ('ZZEXEMPLO', 'Programa de teste')");
         $this->s = new Servicos($this->banco, $this->clock);
         Authorization::useServices($this->rbac);
+        ComandoVigiado::vigiar($this->banco->con);
+    }
+
+    protected function assertPostConditions(): void
+    {
+        parent::assertPostConditions();
+        $this->assertSame([], ComandoVigiado::semRegistro(), 'A service changed this and wrote no record of it (docs/voluntarios.md, "The record, when you write a service").');
     }
 
     protected function tearDown(): void
     {
         if (isset($this->s)) {
+            ComandoVigiado::deixar($this->banco->con);
+            ComandoVigiado::semRegistro(); // Of a test that failed: the next one starts clean.
             Authorization::useServices(null);
             $this->limpar();
             self::porNoAmbiente($this->chaveDeAntes);
@@ -144,7 +157,7 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
     /** An activity of a test catalogue. Its code gets the prefix "zz-". */
     protected function atividade(string $codigo, ?string $acima = null, string $programa = 'BAJA'): int
     {
-        return $this->s->cadastros->salvar('atividade_catalogo', $programa, 'zz-' . $codigo, ['nome' => ucfirst($codigo)], $acima === null ? null : 'zz-' . $acima);
+        return $this->s->cadastros->salvar('atividade_catalogo', $programa, 'zz-' . $codigo, ['nome' => ucfirst($codigo)], null, $acima === null ? null : 'zz-' . $acima);
     }
 
     /** Runs $acao, which must be refused for this reason, and returns the refusal. */
@@ -168,6 +181,7 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
     {
         $deTeste = "criado_em >= '2099-01-01'";
         $doPrograma = "programa_id = 'ZZEXEMPLO' OR codigo LIKE 'zz%'";
+        $this->banco->executar("DELETE FROM voluntario_registro WHERE $deTeste"); // Changes of settings, which belong to no person.
         // Everything about a person goes with the person (ON DELETE CASCADE), history included.
         $this->banco->executar("DELETE FROM pessoa WHERE $deTeste");
         $campanhas = "SELECT campanha_id FROM voluntario_campanha WHERE $deTeste";

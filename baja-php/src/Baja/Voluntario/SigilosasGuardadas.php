@@ -6,6 +6,8 @@ namespace Baja\Voluntario;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Clock;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Formulario\Cifra;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
 use DateTimeImmutable;
@@ -30,7 +32,7 @@ final class SigilosasGuardadas
 {
     public const RETENCAO = 'sigilosas_guardadas';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Registro $registro)
     {
     }
 
@@ -51,7 +53,7 @@ final class SigilosasGuardadas
     public function apagar(int $pessoaId): void
     {
         $registros = $this->pessoas->registros($pessoaId);
-        $this->banco->executar('DELETE FROM voluntario_sigilosa_guardada WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
+        $this->registro->pessoa($pessoaId, Quem::pessoa(), fn() => $this->banco->executar('DELETE FROM voluntario_sigilosa_guardada WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros));
     }
 
     /**
@@ -68,7 +70,7 @@ final class SigilosasGuardadas
             return;
         }
         $registros = $this->pessoas->registros($pessoaId);
-        $this->banco->transacao(function () use ($registros, $programaId, $sensiveis, $respostas, $guardar): void {
+        $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($registros, $programaId, $sensiveis, $respostas, $guardar): void {
             $codigos = array_column($sensiveis, 'codigo');
             $this->banco->executar(
                 'DELETE FROM voluntario_sigilosa_guardada WHERE programa_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ') AND pergunta_codigo IN (' . Banco::marcas($codigos) . ')',
@@ -156,11 +158,11 @@ final class SigilosasGuardadas
     /** The consent was taken back: under any version of that text. */
     public function semConsentimento(array $pessoaIds, int $textoId): void
     {
-        $this->banco->executar(
+        $this->registro->pessoa((int) $pessoaIds[0], Quem::pessoa(), fn() => $this->banco->executar(
             'DELETE g FROM voluntario_sigilosa_guardada g JOIN voluntario_texto t USING (texto_id) JOIN voluntario_texto r ON r.programa_id = t.programa_id AND r.codigo = t.codigo
              WHERE r.texto_id = ? AND g.pessoa_id IN (' . Banco::marcas($pessoaIds) . ')',
             [$textoId, ...$pessoaIds]
-        );
+        ));
     }
 
     /** What was kept before this moment is too old, also if the daily command has not deleted it yet. Null: no period. */

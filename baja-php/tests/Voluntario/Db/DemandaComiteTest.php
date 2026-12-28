@@ -287,7 +287,7 @@ final class DemandaComiteTest extends SelecaoDbTestCase
     {
         $this->eventoComDuasRodadas();
         $colunas = fn() => array_column($this->s->demandas->doEvento('96ZX', $this->rh)['papeis'], 'codigo');
-        $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', 'mestre', ['nome' => 'Mestre', 'ordem' => 99]);
+        $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', 'mestre', ['nome' => 'Mestre', 'ordem' => 99], null);
         $this->assertSame(['comite', 'mestre', 'juiz', 'assessor', 'comissario', null], $colunas());
         $this->con->exec("UPDATE cargo SET ativo = 0 WHERE programa_id = 'ZZEXEMPLO' AND codigo IN ('mestre', 'juiz')");
         $this->assertSame(['comite', 'juiz', 'assessor', 'comissario', null], $colunas());

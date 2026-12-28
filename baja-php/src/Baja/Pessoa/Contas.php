@@ -6,6 +6,8 @@ namespace Baja\Pessoa;
 use Baja\Model\User;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Programas;
@@ -47,6 +49,7 @@ final class Contas
         private Programas $programas,
         private AcessoPessoa $acesso,
         private SigilosasGuardadas $guardadas,
+        private Registro $registro,
     ) {
     }
 
@@ -60,7 +63,7 @@ final class Contas
     {
         $pessoaId = $this->pessoas->porConta($conta->id);
         if ($pessoaId !== null) {
-            $this->atualizarEmail($pessoaId, $conta, $programaId);
+            $this->atualizarEmail($pessoaId, $conta, $programaId, Quem::pessoa());
             return ['pessoa_id' => $pessoaId, 'conectada_agora' => false];
         }
         $candidatas = $this->confirmou($conta, $programaId) ? $this->pessoas->porEmail($conta->email) : [];
@@ -100,8 +103,11 @@ final class Contas
                 foreach ($this->pessoas->porEmail($conta->email) as $id) {
                     $parecidas[$id][] = 'email';
                 }
-                $pessoaId = $this->pessoas->criar(['nome' => $nome], 'inscricao');
-                $this->ligar($pessoaId, $conta, 'inscricao', $programaId, null);
+                $pessoaId = $this->registro->pessoa(null, Quem::pessoa(), function () use ($nome, $conta, $programaId): int {
+                    $id = $this->pessoas->criar(['nome' => $nome], 'inscricao');
+                    $this->ligar($id, $conta, 'inscricao', $programaId, null);
+                    return $id;
+                });
                 foreach ($parecidas as $id => $sinais) {
                     $this->pessoas->apontarDuplicata($pessoaId, (int) $id, $sinais);
                 }
@@ -191,9 +197,11 @@ final class Contas
                 }
                 return new Recusado(Recusado::CONTA_EM_USO, 'Não foi possível ligar esta conta do fórum por este link. O RH vai conferir.');
             }
-            $this->banco->executar('UPDATE pessoa_email SET confirmado_em = COALESCE(confirmado_em, ?) WHERE email_id = ?', [$this->agora(), $link['email_id']]);
-            $this->links->marcarUsado((int) $link['link_id'], $conta->id);
-            $this->ligar($pessoaId, $conta, 'link', $programaId, (int) $link['email_id']);
+            $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($pessoaId, $link, $conta, $programaId): void {
+                $this->banco->executar('UPDATE pessoa_email SET confirmado_em = COALESCE(confirmado_em, ?) WHERE email_id = ?', [$this->agora(), $link['email_id']]);
+                $this->links->marcarUsado((int) $link['link_id'], $conta->id);
+                $this->ligar($pessoaId, $conta, 'link', $programaId, (int) $link['email_id']);
+            });
             return $pessoaId;
         }, concorrida: true);
         // Thrown only now, so that the possible duplicate stays written down.
@@ -212,7 +220,7 @@ final class Contas
     {
         $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
         $motivo = self::exigirMotivo($motivo);
-        $this->banco->transacao(function () use ($pessoaId, $conta, $motivo, $autor, $programaId): void {
+        $this->registro->pessoa($pessoaId, Quem::usuario($autor->getUserId()), function () use ($pessoaId, $conta, $motivo, $autor, $programaId): void {
             $registros = $this->pessoas->travar($pessoaId);
             if ($this->pessoas->contaForum($registros[0]) !== null || $this->pessoas->porConta($conta->id) !== null) {
                 throw new Recusado(Recusado::CONTA_EM_USO, 'Esta pessoa já tem uma conta, ou esta conta já é de alguém. Desligue antes.');
@@ -234,7 +242,7 @@ final class Contas
     {
         $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
         $motivo = self::exigirMotivo($motivo);
-        $this->banco->transacao(function () use ($pessoaId, $motivo, $autor): void {
+        $this->registro->pessoa($pessoaId, Quem::usuario($autor->getUserId()), function () use ($pessoaId, $motivo, $autor): void {
             $registros = $this->pessoas->travar($pessoaId);
             $conta = $this->pessoas->contaForum($registros[0]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não tem conta do fórum ligada.');
             $this->banco->executar('UPDATE pessoa SET user_id = NULL WHERE forum_user_id = ?', [$conta]);
@@ -273,23 +281,31 @@ final class Contas
         if ($avisarEm !== null) {
             $this->fila->colocar("conta_ligada:$mudanca", Modelos::CONTA_LIGADA, $programaId, $pessoaId, ['email_id' => $avisarEm]);
         }
-        $this->atualizarEmail($pessoaId, $conta, $programaId);
+        $this->atualizarEmail($pessoaId, $conta, $programaId, $autorId === null ? Quem::pessoa() : Quem::usuario($autorId));
     }
 
     /** We write to the address the person keeps up to date in the forum. The others stay on file. */
-    private function atualizarEmail(int $pessoaId, ContaForum $conta, string $programaId): void
+    private function atualizarEmail(int $pessoaId, ContaForum $conta, string $programaId, Quem $quem): void
     {
         $confirmado = $this->confirmou($conta, $programaId);
         $email = Pessoas::email($conta->email);
-        if ($email === null || ($this->pessoas->emailPrincipal($pessoaId)['email'] ?? null) === $email && !$confirmado) {
+        if ($email === null) {
             return;
         }
-        $this->pessoas->adicionarEmail($pessoaId, $email);
-        $this->pessoas->tornarPrincipal($pessoaId, $email);
-        if ($confirmado) {
-            $registros = $this->pessoas->registros($pessoaId);
-            $this->banco->executar('UPDATE pessoa_email SET confirmado_em = ? WHERE email = ? AND confirmado_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $email, ...$registros]);
+        $registros = $this->pessoas->registros($pessoaId);
+        $em = Banco::marcas($registros);
+        // Every page the person opens comes by here, and nearly always there is nothing to change.
+        if (($this->pessoas->emailPrincipal($pessoaId)['email'] ?? null) === $email
+            && (!$confirmado || $this->banco->valor("SELECT 1 FROM pessoa_email WHERE email = ? AND confirmado_em IS NULL AND pessoa_id IN ($em) LIMIT 1", [$email, ...$registros]) === null)) {
+            return;
         }
+        $this->registro->pessoa($pessoaId, $quem, function () use ($pessoaId, $email, $confirmado, $registros, $em): void {
+            $this->pessoas->adicionarEmail($pessoaId, $email);
+            $this->pessoas->tornarPrincipal($pessoaId, $email);
+            if ($confirmado) {
+                $this->banco->executar("UPDATE pessoa_email SET confirmado_em = ? WHERE email = ? AND confirmado_em IS NULL AND pessoa_id IN ($em)", [$this->agora(), $email, ...$registros]);
+            }
+        });
     }
 
     private function confirmou(ContaForum $conta, string $programaId): bool

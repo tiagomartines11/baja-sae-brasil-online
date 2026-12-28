@@ -20,7 +20,7 @@ final class RodadasTest extends VoluntarioDbTestCase
     private function rodada(string $codigo = 'presencial', string $programa = 'BAJA'): int
     {
         $campanha = $this->s->rodadas->salvarCampanha($programa, 'zz-' . strtolower($programa) . '-2099', 'Campanha de teste', null, null, null);
-        return $this->s->rodadas->salvarRodada($campanha, $codigo, ['nome' => 'Competição', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12']);
+        return $this->s->rodadas->salvarRodada($campanha, $codigo, ['nome' => 'Competição', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12'], null);
     }
 
     /**
@@ -32,11 +32,11 @@ final class RodadasTest extends VoluntarioDbTestCase
     {
         $rodada = $this->rodada();
         $seguranca = $this->atividade('seguranca');
-        $id = $this->s->rodadas->salvarAtividade($rodada, $seguranca);
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->rodadas->salvarAtividade($rodada, $seguranca, ['prova_id' => 'ZZA']));
+        $id = $this->s->rodadas->salvarAtividade($rodada, $seguranca, [], null);
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->rodadas->salvarAtividade($rodada, $seguranca, ['prova_id' => 'ZZA'], null));
 
         $this->s->rodadas->gravarEvento($rodada, '96BR');
-        $this->assertSame($id, $this->s->rodadas->salvarAtividade($rodada, $seguranca, ['prova_id' => 'ZZA']), 'The same activity, updated.');
+        $this->assertSame($id, $this->s->rodadas->salvarAtividade($rodada, $seguranca, ['prova_id' => 'ZZA'], null), 'The same activity, updated.');
         $atividade = $this->s->rodadas->atividades($rodada)[0];
         $this->assertSame(['96BR', 'ZZA'], [$atividade['evento_id'], $atividade['prova_id']]);
     }
@@ -46,7 +46,7 @@ final class RodadasTest extends VoluntarioDbTestCase
     {
         $rodada = $this->rodada();
         $this->s->rodadas->gravarEvento($rodada, '96BR');
-        $this->recusa(Recusado::BANCO, fn() => $this->s->rodadas->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'XXX']));
+        $this->recusa(Recusado::BANCO, fn() => $this->s->rodadas->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'XXX'], null));
     }
 
     /**
@@ -63,7 +63,7 @@ final class RodadasTest extends VoluntarioDbTestCase
         $this->recusa(Recusado::NAO_EXISTE, fn() => $r->gravarEvento($rodada, '99ZZ'));
         $r->gravarEvento($rodada, '96SU');
         $r->gravarEvento($rodada, '96BR');
-        $r->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'ZZA']);
+        $r->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'ZZA'], null);
         $this->recusa(Recusado::EM_USO, fn() => $r->gravarEvento($rodada, '96SU'));
         $r->gravarEvento($rodada, '96BR'); // Again, the same one: nothing to do, and no complaint.
         $this->assertSame('96BR', $r->rodada($rodada)['evento_id']);
@@ -101,7 +101,7 @@ final class RodadasTest extends VoluntarioDbTestCase
     {
         $this->con->exec("INSERT INTO evento (evento_id, titulo, ano, ativo, programa_id, data) VALUES ('96ZX', 'De 2098', 2098, 0, 'BAJA', 'a definir')");
         $campanha = $this->s->rodadas->salvarCampanha('BAJA', 'zz-2098', 'Campanha', null, null, null);
-        $rodada = $this->s->rodadas->salvarRodada($campanha, 'r', ['nome' => 'R', 'conclusao' => 'presenca', 'inicio' => '2098-03-10', 'fim' => '2098-03-12']);
+        $rodada = $this->s->rodadas->salvarRodada($campanha, 'r', ['nome' => 'R', 'conclusao' => 'presenca', 'inicio' => '2098-03-10', 'fim' => '2098-03-12'], null);
         $eventos = $this->s->rodadas->eventosPossiveis($rodada, $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('BAJA')));
         $this->assertSame(['96ZX', 'De 2098', 2098, false], array_values($eventos[0]));
         $this->assertSame(2099, $eventos[1]['ano']);
@@ -153,7 +153,7 @@ final class RodadasTest extends VoluntarioDbTestCase
     public function testWhatNeedsTheEventSaysSo(): void
     {
         $rodada = $this->rodada();
-        $this->assertSame(Recusado::SEM_EVENTO, $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->rodadas->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'ZZA']))->codigo);
+        $this->assertSame(Recusado::SEM_EVENTO, $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->rodadas->salvarAtividade($rodada, $this->atividade('seguranca'), ['prova_id' => 'ZZA'], null))->codigo);
         $this->assertNull($this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->rodadas->rodada(999999999))->codigo);
     }
 
@@ -167,10 +167,10 @@ final class RodadasTest extends VoluntarioDbTestCase
     {
         $rodada = $this->rodada();
         [$projeto, $dinamico, $suspensao] = [$this->atividade('projeto'), $this->atividade('dinamico', 'projeto'), $this->atividade('suspensao', 'dinamico')];
-        $s = $this->s->rodadas->salvarAtividade($rodada, $suspensao);
-        $p = $this->s->rodadas->salvarAtividade($rodada, $projeto);
+        $s = $this->s->rodadas->salvarAtividade($rodada, $suspensao, [], null);
+        $p = $this->s->rodadas->salvarAtividade($rodada, $projeto, [], null);
         $this->assertSame([$p], $this->s->rodadas->arvore($rodada)->acimaDe($s));
-        $d = $this->s->rodadas->salvarAtividade($rodada, $dinamico);
+        $d = $this->s->rodadas->salvarAtividade($rodada, $dinamico, [], null);
         $this->assertSame([$d, $p], $this->s->rodadas->arvore($rodada)->acimaDe($s));
     }
 
@@ -181,12 +181,12 @@ final class RodadasTest extends VoluntarioDbTestCase
         [$antiga, $nova] = [$this->rodada('antiga'), $this->rodada('nova')];
         $r->gravarEvento($antiga, '96BR');
         $projeto = $this->atividade('projeto');
-        $r->salvarAtividade($antiga, $projeto, ['prova_id' => 'ZZA', 'nome' => 'Projeto (nome antigo)']);
-        $r->salvarAtividade($antiga, $this->atividade('suspensao', 'projeto'), ['mostrar_ao_voluntario' => false]);
-        $r->salvarAtividade($nova, $projeto, ['nome' => 'Projeto']);
+        $r->salvarAtividade($antiga, $projeto, ['prova_id' => 'ZZA', 'nome' => 'Projeto (nome antigo)'], null);
+        $r->salvarAtividade($antiga, $this->atividade('suspensao', 'projeto'), ['mostrar_ao_voluntario' => false], null);
+        $r->salvarAtividade($nova, $projeto, ['nome' => 'Projeto'], null);
 
-        $this->assertSame(1, $r->clonarAtividades($antiga, $nova));
-        $this->assertSame(0, $r->clonarAtividades($antiga, $nova));
+        $this->assertSame(1, $r->clonarAtividades($antiga, $nova, null));
+        $this->assertSame(0, $r->clonarAtividades($antiga, $nova, null));
         $this->assertSame([['Projeto', 1, null], [null, 0, null]], array_map(fn($a) => [$a['nome'], (int) $a['mostrar_ao_voluntario'], $a['prova_id']], $r->atividades($nova)));
     }
 
@@ -209,15 +209,15 @@ final class RodadasTest extends VoluntarioDbTestCase
         $this->assertSame($doBaja, $this->s->cadastros->idDoCodigo('atividade_catalogo', 'BAJA_SU', 'zz-seguranca'));
         $this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->cadastros->idDoCodigo('atividade_catalogo', 'AERO', 'zz-seguranca'));
         $this->assertNotSame($doBaja, $this->atividade('seguranca', programa: 'AERO'));
-        $this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->rodadas->salvarAtividade($this->rodada('presencial', 'AERO'), $doBaja));
+        $this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->rodadas->salvarAtividade($this->rodada('presencial', 'AERO'), $doBaja, [], null));
     }
 
     /** Suspensão is moved to under Projeto in the catalogue, after the round already had both. The round's tree follows by itself. */
     public function testMovingInTheCatalogueMovesInTheRounds(): void
     {
         $rodada = $this->rodada();
-        $p = $this->s->rodadas->salvarAtividade($rodada, $this->atividade('projeto'));
-        $s = $this->s->rodadas->salvarAtividade($rodada, $this->atividade('suspensao'));
+        $p = $this->s->rodadas->salvarAtividade($rodada, $this->atividade('projeto'), [], null);
+        $s = $this->s->rodadas->salvarAtividade($rodada, $this->atividade('suspensao'), [], null);
         $this->assertSame([], $this->s->rodadas->arvore($rodada)->acimaDe($s));
         $this->atividade('suspensao', 'projeto');
         $this->assertSame([$p], $this->s->rodadas->arvore($rodada)->acimaDe($s));
@@ -226,11 +226,11 @@ final class RodadasTest extends VoluntarioDbTestCase
     /** Two people lead Segurança; then only one does. The same person twice is once. */
     public function testWhoLeadsAnActivity(): void
     {
-        $id = $this->s->rodadas->salvarAtividade($this->rodada(), $this->atividade('seguranca'));
+        $id = $this->s->rodadas->salvarAtividade($this->rodada(), $this->atividade('seguranca'), [], null);
         [$ana, $bia] = [$this->pessoa('Ana Teste'), $this->pessoa('Bia Teste')];
-        $this->s->rodadas->definirLideres($id, [$bia, $ana, $ana]);
+        $this->s->rodadas->definirLideres($id, [$bia, $ana, $ana], null);
         $this->assertSame([$ana, $bia], $this->s->rodadas->lideres($id));
-        $this->s->rodadas->definirLideres($id, [$bia]);
+        $this->s->rodadas->definirLideres($id, [$bia], null);
         $this->assertSame([$bia], $this->s->rodadas->lideres($id));
     }
 }

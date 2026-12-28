@@ -8,6 +8,9 @@ use Baja\Pessoa\ExclusaoPessoa;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * Deleting what is no longer needed (BAJAAPP-119).
@@ -27,6 +30,8 @@ use Baja\Rbac\Clock;
  *     mensagens   the record of e-mails sent and one-time links, after they were made
  *
  *     fotos       the photo, after the last thing the person did here (Fotos::tirarVencidas())
+ *     registro    which fields of a person changed, and who changed them (Registro),
+ *                 after each change. The changes of settings stay
  *
  *     sem_lugar   sensitive answers of people without a place, from the day after
  *                 the round's last day, when nobody can call them any more. This one has
@@ -43,9 +48,9 @@ final class Retencao
 {
     /** Always applied. */
     public const SEM_LUGAR = 'sem_lugar';
-    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'selecao', 'mensagens', 'fotos', 'pessoa'];
+    public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'selecao', 'mensagens', 'fotos', 'registro', 'pessoa'];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private Fotos $fotos, private ExclusaoPessoa $exclusao)
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private Fotos $fotos, private ExclusaoPessoa $exclusao, private Registro $registro)
     {
     }
 
@@ -54,11 +59,11 @@ final class Retencao
         if (!in_array($tipo, self::TIPOS, true) || $dias < 1 || $dias > 36500) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Retenção: os tipos são ' . implode(', ', self::TIPOS) . ', com 1 dia ou mais.');
         }
-        $this->banco->executar(
+        $this->registro->mudanca(Assunto::RETENCAO, $tipo, Quem::usuario($autorId), fn() => $this->banco->executar(
             'INSERT INTO voluntario_retencao (tipo, dias, autor_id, atualizado_em) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE autor_id = IF(dias = VALUES(dias), autor_id, VALUES(autor_id)),
              atualizado_em = IF(dias = VALUES(dias), atualizado_em, VALUES(atualizado_em)), dias = VALUES(dias)',
             [$tipo, $dias, $autorId, $this->relogio->now()->format('Y-m-d H:i:s')]
-        );
+        ));
     }
 
     /**
@@ -77,17 +82,21 @@ final class Retencao
                 // Counting is doing it and going back, so the two can never disagree.
                 $this->banco->con->beginTransaction();
                 try {
-                    $linhas = match ($tipo) {
-                        self::SEM_LUGAR => $this->sigilosas->doDia(),
-                        'sigilosas' => $this->sigilosasDoEvento($limite->format('Y-m-d')),
-                        SigilosasGuardadas::RETENCAO => $this->banco->executar('DELETE FROM voluntario_sigilosa_guardada WHERE criado_em < ?', [$limite->format('Y-m-d H:i:s')]),
-                        'logistica' => $this->logistica($limite->format('Y-m-d')),
-                        'inscricao' => $this->inscricao($limite->format('Y-m-d')),
-                        'selecao' => $this->selecao($limite->format('Y-m-d')),
-                        'pessoa' => $this->pessoasInativas($limite->format('Y-m-d H:i:s'), $arquivos),
-                        'mensagens' => $this->mensagens($limite->format('Y-m-d H:i:s')),
-                        'fotos' => count($arquivos = $this->fotos->tirarVencidas($limite->format('Y-m-d H:i:s'))),
-                    };
+                    $linhas = $this->registro->feito('retencao.aplicar', Quem::sistema(), function () use ($tipo, $limite, &$arquivos): int {
+                        return match ($tipo) {
+                            self::SEM_LUGAR => $this->sigilosas->doDia(),
+                            'sigilosas' => $this->sigilosasDoEvento($limite->format('Y-m-d')),
+                            SigilosasGuardadas::RETENCAO => $this->banco->executar('DELETE FROM voluntario_sigilosa_guardada WHERE criado_em < ?', [$limite->format('Y-m-d H:i:s')]),
+                            'logistica' => $this->logistica($limite->format('Y-m-d')),
+                            'inscricao' => $this->inscricao($limite->format('Y-m-d')),
+                            'selecao' => $this->selecao($limite->format('Y-m-d')),
+                            'pessoa' => $this->pessoasInativas($limite->format('Y-m-d H:i:s'), $arquivos),
+                            'mensagens' => $this->mensagens($limite->format('Y-m-d H:i:s')),
+                            'fotos' => count($arquivos = $this->fotos->tirarVencidas($limite->format('Y-m-d H:i:s'))),
+                            // Only the rows about a person. The ones about settings stay.
+                            'registro' => $this->banco->executar('DELETE FROM voluntario_registro WHERE pessoa_id IS NOT NULL AND criado_em < ?', [$limite->format('Y-m-d H:i:s')]),
+                        };
+                    }, static fn(int $linhas): array => $linhas === 0 ? [] : [['alvo' => $tipo, 'depois' => ['linhas' => $linhas]]]);
                     $gravar ? $this->banco->con->commit() : $this->banco->con->rollBack();
                 } catch (\Throwable $e) {
                     $this->banco->con->rollBack();

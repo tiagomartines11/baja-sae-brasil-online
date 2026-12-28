@@ -11,6 +11,9 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\Formularios;
 use DateTimeImmutable;
@@ -29,7 +32,7 @@ final class Campanhas
 {
     private const MOTIVO = 500;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Formularios $formularios, private Modelos $modelos, private Programas $programas, private Pessoas $pessoas, private Publicos $publicos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Formularios $formularios, private Modelos $modelos, private Programas $programas, private Pessoas $pessoas, private Publicos $publicos, private Registro $registro)
     {
     }
 
@@ -91,7 +94,7 @@ final class Campanhas
     public function definirPublico(int $campanhaId, Publico $publico, User $autor): void
     {
         $this->exigir($campanhaId, $autor);
-        $this->gravarPublico($campanhaId, $publico);
+        $this->gravarPublico($campanhaId, $publico, $autor->getUserId());
     }
 
     /**
@@ -109,18 +112,22 @@ final class Campanhas
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Escreva o motivo, com até ' . self::MOTIVO . ' letras.');
         }
         $this->pessoas->nome($pessoaId); // Refuses a person that does not exist.
-        $this->banco->executar(
+        $pessoaId = $this->pessoas->sobrevivente($pessoaId);
+        $this->registro->mudanca(Assunto::EXCECAO, [$campanhaId, $pessoaId], Quem::usuario($autor->getUserId()), fn() => $this->banco->executar(
             'INSERT INTO voluntario_campanha_excecao (campanha_id, pessoa_id, motivo, autor_id, criado_em) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE motivo = VALUES(motivo), autor_id = VALUES(autor_id), criado_em = VALUES(criado_em)',
-            [$campanhaId, $this->pessoas->sobrevivente($pessoaId), $motivo, $autor->getUserId(), $this->relogio->now()->format('Y-m-d H:i:s')]
-        );
+            [$campanhaId, $pessoaId, $motivo, $autor->getUserId(), $this->relogio->now()->format('Y-m-d H:i:s')]
+        ));
     }
 
     /** Takes it back. A sign-up already sent stays. @throws Recusado SEM_PERMISSAO */
     public function tirarExcecao(int $campanhaId, int $pessoaId, User $autor): void
     {
         $this->exigir($campanhaId, $autor);
-        $registros = $this->pessoas->registros($pessoaId);
-        $this->banco->executar('DELETE FROM voluntario_campanha_excecao WHERE campanha_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$campanhaId, ...$registros]);
+        $this->banco->transacao(function () use ($campanhaId, $pessoaId, $autor): void {
+            foreach ($this->pessoas->registros($pessoaId) as $id) {
+                $this->registro->mudanca(Assunto::EXCECAO, [$campanhaId, $id], Quem::usuario($autor->getUserId()), fn() => $this->banco->executar('DELETE FROM voluntario_campanha_excecao WHERE campanha_id = ? AND pessoa_id = ?', [$campanhaId, $id]));
+            }
+        });
     }
 
     /**
@@ -148,24 +155,21 @@ final class Campanhas
         return (int) ($this->banco->valor('SELECT campanha_id FROM voluntario_campanha WHERE codigo = ?', [$codigo]) ?? throw new Recusado(Recusado::NAO_EXISTE, "Não existe a campanha \"$codigo\"."));
     }
 
-    public function configurar(int $campanhaId, ?string $formulario, ?string $privacidade): void
+    public function configurar(int $campanhaId, ?string $formulario, ?string $privacidade, ?int $autorId): void
     {
         $programa = (string) $this->ler($campanhaId)['programa_id'];
-        $this->banco->executar('UPDATE voluntario_campanha SET formulario_id = ?, privacidade_texto_id = ? WHERE campanha_id = ?', [
-            $formulario === null ? null : $this->formularios->id($programa, $formulario),
-            $privacidade === null ? null : $this->textos->id($programa, $privacidade),
-            $campanhaId,
-        ]);
+        $valores = [$formulario === null ? null : $this->formularios->id($programa, $formulario), $privacidade === null ? null : $this->textos->id($programa, $privacidade)];
+        $this->mudar($campanhaId, $autorId, 'formulario_id = ?, privacidade_texto_id = ?', $valores);
     }
 
     /** For the command that loads the file: it does not check who asks. */
-    public function gravarPublico(int $campanhaId, Publico $publico): void
+    public function gravarPublico(int $campanhaId, Publico $publico, ?int $autorId): void
     {
-        $this->banco->executar('UPDATE voluntario_campanha SET publico = ? WHERE campanha_id = ?', [$publico->value, $campanhaId]);
+        $this->mudar($campanhaId, $autorId, 'publico = ?', [$publico->value]);
     }
 
     /** @param string $estado rascunho, aberta or encerrada */
-    public function mudarEstado(int $campanhaId, string $estado): void
+    public function mudarEstado(int $campanhaId, string $estado, ?int $autorId): void
     {
         $this->conferirEstado($estado);
         if ($estado === 'aberta') {
@@ -174,14 +178,14 @@ final class Campanhas
                 throw new Recusado(Recusado::ESTADO, "A campanha ainda não pode abrir:\n- " . implode("\n- ", $faltas));
             }
         }
-        $this->banco->executar('UPDATE voluntario_campanha SET estado = ? WHERE campanha_id = ?', [$estado, $campanhaId]);
+        $this->mudar($campanhaId, $autorId, 'estado = ?', [$estado]);
     }
 
     /** Only the open rounds of a campaign are offered. */
-    public function mudarEstadoDaRodada(int $rodadaId, string $estado): void
+    public function mudarEstadoDaRodada(int $rodadaId, string $estado, ?int $autorId): void
     {
         $this->conferirEstado($estado);
-        $this->banco->executar('UPDATE voluntario_rodada SET estado = ? WHERE rodada_id = ?', [$estado, $rodadaId]);
+        $this->registro->mudanca(Assunto::RODADA, $rodadaId, Quem::usuario($autorId), fn() => $this->banco->executar('UPDATE voluntario_rodada SET estado = ? WHERE rodada_id = ?', [$estado, $rodadaId]));
     }
 
     /** @return string[] what HR still has to do before sign-up can open */
@@ -225,6 +229,12 @@ final class Campanhas
         }
         $tentar(fn() => $this->modelos->remetente((string) $c['programa_id']));
         return $faltas;
+    }
+
+    /** @param string $atribuicoes SQL written here, never from outside */
+    private function mudar(int $campanhaId, ?int $autorId, string $atribuicoes, array $valores): void
+    {
+        $this->registro->mudanca(Assunto::CAMPANHA, $campanhaId, Quem::usuario($autorId), fn() => $this->banco->executar("UPDATE voluntario_campanha SET $atribuicoes WHERE campanha_id = ?", [...$valores, $campanhaId]));
     }
 
     /** @throws Recusado SEM_PERMISSAO */

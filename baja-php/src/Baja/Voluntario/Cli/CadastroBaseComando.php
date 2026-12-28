@@ -44,7 +44,7 @@ final class CadastroBaseComando extends Comando
         $con = $this->s->banco->con;
         $con->beginTransaction();
         try {
-            $contagem = (new CadastroBase($this->s))->carregar($dados, $autor->getUserId());
+            $contagem = (new CadastroBase($this->s))->carregar($dados, $autor->getUserId(), (string) hash_file('sha256', $o['arquivo']));
             isset($o['gravar']) ? $con->commit() : $con->rollBack();
         } catch (\Throwable $e) {
             $con->rollBack();

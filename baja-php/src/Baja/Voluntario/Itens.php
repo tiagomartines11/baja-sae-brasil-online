@@ -7,6 +7,9 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\Envios;
 use Baja\Voluntario\Formulario\Fatos;
@@ -48,6 +51,7 @@ final class Itens
         private ValoresConhecidos $conhecidos,
         private SigilosasGuardadas $guardadas,
         private SigilosasPorLugar $porLugar,
+        private Registro $registro,
     ) {
     }
 
@@ -57,7 +61,7 @@ final class Itens
      * @param array<string, mixed> $dados nome, tipo; ajuda, ordem, prazo, lembretes ("7,3,1"), ativo, formulario or texto (codes); dias_para_chamados: how many
      *        days somebody called from the waitlist has, when the deadline of the others is sooner than that or gone
      */
-    public function salvar(int $rodadaId, string $codigo, array $dados): int
+    public function salvar(int $rodadaId, string $codigo, array $dados, ?int $autorId): int
     {
         $dados += ['ajuda' => null, 'ordem' => 0, 'prazo' => null, 'lembretes' => null, 'ativo' => true, 'formulario' => null, 'texto' => null, 'dias_para_chamados' => null];
         $erro = static fn(string $m) => new Recusado(Recusado::VALOR_INVALIDO, "Item $codigo: $m.");
@@ -90,16 +94,18 @@ final class Itens
             $this->formularios->montar($this->formularios->versaoAtual($valores['formulario_id']), (int) $rodada['campanha_id']); // Refused now, and not when somebody opens it.
         }
         $atual = $this->banco->linha('SELECT item_id, tipo, texto_id FROM voluntario_item WHERE rodada_id = ? AND codigo = ?', [$rodadaId, $codigo]);
-        if ($atual === null) {
-            return $this->banco->inserir('voluntario_item', ['rodada_id' => $rodadaId, 'codigo' => $codigo] + $valores);
-        }
-        if (($atual['tipo'] !== $valores['tipo'] || $atual['texto_id'] !== $valores['texto_id'])
+        if ($atual !== null && ($atual['tipo'] !== $valores['tipo'] || $atual['texto_id'] !== $valores['texto_id'])
             && $this->banco->valor("SELECT 1 FROM voluntario_item_pessoa WHERE item_id = ? AND estado <> 'pendente' UNION SELECT 1 FROM voluntario_envio WHERE item_id = ? LIMIT 1", [$atual['item_id'], $atual['item_id']]) !== null) {
             throw new Recusado(Recusado::EM_USO, "Item $codigo: alguém já respondeu ou assinou, então o tipo e o texto não podem mudar. Crie outro item.");
         }
-        $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($valores)));
-        $this->banco->executar("UPDATE voluntario_item SET $atribuicoes WHERE item_id = ?", [...array_values($valores), $atual['item_id']]);
-        return (int) $atual['item_id'];
+        return $this->registro->mudanca(Assunto::ITEM, $atual['item_id'] ?? null, Quem::usuario($autorId), function () use ($atual, $rodadaId, $codigo, $valores): int {
+            if ($atual === null) {
+                return $this->banco->inserir('voluntario_item', ['rodada_id' => $rodadaId, 'codigo' => $codigo] + $valores);
+            }
+            $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($valores)));
+            $this->banco->executar("UPDATE voluntario_item SET $atribuicoes WHERE item_id = ?", [...array_values($valores), $atual['item_id']]);
+            return (int) $atual['item_id'];
+        });
     }
 
     /**
@@ -223,7 +229,7 @@ final class Itens
         $perguntas = Formularios::perguntas($formulario);
         $pessoaId = $this->pessoas->sobrevivente((int) $c['pessoa_id']);
         $respostas = Respostas::conferir($perguntas, $entrada);
-        $this->banco->transacao(function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId, $guardar): void {
+        $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($c, $itemId, $candidaturaId, $versaoId, $perguntas, $respostas, $pessoaId, $guardar): void {
             $this->envios->gravar(Dono::item((int) $c['inscricao_id'], $itemId, $candidaturaId), $versaoId, $perguntas, $respostas, rascunho: false);
             $this->porLugar->respondeu((int) $c['inscricao_id']);
             $this->guardadas->trocar($pessoaId, (string) $c['programa_id'], $perguntas, $respostas, $guardar);
@@ -237,7 +243,7 @@ final class Itens
             if (array_key_exists($c['rodada_id'], $fatos['preferencia'])) {
                 $this->candidaturas->gravarPreferencias($candidaturaId, (int) $c['rodada_id'], $fatos['preferencia'][$c['rodada_id']]);
             }
-        }, concorrida: true);
+        });
     }
 
     /** The person confirms their place. */
@@ -395,10 +401,10 @@ final class Itens
         $valores += ['autor_id' => $autorId, 'atualizado_em' => $this->relogio->now()->format('Y-m-d H:i:s')];
         $novos = implode(', ', array_map(static fn(string $c) => "`$c` = VALUES(`$c`)", array_keys($valores)));
         $linha = ['item_id' => $itemId, 'candidatura_id' => $candidaturaId] + $valores + ['estado' => 'pendente'];
-        $this->banco->executar(
+        $this->registro->mudanca(Assunto::ITEM_PESSOA, [$itemId, $candidaturaId], Quem::usuario($autorId), fn() => $this->banco->executar(
             'INSERT INTO voluntario_item_pessoa (`' . implode('`, `', array_keys($linha)) . '`) VALUES (' . Banco::marcas($linha) . ") ON DUPLICATE KEY UPDATE $novos",
             array_values($linha)
-        );
+        ));
     }
 
     private function item(int $itemId): array

@@ -26,8 +26,8 @@ use Baja\Voluntario\SigilosasGuardadas;
  *
  * WHAT IS LEFT OUT, on purpose:
  *   - who in the staff wrote or decided something: that is about them;
- *   - that another record looks like this one (pessoa_duplicata): it would
- *     tell the person about somebody else;
+ *   - that another record looks like this one (pessoa_duplicata), or was
+ *     joined to it by mistake: it would tell the person about somebody else;
  *   - that the CPF they typed is on another record, for the same reason, and
  *     the last digits we keep only in that case;
  *   - the fingerprints of the CPF and of one-time links, which are only
@@ -43,7 +43,8 @@ final class ExportacaoPessoa
     /**
      * Title => query. "{em}" is every record of the person. A column named
      * "#..." has a code of ours, to be written in words, "?..." is yes or no,
-     * and "!..." is what HR wrote for itself.
+     * "%..." is the fields a change touched (Registro), and "!..." is what HR
+     * wrote for itself.
      */
     private const SECOES = [
         // A CPF that is on another record reads as given, nothing more: the other person is not their business.
@@ -119,6 +120,15 @@ final class ExportacaoPessoa
             FROM voluntario_email e JOIN voluntario_email_modelo m USING (modelo_id) LEFT JOIN voluntario_campanha c ON c.campanha_id = e.campanha_id LEFT JOIN pessoa_email d ON d.email_id = e.email_id LEFT JOIN pessoa_email_pendente q ON q.pendente_id = e.pendente_id WHERE e.pessoa_id IN ({em}) ORDER BY e.email_fila_id',
         'Links de acesso' => 'SELECT l.finalidade AS "#Para quê", c.nome AS "Evento", d.email AS "Mandado para", l.criado_em AS "Criado em", l.expira_em AS "Vale até", l.usado_em AS "Usado em", l.usado_por_conta AS "Usado pela conta do fórum número", l.cancelado_em AS "Cancelado em"
             FROM pessoa_link l JOIN pessoa_email d USING (email_id) LEFT JOIN voluntario_campanha c ON c.campanha_id = l.campanha_id WHERE l.pessoa_id IN ({em}) ORDER BY l.link_id',
+        // Mostly which fields changed: what they had before was never kept (Baja\Registro\Registro).
+        'Mudanças no seu cadastro' => 'SELECT r.criado_em AS "Quando", r.acao AS "#O quê", r.quem AS "#Por",
+            (SELECT c.nome FROM voluntario_campanha c WHERE c.programa_id = r.programa_id AND c.codigo = SUBSTRING_INDEX(r.alvo, "/", 1)) AS "Evento",
+            IF(r.acao LIKE "lider.%", (SELECT k.nome FROM atividade_catalogo k WHERE k.programa_id = r.programa_id AND k.codigo = SUBSTRING_INDEX(r.alvo, "/", -1)), NULL) AS "Atividade",
+            IF(r.acao LIKE "item_pessoa.%", (SELECT i.nome FROM voluntario_item i JOIN voluntario_rodada o USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id)
+                WHERE c.programa_id = r.programa_id AND CONCAT(c.codigo, "/", o.codigo, "/", i.codigo) = r.alvo), NULL) AS "Item",
+            IF(JSON_LENGTH(r.campos) = 0, NULL, JSON_OBJECT("campos", r.campos, "antes", r.antes, "depois", r.depois)) AS "%O que mudou"
+            FROM voluntario_registro r WHERE r.pessoa_id IN ({em}) AND r.acao NOT IN ("pessoa.separar", "pessoa.diferente")
+              AND NOT (r.acao = "pessoa.unir" AND (SELECT p.unida_a_id FROM pessoa p WHERE p.pessoa_id = r.pessoa_id) IS NULL) ORDER BY r.registro_id',
         // The last one, so that it has the reads made for this very copy.
         'Quando lemos seu CPF ou seus dados sensíveis' => 'SELECT criado_em AS "Quando", tipo AS "#O quê", finalidade AS "Para quê" FROM pessoa_acesso_restrito WHERE pessoa_id IN ({em}) ORDER BY acesso_id',
     ];
@@ -129,6 +139,18 @@ final class ExportacaoPessoa
         'cpf' => 'CPF', 'declarado' => 'Você informou', 'e-cpf' => 'e-CPF', 'elegivel' => 'Elegível', 'email' => 'Pelo e-mail', 'especializacao' => 'Especialização', 'gov.br' => 'gov.br', 'graduacao' => 'Graduação',
         'importacao' => 'Planilha de anos anteriores', 'inscricao' => 'Inscrição', 'motivo_situacao' => 'Motivo de uma situação', 'nao_elegivel' => 'Não elegível', 'nao_entregue' => 'Não entregue', 'nao_selecionado' => 'Não selecionado',
         'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'medio' => 'Ensino médio', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'concorrer' => 'Concorrer com os outros', 'espera' => 'Fim da lista de espera', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
+        'usuario' => 'Equipe de RH', 'desconhecido' => 'Não ficou registrado', 'pessoa.criar' => 'Cadastro criado', 'pessoa.mudar' => 'Cadastro mudado', 'pessoa.unir' => 'Dois cadastros seus viraram um',
+        'lider.criar' => 'Você virou líder de uma atividade', 'lider.apagar' => 'Você deixou de ser líder de uma atividade', 'item_pessoa.criar' => 'Item da seleção marcado', 'item_pessoa.mudar' => 'Item da seleção mudado', 'item_pessoa.apagar' => 'Item da seleção desmarcado',
+        'excecao.criar' => 'Evento aberto para você', 'excecao.mudar' => 'Evento aberto para você: motivo mudado', 'excecao.apagar' => 'Evento deixou de estar aberto para você',
+    ];
+
+    /** The fields of a change (Registro::pessoa(), Assunto::campos()), in words. */
+    private const CAMPOS = [
+        'nome' => 'Nome', 'apelido' => 'Apelido', 'telefone' => 'Telefone', 'empresa' => 'Empresa', 'cidade' => 'Cidade da empresa', 'camiseta' => 'Tamanho da camiseta', 'usuario_forum' => 'Usuário do fórum',
+        'sae_associado' => 'Associação à SAE BRASIL', 'sem_convites' => 'Não receber convites', 'identidade' => 'Conferência da identidade', 'cpf' => 'CPF', 'emails' => 'E-mails', 'formacao' => 'Formação', 'areas' => 'Áreas de atuação',
+        'vinculos' => 'Vínculos com equipes', 'participacoes' => 'Participações que você informou', 'foto' => 'Foto', 'guardadas' => 'Resposta guardada para o próximo evento', 'inscricoes' => 'Inscrições', 'itens' => 'Respostas enviadas depois da inscrição', 'dias' => 'Dias em que você pode ajudar', 'preferencias' => 'Atividades preferidas', 'pedido' => 'Pedido para ser voluntário',
+        'motivacao' => 'Por que quer participar', 'nunca_participou' => 'Nunca participou', 'cargo_sugerido' => 'Cargo que a planilha sugeriu',
+        'estado' => 'Situação', 'prazo' => 'Prazo', 'endereco' => 'Documento', 'recebido_em' => 'Recebido em', 'motivo' => 'Motivo',
     ];
 
     /** How a picture is written inside a page: this, and its bytes in letters. */
@@ -277,14 +299,27 @@ final class ExportacaoPessoa
             if ($valor === null || $valor === '') {
                 continue;
             }
-            $pronta[ltrim($rotulo, '#?!')] = match ($rotulo[0]) {
+            $pronta[ltrim($rotulo, '#?!%')] = match ($rotulo[0]) {
                 '#' => self::PALAVRAS[$valor] ?? ucfirst(str_replace('_', ' ', (string) $valor)),
                 '?' => $valor ? 'Sim' : 'Não',
                 '!' => $comAnotacoes ? (string) $valor : self::ANOTACAO,
+                '%' => self::campos(json_decode((string) $valor, true, flags: JSON_THROW_ON_ERROR)),
                 default => self::data((string) $valor),
             };
         }
         return $pronta;
+    }
+
+    /** @param array{campos: array<string, string>, antes: ?array<string, mixed>, depois: ?array<string, mixed>} $mudanca as Registro wrote it. A line for each field, with its values when it has them */
+    private static function campos(array $mudanca): string
+    {
+        $linhas = [];
+        foreach ($mudanca['campos'] as $campo => $oQue) {
+            $valor = static fn(?array $de): ?string => !isset($de[$campo]) ? null : (self::PALAVRAS[$de[$campo]] ?? ucfirst(str_replace('_', ' ', self::data((string) $de[$campo]))));
+            $valores = array_filter(['antes' => $valor($mudanca['antes']), 'depois' => $valor($mudanca['depois'])]);
+            $linhas[] = self::CAMPOS[$campo] . ': ' . $oQue . ($valores === [] ? '' : ' (' . implode(', ', array_map(static fn(string $q, string $v) => "$q: $v", array_keys($valores), $valores)) . ')');
+        }
+        return implode("\n", $linhas);
     }
 
     /** A date of the database as it is written in Brazil; anything else as it is. */

@@ -37,7 +37,7 @@ final class Historico
 
     private const CAMPOS = ['atividade_catalogo_id', 'certeza', 'evento_id', 'evento_texto', 'ano', 'dia', 'rodada_id', 'resultado'];
 
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
     {
     }
 

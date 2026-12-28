@@ -260,7 +260,7 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
      */
     public function testEachAudienceSeesItsOwn(): void
     {
-        $this->s->campanhas->gravarPublico($this->campanha, Publico::FORMADOS);
+        $this->s->campanhas->gravarPublico($this->campanha, Publico::FORMADOS, null);
         $this->outraCampanha('exemplo-n', 'nao_formados');
         $codes = fn($caller): array => array_column($this->get($caller)->body['open_events'], 'code');
         $graduate = $this->registered('Ana Teste');
@@ -293,7 +293,7 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
      */
     public function testAnUnknownEducationIsAsked(): void
     {
-        $this->s->campanhas->gravarPublico($this->campanha, Publico::FORMADOS);
+        $this->s->campanhas->gravarPublico($this->campanha, Publico::FORMADOS, null);
         $this->outraCampanha('exemplo-n', 'nao_formados');
         $ana = $this->registered('Ana Teste');
         $this->banco->executar('DELETE FROM pessoa_formacao');
@@ -415,7 +415,7 @@ final class RegistrationAndSignupTest extends VolunteerApiTestCase
     public function testAnEventStillBeingPreparedDoesNotExistYet(): void
     {
         $bia = $this->registered('Bia Teste');
-        $this->s->campanhas->mudarEstado($this->campanha, 'rascunho');
+        $this->s->campanhas->mudarEstado($this->campanha, 'rascunho', null);
         $answer = $this->get($bia, self::SIGNUP);
         $this->assertRefused(404, 'not_found', $answer);
         $this->assertEquals($answer, $this->get($bia, 'signup?event=nao-existe'));

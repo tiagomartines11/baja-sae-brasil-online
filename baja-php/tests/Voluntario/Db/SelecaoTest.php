@@ -43,7 +43,7 @@ final class SelecaoTest extends SelecaoDbTestCase
     /** A selection asks for five things, and says all that are missing at once. */
     public function testWhatIsMissing(): void
     {
-        $nova = $this->s->rodadas->salvarRodada($this->campanha, 'outra', ['nome' => 'Outra', 'conclusao' => 'presenca', 'inicio' => self::QUA, 'fim' => self::SAB]);
+        $nova = $this->s->rodadas->salvarRodada($this->campanha, 'outra', ['nome' => 'Outra', 'conclusao' => 'presenca', 'inicio' => self::QUA, 'fim' => self::SAB], null);
         $falta = $this->s->selecoes->falta($nova, $this->gerente);
         $this->assertCount(5, $falta);
         $this->assertSame(Selecoes::FALTA_EVENTO, $falta[0]);
