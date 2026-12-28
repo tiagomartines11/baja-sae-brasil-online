@@ -38,7 +38,7 @@
 		rows = found;
 	}
 
-	const NOTICES = { pending: 'Aviso saindo', sent: 'Avisada', no_subscriber: 'Sem aviso no celular', failed: 'Aviso não enviado' };
+	const NOTICES = { pending: 'Aviso saindo', sent: 'Avisada', no_subscriber: 'Sem aviso no celular', failed: 'Aviso não enviado', late: 'Aviso ainda não saiu', captured: 'Aviso só capturado' };
 
 	function about(number: ManagedNumber): string {
 		const texts = [STATUS_NAMES[number.status]];

@@ -23,6 +23,8 @@ services:
     volumes:
       # The API's contract, which the PHP tests compare every answer with.
       - ../docs:/var/www/docs:ro
+      # The database's files, which some tests compare with the migrations.
+      - ./mysql/init:/var/www/baja-infra/mysql/init:ro
     environment:
       PUSH_FAKE_SERVICE: http://push-teste:8099
   push-worker:

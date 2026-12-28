@@ -107,8 +107,10 @@ final class Worker
                 array_walk($rows, fn(array $row) => $this->delivery->send($row));
             }
         }
-        $this->outbox->finish($this->delivery->tick());
-        return $taken > 0 || $this->isBusy();
+        $over = $this->delivery->tick();
+        $this->outbox->finish($over);
+        // Something ended: there is room, and nobody has looked for more yet.
+        return $taken > 0 || $over !== [] || $this->isBusy();
     }
 
     private function isBusy(): bool

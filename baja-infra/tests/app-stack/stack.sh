@@ -83,8 +83,8 @@ case "${1:-}" in
         wait_for forum /index.php
         # Fórmula has no event in the development seed.
         root_password="$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "${INFRA}/.env.example")"
-        # A running tournament and an open queue are on no site's seed either.
-        cat "${HERE}/formula-event.sql" "${HERE}/running-tournaments.sql" "${HERE}/queues.sql" | compose exec -T -e MYSQL_PWD="$root_password" mysql \
+        # A running tournament, an open queue and an event still to come are on no site's seed either.
+        cat "${HERE}/formula-event.sql" "${HERE}/running-tournaments.sql" "${HERE}/queues.sql" "${HERE}/notifications.sql" | compose exec -T -e MYSQL_PWD="$root_password" mysql \
             mysql -uroot --default-character-set=utf8mb4 baja_resultados
         echo "up: http://app.baja.local and http://resultados.formula.local through 127.0.0.1:${APP_STACK_PORT}"
         ;;

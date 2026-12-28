@@ -223,19 +223,25 @@ final class QueueTest extends PushDbTestCase
     /** A push service that takes 20 s is given 8, and holds up nobody else's message. */
     public function testASlowPushService(): void
     {
-        $slow = $this->phones->phone($this->con, 'slow', [['96BR', 0]]);
+        $slow = $this->phones->phone($this->con, 'slow', [['96BR', 7]]);
         $fine = $this->phones->phone($this->con, follows: [['96BR', 0]]);
-        $id = $this->send(Audience::event('96BR'));
-        $start = microtime(true);
         $worker = $this->worker();
+        $held = $this->send(Audience::teams('96BR', [7]), 'presa');
+        // Until the request is there: the made-up service then has one process
+        // less, and gives what comes next to another one.
+        for ($i = 0; $this->phones->requests() === 0 && $i < 100; $i++) {
+            $worker->work();
+        }
+        $start = microtime(true);
+        $id = $this->send(Audience::event('96BR'));
         while ($this->phones->received($fine) === [] && microtime(true) - $start < 5) {
             $worker->work();
         }
         $this->assertLessThan(3, microtime(true) - $start);
         $this->work(worker: $worker);
         $this->assertLessThan(12, microtime(true) - $start);
-        $this->assertSame(['aparelhos' => 2, 'entregues' => 1], $this->counts($id));
-        $this->assertSame('enviando', $this->message($id)['estado']);
+        $this->assertSame(['aparelhos' => 1, 'entregues' => 1], $this->counts($id));
+        $this->assertSame('enviando', $this->message($held)['estado'], 'to be tried again');
         $this->assertTrue($this->exists($slow));
     }
 

@@ -119,13 +119,19 @@
 				</ul>
 			{/if}
 		{/each}
-		{#if view.home.can_configure}
+		{#if view.home.can_configure || view.home.can_notify}
 			<h2>No aplicativo novo</h2>
 			<ul>
-				<li><a href="/configurar?evt={encodeURIComponent(event.id)}">Configurar provas, resultados e menu</a></li>
+				{#if view.home.can_configure}
+					<li><a href="/configurar?evt={encodeURIComponent(event.id)}">Configurar provas, resultados e menu</a></li>
+				{/if}
+				{#if view.home.can_notify}
+					<li><a href="/notificacoes/enviar?evt={encodeURIComponent(event.id)}">Enviar notificação</a></li>
+					<li><a href="/notificacoes/enviadas?evt={encodeURIComponent(event.id)}">Notificações enviadas</a></li>
+				{/if}
 			</ul>
 		{/if}
-		{#if items.length === 0 && !view.home.can_configure}
+		{#if items.length === 0 && !view.home.can_configure && !view.home.can_notify}
 			<p class="nothing">Neste evento, suas funções não têm páginas nesta lista.</p>
 		{/if}
 	{/if}

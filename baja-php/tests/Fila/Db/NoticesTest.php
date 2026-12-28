@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Fila\Db;
 
+use Baja\Tests\Push\Support\PushWorld;
 use Baja\Fila\Refused;
 use Baja\Fila\Status;
 use Baja\Url;
@@ -208,5 +209,29 @@ final class NoticesTest extends FilaDbTestCase
         $this->assertSame('late', $this->shown($state)[0]);
         $this->clock->moveTo('2099-03-01 11:00:00');
         $this->assertSame('late', $this->shown()[0]);
+    }
+
+    /**
+     * SITUATION: 200 phones follow car 1, and their push service takes 20
+     * seconds to answer each request.
+     * EXPECTED: calling the car takes no longer than with no phone at all,
+     * and the push service hears nothing: that is the worker's job.
+     */
+    public function testAPushServiceInTroubleDoesNotSlowTheQueue(): void
+    {
+        $this->take(1);
+        $this->take(2);
+        $phones = PushWorld::start();
+        for ($i = 0; $i < 200; $i++) {
+            $phones->phone($this->con, 'slow', [['96BR', 1]]);
+        }
+        $start = hrtime(true);
+        $this->set(1, Status::AT_DOOR);
+        $ms = (hrtime(true) - $start) / 1e6;
+        $this->con->exec("DELETE FROM push_aparelho WHERE servico = 'teste'");
+
+        $this->assertContains('chamada 1', $this->inTable());
+        $this->assertSame(0, $phones->requests());
+        $this->assertLessThan(500, $ms, 'the slowest acceptable, on a busy test machine; 5 to 20 ms is usual');
     }
 }

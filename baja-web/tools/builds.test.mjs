@@ -56,10 +56,10 @@ for (const site of resultsOnly) {
 		assert.doesNotMatch(rest, /.{0,60}baja.{0,60}/i);
 	});
 
-	test(`${site.name}: no service worker, which only the score screens use`, () => {
+	test(`${site.name}: no service worker, which only Baja's app uses`, () => {
 		// A service worker is a script the browser keeps and runs even without signal.
-		const workers = (files) => files.filter((file) => file.startsWith('service-worker')).sort();
-		assert.deepEqual(workers(filesOf(app)), ['service-worker-off.js', 'service-worker.js']);
+		const workers = (files) => files.filter((file) => /worker/.test(file) && !file.includes('/')).sort();
+		assert.deepEqual(workers(filesOf(app)), ['avisos-worker.js', 'service-worker-off.js', 'service-worker.js']);
 		assert.deepEqual(workers(filesOf(site)), []);
 	});
 

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Prova\Db;
 
+use Baja\Tests\Push\Support\PushWorld;
 use Baja\Notas\Recalculations;
 use Baja\Notas\ScoreRows;
 use Baja\Site\ResultsInTheApp;
@@ -61,12 +62,19 @@ final class RecalculationNoticesTest extends JudgeWorldTestCase
     public function testAFailedNotificationDoesNotUndoThePoints(): void
     {
         $this->world->putScore('NOR', 1, ['T' => 10, 'PEN' => 0]);
-        // 0 is not a team: Baja\Push\Audience refuses it, because it would mean everybody.
-        $this->world->putScore('NOR', 0, ['T' => 20, 'PEN' => 0]);
-        Recalculations::request(self::EVENT, 'NOR', 0);
+        $this->world->putScore('NOR', 2, ['T' => 20, 'PEN' => 0]);
         Recalculations::request(self::EVENT, 'NOR', 1);
+        Recalculations::request(self::EVENT, 'NOR', 2);
 
-        JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
+        // MySQL refuses the message of car 2, and only that one.
+        $db = WritableTestDatabase::separatePdo();
+        $db->exec("CREATE TRIGGER push_mensagem_test BEFORE INSERT ON push_mensagem FOR EACH ROW
+                   IF NEW.equipes = CAST('[2]' AS JSON) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused by the test'; END IF");
+        try {
+            JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
+        } finally {
+            $db->exec('DROP TRIGGER push_mensagem_test');
+        }
 
         $this->assertFalse($this->world->isOutdated('NOR'));
         $this->assertSame(['[1]'], array_column($this->messages(), 'equipes'));
@@ -85,5 +93,31 @@ final class RecalculationNoticesTest extends JudgeWorldTestCase
         $this->assertSame(409, $answer['status']);
         $this->assertStringContainsString('11.5', $answer['body'], 'what was typed is still on the screen');
         $this->assertNull($this->world->stored('NOR', 1));
+    }
+
+    /**
+     * SITUATION: 200 phones follow car 1, and their push service takes 20
+     * seconds to answer each request.
+     * EXPECTED: publishing the points does not wait for it, and it hears
+     * nothing: sending is the worker's job.
+     */
+    public function testAPushServiceInTroubleDoesNotSlowAScore(): void
+    {
+        $con = WritableTestDatabase::propel();
+        $phones = PushWorld::start();
+        for ($i = 0; $i < 200; $i++) {
+            $phones->phone($con, 'slow', [[self::EVENT, 1]]);
+        }
+        $this->world->putScore('NOR', 1, ['T' => 10, 'PEN' => 0]);
+        Recalculations::request(self::EVENT, 'NOR', 1);
+
+        $start = hrtime(true);
+        JudgeWorld::asInARequest(fn() => Recalculations::run(self::EVENT, 'NOR'));
+        $ms = (hrtime(true) - $start) / 1e6;
+        $con->exec("DELETE FROM push_aparelho WHERE servico = 'teste'");
+
+        $this->assertCount(1, $this->messages());
+        $this->assertSame(0, $phones->requests());
+        $this->assertLessThan(3000, $ms, 'the time of the points themselves');
     }
 }
