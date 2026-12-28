@@ -214,11 +214,17 @@ final class ConfigEndpoints
     {
         $body = self::checked($request->body, ['check', 'create']);
         $eventId = $request->query['evt'];
-        if (!is_string($body['id']) || preg_match(self::NEW_ID, $body['id']) !== 1) {
+        // The editor checks while somebody types, also before the code was chosen.
+        $isUnnamed = $body['action'] === 'check' && $body['id'] === null;
+        if (!$isUnnamed && (!is_string($body['id']) || preg_match(self::NEW_ID, $body['id']) !== 1)) {
             throw ApiError::invalidFields(['id' => 'Use de 1 a 3 letras maiúsculas ou números, sem acento.']);
         }
         $source = $body['copied_from'] === null ? null : self::source($kind, $body['copied_from'], $request);
-        $draft = self::typed($kind, $eventId, $kind === ConfigKind::Resultado ? $eventId . '_' . $body['id'] : $body['id'], $body);
+        $draft = self::typed($kind, $eventId, match (true) {
+            $isUnnamed => '',
+            $kind === ConfigKind::Resultado => $eventId . '_' . $body['id'],
+            default => $body['id'],
+        }, $body);
         if ($body['action'] === 'check') {
             return self::check($draft, $source?->config, $body, $request);
         }
@@ -345,7 +351,7 @@ final class ConfigEndpoints
     {
         $name = trim((string) $body['name']);
         $wrong = [];
-        if ($kind !== ConfigKind::Menu && in_array($body['action'], ['check', 'save', 'create'], true) && $name !== $storedName) {
+        if ($id !== '' && $kind !== ConfigKind::Menu && in_array($body['action'], ['check', 'save', 'create'], true) && $name !== $storedName) {
             if ($name === '' || mb_strlen($name) > 45) {
                 $wrong['name'] = 'Dê um nome com até 45 letras.';
             } elseif (mb_convert_encoding((string) mb_convert_encoding($name, 'Windows-1252', 'UTF-8'), 'UTF-8', 'Windows-1252') !== $name) {
@@ -415,6 +421,7 @@ final class ConfigEndpoints
             'where' => $problem->where,
             'message' => $problem->message,
             'line' => $problem->line,
+            'paths' => $problem->paths,
             'blocks' => $problem->blocks(),
             'is_new' => $problem->isNew,
         ], $problems);

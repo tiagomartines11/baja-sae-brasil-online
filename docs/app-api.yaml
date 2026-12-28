@@ -733,13 +733,17 @@ components:
     ConfigProblem:
       type: object
       additionalProperties: false
-      required: [severity, code, where, message, line, blocks, is_new]
+      required: [severity, code, where, message, line, paths, blocks, is_new]
       properties:
         severity: { enum: [error, warning] }
         code: { type: string, description: 'What kind of problem: json, formula, circle...' }
         where: { type: string, description: 'The part of the config, in words. "" for the whole' }
         message: { type: string, minLength: 1, description: In Portuguese }
         line: { type: [integer, 'null'], description: 'In the text that was sent, from 1' }
+        paths:
+          type: array
+          description: 'The parts it is about: [["pontos", "ACEPTS"]]. Several for formulas that need each other; none for the whole'
+          items: { type: array, items: { type: string } }
         blocks: { type: boolean, description: An error the stored config does not have }
         is_new: { type: boolean }
     ConfigSave:
@@ -768,7 +772,10 @@ components:
       required: [action, id, name, provas, text]
       properties:
         action: { enum: [check, create] }
-        id: { type: string, pattern: '^[0-9A-Z]{1,3}$', description: 'Of a resultado, only what follows "<event>_"' }
+        id:
+          type: [string, 'null']
+          pattern: '^[0-9A-Z]{1,3}$'
+          description: 'Of a resultado, only what follows "<event>_". With check, null while none was chosen: then the name is not checked either'
         name: { type: string, maxLength: 200 }
         provas: { type: array, items: { type: string } }
         text: { type: string }
@@ -850,7 +857,7 @@ components:
       type: object
       additionalProperties: false
       description: A prova's config at work, with nothing stored
-      required: [form, formulas, cars, car]
+      required: [form, formulas, uses, cars, car]
       properties:
         form:
           description: What the judge would see, as in ScoreSheet. Null while a field lacks something
@@ -873,6 +880,10 @@ components:
             properties:
               path: { type: array, items: { type: string }, description: 'Where it is: ["vars", "MELHOR"]' }
               names: { type: array, items: { type: string } }
+        uses:
+          type: array
+          description: 'Who uses the names of each field, repeated group and formula'
+          items: { $ref: '#/components/schemas/ConfigUse' }
         cars:
           type: array
           description: Those present, and any other with a score
@@ -920,6 +931,47 @@ components:
                       result: { type: [string, number, 'null'] }
                       failed: { type: boolean, description: 'The formula broke, as in a division by zero' }
             - { type: 'null' }
+    ConfigUse:
+      type: object
+      additionalProperties: false
+      required: [path, formulas, elsewhere, cars, scores]
+      properties:
+        path: { type: array, items: { type: string }, description: '["inputs", "0"], ["inputs", "1", "inputs", "0"] in a repeated group, or ["min_max", "ACE"]' }
+        formulas:
+          type: array
+          description: The formulas of this prova that read it
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, names]
+            properties:
+              path: { type: array, items: { type: string } }
+              names: { type: array, items: { type: string }, description: 'As they are read, without the "$": T_1, T_lista, ACEmax' }
+        elsewhere:
+          type: array
+          description: 'What else reads it: a resultado, a bracket (kind "prova") or the settings of the lap counting. They keep the old name when it changes'
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, id, name, places]
+            properties:
+              kind: { enum: [resultado, prova, contagem] }
+              id: { type: string }
+              name: { type: string }
+              places:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [where, names]
+                  properties:
+                    where: { type: string, description: In Portuguese }
+                    names: { type: array, items: { type: string } }
+        cars: { type: integer, description: Cars with a score in it. 0 for a formula }
+        scores:
+          type: object
+          description: 'The same for each name: in a repeated group, T_1, T_2...'
+          additionalProperties: { type: integer }
     ConfigChanges:
       type: object
       additionalProperties: false

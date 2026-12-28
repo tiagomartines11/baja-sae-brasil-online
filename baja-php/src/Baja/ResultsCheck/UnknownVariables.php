@@ -142,11 +142,34 @@ final class UnknownVariables
     }
 
     /**
-     * Every formula of a prova, with what is known where it is, and what is
-     * still empty there, with the reason.
+     * What each formula of a prova reads, and who gives it there: ['inputs']
+     * for a field, or the formula, as ['min_max', 'ACE'] for $ACE and for
+     * $ACEmax. The same name can be one thing in one formula and another in
+     * the next. What nothing gives is left out, and so is a formula that
+     * cannot be read.
      *
      * @param iterable<Input> $inputs
-     * @return list<array{FormulaSlot, array<string, true>, array<string, string>}>
+     * @return list<array{path: list<string|int>, reads: array<string, list<string>>}>
+     */
+    public static function readsInProva(Prova $prova, iterable $inputs): array
+    {
+        $formulas = [];
+        foreach (self::placesOfProva($prova, $inputs) as [$slot, , , $givers]) {
+            try {
+                $formulas[] = ['path' => $slot->path, 'reads' => array_intersect_key($givers, array_flip(SafeEngine::read($slot->formula)->variables))];
+            } catch (Throwable) {
+                continue;
+            }
+        }
+        return $formulas;
+    }
+
+    /**
+     * Every formula of a prova, with what is known where it is, what is
+     * still empty there, with the reason, and who gives what is known.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{FormulaSlot, array<string, true>, array<string, string>, array<string, list<string>>}>
      */
     private static function placesOfProva(Prova $prova, iterable $inputs): array
     {
@@ -161,9 +184,11 @@ final class UnknownVariables
         $vars = self::keys($params->vars ?? null);
         $minMax = self::keys($params->min_max ?? null);
         $totals = self::keys($prova->getTotals());
+        $totalOf = [];
         foreach (array_keys($minMax) as $variable) {
             foreach (['max', 'min', 'com', 'count', 'sum', 'avg'] as $total) {
                 $totals[$variable . $total] = true;
+                $totalOf[$variable . $total] = ['min_max', (string)$variable];
             }
         }
         $positions = self::keys($params->posicoes ?? null);
@@ -174,6 +199,14 @@ final class UnknownVariables
             'pontos' => FormulaOrder::ofPontos((array)($params->pontos ?? [])),
         ];
 
+        // With the same name twice, the later stage is the one a formula reads:
+        // Input merges them in this order.
+        $givenBy = static fn(string $stage, array $names): array => array_combine(array_keys($names), array_map(static fn(string|int $name): array => [$stage, (string)$name], array_keys($names)));
+        $givers = ['vars' => array_fill_keys(array_keys($fields), ['inputs'])];
+        $givers['min_max'] = array_replace($givers['vars'], $givenBy('vars', $vars));
+        $givers['posicoes'] = array_replace($givers['min_max'], $givenBy('min_max', $minMax));
+        $givers['pontos'] = array_replace($givers['posicoes'], $givenBy('posicoes', $positions), $totalOf);
+
         $places = [];
         foreach (FormulaSlot::ofProva($params) as $slot) {
             [$group, $name] = $slot->path;
@@ -183,6 +216,7 @@ final class UnknownVariables
                 'posicoes' => $fields + $vars + $minMax,
                 default => $fields + $vars + $minMax + $totals + $positions,
             };
+            $ready = [];
             if ($group === 'posicoes') {
                 $later = array_fill_keys(array_keys($totals + $positions), ['reason' => 'total']);
             } else {
@@ -192,7 +226,7 @@ final class UnknownVariables
                     $later += array_fill_keys(array_keys($minMax), ['reason' => 'min_max']);
                 }
             }
-            $places[] = [$slot, $known, $later];
+            $places[] = [$slot, $known, $later, array_replace($givers[$group], $givenBy($group, $ready))];
         }
         return $places;
     }

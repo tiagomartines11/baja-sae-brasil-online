@@ -496,6 +496,8 @@ export interface components {
             message: string;
             /** @description In the text that was sent, from 1 */
             line: number | null;
+            /** @description The parts it is about: [["pontos", "ACEPTS"]]. Several for formulas that need each other; none for the whole */
+            paths: string[][];
             /** @description An error the stored config does not have */
             blocks: boolean;
             is_new: boolean;
@@ -585,6 +587,8 @@ export interface components {
                 path: string[];
                 names: string[];
             }[];
+            /** @description Who uses the names of each field, repeated group and formula */
+            uses: components["schemas"]["ConfigUse"][];
             /** @description Those present, and any other with a score */
             cars: {
                 number: number;
@@ -616,6 +620,34 @@ export interface components {
                     failed: boolean;
                 }[];
             } | null;
+        };
+        ConfigUse: {
+            /** @description ["inputs", "0"], ["inputs", "1", "inputs", "0"] in a repeated group, or ["min_max", "ACE"] */
+            path: string[];
+            /** @description The formulas of this prova that read it */
+            formulas: {
+                path: string[];
+                /** @description As they are read, without the "$": T_1, T_lista, ACEmax */
+                names: string[];
+            }[];
+            /** @description What else reads it: a resultado, a bracket (kind "prova") or the settings of the lap counting. They keep the old name when it changes */
+            elsewhere: {
+                /** @enum {unknown} */
+                kind: "resultado" | "prova" | "contagem";
+                id: string;
+                name: string;
+                places: {
+                    /** @description In Portuguese */
+                    where: string;
+                    names: string[];
+                }[];
+            }[];
+            /** @description Cars with a score in it. 0 for a formula */
+            cars: number;
+            /** @description The same for each name: in a repeated group, T_1, T_2... */
+            scores: {
+                [key: string]: number;
+            };
         };
         /** @description What a save would change, compared with what is published now */
         ConfigChanges: {

@@ -17,6 +17,7 @@ final class Problem
      * @param string $message what is wrong and, when it helps, what to do. In Portuguese
      * @param ?int   $line    its line in the text, counting from 1
      * @param bool   $isNew   false when the stored config has the same problem
+     * @param list<list<string>> $paths the parts it is about, as keys: [['pontos', 'ACEPTS']]. A circle has several
      */
     public function __construct(
         public readonly string $severity,
@@ -25,6 +26,7 @@ final class Problem
         public readonly string $message,
         public readonly ?int $line = null,
         public readonly bool $isNew = true,
+        public readonly array $paths = [],
     ) {
     }
 
@@ -41,6 +43,6 @@ final class Problem
 
     public function known(): self
     {
-        return new self($this->severity, $this->code, $this->where, $this->message, $this->line, false);
+        return new self($this->severity, $this->code, $this->where, $this->message, $this->line, false, $this->paths);
     }
 }

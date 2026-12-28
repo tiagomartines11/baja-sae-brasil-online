@@ -223,7 +223,7 @@ final class ConfigValidator
         }
         $order = $group === 'pontos' ? FormulaOrder::ofPontos((array) $formulas) : FormulaOrder::of((array) $formulas);
         foreach ($order->circles as $circle) {
-            $this->error('circle', [$group, $circle[0]], 'Estas fórmulas precisam uma da outra, em círculo: ' . implode(', ', $circle) . '. Nenhuma pode ser calculada primeiro.', $group);
+            $this->error('circle', [$group, $circle[0]], 'Estas fórmulas precisam uma da outra, em círculo: ' . implode(', ', $circle) . '. Nenhuma pode ser calculada primeiro.', $group, array_map(static fn(string $name): array => [$group, $name], $circle));
         }
         return $fine;
     }
@@ -415,10 +415,13 @@ final class ConfigValidator
         }
     }
 
-    /** @param list<string|int> $path */
-    private function error(string $code, array $path, string $message, ?string $where = null): void
+    /**
+     * @param list<string|int> $path
+     * @param list<list<string|int>> $paths when it is about several parts
+     */
+    private function error(string $code, array $path, string $message, ?string $where = null, array $paths = []): void
     {
-        $this->add(Problem::ERROR, $code, $path, $message, $where);
+        $this->add(Problem::ERROR, $code, $path, $message, $where, $paths);
     }
 
     /** @param list<string|int> $path */
@@ -427,10 +430,11 @@ final class ConfigValidator
         $this->add(Problem::WARNING, $code, $path, $message, $where);
     }
 
-    private function add(string $severity, string $code, array $path, string $message, ?string $where): void
+    private function add(string $severity, string $code, array $path, string $message, ?string $where, array $paths = []): void
     {
         $json = $this->draft->json;
-        $this->found[] = new Problem($severity, $code, $where ?? ($path === [] ? '' : Messages::place($path, $json->value)), $message, $path === [] ? null : $json->line($path));
+        $this->found[] = new Problem($severity, $code, $where ?? ($path === [] ? '' : Messages::place($path, $json->value)), $message, $path === [] ? null : $json->line($path),
+            paths: array_map(static fn(array $part): array => array_map('strval', $part), $paths !== [] ? $paths : ($path === [] ? [] : [$path])));
     }
 
     /** Runs $work with SafeEngine as the formulas' engine. */

@@ -3,7 +3,12 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Prova\Db;
 
+use Baja\Api\App\Answer;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\RbacServices;
+use Baja\Rbac\SystemClock;
 use Baja\Tests\Prova\Db\Support\ConfigWorldTestCase;
+use Propel\Runtime\Propel;
 
 /**
  * What the prova editor shows beside the config (BAJAAPP-35): the judge's
@@ -21,6 +26,7 @@ use Baja\Tests\Prova\Db\Support\ConfigWorldTestCase;
 final class ProvaPreviewTest extends ConfigWorldTestCase
 {
     protected const EVENT = '12PV';
+    private const NEW_PROVA = '/api/app/config/prova/new?evt=' . self::EVENT;
 
     /** Opening NOR brings everything for the first car that has a score: no second call is needed. */
     public function testOpeningAProvaBringsTheFormAndTheCalculation(): void
@@ -180,5 +186,150 @@ final class ProvaPreviewTest extends ConfigWorldTestCase
 
         $this->assertNull($page['preview']);
         $this->assertNull($this->press('check', $page, ['preview' => ['car' => 1]])['preview']);
+    }
+
+    // --- Who uses a name ----------------------------------------------------------------
+
+    /** What the preview says of one part of the config: ['inputs', '1'], ['min_max', 'T']. */
+    private static function use(array $preview, string ...$path): array
+    {
+        return array_values(array_filter($preview['uses'], static fn(array $use): bool => $use['path'] === $path))[0];
+    }
+
+    /**
+     * Before an admin gives the field T another code, the editor says who
+     * still asks for $T. In NOR the field and its total have the same name:
+     *
+     *     "min_max": {"T": "$T"}                reads the FIELD
+     *     "pontos": {"NORPTS": "... $Tmin / $T"} reads the TOTAL, which came later
+     *
+     * Mixing the two up would change the wrong formula.
+     */
+    public function testAFieldAndATotalOfTheSameNameAreToldApart(): void
+    {
+        $preview = $this->open('prova', 'NOR')['preview'];
+
+        $field = self::use($preview, 'inputs', '1');
+        $this->assertSame([['path' => ['min_max', 'T'], 'names' => ['T']]], $field['formulas']);
+        $this->assertSame([4, ['T' => 4]], [$field['cars'], $field['scores']]);
+        $this->assertSame([], $field['elsewhere']);
+        $this->assertSame([['path' => ['pontos', 'NORPTS'], 'names' => ['T', 'Tmin']]], self::use($preview, 'min_max', 'T')['formulas']);
+        $this->assertSame([['path' => ['pontos', 'NORPTS'], 'names' => ['PEN']]], self::use($preview, 'inputs', '2')['formulas']);
+        $this->assertSame(0, self::use($preview, 'inputs', '3')['cars'], 'nobody typed an hour');
+    }
+
+    /** The pages of the results that would lose a value: each column, the ranking, and the brackets that choose cars by it. */
+    public function testWhoUsesANameOutsideTheProva(): void
+    {
+        $this->world->execute(
+            "UPDATE resultado SET colunas = ? WHERE evento_id = ? AND resultado_id = ?",
+            ['{"colunas": [{"header": "Tempo", "val": "$PRES . $PEN"}, {"header": "PEN", "val": "1"}, {"header": "Depois", "val": "$PEN"}], "pos": "NORPTS", "tiebreak": "$HORA"}', self::EVENT, self::EVENT . '_NOR']
+        );
+        $this->world->addProva('CHV', 'Chave', ['type' => 'tournament', 'seeding' => [
+            'able' => ['inputs' => ['NOR'], 'formula' => "\$PRES == 'SIM' ? 1 : 0"],
+            'classification' => [['title' => 'Pontos', 'inputs' => ['NOR'], 'formula' => '$NORPTS'], ['title' => 'Sorteio', 'formula' => 'random']],
+        ]]);
+
+        $preview = $this->open('prova', 'NOR')['preview'];
+
+        $places = static fn(array $use): array => array_map(static fn(array $one): array => [$one['kind'], $one['id'], array_column($one['places'], 'where')], $use['elsewhere']);
+        $page = self::EVENT . '_NOR';
+        $this->assertSame([['resultado', $page, ['coluna "Tempo"']], ['prova', 'CHV', ['quem participa']]], $places(self::use($preview, 'inputs', '0')));
+        $this->assertSame([['resultado', $page, ['coluna "Tempo"']]], $places(self::use($preview, 'inputs', '2')), 'in "Depois", $PEN is the column before it');
+        $this->assertSame([['resultado', $page, ['desempate']]], $places(self::use($preview, 'inputs', '3')));
+        $this->assertSame([
+            ['resultado', self::EVENT . '_GER', ['coluna "Pontos"']], ['resultado', $page, ['classificação']], ['prova', 'CHV', ['critério "Pontos"']],
+        ], $places(self::use($preview, 'pontos', 'NORPTS')));
+    }
+
+    /** A repeated group gives T_1, T_2 and the list of them. Each is counted apart: with fewer repetitions, only the last ones go. */
+    public function testARepeatedGroup(): void
+    {
+        $this->world->putScore('NOR', 5, ['T_1' => 5, 'T_2' => 6]);
+        $this->world->putScore('NOR', 6, ['T_1' => 7, 'T_2' => null]);
+        $page = $this->open('prova', 'NOR');
+
+        $preview = $this->press('check', $page, [
+            'text' => '{"inputs": [{"repetir": 2, "nome": "Volta", "inputs": [{"code": "T", "name": "Tempo", "type": "number"}, {"code": "D", "name": "D", "type": "number"}]}], "vars": {"M": "MENOR($T_lista) + $T_2"}, "pontos": {}}',
+            'preview' => ['car' => 1],
+        ])['preview'];
+
+        $field = self::use($preview, 'inputs', '0', 'inputs', '0');
+        $this->assertSame([2, ['T_1' => 2, 'T_2' => 1]], [$field['cars'], $field['scores']]);
+        $this->assertSame([['path' => ['vars', 'M'], 'names' => ['T_2', 'T_lista']]], $field['formulas']);
+        $this->assertSame([2, $field['formulas']], [self::use($preview, 'inputs', '0')['cars'], self::use($preview, 'inputs', '0')['formulas']]);
+        $this->assertSame(0, self::use($preview, 'inputs', '0', 'inputs', '1')['cars']);
+    }
+
+    /** In a rolling prova a car has a list of entries: it counts once, however many it has. */
+    public function testScoresInARollingProva(): void
+    {
+        $this->world->putScore('ROL', 8, ['entries' => [['PTS' => 3, 'MOT' => 'Excesso', 'ts' => 1000], ['PTS' => 2, 'ts' => 1001]]]);
+
+        $preview = $this->open('prova', 'ROL')['preview'];
+
+        $this->assertSame([1, 1], [self::use($preview, 'inputs', '0')['cars'], self::use($preview, 'inputs', '1')['cars']]);
+    }
+
+    // --- A prova that is being created --------------------------------------------------
+
+    /**
+     * It has no scores, and at first not even a code. The editor still shows
+     * the judge's form, checks the formulas, and works out numbers to try.
+     */
+    public function testAProvaThatDoesNotExistYet(): void
+    {
+        $check = fn(?string $id): Answer => $this->call('POST', self::NEW_PROVA, [
+            'action' => 'check', 'id' => $id, 'name' => '', 'provas' => [], 'preview' => ['car' => 3, 'values' => ['T' => '5']],
+            'text' => '{"inputs": [{"code": "T", "name": "Tempo", "type": "number"}], "pontos": {"P": "2 * $T", "Q": "$T +"}}',
+        ], $this->admin);
+
+        $answer = $check(null);
+        $this->assertSame(200, $answer->status);
+        $body = self::json($answer);
+        $this->assertSame([['pontos', 'Q']], $body['problems'][0]['paths']);
+        $this->assertSame(['T'], array_column($body['preview']['form']['fields'], 'code'));
+        $this->assertSame([10, null], array_column($body['preview']['car']['steps'], 'result'));
+        $this->assertSame([3, false], [$body['preview']['car']['number'], $body['preview']['car']['has_score']]);
+        $this->assertCount(44, $body['preview']['cars'], 'every car that is present');
+
+        $this->assertSame(422, $check('sem espaço')->status);
+        $this->assertSame(422, $this->call('POST', self::NEW_PROVA, ['action' => 'create', 'id' => null, 'name' => 'X', 'provas' => [], 'text' => '{}'], $this->admin)->status);
+    }
+
+    // --- Who may see it -----------------------------------------------------------------
+
+    /**
+     * The preview shows scores and points, some not published yet. So it opens
+     * for exactly those who may configure THIS prova, and nobody else.
+     */
+    public function testWhoMayNotConfigureTheProvaSeesNothing(): void
+    {
+        $page = $this->open('prova', 'NOR');
+        $person = $this->world->judge;  // may type scores in NOR, and nothing else
+        $ask = fn(string $address, array $more = []): int => $this->call('POST', $address, $more + [
+            'action' => 'check', 'name' => 'X', 'provas' => [], 'text' => $page['text'], 'preview' => ['car' => 1],
+        ], $person)->status;
+
+        $this->assertSame(403, $ask(self::address('prova', 'NOR')), 'a judge of this prova');
+        $this->assertSame(403, $this->call('GET', self::address('prova', 'NOR'), judge: $person)->status);
+        $this->assertSame(403, $ask(self::NEW_PROVA, ['id' => null]));
+
+        // No role of the site gives one prova alone, but one can be made. Theirs is ROL.
+        $this->world->execute("INSERT INTO role (code, name, is_system, allowed_scope_types) VALUES ('zz_configures_a_prova', 'Teste', 0, 'prova')");
+        try {
+            $this->world->execute("INSERT INTO role_permission (role_id, permission) SELECT role_id, 'prova.configure' FROM role WHERE code = 'zz_configures_a_prova'");
+            $this->world->letJudgeScore('ROL', 'zz_configures_a_prova');
+            // What they may do was read already, and is kept until the request ends.
+            Authorization::useServices(RbacServices::create(Propel::getWriteConnection('resultados'), new SystemClock()));
+            $this->assertSame(200, $ask(self::address('prova', 'ROL')), 'their own');
+            $this->assertSame(403, $ask(self::address('prova', 'NOR')), 'another prova of the event');
+            $this->assertSame(403, $ask('/api/app/config/prova?evt=26BR&p=AVF'), 'another event');
+            $this->assertSame(403, $ask(self::NEW_PROVA, ['id' => null]), 'a new one takes the whole event');
+        } finally {
+            Authorization::useServices(null);
+            $this->world->execute("DELETE user_role FROM user_role JOIN role USING (role_id) WHERE role.code = 'zz_configures_a_prova'");
+            $this->world->execute("DELETE role, role_permission FROM role LEFT JOIN role_permission USING (role_id) WHERE role.code = 'zz_configures_a_prova'");
+        }
     }
 }

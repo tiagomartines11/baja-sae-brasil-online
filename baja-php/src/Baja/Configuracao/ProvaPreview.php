@@ -18,8 +18,9 @@ use Throwable;
 
 /**
  * What the prova editor shows next to a config that is being written: the
- * form the judge would get, the names each formula can use, and one car's
- * calculation, step by step, with the numbers it has or others to try.
+ * form the judge would get, the names each formula can use, who uses each
+ * name, and one car's calculation, step by step, with the numbers it has or
+ * others to try.
  *
  * Nothing is stored, and nothing is decided here: the form is the score
  * screens' own (ScoreSheet), numbers to try become values as in a judge's
@@ -64,6 +65,7 @@ final class ProvaPreview
             return [
                 'form' => $form,
                 'formulas' => self::formulas($prova, $entries),
+                'uses' => NameUses::of($prova, $entries),
                 'cars' => array_values(array_map(static fn(Equipe $team): array => [
                     'number' => (int) $team->getEquipeId(),
                     'team' => (string) $team->getEquipe(),
