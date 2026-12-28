@@ -281,9 +281,10 @@ export class Selecao {
     // Not every two of those who wait can do the same work on the same day. A few tries are enough.
     for (const [atividade, dia] of [activities.at(-1)!.id, activities[0]!.id].flatMap((a) => days.map((d) => [a, d] as const))) {
       const line = await this.#escrever(linha([atividade], dia))
+      const { limit, with_place, open } = await this.#espera()
+      if (!open.some((l) => l.line === line)) continue // In the evening, today's work is over, and nobody is called for it.
       const [um, outro] = await this.#livresPara(line)
       if (um === undefined || outro === undefined) continue
-      const { limit, with_place } = await this.#espera()
       const mudarLimite = (seen: number | null, novo: number | null): Promise<unknown> => r.mandar('mudar o limite de pessoas', 'round/limit', { seen, limit: novo })
       await mudarLimite(limit, with_place + 1)
       const valeram = (await Promise.all([this.#chamar(um, line, r.uma, PODE_RECUSAR), this.#chamar(outro, line, r.outra, PODE_RECUSAR)])).filter(Boolean).length
