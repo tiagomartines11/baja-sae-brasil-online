@@ -1,0 +1,230 @@
+{
+  "about": "The ready-made formulas of the prova editor. In the tests ACE is one of 'Comparar os carros' and PEN only takes zero or less. baja-web/src/lib/screens/configurar/readyFormulas.spec.ts makes each formula from the answers; baja-php/tests/Unit/Configuracao/ReadyFormulasTest.php works it out for each car.",
+  "functions": ["MENOR", "MAIOR", "CONTAR", "ROUND", "MAX", "MIN", "ABS", "CEIL", "FLOOR"],
+  "cases": [
+    {
+      "why": "the lowest time, whatever is empty",
+      "id": "melhor",
+      "answers": {"from": ["T_1", "T_2"], "best": "lower"},
+      "formula": "MENOR([$T_1, $T_2])",
+      "compare": null,
+      "cars": [
+        {"values": {"T_1": 12.5, "T_2": 10}, "result": 10},
+        {"values": {"T_1": null, "T_2": 11}, "result": 11},
+        {"values": {"T_1": null, "T_2": null}, "result": null},
+        {"values": {}, "result": null}
+      ]
+    },
+    {
+      "why": "the longest distance",
+      "id": "melhor",
+      "answers": {"from": ["D_1", "D_2"], "best": "higher"},
+      "formula": "MAIOR([$D_1, $D_2])",
+      "compare": null,
+      "cars": [
+        {"values": {"D_1": 3, "D_2": 7.5}, "result": 7.5},
+        {"values": {"D_1": null, "D_2": 0}, "result": 0},
+        {"values": {}, "result": null}
+      ]
+    },
+    {
+      "why": "a time, the cones and the doors",
+      "id": "penalidades",
+      "answers": {"time": "T", "each": {"C": "5", "G": "10", "T": ""}},
+      "formula": "$T === null || $T == 9999 ? $T : $T + 5 * $C + 10 * $G",
+      "compare": null,
+      "cars": [
+        {"values": {"T": 40, "C": 2, "G": 1}, "result": 60},
+        {"values": {"T": 40.5, "C": null, "G": null}, "result": 40.5},
+        {"values": {"T": null, "C": 2, "G": 1}, "result": null},
+        {"values": {"T": 9999, "C": 2, "G": 1}, "result": 9999}
+      ]
+    },
+    {
+      "why": "seconds with a comma",
+      "id": "penalidades",
+      "answers": {"time": "T", "each": {"C": "2,5"}},
+      "formula": "$T === null || $T == 9999 ? $T : $T + 2.5 * $C",
+      "compare": null,
+      "cars": [
+        {"values": {"T": 40, "C": 2}, "result": 45}
+      ]
+    },
+    {
+      "why": "between the worst and the best time, not compared before",
+      "id": "entre",
+      "answers": {"value": "T", "best": "lower", "points": "60", "limit": ""},
+      "formula": "$T > 0 ? ($T <= $Tmin ? 60 : ($T >= $Tmax ? 0 : 60 * ($Tmax - $T) / ($Tmax - $Tmin))) : 0",
+      "compare": "T",
+      "cars": [
+        {"values": {"T": 10, "Tmin": 10, "Tmax": 20}, "result": 60},
+        {"values": {"T": 15, "Tmin": 10, "Tmax": 20}, "result": 30},
+        {"values": {"T": 20, "Tmin": 10, "Tmax": 20}, "result": 0},
+        {"values": {"T": null, "Tmin": 10, "Tmax": 20}, "result": 0},
+        {"values": {"T": 0, "Tmin": 10, "Tmax": 20}, "result": 0},
+        {"values": {"T": 9999, "Tmin": 10, "Tmax": 20}, "result": 0},
+        {"values": {"T": 10, "Tmin": 10, "Tmax": 10}, "result": 60},
+        {"values": {"T": 9999, "Tmin": 10, "Tmax": 10}, "result": 0},
+        {"values": {"T": null, "Tmin": null, "Tmax": null}, "result": 0},
+        {"values": {"T": 9999, "Tmin": null, "Tmax": null}, "result": 0}
+      ]
+    },
+    {
+      "why": "no points from one and a half times the best",
+      "id": "entre",
+      "answers": {"value": "ACE", "best": "lower", "points": "60", "limit": "1,5"},
+      "formula": "$ACE > 0 ? ($ACE <= $ACEmin ? 60 : ($ACE >= MIN($ACEmax, 1.5 * $ACEmin) ? 0 : 60 * (MIN($ACEmax, 1.5 * $ACEmin) - $ACE) / (MIN($ACEmax, 1.5 * $ACEmin) - $ACEmin))) : 0",
+      "compare": null,
+      "cars": [
+        {"values": {"ACE": 10, "ACEmin": 10, "ACEmax": 40}, "result": 60},
+        {"values": {"ACE": 12.5, "ACEmin": 10, "ACEmax": 40}, "result": 30},
+        {"values": {"ACE": 15, "ACEmin": 10, "ACEmax": 40}, "result": 0},
+        {"values": {"ACE": 40, "ACEmin": 10, "ACEmax": 40}, "result": 0},
+        {"values": {"ACE": 10, "ACEmin": 10, "ACEmax": 10}, "result": 60},
+        {"values": {"ACE": null, "ACEmin": 10, "ACEmax": 40}, "result": 0}
+      ]
+    },
+    {
+      "why": "the highest speed is the best",
+      "id": "entre",
+      "answers": {"value": "D", "best": "higher", "points": "30", "limit": ""},
+      "formula": "$D === null || $D == 9999 ? 0 : ($D >= $Dmax ? 30 : ($D <= $Dmin ? 0 : 30 * ($D - $Dmin) / ($Dmax - $Dmin)))",
+      "compare": "D",
+      "cars": [
+        {"values": {"D": 50, "Dmin": 30, "Dmax": 50}, "result": 30},
+        {"values": {"D": 40, "Dmin": 30, "Dmax": 50}, "result": 15},
+        {"values": {"D": 0, "Dmin": 30, "Dmax": 50}, "result": 0},
+        {"values": {"D": 0, "Dmin": 50, "Dmax": 50}, "result": 0},
+        {"values": {"D": 50, "Dmin": 50, "Dmax": 50}, "result": 30},
+        {"values": {"D": null, "Dmin": null, "Dmax": null}, "result": 0}
+      ]
+    },
+    {
+      "why": "the highest is the best, with a limit",
+      "id": "entre",
+      "answers": {"value": "D", "best": "higher", "points": "30", "limit": "2"},
+      "formula": "$D === null || $D == 9999 ? 0 : ($D >= $Dmax ? 30 : ($D <= MAX($Dmin, $Dmax / 2) ? 0 : 30 * ($D - MAX($Dmin, $Dmax / 2)) / ($Dmax - MAX($Dmin, $Dmax / 2))))",
+      "compare": "D",
+      "cars": [
+        {"values": {"D": 60, "Dmin": 10, "Dmax": 60}, "result": 30},
+        {"values": {"D": 45, "Dmin": 10, "Dmax": 60}, "result": 15},
+        {"values": {"D": 30, "Dmin": 10, "Dmax": 60}, "result": 0}
+      ]
+    },
+    {
+      "why": "laps, in proportion to who did most",
+      "id": "proporcional",
+      "answers": {"value": "D", "best": "higher", "points": "400"},
+      "formula": "$D > 0 && $D != 9999 ? 400 * $D / $Dmax : 0",
+      "compare": "D",
+      "cars": [
+        {"values": {"D": 20, "Dmax": 20}, "result": 400},
+        {"values": {"D": 5, "Dmax": 20}, "result": 100},
+        {"values": {"D": 0, "Dmax": null}, "result": 0},
+        {"values": {"D": 0, "Dmax": 0}, "result": 0},
+        {"values": {"D": null, "Dmax": 20}, "result": 0}
+      ]
+    },
+    {
+      "why": "a time, in proportion to the best",
+      "id": "proporcional",
+      "answers": {"value": "ACE", "best": "lower", "points": "50"},
+      "formula": "$ACE > 0 && $ACE != 9999 ? 50 * $ACEmin / $ACE : 0",
+      "compare": null,
+      "cars": [
+        {"values": {"ACE": 10, "ACEmin": 10}, "result": 50},
+        {"values": {"ACE": 20, "ACEmin": 10}, "result": 25},
+        {"values": {"ACE": null, "ACEmin": 10}, "result": 0},
+        {"values": {"ACE": 9999, "ACEmin": 10}, "result": 0}
+      ]
+    },
+    {
+      "why": "zero for who was late or disqualified",
+      "id": "zero",
+      "answers": {"when": {"DESCLAS": "SIM", "ATRASO": "SIM", "FREIO": ""}, "value": "NOTA"},
+      "formula": "$DESCLAS == 'SIM' || $ATRASO == 'SIM' || $NOTA === null ? 0 : $NOTA",
+      "compare": null,
+      "cars": [
+        {"values": {"DESCLAS": "NÃO", "ATRASO": "NÃO", "NOTA": 8.5}, "result": 8.5},
+        {"values": {"DESCLAS": "SIM", "ATRASO": "NÃO", "NOTA": 8.5}, "result": 0},
+        {"values": {"DESCLAS": null, "ATRASO": "SIM", "NOTA": 8.5}, "result": 0},
+        {"values": {"DESCLAS": null, "ATRASO": null, "NOTA": 8.5}, "result": 8.5},
+        {"values": {"DESCLAS": null, "ATRASO": null, "NOTA": null}, "result": 0}
+      ]
+    },
+    {
+      "why": "the sum of some items",
+      "id": "soma",
+      "answers": {"from": ["C", "G"], "sign": "plus"},
+      "formula": "$C + $G",
+      "compare": null,
+      "cars": [
+        {"values": {"C": 2, "G": 3}, "result": 5},
+        {"values": {"C": 2, "G": null}, "result": 2},
+        {"values": {}, "result": 0}
+      ]
+    },
+    {
+      "why": "penalties, one of which is already negative",
+      "id": "soma",
+      "answers": {"from": ["C", "PEN"], "sign": "minus"},
+      "formula": "0 - $C + $PEN",
+      "compare": null,
+      "cars": [
+        {"values": {"C": 2, "PEN": -3}, "result": -5},
+        {"values": {"C": null, "PEN": null}, "result": 0}
+      ]
+    },
+    {
+      "why": "points for the first three",
+      "id": "colocacao",
+      "answers": {"place": "COL", "points": "50; 40;32,5", "others": ""},
+      "formula": "$COL == 1 ? 50 : ($COL == 2 ? 40 : ($COL == 3 ? 32.5 : 0))",
+      "compare": null,
+      "cars": [
+        {"values": {"COL": 1}, "result": 50},
+        {"values": {"COL": 2}, "result": 40},
+        {"values": {"COL": 3}, "result": 32.5},
+        {"values": {"COL": 4}, "result": 0},
+        {"values": {"COL": null}, "result": 0}
+      ]
+    },
+    {
+      "why": "and some for everybody else who has a place",
+      "id": "colocacao",
+      "answers": {"place": "COL", "points": "50;40", "others": "5"},
+      "formula": "$COL > 0 ? ($COL == 1 ? 50 : ($COL == 2 ? 40 : 5)) : 0",
+      "compare": null,
+      "cars": [
+        {"values": {"COL": 1}, "result": 50},
+        {"values": {"COL": 30}, "result": 5},
+        {"values": {"COL": null}, "result": 0}
+      ]
+    },
+    {
+      "why": "approved only with everything right",
+      "id": "aprovado",
+      "answers": {"when": {"FREIO": "OK", "OBSTAC": "D'ÁGUA"}},
+      "formula": "$FREIO === null && $OBSTAC === null ? null : ($FREIO == 'OK' && $OBSTAC == 'D\\'ÁGUA' ? 'APROVADO' : 'REPROVADO')",
+      "compare": null,
+      "cars": [
+        {"values": {"FREIO": "OK", "OBSTAC": "D'ÁGUA"}, "result": "APROVADO"},
+        {"values": {"FREIO": "OK", "OBSTAC": null}, "result": "REPROVADO"},
+        {"values": {"FREIO": "NOK", "OBSTAC": "D'ÁGUA"}, "result": "REPROVADO"},
+        {"values": {"FREIO": null, "OBSTAC": null}, "result": null}
+      ]
+    },
+    {
+      "why": "points less penalties of both kinds",
+      "id": "menos",
+      "answers": {"value": "NOTA", "from": ["C", "PEN"]},
+      "formula": "ROUND(MAX($NOTA - $C + $PEN, 0), 2)",
+      "compare": null,
+      "cars": [
+        {"values": {"NOTA": 10, "C": 1, "PEN": -2.555}, "result": 6.45},
+        {"values": {"NOTA": 2, "C": 5, "PEN": null}, "result": 0},
+        {"values": {"NOTA": null, "C": null, "PEN": null}, "result": 0}
+      ]
+    }
+  ]
+}

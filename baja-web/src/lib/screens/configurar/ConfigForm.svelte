@@ -22,6 +22,7 @@
 		text = $bindable(),
 		eventProvas,
 		problems,
+		checkedText,
 		note,
 		nameError,
 		preview,
@@ -39,6 +40,8 @@
 		eventProvas: { id: string; name: string }[];
 		/** Null before the first check. */
 		problems: Problem[] | null;
+		/** The text they are about. */
+		checkedText: string | null;
 		note: string;
 		nameError: string;
 		/** For a prova: what the editor shows next to it, and how it asks while somebody types. */
@@ -105,6 +108,7 @@
 		bind:this={provaEditor}
 		bind:text
 		{problems}
+		{checkedText}
 		{note}
 		{preview}
 		{ask}

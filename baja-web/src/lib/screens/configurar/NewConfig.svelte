@@ -50,6 +50,7 @@
 	let sourceMessage = $state('');
 
 	let problems = $state.raw<Problem[] | null>(null);
+	let checkedText = $state<string | null>(null);
 	let note = $state('Ainda não conferido.');
 	let errors = $state.raw<Record<string, string>>({});
 	let message = $state('');
@@ -100,6 +101,7 @@
 			({ name, provas, text } = start);
 			copied = { event, id: chosen };
 			problems = null;
+			checkedText = null;
 			note = 'Ainda não conferido.';
 			sourceMessage = `O texto abaixo é uma cópia de ${source.name || chosen}.`;
 		} catch (cause) {
@@ -138,6 +140,7 @@
 				return;
 			}
 			problems = answer.problems;
+			checkedText = sent.text;
 			note = `Conferido às ${clock()}.`;
 			const blocking = answer.problems.filter((problem) => problem.blocks);
 			if (blocking.length === 0) {
@@ -163,6 +166,7 @@
 			: session.send<ConfigAnswer>('POST', newPath(list.event.id, kind), { action: 'check', id: null, name: '', provas: [], text: about, copied_from: copied, preview: asked });
 	function onlive(found: Problem[], about: string) {
 		problems = found;
+		checkedText = about;
 		note = about === text ? `Conferido às ${clock()}.` : 'O texto mudou depois desta conferência.';
 	}
 
@@ -210,7 +214,7 @@
 	</div>
 </div>
 
-<ConfigForm bind:this={form} event={list.event.id} {kind} id={null} preview={null} {ask} {onlive} bind:name bind:provas bind:text eventProvas={list.event_provas} {problems} {note} nameError={errors.name ?? ''} />
+<ConfigForm bind:this={form} event={list.event.id} {kind} id={null} preview={null} {ask} {onlive} bind:name bind:provas bind:text eventProvas={list.event_provas} {problems} {checkedText} {note} nameError={errors.name ?? ''} />
 
 <div class="save">
 	<button type="button" class="button primary" aria-disabled={busy} onclick={() => send('check')}>{busy && review === null ? 'Conferindo…' : 'Conferir e criar'}</button>

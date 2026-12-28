@@ -81,7 +81,7 @@
 {:else}
 	<div class="grid">
 		<div>
-			<label for="{id}-code">Código</label>
+			<label for="{id}-code">Código do campo</label>
 			<!-- Taken when the person leaves it: or presses Enter: letter by letter, every half code would be a change of its own. -->
 			<input
 				bind:this={codeBox}
@@ -109,7 +109,7 @@
 			<p class="help"></p>
 		</div>
 		<div class="wide">
-			<label for="{id}-name">Nome</label>
+			<label for="{id}-name">Nome do campo</label>
 			<input id="{id}-name" type="text" autocomplete="off" value={item.name} oninput={(event) => set('name', JSON.stringify(event.currentTarget.value))} aria-describedby="{id}-name-help" />
 			<p class="help" id="{id}-name-help">O que o juiz lê.</p>
 		</div>

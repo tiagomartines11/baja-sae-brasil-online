@@ -44,11 +44,15 @@ export class LiveCheck {
 		this.about = about;
 	}
 
-	/** Asks soon, if it is not known yet. A newer question takes the place of one still waiting. */
-	want(question: Question, wait = TYPING_STOPPED_MS): void {
+	/**
+	 * Asks soon. A newer question takes the place of one still waiting.
+	 *
+	 * @param isShown what the screen says is about this text: then, asked once is enough
+	 */
+	want(question: Question, isShown: boolean, wait = TYPING_STOPPED_MS): void {
 		clearTimeout(this.#timer);
 		this.#wanted = null;
-		if (!this.hasFailed && this.#running === null && this.about !== null && isSame(this.about, question)) return;
+		if (isShown && !this.hasFailed && this.#running === null && this.about !== null && isSame(this.about, question)) return;
 		this.#wanted = question;
 		this.#timer = setTimeout(() => void this.#go(), wait);
 	}
@@ -88,7 +92,7 @@ export class LiveCheck {
 			this.#onanswer(answer.problems, question);
 		} catch {
 			this.hasFailed = true;
-			if (this.#wanted === null) this.want(question, TRY_AGAIN_MS);
+			if (this.#wanted === null) this.want(question, false, TRY_AGAIN_MS);
 		} finally {
 			this.#running = null;
 		}

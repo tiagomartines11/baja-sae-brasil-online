@@ -6,11 +6,11 @@
 
 	type Step = (typeof car.steps)[number];
 	let box = $state<HTMLElement>();
-	// To the chosen formula, inside this panel only.
+	// To the chosen formula, inside this panel only; the panel is what the places are measured from.
 	$effect(() => {
 		const step = selected === '' ? null : box?.querySelector<HTMLElement>(`[data-step="${CSS.escape(selected)}"]`);
 		const panel = box?.parentElement;
-		if (step && panel) panel.scrollTop = step.offsetTop - panel.offsetTop - panel.clientHeight / 3;
+		if (step && panel) panel.scrollTop = step.offsetTop - panel.clientHeight / 3;
 	});
 
 	function withNumbers(step: Step): string {

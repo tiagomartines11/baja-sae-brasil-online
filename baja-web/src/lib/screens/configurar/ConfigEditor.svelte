@@ -228,12 +228,14 @@
 	<Notice kind="warn" title="Este evento está finalizado">Salvar muda resultados já publicados. Cada vez que você salvar, será preciso dizer o motivo.</Notice>
 {/if}
 
-<div class="tools">
+<div class="tools" class:withSave={kind === 'prova'}>
 	<button type="button" class="button" onclick={() => (window_ = 'history')}>Histórico</button>
 	{#if kind !== 'menu'}
 		<button type="button" class="button" onclick={() => ((backupMessage = ''), (window_ = 'backups'))}>Backups</button>
 		<a class="button" href={newAddress(config.event.id, kind, source)}>Fazer uma cópia</a>
 	{/if}
+	<!-- The prova editor is taller than most screens: its button stays on top. -->
+	{#if kind === 'prova'}{@render saving()}{/if}
 </div>
 
 {#snippet saving()}
@@ -242,8 +244,6 @@
 		<p class={messageKind} role="status">{message || (isChanged ? 'Há mudanças que ainda não foram salvas.' : '')}</p>
 	</div>
 {/snippet}
-<!-- The prova editor is taller than most screens: its button stays on top. -->
-{#if kind === 'prova'}{@render saving()}{/if}
 <ConfigForm
 	bind:this={form}
 	event={config.event.id}
@@ -254,6 +254,7 @@
 	bind:text
 	eventProvas={config.event_provas}
 	{problems}
+	checkedText={checked.text}
 	{note}
 	{nameError}
 	preview={first.preview}
@@ -303,6 +304,13 @@
 	}
 	.save .button {
 		min-width: 176px;
+	}
+	.withSave {
+		align-items: center;
+	}
+	.withSave .save {
+		flex: 1 1 340px;
+		margin-top: 0;
 	}
 	/* Room for two lines, always there. */
 	.save p {

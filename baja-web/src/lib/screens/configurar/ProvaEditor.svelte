@@ -51,6 +51,8 @@
 		type PreviewAsked,
 		type Use
 	} from './provaModel.ts';
+	import ReadyDialog from './ReadyDialog.svelte';
+	import { sourcesFor, type Built, type ReadyFormula } from './readyFormulas.ts';
 	import RenameDialog, { type Change } from './RenameDialog.svelte';
 	import { count, useText } from './texts.ts';
 	import { UndoStack } from './undo.ts';
@@ -58,6 +60,7 @@
 	let {
 		text = $bindable(),
 		problems,
+		checkedText,
 		note,
 		preview,
 		countingPage,
@@ -68,6 +71,8 @@
 		text: string;
 		/** Of the last check, whoever asked for it; null before the first. */
 		problems: Problem[] | null;
+		/** The text they are about. */
+		checkedText: string | null;
 		note: string;
 		/** Of the text it opens with, when the server already sent it. */
 		preview: Preview | null;
@@ -234,8 +239,9 @@
 
 	$effect(() => {
 		const question = { text, asked };
+		const isShown = checkedText === text;
 		untrack(() => {
-			live.want(question, isPress ? 0 : undefined);
+			live.want(question, isShown, isPress ? 0 : undefined);
 			isPress = false;
 		});
 	});
@@ -392,6 +398,14 @@
 		await tick();
 		formulaSettings?.focus();
 	}
+
+	let isReadyOpen = $state(false);
+	/** In the chosen formula when it is still empty; otherwise a new one. All of it is undone in one go. */
+	function useReady({ group, name }: ReadyFormula, { formula, compare }: Built) {
+		const empty = chosenFormula?.group === group && chosenFormula.formula === '' ? chosenFormula.path : null;
+		const before = compare === null ? json : readJson(addFormula(json, 'min_max', compare, `$${compare}`).text);
+		put(empty ? { text: setFormula(before, empty, formula), path: empty } : addFormula(before, group, name, formula));
+	}
 </script>
 
 <div class="bar">
@@ -461,6 +475,7 @@
 				problems={found}
 				onselect={chooseFormula}
 				onnew={addNewFormula}
+				onready={() => (isReadyOpen = true)}
 				onremove={() => chosenFormula && remove('formula', chosenFormula.path, chosenFormula.name)}
 			/>
 			{@render elsewhere()}
@@ -538,6 +553,7 @@
 	{/if}
 {/snippet}
 
+<ReadyDialog isOpen={isReadyOpen} sourcesOf={(group) => sourcesFor(group, fields, formulas, json.names(['posicoes']))} onuse={useReady} onclose={() => (isReadyOpen = false)} />
 <RenameDialog change={pending} onclose={() => (pending = null)} />
 
 <style>

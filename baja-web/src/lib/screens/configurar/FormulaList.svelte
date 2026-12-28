@@ -10,6 +10,7 @@
 		problems,
 		onselect,
 		onnew,
+		onready,
 		onremove
 	}: {
 		items: FormulaItem[];
@@ -18,6 +19,8 @@
 		problems: Problem[];
 		onselect: (path: Path) => void;
 		onnew: (group: FormulaGroup) => void;
+		/** Opens "Fórmulas prontas". */
+		onready: () => void;
 		onremove: () => void;
 	} = $props();
 
@@ -29,6 +32,7 @@
 </script>
 
 <div class="tools">
+	<button type="button" class="button" onclick={onready}>Fórmulas prontas</button>
 	<button type="button" class="button" disabled={selected === ''} onclick={onremove}>Remover fórmula</button>
 </div>
 <div class="list" bind:this={box}>

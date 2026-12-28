@@ -1,28 +1,7 @@
 <!-- The formula chosen in "Fórmulas": its name, its text, what the server says of it, and what it can use. -->
-<script lang="ts" module>
-	/**
-	 * The functions worth showing: what is written, and where the cursor goes
-	 * ("|"). The server knows a few more (Baja\Formula\Allowlist); the tests
-	 * check that it knows all of these.
-	 */
-	export const FUNCTIONS: [insert: string, help: string][] = [
-		['MENOR([|])', 'O menor valor, sem contar os vazios'],
-		['MAIOR([|])', 'O maior valor, sem contar os vazios'],
-		['CONTAR([|])', 'Quantos valores não estão vazios'],
-		['ROUND(|, 2)', 'Arredonda, aqui para 2 casas'],
-		['MAX(|, 0)', 'O maior de dois números: aqui, nunca abaixo de zero'],
-		['MIN(|, 0)', 'O menor de dois números'],
-		['ABS(|)', 'Sem o sinal'],
-		['CEIL(|)', 'Arredonda para cima'],
-		['FLOOR(|)', 'Arredonda para baixo'],
-		['(| ? 1 : 0)', 'Se for verdade, o primeiro; se não, o segundo'],
-		['| === null', 'Está vazio?'],
-		["| == 'SIM'", 'É igual a este texto?']
-	];
-</script>
-
 <script lang="ts">
 	import type { Problem } from './configApi.ts';
+	import { FUNCTIONS } from './formulaFunctions.ts';
 	import { keyOf, type FormulaItem, type UsableNames } from './provaModel.ts';
 
 	let {
@@ -86,7 +65,7 @@
 {#if item.formula === null}
 	<p>O que há em {item.name} não é uma fórmula, e fica como está. <button type="button" class="link" onclick={online}>Ver no JSON</button></p>
 {:else}
-	<label for="{id}-name">Nome</label>
+	<label for="{id}-name">Nome da fórmula</label>
 	<input
 		bind:this={nameBox}
 		id="{id}-name"
