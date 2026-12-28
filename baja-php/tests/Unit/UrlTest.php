@@ -72,7 +72,7 @@ final class UrlTest extends TestCase
     {
         $root = dirname(__DIR__, 2);
         $found = 0;
-        foreach (['src', 'juiz', 'resultados', 'fila', 'certificado', 'api'] as $dir) {
+        foreach (['src', 'juiz', 'resultados', 'certificado', 'api'] as $dir) {
             if (!is_dir("$root/$dir")) {
                 continue;
             }

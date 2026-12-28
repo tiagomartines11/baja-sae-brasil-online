@@ -16,7 +16,7 @@ use Throwable;
  * Where an event sits decides whose grants reach it, and a grant on a place
  * that is deleted must not wait there for the id to be used again. So the
  * pages that create, move or delete one (juiz/evento.php,
- * juiz/clonar_evento.php, juiz/prova.php, juiz/fila.php) do it through here, and each
+ * juiz/clonar_evento.php, juiz/prova.php, Baja\Fila\QueueSettings) do it through here, and each
  * change is written in ONE transaction with what goes with it:
  *
  *   created   the event row, and an 'evento.create' audit row;
