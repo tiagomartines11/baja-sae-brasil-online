@@ -81,6 +81,10 @@ test('the links to the other sites stay on this domain', async ({ page, site }) 
 	const certificates = page.locator('a', { hasText: 'Certificados' });
 	if (site.certificates === null) await expect(certificates).toHaveCount(0);
 	else await expect(certificates.first()).toHaveAttribute('href', site.certificates);
+	// So are the notifications and the official clock, in the menu's panel.
+	for (const label of ['Notificações', 'Relógio Oficial']) {
+		await expect(page.locator('a', { hasText: label })).toHaveCount(site.program === 'BAJA' ? 1 : 0);
+	}
 });
 
 test('the bar fits in every window, also the narrowest', async ({ page, site, isMobile }) => {
