@@ -111,6 +111,11 @@
     <column name="dados" phpName="Dados" type="LONGVARCHAR" sqlType="json" />
     <column name="vars" phpName="Vars" type="LONGVARCHAR" sqlType="json" />
     <column name="pontos" phpName="Pontos" type="LONGVARCHAR" sqlType="json" />
+    <!-- How many times a PERSON saved this car's score (BAJAAPP-136). The
+         entry form carries the number it was opened with, and a save is
+         refused when it has moved since. Working the points out and the lap
+         counting never change it. Only Baja\Notas writes it. -->
+    <column name="versao" phpName="Versao" type="INTEGER" sqlType="int unsigned" required="true" defaultValue="0"/>
     <foreign-key foreignTable="prova" name="input_evento_id_prova_id" onDelete="CASCADE" onUpdate="CASCADE">
       <reference local="evento_id" foreign="evento_id"/>
       <reference local="prova_id" foreign="prova_id"/>
@@ -131,6 +136,60 @@
       <parameter name="Engine" value="InnoDB"/>
     </vendor>
   </table>
+  <!-- Provas whose points have to be worked out again (BAJAAPP-136, Baja\Notas\Recalculations).
+       This table and nota_apagada are read and written with plain SQL by
+       Baja\Notas, not through generated model classes, like role and
+       evento_arquivamento: after `propel model:build`, leave their classes
+       (and what they add to Prova, Equipe and loadDatabase.php) out of the
+       commit.
+
+       One row per prova. Every save adds 1 to "pedido" in the same transaction as
+       the typed values; whoever works the points out sets "feito" to the "pedido"
+       they started from. pedido > feito means: the points are outdated.
+       Not columns of prova: changing that row also changes "modificado", the
+       "last updated" time of the results pages. -->
+  <table name="recalculo" idMethod="native" phpName="Recalculo">
+    <column name="evento_id" phpName="EventoId" type="CHAR" size="4" primaryKey="true" required="true"/>
+    <column name="prova_id" phpName="ProvaId" type="CHAR" size="3" primaryKey="true" required="true"/>
+    <column name="pedido" phpName="Pedido" type="BIGINT" required="true" defaultValue="0"/>
+    <column name="feito" phpName="Feito" type="BIGINT" required="true" defaultValue="0"/>
+    <!-- Since when the points are outdated; the once-a-minute check looks at it. -->
+    <column name="pendente_desde" phpName="PendenteDesde" type="TIMESTAMP" sqlType="datetime"/>
+    <!-- Cars whose teams are to be notified once the new points exist: [7, 12]. -->
+    <column name="avisos" phpName="Avisos" type="LONGVARCHAR" sqlType="json"/>
+    <foreign-key foreignTable="prova" name="recalculo_prova" onDelete="CASCADE" onUpdate="CASCADE">
+      <reference local="evento_id" foreign="evento_id"/>
+      <reference local="prova_id" foreign="prova_id"/>
+    </foreign-key>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="latin1"/>
+    </vendor>
+  </table>
+
+  <!-- The version of a car whose score was deleted (BAJAAPP-136, Baja\Notas\Versions).
+       Deleting removes the input row, and its "versao" with it; an empty row left
+       behind would list the car in the results. So the number goes on from here
+       and is never used twice. The row stays after a new score is saved. -->
+  <table name="nota_apagada" idMethod="native" phpName="NotaApagada">
+    <column name="evento_id" phpName="EventoId" type="CHAR" size="4" primaryKey="true" required="true"/>
+    <column name="prova_id" phpName="ProvaId" type="CHAR" size="3" primaryKey="true" required="true"/>
+    <column name="equipe_id" phpName="EquipeId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="versao" phpName="Versao" type="INTEGER" sqlType="int unsigned" required="true"/>
+    <foreign-key foreignTable="prova" name="nota_apagada_prova" onDelete="CASCADE" onUpdate="CASCADE">
+      <reference local="evento_id" foreign="evento_id"/>
+      <reference local="prova_id" foreign="prova_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="equipe" name="nota_apagada_equipe" onDelete="CASCADE" onUpdate="CASCADE">
+      <reference local="evento_id" foreign="evento_id"/>
+      <reference local="equipe_id" foreign="equipe_id"/>
+    </foreign-key>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="latin1"/>
+    </vendor>
+  </table>
+
   <table name="tournament" idMethod="native" phpName="Tournament">
     <column name="evento_id" phpName="EventoId" type="CHAR" size="16" primaryKey="true" required="true"/>
     <column name="prova_id" phpName="ProvaId" type="CHAR" size="3" primaryKey="true" required="true"/>

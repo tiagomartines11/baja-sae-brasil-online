@@ -24,6 +24,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildInputQuery orderByDados($order = Criteria::ASC) Order by the dados column
  * @method     ChildInputQuery orderByVars($order = Criteria::ASC) Order by the vars column
  * @method     ChildInputQuery orderByPontos($order = Criteria::ASC) Order by the pontos column
+ * @method     ChildInputQuery orderByVersao($order = Criteria::ASC) Order by the versao column
  *
  * @method     ChildInputQuery groupByEventoId() Group by the evento_id column
  * @method     ChildInputQuery groupByProvaId() Group by the prova_id column
@@ -31,6 +32,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildInputQuery groupByDados() Group by the dados column
  * @method     ChildInputQuery groupByVars() Group by the vars column
  * @method     ChildInputQuery groupByPontos() Group by the pontos column
+ * @method     ChildInputQuery groupByVersao() Group by the versao column
  *
  * @method     ChildInputQuery leftJoin($relation) Adds a LEFT JOIN clause to the query
  * @method     ChildInputQuery rightJoin($relation) Adds a RIGHT JOIN clause to the query
@@ -71,6 +73,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildInput|null findOneByDados(string $dados) Return the first ChildInput filtered by the dados column
  * @method     ChildInput|null findOneByVars(string $vars) Return the first ChildInput filtered by the vars column
  * @method     ChildInput|null findOneByPontos(string $pontos) Return the first ChildInput filtered by the pontos column
+ * @method     ChildInput|null findOneByVersao(int $versao) Return the first ChildInput filtered by the versao column
  *
  * @method     ChildInput requirePk($key, ?ConnectionInterface $con = null) Return the ChildInput by primary key and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildInput requireOne(?ConnectionInterface $con = null) Return the first ChildInput matching the query and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
@@ -81,6 +84,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildInput requireOneByDados(string $dados) Return the first ChildInput filtered by the dados column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildInput requireOneByVars(string $vars) Return the first ChildInput filtered by the vars column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildInput requireOneByPontos(string $pontos) Return the first ChildInput filtered by the pontos column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
+ * @method     ChildInput requireOneByVersao(int $versao) Return the first ChildInput filtered by the versao column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  *
  * @method     ChildInput[]|Collection find(?ConnectionInterface $con = null) Return ChildInput objects based on current ModelCriteria
  * @psalm-method Collection&\Traversable<ChildInput> find(?ConnectionInterface $con = null) Return ChildInput objects based on current ModelCriteria
@@ -97,6 +101,8 @@ use Propel\Runtime\Exception\PropelException;
  * @psalm-method Collection&\Traversable<ChildInput> findByVars(string|array<string> $vars) Return ChildInput objects filtered by the vars column
  * @method     ChildInput[]|Collection findByPontos(string|array<string> $pontos) Return ChildInput objects filtered by the pontos column
  * @psalm-method Collection&\Traversable<ChildInput> findByPontos(string|array<string> $pontos) Return ChildInput objects filtered by the pontos column
+ * @method     ChildInput[]|Collection findByVersao(int|array<int> $versao) Return ChildInput objects filtered by the versao column
+ * @psalm-method Collection&\Traversable<ChildInput> findByVersao(int|array<int> $versao) Return ChildInput objects filtered by the versao column
  *
  * @method     ChildInput[]|\Propel\Runtime\Util\PropelModelPager paginate($page = 1, $maxPerPage = 10, ?ConnectionInterface $con = null) Issue a SELECT query based on the current ModelCriteria and uses a page and a maximum number of results per page to compute an offset and a limit
  * @psalm-method \Propel\Runtime\Util\PropelModelPager&\Traversable<ChildInput> paginate($page = 1, $maxPerPage = 10, ?ConnectionInterface $con = null) Issue a SELECT query based on the current ModelCriteria and uses a page and a maximum number of results per page to compute an offset and a limit
@@ -196,7 +202,7 @@ abstract class InputQuery extends ModelCriteria
      */
     protected function findPkSimple($key, ConnectionInterface $con)
     {
-        $sql = 'SELECT evento_id, prova_id, equipe_id, dados, vars, pontos FROM input WHERE evento_id = :p0 AND prova_id = :p1 AND equipe_id = :p2';
+        $sql = 'SELECT evento_id, prova_id, equipe_id, dados, vars, pontos, versao FROM input WHERE evento_id = :p0 AND prova_id = :p1 AND equipe_id = :p2';
         try {
             $stmt = $con->prepare($sql);
             $stmt->bindValue(':p0', $key[0], PDO::PARAM_STR);
@@ -485,6 +491,49 @@ abstract class InputQuery extends ModelCriteria
         }
 
         $this->addUsingAlias(InputTableMap::COL_PONTOS, $pontos, $comparison);
+
+        return $this;
+    }
+
+    /**
+     * Filter the query on the versao column
+     *
+     * Example usage:
+     * <code>
+     * $query->filterByVersao(1234); // WHERE versao = 1234
+     * $query->filterByVersao(array(12, 34)); // WHERE versao IN (12, 34)
+     * $query->filterByVersao(array('min' => 12)); // WHERE versao > 12
+     * </code>
+     *
+     * @param mixed $versao The value to use as filter.
+     *              Use scalar values for equality.
+     *              Use array values for in_array() equivalent.
+     *              Use associative array('min' => $minValue, 'max' => $maxValue) for intervals.
+     * @param string|null $comparison Operator to use for the column comparison, defaults to Criteria::EQUAL
+     *
+     * @return $this The current query, for fluid interface
+     */
+    public function filterByVersao($versao = null, ?string $comparison = null)
+    {
+        if (is_array($versao)) {
+            $useMinMax = false;
+            if (isset($versao['min'])) {
+                $this->addUsingAlias(InputTableMap::COL_VERSAO, $versao['min'], Criteria::GREATER_EQUAL);
+                $useMinMax = true;
+            }
+            if (isset($versao['max'])) {
+                $this->addUsingAlias(InputTableMap::COL_VERSAO, $versao['max'], Criteria::LESS_EQUAL);
+                $useMinMax = true;
+            }
+            if ($useMinMax) {
+                return $this;
+            }
+            if (null === $comparison) {
+                $comparison = Criteria::IN;
+            }
+        }
+
+        $this->addUsingAlias(InputTableMap::COL_VERSAO, $versao, $comparison);
 
         return $this;
     }

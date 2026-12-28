@@ -85,7 +85,10 @@ Template::printHeader($prova->getNome());
 // Names, codes and every value a judge saved are text: escaped (Baja\Site\Html).
 $entryLink = 'entry.php?p=' . rawurlencode((string)$_page) . '&t=';
 // The same "Editar" link at both ends of a row, so it is at hand wherever the table is scrolled.
-$editLink = fn($num) => '<td class="dashboard-link"><a class="dashboard-editar" href="'.Html::e($entryLink . rawurlencode((string)$num)).'">Editar</a></td>';
+// Not in a rolling prova: that form knows one value per field, and saving it
+// replaced the car's whole list of entries by one of them (BAJAAPP-136).
+$podeEditar = !$prova->isRolling();
+$editLink = fn($num) => !$podeEditar ? '' : '<td class="dashboard-link"><a class="dashboard-editar" href="'.Html::e($entryLink . rawurlencode((string)$num)).'">Editar</a></td>';
 
 echo '<div class="dashboard-titulo">
         <a class="dashboard-voltar" href="index.php">Voltar</a>
@@ -95,12 +98,12 @@ echo '<div class="dashboard-tabela"><table id="myTable" class="tablesorter">';
 echo '<thead>
         <tr> 
 			<th class="dashboard-numero">#</th>
-			<th>Equipe</th>
-            <th class="sorter-false">Editar</th>';
+			<th>Equipe</th>'.($podeEditar ? '
+            <th class="sorter-false">Editar</th>' : '');
 			foreach ($colunas as $c) {
                 echo '<th>'.Html::e($c->getCode()).'</th>';
             }
-            echo '<th class="sorter-false">Editar</th>
+            echo ($podeEditar ? '<th class="sorter-false">Editar</th>' : '').'
 		</tr>
 		</thead>
 		<tr></tr>

@@ -17,7 +17,7 @@ use Baja\Model\Prova;
  * read it like any other variable, and so do the resultados' columns.
  *
  * Only the Input objects in memory change; whoever runs the stage saves
- * them (Prova::refreshVarsAndPontos() does, with the points). It reads the
+ * them (Prova::workOutPoints() does, with the points). It reads the
  * database (another resultado's ranking), never writes it, so the
  * read-only tools (config check, results snapshots) can run it too.
  *
@@ -30,7 +30,7 @@ final class PositionStage
      * any updatePontos().
      *
      * @param iterable<Input> $inputs the prova's inputs, each with its team
-     *                                (as refreshVarsAndPontos() selects them)
+     *                                (as workOutPoints() selects them)
      */
     public static function apply(Prova $prova, iterable $inputs): void
     {

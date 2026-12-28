@@ -6,8 +6,10 @@ use Baja\Contagem\Access\ContagemAccess;
 use Baja\Contagem\Review\ManualScoreFields;
 use Baja\Model\EquipeQuery;
 use Baja\Model\EventoQuery;
-use Baja\Model\InputQuery;
 use Baja\Model\ProvaQuery;
+use Baja\Notas\SaveOutcome;
+use Baja\Notas\ScoreRows;
+use Baja\Notas\ScoreSaver;
 use Baja\Session;
 use Baja\Site\Html;
 use Baja\Rbac\Authorization;
@@ -25,8 +27,19 @@ $equipe = EquipeQuery::create()->filterByEventoId($currentEventId)->findOneByEqu
 if (!$equipe) { header("Location: dashboard.php?p=$_page"); exit; }
 
 $prova = ProvaQuery::create()->filterByEventoId($currentEventId)->findOneByProvaId($_page);
+// This form knows one value per field; a rolling prova has a list of entries.
+if ($prova->isRolling()) { header('Location: rolling_entry.php?p=' . rawurlencode((string)$_page)); exit; }
 
-$nota = InputQuery::create()->filterByEventoId($currentEventId)->filterByProvaId($prova->getProvaId())->findOneByEquipeId($equipe->getEquipeId());
+// What is stored, and how many times it was saved: the form carries that
+// number, and the save is refused if somebody else saves the car meanwhile.
+$nota = ScoreRows::read((string) $currentEventId, (string) $prova->getProvaId(), (int) $equipe->getEquipeId());
+
+// Set by save_entry.php when it refused to save what this form sent
+// (Baja\Notas\SaveOutcome): the reason is shown, and what the judge typed.
+$recusa ??= null;
+// After a conflict the judge has seen the new values, and saves over them.
+// After any other refusal the form is still the one opened before.
+$versaoAberta = $recusa === null || $recusa->conflict !== null ? $nota->version : ScoreSaver::openedVersion($_POST);
 
 Template::printHeader($prova->getNome(), false);
 // theme.blue.css gives every judge page a body of at least 520 px, which on
@@ -40,7 +53,7 @@ $entryQuery = 'p=' . rawurlencode((string)$_page) . '&t=' . rawurlencode((string
 // After a refused save the page is drawn again without an anchor in the
 // address: the block whose Salvar was pressed is named here, so the page's
 // script opens that block again (default/js/repeticoes.js).
-$refusedBlock = !empty($entradaRecusada) ? EntryBlocks::savedBlock($_POST) : null;
+$refusedBlock = $recusa !== null ? EntryBlocks::savedBlock($_POST) : null;
 
 echo '
 <table class="tablesorter-blue"' . ($refusedBlock !== null ? ' data-repeticao-aberta="' . Html::e($refusedBlock) . '"' : '') . ' style="margin: 0 auto; width: 250px; border: solid 2px black; border-collapse: collapse">
@@ -53,21 +66,13 @@ echo '
         <span style="font-size: 18px">'.Html::e($equipe->getEscola()).'</span> <br />
         </th>
         </tr>
-        <form action="save_entry.php?'.Html::e($entryQuery).'" method="POST">
-        '.Csrf::field().'
+        <form action="save_entry.php?'.Html::e($entryQuery).'" method="POST" data-salvar-nota="carro">
+        '.Csrf::field().($versaoAberta === null ? '' : '<input type="hidden" name="'.ScoreSaver::VERSION_FIELD.'" value="'.$versaoAberta.'">').'
     </thead>
 ';
 
-// Set by save_entry.php when it refused to save what this form sent.
-if (!empty($entradaRecusada)) {
-    echo '<tr><td colspan="2" style="color: red; font-weight: bold;">Nada foi salvo. Corrija e salve de novo:<ul>';
-    foreach ($entradaRecusada as $erro) {
-        echo '<li>' . Html::e($erro) . '</li>';
-    }
-    echo '</ul></td></tr>';
-}
-
 $fields = $prova->getParamsInputs();
+echo RefusedSave::banner($recusa, $fields);
 // In a laps prova, VOLTAS, LAST and BEST are written by the lap counting
 // engine after every upload. They are shown as plain text: a value typed
 // here would be overwritten within seconds, and a correction belongs on the
@@ -83,8 +88,8 @@ $engineOwnedFields = ManualScoreFields::engineOwnedFields($prova);
 $values = [];
 foreach ($fields as $field) {
     $code = $field->getCode();
-    $values[$code] = $nota ? ($nota->getDados()->{$code} ?? null) : null;
-    if (!empty($entradaRecusada) && !in_array($code, $engineOwnedFields, true)) {
+    $values[$code] = $nota->values[$code] ?? null;
+    if ($recusa !== null && !in_array($code, $engineOwnedFields, true)) {
         $values[$code] = EntryValidator::typedValue($_POST, $code);
     }
 }
@@ -102,7 +107,7 @@ foreach ($fields as $k=>$field) {
     if (in_array($field->getCode(), $engineOwnedFields, true)) {
         echo '<tr><td>'.Html::e($field->getName()).'</td><td style="width: 80px; font-size: 20px;" title="Calculado pela contagem de voltas">'.($value !== null ? Html::e($value) : '&ndash;').'</td></tr>';
     } else {
-        echo '<tr '.(($field->getPass() >= 0 && (isset($fields[$k+1]) && $fields[$k+1]->getPass() == ($field->getPass()+1))) ? 'style="border-bottom: solid 2px black;' : '').' ">'. $field->printSelf($value) . '</tr>';
+        echo '<tr '.(($field->getPass() >= 0 && (isset($fields[$k+1]) && $fields[$k+1]->getPass() == ($field->getPass()+1))) ? 'style="border-bottom: solid 2px black;' : '').' ">'. $field->printSelf($value) . '</tr>' . RefusedSave::noteFor($recusa, $field);
     }
     if ($repetition !== null && $repetition->lastCode() === $field->getCode()) {
         echo EntryBlocks::closing($repetition, $blockStates);
@@ -178,7 +183,11 @@ $scriptGroups = EntryValidator::entryPasses($fields);
     }).trigger('input');
 
     $("#submit1,#submit2,.salvar-bloco").prop('disabled', true)
-    $("#delete").prop('disabled',  <?= $nota == null ?>)
+<?php if ($recusa !== null && $recusa->status !== SaveOutcome::INVALID) { ?>
+    // Refused, but not because of a value: what is typed may be sent again as it is.
+    $("#submit1,#submit2").prop('disabled', false)
+<?php } ?>
+    $("#delete").prop('disabled', <?= $nota->exists ? 'false' : 'true' ?>)
 </script>
 <?php if ($blockStates !== []) {
     // The blocks' states and locks while the judge types (EntryBlocks).
@@ -187,6 +196,7 @@ $scriptGroups = EntryValidator::entryPasses($fields);
     ?>
 <script type="module" src="/js/repeticoes.js?v=<?= (int)@filemtime($blocksScript) ?>"></script>
 <?php } ?>
-
 <?php
+// Keeps what was typed when no good answer comes back.
+echo SaveAnswer::script();
 Template::printFooter();

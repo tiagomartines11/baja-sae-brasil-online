@@ -6,6 +6,7 @@ namespace Baja\Contagem\Service;
 use Baja\Model\Log;
 use Baja\Model\Map\InputTableMap;
 use Baja\Model\Prova;
+use Baja\Notas\ScoreRows;
 use Propel\Runtime\Propel;
 
 /**
@@ -40,27 +41,16 @@ final class ClassificationWriter
         $blank = array_diff_key($roster->unclassified(), array_flip($leftAlone));
 
         $connection = Propel::getWriteConnection('resultados');
-        // Only this one key is set, with JSON_SET, for the reason given in
-        // ScorePublisher: the row also holds the lap count and fields typed
-        // by judges, and none of them may be overwritten from an old copy.
-        $write = $connection->prepare(
-            'INSERT INTO input (evento_id, prova_id, equipe_id, dados)
-             VALUES (?, ?, ?, JSON_OBJECT(?, ?))
-             ON DUPLICATE KEY UPDATE dados = JSON_SET(COALESCE(dados, JSON_OBJECT()), ?, ?)'
-        );
-
         $connection->beginTransaction();
         try {
             foreach ($blank as $car) {
-                $write->execute([
-                    $prova->getEventoId(),
-                    $prova->getProvaId(),
-                    $car['numero'],
-                    $field,
-                    CarRoster::CLASSIFIED_VALUE,
-                    '$.' . $field,
-                    CarRoster::CLASSIFIED_VALUE,
-                ]);
+                // Only this one key changes: the row also holds the lap count
+                // and fields typed by judges. It is locked while it is read
+                // and written. This is a person's save like any other, so
+                // the car's version goes up: a judge who has the car open is
+                // told, instead of putting the blank field back.
+                $row = ScoreRows::read((string) $prova->getEventoId(), (string) $prova->getProvaId(), (int) $car['numero'], true);
+                ScoreRows::write($row, [...$row->values, $field => CarRoster::CLASSIFIED_VALUE]);
 
                 $log = new Log();
                 $log->setUser($usuario);

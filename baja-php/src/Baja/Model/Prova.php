@@ -4,9 +4,10 @@ namespace Baja\Model;
 
 use Baja\Model\Base\Prova as BaseProva;
 use Baja\Model\JSON\Field;
+use Baja\Model\Map\ProvaTableMap;
+use Baja\Notas\Recalculations;
 use Baja\Posicoes\DerivedEntries;
 use Baja\Posicoes\PositionStage;
-use Baja\Posicoes\Recalculation;
 use Baja\Repeat\ExpandedInputs;
 use Baja\Repeat\InputGroups;
 use DateTime;
@@ -103,7 +104,36 @@ class Prova extends BaseProva
         return $this->getParams()->pontos ?? null;
     }
 
-    public function refreshVarsAndPontos() {
+    /**
+     * Works out the points of every car, and those of the provas that take a
+     * position from this one ("posicoes"), and comes back when they are
+     * stored. For a request that shows the new points. Only one process at a
+     * time works a prova out: this waits for it, up to 10 seconds
+     * (Baja\Notas\Recalculations).
+     *
+     * A judge's save does not call this: it asks for a recalculation and
+     * goes on (Recalculations::request() and afterAnswer()).
+     *
+     * @return bool false when it gave up waiting: the points come later
+     */
+    public function refreshVarsAndPontos(): bool {
+        $done = Recalculations::runAndWait((string)$this->getEventoId(), (string)$this->getProvaId());
+        $this->reload();
+        return $done;
+    }
+
+    /**
+     * The calculation itself, of this prova only. Call it holding the
+     * prova's recalculation lock: two at the same time can leave a car with
+     * points from an older picture. Only Baja\Notas\Recalculations and the
+     * lap counting's ScorePublisher do.
+     */
+    public function workOutPoints(): void {
+        // The points read the totals through each score's "own" prova. That
+        // must be this very object: updateTotals() sets them on it. Propel
+        // finds it in its memory, which may have been cleared since this
+        // object was loaded.
+        ProvaTableMap::addInstanceToPool($this);
         // A prova made only of "posicoes" (Compliance) makes its own entries.
         DerivedEntries::create($this);
         #$inputs = InputQuery::create()->filterByEventoId($this->getEventoId())->findByProvaId($this->getProvaId());
@@ -120,12 +150,19 @@ class Prova extends BaseProva
             $i->updatePontos();
             $i->save();
         }
-        // Provas that take a position from a resultado this prova is in.
-        Recalculation::afterProvaRefreshed($this);
     }
 
     public function getType() {
         return !empty($this->getParams()->type) ? $this->getParams()->type : 'normal';
+    }
+
+    /**
+     * A prova where every save adds an entry to the car's list
+     * (juiz/rolling_entry.php): any type that is not one of the others, as
+     * juiz/index.php decides which page to open.
+     */
+    public function isRolling(): bool {
+        return !in_array($this->getType(), ['normal', 'tournament', 'laps'], true);
     }
 
     public function getFullCode() {

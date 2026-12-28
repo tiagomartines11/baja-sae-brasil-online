@@ -10,6 +10,7 @@ use Baja\Contagem\Engine\RaceTimeline;
 use Baja\Contagem\Engine\Settings;
 use Baja\Model\Map\InputTableMap;
 use Baja\Model\Prova;
+use Baja\Notas\Recalculations;
 use Propel\Runtime\Propel;
 
 /**
@@ -31,7 +32,11 @@ use Propel\Runtime\Propel;
  *   and a judge saving one at the same instant must never be overwritten.
  * - The writes and the recalculation of points are one transaction. If the
  *   recalculation fails, the counts are rolled back too: a lap count is
- *   never visible without its points.
+ *   never visible without its points. One exception: when another process is
+ *   working the same prova out at that moment (a judge just saved DESCLAS),
+ *   the count does not wait for it. The laps are published at once, and the
+ *   points follow with the next round, a fraction of a second later
+ *   (Baja\Notas\Recalculations).
  * - It stands back completely when the publish mode is "desligada" and
  *   while the race has no start, so that switching a prova to lap counting,
  *   or running beside the old spreadsheets, cannot touch existing results.
@@ -46,6 +51,9 @@ final class ScorePublisher
 
     private Prova $prova;
     private Settings $settings;
+
+    /** @var list<string> provas to work out once the transaction is over */
+    private array $toWorkOut = [];
 
     public function __construct(Prova $prova, Settings $settings)
     {
@@ -114,7 +122,7 @@ final class ScorePublisher
         }
         $outcome = $this->write($valuesByCar, true, $rewriteAll, $outcome);
         if ($rewriteAll && !$outcome->refreshRan) {
-            $this->refreshPoints($outcome);
+            $this->inOneTransaction(fn(bool $mayWorkOut) => $this->refreshPoints($outcome, $mayWorkOut));
         }
         return $outcome;
     }
@@ -202,7 +210,7 @@ final class ScorePublisher
     public function refreshPointsNow(): PublishOutcome
     {
         $outcome = new PublishOutcome();
-        $this->refreshPoints($outcome);
+        $this->inOneTransaction(fn(bool $mayWorkOut) => $this->refreshPoints($outcome, $mayWorkOut));
         return $outcome;
     }
 
@@ -237,9 +245,7 @@ final class ScorePublisher
         $teams = array_fill_keys($this->teamNumbers(), true);
         $existing = $this->existingData(array_keys($valuesByCar));
 
-        $connection = Propel::getWriteConnection('resultados');
-        $connection->beginTransaction();
-        try {
+        $this->inOneTransaction(function (bool $mayWorkOut) use ($valuesByCar, $createMissingRows, $rewriteAll, $outcome, $teams, $existing): void {
             foreach ($valuesByCar as $carro => $values) {
                 // A counter's typo may refer to a car that does not exist;
                 // Input has a foreign key to equipe, so it cannot hold a score.
@@ -266,14 +272,29 @@ final class ScorePublisher
             // Recalculating points rereads every Input of the prova, so it
             // only happens when a published number actually moved.
             if ($outcome->anythingChanged()) {
-                $this->refreshPoints($outcome);
+                $this->refreshPoints($outcome, $mayWorkOut);
             }
-            $connection->commit();
-        } catch (\Throwable $error) {
-            $connection->rollBack();
-            throw $error;
-        }
+        });
         return $outcome;
+    }
+
+    /**
+     * Runs $work in a transaction, holding the prova's recalculation lock
+     * until after the commit, so that nobody works the points out from the
+     * laps of before. When the lock is taken, $work runs without it, at once,
+     * and may only ask for the points. The caller holds the count lock.
+     *
+     * @param callable(bool): void $work told whether it may work the points out itself
+     */
+    private function inOneTransaction(callable $work): void
+    {
+        Recalculations::whileHoldingIfFree(
+            $this->prova,
+            fn(bool $mayWorkOut) => Propel::getWriteConnection('resultados')->transaction(fn() => $work($mayWorkOut)),
+        );
+        $toWorkOut = $this->toWorkOut;
+        $this->toWorkOut = [];
+        Recalculations::runEach((string) $this->prova->getEventoId(), $toWorkOut);
     }
 
     /** @param array<string, int> $values */
@@ -378,14 +399,25 @@ final class ScorePublisher
         return array_fill_keys(PublishedValues::KEYS, 0);
     }
 
-    private function refreshPoints(PublishOutcome $outcome): void
+    private function refreshPoints(PublishOutcome $outcome, bool $mayWorkOut): void
     {
+        $eventId = (string) $this->prova->getEventoId();
+        $provaId = (string) $this->prova->getProvaId();
+        $outcome->refreshRan = true;
+        if (!$mayWorkOut) {
+            Recalculations::request($eventId, $provaId);
+            // Tried once more after the commit, in case the other one has
+            // finished by then. It also looks at the mark again when it does.
+            $this->toWorkOut = [$provaId];
+            return;
+        }
         // The rows were just changed with plain SQL. Any Input object Propel
         // is still holding from earlier in this request is out of date, and
-        // refreshVarsAndPontos() would recalculate from it.
+        // workOutPoints() would recalculate from it.
         InputTableMap::clearInstancePool();
-        $this->prova->refreshVarsAndPontos();
+        $this->prova->workOutPoints();
         self::$refreshCount++;
-        $outcome->refreshRan = true;
+        // Provas that take a position from a resultado this prova is in.
+        $this->toWorkOut = Recalculations::requestDependents($eventId, $provaId);
     }
 }

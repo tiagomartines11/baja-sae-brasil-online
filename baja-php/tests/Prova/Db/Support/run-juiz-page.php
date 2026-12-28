@@ -28,7 +28,8 @@
  *         for a public results page (its redirects are not recorded: it is
  *         in no namespace, so header() there is PHP's own);
  *   site  the program nginx says the address is about (SITE_PROGRAMA);
- *         left out, nothing is passed, as in any script.
+ *         left out, nothing is passed, as in any script;
+ *   server  more $_SERVER values, such as a request header.
  * An empty event stands for an address that names none (/index.php), and an
  * empty username for a visitor who is not logged in.
  * Output: one JSON object {status, location, body, logged} on the standard
@@ -90,6 +91,7 @@ namespace {
     $_SERVER['REQUEST_URI'] = '/' . ($request['event'] === '' ? '' : $request['event'] . '/') . $page . ($query === '' ? '' : '?' . $query);
     $_SERVER['REQUEST_METHOD'] = $_POST === [] ? 'GET' : 'POST';
     $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';
+    $_SERVER = (array)($request['server'] ?? []) + $_SERVER;
 
     // Baja\Logger writes its JSON records to the real standard output,
     // past the output buffer below, which would break the answer this
