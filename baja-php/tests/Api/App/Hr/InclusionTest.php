@@ -165,4 +165,18 @@ final class InclusionTest extends AllocationApiTestCase
         $this->assertContains('certa@exemplo.invalid', array_column($this->carteiro->enviados, 'para'));
         $this->assertSame(409, $send(['person' => $this->people['Ana']])->status);
     }
+
+    /** "Pessoas da rodada" marks Duda too, and can show only who came in like that. Ana signed up. */
+    public function testTheListOfTheRound(): void
+    {
+        $this->saved();
+        $list = fn(string $included): array => array_column($this->manage($this->desk, 'round/people', ['round' => $this->rodada, 'filters' => ['included' => $included], 'page' => 1])->body['items'], 'included', 'name');
+        $this->assertEqualsCanonicalizing(['Ana Teste', 'Duda Teste'], array_keys($list('')));
+        $this->assertNull($list('')['Ana Teste']);
+        foreach (['all', 'must_complete'] as $only) {
+            $this->assertSame(['Duda Teste'], array_keys($list($only)));
+        }
+        $this->assertTrue($list('all')['Duda Teste']['must_complete']);
+        $this->assertSame(422, $this->manage($this->desk, 'round/people', ['round' => $this->rodada, 'filters' => ['included' => 'sim'], 'page' => 1])->status);
+    }
 }

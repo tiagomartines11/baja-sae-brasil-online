@@ -67,6 +67,8 @@ describe('the board', () => {
 		expect(dayOf(board, ana, FRI).text).toBe('Suspensão');
 		expect(dayOf(board, ana, SAT)).toEqual({ text: 'Livre', line: null, canCome: true });
 		expect(dayOf(board, ana, '2099-03-19').text).toBe('Não pode vir');
+		// HR included them, and nobody asked which days they can come.
+		expect(dayOf(board, { ...ana, free: [] }, '2099-03-19').text).toBe('Não disse se pode');
 		expect(hasProblem(board.lines[0])).toBe(true);
 	});
 });

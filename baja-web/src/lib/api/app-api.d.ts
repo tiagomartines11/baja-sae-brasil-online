@@ -3593,6 +3593,7 @@ export interface components {
                 /** @description On the waitlist */
                 position: number | null;
                 state: components["schemas"]["InternalState"];
+                included: components["schemas"]["InclusionMark"] | null;
                 places: {
                     line: number;
                     day: string | null;
@@ -8719,6 +8720,11 @@ export interface operations {
                     round: number;
                     filters: {
                         state?: string;
+                        /**
+                         * @description Only those HR put here without a sign-up: all of them, or who still has to complete the registration
+                         * @enum {unknown}
+                         */
+                        included?: "" | "all" | "must_complete";
                         /** @description Part of a name, a nickname or an e-mail */
                         text?: string;
                     };

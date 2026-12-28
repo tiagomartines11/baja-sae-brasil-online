@@ -357,6 +357,8 @@ foreach (['celular', 'computador'] as $device) {
     $staff($u('rh2'), PROGRAM, 'volunteer_hr');
     $staff($u('gerente'), PROGRAM, 'volunteer_manager');
     $staff($u('aero'), 'AERO', 'volunteer_hr');
+    // At the event's desk, where somebody who never signed up may get a place.
+    $staff($u('balcao'), PROGRAM, 'volunteer_hr', 'volunteer_late_includer');
     $account($u('contanova'));
     $waiting = static function (string $who, string $name, array $change = []) use ($register, $newcomer, $u, $device, $fakeCpf, &$told): int {
         $cpf = $fakeCpf();

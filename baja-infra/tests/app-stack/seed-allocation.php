@@ -33,6 +33,7 @@ const ALLOCATIONS = [
     'agora' => ['Evento de Hoje', true, ['agora1' => 'Gina Agora', 'agora2' => 'Hugo Agora', 'agora3' => 'Iris Agora']],
     'aviso' => ['Avisos', false, ['aviso1' => 'Jonas Avisado', 'aviso2' => 'Kátia Avisada', 'aviso3' => 'Leila Avisada']],
     'lugar' => ['Lugares Vazios', false, ['lugar1' => 'Olga Ocupada', 'lugar2' => 'Pedro Ocupado', 'lugar3' => 'Quim Livre', 'lugar4' => 'Rosa Livre']],
+    'balcao' => ['Balcão', false, ['balcao1' => 'Sara Escalada', 'balcao2' => 'Tomé Escalado']],
     'tecla' => ['Alocação sem Mouse', false, ['tecla1' => 'Mara Teclado', 'tecla2' => 'Noel Teclado']],
 ];
 

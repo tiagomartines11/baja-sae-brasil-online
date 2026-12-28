@@ -3346,7 +3346,7 @@ paths:
               required: [round, filters, page]
               properties:
                 round: { type: integer }
-                filters: { type: object, additionalProperties: false, properties: { state: { type: string }, text: { type: string, description: 'Part of a name, a nickname or an e-mail' } } }
+                filters: { type: object, additionalProperties: false, properties: { state: { type: string }, included: { enum: ['', all, must_complete], description: 'Only those HR put here without a sign-up: all of them, or who still has to complete the registration' }, text: { type: string, description: 'Part of a name, a nickname or an e-mail' } } }
                 page: { type: integer }
       responses:
         '200':
@@ -5208,7 +5208,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, role, phone, position, state, places, may_become]
+            required: [id, registration, name, nickname, role, phone, position, state, included, places, may_become]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'] }
@@ -5218,6 +5218,7 @@ components:
               phone: { type: [string, 'null'] }
               position: { type: [integer, 'null'], description: 'On the waitlist' }
               state: { $ref: '#/components/schemas/InternalState' }
+              included: { oneOf: [{ $ref: '#/components/schemas/InclusionMark' }, { type: 'null' }] }
               places:
                 type: array
                 items:
