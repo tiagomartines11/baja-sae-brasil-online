@@ -14,7 +14,7 @@ import {
 	fetchResultTable,
 	fetchTournament
 } from '#lib/api/client.ts';
-import type { RaceCar } from '#lib/api/types.ts';
+import type { ProvaState, RaceCar } from '#lib/api/types.ts';
 import { buildBracket, type Bracket } from './bracket';
 import { EventScreen, isCancelled, messageOf } from './eventScreen.svelte';
 import { isOrderOutOfDate, keepShownOrder } from './heldOrder';
@@ -25,7 +25,14 @@ import { buildDisplayTable, type DisplayRow, type ValueColumn } from './tableMod
 
 /** What is currently loaded in the main area of the page. */
 export type LoadedView =
-	| { kind: 'table'; valueColumns: ValueColumn[]; rowsByKey: Map<string, DisplayRow>; spoilersActive: boolean }
+	| {
+			kind: 'table';
+			valueColumns: ValueColumn[];
+			rowsByKey: Map<string, DisplayRow>;
+			spoilersActive: boolean;
+			/** Null when the table is made of several provas. */
+			provaState: ProvaState | null;
+	  }
 	| { kind: 'race'; carsByKey: Map<string, RaceCar>; clockReading: ClockReading; isSimulation: boolean }
 	| { kind: 'tournament'; bracket: Bracket };
 
@@ -136,7 +143,8 @@ export class ResultsScreen extends EventScreen {
 			kind: 'table',
 			valueColumns: table.valueColumns,
 			rowsByKey: table.rowsByKey,
-			spoilersActive: answer.spoilers_active
+			spoilersActive: answer.spoilers_active,
+			provaState: answer.prova_state ?? null
 		};
 		this.acceptOrder(table.rankingOrder, isRefresh);
 	}

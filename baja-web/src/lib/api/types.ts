@@ -113,11 +113,22 @@ export interface TableRow {
 	cells: TableCell[];
 }
 
+/** Where the judges are with the prova a table is made of. */
+export interface ProvaState {
+	prova_id: string;
+	status: 'partial' | 'final' | string | null;
+	/** Time since the prova's start when the answer was made. Null when unknown, or once it is over. */
+	elapsed_ms: number | null;
+	updated_at_ms: number | null;
+}
+
 export interface ResultTableAnswer {
 	event_id: string;
 	resultado_id: string;
 	name: string;
 	spoilers_active: boolean;
+	/** Null for a table of several provas. Missing in answers from before BAJAAPP-147. */
+	prova_state?: ProvaState | null;
 	ranking: { by: string; order: 'asc' | 'desc' } | null;
 	columns: TableColumn[];
 	rows: TableRow[];

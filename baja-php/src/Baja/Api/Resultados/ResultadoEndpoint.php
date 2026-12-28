@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Baja\Api\Resultados;
 
 use Baja\Model\Evento;
+use Baja\Model\Prova;
+use Baja\Model\ProvaQuery;
 use Baja\Model\Resultado;
 use Baja\Results\Column;
 use Baja\Results\EventStatus;
@@ -33,6 +35,9 @@ final class ResultadoEndpoint
         'display' => [Query::FLAG, false],
     ];
 
+    /** A start longer ago than this is not the start of a prova still going on. */
+    private const LONGEST_PROVA_MS = 24 * 3600 * 1000;
+
     /** @param array<string, string> $params */
     public static function handle(array $params): Response
     {
@@ -55,7 +60,21 @@ final class ResultadoEndpoint
         }
 
         $table = ResultsBuilder::buildFor($resultado, $config, self::publicViewer($evento));
-        return new Response(self::shape($evento, $resultado, $config, $table, isset($params['display'])), CachePolicy::forEvent($evento));
+        $body = self::shape($evento, $resultado, $config, $table, isset($params['display']), self::onlyProva($evento, $resultado), (int)(microtime(true) * 1000));
+        return new Response($body, CachePolicy::forEvent($evento));
+    }
+
+    /**
+     * The prova a resultado is made of, when it is made of exactly one. Null
+     * for the overall standings, and when the prova named does not exist in
+     * this event (deleted, or mistyped).
+     */
+    private static function onlyProva(Evento $evento, Resultado $resultado): ?Prova
+    {
+        $inputs = array_values((array)$resultado->getInputs());
+        return count($inputs) === 1
+            ? ProvaQuery::create()->filterByEventoId($evento->getEventoId())->findOneByProvaId((string)$inputs[0])
+            : null;
     }
 
     /** Who the API shows results to: the public, always. */
@@ -67,9 +86,11 @@ final class ResultadoEndpoint
     /**
      * The JSON body for a table the builder made. No database.
      *
+     * @param ?Prova $onlyProva the prova the resultado is made of, when it is only one
+     * @param int $nowMs the time now, for the prova's elapsed time
      * @return array<string, mixed>
      */
-    public static function shape(Evento $evento, Resultado $resultado, ResultsConfig $config, ResultTable $table, bool $withDisplay): array
+    public static function shape(Evento $evento, Resultado $resultado, ResultsConfig $config, ResultTable $table, bool $withDisplay, ?Prova $onlyProva = null, int $nowMs = 0): array
     {
         $rankingKey = $config->rankingKey();
 
@@ -100,9 +121,37 @@ final class ResultadoEndpoint
             // with a spoiler value show it instead (often "?" or
             // "SPOILERS"), and positions follow what is shown.
             'spoilers_active' => $table->spoilersHidden,
+            'prova_state' => $onlyProva === null ? null : self::provaState($evento, $onlyProva, $nowMs),
             'ranking' => $rankingKey === null ? null : ['by' => $rankingKey, 'order' => $config->direction()],
             'columns' => $columns,
             'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Where the judges are with the prova: what the old results page wrote
+     * under the table.
+     *
+     * @return array<string, mixed>
+     */
+    private static function provaState(Evento $evento, Prova $prova, int $nowMs): array
+    {
+        $status = EventoEndpoint::provaStatus($prova);
+        $startSeconds = $prova->getTempo();
+        $elapsedMs = null;
+        if ($startSeconds && $status === 'partial' && !$evento->getFinalizado()) {
+            $sinceStart = $nowMs - (int)$startSeconds * 1000;
+            // A cloned event keeps the start of last year's race, and no
+            // prova lasts a day: that is not this prova's time.
+            $elapsedMs = $sinceStart >= 0 && $sinceStart < self::LONGEST_PROVA_MS ? $sinceStart : null;
+        }
+        // Null in provas from before the column was filled in (05NE to 17SU).
+        $changed = $prova->getModificado();
+        return [
+            'prova_id' => $prova->getProvaId(),
+            'status' => $status,
+            'elapsed_ms' => $elapsedMs,
+            'updated_at_ms' => $changed instanceof \DateTimeInterface ? $changed->getTimestamp() * 1000 : null,
         ];
     }
 
