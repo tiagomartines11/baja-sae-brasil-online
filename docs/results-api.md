@@ -229,6 +229,7 @@ public sees it. The API adds no rule of its own; the rules are
   "name": "Geral",
   "provas": ["AVF", "MAN", "TRA", "… 23 in all"],
   "spoilers_active": false,
+  "prova_state": null,
   "ranking": {"by": "Total", "order": "desc"},
   "columns": [
     {"header": "Pos", "kind": "position", "ranking": false},
@@ -267,6 +268,10 @@ That is with `&display=1`; without it each cell is only `{"raw": …}`.
 | Field | Meaning |
 |---|---|
 | `spoilers_active` | while true, columns with a spoiler value show it (`"SPOILERS"`, `"?"`) instead of the real one, and positions follow what is shown. See [Spoilers](#spoilers) |
+| `prova_state` | where the judges are with the prova, for a table made of exactly one (`26BR_END`); null for any other (`26BR_GER`). An example: `{"prova_id": "END", "status": "partial", "elapsed_ms": 5100000, "updated_at_ms": 1774702740000}` |
+| `prova_state.status` | `partial` while the judges are still entering it, `final` once closed, as in `evento.php` |
+| `prova_state.elapsed_ms` | time since the prova's start, when this answer was made (it may be a few seconds old, see [Caching](#caching)). Null when it has no start recorded, once it or the event is closed, and when the start is more than a day ago (copied from another event). For a race's own clock, with red flags and finish, use `corrida.php` |
+| `prova_state.updated_at_ms` | when the prova's data last changed. Null in old events |
 | `ranking` | what the table is ranked by (`by`, a column header or a formula variable) and `order`: `desc` highest first, `asc` lowest first (times). Null when the table ranks nobody |
 | `columns` | in the page's order. `kind`: `position` (the Pos column), `team_number`, `team`, `formula`, or `list` (several lines per cell). `ranking`: the column `ranking.by` names. A column with no title has `header: null` |
 | `rows` | **in position order**: ranked rows best first, then the rows with no position (by car number). A prova with several runs gives a team several rows. (The page lists rows in another order and lets the visitor sort.) |
