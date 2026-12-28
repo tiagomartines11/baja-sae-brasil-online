@@ -14,6 +14,8 @@ export interface SiteUnderTest {
 	event: string;
 	/** Its overall standings. */
 	overall: string;
+	/** A tournament that is still running, and its event: baja-infra/tests/app-stack/running-tournaments.sql. */
+	tournament: { event: string; resultado: string };
 	/** Where the "Fórum" of the bar points to. */
 	forum: string;
 	/** Where the "Certificados" of the bar points to. Null on a site without that link. */
@@ -35,6 +37,7 @@ export const sites = {
 		results: '/resultados',
 		event: '26BR',
 		overall: '26BR_GER',
+		tournament: { event: '98BT', resultado: '98BT_SPR' },
 		forum: 'http://forum.baja.local',
 		certificates: 'http://certificado.baja.local',
 		otherTheme: { button: 'Claro', value: 'light' },
@@ -52,6 +55,7 @@ export const sites = {
 		results: '/',
 		event: '98FO',
 		overall: '98FO_GEC',
+		tournament: { event: '98FT', resultado: '98FT_SPR' },
 		forum: '/ir/forum',
 		certificates: null,
 		otherTheme: { button: 'Escuro', value: 'dark' },
