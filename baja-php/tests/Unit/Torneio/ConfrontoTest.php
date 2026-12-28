@@ -7,8 +7,7 @@ use Baja\Torneio\Confronto;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Tests for Confronto: who won and who lost a match of a tournament, and
- * which car the public bracket marks as the winner (BAJAAPP-37).
+ * Tests for Confronto: who won and who lost a match of a tournament.
  *
  * BACKGROUND FOR SOMEONE NEW TO THIS
  *
@@ -144,37 +143,5 @@ final class ConfrontoTest extends TestCase
         $this->assertSame('8', Confronto::outraEquipe('6', '8', '6'));
         $this->assertSame('6', Confronto::outraEquipe('6', '8', '8'));
         $this->assertNull(Confronto::outraEquipe('6', '8', '5'));
-    }
-
-    // --- The winner's mark on the public bracket -------------------------
-
-    /**
-     * resultados/torneio.php draws each match as two rows, one per slot, and
-     * marks the winner's row in green. The second row used to ask whether
-     * the FIRST slot held a car number; so when slot 1 was "WO" (nobody),
-     * the car in slot 2 that went through was not marked.
-     */
-    public function testTheWinnerInSlot2IsMarkedWhenSlot1IsAWalkover(): void
-    {
-        $this->assertTrue(Confronto::venceu(8, '8'));    // slot 2: car 8, the winner
-        $this->assertFalse(Confronto::venceu(8, 'WO'));  // slot 1: nobody
-    }
-
-    public function testEachSlotIsMarkedOnlyWhenItsCarWon(): void
-    {
-        // Car 6 (slot 1) won against car 8 (slot 2).
-        $this->assertTrue(Confronto::venceu(6, '6'));
-        $this->assertFalse(Confronto::venceu(6, '8'));
-        // Car 8 (slot 2) won.
-        $this->assertFalse(Confronto::venceu(8, '6'));
-        $this->assertTrue(Confronto::venceu(8, '8'));
-    }
-
-    /** Undecided, or a slot that is not a car yet ("win97"): nobody is marked. */
-    public function testNothingIsMarkedBeforeTheMatchIsDecided(): void
-    {
-        $this->assertFalse(Confronto::venceu(null, '6'));
-        $this->assertFalse(Confronto::venceu(null, 'win97'));
-        $this->assertFalse(Confronto::venceu(null, null));
     }
 }

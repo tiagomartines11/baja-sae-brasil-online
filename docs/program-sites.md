@@ -31,14 +31,15 @@ because its row says so.
 
 | Where | Which program | What it changes |
 |---|---|---|
-| Results site | the address's | the archive menu, and the event opened when the address names none |
+| Old results site, `resultados.<domain>` | the address's | on the pages that stayed there: the archive menu, and the event opened when the address names none |
 | Results API | the address's | the events in `eventos.php`. On an address that is not Baja's, another program's event is a `404` |
 | Judge area, queues | the event's in the address (`/27FO/`); the address's only when it names none | titles, which queues the queue home lists, the event opened when none is named |
 
 On Baja's addresses an event of any program opens at its own address
 (`/27FO/`, `evento.php?evt=27FO`), as it always has. It just isn't listed.
-Only the API makes this check. The PHP results pages (`prova.php` and the
-others) open any event on any address, so another program's address must
+Only the API makes this check. The old PHP results pages open any event on any
+address, and only lead to Baja's app now
+([`results-address.md`](results-address.md)), so another program's address must
 not serve them. Fórmula's doesn't: it has the API and the built site only.
 
 So the queue home, `fila.<domain>/`, lists Baja's queues, and

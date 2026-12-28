@@ -85,27 +85,6 @@ class Template
         self::printMenu();
     }
 
-    static function printHeaderTournament($title) {
-        ?>
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <link rel="manifest" href="/manifest.json">
-            <title><?= Html::e(EventoQuery::getCurrentEvent()->getTitulo() . ($title ? " - ".$title : "")) ?></title>
-            <meta name="viewport" content="width=device-width" />
-            <meta charset="UTF-8" />
-            <meta http-equiv="refresh" content="5" />
-            <link rel="stylesheet/less" type="text/css" href="css/tournament.less">
-            <script src="https://cdn.jsdelivr.net/npm/less" ></script>
-            <link rel="icon" href="img/baja.png" type="image/png">
-            <!--[if IE]>
-            <script src="http://html5shiv.googlecode.com/svn/trunk/html5.js"></script>
-            <![endif]-->
-        </head>
-        <body class="body-blue">
-        <?php
-    }
-
     static function printFooter() {
         ?>
         </body>
@@ -113,8 +92,8 @@ class Template
         <?php
     }
 
-    // Judges and the public get the same menu, linking to prova.php: the
-    // same URL serves judges the live page (docs/results-caching.md).
+    // Its links to prova.php lead to the app, except for a judge who sees past
+    // the spoilers (docs/results-address.md).
     static function printMenu($mobile = false) {
         ?>
         <div style="background: #004785;">

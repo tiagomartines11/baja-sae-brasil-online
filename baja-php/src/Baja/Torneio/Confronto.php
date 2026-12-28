@@ -62,16 +62,4 @@ final class Confronto
         }
         return null;
     }
-
-    /**
-     * Whether the car in $slot won the match: resultados/torneio.php marks
-     * that row with tournament-bracket__team--winner. A slot that is not a
-     * car number ("WO", "win97") never won. The second row used to ask
-     * whether the FIRST slot was a car number, so a car in slot 2 that won
-     * against a "WO" in slot 1 was not marked (BAJAAPP-37).
-     */
-    public static function venceu(?int $winner, ?string $slot): bool
-    {
-        return $slot !== null && ctype_digit($slot) && $winner == $slot;
-    }
 }

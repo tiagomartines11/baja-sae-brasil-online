@@ -44,7 +44,7 @@ final class CachePolicy
     public const FINISHED_EDGE_SECONDS = 3600;
 
     /**
-     * Race data (overlaydata.php, enduro_dump.php): lap counts read by the
+     * Race data (overlaydata.php): lap counts read by the
      * broadcast overlays every second or two while a race runs, so a delay
      * of a results page's 25 s would show on screen. Like contagem_feed.php,
      * every viewer in the same two seconds shares one stored answer. Once
@@ -126,7 +126,7 @@ final class CachePolicy
         self::sendPublicUnlessSession(self::publicHeaderFor($evento));
     }
 
-    /** Like send(), for the race-data pages (overlaydata.php, enduro_dump.php). */
+    /** Like send(), for race data (overlaydata.php). */
     public static function sendRaceData(?Evento $evento): void
     {
         self::sendPublicUnlessSession(self::raceDataHeaderFor($evento));
