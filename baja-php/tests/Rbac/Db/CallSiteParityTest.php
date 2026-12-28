@@ -241,7 +241,7 @@ final class CallSiteParityTest extends RbacDbTestCase
                     'admin_provas.php, ajuda_prova.php, prova.php?nova' => Authorization::currentUserCan(Permission::PROVA_CONFIGURE, $event),
                     'prova.php?id, prova_log.php, torneio.php' => Authorization::currentUserCan(Permission::PROVA_CONFIGURE, Authorization::prova('ZZA')),
                     'admin_resultados.php, resultado.php, ajuda_resultado.php' => Authorization::currentUserCan(Permission::RESULTADO_EDIT, $event),
-                    'admin_filas.php, fila.php' => Authorization::currentUserCan(Permission::FILA_MANAGE, $event),
+                    "the settings of the event's queues" => Authorization::currentUserCan(Permission::FILA_MANAGE, $event),
                     'admin_premiacoes.php, premiacao_admin.php' => Authorization::currentUserCan(Permission::PREMIACAO_MANAGE, $event),
                     'admin_push.php' => Authorization::currentUserCan(Permission::NOTIFICACAO_SEND, $event),
                     'admin_users.php, user.php' => Authorization::currentUserCan(Permission::ROLE_GRANT, $event),

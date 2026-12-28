@@ -14,6 +14,7 @@ use Baja\Programa\SitePrograma;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 
 /**
  * What a person finds on the start page of an event: the pages of the judge
@@ -119,6 +120,11 @@ final class Inicio
             $adicionar(self::TRABALHO, 'Timers', 'timer.php');
         }
 
+        // admin_filas.php sends each one to the right page of the app.
+        if ($noEvento(Permission::FILA_MANAGE) || self::gerenciaUmaFila($user, $eventoId)) {
+            $adicionar(self::TRABALHO, 'Filas', 'admin_filas.php');
+        }
+
         if ($noEvento(Permission::EVENTO_MANAGE)) {
             $adicionar(self::GESTAO, 'Administração', 'admin.php');
         }
@@ -131,5 +137,16 @@ final class Inicio
         }
 
         return $itens;
+    }
+
+    /** Whether they manage one queue of the event, not all of them. */
+    private static function gerenciaUmaFila(User $user, string $eventoId): bool
+    {
+        foreach (Authorization::nodesGiving($user, Permission::FILA_MANAGE) as $node) {
+            if ($node->type === ScopeType::FILA && $node->eventAndLocalId()[0] === $eventoId) {
+                return true;
+            }
+        }
+        return false;
     }
 }

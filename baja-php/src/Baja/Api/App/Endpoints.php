@@ -19,6 +19,9 @@ final class Endpoints
             HomeEndpoint::endpoint(),
             ScoresEndpoint::endpoint(),
             SaveScoreEndpoint::endpoint(),
+            ...QueueEndpoints::all(),
+            ...QueueTeamEndpoints::all(),
+            ...QueueSettingsEndpoints::all(),
             ...ConfigEndpoints::all(),
             ...EventLinksEndpoints::all(),
         ];

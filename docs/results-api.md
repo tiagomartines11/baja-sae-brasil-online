@@ -61,7 +61,7 @@ name (`/resultados/evento.php/x`) is a `404`.
 | Parameter | Pattern | Example |
 |---|---|---|
 | `evt` | 4 letters or digits | `26BR` |
-| `id` | `evt`, `_`, 1 to 3 letters or digits | `26BR_GER` |
+| `id` | `evt`, `_`, 1 to 3 letters or digits; in `fila.php`, the queue's number | `26BR_GER`, `2` |
 | `p` | 1 to 3 letters or digits | `END` |
 | `display` | exactly `1` | `1` |
 
@@ -93,6 +93,8 @@ name (`/resultados/evento.php/x`) is a `404`.
 | A results table | `/resultados/resultado.php?evt=26BR&id=26BR_GER` (`&display=1` for the HTML) |
 | A live race | `/resultados/corrida.php?evt=26BR&p=END` |
 | A tournament bracket | `/resultados/torneio.php?evt=26BR&id=26BR_SPR` |
+| The queues that are open or will open; all of an event's | `/resultados/filas.php`, `/resultados/filas.php?evt=26BR` |
+| A queue | `/resultados/fila.php?evt=26BR&id=2` |
 
 The examples below are real answers from the dev seed, with long lists cut
 (marked).
@@ -512,6 +514,28 @@ whatever the builder decides; a consumer should rely on
 what. Whether spoilers apply at all is the builder's rule too, and the
 seeds of a bracket follow it.
 
+## The queues
+
+`filas.php` gives `{"queues": [...]}` and `fila.php` one queue, whose heading is
+an entry of that list. What the states mean: [`filas.md`](filas.md).
+
+| Field | Meaning |
+|---|---|
+| `event` | `id`, `title`, `finished` |
+| `id`, `name` | the queue |
+| `open` | right now; `opens_at_ms` and `closes_at_ms` are when it will change by itself, or null |
+| `allows_swap`, `allows_multiple`, `calls_while_waiting`, `wait_seconds` | how it is set up |
+
+Only in `fila.php`:
+
+| Field | Meaning |
+|---|---|
+| `server_time_ms` | when the answer was made. Add the `Age` header to count down |
+| `version` | goes up with every change; an answer with a lower one is older |
+| `called` | the last number called: `number`, `car`, `team`, `called_at_ms`. Null when none was |
+| `at_door` | the numbers awaited at the door, with `until_ms`, null when there is no limit |
+| `waiting` | the line, first to last: `number`, `car`, `team`. `team` is null when the car is no longer in the event |
+
 ## Caching
 
 Every successful answer is `Cache-Control: public, max-age=N, s-maxage=N`:
@@ -521,7 +545,7 @@ watching. The numbers are in `Baja\Api\Resultados\CachePolicy`:
 
 | Answer | N |
 |---|---|
-| `corrida.php` while the event is not finished | 2 |
+| `corrida.php`, `fila.php` while the event is not finished | 2 |
 | everything else while the event is not finished | 5 |
 | everything once the event is finished | 300 |
 
@@ -545,7 +569,8 @@ An answer depends only on its path and documented parameters: no session
 
 ## Rate limits
 
-Per client and per endpoint, **120 requests a minute** (sliding window;
+Per client and per endpoint, **120 requests a minute** (9000 in `fila.php`,
+because a venue's phones share one address; sliding window;
 `Baja\Api\RateLimiter::LIMIT_RESULTADOS`, next to the API's other limits):
 polling each endpoint once a second, all six at once, fits with room for
 retries. Past it, `429`:

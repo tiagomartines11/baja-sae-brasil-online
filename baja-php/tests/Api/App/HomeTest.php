@@ -74,11 +74,11 @@ final class HomeTest extends RbacPageTestCase
         $platform = ScopeNode::platform();
         $program = ScopeNode::programa('BAJA');
         $event = ScopeNode::evento('96BR');
-        $all = [...self::PROVAS, 'premiacoes.php', 'certificados.php', 'timer.php', 'admin.php', 'admin_usuarios.php'];
+        $all = [...self::PROVAS, 'premiacoes.php', 'certificados.php', 'timer.php', 'admin_filas.php', 'admin.php', 'admin_usuarios.php'];
         return [
             'platform admin' => ['platform_admin', $platform, $all],
             'program manager' => ['program_manager', $program, $all],
-            'event manager' => ['event_manager', $event, [...self::PROVAS, 'premiacoes.php', 'timer.php', 'admin.php', 'admin_usuarios.php']],
+            'event manager' => ['event_manager', $event, [...self::PROVAS, 'premiacoes.php', 'timer.php', 'admin_filas.php', 'admin.php', 'admin_usuarios.php']],
             'head judge, ordinary prova' => ['head_judge', ScopeNode::prova('96BR', 'ZZN'), [self::NORMAL, 'admin_usuarios.php']],
             'head judge, lap prova' => ['head_judge', ScopeNode::prova('96BR', 'ZZA'), [self::LAPS, 'admin_usuarios.php']],
             'judge, ordinary prova' => ['judge', ScopeNode::prova('96BR', 'ZZN'), [self::NORMAL]],
@@ -88,7 +88,7 @@ final class HomeTest extends RbacPageTestCase
             'judge, prova with nothing to fill in' => ['judge', ScopeNode::prova('96BR', 'ZZB'), []],
             'lap counter' => ['lap_counter', ScopeNode::prova('96BR', 'ZZA'), [self::LAPS]],
             'pit logger' => ['pit_logger', ScopeNode::prova('96BR', 'ZZA'), [self::LAPS]],
-            'queue manager' => ['queue_manager', ScopeNode::fila('96BR', 1), []],
+            'queue manager' => ['queue_manager', ScopeNode::fila('96BR', 1), ['admin_filas.php']],
             'timer manager' => ['timer_manager', $event, ['timer.php']],
             'timer operator' => ['timer_operator', $event, ['timer.php']],
             'awards viewer' => ['awards_viewer', $event, ['premiacoes.php']],

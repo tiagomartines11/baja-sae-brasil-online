@@ -173,3 +173,41 @@ export interface TournamentAnswer {
 	name: string;
 	rounds: { round: number; name: string; matches: TournamentMatch[] }[];
 }
+
+/** A queue (Fila), without its numbers. */
+export interface Queue {
+	event: { id: string; title: string; finished: boolean };
+	id: number;
+	name: string;
+	open: boolean;
+	/** When it opens or closes by itself, if it will. */
+	opens_at_ms: number | null;
+	closes_at_ms: number | null;
+	allows_swap: boolean;
+	allows_multiple: boolean;
+	calls_while_waiting: boolean;
+	/** How long a called car has to arrive. Null: no limit. */
+	wait_seconds: number | null;
+}
+
+export interface QueueListAnswer {
+	queues: Queue[];
+}
+
+export interface QueuedCar {
+	number: number;
+	car: number;
+	team: string | null;
+}
+
+export interface QueueAnswer {
+	queue: Queue;
+	/** Goes up with every change of the queue. */
+	version: number;
+	/** The server's clock when it made this answer. */
+	server_time_ms: number;
+	/** The last one called, wherever the car is now. */
+	called: (QueuedCar & { called_at_ms: number }) | null;
+	at_door: (QueuedCar & { called_at_ms: number | null; until_ms: number | null })[];
+	waiting: QueuedCar[];
+}

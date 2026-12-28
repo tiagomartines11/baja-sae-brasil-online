@@ -488,6 +488,39 @@ test_mode() {
         check "${path}.php always asks PHP who it is" "$(status) ${body}" "200 ${path} event=26BR session=yes query="
     done
 
+    # --- The old queue pages. Their addresses may be on signs printed for an
+    # event: whoever opens one must arrive at the same queue, in the app.
+    host="fila.${DOMAIN}"
+    goes_to '/fila.php?evento=26BR&fila=2'       '/fila?evt=26BR&fila=2'
+    goes_to '/fila.php?fila=2&evento=26BR&fbclid=IwAR0abc' '/fila?evt=26BR&fila=2'
+    # Typed from a sign, in small letters: the app reads them the same.
+    goes_to '/fila.php?evento=26br&fila=2'       '/fila?evt=26br&fila=2'
+    goes_to '/26BR/fila.php?evento=26BR&fila=2'  '/fila?evt=26BR&fila=2'
+    # The manager's page, and the one where a team took its number.
+    goes_to '/filaadmin.php?evento=26BR&fila=1'  '/fila/gerenciar?evt=26BR&fila=1'
+    goes_to '/senha.php?evento=26BR&fila=1&carro=7' '/fila/equipe?evt=26BR&fila=1&carro=7'
+    goes_to '/senha.php?evento=26BR&fila=1'      /filas
+    goes_to /login.php                           /entrar
+    # No queue in the address: the list, of the event if there is one.
+    goes_to /                                    /filas
+    goes_to /index.php                           /filas
+    goes_to /filapicker.php                      /filas
+    goes_to /27FO                                '/filas?evt=27FO'
+    goes_to /27FO/                               '/filas?evt=27FO'
+    goes_to /27FO/index.php                      '/filas?evt=27FO'
+    goes_to /fila.php                            /filas
+    goes_to '/fila.php?evento=26BR'              /filas
+    goes_to /filaaction.php                      /filas
+    goes_to /favorito-antigo                     /filas
+    # Nothing a stranger writes goes on.
+    for strange in '2%0d%0aSet-Cookie:%20a=1' '//stranger.invalid' '2%26x=1' '-1' '0' '12345' '%22%3E%3Cscript%3E' "2'"; do
+        goes_to "/fila.php?evento=26BR&fila=${strange}" /filas
+        check "and gets no header of theirs" "$(header set-cookie)" ""
+        goes_to "/fila.php?evento=${strange}&fila=2" /filas
+    done
+    goes_to '/senha.php?evento=26BR&fila=1&carro=7%26x=1' /filas
+    goes_to //stranger.invalid/                  /filas
+
     # The app must answer by itself. If it also redirected to the app, the
     # browser would go round in circles and show an error instead of a page.
     host="app.${DOMAIN}"

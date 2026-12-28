@@ -15,6 +15,7 @@ export const site: SiteSettings = {
 	],
 	menuLinks: [
 		{ label: 'Evento', address: '/evento' },
+		{ label: 'Filas', address: '/filas' },
 		{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } },
 		{ label: 'Relógio Oficial', address: '/relogio' }
 	],

@@ -89,7 +89,7 @@ test('the bar fits in every window, also the narrowest', async ({ page, site, is
 	// 320px is the narrowest phone. From 720px up the sections are in the bar,
 	// so that is where it is fullest. The widths after it are where it stops
 	// being tight. A bar that does not fit makes the whole page slide sideways.
-	for (const width of isMobile ? [320, 360, 412] : [720, 768, 788, 1024]) {
+	for (const width of isMobile ? [320, 360, 412] : [720, 768, 840, 1024]) {
 		await resizeWindow(page, width);
 		await page.goto(site.results);
 		await expect(page.getByRole('heading', { level: 1 })).not.toBeEmpty();
