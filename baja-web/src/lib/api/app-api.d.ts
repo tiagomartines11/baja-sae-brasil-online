@@ -455,6 +455,8 @@ export interface components {
             event_provas: components["schemas"]["ConfigItem"][];
             /** @description Those of the stored config; none of them blocks a save */
             problems: components["schemas"]["ConfigProblem"][];
+            /** @description Of the stored config. Null for a resultado and the menu */
+            preview: components["schemas"]["ConfigPreview"] | null;
             /** @description The last five versions, the newest first, and then those somebody named */
             backups: {
                 /** @description "-1" to "-5" for the automatic ones */
@@ -510,6 +512,7 @@ export interface components {
             text: string;
             /** @description With check: also work out what changes in the results */
             changes?: boolean;
+            preview?: components["schemas"]["ConfigPreviewAsked"];
             /** @description The one the editor was opened with. Required with save; with check, another one is answered with "conflict" */
             version?: string | null;
             /** @description With save, in a finished event */
@@ -528,6 +531,7 @@ export interface components {
             provas: string[];
             text: string;
             reason?: string | null;
+            preview?: components["schemas"]["ConfigPreviewAsked"];
             /** @description Its own errors do not stop the copy */
             copied_from?: {
                 event: string;
@@ -543,6 +547,8 @@ export interface components {
             problems: components["schemas"]["ConfigProblem"][];
             /** @description With check, when asked for, and when nothing is so wrong that it cannot be worked out */
             changes: components["schemas"]["ConfigChanges"] | null;
+            /** @description With check, when asked for. Null while the text cannot be read */
+            preview: components["schemas"]["ConfigPreview"] | null;
             conflict: {
                 /** @description Null when it was not one of the new editors: an old page, or the lap counting */
                 by: string | null;
@@ -554,6 +560,62 @@ export interface components {
             page: components["schemas"]["ConfigPage"] | null;
             /** @description False when it is saved and the points are still being worked out */
             recalculated: boolean;
+        };
+        /** @description With check, of a prova: also answer "preview" */
+        ConfigPreviewAsked: {
+            /** @description Null for the first one with a score */
+            car?: number | null;
+            /** @description Numbers to try, as in ScoreSave; nothing is stored. In a rolling prova, one more entry. Null for what the car has */
+            values?: {
+                [key: string]: string | string[];
+            } | null;
+        } | null;
+        /** @description A prova's config at work, with nothing stored */
+        ConfigPreview: {
+            /** @description What the judge would see, as in ScoreSheet. Null while a field lacks something */
+            form: {
+                /** @enum {unknown} */
+                kind: "normal" | "rolling" | "laps";
+                fields: components["schemas"]["ScoreField"][];
+                passes: string[];
+            } | null;
+            /** @description The names each formula can use, without the "$" */
+            formulas: {
+                /** @description Where it is: ["vars", "MELHOR"] */
+                path: string[];
+                names: string[];
+            }[];
+            /** @description Those present, and any other with a score */
+            cars: {
+                number: number;
+                team: string;
+                has_score: boolean;
+            }[];
+            /** @description Null when there is no car, or no form */
+            car: {
+                number: number;
+                /** @description Whether it has one stored */
+                has_score: boolean;
+                /** @description It gets no points, so no "pontos" steps */
+                disqualified: boolean;
+                values: components["schemas"]["ScoreValues"];
+                entries: components["schemas"]["ScoreEntry"][];
+                /** @description Its formulas in the order they are worked out. Empty without a score and without numbers to try */
+                steps: {
+                    /** @enum {unknown} */
+                    group: "vars" | "min_max" | "pontos";
+                    name: string;
+                    formula: string;
+                    /** @description What it read. A list is one of a repeated group */
+                    values: {
+                        name: string;
+                        value: string | number | unknown[] | Record<string, never> | boolean | null;
+                    }[];
+                    result: string | number | null;
+                    /** @description The formula broke, as in a division by zero */
+                    failed: boolean;
+                }[];
+            } | null;
         };
         /** @description What a save would change, compared with what is published now */
         ConfigChanges: {

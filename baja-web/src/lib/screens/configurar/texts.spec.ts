@@ -4,7 +4,7 @@ import { screenOf, sourceOf } from './configApi.ts';
 import { backupName, inOrder, problemsSummary, savedText, when } from './texts.ts';
 
 const problem = (changes: Partial<Problem>): Problem => ({ severity: 'error', code: 'x', where: '', message: 'm', line: 1, blocks: true, is_new: true, ...changes });
-const answer = (changes: Partial<ConfigAnswer>): ConfigAnswer => ({ result: 'saved', problems: [], changes: null, conflict: null, page: null, recalculated: true, ...changes });
+const answer = (changes: Partial<ConfigAnswer>): ConfigAnswer => ({ result: 'saved', problems: [], changes: null, preview: null, conflict: null, page: null, recalculated: true, ...changes });
 
 describe('what the editor says', () => {
 	it('writes a time the way people do, without moving it to another time zone', () => {
