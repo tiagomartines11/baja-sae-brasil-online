@@ -735,13 +735,22 @@ Every change leaves who, when and what. Where, depends on what changed.
 | Column | What it says |
 |---|---|
 | `criado_em` | when |
-| `quem`, `autor_id` | `usuario`: somebody of the staff, and which login. `pessoa`: the person themselves, on their page. `sistema`: nobody, a command that runs by itself |
+| `quem`, `autor_id` | `usuario`: somebody of the staff, and which login. `pessoa`: the person themselves, on their page. `sistema`: nobody, a command that runs by itself or was run without `--autor`. `desconhecido`: the code forgot to say who, see below |
 | `comando` | the command it was done with. Empty: a page |
 | `acao`, `alvo` | what happened, and to which one, by its codes: `rodada.mudar`, `nacional-2027/presencial` |
 | `pessoa_id` | the person it is about, if any |
 | `campos` | each field that is different: `entrou` (it was empty), `mudou` or `saiu` |
 | `antes`, `depois` | the values, **only of settings** |
 | `dentro_de_id` | the load of a file that made this change |
+
+**`desconhecido` is a mistake in the code**, and never somebody's name being
+hidden: a page changed something and did not tell the service who was logged in.
+The tests of the API fail when a request leaves such a row. To look for them,
+which should give nothing:
+
+```sql
+SELECT criado_em, acao, alvo FROM voluntario_registro WHERE quem = 'desconhecido';
+```
 
 **A file that is loaded** has a row of its own, `arquivo.carregar`, with its
 SHA-256, even when it changes nothing. What it changed points at that row. To

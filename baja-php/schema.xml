@@ -3324,7 +3324,7 @@
     <column name="registro_id" phpName="RegistroId" type="BIGINT" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="dentro_de_id" phpName="DentroDeId" type="BIGINT" description="the load of a file that made this change: the row that has the file"/>
-    <column name="quem" phpName="Quem" type="VARCHAR" size="10" required="true" description="usuario: somebody of the staff, in autor_id; pessoa: the person in pessoa_id, on their own page; sistema: nobody, a command that runs by itself"/>
+    <column name="quem" phpName="Quem" type="VARCHAR" size="12" required="true" description="usuario: somebody of the staff, in autor_id; pessoa: the person in pessoa_id, on their own page; sistema: nobody, a command that runs by itself or was run without --autor; desconhecido: a page or a service forgot to say who, which is a mistake in the code"/>
     <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
     <column name="comando" phpName="Comando" type="VARCHAR" size="40" description="the command it was done with. Empty: a page"/>
     <column name="acao" phpName="Acao" type="VARCHAR" size="40" required="true" description="what about, and what happened: rodada.mudar"/>

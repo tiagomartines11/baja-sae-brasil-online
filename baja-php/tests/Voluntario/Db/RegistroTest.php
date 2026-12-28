@@ -106,6 +106,44 @@ final class RegistroTest extends InscricaoDbTestCase
         ], $linha);
     }
 
+    /**
+     * The same change, and nobody says who made it:
+     *
+     *     from a page                      desconhecido: a mistake in our code,
+     *                                      that must not look like something normal
+     *     from a command without --autor   sistema, and which command
+     *     what runs by itself every day    sistema
+     *
+     * With an author, a command says "usuario", as a page does.
+     */
+    public function testWhenNobodySaysWho(): void
+    {
+        $registro = $this->s->registro;
+        $nome = fn(string $novo, Quem $quem) => $registro->mudanca(Assunto::CAMPANHA, $this->campanha, $quem,
+            fn() => $this->banco->executar('UPDATE voluntario_campanha SET nome = ? WHERE campanha_id = ?', [$novo, $this->campanha]));
+
+        $this->s->campanhas->mudarEstado($this->campanha, 'encerrada', null);
+        $nome('Um', Quem::sistema());
+        $registro->comando('cadastro-base');
+        try {
+            $nome('Dois', Quem::usuario(null));
+            $nome('Três', Quem::usuario($this->rosaId()));
+            $nome('Quatro', Quem::pessoa());
+        } finally {
+            $registro->comando(null);
+        }
+        $nome('Cinco', Quem::usuario(null));
+
+        $this->assertSame([
+            ['desconhecido', null, null],
+            ['sistema', null, null],
+            ['sistema', null, 'cadastro-base'],
+            ['usuario', $this->rosaId(), 'cadastro-base'],
+            ['pessoa', null, 'cadastro-base'],
+            ['desconhecido', null, null],
+        ], array_map(static fn(array $l) => [$l['quem'], $l['autor_id'] === null ? null : (int) $l['autor_id'], $l['comando']], $this->novas()));
+    }
+
     /** One change of each kind of setting. Every one leaves one row, that says which one it was, in codes people know. */
     public function testEverySetting(): void
     {

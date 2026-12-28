@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS `voluntario_registro` (
     `registro_id` BIGINT NOT NULL AUTO_INCREMENT,
     `criado_em` DATETIME NOT NULL,
     `dentro_de_id` BIGINT NULL COMMENT 'the load of a file that made this change: the row that has the file',
-    `quem` VARCHAR(10) NOT NULL COMMENT 'usuario: somebody of the staff, in autor_id; pessoa: the person in pessoa_id, on their own page; sistema: nobody, a command that runs by itself',
+    `quem` VARCHAR(12) NOT NULL COMMENT 'usuario: somebody of the staff, in autor_id; pessoa: the person in pessoa_id, on their own page; sistema: nobody, a command that runs by itself or was run without --autor; desconhecido: a page or a service forgot to say who, which is a mistake in the code',
     `autor_id` INT NULL COMMENT 'who did it, empty when that login is deleted',
     `comando` VARCHAR(40) NULL COMMENT 'the command it was done with. Empty: a page',
     `acao` VARCHAR(40) NOT NULL COMMENT 'what about, and what happened: rodada.mudar',

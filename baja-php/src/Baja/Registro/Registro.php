@@ -255,6 +255,7 @@ final class Registro
                 }
             }
         }
+        $quem = $this->comando === null ? $quem : $quem->noComando();
         $json = static fn(array $v): string => json_encode((object) $v, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return $this->banco->inserir('voluntario_registro', [
             'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'), 'dentro_de_id' => $this->dentroDe,
