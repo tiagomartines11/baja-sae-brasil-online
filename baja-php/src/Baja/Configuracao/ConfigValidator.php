@@ -436,11 +436,11 @@ final class ConfigValidator
     /** Runs $work with SafeEngine as the formulas' engine. */
     public static function safely(callable $work): mixed
     {
-        Input::setFormulaEngine(new SafeEngine());
+        $before = Input::setFormulaEngine(new SafeEngine());
         try {
             return $work();
         } finally {
-            Input::setFormulaEngine(null);
+            Input::setFormulaEngine($before);
         }
     }
 }

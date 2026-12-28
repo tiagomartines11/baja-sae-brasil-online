@@ -54,11 +54,13 @@ final class CarSteps
     private static function named(array $order, callable $calculate): array
     {
         $engine = new RecordingEngine(new SafeEngine());
-        Input::setFormulaEngine($engine);
+        // Put back after: never the site's own engine in its place, which may
+        // be eval(), when this is the text of a config somebody is typing.
+        $before = Input::setFormulaEngine($engine);
         try {
             $calculate();
         } finally {
-            Input::setFormulaEngine(null);
+            Input::setFormulaEngine($before);
         }
         $steps = [];
         foreach ($order as $group => $names) {
