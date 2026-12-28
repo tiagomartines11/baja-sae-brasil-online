@@ -74,6 +74,7 @@ export class Change {
 		[this.until, this.absent, this.messages, this.reason, this.otherReason] = [{}, {}, {}, '', ''];
 		await this.#work('rehearsing', async () => {
 			this.rehearsal = await this.#rehearse();
+			this.notes = (this.rehearsal as { notes?: string[] }).notes ?? [];
 			for (const { person, worked_until } of this.asksUntil) this.until[person] = worked_until ?? '';
 			this.step = this.asksUntil.length > 0 ? 'until' : 'review';
 		});

@@ -12,10 +12,13 @@ import { accountOf, openAs, roundPicker, slowAnswers, STEPS } from './volunteers
 
 const button = (where: Page | Locator, name: string | RegExp): Locator => where.getByRole('button', { name });
 
-async function openPeople(page: Page, who: string, info: TestInfo) {
+async function openBoard(page: Page, who: string, info: TestInfo, event = 'Balcão') {
 	await openAs(page, accountOf(who, info), STEPS);
-	await roundPicker(page).selectOption({ label: `Balcão de ${info.project.name}: Etapa presencial` });
+	await roundPicker(page).selectOption({ label: `${event} de ${info.project.name}: Etapa presencial` });
 	await page.getByRole('listitem').getByRole('link', { name: 'Alocação', exact: true }).click();
+}
+async function openPeople(page: Page, who: string, info: TestInfo) {
+	await openBoard(page, who, info);
 	await page.getByRole('link', { name: 'Pessoas', exact: true }).click();
 	await expect(button(page, /^Sara Escalada/).first()).toBeVisible();
 }
@@ -95,6 +98,41 @@ test('somebody who never signed up gets a place', async ({ page }, info) => {
 	await button(dialog, 'Fechar').click();
 	// Nothing of a person is ever in an address.
 	expect(page.url()).not.toMatch(/urso|rsula/i);
+});
+
+/*
+ * Ugo is on file from an old event, and never opened the site. HR starts from
+ * the free place in Projeto, so nobody asks where he goes. Nobody knows whether
+ * he has a team, so that is asked. Then the connection drops while saving: the
+ * server did it, and the answer never came. The page finds out by itself, and
+ * Ugo is not included twice.
+ */
+test('somebody on file, from a free place, with a connection that drops', async ({ page }, info) => {
+	await openBoard(page, 'balcao', info, 'Balcão sem Sinal');
+	const project = page.getByRole('main').locator('section').filter({ has: page.getByRole('heading', { level: 2, name: /^Projeto/ }) });
+	await button(project, /^\+ Colocar alguém/).click();
+	const dialog = page.getByRole('dialog');
+	await button(dialog, 'Incluir quem não se inscreveu').click();
+	await search(dialog, 'E-mail', `avulso-${info.project.name}@exemplo.invalid`);
+	await button(dialog, 'É esta pessoa').click();
+	await expect(dialog.getByRole('heading', { name: 'Ugo tem ligação com alguma equipe?' })).toBeFocused();
+	await dialog.getByRole('radio', { name: 'Sim' }).check();
+	await dialog.getByLabel('Qual equipe, e que ligação?').fill('Ex-capitão da Equipe Inventada.');
+	await button(dialog, 'Continuar').click();
+	await expect(dialog.getByRole('heading', { name: 'Confira antes de salvar' })).toBeFocused();
+	await dialog.getByRole('radio', { name: 'Faltou alguém' }).check();
+
+	await page.route(/round\/allocation\/include\?/, async (route) => {
+		await route.fetch();
+		await route.abort('connectionfailed');
+	});
+	await button(dialog, 'Salvar sem avisar').click();
+	await expect(dialog.getByRole('heading', { name: 'Mudança salva' })).toBeVisible();
+	await expect(dialog.getByText('Ainda sem aviso.')).toBeVisible();
+	await button(dialog, 'Pronto').click();
+	await expect(project).toContainText('2 de 2');
+	await expect(project.getByText('Ugo Avulso')).toHaveCount(1);
+	await expect(project).toContainText('falta completar o cadastro');
 });
 
 /* HR without the extra role sees no button, and reads who can do it. */
