@@ -186,6 +186,24 @@ final class UnknownVariablesTest extends TestCase
         $this->assertArrayHasKey('P_TRA', UnknownVariables::declaredBy($prova));
     }
 
+    /**
+     * The same knowledge the other way round: the names each formula CAN use.
+     * The prova editor offers them to whoever is writing the formula. X comes
+     * after A, which it uses; A does not get X.
+     */
+    public function testTheNamesEachFormulaCanUse(): void
+    {
+        $prova = new Prova();
+        $prova->setParams(json_decode('{"inputs": [{"code": "T", "name": "T", "type": "time"}], "vars": {"X": "$A", "A": "$T"}, "min_max": {"M": "$X"}, "pontos": {"P": "$Mmin"}}'));
+
+        $formulas = UnknownVariables::namesInProva($prova, []);
+        $paths = array_map(static fn(array $path): string => implode('.', $path), array_column($formulas, 'path'));
+        $names = array_column($formulas, 'names');
+
+        $this->assertSame(['vars.X', 'vars.A', 'min_max.M', 'pontos.P'], $paths);
+        $this->assertSame([['T', 'A'], ['T'], ['T', 'X', 'A'], ['T', 'X', 'A', 'M', 'Mmax', 'Mmin', 'Mcom', 'Mcount', 'Msum', 'Mavg']], $names);
+    }
+
     /** @return list<string> */
     private static function resultado(string $colunas, array $teams, array $declared = []): array
     {

@@ -119,6 +119,37 @@ final class UnknownVariables
      */
     public static function ofProva(Prova $prova, iterable $inputs): array
     {
+        $findings = [];
+        foreach (self::placesOfProva($prova, $inputs) as [$slot, $known, $later]) {
+            array_push($findings, ...self::findings($slot, $known, $later));
+        }
+        return $findings;
+    }
+
+    /**
+     * The names each formula of a prova can use, for whoever is writing it:
+     * the same this check calls known.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{path: list<string|int>, names: list<string>}> in the order of the config
+     */
+    public static function namesInProva(Prova $prova, iterable $inputs): array
+    {
+        return array_map(
+            static fn(array $place): array => ['path' => $place[0]->path, 'names' => array_map('strval', array_keys($place[1]))],
+            self::placesOfProva($prova, $inputs),
+        );
+    }
+
+    /**
+     * Every formula of a prova, with what is known where it is, and what is
+     * still empty there, with the reason.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{FormulaSlot, array<string, true>, array<string, string>}>
+     */
+    private static function placesOfProva(Prova $prova, iterable $inputs): array
+    {
         $params = $prova->getParams();
         if (!is_object($params)) {
             return [];
@@ -143,7 +174,7 @@ final class UnknownVariables
             'pontos' => FormulaOrder::ofPontos((array)($params->pontos ?? [])),
         ];
 
-        $findings = [];
+        $places = [];
         foreach (FormulaSlot::ofProva($params) as $slot) {
             [$group, $name] = $slot->path;
             $known = match ($group) {
@@ -161,9 +192,9 @@ final class UnknownVariables
                     $later += array_fill_keys(array_keys($minMax), ['reason' => 'min_max']);
                 }
             }
-            array_push($findings, ...self::findings($slot, $known, $later));
+            $places[] = [$slot, $known, $later];
         }
-        return $findings;
+        return $places;
     }
 
     /**
