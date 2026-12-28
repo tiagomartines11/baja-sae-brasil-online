@@ -251,8 +251,8 @@ meant to make staging busy**, so choose a time when nobody needs it, and
 remember what else runs on that server. HR does nothing here, so `--autor` is
 not needed.
 
-The robots only send a photo if HR turned the photo on on staging. Without the
-line "fotos recebidas" in the report, the day was tried without photos, and is
+The robots only send a photo if HR made it required on staging. If
+the report says "fotos recebidas: 0", the day was tried without photos, and was
 lighter than the real one will be.
 
 Start small, and go on only while the result is good. Clean (step 6) after each
