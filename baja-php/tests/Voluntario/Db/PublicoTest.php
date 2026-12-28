@@ -104,7 +104,7 @@ final class PublicoTest extends InscricaoDbTestCase
     {
         $naoFormados = $this->outraCampanha('exemplo-n', 'nao_formados');
         $ana = $this->pronta('Ana Teste');
-        $relatorio = $this->s->rodadas->salvarRodada($naoFormados, 'relatorio', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
+        $relatorio = $this->s->rodadas->salvarRodada($naoFormados, 'relatorio', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01'], null);
         $this->s->candidaturas->importar($ana, $relatorio, EstadoCandidatura::ENTREGUE, null);
 
         $this->assertNotContains($naoFormados, array_column($this->s->campanhas->paraPessoa('ZZEXEMPLO', $ana)['campanhas'], 'campanha_id'));

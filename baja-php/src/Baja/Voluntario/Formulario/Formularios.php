@@ -6,6 +6,9 @@ namespace Baja\Voluntario\Formulario;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Cadastros;
 use Baja\Voluntario\Textos;
 
@@ -19,7 +22,7 @@ use Baja\Voluntario\Textos;
  */
 final class Formularios
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Textos $textos, private Registro $registro)
     {
     }
 
@@ -44,31 +47,43 @@ final class Formularios
         $marca = hash('sha256', json_encode($secoes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
         return $this->banco->transacao(function () use ($programaId, $codigo, $nome, $secoes, $marca, $autorId): int {
-            $formularioId = $this->banco->valor('SELECT formulario_id FROM voluntario_formulario WHERE programa_id = ? AND codigo = ? FOR UPDATE', [$programaId, $codigo])
-                ?? $this->banco->inserir('voluntario_formulario', ['programa_id' => $programaId, 'codigo' => $codigo, 'nome' => $nome, 'criado_em' => $this->agora()]);
-            $this->banco->executar('UPDATE voluntario_formulario SET nome = ? WHERE formulario_id = ?', [$nome, $formularioId]);
-            $ultima = $this->banco->linha('SELECT * FROM voluntario_formulario_versao WHERE formulario_id = ? ORDER BY numero DESC LIMIT 1', [$formularioId]);
-            if ($ultima !== null && $ultima['conteudo_sha256'] === $marca) {
-                return (int) $ultima['versao_id'];
-            }
-            if ($ultima !== null && $ultima['publicada_em'] === null) {
-                $this->banco->executar('DELETE FROM voluntario_formulario_versao WHERE versao_id = ?', [$ultima['versao_id']]); // A draft: nobody has answered it.
-                $numero = (int) $ultima['numero'];
-            } else {
-                $numero = (int) ($ultima['numero'] ?? 0) + 1;
-            }
-            $versaoId = $this->banco->inserir('voluntario_formulario_versao', [
-                'formulario_id' => $formularioId, 'numero' => $numero, 'conteudo_sha256' => $marca, 'autor_id' => $autorId, 'criado_em' => $this->agora(),
-            ]);
-            $this->gravarPerguntas($versaoId, $secoes);
+            $id = $this->banco->valor('SELECT formulario_id FROM voluntario_formulario WHERE programa_id = ? AND codigo = ? FOR UPDATE', [$programaId, $codigo]);
+            $versaoId = 0;
+            $this->registro->mudanca(Assunto::FORMULARIO, $id, Quem::usuario($autorId), function () use ($id, $programaId, $codigo, $nome, $secoes, $marca, $autorId, &$versaoId): int {
+                $formularioId = (int) ($id ?? $this->banco->inserir('voluntario_formulario', ['programa_id' => $programaId, 'codigo' => $codigo, 'nome' => $nome, 'criado_em' => $this->agora()]));
+                $versaoId = $this->versao($formularioId, $nome, $secoes, $marca, $autorId);
+                return $formularioId;
+            });
             return $versaoId;
         });
     }
 
-    /** From now on the version never changes, and the form is shown with it. */
-    public function publicar(int $versaoId): void
+    /** @return int the version that has these questions, new or not */
+    private function versao(int $formularioId, string $nome, array $secoes, string $marca, ?int $autorId): int
     {
-        $this->banco->executar('UPDATE voluntario_formulario_versao SET publicada_em = ? WHERE versao_id = ? AND publicada_em IS NULL', [$this->agora(), $versaoId]);
+        $this->banco->executar('UPDATE voluntario_formulario SET nome = ? WHERE formulario_id = ?', [$nome, $formularioId]);
+        $ultima = $this->banco->linha('SELECT * FROM voluntario_formulario_versao WHERE formulario_id = ? ORDER BY numero DESC LIMIT 1', [$formularioId]);
+        if ($ultima !== null && $ultima['conteudo_sha256'] === $marca) {
+            return (int) $ultima['versao_id'];
+        }
+        if ($ultima !== null && $ultima['publicada_em'] === null) {
+            $this->banco->executar('DELETE FROM voluntario_formulario_versao WHERE versao_id = ?', [$ultima['versao_id']]); // A draft: nobody has answered it.
+            $numero = (int) $ultima['numero'];
+        } else {
+            $numero = (int) ($ultima['numero'] ?? 0) + 1;
+        }
+        $versaoId = $this->banco->inserir('voluntario_formulario_versao', [
+            'formulario_id' => $formularioId, 'numero' => $numero, 'conteudo_sha256' => $marca, 'autor_id' => $autorId, 'criado_em' => $this->agora(),
+        ]);
+        $this->gravarPerguntas($versaoId, $secoes);
+        return $versaoId;
+    }
+
+    /** From now on the version never changes, and the form is shown with it. */
+    public function publicar(int $versaoId, ?int $autorId): void
+    {
+        $formularioId = (int) $this->banco->valor('SELECT formulario_id FROM voluntario_formulario_versao WHERE versao_id = ?', [$versaoId]);
+        $this->registro->mudanca(Assunto::FORMULARIO, $formularioId, Quem::usuario($autorId), fn() => $this->banco->executar('UPDATE voluntario_formulario_versao SET publicada_em = ? WHERE versao_id = ? AND publicada_em IS NULL', [$this->agora(), $versaoId]));
     }
 
     /** In the program, or the nearest one above it. */

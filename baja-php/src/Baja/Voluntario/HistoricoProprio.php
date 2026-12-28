@@ -12,6 +12,8 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Validacao\Ano;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
@@ -32,7 +34,7 @@ final class HistoricoProprio
     private const TEXTO_DO_EVENTO = 100;
     private const APONTAMENTO = 500;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Historico $historico, private RegistroCadastro $registro, private Modelos $modelos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Historico $historico, private RegistroCadastro $registroCadastro, private Modelos $modelos, private Registro $registro)
     {
     }
 
@@ -58,7 +60,7 @@ final class HistoricoProprio
         );
         $trabalhou = array_filter($linhas, static fn(array $h) => !Historico::faltou($h));
         $declarados = (int) $this->banco->valor("SELECT MAX(quantidade) FROM pessoa_participacoes WHERE pessoa_id IN ($em) AND programa_id IN ($de)", [...$registros, ...$programas]);
-        $nunca = $linhas === [] && ($this->registro->vale($programaId, $pessoaId)['nunca_participou_em'] ?? null) !== null;
+        $nunca = $linhas === [] && ($this->registroCadastro->vale($programaId, $pessoaId)['nunca_participou_em'] ?? null) !== null;
         return [
             'fatos' => array_map(static fn(array $h) => [
                 'historico_id' => (int) $h['historico_id'], 'evento' => NomeEvento::de($h, $h['evento_texto'] ?? $h['evento_id']), 'evento_codigo' => $h['evento_id'], 'ano' => (int) $h['ano'], 'dia' => $h['dia'],
@@ -273,12 +275,14 @@ final class HistoricoProprio
 
     private function marcarNunca(int $pessoaId, string $programaId, bool $nunca): void
     {
-        $c = $this->registro->vale($programaId, $pessoaId);
+        $c = $this->registroCadastro->vale($programaId, $pessoaId);
         if ($c === null && !$nunca) {
             return;
         }
-        $id = $c['cadastro_id'] ?? $this->registro->criar($programaId, $pessoaId, EstadoCadastro::RASCUNHO, 'inscricao');
-        $this->banco->executar('UPDATE voluntario_cadastro SET nunca_participou_em = ? WHERE cadastro_id = ?', [$nunca ? $this->agora() : null, $id]);
+        $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($c, $pessoaId, $programaId, $nunca): void {
+            $id = $c['cadastro_id'] ?? $this->registroCadastro->criar($programaId, $pessoaId, EstadoCadastro::RASCUNHO, 'inscricao');
+            $this->banco->executar('UPDATE voluntario_cadastro SET nunca_participou_em = ? WHERE cadastro_id = ?', [$nunca ? $this->agora() : null, $id]);
+        });
     }
 
     /** @return string[] */

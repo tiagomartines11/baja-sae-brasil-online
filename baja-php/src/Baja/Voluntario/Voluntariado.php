@@ -10,6 +10,8 @@ use Baja\Pessoa\CpfInformado;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
@@ -30,11 +32,12 @@ final class Voluntariado
         private Pessoas $pessoas,
         private Perfil $perfil,
         private ParteVoluntarios $parte,
-        private RegistroCadastro $registro,
+        private RegistroCadastro $registroCadastro,
         private HistoricoProprio $historico,
         private CpfInformado $cpf,
         private Modelos $modelos,
         private AceiteRegras $aceite,
+        private Registro $registro,
     ) {
     }
 
@@ -53,7 +56,7 @@ final class Voluntariado
      */
     public function situacao(int $pessoaId, string $programaId): array
     {
-        $c = $this->registro->vale($programaId, $pessoaId);
+        $c = $this->registroCadastro->vale($programaId, $pessoaId);
         $estado = $c === null || $c['estado'] === EstadoCadastro::RASCUNHO->value ? null : EstadoCadastro::from($c['estado']);
         return [
             'estado' => $estado?->value, 'rotulo' => $estado?->rotulo(),
@@ -81,9 +84,9 @@ final class Voluntariado
      */
     public function pedir(int $pessoaId, string $programaId, int $privacidadeId, #[\SensitiveParameter] array $cartoes = [], #[\SensitiveParameter] ?string $motivacao = null, ?int $regrasId = null): array
     {
-        return $this->banco->transacao(function () use ($pessoaId, $programaId, $privacidadeId, $cartoes, $motivacao, $regrasId): array {
+        return $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($pessoaId, $programaId, $privacidadeId, $cartoes, $motivacao, $regrasId): array {
             [$pessoaId] = $this->pessoas->travar($pessoaId);
-            $c = $this->registro->vale($programaId, $pessoaId);
+            $c = $this->registroCadastro->vale($programaId, $pessoaId);
             self::exigirNaoRecusado($c, $this->modelos);
             $this->perfil->registrarCiencia($pessoaId, $programaId, $privacidadeId);
             $erros = $this->aceite->conferir($pessoaId, $programaId, $regrasId);
@@ -110,16 +113,16 @@ final class Voluntariado
             }
             $this->aceite->registrar($pessoaId, $programaId, $regrasId);
             $estado = EstadoCadastro::tryFrom((string) ($c['estado'] ?? '')) ?? EstadoCadastro::EM_ANALISE;
-            $cadastroId = $c === null ? $this->registro->criar($programaId, $pessoaId, EstadoCadastro::EM_ANALISE, 'inscricao') : (int) $c['cadastro_id'];
+            $cadastroId = $c === null ? $this->registroCadastro->criar($programaId, $pessoaId, EstadoCadastro::EM_ANALISE, 'inscricao') : (int) $c['cadastro_id'];
             if (in_array($estado, [EstadoCadastro::RASCUNHO, EstadoCadastro::FALTA_INFORMACAO], true)) {
-                $this->registro->mudar($cadastroId, $estado = EstadoCadastro::EM_ANALISE, 'pessoa');
+                $this->registroCadastro->mudar($cadastroId, $estado = EstadoCadastro::EM_ANALISE, 'pessoa');
             }
             $this->banco->executar('UPDATE voluntario_cadastro SET enviado_em = ?, motivacao = COALESCE(?, motivacao) WHERE cadastro_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $motivacao === '' ? null : $motivacao, $cadastroId]);
             return [
                 'estado' => $estado->value,
                 'avisos' => $this->cpf->situacao($pessoaId) === CpfInformado::NAO_GUARDADO ? ['Não conseguimos guardar o seu CPF agora. Vamos pedir de novo mais tarde.'] : [],
             ];
-        }, concorrida: true);
+        });
     }
 
     /** @throws Recusado ESTADO */

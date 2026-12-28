@@ -16,6 +16,8 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Validacao\Telefone;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
@@ -74,11 +76,12 @@ final class AnaliseCadastros
         private Duplicatas $duplicatas,
         private Cadastros $cadastros,
         private Programas $programas,
-        private RegistroCadastro $registro,
+        private RegistroCadastro $registroCadastro,
         private Fila $fila,
         private RelacoesEquipe $relacoes,
         private Perfil $perfil,
         private ParteVoluntarios $parte,
+        private Registro $registro,
     ) {
     }
 
@@ -351,7 +354,7 @@ final class AnaliseCadastros
         if (!in_array($c['estado'], [EstadoCadastro::APROVADO->value, EstadoCadastro::RECUSADO->value], true)) {
             throw new Recusado(Recusado::ESTADO, 'Só dá para reabrir um cadastro aprovado ou recusado.');
         }
-        $this->registro->mudar($cadastroId, EstadoCadastro::EM_ANALISE, 'rh', self::texto($motivo, 500, 'o motivo'), null, $autor->getUserId());
+        $this->registroCadastro->mudar($cadastroId, EstadoCadastro::EM_ANALISE, 'rh', self::texto($motivo, 500, 'o motivo'), null, $autor->getUserId());
     }
 
     /**
@@ -403,7 +406,7 @@ final class AnaliseCadastros
                 throw new Recusado(Recusado::ESTADO, 'Não há mudança de nome para conferir. Recarregue a página.');
             }
             if (!$manterConferida) {
-                $this->cpf->desfazerConferencia($pessoaId);
+                $this->registro->pessoa($pessoaId, Quem::usuario($autor->getUserId()), fn() => $this->cpf->desfazerConferencia($pessoaId));
             }
         });
     }
@@ -414,7 +417,7 @@ final class AnaliseCadastros
         $c = $this->cadastro($cadastroId, $autor, Permission::VOLUNTARIO_APPROVE);
         $motivo = trim((string) $motivo) === '' ? null : self::texto((string) $motivo, 500, 'o motivo');
         $this->banco->transacao(function () use ($c, $para, $motivo, $mensagem, $autor): void {
-            $mudanca = $this->registro->mudar((int) $c['cadastro_id'], $para, 'rh', $motivo, $mensagem, $autor->getUserId());
+            $mudanca = $this->registroCadastro->mudar((int) $c['cadastro_id'], $para, 'rh', $motivo, $mensagem, $autor->getUserId());
             $this->fila->colocar("cadastro:$mudanca", Modelos::CADASTRO, $c['programa_id'], $this->pessoas->sobrevivente((int) $c['pessoa_id']));
         });
     }
@@ -555,7 +558,7 @@ final class AnaliseCadastros
     {
         $c = $this->banco->linha("SELECT * FROM voluntario_cadastro WHERE cadastro_id = ? AND estado <> 'rascunho'", [$cadastroId]);
         $this->exigir($usuario, $permissao, $c['programa_id'] ?? null);
-        if ($permissao === Permission::VOLUNTARIO_APPROVE && (int) $this->registro->vale($c['programa_id'], (int) $c['pessoa_id'])['cadastro_id'] !== $cadastroId) {
+        if ($permissao === Permission::VOLUNTARIO_APPROVE && (int) $this->registroCadastro->vale($c['programa_id'], (int) $c['pessoa_id'])['cadastro_id'] !== $cadastroId) {
             throw new Recusado(Recusado::ESTADO, 'Este cadastro foi unido a outro da mesma pessoa, e vale o outro. Recarregue a lista.');
         }
         return $c;

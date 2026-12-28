@@ -12,6 +12,9 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * Campaigns, their rounds, and the activities of a round (BAJAAPP-119).
@@ -23,7 +26,7 @@ use Baja\Rbac\Scope\ScopeNode;
  */
 final class Rodadas
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Registro $registro)
     {
     }
 
@@ -31,17 +34,20 @@ final class Rodadas
     public function salvarCampanha(string $programaId, string $codigo, string $nome, ?string $abreEm, ?string $fechaEm, ?int $autorId): int
     {
         $atual = $this->banco->linha('SELECT campanha_id, programa_id FROM voluntario_campanha WHERE codigo = ?', [$codigo]);
-        if ($atual === null) {
-            return $this->banco->inserir('voluntario_campanha', [
-                'programa_id' => $programaId, 'codigo' => $codigo, 'nome' => $nome, 'abre_em' => $abreEm, 'fecha_em' => $fechaEm,
-                'autor_id' => $autorId, 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
-            ]);
-        }
-        if ($atual['programa_id'] !== $programaId) {
+        if ($atual !== null && $atual['programa_id'] !== $programaId) {
             throw new Recusado(Recusado::EM_USO, "O código $codigo já é de uma campanha de outro programa.");
         }
-        $this->banco->executar('UPDATE voluntario_campanha SET nome = ?, abre_em = ?, fecha_em = ? WHERE campanha_id = ?', [$nome, $abreEm, $fechaEm, $atual['campanha_id']]);
-        return (int) $atual['campanha_id'];
+        $id = $atual === null ? null : (int) $atual['campanha_id'];
+        return $this->registro->mudanca(Assunto::CAMPANHA, $id, Quem::usuario($autorId), function () use ($id, $programaId, $codigo, $nome, $abreEm, $fechaEm, $autorId): int {
+            if ($id === null) {
+                return $this->banco->inserir('voluntario_campanha', [
+                    'programa_id' => $programaId, 'codigo' => $codigo, 'nome' => $nome, 'abre_em' => $abreEm, 'fecha_em' => $fechaEm,
+                    'autor_id' => $autorId, 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
+                ]);
+            }
+            $this->banco->executar('UPDATE voluntario_campanha SET nome = ?, abre_em = ?, fecha_em = ? WHERE campanha_id = ?', [$nome, $abreEm, $fechaEm, $id]);
+            return $id;
+        });
     }
 
     /**
@@ -50,7 +56,7 @@ final class Rodadas
      *
      * @param array<string, mixed> $dados nome, conclusao (presenca or entrega), inicio, fim; ordem, limite_pessoas, aprovacoes_necessarias
      */
-    public function salvarRodada(int $campanhaId, string $codigo, array $dados): int
+    public function salvarRodada(int $campanhaId, string $codigo, array $dados, ?int $autorId): int
     {
         foreach (['inicio', 'fim'] as $data) {
             if (!Datas::valida((string) ($dados[$data] ?? ''))) {
@@ -62,12 +68,14 @@ final class Rodadas
         }
         $dados = array_intersect_key($dados, array_flip(['nome', 'conclusao', 'inicio', 'fim', 'ordem', 'limite_pessoas', 'aprovacoes_necessarias']));
         $id = $this->banco->valor('SELECT rodada_id FROM voluntario_rodada WHERE campanha_id = ? AND codigo = ?', [$campanhaId, $codigo]);
-        if ($id === null) {
-            return $this->banco->inserir('voluntario_rodada', ['campanha_id' => $campanhaId, 'codigo' => $codigo] + $dados);
-        }
-        $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($dados)));
-        $this->banco->executar("UPDATE voluntario_rodada SET $atribuicoes WHERE rodada_id = ?", [...array_values($dados), $id]);
-        return (int) $id;
+        return $this->registro->mudanca(Assunto::RODADA, $id, Quem::usuario($autorId), function () use ($id, $campanhaId, $codigo, $dados): int {
+            if ($id === null) {
+                return $this->banco->inserir('voluntario_rodada', ['campanha_id' => $campanhaId, 'codigo' => $codigo] + $dados);
+            }
+            $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($dados)));
+            $this->banco->executar("UPDATE voluntario_rodada SET $atribuicoes WHERE rodada_id = ?", [...array_values($dados), $id]);
+            return (int) $id;
+        });
     }
 
     /**
@@ -111,7 +119,7 @@ final class Rodadas
     /** For the command that loads the file: it does not check who asks. The event must be of the campaign's program, or of one below it. */
     public function gravarEvento(int $rodadaId, string $eventoId, ?int $autorId = null): void
     {
-        $this->banco->transacao(function () use ($rodadaId, $eventoId, $autorId): void {
+        $this->registro->mudanca(Assunto::RODADA, $rodadaId, Quem::usuario($autorId), function () use ($rodadaId, $eventoId, $autorId): void {
             $rodada = $this->rodada($rodadaId, travar: true);
             if ($rodada['evento_id'] === $eventoId) {
                 return;
@@ -141,10 +149,10 @@ final class Rodadas
      *
      * @param array<string, mixed> $dados nome, ordem, mostrar_ao_voluntario, avalia_equipes, prova_id, fila_id
      */
-    public function salvarAtividade(int $rodadaId, int $catalogoId, array $dados = []): int
+    public function salvarAtividade(int $rodadaId, int $catalogoId, array $dados, ?int $autorId): int
     {
         $dados = array_intersect_key($dados, array_flip(['nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'prova_id', 'fila_id']));
-        return $this->banco->transacao(function () use ($rodadaId, $catalogoId, $dados): int {
+        return $this->banco->transacao(function () use ($rodadaId, $catalogoId, $dados, $autorId): int {
             $rodada = $this->rodada($rodadaId, travar: true);
             $programa = $this->banco->valor('SELECT programa_id FROM atividade_catalogo WHERE atividade_catalogo_id = ?', [$catalogoId]);
             if ($programa === null || !in_array($programa, $this->cadastros->programaEAcima((string) $rodada['programa_id']), true)) {
@@ -155,14 +163,18 @@ final class Rodadas
                 throw new Recusado(Recusado::VALOR_INVALIDO, 'Vincule a rodada ao evento antes de ligar uma atividade a uma prova ou fila.', Recusado::SEM_EVENTO);
             }
             $id = $this->banco->valor('SELECT atividade_id FROM voluntario_atividade WHERE rodada_id = ? AND atividade_catalogo_id = ?', [$rodadaId, $catalogoId]);
-            if ($id === null) {
-                $id = $this->banco->inserir('voluntario_atividade', ['rodada_id' => $rodadaId, 'evento_id' => $rodada['evento_id'], 'atividade_catalogo_id' => $catalogoId] + $dados);
-            } elseif ($dados !== []) {
-                $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($dados)));
-                $this->banco->executar("UPDATE voluntario_atividade SET $atribuicoes WHERE atividade_id = ?", [...array_values($dados), $id]);
-            }
+            $id = $this->registro->mudanca(Assunto::ATIVIDADE, $id, Quem::usuario($autorId), function () use ($id, $rodada, $catalogoId, $dados): int {
+                if ($id === null) {
+                    return $this->banco->inserir('voluntario_atividade', ['rodada_id' => $rodada['rodada_id'], 'evento_id' => $rodada['evento_id'], 'atividade_catalogo_id' => $catalogoId] + $dados);
+                }
+                if ($dados !== []) {
+                    $atribuicoes = implode(', ', array_map(static fn(string $c) => "`$c` = ?", array_keys($dados)));
+                    $this->banco->executar("UPDATE voluntario_atividade SET $atribuicoes WHERE atividade_id = ?", [...array_values($dados), $id]);
+                }
+                return (int) $id;
+            });
             $this->cadastros->arrumarRodada($rodadaId);
-            return (int) $id;
+            return $id;
         });
     }
 
@@ -173,14 +185,14 @@ final class Rodadas
      *
      * @return int how many were copied; activities the round already had are left as they are
      */
-    public function clonarAtividades(int $deRodadaId, int $paraRodadaId): int
+    public function clonarAtividades(int $deRodadaId, int $paraRodadaId, ?int $autorId): int
     {
-        return $this->banco->transacao(function () use ($deRodadaId, $paraRodadaId): int {
+        return $this->banco->transacao(function () use ($deRodadaId, $paraRodadaId, $autorId): int {
             $jaTem = $this->banco->coluna('SELECT atividade_catalogo_id FROM voluntario_atividade WHERE rodada_id = ?', [$paraRodadaId]);
             $copiadas = 0;
             foreach ($this->atividades($deRodadaId) as $a) {
                 if (!in_array($a['atividade_catalogo_id'], $jaTem, true)) {
-                    $this->salvarAtividade($paraRodadaId, (int) $a['atividade_catalogo_id'], array_diff_key($a, ['prova_id' => 0, 'fila_id' => 0]));
+                    $this->salvarAtividade($paraRodadaId, (int) $a['atividade_catalogo_id'], array_diff_key($a, ['prova_id' => 0, 'fila_id' => 0]), $autorId);
                     $copiadas++;
                 }
             }
@@ -232,12 +244,16 @@ final class Rodadas
      *
      * @param int[] $pessoaIds
      */
-    public function definirLideres(int $atividadeId, array $pessoaIds): void
+    public function definirLideres(int $atividadeId, array $pessoaIds, ?int $autorId): void
     {
-        $this->banco->transacao(function () use ($atividadeId, $pessoaIds): void {
-            $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ?', [$atividadeId]);
-            foreach (array_unique($pessoaIds) as $pessoaId) {
-                $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $atividadeId, 'pessoa_id' => $pessoaId, 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
+        $this->banco->transacao(function () use ($atividadeId, $pessoaIds, $autorId): void {
+            $tinha = $this->banco->coluna('SELECT pessoa_id FROM voluntario_atividade_lider WHERE atividade_id = ? ORDER BY pessoa_id FOR UPDATE', [$atividadeId]);
+            // Whoever stays is not touched: "since when" is in the person's copy of their data.
+            foreach (array_diff($tinha, $pessoaIds) as $pessoaId) {
+                $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $pessoaId], Quem::usuario($autorId), fn() => $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id = ?', [$atividadeId, $pessoaId]));
+            }
+            foreach (array_diff(array_unique($pessoaIds), $tinha) as $pessoaId) {
+                $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $pessoaId], Quem::usuario($autorId), fn() => $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $atividadeId, 'pessoa_id' => $pessoaId, 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]));
             }
         });
     }

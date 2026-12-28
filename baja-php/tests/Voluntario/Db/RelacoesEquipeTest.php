@@ -366,7 +366,7 @@ final class RelacoesEquipeTest extends InscricaoDbTestCase
     public function testTheActivitiesToChooseFrom(): void
     {
         $this->atividade('voo', programa: 'AERO');
-        $this->s->cadastros->salvar('atividade_catalogo', 'ZZEXEMPLO', 'velha', ['nome' => 'Velha', 'ativo' => 0]);
+        $this->s->cadastros->salvar('atividade_catalogo', 'ZZEXEMPLO', 'velha', ['nome' => 'Velha', 'ativo' => 0], null);
         $lista = $this->s->relacoes->atividades('ZZEXEMPLO', $this->rh);
         $nomes = array_column($lista, 'nome');
         $projeto = array_slice($lista, (int) array_search('Projeto', $nomes, true), 3);

@@ -188,7 +188,7 @@ final class EmailsTest extends InscricaoDbTestCase
     public function testWhoOnlyHasAnImportedReportRoundIsInvited(): void
     {
         $ana = $this->antigas('Ana')['Ana'];
-        $relatorio = $this->s->rodadas->salvarRodada($this->campanha, 'relatorio-2099', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
+        $relatorio = $this->s->rodadas->salvarRodada($this->campanha, 'relatorio-2099', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01'], null);
         $this->s->candidaturas->importar($ana, $relatorio, EstadoCandidatura::ENTREGUE, null);
         $this->assertSame(1, $this->s->convites->convidar($this->campanha, true)['convidar']);
         $this->enviarFila();

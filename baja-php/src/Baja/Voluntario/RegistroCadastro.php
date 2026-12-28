@@ -7,6 +7,8 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * The rows of the registrations (BAJAAPP-119): which one counts, changing its
@@ -21,7 +23,7 @@ final class RegistroCadastro
 {
     public const ORDEM = "estado = 'aprovado' DESC, estado = 'recusado' DESC, estado = 'rascunho', enviado_em DESC, cadastro_id DESC";
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Programas $programas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Programas $programas, private Registro $registro)
     {
     }
 
@@ -139,7 +141,7 @@ final class RegistroCadastro
             }
             if ($sugerido !== null && (int) $sugerido !== (int) ($c['cargo_sugerido_id'] ?? 0)) {
                 $feito['sugeridos']++;
-                $this->banco->executar('UPDATE voluntario_cadastro SET cargo_sugerido_id = ? WHERE cadastro_id = ?', [$sugerido, $id]);
+                $this->registro->pessoa($pessoaId, Quem::usuario($autorId), fn() => $this->banco->executar('UPDATE voluntario_cadastro SET cargo_sugerido_id = ? WHERE cadastro_id = ?', [$sugerido, $id]));
             }
         }
         return $feito;

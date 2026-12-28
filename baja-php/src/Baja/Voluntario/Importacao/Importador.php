@@ -8,6 +8,7 @@ use Baja\Pessoa\CofreCpf;
 use Baja\Pessoa\Gravacao;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
+use Baja\Registro\Quem;
 use Baja\Voluntario\Datas;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Historico;
@@ -148,12 +149,15 @@ final class Importador
         $pessoaId = null;
         $con->exec('SAVEPOINT linha');
         try {
-            $pessoaId = $this->foraDoEscopo($celulas) ? $this->ignorar() : $this->identificar($celulas, $chave, $nome, $importacaoId);
-            if ($pessoaId !== null) {
-                $this->pessoaDaLinha[$chave] = $pessoaId;
-                $this->gravarFicha($pessoaId, $celulas, $autorId);
-                $this->gravarHistorico($pessoaId, $celulas, $importacaoId, $autorId);
-                $this->gravarCandidatura($pessoaId, $celulas, $autorId);
+            if ($this->foraDoEscopo($celulas)) {
+                $this->ignorar();
+            } else {
+                $this->identificar($celulas, $chave, $nome, $importacaoId, $autorId, function (int $id) use (&$pessoaId, $chave, $celulas, $importacaoId, $autorId): void {
+                    $this->pessoaDaLinha[$chave] = $pessoaId = $id;
+                    $this->gravarFicha($id, $celulas, $autorId);
+                    $this->gravarHistorico($id, $celulas, $importacaoId, $autorId);
+                    $this->gravarCandidatura($id, $celulas, $autorId);
+                });
             }
             $con->exec('RELEASE SAVEPOINT linha');
             $this->relatorio->somar($this->gravados);
@@ -169,8 +173,12 @@ final class Importador
         }
     }
 
-    /** @return int|null the person, found or created; null when the row is pending or ignored */
-    private function identificar(#[\SensitiveParameter] array $celulas, string $chave, #[\SensitiveParameter] string $nome, int $importacaoId): ?int
+    /**
+     * Finds or creates the person, unless the row is pending or ignored.
+     *
+     * @param callable(int): void $gravarOResto what else the row says about them. All of it is one row in the record of every change
+     */
+    private function identificar(#[\SensitiveParameter] array $celulas, string $chave, #[\SensitiveParameter] string $nome, int $importacaoId, ?int $autorId, callable $gravarOResto): void
     {
         $pessoas = $this->s->pessoas;
         $dados = $this->dadosDaPessoa($celulas);
@@ -195,7 +203,8 @@ final class Importador
 
         $decisao = $this->decisoes[$chave] ?? '';
         if ($decisao === 'ignorar') {
-            return $this->ignorar();
+            $this->ignorar();
+            return;
         }
         // The row's key belongs to the person a "nova" decision created: that is how a second run finds them again.
         $chaveCompleta = hash('sha256', $this->tipo . "\n" . $chave);
@@ -208,7 +217,7 @@ final class Importador
             $achado = $this->procurar($cpf, $emails, (string) ($dados['usuario_forum'] ?? ''), $nome);
             if (is_string($achado) && $decisao === '') {
                 $this->anotar(Relatorio::PENDENTE, $achado, $this->codigos($this->candidatos));
-                return null;
+                return;
             }
             if (is_int($achado)) {
                 $pessoaId = $achado;
@@ -221,38 +230,41 @@ final class Importador
         }
 
         $nova = $pessoaId === null;
-        if ($nova) {
-            $pessoaId = $pessoas->criar($dados, 'importacao', $importacaoId, $decisao === 'nova' ? $chaveCompleta : null);
-            $this->criadas[$pessoaId] = $chave;
-            $this->contar('pessoas');
-            foreach ($parecidas as $outraId) {
-                if ($pessoas->apontarDuplicata($pessoaId, $outraId, [in_array($outraId, $this->candidatos, true) ? 'usuario_forum' : 'nome'])) {
-                    $this->contar('possíveis duplicatas');
-                    $this->aviso('Pode ser a mesma pessoa que outra já cadastrada.', $this->codigos([$pessoaId, $outraId]));
+        $this->s->registro->pessoa($pessoaId, Quem::usuario($autorId), function () use ($pessoas, $nova, $pessoaId, $dados, $importacaoId, $decisao, $chaveCompleta, $chave, $parecidas, $emails, $cpf, $gravarOResto): int {
+            if ($nova) {
+                $pessoaId = $pessoas->criar($dados, 'importacao', $importacaoId, $decisao === 'nova' ? $chaveCompleta : null);
+                $this->criadas[$pessoaId] = $chave;
+                $this->contar('pessoas');
+                foreach ($parecidas as $outraId) {
+                    if ($pessoas->apontarDuplicata($pessoaId, $outraId, [in_array($outraId, $this->candidatos, true) ? 'usuario_forum' : 'nome'])) {
+                        $this->contar('possíveis duplicatas');
+                        $this->aviso('Pode ser a mesma pessoa que outra já cadastrada.', $this->codigos([$pessoaId, $outraId]));
+                    }
+                }
+            } else {
+                $mudanca = $pessoas->completar($pessoaId, $dados);
+                $this->contar('campos preenchidos', count($mudanca['preenchidos']));
+                if ($mudanca['diferentes'] !== []) {
+                    $this->aviso('O cadastro já tem outro valor, que foi mantido: ' . implode(', ', $mudanca['diferentes']) . '.', $this->codigos([$pessoaId]));
                 }
             }
-        } else {
-            $mudanca = $pessoas->completar($pessoaId, $dados);
-            $this->contar('campos preenchidos', count($mudanca['preenchidos']));
-            if ($mudanca['diferentes'] !== []) {
-                $this->aviso('O cadastro já tem outro valor, que foi mantido: ' . implode(', ', $mudanca['diferentes']) . '.', $this->codigos([$pessoaId]));
-            }
-        }
-        $this->anotar($nova ? Relatorio::NOVA : Relatorio::CONHECIDA);
+            $this->anotar($nova ? Relatorio::NOVA : Relatorio::CONHECIDA);
 
-        foreach ($emails as $email) {
-            $this->contar('e-mails', (int) $pessoas->adicionarEmail($pessoaId, $email));
-        }
-        if ($cpf !== null) {
-            $dono = $this->s->cpf->buscar($cpf);
-            if ($dono === null && !$this->s->cpf->tem($pessoaId)) {
-                $this->s->cpf->guardar($pessoaId, $cpf, 'importacao');
-                $this->contar('CPFs');
-            } elseif ($dono !== $pessoaId) {
-                $this->aviso('O CPF da linha não confere com o cadastro: não foi importado.', $this->codigos([$pessoaId]));
+            foreach ($emails as $email) {
+                $this->contar('e-mails', (int) $pessoas->adicionarEmail($pessoaId, $email));
             }
-        }
-        return $pessoaId;
+            if ($cpf !== null) {
+                $dono = $this->s->cpf->buscar($cpf);
+                if ($dono === null && !$this->s->cpf->tem($pessoaId)) {
+                    $this->s->cpf->guardar($pessoaId, $cpf, 'importacao');
+                    $this->contar('CPFs');
+                } elseif ($dono !== $pessoaId) {
+                    $this->aviso('O CPF da linha não confere com o cadastro: não foi importado.', $this->codigos([$pessoaId]));
+                }
+            }
+            $gravarOResto($pessoaId);
+            return $pessoaId;
+        });
     }
 
     /** @var int[] who the last procurar() was in doubt about */
@@ -637,10 +649,9 @@ final class Importador
         return $p !== null && in_array(Tabela::chave($this->celula($celulas, $p['coluna'])), $p['valores'], true);
     }
 
-    private function ignorar(): null
+    private function ignorar(): void
     {
         $this->anotar(Relatorio::IGNORADA);
-        return null;
     }
 
     /** @param string[] $codigos who it is about, as codigos() gives them */

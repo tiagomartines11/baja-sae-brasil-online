@@ -7,6 +7,8 @@ use Baja\Certificado\Documento;
 use Baja\Model\User;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Util\Encryption;
 use SodiumException;
 
@@ -44,7 +46,7 @@ final class CofreCpf
     private ?string $chaveCifra = null;
     private ?string $chaveIndice = null;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private AcessoPessoa $acesso, private Pessoas $pessoas)
+    public function __construct(private Banco $banco, private Clock $relogio, private AcessoPessoa $acesso, private Pessoas $pessoas, private Registro $registro)
     {
     }
 
@@ -142,10 +144,10 @@ final class CofreCpf
         }
         $indice = $this->indiceGravado($pessoaId)
             ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não tem CPF cadastrado para conferir.');
-        $this->banco->executar(
+        $this->registro->pessoa($pessoaId, Quem::usuario($autorId), fn() => $this->banco->executar(
             'UPDATE pessoa SET identidade_meio = ?, identidade_conferida_em = ?, identidade_conferida_por = ?, identidade_indice = ? WHERE pessoa_id = ?',
             [$meio, $this->agora(), $autorId, $indice, $this->pessoas->sobrevivente($pessoaId)]
-        );
+        ));
     }
 
     /** Somebody has to check the identity again. */

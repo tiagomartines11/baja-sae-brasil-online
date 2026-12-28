@@ -10,6 +10,9 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * Publishing the result of a round (BAJAAPP-119). Before it, the people of
@@ -19,7 +22,7 @@ use Baja\Rbac\Scope\ScopeNode;
  */
 final class Publicacao
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas)
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private Registro $registro)
     {
     }
 
@@ -44,7 +47,10 @@ final class Publicacao
                 // By mistake, this would tell everybody that they are on the waitlist.
                 throw new Recusado(Recusado::ESTADO, 'Ninguém foi selecionado nesta rodada ainda, então não há resultado para publicar.');
             }
-            $this->banco->executar('UPDATE voluntario_rodada SET resultado_publicado_em = ?, resultado_publicado_por = ? WHERE rodada_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $rodadaId]);
+            $this->registro->mudanca(Assunto::RODADA, $rodadaId, Quem::usuario($autor->getUserId()), fn() => $this->banco->executar(
+                'UPDATE voluntario_rodada SET resultado_publicado_em = ?, resultado_publicado_por = ? WHERE rodada_id = ?',
+                [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $rodadaId]
+            ));
             $this->sigilosas->publicou((int) $r['campanha_id']);
         });
     }

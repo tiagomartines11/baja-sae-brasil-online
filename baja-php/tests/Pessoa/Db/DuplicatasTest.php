@@ -321,7 +321,7 @@ final class DuplicatasTest extends InscricaoDbTestCase
      */
     public function testRoundsOfTheSameCampaignOnTwoRecordsAddUp(): void
     {
-        $relatorio = $this->s->rodadas->salvarRodada($this->campanha, 'relatorio-2099', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
+        $relatorio = $this->s->rodadas->salvarRodada($this->campanha, 'relatorio-2099', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01'], null);
         $velha = $this->antiga('Ana Teste');
         $this->s->candidaturas->importar($velha, $relatorio, EstadoCandidatura::ENTREGUE, null);
         $nova = $this->novata('Ana Teste');
@@ -347,7 +347,7 @@ final class DuplicatasTest extends InscricaoDbTestCase
             $this->s->candidaturas->importar($id, $passada, EstadoCandidatura::NAO_SELECIONADO, null);
         }
         // The report round still has days to go, but both already delivered: that is a fact too.
-        $relatorio = $this->s->rodadas->salvarRodada($this->campanha, 'relatorio-2099', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
+        $relatorio = $this->s->rodadas->salvarRodada($this->campanha, 'relatorio-2099', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01'], null);
         foreach ([$a, $b] as $id) {
             $this->s->candidaturas->importar($id, $relatorio, EstadoCandidatura::ENTREGUE, null);
         }
