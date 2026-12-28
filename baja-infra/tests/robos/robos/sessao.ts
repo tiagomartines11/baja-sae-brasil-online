@@ -2,7 +2,7 @@
  * One robot in front of its browser: enters through the forum, as everybody
  * does, and then sends the same requests the app's pages send.
  */
-import { NOTA_INTERNA, type Cena } from './cena.ts'
+import { NOTA_INTERNA, esperar, type Cena } from './cena.ts'
 import { ARQUIVO, Parou } from './diario.ts'
 import { COMIDA } from './formulario.ts'
 import { Navegador } from './navegador.ts'
@@ -15,6 +15,9 @@ export interface Resposta<T> {
   dados: T
 }
 type Entrada = { logged_in: boolean; user: { username: string } | null; csrf_token: string | null; login: { action: string; csrf_token: string } }
+
+/** The limits count each minute by itself. One second more, to be sure. */
+const UM_MINUTO = 61_000
 
 export class Sessao {
   readonly conta: string
@@ -80,9 +83,21 @@ export class Sessao {
    * A request to /api/app/. An answer with a status that is not in
    * `aceitos` is a surprise, and the robot stops there.
    *
+   * One HR robot does in a minute what a person does in a morning, and meets
+   * the limit of requests. It does what the page says: waits, and goes on.
+   *
    * @param passo what the person is doing, in the words of the report
    */
   async pedir<T = Record<string, unknown>>(passo: string, metodo: 'GET' | 'POST' | 'PUT' | 'DELETE', caminho: string, corpo?: unknown, aceitos: number[] = [200]): Promise<Resposta<T>> {
+    if (this.#voluntario) return this.#pedirUmaVez(passo, metodo, caminho, corpo, aceitos)
+    const r = await this.#pedirUmaVez<T>(passo, metodo, caminho, corpo, [...aceitos, 429])
+    if (r.status !== 429) return r
+    this.#cena.diario.feito('vezes em que o RH teve de esperar, por fazer pedidos demais em um minuto')
+    await esperar(UM_MINUTO)
+    return this.#pedirUmaVez(passo, metodo, caminho, corpo, aceitos)
+  }
+
+  async #pedirUmaVez<T>(passo: string, metodo: 'GET' | 'POST' | 'PUT' | 'DELETE', caminho: string, corpo: unknown, aceitos: number[]): Promise<Resposta<T>> {
     const { diario } = this.#cena
     const cabecalhos: Record<string, string> = { 'Sec-Fetch-Site': 'same-origin' }
     if (metodo !== 'GET') Object.assign(cabecalhos, { Origin: this.#navegador.site('app'), 'X-CSRF-Token': this.#token, 'Content-Type': 'application/json' })
