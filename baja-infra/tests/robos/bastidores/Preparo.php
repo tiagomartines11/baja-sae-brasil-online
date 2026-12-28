@@ -32,6 +32,8 @@ final class Preparo
 {
     private const PAPEL = 'volunteer_hr';
     private const PAPEL_DE_INCLUIR = 'volunteer_late_includer';
+    /** The caterer's role. On the robots' competition only, so on staging they cannot read a number about anybody else. */
+    private const PAPEL_DA_COZINHA = 'volunteer_kitchen_reader';
     private const NOME = 'Teste com robôs (não se inscreva)';
     /** Who has it may also read what people with a place cannot eat. Nobody has a place here, so there must be nothing to read. */
     private const PAPEL_DO_LEITOR = 'volunteer_sensitive_reader';
@@ -95,10 +97,13 @@ final class Preparo
             }
             foreach ($plano['rh'] as $i => $conta) {
                 // Only one of the two may include people who never signed up: the other must be refused.
-                $this->darPapeis($conta, $temporada && $i === 0 ? [self::PAPEL, self::PAPEL_DE_INCLUIR] : [self::PAPEL], $autor);
+                $this->darPapeis($conta, $temporada && $i === 0 ? [self::PAPEL, self::PAPEL_DE_INCLUIR] : [self::PAPEL], ScopeNode::programa(Robo::PROGRAMA), $autor);
             }
             if ($plano['leitor'] !== null) {
-                $this->darPapeis($plano['leitor'], [self::PAPEL, self::PAPEL_DO_LEITOR], $autor);
+                $this->darPapeis($plano['leitor'], [self::PAPEL, self::PAPEL_DO_LEITOR], ScopeNode::programa(Robo::PROGRAMA), $autor);
+            }
+            if ($temporada && ($plano['cozinha'] ?? null) !== null) {
+                $this->darPapeis($plano['cozinha'], [self::PAPEL_DA_COZINHA], ScopeNode::evento(Robo::COMPETICAO), $autor);
             }
             return $cena;
         });
@@ -128,11 +133,11 @@ final class Preparo
     }
 
     /** @param string[] $papeis */
-    private function darPapeis(string $conta, array $papeis, User $autor): void
+    private function darPapeis(string $conta, array $papeis, ScopeNode $onde, User $autor): void
     {
         $usuario = $this->s->banco->inserir('user', ['username' => $conta, 'permissions' => '']);
         foreach ($papeis as $papel) {
-            $this->rbac->granting->grant($autor->getUserId(), $usuario, $papel, ScopeNode::programa(Robo::PROGRAMA), new DateTimeImmutable(self::PAPEL_DURA));
+            $this->rbac->granting->grant($autor->getUserId(), $usuario, $papel, $onde, new DateTimeImmutable(self::PAPEL_DURA));
         }
     }
 
@@ -158,7 +163,7 @@ final class Preparo
                 throw new RuntimeException('O plano tem uma conta que não é de robô.');
             }
         }
-        foreach (array_filter([...$plano['rh'], $plano['leitor']]) as $conta) {
+        foreach (array_filter([...$plano['rh'], $plano['leitor'], $plano['cozinha'] ?? null]) as $conta) {
             Robo::ehNome($conta) || throw new RuntimeException('O plano tem alguém do RH que não é robô.');
         }
     }

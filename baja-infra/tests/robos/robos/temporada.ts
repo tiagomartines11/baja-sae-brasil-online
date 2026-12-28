@@ -9,6 +9,7 @@
 import { Alocacao, recadoPara, type Fora } from './alocacao.ts'
 import { NOTA_INTERNA, emFila, type Cena } from './cena.ts'
 import { aVista, type Vista } from './comparar.ts'
+import { Cozinha } from './cozinha.ts'
 import { Inclusao } from './inclusao.ts'
 import { aParte, lemOResultado, nadaMudou, type Estados, type Onde } from './leitura.ts'
 import { robosCitados } from './nome.ts'
@@ -62,7 +63,8 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
   const quantas = (parte: number): number => Math.max(1, Math.round((sorteadas.length * parte) / 100))
   const desistem = sorteadas.slice(0, quantas(DESISTEM))
   // Some of who gives up had already said that they would come.
-  await cada(sorteadas.slice(-quantas(CONFIRMAM)), (p) => voluntario(p).confirmarVaga(codigo, true))
+  const soDela = desistem.includes(sorteadas.at(-1)!) ? undefined : sorteadas.at(-1)
+  await cada(sorteadas.slice(-quantas(CONFIRMAM)), (p) => voluntario(p).confirmarVaga(codigo, true, p === soDela))
   await cada(com(dentro, 'lista_de_espera').slice(0, 3), (p) => voluntario(p).confirmarVaga(codigo, false))
   await cada(desistem, (p) => voluntario(p).desistirDe(codigo))
 
@@ -85,14 +87,24 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
     desistir: (quem) => cada(quem, (p) => voluntario(p).desistirDe(codigo)),
   }
   const alocacao = new Alocacao(rodada, fora)
+  const cozinha = new Cozinha(rodada, rh.leitor)
+  await cozinha.entrar()
+  await cozinha.conferir('antes de alguém ter um lugar')
   await alocacao.primeiroEnvio()
   await alocacao.respostas()
   await alocacao.mudancas()
   contar('O RH incluindo quem não se inscreveu...')
   await new Inclusao(rodada, fora).incluir()
+  contar('A cozinha lendo quantas pessoas não podem comer o quê, em cada dia...')
+  await cozinha.portas((p, caminho) => voluntario(p).tentar(caminho), com(dentro, 'recusado')[0] ?? com(dentro, 'lista_de_espera')[0])
+  await cozinha.conferir('com todos nos seus lugares')
+  await cozinha.darNomes()
+  await cozinha.conferir('depois de o RH dar nome ao que escreveram')
   contar('Mudanças no meio do evento...')
   await alocacao.durante()
   await alocacao.ultimoEnvio()
+  await cozinha.conferir('no fim')
+  cozinha.sair()
 
   contar('Todos lendo os próprios e-mails...')
   await cada(pessoas, (p) => lerEmails(cena, p, alocacao.comRecado.has(p.conta)))

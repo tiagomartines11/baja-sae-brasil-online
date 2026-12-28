@@ -68,6 +68,11 @@ export class Rh {
     this.#todas.forEach((s) => s.sair())
   }
 
+  /** Who may read sensitive answers. Null on staging. */
+  get leitor(): Sessao | null {
+    return this.#leitor
+  }
+
   /** For what is about the whole round: selecao.ts and alocacao.ts. */
   get duas(): readonly Sessao[] {
     return this.#duas

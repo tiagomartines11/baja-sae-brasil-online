@@ -77,6 +77,12 @@ export const REGRAS = {
   inclusao_recusada: 'O RH não conseguiu incluir quem já está no evento, quem espera, nem quem foi recusado',
   inclusao_certa: 'Quem o RH incluiu sem inscrição ficou com um lugar só, foi avisado, e tem um cadastro só',
   link_so_da_pessoa: 'O link para completar o cadastro só chegou à própria pessoa, e funcionou',
+
+  // The caterer (cozinha.ts).
+  cozinha_certa: 'A lista da cozinha tem cada restrição com o número certo em cada dia, também quando é de uma pessoa só',
+  cozinha_sem_nomes: 'A lista da cozinha não tem o nome de ninguém, nem o que a pessoa escreveu',
+  cozinha_fechada: 'Quem é do RH e não tem o papel da cozinha não abriu a lista, e quem cozinha só abriu os números do evento dela',
+
   recado_certo: 'O recado que o RH mandou junto chegou à pessoa, no e-mail e na página',
 } as const
 export type Regra = keyof typeof REGRAS

@@ -6,7 +6,7 @@ import { inventarPlano } from '../pessoas.ts'
 import { Sorte } from '../sorte.ts'
 
 const pergunta = (code: string, type: string, mais: Partial<Pergunta> = {}): Pergunta => ({
-  code, type, required: true, show_if: null, min: null, max: null, options: null, first_day: null, last_day: null, sensitive: false, is_cpf: false, ...mais,
+  code, type, text: code, required: true, show_if: null, min: null, max: null, options: null, first_day: null, last_day: null, sensitive: false, is_cpf: false, ...mais,
 })
 const formulario = (...questions: Pergunta[]): Formulario => ({ version_id: 1, sections: [{ show_if: null, questions }] })
 const opcoes = ['a', 'b', 'c'].map((code) => ({ code, label: code }))

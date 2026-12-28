@@ -22,12 +22,12 @@ interface Pedido {
   /** Opening day: in how many minutes they all arrive. */
   minutos: number
   mailpit: string
-  cena: Omit<Cena, 'diario' | 'correio' | 'fotos'>
+  cena: Omit<Cena, 'diario' | 'correio' | 'fotos' | 'comida'>
 }
 
 const pedido = JSON.parse(await text(process.stdin)) as Pedido
 const diario = new Diario()
-const cena: Cena = { ...pedido.cena, diario, correio: new Correio(pedido.mailpit), fotos: new Map() }
+const cena: Cena = { ...pedido.cena, diario, correio: new Correio(pedido.mailpit), fotos: new Map(), comida: new Map() }
 const { pessoas } = cena.plano
 const contar = (texto: string): void => console.error(`  ${texto}`)
 

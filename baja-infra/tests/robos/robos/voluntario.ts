@@ -2,6 +2,7 @@
 import { Atividades } from './atividades.ts'
 import { Cadastro, type Inscricao, type Parte } from './cadastro.ts'
 import type { Cena } from './cena.ts'
+import { lerComida } from './comida.ts'
 import { criarConta } from './conta-forum.ts'
 import { outrosDias, preencher, type Formulario, type Respostas } from './formulario.ts'
 import type { Evento, Pessoa } from './pessoas.ts'
@@ -53,7 +54,10 @@ export class Voluntario {
       }
       await this.#cadastro.antesDeInscrever(this.#cena.eventos[primeiro])
       const tela = this.#tela(primeiro)
-      await tela.preencherEEnviar((aberta, respostas) => this.#cadastro.errarNaInscricao(aberta, (outros) => tela.mandar(aberta, respostas, [200, 422], outros)))
+      await tela.preencherEEnviar((aberta, respostas) => {
+        this.#cena.comida.set(this.pessoa.conta, { inscricao: lerComida(aberta.form!, respostas), item: {} })
+        return this.#cadastro.errarNaInscricao(aberta, (outros) => tela.mandar(aberta, respostas, [200, 422], outros))
+      })
       this.#cena.diario.feito('inscrições enviadas')
       if (outro !== undefined) await this.#noOutroEvento(outro)
       // Who waited for an e-mail, or for another robot, would not say how quick the site is.
@@ -117,8 +121,12 @@ export class Voluntario {
 
   // ---- After the result ---------------------------------------------------------
 
-  /** "Confirmar que vou", and then what HR still asks of who has a place. */
-  confirmarVaga(parte: string, temVaga: boolean): Promise<void> {
+  /**
+   * "Confirmar que vou", and then what HR still asks of who has a place.
+   *
+   * @param soDela the one with the restriction that nobody else has: see preencher()
+   */
+  confirmarVaga(parte: string, temVaga: boolean, soDela = false): Promise<void> {
     return this.#entrarE(async () => {
       const { diario } = this.#cena
       const { status, dados } = await this.#sessao.pedir<{ signup: Inscricao }>('confirmar que vai', 'POST', `volunteer/signup/confirm?${this.#noEvento}`, { part: parte }, [200, 404, 409])
@@ -127,21 +135,28 @@ export class Voluntario {
       diario.conferir('confirma_vaga', this.pessoa.conta, 'confirmar que vai', certo, temVaga ? `resposta ${status}, e está "${minha?.state}"` : 'não tem vaga, e conseguiu')
       if (!temVaga || minha === undefined) return
       diario.feito('confirmaram que vão')
-      for (const item of minha.to_do.filter((i) => i.kind === 'questions')) await this.#responderItem(minha, item.code)
+      for (const item of minha.to_do.filter((i) => i.kind === 'questions')) await this.#responderItem(minha, item.code, soDela)
     })
   }
 
-  async #responderItem({ code }: Parte, item: string): Promise<void> {
+  async #responderItem({ code }: Parte, item: string, soDela: boolean): Promise<void> {
     const { diario } = this.#cena
     const endereco = `volunteer/signup/item?${this.#noEvento}&part=${code}&item=${item}`
     type Item = { form: Formulario; answers: Respostas; may_keep: boolean; item: { is_done: boolean } }
     const { form, may_keep } = (await this.#sessao.pedir<Item>('abrir o que falta responder', 'GET', endereco)).dados
-    const respostas = preencher(form, {}, this.pessoa, this.#sorte)
+    const respostas = preencher(form, {}, this.pessoa, this.#sorte, soDela)
     await this.#sessao.pedir('responder o que falta', 'POST', endereco, { version_id: form.version_id, answers: respostas, keep: may_keep })
+    const prato = this.#cena.comida.get(this.pessoa.conta) ?? { inscricao: {}, item: {} }
+    this.#cena.comida.set(this.pessoa.conta, { ...prato, item: { ...prato.item, ...lerComida(form, respostas) } })
     const depois = (await this.#sessao.pedir<Item>('abrir o que falta responder', 'GET', endereco)).dados
     const mudou = diferentes(form, respostas, depois.answers)
     diario.conferir('guardou_certo', this.pessoa.conta, 'reler o que respondeu depois do resultado', depois.item.is_done && mudou.length === 0, `diferente do que mandou, ou ainda falta: ${mudou.join(', ')}`)
     diario.feito('respostas ao que o RH pede de quem tem vaga')
+  }
+
+  /** An address that is not for volunteers. @returns the status of the answer */
+  tentar(caminho: string): Promise<number> {
+    return this.#entrarE(async () => (await this.#sessao.pedir('tentar abrir a lista da cozinha', 'GET', caminho, undefined, [200, 403, 404])).status)
   }
 
   /** Leaves one part of the event; the others stay. */

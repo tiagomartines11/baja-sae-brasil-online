@@ -101,6 +101,8 @@ export interface Plano {
   rh: string[]
   /** One more of HR, who may also read sensitive answers. Only on the test stack: see robos.sh. */
   leitor: string | null
+  /** The caterer: only the list of how many people cannot eat what, and only of the robots' event. See cozinha.ts. */
+  cozinha: string | null
   /** Never signs up. In a whole season HR includes them in the last days: see inclusao.ts. */
   incluida: Pessoa | null
 }
@@ -108,6 +110,7 @@ export interface Plano {
 const NOMES = ['Abel', "D'Ávila", 'Ana-Lia', 'Bia', 'Caio', 'Dora', 'Enzo', 'Flora', 'Guto', 'Helena', 'Ivo', 'Joana', 'Kauã', 'Lia', 'Mário', 'Nina', 'Otto', 'Paula', 'Quirino', 'Rute', 'Saulo', 'Tainá', 'Ugo', 'Vera', 'Wilson', 'Xênia', 'Yara', 'Zeca']
 const RH = ['robo-901', 'robo-902']
 const LEITOR = 'robo-903'
+const COZINHA = 'robo-904'
 const INCLUIDA = 950
 
 /**
@@ -194,7 +197,7 @@ export function inventarPlano(semente: number, quantos: number, naPilha = false)
     const quem = [...pessoas.filter((p) => p.chegada === 'nova').slice(0, 2), pessoas.find((p) => p.chegada === 'mesmo_email')!]
     for (const p of quem) p.cria_conta = true
   }
-  return { semente, pessoas, rh: RH, leitor: naPilha ? LEITOR : null, incluida: quemNuncaVeio(semente) }
+  return { semente, pessoas, rh: RH, leitor: naPilha ? LEITOR : null, cozinha: COZINHA, incluida: quemNuncaVeio(semente) }
 }
 
 /** Does everything right, and quietly. HR types their other address, so that only the link can tell whose account it is. */

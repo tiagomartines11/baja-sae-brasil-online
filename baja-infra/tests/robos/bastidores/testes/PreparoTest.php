@@ -12,6 +12,7 @@ use Baja\Model\UserQuery;
 use Baja\Pessoa\Recusado;
 use Baja\Tests\Voluntario\CarteiroDeTeste;
 use Robos\Entregador;
+use Robos\Limpeza;
 use Robos\Robo;
 use RuntimeException;
 
@@ -138,6 +139,30 @@ final class PreparoTest extends ComBanco
         self::assertSame(['robo-901'], $quem());
         $this->preparo()->tirarPapeis($this->quemRoda);
         self::assertSame([], $quem(), 'and it is taken back with the others');
+    }
+
+    /** The caterer reads how many people cannot eat what, and nothing else: of no other event, and nobody's name. */
+    public function testTheCatererOnlyHasTheRobotsEvent(): void
+    {
+        $this->preparo()->fazer(['cozinha' => 'robo-904'] + self::plano(), $this->quemRoda, temporada: true);
+        self::assertSame(
+            [['code' => 'volunteer_kitchen_reader', 'scope_type' => 'evento', 'scope_id' => Robo::COMPETICAO]],
+            $this->banco->linhas("SELECT p.code, r.scope_type, r.scope_id FROM user_role r JOIN user u USING (user_id) JOIN role p USING (role_id) WHERE u.username = 'robo-904' AND r.revoked_at IS NULL")
+        );
+        self::assertFalse($this->pode('robo-904', Permission::VOLUNTARIO_READ_KITCHEN), 'not on the whole program, where the real events are');
+        self::assertFalse($this->pode('robo-901', Permission::VOLUNTARIO_READ_KITCHEN), 'and HR by itself does not have it');
+    }
+
+    /** What the runbook promises: after "limpar --apagar" no robot has any role, also when a run stopped before giving them back. */
+    public function testCleaningAlsoTakesTheRolesAway(): void
+    {
+        $deRobos = fn(): int => (int) $this->banco->valor("SELECT COUNT(*) FROM user_role r JOIN user u USING (user_id) WHERE u.username LIKE 'robo-%'");
+        $antes = (int) $this->banco->valor('SELECT COUNT(*) FROM user_role');
+        $this->preparo()->fazer(['cozinha' => 'robo-904'] + self::plano(), $this->quemRoda, temporada: true);
+        self::assertSame(4, $deRobos(), 'HR twice, including people, the caterer');
+        $tabelas = (new Limpeza($this->banco, $this->armazens))->apagar()['tabelas'];
+        self::assertSame(['total' => $antes + 4, 'robos' => 4, 'depois' => $antes], $tabelas['user_role']);
+        self::assertSame(0, $deRobos());
     }
 
     /** Who HR will include is in the plan too, and must be a robot like everybody else. */
