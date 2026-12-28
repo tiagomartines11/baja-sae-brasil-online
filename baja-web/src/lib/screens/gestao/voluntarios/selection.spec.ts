@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session/session.svelte.ts';
-import { approvalLine, countsOf, gapsLine, outcomeOf, standingOf, wayOut, whyLine, whyNotApprove, type Candidate, type SelectionRun } from './selection.ts';
+import { approvalLine, countsOf, defaultDayLine, fitsLine, gapLine, gapsLine, hasWhoFits, outcomeOf, placeLine, standingOf, wayOut, whoFits, whyLine, whyNotApprove, type Candidate, type SelectionRun } from './selection.ts';
 import { SelectionList } from './selectionList.svelte.ts';
 
 // The selection of a round: 160 places, three people of its list, and what HR
@@ -8,7 +8,7 @@ import { SelectionList } from './selectionList.svelte.ts';
 
 const RUN = {
 	id: 5, state: 'proposta', mark: 'a', at: '2099-01-14T10:20:00-03:00', by: 'rh', rules: { number: 3, is_published: true },
-	counts: { selecionado: 160, lista_de_espera: 118, nao_elegivel: 8, decidir: 0 }, limit: 160, newcomers: { places: 0, taken: 0 }, gaps: [],
+	counts: { selecionado: 160, lista_de_espera: 118, nao_elegivel: 8, decidir: 0 }, limit: 160, newcomers: { places: 0, taken: 0 }, gaps: [], default_days: [],
 	approvals: [], approvals_needed: 2, approved_at: null, approved_by_me: false, out_of_date: [], days: [], activities: [], priorities: [], eligibility: []
 } as SelectionRun;
 const person = (id: number, name: string, change: Partial<Candidate> = {}) =>
@@ -35,10 +35,31 @@ describe('approving', () => {
 
 describe('what a line says', () => {
 	it('the places nobody fills', () => {
-		const gap = { line: 1, day: '2099-03-20', activities: ['Projeto'], people: 10, missing: 1 };
+		const gap = { line: 1, day: '2099-03-20', activities: ['Projeto'], people: 10, missing: 1, fit: [], fit_total: 0 };
 		expect(gapsLine([])).toBe('Todas preenchidas');
 		expect(gapsLine([gap])).toBe('Falta 1 pessoa, em 1 linha');
 		expect(gapsLine([gap, { ...gap, line: 2, missing: 2 }])).toBe('Faltam 3 pessoas, em 2 linhas');
+	});
+	// The limit can leave a place of the demand empty while somebody waiting fits it. HR should not have to find that out alone.
+	it('an empty place, and who on the waitlist fits it', () => {
+		const gap = { line: 1, day: '2099-03-20', activities: ['Motor'], people: 2, missing: 1, fit: [], fit_total: 0 };
+		const fit = ['Eva', 'Fábio', 'Gil', 'Hugo', 'Iara', 'João'].map((name, index) => ({ name, position: index + 4 }));
+		const taken = { ...gap, line: 2, fit: fit.slice(0, 1), fit_total: 1 };
+		expect(gapLine(gap)).toMatch(/20\/03, Motor: falta 1 de 2$/);
+		expect([fitsLine([]), fitsLine([gap])]).toEqual(['Nenhum lugar específico ficou vazio.', 'Ninguém da lista de espera cabe nos lugares vazios.']);
+		expect([hasWhoFits([gap]), hasWhoFits([gap, taken])]).toEqual([false, true]);
+		expect(fitsLine([gap, taken])).toBe('Um lugar específico ficou vazio, e há quem caiba na lista de espera.');
+		expect(fitsLine([taken, { ...taken, line: 3 }])).toContain('em 2 linhas da demanda');
+		expect(whoFits(gap)).toBe('Ninguém da lista de espera cabe aqui.');
+		expect(whoFits(taken)).toBe('Cabe: Eva (4º da espera).');
+		// The server names at most 20, and here five are enough: the rest is a number.
+		expect(whoFits({ ...gap, fit, fit_total: 31 })).toMatch(/^Cabem: Eva .*Iara \(8º da espera\) e mais 26\.$/);
+	});
+	it('the default activity of a day, apart from the demand', () => {
+		expect(placeLine({ line: 1, day: '2099-03-22', activities: ['Enduro'], is_default: true })).toMatch(/Enduro \(padrão do dia\)$/);
+		expect(placeLine({ line: 1, day: null, activities: ['Projeto', 'Final'], is_default: false })).toBe('Projeto ou Final');
+		expect(defaultDayLine({ day: '2099-03-22', activity: 'Enduro', limit: null, people: 1 })).toMatch(/: Enduro, 1 pessoa$/);
+		expect(defaultDayLine({ day: '2099-03-22', activity: 'Enduro', limit: 20, people: 12 })).toMatch(/12 pessoas de no máximo 20$/);
 	});
 	it('the place on the waitlist, or what the person was before a decision', () => {
 		expect(standingOf(person(3, 'Ana'), undefined)).toBe('3º da espera');

@@ -1206,6 +1206,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/default-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Where whoever has nothing specific goes, on one day */
+        post: operations["setDefaultActivity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/approvals": {
         parameters: {
             query?: never;
@@ -2602,6 +2619,12 @@ export interface components {
             } | null;
             missing: components["schemas"]["MissingBeforeSelection"];
         } & components["schemas"]["RoundHead"];
+        DefaultActivity: {
+            activity: number;
+            name: string;
+            /** @description null: no limit */
+            limit: number | null;
+        } | null;
         RoundSettings: {
             hours: components["schemas"]["DayHours"] | null;
             limit: number | null;
@@ -2613,6 +2636,24 @@ export interface components {
             has_approval: boolean;
             may_change: boolean;
             may_change_approvals: boolean;
+            /** @description Every day of the round, with its default activity: where whoever has nothing specific goes. Empty for reports */
+            default_days: {
+                day: string;
+                current: components["schemas"]["DefaultActivity"];
+                /** @description Who has it now */
+                people: number;
+                /** @description The default before, with people who are still there */
+                earlier: {
+                    name: string;
+                    people: number;
+                }[];
+            }[];
+            /** @description A tree in order, to choose a default from. Empty for reports */
+            activities: {
+                id: number;
+                name: string;
+                level: number;
+            }[];
             /** @description Only after new hours: people already counted who cannot work all of them */
             people_out?: number;
             /** @description The newest first */
@@ -2813,6 +2854,8 @@ export interface components {
                     from: string | null;
                     to: string | null;
                     activities: string[];
+                    /** @description It is the default activity of the day, and not a place of the demand */
+                    is_default: boolean;
                 }[];
                 /** @description What HR can decide about them now */
                 may_become: components["schemas"]["InternalState"][];
@@ -2863,6 +2906,19 @@ export interface components {
                 activities: string[];
                 people: number;
                 missing: number;
+                /** @description The first people of the waitlist who fit there. The limit of people left them out, or the least days the rules ask for */
+                fit: {
+                    name: string;
+                    position: number;
+                }[];
+                fit_total: number;
+            }[];
+            /** @description The default activity of each day that has one, as it was when this ran */
+            default_days: {
+                day: string;
+                activity: string;
+                limit: number | null;
+                people: number;
             }[];
             approvals: {
                 by: string | null;
@@ -2915,6 +2971,8 @@ export interface components {
             line: number;
             day: string | null;
             activities: string[];
+            /** @description It is the default activity of the day, and not a place of the demand */
+            is_default: boolean;
         }[];
         SelectionDecision: {
             /** @enum {unknown} */
@@ -6277,6 +6335,45 @@ export interface operations {
         };
         responses: {
             /** @description As they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setDefaultActivity: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    day: string;
+                    seen: components["schemas"]["DefaultActivity"];
+                    /** @description null: this day has none any more */
+                    activity: number | null;
+                    /** @description null: no limit */
+                    limit: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description As they are now. Nobody is moved */
             200: {
                 headers: {
                     [name: string]: unknown;

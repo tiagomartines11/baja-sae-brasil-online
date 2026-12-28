@@ -130,6 +130,19 @@ export function effectsOf(settings: Pick<RoundSettings, 'lines_with_normal_hours
 }
 export { UNDOES as UNDOES_APPROVAL };
 
+type DefaultDay = RoundSettings['default_days'][number];
+
+/** "Enduro, até 20 pessoas. 12 estão lá." */
+export function defaultLine({ current, people }: Pick<DefaultDay, 'current' | 'people'>): string {
+	if (current === null) return 'Nenhuma';
+	const start = `${current.name}, ${current.limit === null ? 'sem máximo' : `até ${counted(current.limit, 'pessoa', 'pessoas')}`}`;
+	return people === 0 ? start : `${start}. ${people === 1 ? '1 está' : `${people} estão`} lá.`;
+}
+
+/** The one of before keeps its people until HR moves them. Null: there is nobody. */
+export const earlierLine = (earlier: DefaultDay['earlier']): string | null =>
+	earlier.length === 0 ? null : `Ainda em ${earlier.map(({ name, people }) => `${name}: ${counted(people, 'pessoa', 'pessoas')}`).join('; ')}.`;
+
 const FIELD = { horas: 'Horas de um dia normal', limite_pessoas: 'Limite de pessoas', aprovacoes_necessarias: 'Aprovações necessárias' };
 
 /** "Limite de pessoas: de 150 para 160" */

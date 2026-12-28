@@ -26,6 +26,7 @@ use Baja\Voluntario\LinhasDemanda;
  *     POST round/hours
  *     POST round/limit
  *     POST round/approvals          only who decides
+ *     POST round/default-activity   where whoever has nothing specific goes, on one day
  *
  * All take ?prog=BAJA. A change says what the page had on the screen ("seen"):
  * when a colleague changed it meanwhile, nothing is saved (RoundArea).
@@ -46,6 +47,7 @@ final class RoundEndpoints
             $endpoint('POST', '/round/event', self::linkEvent(...)),
             $endpoint('POST', '/round/hours', self::setHours(...)),
             $endpoint('POST', '/round/limit', self::setLimit(...)),
+            $endpoint('POST', '/round/default-activity', self::setDefaultActivity(...)),
             $endpoint('POST', '/round/approvals', self::setApprovals(...), permission: Permission::VOLUNTARIO_APPROVE),
         ];
     }
@@ -104,11 +106,17 @@ final class RoundEndpoints
         $round = RoundArea::read($area, $request);
         $user = HrArea::user($request);
         $now = $area->services->ajustes->ler((int) $round['rodada_id'], $user);
+        $days = $area->services->lugaresPadrao->ler((int) $round['rodada_id'], $user);
         return RoundArea::head($round) + [
             'linked_event_name' => array_column($area->services->rodadas->eventosPossiveis((int) $round['rodada_id'], $user), 'nome', 'evento_id')[(string) $round['evento_id']] ?? null,
             'hours' => self::hours($round), 'limit' => $now['limite_pessoas'], 'approvals' => $now['aprovacoes_necessarias'],
             'lines_with_normal_hours' => $now['linhas_sem_horas'], 'has_approval' => RoundArea::hasApproval($area, $request, $round),
             'may_change' => $now['pode_mudar_horas'], 'may_change_approvals' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE),
+            'default_days' => array_map(static fn(array $d): array => [
+                'day' => $d['dia'], 'current' => self::defaultActivity($d['atual']), 'people' => $d['atual']['pessoas'] ?? 0,
+                'earlier' => array_map(static fn(array $a): array => ['name' => $a['atividade'], 'people' => $a['pessoas']], $d['anteriores']),
+            ], $days),
+            'activities' => $days === [] ? [] : array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'level' => $a['nivel']], $area->services->demandas->opcoes((int) $round['rodada_id'], $user)['atividades']),
             'changes' => array_map(static fn(array $c): array => ['field' => $c['campo'], 'from' => $c['de'], 'to' => $c['para'], 'by' => $c['quem'], 'at' => VolunteerArea::moment($c['quando'])], $now['mudancas']),
         ];
     }
@@ -154,6 +162,33 @@ final class RoundEndpoints
         RoundArea::change($area, $request, static function (array $round) use ($area, $request, $limit): void {
             RoundArea::sameAs($request, $round['limite_pessoas'] === null ? null : (int) $round['limite_pessoas']);
             $area->services->ajustes->mudarLimite((int) $round['rodada_id'], $limit, HrArea::user($request));
+        });
+        return self::settings($area, $request);
+    }
+
+    /** @param array<string, mixed>|null $activity "atual" of LugaresPadrao::ler() @return array{activity: int, name: string, limit: ?int}|null */
+    private static function defaultActivity(?array $activity): ?array
+    {
+        return $activity === null ? null : ['activity' => $activity['atividade_id'], 'name' => $activity['atividade'], 'limit' => $activity['maximo']];
+    }
+
+    /** "activity": null takes it away. "limit": null is no limit. */
+    private static function setDefaultActivity(HrArea $area, Request $request): array
+    {
+        [$day, $activity, $limit] = [$request->body['day'] ?? null, $request->body['activity'] ?? null, $request->body['limit'] ?? null];
+        if (!is_string($day)) {
+            throw ApiError::invalidFields(['day' => 'Escolha um dia da rodada.']);
+        }
+        if (!array_key_exists('activity', $request->body) || ($activity !== null && !is_int($activity))) {
+            throw ApiError::invalidFields(['activity' => 'Escolha uma atividade desta rodada.']);
+        }
+        if ($limit !== null && !is_int($limit)) {
+            throw ApiError::invalidFields(['limit' => 'Escreva um número inteiro, ou deixe vazio.']);
+        }
+        RoundArea::change($area, $request, static function (array $round) use ($area, $request, $day, $activity, $limit): void {
+            $days = array_column($area->services->lugaresPadrao->ler((int) $round['rodada_id'], HrArea::user($request)), 'atual', 'dia');
+            RoundArea::sameAs($request, self::defaultActivity($days[$day] ?? null));
+            $area->services->lugaresPadrao->definir((int) $round['rodada_id'], $day, $activity, $limit, HrArea::user($request));
         });
         return self::settings($area, $request);
     }

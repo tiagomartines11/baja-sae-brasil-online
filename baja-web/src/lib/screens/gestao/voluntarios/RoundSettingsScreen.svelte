@@ -6,6 +6,7 @@
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
+	import DefaultDays from './components/DefaultDays.svelte';
 	import LinkEventButton from './components/LinkEventButton.svelte';
 	import { changeLine, counted, effectsOf, hoursLine, type RoundHead, type RoundSettings } from './rounds.ts';
 	import { API, type ManagedProgram } from './words.ts';
@@ -81,6 +82,16 @@
 				{#if now.may_change_approvals}<button type="button" class="button" onclick={() => open('approvals', now)}>Mudar as aprovações</button>{/if}
 			</section>
 		</div>
+		{#if now.default_days.length > 0}
+			<DefaultDays
+				program={program.id}
+				settings={now}
+				onsaved={(answer) => {
+					screen.data = answer;
+					outcome = 'Salvo.';
+				}}
+			/>
+		{/if}
 		{#if !now.may_change}<p class="muted">O resultado já foi publicado. Agora só o RH de voluntários pode mudar estes ajustes.</p>{/if}
 
 		<h2>O que já mudou</h2>

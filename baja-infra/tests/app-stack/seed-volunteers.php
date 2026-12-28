@@ -448,7 +448,8 @@ foreach (['celular', 'computador'] as $device) {
         ], $hr), $hr);
         $s->demandas->salvar($chosenRound, null, [
             'atividades' => [(int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$chosenRound, $code === 'presencial' ? 'projeto' : 'relatorio'])],
-            'quantidade' => 2,
+            // One more place than the limit lets in, in one of them: Cris waits, and fits it.
+            'quantidade' => $code === 'projeto' ? 3 : 2,
         ] + ($code === 'presencial' ? ['dia' => $firstDay, 'inicio' => '13:00', 'fim' => '18:00'] : []), $hr);
     }
     // The three of the event whose result is out. Alba has the only place. Bento waits, and so does Clara, who says now that she graduated

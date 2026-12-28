@@ -125,6 +125,38 @@ final class RoundTest extends HrApiTestCase
         $this->assertRefused(409, 'not_possible_now', $answer);
     }
 
+    /**
+     * On Saturday, whoever has nothing specific goes to one activity. It needs
+     * the hours of a normal day first. A colleague with the old page open does
+     * not erase what was just chosen.
+     */
+    public function testTheDefaultActivityOfADay(): void
+    {
+        [$one, $other] = [$this->with('volunteer_manager'), $this->hr()];
+        $before = $this->read($one, '/settings');
+        $this->assertSame(['2099-03-18', '2099-03-19', '2099-03-20', '2099-03-21'], array_column($before['default_days'], 'day'));
+        [$activity, $name] = [$before['activities'][0]['id'], $before['activities'][0]['name']];
+        $first = ['day' => '2099-03-21', 'seen' => null, 'activity' => $activity, 'limit' => 20];
+        $this->assertRefused(409, 'not_possible_now', $this->change($one, 'default-activity', $first));
+
+        $this->change($one, 'hours', ['seen' => null, 'hours' => ['from' => '08:00', 'to' => '18:00']]);
+        $saved = $this->change($one, 'default-activity', $first);
+        $this->assertSame(200, $saved->status, (string) json_encode($saved->body));
+        $now = ['activity' => $activity, 'name' => $name, 'limit' => 20];
+        $this->assertSame([null, $now], [$saved->body['default_days'][2]['current'], $saved->body['default_days'][3]['current']]);
+        $this->assertSame(0, $this->read($one)['demand']['lines'], 'it is not demand');
+
+        $this->assertRefused(409, 'out_of_date', $this->change($other, 'default-activity', ['limit' => null] + $first));
+        $this->assertRefused(422, 'invalid_fields', $this->change($other, 'default-activity', ['seen' => $now, 'limit' => 'vinte'] + $first));
+        $this->assertSame(422, $this->change($other, 'default-activity', ['seen' => $now, 'limit' => 0] + $first)->status);
+        $this->assertSame(422, $this->change($other, 'default-activity', ['day' => '2099-03-30'] + $first)->status);
+        $this->assertSame(422, $this->change($other, 'default-activity', ['seen' => $now, 'activity' => 999999] + $first)->status);
+        $this->assertSame($now, $this->read($other, '/settings')['default_days'][3]['current']);
+
+        $gone = $this->change($other, 'default-activity', ['seen' => $now, 'activity' => null, 'limit' => null] + $first);
+        $this->assertSame([200, null], [$gone->status, $gone->body['default_days'][3]['current']]);
+    }
+
     /** Hours that are not hours, or a limit of nobody: the sentence says what to correct, and nothing changes. */
     public function testValuesThatMakeNoSense(): void
     {

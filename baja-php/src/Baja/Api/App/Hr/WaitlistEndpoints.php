@@ -85,7 +85,7 @@ final class WaitlistEndpoints
         return [
             'items' => array_map(static fn(array $p): array => self::person($p, $registrations) + [
                 'position' => $p['ordem'], 'experience' => $p['experiencia'], 'preference' => $p['preferencia'], 'warnings' => $p['avisos'], 'needs_confirmation' => $p['confirmar'],
-                'other_places' => array_map(static fn(array $l): array => ['line' => $l['demanda_id'], 'day' => $l['dia'], 'activities' => $l['atividades']], $p['outros_lugares']),
+                'other_places' => array_map(static fn(array $l): array => ['line' => $l['demanda_id'], 'day' => $l['dia'], 'activities' => $l['atividades'], 'is_default' => $l['padrao'] ?? false], $p['outros_lugares']),
             ], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
@@ -147,7 +147,7 @@ final class WaitlistEndpoints
         $registrations = $area->registrationsOf(array_column($page->itens, 'pessoa_id'), $request);
         return [
             'items' => array_map(static fn(array $p): array => self::person($p, $registrations) + [
-                'position' => $p['ordem'], 'state' => $p['estado'], 'places' => array_map(self::place(...), $p['lugares']), 'may_become' => self::mayBecome($p['estado']),
+                'position' => $p['ordem'], 'state' => $p['estado'], 'places' => array_map(static fn(array $l): array => self::place($l) + ['is_default' => $l['padrao']], $p['lugares']), 'may_become' => self::mayBecome($p['estado']),
             ], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];

@@ -214,6 +214,17 @@ test('whoever only prepares runs it and reads it, and decides nothing', async ({
 	await expect(row(page, 'Dani Dividida')).toBeVisible();
 	await expect(page.getByRole('checkbox')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: /^Decidir/ })).toHaveCount(0);
+
+	// Three places and a limit of two: one stays empty, and the page says that Cris fits it.
+	await expect(summary(page)).toContainText('Um lugar específico ficou vazio, e há quem caiba na lista de espera.');
+	await page.getByRole('button', { name: 'Ver quem cabe' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('listitem')).toHaveText([new RegExp(`falta 1 de 3\\s*Cabe: Cris Corrente ${info.project.name} \\(1º da espera\\)\\.$`)]);
+	await expect(dialog).toContainText('limite de 2');
+	await dialog.getByRole('button', { name: 'Ver a lista de espera' }).click();
+	await expect(tab(page, 'Espera')).toBeFocused();
+	await expect(row(page, 'Cris Corrente')).toBeVisible();
+
 	await expect(page.getByRole('button', { name: 'Aprovar a seleção' })).toBeDisabled();
 	await expect(summary(page)).toContainText('Quem aprova é o RH de voluntários.');
 	await page.getByRole('link', { name: 'Todos os passos' }).click();

@@ -20,7 +20,7 @@ describe('somebody who waits', () => {
 		expect(aboutWaiting({ position: null, experience: 0, preference: null })).toBe('Inscreveu-se depois da seleção');
 	});
 	it('fits other places, one a day', () => {
-		const other = (line: number, day: string | null) => ({ line, day, activities: ['Projeto'] });
+		const other = (line: number, day: string | null) => ({ line, day, activities: ['Projeto'], is_default: false });
 		expect(byDay([other(1, '2099-03-20'), other(2, '2099-03-21'), other(3, '2099-03-20')]).map(({ places }) => places.map(({ line }) => line))).toEqual([[1, 3], [2]]);
 		expect(byDay([other(1, null)])[0]?.day).toBe('Sem dia');
 	});

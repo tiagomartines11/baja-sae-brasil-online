@@ -1,5 +1,6 @@
 <!-- Runs the selection of a round, shows who gets a place and why, and approves it. Nobody else learns of it before it is published. -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
@@ -44,6 +45,13 @@
 		screen.data = await session.send<SelectionPage>('POST', `${API}/round/selection/approve?prog=${program.id}`, { round: round.id, selection: read?.id, mark: read?.mark });
 	}
 
+	/** From "who fits": to the whole waitlist, with the focus on its tab. */
+	async function showWaitlist(list: SelectionList) {
+		void list.filter({ result: 'lista_de_espera', text: '', priority: '', day: '', activity: '', decided: '' });
+		await tick();
+		document.getElementById('tab-lista_de_espera')?.focus();
+	}
+
 	async function refresh(list: SelectionList) {
 		list.outcome = '';
 		try {
@@ -66,6 +74,7 @@
 				{page}
 				run={page.selection}
 				onrun={() => (asking = 'run')}
+				onwaitlist={() => showWaitlist(list)}
 				onapprove={() => {
 					read = page.selection;
 					asking = 'approve';

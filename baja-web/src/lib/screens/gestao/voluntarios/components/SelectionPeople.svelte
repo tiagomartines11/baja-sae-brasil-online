@@ -36,7 +36,7 @@
 <h2>Pessoas</h2>
 <div class="tabs" role="group" aria-label="Resultado">
 	{#each RESULTS as result (result)}
-		<button type="button" aria-pressed={list.filters.result === result} onclick={() => list.filter({ result })}>{RESULT[result].tab} <span>{run.counts[result]}</span></button>
+		<button type="button" id="tab-{result}" aria-pressed={list.filters.result === result} onclick={() => list.filter({ result })}>{RESULT[result].tab} <span>{run.counts[result]}</span></button>
 	{/each}
 	<button type="button" aria-pressed={list.filters.result === ''} onclick={() => list.filter({ result: '' })}>Todas <span>{everybody}</span></button>
 </div>

@@ -90,6 +90,17 @@ test('the settings: what a change does is said before, and a colleague was faste
 	await expect(page.getByText('Das 08:00 às 18:00')).toBeVisible();
 	await expect(page.getByText(/^Horas de um dia normal: 08:00 às 18:00/)).toContainText(`por ${accountOf('rh', info)}`);
 
+	// With the hours, each day may have an activity for whoever has nothing specific.
+	const lastDay = page.getByRole('region', { name: 'Atividade padrão de cada dia' }).getByRole('listitem').last();
+	await expect(lastDay).toContainText('Nenhuma');
+	await lastDay.getByRole('button', { name: /^Mudar a atividade padrão/ }).click();
+	await expect(dialog.getByLabel(/^Máximo de pessoas/)).toBeDisabled();
+	await dialog.getByRole('combobox', { name: /Atividade/ }).selectOption({ index: 1 });
+	await dialog.getByLabel(/^Máximo de pessoas/).fill('20');
+	await dialog.getByRole('button', { name: 'Salvar' }).click();
+	await expect(lastDay).toContainText('até 20 pessoas');
+	await expect(lastDay.getByRole('button', { name: /^Mudar a atividade padrão/ })).toBeFocused();
+
 	// The limit is open on this screen. Meanwhile, a colleague changes it.
 	await page.getByRole('button', { name: 'Mudar o limite' }).click();
 	await dialog.getByLabel('Quantas pessoas a rodada recebe').fill('160');

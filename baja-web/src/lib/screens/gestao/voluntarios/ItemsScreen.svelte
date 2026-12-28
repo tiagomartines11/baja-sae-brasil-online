@@ -101,7 +101,8 @@
 	}
 	.going {
 		display: grid;
-		gap: var(--space-2) var(--space-6);
+		align-items: start;
+		gap: var(--space-4) var(--space-6);
 		margin-bottom: var(--space-6);
 	}
 	.going strong {
@@ -160,6 +161,12 @@
 		}
 	}
 	@media (min-width: 900px) {
+		.going span {
+			min-height: 24px;
+		}
+		.going .button {
+			margin-top: var(--space-2);
+		}
 		.people li {
 			grid-template-columns: 280px 1fr;
 		}

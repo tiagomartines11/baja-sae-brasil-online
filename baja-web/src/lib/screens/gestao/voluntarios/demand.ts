@@ -113,9 +113,9 @@ export function changeLines({ before, after }: DemandChanges['changes'][number])
 }
 
 /** "sáb., 20/03, 08:00 às 18:00: Projeto → Final" */
-export function placeLine({ day, from, to, activities }: ActivityPerson['places'][number]): string {
+export function placeLine({ day, from, to, activities, is_default = false }: ActivityPerson['places'][number] & { is_default?: boolean }): string {
 	const when = [day === null ? null : dayLabel(day), from === null ? null : `${from} às ${to}`].filter((part) => part !== null).join(', ');
-	return `${when === '' ? '' : `${when}: `}${activities.join(' → ')}`;
+	return `${when === '' ? '' : `${when}: `}${activities.join(' → ')}${is_default ? ' (padrão do dia)' : ''}`;
 }
 
 /** Why somebody who leads an activity cannot open the page, and what HR does about it. */

@@ -2154,6 +2154,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/RoundSettings'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/default-activity:
+    post:
+      summary: 'Where whoever has nothing specific goes, on one day'
+      operationId: setDefaultActivity
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, day, seen, activity, limit]
+              properties:
+                round: { type: integer }
+                day: { type: string }
+                seen: { $ref: '#/components/schemas/DefaultActivity' }
+                activity: { type: [integer, 'null'], description: 'null: this day has none any more' }
+                limit: { type: [integer, 'null'], description: 'null: no limit' }
+      responses:
+        '200':
+          description: 'As they are now. Nobody is moved'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoundSettings'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/approvals:
     post:
       summary: 'How many different people must approve the selection'
@@ -4177,11 +4207,21 @@ components:
             - { type: object, additionalProperties: false, required: [state, at, by], properties: { state: { enum: [proposta, aprovada, substituida] }, at: { type: string }, by: { type: [string, 'null'] } } }
             - type: 'null'
         missing: { $ref: '#/components/schemas/MissingBeforeSelection' }
+    DefaultActivity:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [activity, name, limit]
+          properties:
+            activity: { type: integer }
+            name: { type: string }
+            limit: { type: [integer, 'null'], description: 'null: no limit' }
+        - type: 'null'
     RoundSettings:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RoundHead' }]
-      required: [linked_event_name, hours, limit, approvals, lines_with_normal_hours, has_approval, may_change, may_change_approvals, changes]
+      required: [linked_event_name, hours, limit, approvals, lines_with_normal_hours, has_approval, may_change, may_change_approvals, default_days, activities, changes]
       properties:
         hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
         limit: { type: [integer, 'null'] }
@@ -4191,6 +4231,38 @@ components:
         has_approval: { type: boolean, description: An approval of the selection that a change would undo }
         may_change: { type: boolean }
         may_change_approvals: { type: boolean }
+        default_days:
+          type: array
+          description: 'Every day of the round, with its default activity: where whoever has nothing specific goes. Empty for reports'
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, current, people, earlier]
+            properties:
+              day: { type: string }
+              current: { $ref: '#/components/schemas/DefaultActivity' }
+              people: { type: integer, description: 'Who has it now' }
+              earlier:
+                type: array
+                description: 'The default before, with people who are still there'
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [name, people]
+                  properties:
+                    name: { type: string }
+                    people: { type: integer }
+        activities:
+          type: array
+          description: 'A tree in order, to choose a default from. Empty for reports'
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, level]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              level: { type: integer }
         people_out: { type: integer, description: 'Only after new hours: people already counted who cannot work all of them' }
         changes:
           type: array
@@ -4453,13 +4525,14 @@ components:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [line, day, from, to, activities]
+                  required: [line, day, from, to, activities, is_default]
                   properties:
                     line: { type: integer }
                     day: { type: [string, 'null'] }
                     from: { type: [string, 'null'] }
                     to: { type: [string, 'null'] }
                     activities: { type: array, items: { type: string } }
+                    is_default: { type: boolean, description: 'It is the default activity of the day, and not a place of the demand' }
               may_become: { type: array, items: { $ref: '#/components/schemas/InternalState' }, description: 'What HR can decide about them now' }
         total: { type: integer }
         page: { type: integer }
@@ -4475,7 +4548,7 @@ components:
     SelectionRun:
       type: object
       additionalProperties: false
-      required: [id, state, mark, at, by, rules, counts, limit, newcomers, gaps, approvals, approvals_needed, approved_at, approved_by_me, out_of_date, days, activities, priorities, eligibility]
+      required: [id, state, mark, at, by, rules, counts, limit, newcomers, gaps, default_days, approvals, approvals_needed, approved_at, approved_by_me, out_of_date, days, activities, priorities, eligibility]
       properties:
         id: { type: integer }
         state: { enum: [proposta, aprovada, substituida] }
@@ -4513,13 +4586,36 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [line, day, activities, people, missing]
+            required: [line, day, activities, people, missing, fit, fit_total]
             properties:
               line: { type: integer }
               day: { type: [string, 'null'] }
               activities: { type: array, items: { type: string } }
               people: { type: integer }
               missing: { type: integer }
+              fit:
+                type: array
+                description: 'The first people of the waitlist who fit there. The limit of people left them out, or the least days the rules ask for'
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [name, position]
+                  properties:
+                    name: { type: string }
+                    position: { type: integer }
+              fit_total: { type: integer }
+        default_days:
+          type: array
+          description: 'The default activity of each day that has one, as it was when this ran'
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, activity, limit, people]
+            properties:
+              day: { type: string }
+              activity: { type: string }
+              limit: { type: [integer, 'null'] }
+              people: { type: integer }
         approvals:
           type: array
           items:
@@ -4590,11 +4686,12 @@ components:
       items:
         type: object
         additionalProperties: false
-        required: [line, day, activities]
+        required: [line, day, activities, is_default]
         properties:
           line: { type: integer }
           day: { type: [string, 'null'] }
           activities: { type: array, items: { type: string } }
+          is_default: { type: boolean, description: 'It is the default activity of the day, and not a place of the demand' }
     SelectionDecision:
       oneOf:
         - type: object

@@ -43,7 +43,7 @@ export const DECISION: Record<DecisionKind, { text: string; what: string }> = {
 };
 
 /** "Qui, 20/03: Projeto". What has no day, like reports, is only its name. */
-export const placeLine = ({ day, activities }: Candidate['places'][number]) => `${day === null ? '' : `${dayLabel(day)}: `}${activities.join(' ou ')}`;
+export const placeLine = ({ day, activities, is_default }: Candidate['places'][number]) => `${day === null ? '' : `${dayLabel(day)}: `}${activities.join(' ou ')}${is_default ? ' (padrão do dia)' : ''}`;
 
 /** "3º da espera", or from where the person came when a decision just changed it. */
 export function standingOf(person: Pick<Candidate, 'result' | 'position' | 'is_newcomer'>, before: Result | undefined): string {
@@ -76,6 +76,33 @@ export function gapsLine(gaps: SelectionRun['gaps']): string {
 	if (missing === 0) return 'Todas preenchidas';
 	return `${missing === 1 ? 'Falta 1 pessoa' : `Faltam ${missing} pessoas`}, em ${counted(gaps.length, 'linha', 'linhas')}`;
 }
+
+type Gap = SelectionRun['gaps'][number];
+
+/** "sex., 20/03, Motor: falta 1 de 2" */
+export const gapLine = ({ day, activities, missing, people }: Gap) => `${day === null ? '' : `${dayLabel(day)}, `}${activities.join(' ou ')}: ${missing === 1 ? 'falta 1' : `faltam ${missing}`} de ${people}`;
+
+/** An empty place, and somebody on the waitlist who fits there: a person has to look at it. */
+export const hasWhoFits = (gaps: Gap[]) => gaps.some(({ fit_total }) => fit_total > 0);
+
+export function fitsLine(gaps: Gap[]): string {
+	if (gaps.length === 0) return 'Nenhum lugar específico ficou vazio.';
+	const lines = gaps.filter(({ fit_total }) => fit_total > 0).length;
+	if (lines === 0) return 'Ninguém da lista de espera cabe nos lugares vazios.';
+	return `${lines === 1 ? 'Um lugar específico ficou vazio' : `Lugares específicos ficaram vazios em ${lines} linhas da demanda`}, e há quem caiba na lista de espera.`;
+}
+
+const NAMED = 5;
+/** "Cabem: Eva Teste (4º da espera), Fábio Teste (9º da espera) e mais 3." */
+export function whoFits({ fit, fit_total }: Gap): string {
+	if (fit_total === 0) return 'Ninguém da lista de espera cabe aqui.';
+	const named = fit.slice(0, NAMED).map(({ name, position }) => `${name} (${position}º da espera)`);
+	const others = fit_total - named.length;
+	return `${fit_total === 1 ? 'Cabe' : 'Cabem'}: ${others > 0 ? `${named.join(', ')} e mais ${others}` : named.join(', ')}.`;
+}
+
+/** "dom., 22/03: Enduro, 12 pessoas de no máximo 20" */
+export const defaultDayLine = ({ day, activity, limit, people }: SelectionRun['default_days'][number]) => `${dayLabel(day)}: ${activity}, ${counted(people, 'pessoa', 'pessoas')}${limit === null ? '' : ` de no máximo ${limit}`}`;
 
 /** Where the approval stands, in one line. */
 export function approvalLine({ state, approvals, approvals_needed }: Pick<SelectionRun, 'state' | 'approvals' | 'approvals_needed'>): string {

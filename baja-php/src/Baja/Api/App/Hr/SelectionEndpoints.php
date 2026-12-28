@@ -89,7 +89,11 @@ final class SelectionEndpoints
             'id' => $id, 'state' => $run['estado'], 'mark' => $run['impressao'], 'at' => VolunteerArea::moment($run['criado_em']), 'by' => $run['por'],
             'rules' => ['number' => $run['regra_versao'], 'is_published' => $run['regra_publicada']],
             'counts' => $run['contagem'], 'limit' => $run['limite'], 'newcomers' => ['places' => $run['reservadas']['lugares'], 'taken' => $run['reservadas']['ocupadas']],
-            'gaps' => array_map(static fn(array $f): array => ['line' => $f['demanda_id'], 'day' => $f['dia'], 'activities' => $f['atividades'], 'people' => $f['quantidade'], 'missing' => $f['faltam']], $run['faltas']),
+            'gaps' => array_map(static fn(array $f): array => [
+                'line' => $f['demanda_id'], 'day' => $f['dia'], 'activities' => $f['atividades'], 'people' => $f['quantidade'], 'missing' => $f['faltam'],
+                'fit' => array_map(static fn(array $p): array => ['name' => $p['nome'], 'position' => $p['ordem']], $f['cabem']), 'fit_total' => $f['cabem_total'],
+            ], $run['faltas']),
+            'default_days' => array_map(static fn(array $d): array => ['day' => $d['dia'], 'activity' => $d['atividade'], 'limit' => $d['maximo'], 'people' => $d['pessoas']], $run['padrao']),
             'approvals' => array_map(static fn(array $a): array => ['by' => $a['quem'], 'at' => VolunteerArea::moment($a['quando']), 'counts' => $a['vale']], $run['aprovacoes']),
             'approvals_needed' => $run['aprovacoes_necessarias'], 'approved_at' => VolunteerArea::moment($run['aprovada_em']),
             'approved_by_me' => array_filter($run['aprovacoes'], static fn(array $a): bool => $a['vale'] && $a['quem'] === $user->getUsername()) !== [],
@@ -113,7 +117,7 @@ final class SelectionEndpoints
                 'id' => $p['candidatura_id'], 'registration' => $registrations[$p['pessoa_id']] ?? null, 'name' => $p['nome'], 'nickname' => $p['apelido'], 'role' => $p['papel']['nome'] ?? null,
                 'result' => $p['resultado'], 'position' => $p['ordem'], 'priority' => $p['faixa'] === null ? null : ['number' => $p['faixa']['numero'], 'name' => $p['faixa']['nome']], 'is_newcomer' => $p['reservado'],
                 'reason' => $p['motivo'], 'blocks' => $p['bloqueios'], 'away_from' => $p['equipes_vedadas'],
-                'places' => array_map(static fn(array $l): array => ['line' => $l['demanda_id'], 'day' => $l['dia'], 'activities' => $l['atividades']], $p['lugares']),
+                'places' => array_map(static fn(array $l): array => ['line' => $l['demanda_id'], 'day' => $l['dia'], 'activities' => $l['atividades'], 'is_default' => $l['padrao']], $p['lugares']),
                 'decision' => $p['alteracao'] === null ? null : ['kind' => $p['alteracao']['decisao'], 'reason' => $p['alteracao']['motivo'], 'by' => $p['alteracao']['quem'], 'at' => VolunteerArea::moment($p['alteracao']['quando'])],
                 'mark' => self::mark($p['resultado'], $p['alteracao']['alteracao_id'] ?? null),
             ], $page->itens),
@@ -227,7 +231,7 @@ final class SelectionEndpoints
         $demand = array_column(self::ranWith($area, $run, 'demanda'), null, 'demanda_id');
         return array_map(static fn(array $p): array => [
             'id' => (int) $p['candidatura_id'], 'result' => $p['resultado'], 'position' => $p['ordem'] === null ? null : (int) $p['ordem'], 'is_newcomer' => (bool) $p['reservado'], 'reason' => $p['motivo'],
-            'places' => array_map(static fn(int $l): array => ['line' => $l, 'day' => $demand[$l]['dia'], 'activities' => array_column($demand[$l]['atividades'], 'nome')], json_decode((string) $p['lugares'], true) ?? []),
+            'places' => array_map(static fn(int $l): array => ['line' => $l, 'day' => $demand[$l]['dia'], 'activities' => array_column($demand[$l]['atividades'], 'nome'), 'is_default' => $demand[$l]['padrao'] ?? false], json_decode((string) $p['lugares'], true) ?? []),
             'decision' => $p['decisao'] === null ? null : ['kind' => $p['decisao'], 'reason' => $p['porque'], 'by' => $p['quem'], 'at' => VolunteerArea::moment($p['quando'])],
             'mark' => self::mark($p['resultado'], $p['alteracao_id'] === null ? null : (int) $p['alteracao_id']),
         ], $area->services->banco->linhas(

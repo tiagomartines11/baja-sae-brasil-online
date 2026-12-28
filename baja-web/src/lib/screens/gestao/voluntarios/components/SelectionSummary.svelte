@@ -5,11 +5,26 @@
 -->
 <script lang="ts">
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import { dayLabel, momentLabel } from '#lib/screens/voluntarios/dates.ts';
+	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import { roundAddress } from '../rounds.ts';
-	import { approvalLine, gapsLine, ranLine, whyNotApprove, type SelectionPage, type SelectionRun } from '../selection.ts';
+	import { approvalLine, defaultDayLine, fitsLine, gapLine, gapsLine, hasWhoFits, ranLine, whoFits, whyNotApprove, type SelectionPage, type SelectionRun } from '../selection.ts';
 
-	let { program, page, run, onrun, onapprove }: { program: string; page: SelectionPage; run: SelectionRun; onrun: () => void; onapprove: () => void } = $props();
+	let {
+		program,
+		page,
+		run,
+		onrun,
+		onapprove,
+		onwaitlist
+	}: {
+		program: string;
+		page: SelectionPage;
+		run: SelectionRun;
+		onrun: () => void;
+		onapprove: () => void;
+		/** Shows the waitlist, in the list below. */
+		onwaitlist: () => void;
+	} = $props();
 	let reading = $state<'gaps' | 'changes' | null>(null);
 	const whyNot = $derived(whyNotApprove(run, page.may_decide));
 	const approvers = $derived(run.approvals.filter(({ counts }) => counts).map(({ by, at }) => `${by ?? 'Alguém do RH'}, em ${momentLabel(at)}`));
@@ -48,6 +63,16 @@
 			<dd>{approvalLine(run)}</dd>
 		</div>
 	</dl>
+	{#if page.published_at === null}
+		<p class="fits" class:warn={hasWhoFits(run.gaps)}>
+			{fitsLine(run.gaps)}
+			{#if hasWhoFits(run.gaps)}<button type="button" class="as-link" onclick={() => (reading = 'gaps')}>Ver quem cabe</button>{/if}
+		</p>
+	{/if}
+	{#if run.default_days.length > 0}
+		<h3>Na atividade padrão do dia</h3>
+		<ul class="defaults">{#each run.default_days as day (day.day)}<li>{defaultDayLine(day)}</li>{/each}</ul>
+	{/if}
 	<div class="approve">
 		{#if run.state === 'aprovada'}
 			<p>Aprovada por {approvers.join('; ') || 'alguém do RH'}. Ninguém fica sabendo antes da <a href={roundAddress(program, page.id, 'publicar')}>publicação</a>.</p>
@@ -63,12 +88,23 @@
 		<ul>
 			{#if reading === 'gaps'}
 				{#each run.gaps as gap (gap.line)}
-					<li>{gap.day === null ? '' : `${dayLabel(gap.day)}, `}{gap.activities.join(' ou ')}: {gap.missing === 1 ? 'falta 1' : `faltam ${gap.missing}`} de {gap.people}</li>
+					<li>{gapLine(gap)}{#if page.published_at === null}<span class="who">{whoFits(gap)}</span>{/if}</li>
 				{/each}
 			{:else}
 				{#each run.out_of_date as change (change)}<li>{change}</li>{/each}
 			{/if}
 		</ul>
+		{#if reading === 'gaps' && page.published_at === null && hasWhoFits(run.gaps)}
+			<p>Essas pessoas ficaram fora pelo limite de {run.limit} ou pelo mínimo de dias das regras. Você pode selecionar alguém na lista, ou <a href={roundAddress(program, page.id, 'ajustes')}>mudar o limite</a> e rodar de novo.</p>
+			<button
+				type="button"
+				class="button"
+				onclick={() => {
+					reading = null;
+					onwaitlist();
+				}}>Ver a lista de espera</button
+			>
+		{/if}
 	</ConfirmDialog>
 {/if}
 
@@ -98,6 +134,26 @@
 	.as-link {
 		margin-block: -10px;
 	}
+	.fits {
+		min-height: 72px;
+		color: var(--ink-muted);
+		line-height: 24px;
+	}
+	h3 {
+		color: var(--ink-muted);
+		font: 400 15px/24px var(--font-body);
+	}
+	.defaults {
+		margin-bottom: var(--space-4);
+		padding: 0;
+		list-style: none;
+		font: 600 16px/24px var(--font-data);
+	}
+	.who {
+		display: block;
+		color: var(--ink-muted);
+	}
+	.fits.warn,
 	.changes.warn {
 		color: var(--warn);
 		font-weight: 600;
@@ -143,7 +199,8 @@
 		}
 	}
 	@media (min-width: 600px) {
-		.changes {
+		.changes,
+		.fits {
 			min-height: 48px;
 		}
 	}

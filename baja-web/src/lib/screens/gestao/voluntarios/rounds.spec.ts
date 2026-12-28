@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeLine, chooseRound, effectsOf, requestsLine, roundAddress, stepsOf, type RoundHead, type RoundOverview } from './rounds.ts';
+import { defaultLine, earlierLine, changeLine, chooseRound, effectsOf, requestsLine, roundAddress, stepsOf, type RoundHead, type RoundOverview } from './rounds.ts';
 
 const HEAD: RoundHead = { id: 7, name: 'Competição', event: 3, event_name: 'Nacional 2099', kind: 'presenca', from: '2099-03-18', to: '2099-03-19', linked_event: '99BR', published_at: null };
 const EMPTY: RoundOverview = {
@@ -65,5 +65,18 @@ describe('before a setting is saved', () => {
 		const change = { by: 'rh', at: '2099-01-14T10:20:00-03:00' };
 		expect(changeLine({ ...change, field: 'horas', from: '08:00-18:00', to: '07:00-18:00' })).toBe('Horas de um dia normal: de 08:00 às 18:00 para 07:00 às 18:00');
 		expect(changeLine({ ...change, field: 'limite_pessoas', from: null, to: '160' })).toBe('Limite de pessoas: 160');
+	});
+});
+
+describe('the default activity of a day', () => {
+	const enduro = { activity: 7, name: 'Enduro', limit: null };
+	it('says which one, its limit and who is there', () => {
+		expect(defaultLine({ current: null, people: 0 })).toBe('Nenhuma');
+		expect(defaultLine({ current: enduro, people: 0 })).toBe('Enduro, sem máximo');
+		expect(defaultLine({ current: { ...enduro, limit: 20 }, people: 12 })).toBe('Enduro, até 20 pessoas. 12 estão lá.');
+	});
+	it('says who stayed in the one of before, because a change moves nobody', () => {
+		expect(earlierLine([])).toBeNull();
+		expect(earlierLine([{ name: 'Motor', people: 3 }, { name: 'Final', people: 1 }])).toBe('Ainda em Motor: 3 pessoas; Final: 1 pessoa.');
 	});
 });

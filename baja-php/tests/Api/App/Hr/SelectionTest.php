@@ -143,6 +143,31 @@ final class SelectionTest extends HrApiTestCase
     }
 
     /**
+     * Two places in different activities, and room for only one person. The
+     * limit leaves the second place empty although somebody waiting fits it, so
+     * the page names them. With room for both, and a default activity, whoever
+     * finds no specific place goes there, and that is not demand.
+     */
+    public function testAPlaceTheLimitLeftEmptyAndTheDefaultActivity(): void
+    {
+        $other = $this->demand('final');
+        $this->s->ajustes->mudarLimite($this->rodada, 1, $this->rh->user);
+        $run = $this->runIt();
+        [, $waiting] = self::byResult($this->listPeople($run['id']));
+        $this->assertSame([[1, ["$waiting Teste"], [1]]], array_map(static fn(array $g): array => [$g['fit_total'], array_column($g['fit'], 'name'), array_column($g['fit'], 'position')], $run['gaps']));
+        $this->assertSame([], $run['default_days']);
+
+        $this->s->ajustes->mudarLimite($this->rodada, 10, $this->rh->user);
+        $this->s->demandas->fechar($other, $this->rh->user);
+        $final = (int) $this->banco->valor("SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = 'final'", [$this->rodada]);
+        $this->s->lugaresPadrao->definir($this->rodada, '2099-03-20', $final, 5, $this->rh->user);
+        $run = $this->runIt();
+        $this->assertSame([[], 2, 1], [$run['gaps'], $run['counts']['selecionado'], $run['default_days'][0]['people']]);
+        $places = array_merge(...array_column($this->listPeople($run['id']), 'places'));
+        $this->assertEqualsCanonicalizing([[['Projeto'], false], [[$run['default_days'][0]['activity']], true]], array_map(static fn(array $p): array => [$p['activities'], $p['is_default']], $places));
+    }
+
+    /**
      * Whoever has the place is moved to the waitlist by hand. The other one gets
      * the place, although nobody decided about them: "changed" tells the page.
      * Taking the decision back undoes both.
@@ -152,7 +177,7 @@ final class SelectionTest extends HrApiTestCase
         $run = $this->runIt()['id'];
         $list = $this->listPeople($run);
         [$in, $out] = self::byResult($list);
-        $this->assertSame([['line' => $list[$in]['places'][0]['line'], 'day' => '2099-03-20', 'activities' => ['Projeto']]], $list[$in]['places']);
+        $this->assertSame([['line' => $list[$in]['places'][0]['line'], 'day' => '2099-03-20', 'activities' => ['Projeto'], 'is_default' => false]], $list[$in]['places']);
 
         $answer = $this->decide($run, [$list[$in]], 'espera');
         $this->assertSame(200, $answer->status, (string) json_encode($answer->body));

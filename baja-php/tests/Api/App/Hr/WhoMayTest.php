@@ -93,6 +93,7 @@ final class WhoMayTest extends HrApiTestCase
             '/round/demand/close' => ['round' => $round, 'line' => 1, 'seen' => 'x'],
             '/round/demand/reopen' => ['round' => $round, 'line' => 1, 'seen' => 'x'],
             '/round/demand/copy' => ['round' => $round, 'lines' => [1], 'days' => ['2099-03-20']],
+            '/round/default-activity' => ['round' => $round, 'day' => '2099-03-20', 'seen' => null, 'activity' => null, 'limit' => null],
             '/round/selection' => "&round=$round",
             '/round/selection/run' => ['round' => $round, 'seen' => null],
             '/round/selection/people' => ['round' => $round, 'selection' => 1, 'filters' => (object) [], 'page' => 1],
