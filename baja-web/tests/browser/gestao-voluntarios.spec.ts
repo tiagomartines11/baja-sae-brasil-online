@@ -462,6 +462,10 @@ test('HR removes a photo that is not suitable: the person reads why, sends anoth
 	await sendPhoto(hers);
 
 	await openAs(page, accountOf('rh', info), LIST);
+	// In the list, small, beside the name. A screen reader gets the name only, so it is found by its place.
+	await search(page, name);
+	const small = page.getByRole('row').filter({ hasText: name }).locator('img');
+	await expect.poll(() => small.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(256);
 	await openRecord(page, name);
 	await expectPhoto(page, `Foto de ${name}`);
 	const section = page.getByRole('region', { name: 'Foto', exact: true });

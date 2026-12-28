@@ -1376,6 +1376,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/kitchen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The parts of an event whose kitchen list I may read */
+        get: operations["listKitchens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/kitchen/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many people cannot eat what, on each day. Nobody by name
+         * @description With voluntario.read_kitchen or voluntario.read_sensitive, on the program or on the event. Each reading is written down
+         */
+        get: operations["getKitchenList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/kitchen/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Who cannot eat what, and the texts that need a name
+         * @description With voluntario.read_sensitive. Written down for each person
+         */
+        post: operations["listKitchenPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/kitchen/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the kitchen calls a text. The text itself never changes
+         * @description With voluntario.read_sensitive
+         */
+        post: operations["nameKitchenText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/demand": {
         parameters: {
             query?: never;
@@ -2034,6 +2111,108 @@ export interface paths {
         put?: never;
         /** Changes the WhatsApp group and the note of one activity */
         post: operations["saveGuidance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The roles of the judge area that the allocation asks for */
+        get: operations["getJudgeRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/roles/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which role an activity needs. Gives none */
+        post: operations["chooseJudgeRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/roles/give": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the role to the people chosen from the list */
+        post: operations["giveJudgeRoles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/roles/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes away roles that were given here and are not needed any more */
+        post: operations["takeJudgeRoles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What writing the allocation into the history of each person would do */
+        get: operations["getAllocationHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/history/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes it, after the event. Again: only what is missing */
+        post: operations["writeAllocationHistory"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3107,6 +3286,66 @@ export interface components {
             /** @description How many there are, also the ones left out */
             total: number;
         };
+        Kitchens: {
+            rounds: {
+                id: number;
+                name: string;
+                event_name: string;
+                from: string;
+                to: string;
+                /** @description May also read who, and give names to the texts */
+                may_name: boolean;
+            }[];
+        };
+        KitchenCount: {
+            people: number;
+            /** @description In the order of the days of the list */
+            days: number[];
+            /** @description Have a place, and no work yet */
+            no_day: number;
+        };
+        KitchenList: {
+            days: string[];
+            everybody: components["schemas"]["KitchenCount"];
+            /** @description By name. Somebody with two is in both */
+            restrictions: {
+                name: string;
+                count: components["schemas"]["KitchenCount"];
+            }[];
+            /** @description Wrote something that has no name yet */
+            unnamed: components["schemas"]["KitchenCount"];
+            /** @description Ticked "Outra", and did not write what */
+            untold: components["schemas"]["KitchenCount"];
+            /** @description Said nothing at all */
+            silent: components["schemas"]["KitchenCount"];
+            /** @description Said it when they signed up, and did not confirm it yet. Counted like the others */
+            unconfirmed: number;
+        };
+        KitchenPeople: {
+            /** @description To choose from: the ones in use, and the options of the form */
+            names: string[];
+            people: {
+                /** @description Their candidacy in this round */
+                id: number;
+                name: string;
+                /** @description On which they have work */
+                days: string[];
+                is_confirmed: boolean;
+                ticked: string[];
+                /** @description Ticked "Outra", and did not write what */
+                is_untold: boolean;
+                texts: {
+                    form: number;
+                    question: number;
+                    /** @description As they wrote it */
+                    text: string;
+                    /** @description Empty: it waits for one */
+                    names: string[];
+                    /** @description What the same text of somebody else is called. To be confirmed by a person, never taken as done */
+                    suggestion: string[];
+                }[];
+            }[];
+        };
         MyDemand: {
             rounds: {
                 id: number;
@@ -3148,6 +3387,8 @@ export interface components {
                 registration: number | null;
                 name: string;
                 nickname: string | null;
+                /** @description Code for GET /photo. Null: they have none */
+                photo: string | null;
                 role: string | null;
                 phone: string | null;
                 /** @description On the waitlist. Null: signed up after the selection */
@@ -3617,6 +3858,117 @@ export interface components {
             told: number;
             people: components["schemas"]["AllocationMessage"][];
         };
+        JudgeRoles: {
+            published_at: string | null;
+            may_choose: boolean;
+            activities: {
+                id: number;
+                name: string;
+                /** @description The code of one of its roles */
+                role: string | null;
+                /** @description Where it would be given. Null with a role: nowhere now, so nobody is asked to give it */
+                place: string | null;
+                /** @description The ones it could need. Empty: the round has no event */
+                roles: {
+                    code: string;
+                    name: string;
+                }[];
+            }[];
+            give: {
+                /** @description Their candidacy */
+                person: number;
+                name: string;
+                activity: number;
+                activity_name: string;
+                role: string;
+                place: string;
+                /** @description It ends by itself */
+                until: string | null;
+                /** @description They confirmed their activities */
+                is_confirmed: boolean;
+                /** @description Why this user cannot give it now, in words */
+                cannot: string | null;
+            }[];
+            take: {
+                grant: number;
+                person: number;
+                name: string;
+                role: string;
+                place: string;
+                until: string | null;
+                may_take: boolean;
+            }[];
+        };
+        JudgeRolesDone: {
+            done: number;
+            refused: {
+                /** @description In the list that was sent */
+                index: number;
+                reason: string;
+            }[];
+            published_at: string | null;
+            may_choose: boolean;
+            activities: {
+                id: number;
+                name: string;
+                /** @description The code of one of its roles */
+                role: string | null;
+                /** @description Where it would be given. Null with a role: nowhere now, so nobody is asked to give it */
+                place: string | null;
+                /** @description The ones it could need. Empty: the round has no event */
+                roles: {
+                    code: string;
+                    name: string;
+                }[];
+            }[];
+            give: {
+                /** @description Their candidacy */
+                person: number;
+                name: string;
+                activity: number;
+                activity_name: string;
+                role: string;
+                place: string;
+                /** @description It ends by itself */
+                until: string | null;
+                /** @description They confirmed their activities */
+                is_confirmed: boolean;
+                /** @description Why this user cannot give it now, in words */
+                cannot: string | null;
+            }[];
+            take: {
+                grant: number;
+                person: number;
+                name: string;
+                role: string;
+                place: string;
+                until: string | null;
+                may_take: boolean;
+            }[];
+        };
+        AllocationHistory: {
+            /** @description Facts to write: one for each person, activity and day */
+            new: number;
+            /** @description Already there */
+            same: number;
+            /** @description There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself */
+            extra: number;
+            /** @description Why not yet, in words */
+            cannot: string | null;
+            may_write: boolean;
+        };
+        AllocationHistoryWritten: {
+            written: number;
+            /** @description Facts to write: one for each person, activity and day */
+            new: number;
+            /** @description Already there */
+            same: number;
+            /** @description There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself */
+            extra: number;
+            /** @description Why not yet, in words */
+            cannot: string | null;
+            may_write: boolean;
+        };
         /** @description Whoever has the link of a group can enter it. Never in a log or an e-mail */
         Guidance: {
             id: number;
@@ -3675,6 +4027,8 @@ export interface components {
             unconfirmed: number;
             /** @description Said nothing, in either place */
             silent: number;
+            /** @description About food: these totals hide what few people answered, and the caterer needs GET /kitchen/list */
+            is_for_kitchen: boolean;
             questions: {
                 code: string;
                 text: string;
@@ -3731,11 +4085,14 @@ export interface components {
                 registration: number | null;
                 name: string;
                 nickname: string | null;
+                /** @description Code for GET /photo. Null: they have none */
+                photo: string | null;
                 role: string | null;
                 phone: string | null;
                 /** @description On the waitlist */
                 position: number | null;
                 state: components["schemas"]["InternalState"];
+                included: components["schemas"]["InclusionMark"] | null;
                 places: {
                     line: number;
                     day: string | null;
@@ -3876,6 +4233,8 @@ export interface components {
                 registration: number | null;
                 name: string;
                 nickname: string | null;
+                /** @description Code for GET /photo. Null: they have none */
+                photo: string | null;
                 /** @description At this event: "Comitê", or their rank */
                 role: string | null;
                 result: components["schemas"]["SelectionResult"];
@@ -4247,6 +4606,8 @@ export interface components {
             id: number;
             name: string;
             nickname: string | null;
+            /** @description Code for GET /photo. Null: they have none */
+            photo: string | null;
             /** @enum {unknown} */
             state: "enviada" | "cancelada";
             /** @description Null when only an import put them here */
@@ -4292,7 +4653,10 @@ export interface components {
                 created: string[];
             };
         };
-        RegistrationItem: components["schemas"]["RegistrationLine"];
+        RegistrationItem: {
+            /** @description Code for GET /photo. Null: they have none */
+            photo: string | null;
+        } & components["schemas"]["RegistrationLine"];
         RegistrationLine: {
             id: number;
             name: string;
@@ -7563,6 +7927,120 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listKitchens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only with the result out, the latest first. Empty for who may read none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kitchens"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getKitchenList: {
+        parameters: {
+            query: {
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listKitchenPeople: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description Why. Written down, with who and when */
+                    purpose: string;
+                    /** @description Only who wrote something that has no name yet */
+                    only_unnamed: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The people who answered, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenPeople"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    nameKitchenText: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    form: number;
+                    question: number;
+                    /** @description Empty: it waits for a name again */
+                    names: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The names as they were saved: one in use keeps its spelling */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        names: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getDemand: {
         parameters: {
             query: {
@@ -8947,6 +9425,200 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getJudgeRoles: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What each activity needs, and who should get or lose a role. Nothing happens by itself */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeRoles"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    chooseJudgeRole: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    activity: number;
+                    /** @description The one on the screen */
+                    seen: string | null;
+                    /** @description One of its roles, or none */
+                    role: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeRoles"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    giveJudgeRoles: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    people: {
+                        person: number;
+                        activity: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Each one by itself: one refused does not stop the others. Giving the role is checked by the rules of the roles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeRolesDone"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    takeJudgeRoles: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    grants: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description As in give */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeRolesDone"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAllocationHistory: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationHistory"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    writeAllocationHistory: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description How many new ones the page said */
+                    seen: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationHistoryWritten"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listRoundCandidates: {
         parameters: {
             query: {
@@ -8966,6 +9638,11 @@ export interface operations {
                     round: number;
                     filters: {
                         state?: string;
+                        /**
+                         * @description Only those HR put here without a sign-up: all of them, or who still has to complete the registration
+                         * @enum {unknown}
+                         */
+                        included?: "" | "all" | "must_complete";
                         /** @description Part of a name, a nickname or an e-mail */
                         text?: string;
                     };

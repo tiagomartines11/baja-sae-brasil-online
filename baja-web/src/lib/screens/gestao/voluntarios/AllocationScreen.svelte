@@ -52,7 +52,8 @@
 							{#if person !== undefined}
 								<li>
 									<button type="button" class="name" onclick={() => open({ person, day })}><strong>{person.name}</strong><span>{person.role ?? 'Sem cargo'}{placed.since === null ? '' : `, desde ${placed.since}`}</span></button>
-									{#each placed.warnings as warning (warning)}<p class="warning">⚠ {warning}</p>{/each}
+									{#if person.included?.must_complete}<p class="warning">⚠ entrou sem inscrição, e falta completar o cadastro</p>{/if}
+								{#each placed.warnings as warning (warning)}<p class="warning">⚠ {warning}</p>{/each}
 								</li>
 							{/if}
 						{/each}

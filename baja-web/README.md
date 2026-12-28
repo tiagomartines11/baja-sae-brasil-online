@@ -250,8 +250,14 @@ wait in the queue and shows them, with their links.
 | `/gestao/voluntarios/selecao?prog=BAJA&rodada=…` | the selection of a round: each step in order, where it stands, and what is missing |
 | `…/selecao/ajustes`, `…/pedidos`, `…/regras` | its steps: hours and limits; the people head judges asked for; the rules, with the draft and the version that applies |
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
+| `…/selecao/alocacao/papeis`, `…/alocacao/historico` | roles of the judge area to give or to take away; after the event, what each person did goes into their history |
 | `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
+| `/gestao/cozinha?rodada=…`, `/gestao/cozinha/nomes?rodada=…` | what the caterer cooks, by restriction and day, with nobody's name; and who wrote what, to give it a name |
 
+- **The kitchen is not one of HR's pages** (`KitchenPage.svelte`): the caterer has
+  one permission, often on one event, and none of HR's. So it asks the server
+  which lists the person may read, and has no `?prog=`. A suggested name is shown
+  as a question, never as done.
 - `ManagedPage.svelte` is the frame of each: it finds out which programs the
   person manages, and links the pages to each other. `WithEvent.svelte` adds the
   choice of an event. Buttons they may not use are not shown; the API refuses anyway.

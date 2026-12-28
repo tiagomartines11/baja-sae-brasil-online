@@ -15,11 +15,14 @@
  */
 import { ApiError } from '#lib/api/client.ts';
 import type { components } from '#lib/api/app-api.d.ts';
-import { firstName, mayBeSaved, messagesToSend, namesOf, needsReason, OTHER_REASON, type Allocation, type AllocationChange, type AllocationChanged } from './allocation.ts';
+import { firstName, mayBeSaved, messagesToSend, namesOf, needsReason, OTHER_REASON, type Allocation, type AllocationChange, type AllocationChanged, type AllocationTarget } from './allocation.ts';
+
+/** Somebody who never signed up gets a place: see inclusion.ts. */
+export type Inclusion = { kind: 'include' } & { who: components['schemas']['WhoIsIncluded']; teams: { has_ties: boolean; ties: string | null } | null; to: AllocationTarget };
 
 type WasSaved = components['schemas']['AllocationWasSaved'];
 /** Sends to one of the addresses under round/allocation/. */
-type Post = <Answer>(path: 'change' | 'was-saved', body: Record<string, unknown>) => Promise<Answer>;
+export type Post = <Answer>(path: 'change' | 'was-saved', body: Record<string, unknown>) => Promise<Answer>;
 
 export class Change {
 	step = $state<'choosing' | 'until' | 'review' | 'unknown' | 'old' | 'done'>('choosing');
@@ -38,14 +41,22 @@ export class Change {
 	/** After it is saved: the board as it is now, and who was told. */
 	board = $state.raw<Allocation | null>(null);
 	told = $state.raw<readonly number[]>([]);
+	/** What an inclusion has to say after it is saved. */
+	notes = $state.raw<readonly string[]>([]);
 	/** The server refused something that the board allowed: the board may be old. */
 	boardMayBeOld = $state(false);
 
-	#wanted: AllocationChange | null = null;
-	readonly #post: Post;
+	/** What is wrong in each field, when the server says so. */
+	fields = $state.raw<Readonly<Record<string, string>>>({});
 
-	constructor(post: Post) {
+	#wanted: AllocationChange | Inclusion | null = null;
+	readonly #post: Post;
+	readonly #alwaysReason: boolean;
+
+	/** @param alwaysReason HR has to say why, also when nothing is unusual */
+	constructor(post: Post, alwaysReason = false) {
 		this.#post = post;
+		this.#alwaysReason = alwaysReason;
 	}
 
 	readonly people = $derived(this.rehearsal?.people ?? []);
@@ -53,10 +64,12 @@ export class Change {
 	/** Who gets something new to read when they are told. */
 	readonly tellable = $derived(this.people.filter(({ would_be_told }) => would_be_told));
 	readonly untellable = $derived(this.people.filter(({ cannot_tell }) => cannot_tell !== null));
-	readonly asksReason = $derived(this.rehearsal !== null && needsReason(this.rehearsal));
+	get asksReason() {
+		return this.rehearsal !== null && (this.#alwaysReason || needsReason(this.rehearsal));
+	}
 	readonly hasMessage = $derived(Object.keys(messagesToSend(this.messages, this.people.map(({ person }) => person))).length > 0);
 
-	async rehearse(change: AllocationChange) {
+	async rehearse(change: AllocationChange | Inclusion) {
 		this.#wanted = change;
 		[this.until, this.absent, this.messages, this.reason, this.otherReason] = [{}, {}, {}, '', ''];
 		await this.#work('rehearsing', async () => {
@@ -98,6 +111,7 @@ export class Change {
 				this.error = `Nada foi salvo: ${namesOf(this.untellable.map(({ name }) => firstName(name)))} ${this.untellable.length === 1 ? 'não pode' : 'não podem'} receber o aviso agora. Veja acima.`;
 				return;
 			}
+			this.notes = (answer as { notes?: string[] }).notes ?? [];
 			this.#finish(answer.board, answer.people.filter(({ told }) => told).map(({ person }) => person));
 		});
 		// Outside #work: it is another request, with its own words.
@@ -132,6 +146,7 @@ export class Change {
 	async #work(what: 'rehearsing' | 'saving' | 'checking', work: () => Promise<void>) {
 		this.busy = what;
 		this.error = '';
+		this.fields = {};
 		try {
 			await work();
 		} catch (cause) {
@@ -147,6 +162,7 @@ export class Change {
 			this.step = 'unknown';
 			return;
 		}
+		this.fields = known.fields;
 		this.error = Object.values(known.fields).join(' ') || known.message;
 		if (known.httpStatus !== 409) return;
 		this.boardMayBeOld = true;

@@ -969,6 +969,9 @@ A role given here **ends with the last day of the event** (`evento.data_fim`),
 and cannot be given while that is empty. If that date changes later, the roles
 already given keep the old one. Roles given in any other way are never touched.
 
+On the site: "Papéis dos juízes", in the allocation. It shows both lists, and gives
+or takes away only for the people somebody marked.
+
 ### After the event
 
 `historicoAlocacao->gravar` writes one fact in each person's history for each
@@ -976,6 +979,9 @@ activity and day, as `alocado`: our records say so, and nobody checked. Who
 changed places during a day has a fact for each one. Somebody recorded as absent
 is left out. Doing it again only adds what is missing. A
 fact that a person corrected or cancelled does not come back.
+
+On the site: "Depois do evento", in the allocation. It says how many facts it would
+write, and refuses when that number changed since the page was opened.
 
 ## The result of a round
 
@@ -1123,6 +1129,10 @@ yet is under "ainda sem dia".
 | marcou "Outra" e não escreveu | somebody has to ask them |
 | não respondeu | the same |
 
+On the site: `/gestao/cozinha`, for whoever has the role below. It prints as one
+table. "Ver totais" of an item is not this list: it hides what few people
+answered, and leads here when the item is about food.
+
 ### The kitchen's names
 
 People write the same thing in many ways: "amendoim", "alergia a amendoim". HR
@@ -1138,6 +1148,9 @@ one.
 - **When the person changes the text, its name is gone**, and it waits for HR
   again. When they only confirm the same words, it stays.
 - "Outra" is refused as a name: it would hide what the person cannot eat.
+
+On the site: `/gestao/cozinha/nomes`. It asks what for before it shows anything,
+and opens with only the texts that wait for a name.
 
 ### Who may see it
 

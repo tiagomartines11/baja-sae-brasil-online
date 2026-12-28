@@ -70,6 +70,9 @@ foreach (['phpbb_users', 'phpbb_user_group', 'phpbb_sessions'] as $table) {
 // HR's people of a run before, with their roles.
 $db->executar("DELETE FROM user_role WHERE user_id IN (SELECT user_id FROM user WHERE username LIKE 'vol-%')");
 $db->executar("DELETE FROM user WHERE username LIKE 'vol-%'");
+// The made-up event of the site, of seed-judges.php.
+$db->executar("DELETE FROM prova WHERE evento_id = '99ZT'");
+$db->executar("DELETE FROM evento WHERE evento_id = '99ZT'");
 // The counts of "too many requests" last an hour, and every test comes from the
 // same address: a third run within the hour would be refused.
 $redis = new Redis();
@@ -161,6 +164,21 @@ foreach (['celular', 'computador'] as $device) {
     array_splice($base['campanhas'], 1, 0, $allocation['campaigns']($device, $models[0][0], $base['campanhas'][1]));
     array_push($signup['campanhas'], ...$allocation['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
 }
+// And the one the caterer cooks for: see seed-kitchen.php.
+$kitchen = require __DIR__ . '/seed-kitchen.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, [$kitchen['campaign']($device, $models[0][0], $base['campanhas'][1])]);
+    $signup['campanhas'][] = $kitchen['campaign']($device, $models[1][0], $signup['campanhas'][0]);
+}
+// And the ones of the judge area's roles and of the history: see seed-judges.php.
+$judges = require __DIR__ . '/seed-judges.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, $judges['campaigns']($device, $models[0][0], $base['campanhas'][1]));
+    array_push($signup['campanhas'], ...$judges['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
+}
+// Not active, and of an old year: no page opens on it by itself.
+$db->executar("INSERT INTO evento (evento_id, titulo, nome, ano, ativo, programa_id, data_fim) VALUES ('99ZT', 'Evento Inventado', 'Evento Inventado', 1999, 0, ?, ?)", [PROGRAM, $lastDay]);
+$db->executar("INSERT INTO prova (evento_id, prova_id, nome, params) VALUES ('99ZT', 'SUS', 'Suspensão e tração', '{}')");
 $signup['campanhas'][0]['publico'] = 'formados';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
@@ -384,6 +402,8 @@ foreach (['celular', 'computador'] as $device) {
     $staff($u('rh2'), PROGRAM, 'volunteer_hr');
     $staff($u('gerente'), PROGRAM, 'volunteer_manager');
     $staff($u('aero'), 'AERO', 'volunteer_hr');
+    // At the event's desk, where somebody who never signed up may get a place.
+    $staff($u('balcao'), PROGRAM, 'volunteer_hr', 'volunteer_late_includer');
     $account($u('contanova'));
     $waiting = static function (string $who, string $name, array $change = []) use ($register, $newcomer, $u, $device, $fakeCpf, &$told): int {
         $cpf = $fakeCpf();
@@ -533,6 +553,8 @@ foreach (['celular', 'computador'] as $device) {
     }
     $db->executar('UPDATE pessoa_formacao SET ano_conclusao = ? WHERE pessoa_id = ?', [(int) date('Y') - 1, $three['espera3']]);
     $allocation['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
+    $kitchen['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
+    $judges['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');

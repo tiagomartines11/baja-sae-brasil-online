@@ -112,9 +112,10 @@ final class SelectionEndpoints
         $page = $request->body['page'] ?? 1;
         $page = $area->services->selecoes->candidatos($run, HrArea::filters($request, self::FILTERS), HrArea::user($request), is_int($page) ? $page : throw ApiError::invalidFields(['page' => 'Página desconhecida.']));
         $registrations = $area->registrationsOf(array_column($page->itens, 'pessoa_id'), $request);
+        $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
             'items' => array_map(static fn(array $p): array => [
-                'id' => $p['candidatura_id'], 'registration' => $registrations[$p['pessoa_id']] ?? null, 'name' => $p['nome'], 'nickname' => $p['apelido'], 'role' => $p['papel']['nome'] ?? null,
+                'id' => $p['candidatura_id'], 'registration' => $registrations[$p['pessoa_id']] ?? null, 'name' => $p['nome'], 'nickname' => $p['apelido'], 'photo' => $photos[$p['pessoa_id']] ?? null, 'role' => $p['papel']['nome'] ?? null,
                 'result' => $p['resultado'], 'position' => $p['ordem'], 'priority' => $p['faixa'] === null ? null : ['number' => $p['faixa']['numero'], 'name' => $p['faixa']['nome']], 'is_newcomer' => $p['reservado'],
                 'reason' => $p['motivo'], 'blocks' => $p['bloqueios'], 'away_from' => $p['equipes_vedadas'],
                 'places' => array_map(static fn(array $l): array => ['line' => $l['demanda_id'], 'day' => $l['dia'], 'activities' => $l['atividades'], 'is_default' => $l['padrao']], $p['lugares']),

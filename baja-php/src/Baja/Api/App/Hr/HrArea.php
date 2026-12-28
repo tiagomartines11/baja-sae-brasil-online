@@ -111,6 +111,18 @@ final class HrArea
     }
 
     /**
+     * The photo of each person of a list, for PersonPhoto on the page. Only the
+     * code: opening the photo is another request, which checks again.
+     *
+     * @param int[] $people
+     * @return array<int, string> person => code; who has none is left out
+     */
+    public function photosOf(array $people): array
+    {
+        return $this->services->fotos->codigos($people);
+    }
+
+    /**
      * Decides about a registration, unless it is no longer what the person
      * deciding has on the screen: a colleague was quicker, or the volunteer
      * sent it again. "seen" in the body is what the page showed.

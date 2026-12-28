@@ -78,8 +78,9 @@ final class RegistrationEndpoints
         }
         $program = HrArea::program($request);
         $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)), self::order($request->body['sort'] ?? ''));
+        $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
-            'items' => array_map(RegistrationView::item(...), $page->itens),
+            'items' => array_map(static fn(array $i): array => RegistrationView::item($i) + ['photo' => $photos[$i['pessoa_id']] ?? null], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
     }

@@ -208,4 +208,11 @@
 			padding-top: var(--space-6);
 		}
 	}
+	/* On paper, the page without the site around it. */
+	@media print {
+		.bar,
+		.demonstration {
+			display: none;
+		}
+	}
 </style>

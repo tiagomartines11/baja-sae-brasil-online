@@ -8,6 +8,7 @@
 	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
 	import { dayOf, isCalled, whichDay, type Allocation } from './allocation.ts';
 	import type { Start } from './components/ChangeDialog.svelte';
+	import { WHO_INCLUDES } from './inclusion.ts';
 	import WithBoard from './components/WithBoard.svelte';
 	import type { RoundHead } from './rounds.ts';
 	import type { ManagedProgram } from './words.ts';
@@ -15,6 +16,8 @@
 	let { program, round }: { program: ManagedProgram; round: RoundHead } = $props();
 	let text = $state('');
 	let onlyFree = $state(false);
+	/** Those HR put here without a sign-up, until they do their part. */
+	let onlyIncomplete = $state(false);
 	/** "Avisos" sends HR here for one person, by the number of their candidacy. */
 	const asked = Number(page.url.searchParams.get('pessoa'));
 	const isFreeOn = (board: Allocation, person: Allocation['people'][number], day: string) => {
@@ -25,15 +28,17 @@
 </script>
 
 <WithBoard program={program.id} round={round.id} here="pessoas" opens={asked}>
-	{#snippet tools(_board: Allocation, refresh: () => Promise<void>)}
+	{#snippet tools(board: Allocation, refresh: () => Promise<void>)}
 		<div class="tools">
 			<label><span>Buscar pessoa</span><input class="input" type="search" maxlength="100" bind:value={text} /></label>
 			<button type="button" class="button" aria-pressed={onlyFree} onclick={() => (onlyFree = !onlyFree)}>Só com dia livre</button>
 			<button type="button" class="button" onclick={refresh}>Atualizar</button>
+			{#if board.people.some(({ included }) => included?.must_complete)}<button type="button" class="button wide-button" aria-pressed={onlyIncomplete} onclick={() => (onlyIncomplete = !onlyIncomplete)}>Só quem falta completar o cadastro</button>{/if}
 		</div>
 	{/snippet}
 	{#snippet children(board: Allocation, open: (start: Start) => void)}
-		{@const shown = board.people.filter((person) => isCalled(person, text) && (!onlyFree || isFree(board, person)))}
+		{@const shown = board.people.filter((person) => isCalled(person, text) && (!onlyFree || isFree(board, person)) && (!onlyIncomplete || person.included?.must_complete === true))}
+		{#if board.including === 'may'}<p class="include"><button type="button" class="button" onclick={() => open({ include: null })}>+ Incluir quem não se inscreveu</button></p>{:else if board.including === 'may_not'}<p class="include">{WHO_INCLUDES}</p>{/if}
 		{@const days = board.days.length === 0 ? [null] : board.days}
 		<!-- It slides sideways, so the keyboard has to reach it too. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -43,7 +48,7 @@
 				<tbody>
 					{#each shown as person (person.id)}
 						<tr>
-							<th scope="row"><div><PersonPhoto code={person.photo} name={person.name} pixels={32} /><span>{person.name}<small>{person.role ?? 'Sem cargo'}</small></span></div></th>
+							<th scope="row"><div><PersonPhoto code={person.photo} name={person.name} pixels={32} /><span>{person.name}<small>{person.role ?? 'Sem cargo'}</small>{#if person.included !== null}<small class:free={person.included.must_complete}>{person.included.must_complete ? 'Falta completar o cadastro' : 'Entrou sem inscrição'}</small>{/if}</span></div></th>
 							{#each days as day (day)}
 								{@const now = dayOf(board, person, day)}
 								<td><button type="button" class:free={now.line === null && now.canCome} class:away={!now.canCome} onclick={() => open({ person, day })}><span class="visually-hidden">{person.name}, {whichDay(day)}: </span>{now.text}</button></td>
@@ -83,6 +88,13 @@
 	.tools .button[aria-pressed='true'] {
 		border-color: var(--action);
 		background: var(--action-soft);
+	}
+	.include {
+		margin-bottom: var(--space-4);
+	}
+	.wide-button {
+		grid-column: 1 / -1;
+		justify-self: start;
 	}
 	.wide {
 		overflow-x: auto;

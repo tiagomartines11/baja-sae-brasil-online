@@ -37,6 +37,13 @@ final class Limits
     /** Per forum account, requests that only read. */
     public const USER_READS = 300;
 
+    /**
+     * Per forum account, small pictures of a list, apart from the other reads.
+     * One page of HR's lists has 50 people: with one count for both, turning a
+     * few pages would stop HR's own requests. Twenty pages a minute fit.
+     */
+    public const USER_PICTURES = 1000;
+
     /** Per forum account, requests that save: two a second, all minute long. */
     public const USER_WRITES = 120;
 
@@ -57,10 +64,12 @@ final class Limits
     }
 
     /** After it, when it is known who is asking. */
-    public function countCaller(?Caller $caller, string $address, bool $saves): void
+    public function countCaller(?Caller $caller, string $address, bool $saves, bool $isPicture = false): void
     {
         if ($caller === null) {
             $this->count('anonymous:' . $address, self::ANONYMOUS);
+        } elseif ($isPicture) {
+            $this->count('user-pictures:' . $caller->forumUserId, self::USER_PICTURES);
         } elseif ($saves) {
             $this->count('user-writes:' . $caller->forumUserId, self::USER_WRITES);
         } else {

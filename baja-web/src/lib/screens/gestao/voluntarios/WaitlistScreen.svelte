@@ -1,6 +1,7 @@
 <!-- After the result is out: the places nobody has, and calling somebody from the waitlist for one of them. -->
 <script lang="ts">
 	import Notice from '#lib/components/Notice.svelte';
+	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
 	import WhatsAppButton from '#lib/components/WhatsAppButton.svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
@@ -92,6 +93,7 @@
 						<ul class="people" class:is-loading={list.isLoading}>
 							{#each list.current?.items ?? [] as person (person.id)}
 								<li>
+									<PersonPhoto code={person.photo} name={person.name} pixels={48} />
 									<div class="who">
 										{#if person.registration !== null}<a href={registrationAddress(program.id, person.registration)}>{person.name}</a>{:else}<strong>{person.name}</strong>{/if}
 										<span class="line muted">{[person.nickname, person.role ?? 'Sem cargo'].filter((part) => part !== null).join(', ')}</span>
@@ -150,13 +152,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-2) var(--space-6);
+		gap: var(--space-2) var(--space-4);
 		padding: var(--space-3) 0;
 		border-bottom: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
 	.who {
-		flex: 1 1 300px;
+		/* Narrow enough to stay beside the photo on a phone. */
+		flex: 1 1 220px;
 	}
 	.who a,
 	.who strong {

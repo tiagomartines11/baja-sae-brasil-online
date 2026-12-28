@@ -2394,6 +2394,95 @@ paths:
               schema:
                 $ref: '#/components/schemas/MyDemand'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/kitchen:
+    get:
+      summary: 'The parts of an event whose kitchen list I may read'
+      operationId: listKitchens
+      x-access: forum_account
+      responses:
+        '200':
+          description: 'Only with the result out, the latest first. Empty for who may read none'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Kitchens'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/kitchen/list:
+    get:
+      summary: 'How many people cannot eat what, on each day. Nobody by name'
+      description: 'With voluntario.read_kitchen or voluntario.read_sensitive, on the program or on the event. Each reading is written down'
+      operationId: getKitchenList
+      x-access: forum_account
+      parameters:
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'The list'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KitchenList'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/kitchen/people:
+    post:
+      summary: 'Who cannot eat what, and the texts that need a name'
+      description: 'With voluntario.read_sensitive. Written down for each person'
+      operationId: listKitchenPeople
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, purpose, only_unnamed]
+              properties:
+                round: { type: integer }
+                purpose: { type: string, minLength: 1, maxLength: 120, description: 'Why. Written down, with who and when' }
+                only_unnamed: { type: boolean, description: 'Only who wrote something that has no name yet' }
+      responses:
+        '200':
+          description: 'The people who answered, by name'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KitchenPeople'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/kitchen/name:
+    post:
+      summary: 'What the kitchen calls a text. The text itself never changes'
+      description: 'With voluntario.read_sensitive'
+      operationId: nameKitchenText
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, form, question, names]
+              properties:
+                round: { type: integer }
+                form: { type: integer }
+                question: { type: integer }
+                names: { type: array, maxItems: 10, items: { type: string, maxLength: 60 }, description: 'Empty: it waits for a name again' }
+      responses:
+        '200':
+          description: 'The names as they were saved: one in use keeps its spelling'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [names]
+                properties: { names: { type: array, items: { type: string } } }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/demand:
     get:
       summary: 'The demand of a round, and what a line of it may have'
@@ -3398,6 +3487,148 @@ paths:
               schema:
                 $ref: '#/components/schemas/Guidance'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/roles:
+    get:
+      summary: 'The roles of the judge area that the allocation asks for'
+      operationId: getJudgeRoles
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'What each activity needs, and who should get or lose a role. Nothing happens by itself'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JudgeRoles'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/roles/choose:
+    post:
+      summary: 'Which role an activity needs. Gives none'
+      operationId: chooseJudgeRole
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, activity, seen, role]
+              properties:
+                round: { type: integer }
+                activity: { type: integer }
+                seen: { type: [string, 'null'], description: 'The one on the screen' }
+                role: { type: [string, 'null'], description: 'One of its roles, or none' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JudgeRoles'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/roles/give:
+    post:
+      summary: 'Gives the role to the people chosen from the list'
+      operationId: giveJudgeRoles
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, people]
+              properties:
+                round: { type: integer }
+                people: { type: array, minItems: 1, maxItems: 20, items: { type: object, additionalProperties: false, required: [person, activity], properties: { person: { type: integer }, activity: { type: integer } } } }
+      responses:
+        '200':
+          description: 'Each one by itself: one refused does not stop the others. Giving the role is checked by the rules of the roles'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JudgeRolesDone'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/roles/take:
+    post:
+      summary: 'Takes away roles that were given here and are not needed any more'
+      operationId: takeJudgeRoles
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, grants]
+              properties:
+                round: { type: integer }
+                grants: { type: array, minItems: 1, maxItems: 20, items: { type: integer } }
+      responses:
+        '200':
+          description: 'As in give'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JudgeRolesDone'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/history:
+    get:
+      summary: 'What writing the allocation into the history of each person would do'
+      operationId: getAllocationHistory
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Counts only'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationHistory'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/history/write:
+    post:
+      summary: 'Writes it, after the event. Again: only what is missing'
+      operationId: writeAllocationHistory
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, seen]
+              properties:
+                round: { type: integer }
+                seen: { type: integer, description: 'How many new ones the page said' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationHistoryWritten'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/people:
     post:
       summary: 'Everybody of a round, in whatever state'
@@ -3416,7 +3647,7 @@ paths:
               required: [round, filters, page]
               properties:
                 round: { type: integer }
-                filters: { type: object, additionalProperties: false, properties: { state: { type: string }, text: { type: string, description: 'Part of a name, a nickname or an e-mail' } } }
+                filters: { type: object, additionalProperties: false, properties: { state: { type: string }, included: { enum: ['', all, must_complete], description: 'Only those HR put here without a sign-up: all of them, or who still has to complete the registration' }, text: { type: string, description: 'Part of a name, a nickname or an e-mail' } } }
                 page: { type: integer }
       responses:
         '200':
@@ -4880,6 +5111,84 @@ components:
               rank: { type: [string, 'null'] }
               was_asked_for: { type: boolean }
         total: { type: integer, description: 'How many there are, also the ones left out' }
+    Kitchens:
+      type: object
+      additionalProperties: false
+      required: [rounds]
+      properties:
+        rounds:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, event_name, from, to, may_name]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              event_name: { type: string }
+              from: { type: string }
+              to: { type: string }
+              may_name: { type: boolean, description: 'May also read who, and give names to the texts' }
+    KitchenCount:
+      type: object
+      additionalProperties: false
+      required: [people, days, no_day]
+      properties:
+        people: { type: integer }
+        days: { type: array, items: { type: integer }, description: 'In the order of the days of the list' }
+        no_day: { type: integer, description: 'Have a place, and no work yet' }
+    KitchenList:
+      type: object
+      additionalProperties: false
+      required: [days, everybody, restrictions, unnamed, untold, silent, unconfirmed]
+      properties:
+        days: { type: array, items: { type: string } }
+        everybody: { $ref: '#/components/schemas/KitchenCount' }
+        restrictions:
+          type: array
+          description: 'By name. Somebody with two is in both'
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, count]
+            properties:
+              name: { type: string }
+              count: { $ref: '#/components/schemas/KitchenCount' }
+        unnamed: { $ref: '#/components/schemas/KitchenCount', description: 'Wrote something that has no name yet' }
+        untold: { $ref: '#/components/schemas/KitchenCount', description: 'Ticked "Outra", and did not write what' }
+        silent: { $ref: '#/components/schemas/KitchenCount', description: 'Said nothing at all' }
+        unconfirmed: { type: integer, description: 'Said it when they signed up, and did not confirm it yet. Counted like the others' }
+    KitchenPeople:
+      type: object
+      additionalProperties: false
+      required: [names, people]
+      properties:
+        names: { type: array, items: { type: string }, description: 'To choose from: the ones in use, and the options of the form' }
+        people:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, days, is_confirmed, ticked, is_untold, texts]
+            properties:
+              id: { type: integer, description: 'Their candidacy in this round' }
+              name: { type: string }
+              days: { type: array, items: { type: string }, description: 'On which they have work' }
+              is_confirmed: { type: boolean }
+              ticked: { type: array, items: { type: string } }
+              is_untold: { type: boolean, description: 'Ticked "Outra", and did not write what' }
+              texts:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [form, question, text, names, suggestion]
+                  properties:
+                    form: { type: integer }
+                    question: { type: integer }
+                    text: { type: string, description: 'As they wrote it' }
+                    names: { type: array, items: { type: string }, description: 'Empty: it waits for one' }
+                    suggestion: { type: array, items: { type: string }, description: 'What the same text of somebody else is called. To be confirmed by a person, never taken as done' }
     MyDemand:
       type: object
       additionalProperties: false
@@ -4937,12 +5246,13 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, role, phone, position, experience, preference, warnings, needs_confirmation, other_places]
+            required: [id, registration, name, nickname, photo, role, phone, position, experience, preference, warnings, needs_confirmation, other_places]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'] }
               name: { type: string }
               nickname: { type: [string, 'null'] }
+              photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
               role: { type: [string, 'null'] }
               phone: { type: [string, 'null'] }
               position: { type: [integer, 'null'], description: 'On the waitlist. Null: signed up after the selection' }
@@ -5231,6 +5541,129 @@ components:
         untold: { type: integer, description: 'How many people have something to be told' }
         told: { type: integer, description: 'How many were told anything so far' }
         people: { type: array, items: { $ref: '#/components/schemas/AllocationMessage' } }
+    JudgeRoles:
+      type: object
+      additionalProperties: false
+      required: [published_at, may_choose, activities, give, take]
+      properties:
+        published_at: { type: [string, 'null'] }
+        may_choose: { type: boolean }
+        activities:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, role, place, roles]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              role: { type: [string, 'null'], description: 'The code of one of its roles' }
+              place: { type: [string, 'null'], description: 'Where it would be given. Null with a role: nowhere now, so nobody is asked to give it' }
+              roles: { type: array, description: 'The ones it could need. Empty: the round has no event', items: { type: object, additionalProperties: false, required: [code, name], properties: { code: { type: string }, name: { type: string } } } }
+        give:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [person, name, activity, activity_name, role, place, until, is_confirmed, cannot]
+            properties:
+              person: { type: integer, description: 'Their candidacy' }
+              name: { type: string }
+              activity: { type: integer }
+              activity_name: { type: string }
+              role: { type: string }
+              place: { type: string }
+              until: { type: [string, 'null'], description: 'It ends by itself' }
+              is_confirmed: { type: boolean, description: 'They confirmed their activities' }
+              cannot: { type: [string, 'null'], description: 'Why this user cannot give it now, in words' }
+        take:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [grant, person, name, role, place, until, may_take]
+            properties:
+              grant: { type: integer }
+              person: { type: integer }
+              name: { type: string }
+              role: { type: string }
+              place: { type: string }
+              until: { type: [string, 'null'] }
+              may_take: { type: boolean }
+    JudgeRolesDone:
+      type: object
+      additionalProperties: false
+      required: [done, refused, published_at, may_choose, activities, give, take]
+      properties:
+        done: { type: integer }
+        refused:
+          type: array
+          items: { type: object, additionalProperties: false, required: [index, reason], properties: { index: { type: integer, description: 'In the list that was sent' }, reason: { type: string } } }
+        published_at: { type: [string, 'null'] }
+        may_choose: { type: boolean }
+        activities:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, role, place, roles]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              role: { type: [string, 'null'], description: 'The code of one of its roles' }
+              place: { type: [string, 'null'], description: 'Where it would be given. Null with a role: nowhere now, so nobody is asked to give it' }
+              roles: { type: array, description: 'The ones it could need. Empty: the round has no event', items: { type: object, additionalProperties: false, required: [code, name], properties: { code: { type: string }, name: { type: string } } } }
+        give:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [person, name, activity, activity_name, role, place, until, is_confirmed, cannot]
+            properties:
+              person: { type: integer, description: 'Their candidacy' }
+              name: { type: string }
+              activity: { type: integer }
+              activity_name: { type: string }
+              role: { type: string }
+              place: { type: string }
+              until: { type: [string, 'null'], description: 'It ends by itself' }
+              is_confirmed: { type: boolean, description: 'They confirmed their activities' }
+              cannot: { type: [string, 'null'], description: 'Why this user cannot give it now, in words' }
+        take:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [grant, person, name, role, place, until, may_take]
+            properties:
+              grant: { type: integer }
+              person: { type: integer }
+              name: { type: string }
+              role: { type: string }
+              place: { type: string }
+              until: { type: [string, 'null'] }
+              may_take: { type: boolean }
+    AllocationHistory:
+      type: object
+      additionalProperties: false
+      required: [new, same, extra, cannot, may_write]
+      properties:
+        new: { type: integer, description: 'Facts to write: one for each person, activity and day' }
+        same: { type: integer, description: 'Already there' }
+        extra: { type: integer, description: 'There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself' }
+        cannot: { type: [string, 'null'], description: 'Why not yet, in words' }
+        may_write: { type: boolean }
+    AllocationHistoryWritten:
+      type: object
+      additionalProperties: false
+      required: [written, new, same, extra, cannot, may_write]
+      properties:
+        written: { type: integer }
+        new: { type: integer, description: 'Facts to write: one for each person, activity and day' }
+        same: { type: integer, description: 'Already there' }
+        extra: { type: integer, description: 'There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself' }
+        cannot: { type: [string, 'null'], description: 'Why not yet, in words' }
+        may_write: { type: boolean }
     Guidance:
       type: object
       additionalProperties: false
@@ -5279,13 +5712,14 @@ components:
     ItemTotals:
       type: object
       additionalProperties: false
-      required: [name, answered, unconfirmed, silent, questions]
+      required: [name, answered, unconfirmed, silent, is_for_kitchen, questions]
       description: 'answered, unconfirmed and silent together are everybody with a place'
       properties:
         name: { type: string }
         answered: { type: integer }
         unconfirmed: { type: integer, description: 'Said it when they signed up, and did not confirm it here yet. Already counted in the answers' }
         silent: { type: integer, description: 'Said nothing, in either place' }
+        is_for_kitchen: { type: boolean, description: 'About food: these totals hide what few people answered, and the caterer needs GET /kitchen/list' }
         questions:
           type: array
           items:
@@ -5366,16 +5800,18 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, role, phone, position, state, places, may_become]
+            required: [id, registration, name, nickname, photo, role, phone, position, state, included, places, may_become]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'] }
               name: { type: string }
               nickname: { type: [string, 'null'] }
+              photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
               role: { type: [string, 'null'] }
               phone: { type: [string, 'null'] }
               position: { type: [integer, 'null'], description: 'On the waitlist' }
               state: { $ref: '#/components/schemas/InternalState' }
+              included: { oneOf: [{ $ref: '#/components/schemas/InclusionMark' }, { type: 'null' }] }
               places:
                 type: array
                 items:
@@ -5569,12 +6005,13 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, role, result, position, priority, is_newcomer, reason, blocks, away_from, places, decision, mark]
+            required: [id, registration, name, nickname, photo, role, result, position, priority, is_newcomer, reason, blocks, away_from, places, decision, mark]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'], description: 'To link to their record' }
               name: { type: string }
               nickname: { type: [string, 'null'] }
+              photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
               role: { type: [string, 'null'], description: 'At this event: "Comitê", or their rank' }
               result: { $ref: '#/components/schemas/SelectionResult' }
               position: { type: [integer, 'null'], description: 'Among the selected, or on the waitlist' }
@@ -6070,11 +6507,12 @@ components:
     SignupItem:
       type: object
       additionalProperties: false
-      required: [id, name, nickname, state, sent_at, registration_id, registration, role, is_out_of_audience, rounds]
+      required: [id, name, nickname, photo, state, sent_at, registration_id, registration, role, is_out_of_audience, rounds]
       properties:
         id: { type: integer }
         name: { type: string }
         nickname: { type: [string, 'null'] }
+        photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
         state: { enum: [enviada, cancelada] }
         sent_at: { type: [string, 'null'], description: 'Null when only an import put them here' }
         registration_id: { type: [integer, 'null'], description: 'Null when there is none, or it is of the program above' }
@@ -6133,6 +6571,9 @@ components:
     RegistrationItem:
       type: object
       unevaluatedProperties: false
+      required: [photo]
+      properties:
+        photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
     RegistrationLine:
       type: object
