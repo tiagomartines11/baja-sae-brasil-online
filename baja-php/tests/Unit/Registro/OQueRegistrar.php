@@ -64,6 +64,7 @@ final class OQueRegistrar
         // The allocation.
         'voluntario_alocacao' => 'each place is a row, with who gave it and who ended it',
         'voluntario_alocacao_envio' => 'each version sent is a row, with who', 'voluntario_alocacao_resposta' => 'each answer of the person is a row',
+        'voluntario_inclusao' => 'each person put in a round without a sign-up is a row, with who and why',
         'voluntario_papel_dado' => 'which roles were given from here: user_role has who gave and who took them',
     ];
 
@@ -99,6 +100,7 @@ final class OQueRegistrar
     /** These do record, where the reader of the code cannot see it: a function is written in one method and called, inside a record, by another. ComandoVigiado does see it. */
     public const SO_PARA_QUEM_LE = [
         'Baja\Voluntario\Inscricoes::inscrever' => 'the function it gives to gravar(), which records',
+        'Baja\Voluntario\Inclusoes::gravar' => 'the function it gives to Registro::pessoa(), which records',
         'Baja\Voluntario\Importacao\Importador::umaLinha' => 'the function it gives to identificar(), which records',
     ];
 

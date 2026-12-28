@@ -136,6 +136,7 @@ about:
 | programa.manage | platform only | (new, BAJAAPP-90) create and edit programs on `admin_programas.php` |
 | voluntario.manage | programa, evento | (new, BAJAAPP-119) volunteers: see [`voluntarios.md`](voluntarios.md) |
 | voluntario.approve | programa, evento | (new, BAJAAPP-119) approve registrations, decide about candidates, publish a selection |
+| voluntario.include_late | programa | (new, BAJAAPP-119) with voluntario.manage, give a place to somebody who never signed up |
 | voluntario.demand | programa, evento, atividade | (new, BAJAAPP-119) how many volunteers an activity needs, and who is allocated there |
 | voluntario.read_cpf | programa, evento | (new, BAJAAPP-119) read a volunteer's CPF, logged |
 | voluntario.read_sensitive | programa, evento | (new, BAJAAPP-119) read a volunteer's sensitive texts, logged |
@@ -162,7 +163,7 @@ phase 3's (one legacy code each), the volunteer ones from BAJAAPP-119:
 | Role | Given on | Carries |
 |---|---|---|
 | platform_admin (system) | platform | everything |
-| program_manager | programa | everything except role.manage, programa.manage, voluntario.approve, voluntario.read_cpf and voluntario.read_sensitive |
+| program_manager | programa | everything except role.manage, programa.manage, voluntario.approve, voluntario.include_late, voluntario.read_cpf and voluntario.read_sensitive |
 | event_manager | evento | everything except certificado.manage, role.manage, programa.manage and the voluntario ones |
 | head_judge | prova | prova.enter_scores, contagem.control, contagem.count, contagem.pit_log (BAJAAPP-116, so they can add lap counters and pit loggers), role.grant |
 | judge | prova | prova.enter_scores, contagem.control |
@@ -175,6 +176,7 @@ phase 3's (one legacy code each), the volunteer ones from BAJAAPP-119:
 | awards_viewer | evento | premiacao.view |
 | volunteer_manager | programa, evento | voluntario.manage, voluntario.demand |
 | volunteer_hr | programa | voluntario.manage, voluntario.approve, voluntario.demand, role.grant (to appoint activity leaders) |
+| volunteer_late_includer | programa | voluntario.include_late, which no HR role has: a platform admin gives it first |
 | activity_leader | atividade | voluntario.demand |
 | volunteer_cpf_reader (system) | programa, evento | voluntario.read_cpf |
 | volunteer_sensitive_reader (system) | programa, evento | voluntario.read_sensitive |
