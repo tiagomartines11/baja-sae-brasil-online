@@ -30,7 +30,7 @@ test('every step in order, and what is missing', async ({ page }, info) => {
 	await expect(roundPicker(page)).toHaveValue(/\d+/);
 	await roundPicker(page).selectOption({ label: `Nacional da Seleção de ${info.project.name}: Relatórios` });
 
-	await expect(page.getByRole('main').getByRole('listitem').getByRole('heading')).toHaveText(['Ajustes', 'Demanda', 'Pedidos de chefes', 'Regras', 'Seleção', 'Publicação', 'Lista de espera', 'Pendências', 'Pessoas da rodada']);
+	await expect(page.getByRole('main').getByRole('listitem').getByRole('heading')).toHaveText(['Ajustes', 'Demanda', 'Pedidos de chefes', 'Regras', 'Seleção', 'Publicação', 'Alocação', 'Lista de espera', 'Pendências', 'Pessoas da rodada']);
 	// Nobody reads reports at eight in the morning: this round asks for no hours.
 	await expect(page.getByText('Informe o limite de pessoas.')).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Antes de rodar a seleção' }).getByRole('listitem')).not.toHaveCount(0);

@@ -11,7 +11,7 @@
 	    exactly their words, and HR's message to them inside
 -->
 <script lang="ts">
-	import { dayLine, doneLines, firstName, OTHER_REASON, REASONS, whichDay, type AllocationDayChange, type ChangedPerson } from '../allocation.ts';
+	import { dayLine, doneLines, firstName, OTHER_REASON, REASONS, whichDay, willRead, type AllocationDayChange, type ChangedPerson } from '../allocation.ts';
 	import type { Change } from '../allocationChange.svelte.ts';
 
 	let { change, mayTell }: { change: Change; mayTell: boolean } = $props();
@@ -38,10 +38,9 @@
 		<legend>Só o RH lê</legend>
 		<p>Por que você faz esta mudança?{#if change.rehearsal?.is_extra}&nbsp;Ela abre um lugar extra.{/if}</p>
 		{#each [...REASONS, OTHER_REASON] as reason (reason)}<label class="choice"><input type="radio" name="reason" value={reason} bind:group={change.reason} />{reason}</label>{/each}
-		<label class="other" class:away={change.reason !== OTHER_REASON}>
-			<span>Qual? Não escreva nada sobre a saúde de ninguém.</span>
-			<input class="input" maxlength="500" disabled={change.reason !== OTHER_REASON} bind:value={change.otherReason} />
-		</label>
+		{#if change.reason === OTHER_REASON}
+			<label class="other"><span>Qual? Não escreva nada sobre a saúde de ninguém.</span><input class="input" maxlength="500" bind:value={change.otherReason} /></label>
+		{/if}
 	</fieldset>
 {/if}
 
@@ -55,11 +54,7 @@
 		{:else if !person.would_be_told}
 			<p>Nada muda no que {name} lê.</p>
 		{:else}
-			{#each person.changes as day (day.day)}{@render oneDay(day)}{/each}
-			{#if person.earlier_changes.length > 0}
-				<p class="earlier">Junto vai o que mudou antes e ainda não foi avisado:</p>
-				{#each person.earlier_changes as day (day.day)}{@render oneDay(day)}{/each}
-			{/if}
+			{#each willRead(person) as day (day.day)}{@render oneDay(day, day.isEarlier)}{/each}
 			{#if mayTell}
 				{#if writing[person.person]}
 					<label class="message"><span>Mensagem para {name} (vai na página e no e-mail)</span><textarea class="input" rows="3" maxlength="500" bind:value={change.messages[person.person]}></textarea></label>
@@ -71,11 +66,12 @@
 	</section>
 {/snippet}
 
-{#snippet oneDay(day: AllocationDayChange)}
+{#snippet oneDay(day: AllocationDayChange, isEarlier: boolean)}
 	<div class="day">
 		<strong>{whichDay(day.day)}: {dayLine(day.now)}</strong>
 		{#each doneLines(day.now) as done (done)}<span>{done}</span>{/each}
-		<span>Antes: {dayLine(day.before)}</span>
+		{#if day.before !== null}<span>Antes: {dayLine(day.before)}</span>{/if}
+		{#if isEarlier}<span>Isto mudou antes, e ainda não foi avisado.</span>{/if}
 	</div>
 {/snippet}
 
@@ -125,10 +121,6 @@
 		margin-top: var(--space-2);
 		font-size: 15px;
 	}
-	/* Its room is always there. */
-	.away {
-		visibility: hidden;
-	}
 	.reads {
 		margin-top: var(--space-4);
 		padding: var(--space-3);
@@ -142,6 +134,7 @@
 		background: transparent;
 	}
 	.reads h3 {
+		margin: 0;
 		padding: 0;
 	}
 	.day {
@@ -151,14 +144,10 @@
 	.day span {
 		display: block;
 	}
-	.day span,
-	.earlier {
+	.day span {
 		color: var(--ink-muted);
 		font-size: 15px;
 		line-height: 22px;
-	}
-	.earlier {
-		margin-top: var(--space-3);
 	}
 	.message {
 		display: grid;

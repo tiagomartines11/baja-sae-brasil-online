@@ -39,7 +39,7 @@ export const allocationAddress = (program: string, round: number, page: Allocati
 
 /** Always on the page, always of the same size: how many people still do not know what changed. */
 export function untoldLine({ untold, told }: Counts): { text: string; link: string | null } {
-	if (untold === 0) return { text: told === 0 ? 'Ninguém tem atividade ainda.' : 'Todo mundo já foi avisado.', link: null };
+	if (untold === 0) return { text: told === 0 ? 'Ninguém tem atividade ainda.' : 'Não há nada para avisar agora.', link: null };
 	if (told === 0) return { text: 'Ninguém foi avisado ainda.', link: 'Avisar as pessoas' };
 	return { text: untold === 1 ? '1 pessoa tem mudanças e ainda não foi avisada.' : `${untold} pessoas têm mudanças e ainda não foram avisadas.`, link: 'Ver quem' };
 }
@@ -116,6 +116,9 @@ export const namesOf = (names: string[]) => (names.length < 2 ? names.join('') :
 export const REASONS = ['Faltou alguém', 'Mais trabalho que o previsto', 'Pedido do líder da atividade', 'A própria pessoa pediu'];
 export const OTHER_REASON = 'Outro';
 
+/** "Ana e Bia", or "40 pessoas": a sentence with more than four names is not read by anybody. */
+export const fewNames = (people: readonly { name: string }[]) => (people.length > 4 ? `${people.length} pessoas` : namesOf(people.map(({ name }) => firstName(name))));
+
 /** An extra place, and going on despite a warning, always have a reason. */
 export const needsReason = ({ is_extra, confirm }: Pick<AllocationChanged, 'is_extra' | 'confirm'>) => is_extra || confirm.length > 0;
 
@@ -126,6 +129,16 @@ export function dayLine(day: AllocationDay | null): string {
 }
 /** What they did before the change, on the same day: "Você fez: Suspensão, das 08:00 às 10:42" */
 export const doneLines = (day: AllocationDay | null) => (day?.done ?? []).map((part) => `Já feito: ${part.activities.join(' ou ')}, das ${part.from} às ${part.to}`);
+/**
+ * The days on which this person will read something new, as they will read them.
+ * A day may have changed twice: earlier, without telling them, and now. They
+ * read only the end of it, against what they were last told.
+ */
+export function willRead({ changes, earlier_changes }: Pick<ChangedPerson, 'changes' | 'earlier_changes'>): (AllocationDayChange & { isEarlier: boolean })[] {
+	const days = new Map(earlier_changes.map((change) => [change.day, { ...change, isEarlier: true }]));
+	for (const change of changes) days.set(change.day, { ...change, before: days.has(change.day) ? (days.get(change.day)?.before ?? null) : change.before, isEarlier: false });
+	return [...days.values()].filter(({ before, now }) => JSON.stringify(before) !== JSON.stringify(now)).sort((a, b) => (a.day ?? '').localeCompare(b.day ?? ''));
+}
 export const whichDay = (day: string | null) => (day === null ? 'Relatórios' : dayLabel(day));
 
 /** Whose message goes with the change, by person. An empty one is no message. */
