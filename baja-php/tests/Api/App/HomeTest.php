@@ -14,6 +14,7 @@ use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Prova\Db\Support\JuizPages;
 use Baja\Tests\Rbac\Db\RbacPageTestCase;
 use Baja\Tests\Support\AppContract;
+use Baja\Tests\Support\FormulaEvent;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -59,6 +60,7 @@ final class HomeTest extends RbacPageTestCase
     protected function tearDown(): void
     {
         Authorization::useServices(null);
+        FormulaEvent::remove($this->con);
         parent::tearDown();
     }
 
@@ -158,6 +160,29 @@ final class HomeTest extends RbacPageTestCase
         $this->assertNotSame('96SU', $answer['events'][0]['id'], 'the list itself stays newest first');
     }
 
+    /**
+     * Two competitions share this system, and each marks its own default
+     * event. A platform admin may open both. The app is on Baja's address, so
+     * it opens Baja's event, although Fórmula's (97FO) is newer and marked too.
+     */
+    public function testAnotherProgramsDefaultEventDoesNotTakeOver(): void
+    {
+        FormulaEvent::load($this->con);
+        $this->con->exec("UPDATE evento SET em_andamento = 1 WHERE evento_id = '96BR'");
+        $this->giveDirectly($this->user('ana'), 'platform_admin', ScopeNode::platform());
+        $answer = $this->home('ana')->body;
+        $this->assertContains('97FO', array_column($answer['events'], 'id'), 'it can still be chosen');
+        $this->assertSame('96BR', $answer['event']['id']);
+    }
+
+    /** Somebody who works only for Fórmula has nothing of Baja's to open: they get their own event, not an empty page. */
+    public function testAFormulaJudgeGetsTheFormulaEvent(): void
+    {
+        FormulaEvent::load($this->con);
+        $this->giveDirectly($this->user('ana'), 'judge', ScopeNode::prova('97FO', 'CST'));
+        $this->assertSame('97FO', $this->home('ana')->body['event']['id']);
+    }
+
     /** A role that was taken away shows nothing any more. */
     public function testARevokedRoleShowsNothing(): void
     {
@@ -210,7 +235,7 @@ final class HomeTest extends RbacPageTestCase
         $links = [];
         foreach ($document->getElementsByTagName('a') as $link) {
             $address = $link->getAttribute('href');
-            if ($address !== 'login.php?act=logout' && !str_starts_with($address, 'https://')) {
+            if ($address !== 'login.php?act=logout' && !preg_match('~^https?://~', $address)) {
                 $links[$address] = $link->textContent;
             }
         }

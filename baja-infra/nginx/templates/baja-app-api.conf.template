@@ -1,10 +1,9 @@
 # PHP API vhost. Serves baja-php/api/.
 #
-# Follows the repo convention: *.${BAJA_DOMAIN} is PHP, ${BAJA_DOMAIN}/* is
-# Next.js. Because the frontend on the apex calls this on a different origin,
-# every request is cross-origin and needs CORS — configured via
-# API_CORS_ORIGINS, handled in PHP by Baja\Api\Cors. The dev origins are
-# pre-seeded in .env.example so this works straight after `docker compose up`.
+# A page on any other host calls this cross-origin, which needs CORS: any
+# origin for the public results API, the ones in API_CORS_ORIGINS for the
+# rest. Both are handled in PHP by Baja\Api\Cors. (The app does not use this
+# host: it has the API on its own, see baja-web.conf.template.)
 server {
     include /etc/nginx/conf.d/snippets/${LISTEN_MODE}.conf;
     server_name api.${BAJA_DOMAIN};
@@ -37,6 +36,7 @@ server {
         fastcgi_param SCRIPT_FILENAME /var/www/html/api$fastcgi_script_name;
         fastcgi_param PATH_INFO $fastcgi_path_info;
         fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
+        fastcgi_param SITE_PROGRAMA $site_programa;
         fastcgi_param BAJA_API_VHOST 1;
         fastcgi_param SKIP_AUTH 1;
         # See the generic location below.
@@ -56,6 +56,7 @@ server {
         fastcgi_param SCRIPT_FILENAME /var/www/html/api$fastcgi_script_name;
         fastcgi_param PATH_INFO $fastcgi_path_info;
         fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
+        fastcgi_param SITE_PROGRAMA $site_programa;
 
         # No explicit HTTPS param: the stock fastcgi_params included above
         # already carries "HTTPS $https if_not_empty", which sets it to "on"

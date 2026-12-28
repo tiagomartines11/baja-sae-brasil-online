@@ -1,0 +1,29 @@
+# The sites that only show results, one server block for each program but
+# Baja, whose results are in its app (baja-web.conf.template).
+#
+# There is no login here: no /api/app/, no judge area, no forum. What such a
+# site answers is in snippets/site-common.conf.template.
+#
+# To add a program's site, see docs/program-sites.md.
+
+# Fórmula SAE BRASIL. FORMULA_RESULTS_DOMAIN holds the whole hostname, as
+# FORMULA_DOMAIN does. It uses the certificate of FORMULA_DOMAIN, which must
+# cover this name too.
+server {
+    include /etc/nginx/conf.d/snippets/${LISTEN_MODE}-formula.conf;
+    server_name ${FORMULA_RESULTS_DOMAIN};
+
+    include /etc/nginx/conf.d/snippets/site-common.conf;
+
+    # Links to other sites, as in baja-web.conf.template.
+    location = /ir/baja {
+        absolute_redirect off;
+        add_header Cache-Control "no-cache" always;
+        return 302 //app.${BAJA_DOMAIN}/resultados$is_args$args;
+    }
+    location = /ir/forum {
+        absolute_redirect off;
+        add_header Cache-Control "no-cache" always;
+        return 302 //${FORMULA_DOMAIN}/;
+    }
+}

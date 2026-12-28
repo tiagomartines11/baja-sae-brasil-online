@@ -32,7 +32,7 @@
 		}
 		// An event opened by its address that the list does not have, or a
 		// list still loading: show the event's code.
-		return selectedEventId ?? 'Carregando';
+		return selectedEventId ?? (years === null ? 'Carregando' : 'Nenhum evento');
 	});
 </script>
 

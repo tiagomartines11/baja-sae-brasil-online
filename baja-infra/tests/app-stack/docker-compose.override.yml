@@ -4,7 +4,7 @@
 #
 #   - no fixed container names, and images under the project's own name;
 #   - one published port, nginx's, on 127.0.0.1 (APP_STACK_PORT);
-#   - only what the app needs: no Fórmula forum, baja-js, TTS or mail;
+#   - only what the app needs: no Fórmula forum, TTS or mail;
 #   - inside the stack's network, nginx answers to the sites' names, so a
 #     browser in a container opens http://app.baja.local as a person would.
 services:
@@ -40,10 +40,13 @@ services:
     networks: !override
       baja:
         aliases:
+          - baja.local
+          - certificado.baja.local
           - app.baja.local
           - api.baja.local
           - forum.baja.local
           - juiz.baja.local
+          - resultados.formula.local
 
   # The browser tests (baja-web/tests/browser). The image holds the browsers;
   # its version must be the one of @playwright/test in baja-web/package.json,

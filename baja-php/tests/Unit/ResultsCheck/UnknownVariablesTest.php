@@ -87,22 +87,62 @@ final class UnknownVariablesTest extends TestCase
 
     // ---- Provas ----
 
-    /** vars see the input fields; min_max also the vars; pontos also the totals and earlier pontos. */
+    /**
+     * vars see the input fields and other vars; min_max also the vars; pontos
+     * also the totals. The order of the names does not matter (BAJAAPP-128):
+     * A_PTS uses B_PTS, and that is fine.
+     */
     public function testWhatAProvaKnowsAtEachStep(): void
     {
         $params = [
             'inputs' => [['code' => 'T1', 'name' => 'T1', 'type' => 'number'], ['code' => 'T2', 'name' => 'T2', 'type' => 'number']],
-            'vars' => ['T' => 'min($T1, $T2)', 'BAD' => '$T + 1'],
-            'min_max' => ['TF' => '$T < 9999 ? $T : null', 'BAD2' => '$TF'],
-            'pontos' => ['A_PTS' => '$TFmin / $TF * 100 + $Tavg + $B_PTS', 'B_PTS' => '$A_PTS + $TFcount + $T1'],
+            'vars' => ['A' => '$T + 1', 'T' => 'min($T1, $T2)', 'BAD' => '$TF + $A_PTS'],
+            'min_max' => ['A2' => '$TF', 'TF' => '$T < 9999 ? $T : null', 'BAD2' => '$TFmin'],
+            'pontos' => ['A_PTS' => '$TFmin / $TF * 100 + $Tavg + $B_PTS', 'B_PTS' => '$TFcount + $T1'],
         ];
 
         $this->assertSame([
-            'vars.BAD | $T is a var or a min_max: a var only sees the input fields, so here it is empty',
-            'min_max.BAD2 | $TF is a min_max: they only see the input fields and the vars, so here it is still empty',
+            'vars.BAD | $TF is a min_max: they are worked out after the vars, so here it is empty',
+            'vars.BAD | $A_PTS is given by nothing here, so it is empty for every team',
+            'min_max.BAD2 | $TFmin is given by nothing here, so it is empty for every team',
             'pontos.A_PTS | $Tavg is given by nothing here, so it is empty for every team',
-            'pontos.A_PTS | $B_PTS is a pontos at or after this one in alphabetical order, the order they are worked out, so here it is still empty',
         ], self::prova($params, [['T1' => 10, 'T2' => 12]]));
+    }
+
+    /**
+     * Formulas that need each other cannot both be first. In pontos, A is
+     * worked out before B, as always, so only A finds the other one empty.
+     * In vars neither sees the other. The message names the whole circle.
+     */
+    public function testACircleIsReported(): void
+    {
+        $this->assertSame([
+            'pontos.A | $B and this formula need each other ($A, $B go round in a circle), so neither can be first, and here it is empty',
+        ], self::prova(['pontos' => ['A' => '$B', 'B' => '$A']], []));
+
+        $this->assertSame([
+            'vars.A | $B and this formula need each other ($A, $B, $C go round in a circle), so neither can be first, and here it is empty',
+            'vars.B | $C and this formula need each other ($A, $B, $C go round in a circle), so neither can be first, and here it is empty',
+            'vars.C | $A and this formula need each other ($A, $B, $C go round in a circle), so neither can be first, and here it is empty',
+        ], self::prova(['vars' => ['A' => '$B', 'B' => '$C', 'C' => '$A']], []));
+    }
+
+    /** Its own name is the input field of that name (nothing to report), or else empty. */
+    public function testAFormulaThatUsesItsOwnName(): void
+    {
+        $params = ['inputs' => [['code' => 'PEN', 'name' => 'Pen', 'type' => 'number']], 'pontos' => ['PEN' => '0 - $PEN', 'X' => '$X']];
+
+        $this->assertSame([
+            'pontos.X | $X is this formula itself: it has no value yet while it is worked out, so here it is empty',
+        ], self::prova($params, []));
+    }
+
+    /** B has a typing error, so nobody knows what it uses, and it is not brought before A. */
+    public function testAFormulaThatCannotBeReadIsNotBroughtForward(): void
+    {
+        $this->assertSame([
+            'pontos.A | $B is worked out after this one: a pontos formula that cannot be read keeps its old place, since nothing is known about what it uses, so here it is empty',
+        ], self::prova(['pontos' => ['A' => '$B', 'B' => 'ROUND(']], []));
     }
 
     /** A rolling prova's entries carry their time ($ts), written by the site, not by an input. */

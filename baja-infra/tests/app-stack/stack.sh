@@ -9,8 +9,9 @@
 #     baja-infra/tests/app-stack/stack.sh down       stop it and delete ITS data
 #
 # To open it in your own browser, start Chrome with
-#     --host-resolver-rules="MAP *.baja.local 127.0.0.1:8077"
-# and go to http://app.baja.local/ (seed login: juiz1 / 123456).
+#     --host-resolver-rules="MAP *.local 127.0.0.1:8077"
+# and go to http://app.baja.local/ (seed login: juiz1 / 123456), or to
+# http://resultados.formula.local/, which shows an invented event.
 #
 # APP_STACK_PROJECT and APP_STACK_PORT choose another project name and port,
 # for two copies at once. `down` only touches that project's containers and
@@ -80,7 +81,12 @@ case "${1:-}" in
         wait_for app /resultados
         wait_for app /api/resultados/eventos.php
         wait_for forum /index.php
-        echo "up: http://app.baja.local through 127.0.0.1:${APP_STACK_PORT}"
+        # Fórmula has no event in the development seed.
+        root_password="$(sed -n 's/^MYSQL_ROOT_PASSWORD=//p' "${INFRA}/.env.example")"
+        # A running tournament is on no site's seed either.
+        cat "${HERE}/formula-event.sql" "${HERE}/running-tournaments.sql" | compose exec -T -e MYSQL_PWD="$root_password" mysql \
+            mysql -uroot --default-character-set=utf8mb4 baja_resultados
+        echo "up: http://app.baja.local and http://resultados.formula.local through 127.0.0.1:${APP_STACK_PORT}"
         ;;
     browser)
         shift
@@ -100,7 +106,7 @@ case "${1:-}" in
         compose --profile browser --profile dev --profile tools down -v --remove-orphans
         ;;
     *)
-        sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

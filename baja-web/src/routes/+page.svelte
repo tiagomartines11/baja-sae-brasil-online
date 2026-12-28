@@ -6,6 +6,7 @@
 	start page (docs/app-api.md, "Início"); the links lead there.
 -->
 <script lang="ts">
+	import { site } from '#site';
 	import { untrack } from 'svelte';
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
@@ -14,7 +15,6 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
 	import { eventGroups, homeView } from '#lib/screens/inicio/homeView.ts';
-	import { loginAddress } from '#lib/session/loginTrip.ts';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
 	import { FRONT_PAGE_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
 
@@ -62,7 +62,7 @@
 	}
 </script>
 
-<svelte:head><title>Início - Baja SAE BRASIL</title></svelte:head>
+<svelte:head><title>Início - {site.name}</title></svelte:head>
 
 <div class="page">
 	<h1>Início</h1>
@@ -75,11 +75,8 @@
 			{#each [1, 2, 3] as row (row)}<span class="placeholder" style="height: 56px"></span>{/each}
 		</div>
 	{:else if view.kind === 'visitor'}
-		<p>Entre com a sua conta do fórum para ver as páginas das suas funções nos eventos.</p>
-		<div class="actions">
-			<a class="button primary" href={loginAddress(FRONT_PAGE_PATH + (browser ? page.url.search : ''))}>Entrar</a>
-			<a class="button" href={RESULTS_PATH}>Ver os resultados</a>
-		</div>
+		<!-- No buttons: "Entrar" and "Resultados" are in the bar or its menu, at every width. -->
+		<p>Bem-vindo ao portal {site.name}. Selecione uma opção no menu.</p>
 	{:else if view.kind === 'noRoles'}
 		<p>Olá, {session.user?.username}! Por enquanto não há nada aqui para você.</p>
 		<p>Quando você receber uma função em um evento, as páginas dela aparecem aqui.</p>

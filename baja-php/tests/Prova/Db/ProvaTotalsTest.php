@@ -258,6 +258,50 @@ final class ProvaTotalsTest extends TestCase
         $this->assertSame($expectedKeys, $actualKeys);
     }
 
+    // --- Names that are not a variable's (BAJAAPP-143) ------------------------
+
+    /**
+     * A name in "min_max" has to look like a variable's: letters without
+     * accent, numbers and _, not starting with a number. This prova has a
+     * good one, T, between three bad ones. The save must work as always: T
+     * gets its six totals, the points are worked out, the bad names get no
+     * total, and the log names the prova and each of them.
+     */
+    public function testNamesThatAreNotValidGetNoTotalsAndGoToTheLog(): void
+    {
+        self::insertProva('NOM', [
+            'inputs' => [['code' => 'T', 'name' => 'T', 'type' => 'number', 'negative' => true]],
+            'min_max' => ['1A' => '1', 'T' => '$T', 'MELHOR TEMPO' => '2', 'POSIÇÃO' => '3'],
+            'pontos' => ['QUANTOS' => '$Tcount'],
+        ]);
+
+        // What PHP writes to its log goes to this file during the save.
+        $log = (string)tempnam(sys_get_temp_dir(), 'totals');
+        $before = ini_set('error_log', $log);
+        try {
+            ProvaQuery::create()->filterByEventoId(self::EVENT)->findOneByProvaId('NOM')->refreshVarsAndPontos();
+        } finally {
+            ini_set('error_log', (string)$before);
+            $logged = (string)file_get_contents($log);
+            unlink($log);
+        }
+
+        $totals = json_decode(self::selectOne('SELECT totals FROM prova WHERE evento_id = ? AND prova_id = ?', [self::EVENT, 'NOM']), true);
+        $names = array_keys($totals);
+        sort($names);
+        $this->assertSame(['Tavg', 'Tcom', 'Tcount', 'Tmax', 'Tmin', 'Tsum'], $names);
+        $this->assertSame(13.5, $totals['Tsum'], 'the same teams, and so the same sum, as in the first prova');
+
+        $pontos = json_decode(self::selectOne('SELECT pontos FROM input WHERE evento_id = ? AND prova_id = ? AND equipe_id = 1', [self::EVENT, 'NOM']), true);
+        $this->assertSame(['QUANTOS' => 4], $pontos);
+
+        $this->assertSame(1, substr_count($logged, "\n"), 'one line in the log for the whole save');
+        foreach (['99TS_NOM', '"1A"', '"MELHOR TEMPO"', '"POSIÇÃO"'] as $expected) {
+            $this->assertStringContainsString($expected, $logged);
+        }
+        $this->assertStringNotContainsString('"T"', $logged, 'T is a good name');
+    }
+
     // --- The made-up event ---------------------------------------------------
 
     /**
@@ -270,25 +314,33 @@ final class ProvaTotalsTest extends TestCase
             "INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers, programa_id) VALUES (?, 'Fixture BAJAAPP-65', 'Evento de teste (totais)', 0, 2099, 0, 0, 0, 'BAJA')",
             [self::EVENT]
         );
-        self::execute(
-            "INSERT INTO prova (evento_id, prova_id, nome, status, params, totals) VALUES (?, ?, 'Estatísticas', 1, ?, '{}')",
-            [self::EVENT, self::PROVA, json_encode([
-                'inputs' => [
-                    ['code' => 'T', 'name' => 'T', 'type' => 'number', 'negative' => true],
-                    ['code' => 'TEMPO', 'name' => 'Tempo', 'type' => 'number'],
-                ],
-                'min_max' => self::MIN_MAX,
-                'pontos' => self::PONTOS,
-            ])]
-        );
-        foreach (self::TEAMS as $car => [$dados, $disqualified]) {
+        foreach (self::TEAMS as $car => [, $disqualified]) {
             self::execute(
                 "INSERT INTO equipe (evento_id, equipe_id, escola, equipe, estado, desclassificado) VALUES (?, ?, ?, ?, 'SP', ?)",
                 [self::EVENT, $car, 'ESCOLA DE TESTE ' . $car, 'EQUIPE TESTE ' . $car, $disqualified ? 1 : 0]
             );
+        }
+        self::insertProva(self::PROVA, [
+            'inputs' => [
+                ['code' => 'T', 'name' => 'T', 'type' => 'number', 'negative' => true],
+                ['code' => 'TEMPO', 'name' => 'Tempo', 'type' => 'number'],
+            ],
+            'min_max' => self::MIN_MAX,
+            'pontos' => self::PONTOS,
+        ]);
+    }
+
+    /** A prova of the event, with what the judges typed for every car. */
+    private static function insertProva(string $prova, array $params): void
+    {
+        self::execute(
+            "INSERT INTO prova (evento_id, prova_id, nome, status, params, totals) VALUES (?, ?, 'Estatísticas', 1, ?, '{}')",
+            [self::EVENT, $prova, json_encode($params)]
+        );
+        foreach (self::TEAMS as $car => [$dados]) {
             self::execute(
                 "INSERT INTO input (evento_id, prova_id, equipe_id, dados, vars, pontos) VALUES (?, ?, ?, ?, '{}', '{}')",
-                [self::EVENT, self::PROVA, $car, json_encode($dados)]
+                [self::EVENT, $prova, $car, json_encode($dados)]
             );
         }
     }

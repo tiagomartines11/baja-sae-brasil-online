@@ -18,6 +18,7 @@
  * other or in several windows, and not only on the last one.
  */
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
+import { sites, type SiteOption } from './sites.ts';
 
 /** What went wrong by itself. A test that causes one on purpose empties the list. */
 export interface Problems {
@@ -33,10 +34,13 @@ declare global {
 	}
 }
 
+/** The sites made here. The forum and the judge area are not what is tested. */
+const OUR_SITES = Object.values(sites).map(({ address }) => address);
+const isOurs = (url: string | undefined) => url !== undefined && OUR_SITES.includes(URL.parse(url)?.origin ?? '');
+
 /** Runs inside every page, before any of its own scripts. */
-function watchThePage() {
-	// The forum and the judge area are not what is tested here.
-	if (!location.hostname.startsWith('app.')) return;
+function watchThePage(ourSites: string[]) {
+	if (!ourSites.includes(location.origin)) return;
 	new PerformanceObserver((list) => {
 		for (const entry of list.getEntries()) {
 			const shift = entry as PerformanceEntry & {
@@ -60,23 +64,26 @@ function watchThePage() {
 /** Gives the browser two frames: time to report the last movement. */
 async function waitForReports(context: BrowserContext) {
 	for (const page of context.pages()) {
-		if (!page.url().startsWith('http://app.')) continue;
+		if (!isOurs(page.url())) continue;
 		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 	}
 }
 
-export const test = base.extend<{ problems: Problems }>({
+export const test = base.extend<{ problems: Problems } & SiteOption>({
+	// Which site this run is about; playwright.config.ts says it.
+	site: [sites.baja, { option: true }],
+
 	// auto: watches every test, also one that does not ask for it.
 	problems: [
 		async ({ context }, use) => {
 			const problems: Problems = { moved: [], refused: [], crashed: [] };
 			context.on('weberror', (event) => {
-				if (event.page()?.url().startsWith('http://app.')) problems.crashed.push(String(event.error()));
+				if (isOurs(event.page()?.url())) problems.crashed.push(String(event.error()));
 			});
 			await context.exposeBinding('__report', (_source, kind: 'moved' | 'refused', what: string) => {
 				problems[kind].push(what);
 			});
-			await context.addInitScript(watchThePage);
+			await context.addInitScript(watchThePage, OUR_SITES);
 
 			await use(problems);
 
@@ -114,6 +121,46 @@ export async function logIn(page: Page, username: string, rememberMe = false) {
 /** The name at the right end of the bar. */
 export async function expectLoggedInAs(page: Page, username: string) {
 	await expect(page.locator('.account .name')).toHaveText(username);
+}
+
+// ---- The bar at the top ---------------------------------------------------
+
+/**
+ * Where each piece of the bar is, from left to right: the logo, the sections
+ * that are shown, the menu button and the account.
+ */
+export function barPlaces(page: Page) {
+	return page.locator('.bar-inner').evaluate((bar) => {
+		const pieces = bar.querySelectorAll('.brand, :scope > .sections a, .opener, .account');
+		return [...pieces]
+			.map((piece) => piece.getBoundingClientRect())
+			.filter((place) => place.width > 0)
+			.map(({ left, right }) => ({ left, right }));
+	});
+}
+
+/**
+ * Gives the window another width. The page is left first: a page rearranges
+ * itself for the new width, which would count as something that moved.
+ */
+export async function resizeWindow(page: Page, width: number) {
+	await page.goto('about:blank');
+	await page.setViewportSize({ width, height: 700 });
+}
+
+/**
+ * Fails when the bar does not fit in the window: a piece over the one beside
+ * it, or past the right end, where the page would slide sideways.
+ */
+export async function expectBarFits(page: Page) {
+	const places = await barPlaces(page);
+	const width = page.viewportSize()!.width;
+	expect(places.length).toBeGreaterThanOrEqual(2);
+	for (let i = 1; i < places.length; i++) {
+		expect(places[i].left, `piece ${i + 1} of the bar starts after the one before it, ${width}px wide`).toBeGreaterThanOrEqual(places[i - 1].right);
+	}
+	const end = await page.locator('.bar-inner').evaluate((bar) => bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight));
+	expect(places.at(-1)!.right, `the bar ends inside a window ${width}px wide`).toBeLessThanOrEqual(end + 0.5);
 }
 
 export { expect };

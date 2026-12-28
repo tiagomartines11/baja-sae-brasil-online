@@ -6,6 +6,7 @@
  * at a time, oldest first. With several tabs open, only one sends.
  * What stops everything and what stops only one car: see #sendOne().
  */
+import { site } from '#site';
 import { ApiError } from '#lib/api/client.ts';
 import { session } from '#lib/session/session.svelte.ts';
 import { lastUser, phoneId } from './device.ts';
@@ -29,8 +30,8 @@ import {
 } from './outbox.ts';
 import { memoryStore, openStore, type DeviceStore } from './store.ts';
 
-const CHANNEL = 'baja-notas';
-const LOCK = 'baja-notas-envio';
+const CHANNEL = `${site.id}-notas`;
+const LOCK = `${site.id}-notas-envio`;
 /** A tab the phone put to sleep may hold the lock. The server counts an id once, so going on without it is safe. */
 const WAIT_FOR_LOCK_MS = 20_000;
 /** Without an answer after this, the save is tried again. */

@@ -9,6 +9,7 @@
 	let {
 		isLive,
 		lastUpdateText,
+		hasOrder,
 		isOrderOutOfDate,
 		reordersByItself,
 		onReorder,
@@ -17,6 +18,8 @@
 		/** False for a finished event: the data is official and never refreshed. */
 		isLive: boolean;
 		lastUpdateText: string;
+		/** False for a tournament: a bracket has no rows to put in order. */
+		hasOrder: boolean;
 		isOrderOutOfDate: boolean;
 		reordersByItself: boolean;
 		onReorder: () => void;
@@ -26,7 +29,7 @@
 
 <div class="bar">
 	<span class="when" aria-live="polite">{lastUpdateText}</span>
-	{#if isLive}
+	{#if isLive && hasOrder}
 		<label class="automatic">
 			<input
 				type="checkbox"

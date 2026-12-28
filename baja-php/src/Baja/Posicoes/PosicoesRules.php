@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Posicoes;
 
+use Baja\Formula\VariableName;
 use Baja\Repeat\InputGroups;
 
 /**
@@ -36,7 +37,7 @@ final class PosicoesRules
         foreach ((array)$posicoes as $name => $json) {
             $name = (string)$name;
             $where = 'posicoes.' . $name;
-            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+            if (!VariableName::isValid($name)) {
                 $errors[] = "$where: o nome deve ser um nome de variável (letras, números e _, sem começar com número).";
             }
             if (isset($taken[$name])) {

@@ -16,7 +16,10 @@ import {
 	fetchResultTable,
 	fetchTournament
 } from '#lib/api/client.ts';
-import type { EventAnswer, EventListEntry, RaceCar, TournamentAnswer } from '#lib/api/types.ts';
+import type { EventAnswer, EventListEntry, RaceCar } from '#lib/api/types.ts';
+import { site } from '#site';
+import { buildBracket, type Bracket } from './bracket';
+import { eventNotLoaded, eventOfAnotherProgram, unknownEvent, type EventProblem } from './eventProblems';
 import { isOrderOutOfDate, keepShownOrder } from './heldOrder';
 import type { Selection } from './menu';
 import type { ClockReading } from './raceClock';
@@ -27,7 +30,7 @@ import { buildDisplayTable, type DisplayRow, type ValueColumn } from './tableMod
 export type LoadedView =
 	| { kind: 'table'; valueColumns: ValueColumn[]; rowsByKey: Map<string, DisplayRow>; spoilersActive: boolean }
 	| { kind: 'race'; carsByKey: Map<string, RaceCar>; clockReading: ClockReading; isSimulation: boolean }
-	| { kind: 'tournament'; rounds: TournamentAnswer['rounds'] };
+	| { kind: 'tournament'; bracket: Bracket };
 
 function isCancelled(cause: unknown): boolean {
 	return cause instanceof DOMException && cause.name === 'AbortError';
@@ -44,8 +47,8 @@ export class ResultsScreen {
 	eventListFailed = $state(false);
 
 	event = $state<EventAnswer | null>(null);
-	/** Set when the event itself could not be loaded. */
-	eventError = $state<string | null>(null);
+	/** Set when the event cannot be shown: it did not load, or belongs to another site. */
+	eventError = $state<EventProblem | null>(null);
 
 	view = $state<LoadedView | null>(null);
 	/** Set when the first load of a view failed (there is nothing to show). */
@@ -107,13 +110,13 @@ export class ResultsScreen {
 		this.eventError = null;
 		this.clearView();
 		try {
-			this.event = await fetchEvent(eventId, abortSignal);
+			const event = await fetchEvent(eventId, abortSignal);
+			this.eventError = eventOfAnotherProgram(event, site);
+			if (this.eventError === null) this.event = event;
 		} catch (cause) {
 			if (isCancelled(cause)) return;
 			const eventDoesNotExist = cause instanceof ApiError && cause.httpStatus === 404;
-			this.eventError = eventDoesNotExist
-				? 'Este evento não existe. Confira o código, por exemplo 26BR.'
-				: messageOf(cause);
+			this.eventError = eventDoesNotExist ? unknownEvent(eventId, site) : eventNotLoaded(eventId, messageOf(cause));
 		}
 	}
 
@@ -137,34 +140,12 @@ export class ResultsScreen {
 	async loadView(eventId: string, selection: Selection, abortSignal: AbortSignal): Promise<void> {
 		const isRefresh = this.view !== null;
 		try {
-			if (selection.kind === 'table') {
-				const answer = await fetchResultTable(eventId, selection.resultadoId, abortSignal);
-				const table = buildDisplayTable(answer);
-				this.view = {
-					kind: 'table',
-					valueColumns: table.valueColumns,
-					rowsByKey: table.rowsByKey,
-					spoilersActive: answer.spoilers_active
-				};
-				this.acceptOrder(table.rankingOrder, isRefresh);
-			} else if (selection.kind === 'race') {
-				const answer = await fetchRace(eventId, selection.provaId, abortSignal);
-				this.view = {
-					kind: 'race',
-					// Replaced as a whole on every answer, never changed in place.
-					// eslint-disable-next-line svelte/prefer-svelte-reactivity
-					carsByKey: new Map(answer.cars.map((car) => [String(car.number), car])),
-					clockReading: {
-						state: answer.clock.state,
-						elapsedMsAtAnswer: answer.clock.elapsed_ms,
-						answerArrivedAtMs: Date.now()
-					},
-					isSimulation: answer.simulation
-				};
-				this.acceptOrder(answer.cars.map((car) => String(car.number)), isRefresh);
+			if (selection.kind === 'race') {
+				await this.loadRace(eventId, selection.provaId, isRefresh, abortSignal);
+			} else if (selection.kind === 'tournament' || this.view?.kind === 'tournament') {
+				await this.loadTournament(eventId, selection.resultadoId, abortSignal);
 			} else {
-				const answer = await fetchTournament(eventId, selection.resultadoId, abortSignal);
-				this.view = { kind: 'tournament', rounds: answer.rounds };
+				await this.loadTable(eventId, selection.resultadoId, isRefresh, abortSignal);
 			}
 			// Replaced on every answer, never changed in place.
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -175,6 +156,49 @@ export class ResultsScreen {
 			if (isRefresh) this.refreshError = messageOf(cause);
 			else this.viewError = messageOf(cause);
 		}
+	}
+
+	private async loadTable(eventId: string, resultadoId: string, isRefresh: boolean, abortSignal: AbortSignal): Promise<void> {
+		let answer;
+		try {
+			answer = await fetchResultTable(eventId, resultadoId, abortSignal);
+		} catch (cause) {
+			// The menu says which resultados are tournaments. One that the
+			// organisers left out of the menu can still be opened by its
+			// address; then it is the API that says what it is.
+			if (cause instanceof ApiError && cause.code === 'wrong_type') return this.loadTournament(eventId, resultadoId, abortSignal);
+			throw cause;
+		}
+		const table = buildDisplayTable(answer);
+		this.view = {
+			kind: 'table',
+			valueColumns: table.valueColumns,
+			rowsByKey: table.rowsByKey,
+			spoilersActive: answer.spoilers_active
+		};
+		this.acceptOrder(table.rankingOrder, isRefresh);
+	}
+
+	private async loadRace(eventId: string, provaId: string, isRefresh: boolean, abortSignal: AbortSignal): Promise<void> {
+		const answer = await fetchRace(eventId, provaId, abortSignal);
+		this.view = {
+			kind: 'race',
+			// Replaced as a whole on every answer, never changed in place.
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity
+			carsByKey: new Map(answer.cars.map((car) => [String(car.number), car])),
+			clockReading: {
+				state: answer.clock.state,
+				elapsedMsAtAnswer: answer.clock.elapsed_ms,
+				answerArrivedAtMs: Date.now()
+			},
+			isSimulation: answer.simulation
+		};
+		this.acceptOrder(answer.cars.map((car) => String(car.number)), isRefresh);
+	}
+
+	private async loadTournament(eventId: string, resultadoId: string, abortSignal: AbortSignal): Promise<void> {
+		const answer = await fetchTournament(eventId, resultadoId, abortSignal);
+		this.view = { kind: 'tournament', bracket: buildBracket(answer.rounds) };
 	}
 
 	private acceptOrder(freshRankingOrder: string[], isRefresh: boolean): void {

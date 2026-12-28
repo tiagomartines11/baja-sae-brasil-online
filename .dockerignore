@@ -1,5 +1,5 @@
 # .dockerignore for the monorepo root build context.
-# Phpbb-baja and baja-js builds run with context: .. (monorepo root),
+# The phpBB and baja-web builds run with context: .. (monorepo root),
 # so without these excludes every build would ship the entire tree —
 # including vendor/ and node_modules/ — to the docker daemon.
 
@@ -15,8 +15,8 @@
 # Build artifacts and dependencies
 **/vendor
 **/node_modules
-**/.next
-**/.svelte-kit
+**/.svelte-kit*
+baja-web/.site
 baja-web/build
 baja-web/csp
 baja-web/test-results

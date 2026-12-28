@@ -12,10 +12,11 @@
  * The database stays at version 1: a save says its own format (readSave), so
  * a new version of the app never needs to rebuild anything here.
  */
+import { site } from '#site';
 import { readSave, type Save } from './outbox.ts';
 import type { ScoreSheet, Typed } from './scoreForm.ts';
 
-const DATABASE = 'baja-notas';
+const DATABASE = `${site.id}-notas`;
 const STORES = ['saves', 'sheets', 'drafts'] as const;
 type StoreName = (typeof STORES)[number];
 

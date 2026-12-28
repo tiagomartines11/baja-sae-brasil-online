@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace Baja\Api\Resultados;
 
 use Baja\Model\Evento;
-use Baja\Model\EventoQuery;
 use Baja\Model\Map\EventoTableMap;
+use Baja\Programa\SitePrograma;
 
 /**
  * GET resultados/eventos.php
@@ -13,6 +13,9 @@ use Baja\Model\Map\EventoTableMap;
  * The events a consumer can pick from, newest first, each with what
  * evento.php says about it in "event" and "status", and the URL of that
  * endpoint for the rest (resultados, provas, teams).
+ *
+ * The events are those of the site's program, by the address asked
+ * (SitePrograma): Baja's on api.<domain>, its regional events included.
  *
  * Two kinds of event are left out:
  *
@@ -30,7 +33,7 @@ final class EventosEndpoint
     /** @param array<string, string> $params */
     public static function handle(array $params): Response
     {
-        $eventos = EventoQuery::create()
+        $eventos = SitePrograma::doPedido()->eventos()
             ->orderByAno('desc')
             // The enum's position: Nacional first, as the site's menu has it.
             ->orderByTipo('asc')
@@ -38,7 +41,7 @@ final class EventosEndpoint
             ->find()
             ->getData();
         $listed = self::listed($eventos);
-        return new Response(self::shape($listed), CachePolicy::forEvents($listed));
+        return new Response(self::shape($listed, Programs::load()), CachePolicy::forEvents($listed));
     }
 
     /**
@@ -62,12 +65,12 @@ final class EventosEndpoint
      * @param list<Evento> $eventos already filtered by listed()
      * @return array<string, mixed>
      */
-    public static function shape(array $eventos): array
+    public static function shape(array $eventos, Programs $programs): array
     {
         $out = [];
         foreach ($eventos as $evento) {
             $out[] = [
-                'event' => EventoEndpoint::event($evento),
+                'event' => EventoEndpoint::event($evento, $programs),
                 'status' => EventoEndpoint::status($evento),
                 'url' => '/resultados/evento.php?evt=' . $evento->getEventoId(),
             ];

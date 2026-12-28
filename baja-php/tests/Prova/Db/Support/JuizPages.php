@@ -32,7 +32,7 @@ trait JuizPages
      * @param array<string, string> $fields
      * @return array{status: int, location: string, body: string, logged: string}
      */
-    private function submitForm(string $event, string $page, string $username, array $query, array $fields): array
+    protected function submitForm(string $event, string $page, string $username, array $query, array $fields): array
     {
         return $this->runPage(['page' => $page, 'username' => $username, 'event' => $event, 'get' => $query, 'post' => $fields]);
     }
@@ -63,7 +63,7 @@ trait JuizPages
                     continue;
                 }
                 proc_close($process);
-                $answers[$i] = $this->answerOf($requests[$i]['page'], (string)file_get_contents($out), (string)file_get_contents($errors));
+                $answers[$i] = $this->answerOf($requests[$i], (string)file_get_contents($out), (string)file_get_contents($errors));
                 unlink($out);
                 unlink($errors);
                 unset($running[$i]);
@@ -80,13 +80,18 @@ trait JuizPages
     }
 
     /** The form token a page printed (Baja\Auth\Csrf), to send back with the form. */
-    private function formTokenIn(string $html): string
+    protected function formTokenIn(string $html): string
     {
         $this->assertSame(1, preg_match('/name="_csrf" value="([0-9a-f]+)"/', $html, $found), 'the page has no form token');
         return $found[1];
     }
 
-    /** @return array{status: int, location: string, body: string, logged: string} */
+    /**
+     * @param array<string, mixed> $request what run-juiz-page.php takes, and
+     *        optionally warningsAllowed: true for a page known to raise PHP
+     *        warnings, which are then in "errors" for the test to look at.
+     * @return array{status: int, location: string, body: string, logged: string, errors: string}
+     */
     protected function runPage(array $request): array
     {
         $process = proc_open(
@@ -96,19 +101,22 @@ trait JuizPages
         );
         $this->assertIsResource($process, 'could not start PHP for ' . $request['page']);
         $out = (string)stream_get_contents($pipes[1]);
-        $errors = trim((string)stream_get_contents($pipes[2]));
+        $errors = (string)stream_get_contents($pipes[2]);
         fclose($pipes[1]);
         fclose($pipes[2]);
         proc_close($process);
-        return $this->answerOf($request['page'], $out, $errors);
+        return $this->answerOf($request, $out, $errors);
     }
 
-    /** @return array{status: int, location: string, body: string, logged: string} */
-    private function answerOf(string $page, string $out, string $errors): array
+    /** @return array{status: int, location: string, body: string, logged: string, errors: string} */
+    private function answerOf(array $request, string $out, string $errors): array
     {
-        $this->assertSame('', trim($errors), $page . ' raised PHP errors or warnings');
+        $errors = trim($errors);
+        if (empty($request['warningsAllowed'])) {
+            $this->assertSame('', $errors, $request['page'] . ' raised PHP errors or warnings');
+        }
         $answer = json_decode($out, true);
-        $this->assertIsArray($answer, $page . ' did not finish normally; it printed: ' . substr($out, 0, 500));
-        return $answer;
+        $this->assertIsArray($answer, $request['page'] . ' did not finish normally; it printed: ' . substr($out, 0, 500));
+        return $answer + ['errors' => $errors];
     }
 }

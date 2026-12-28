@@ -78,7 +78,7 @@ test('logging out ends the session here and on the forum', async ({ page, isMobi
 	if (isMobile) await page.getByRole('button', { name: 'Menu' }).click();
 	await page.getByRole('button', { name: 'Sair' }).click();
 	// To the forum, which ends its session, and back here.
-	await expect(page.locator('main').getByRole('link', { name: 'Entrar' })).toBeVisible();
+	await expect(page.locator('main')).toContainText('Bem-vindo ao portal');
 	const answer = await page.request.get('/api/app/session');
 	expect((await answer.json()).logged_in).toBe(false);
 
@@ -87,6 +87,25 @@ test('logging out ends the session here and on the forum', async ({ page, isMobi
 	await context.addCookies(cookiesBefore);
 	const withOldCookies = await page.request.get('/api/app/session');
 	expect((await withOldCookies.json()).logged_in).toBe(false);
+});
+
+test('the menu button has its place before the account beside it is there', async ({ page }) => {
+	// The situation: on a slow phone the browser may draw the top bar when it
+	// has read only half of it. The account ("Entrar", or the person's name)
+	// comes last. If the menu button stood at the end of the bar until then,
+	// it would jump away from the finger that is about to press it.
+	await page.goto('/resultados');
+	await expect(page.locator('.bar-end .account')).toBeVisible();
+	const places = await page.evaluate(() => {
+		const button = document.querySelector('.bar-end button')!;
+		const account = document.querySelector<HTMLElement>('.bar-end .account')!;
+		const withAccount = button.getBoundingClientRect().left;
+		account.style.display = 'none'; // as if it had not been read yet
+		const withoutAccount = button.getBoundingClientRect().left;
+		account.style.display = '';
+		return { withAccount, withoutAccount };
+	});
+	expect(places.withoutAccount).toBe(places.withAccount);
 });
 
 test('with "Lembrar-me", the session comes back by itself', async ({ page, context }) => {
@@ -104,7 +123,7 @@ test('without "Lembrar-me", it does not', async ({ page, context }) => {
 	await logIn(page, 'juiz1');
 	await endSession(context);
 	await page.goto('/');
-	await expect(page.locator('main').getByRole('link', { name: 'Entrar' })).toBeVisible();
+	await expect(page.locator('main')).toContainText('Bem-vindo ao portal');
 });
 
 test('with the cookies of the forum refused, the page explains it', async ({ page }) => {

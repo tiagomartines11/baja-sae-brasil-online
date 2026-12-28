@@ -3,6 +3,6 @@
 	"compilerOptions": {
 		"strict": true
 	},
-	"include": ["src", "vite.config.ts"],
+	"include": ["src", "tools/*.ts", "vite.config.ts"],
 	"exclude": ["src/service-worker"]
 }

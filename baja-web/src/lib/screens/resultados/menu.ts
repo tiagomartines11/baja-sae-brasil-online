@@ -5,7 +5,7 @@
  * A choice is written as a short text, used both in the page's address and in
  * the <select>:  "r:26BR_GER" is a resultado, "live:END" is a live race.
  */
-import type { EventAnswer } from '#lib/api/types.ts';
+import type { EventAnswer, ResultadoSummary } from '#lib/api/types.ts';
 import { cleanName } from './formatting';
 
 export type Selection =
@@ -21,6 +21,37 @@ export interface MenuGroup {
 	/** Submenu title, or null for entries at the top level. */
 	title: string | null;
 	entries: MenuEntry[];
+}
+
+/** A results table shown in the menu's group, on the page of a team. */
+export interface TeamProva {
+	resultadoId: string;
+	name: string;
+}
+
+export interface TeamProvaGroup {
+	title: string | null;
+	provas: TeamProva[];
+}
+
+/**
+ * The groups that matter to one team: without the classes it did not run in,
+ * where it would have nothing but dashes.
+ *
+ * A team found in no class (it did not take part) keeps every group: hiding
+ * them all would look like an error.
+ *
+ * @param hasRows whether the team is in a table
+ */
+export function groupsOfTeam(
+	groups: TeamProvaGroup[],
+	classes: string[],
+	hasRows: (resultadoId: string) => boolean
+): TeamProvaGroup[] {
+	const isClass = (group: TeamProvaGroup) => group.title !== null && classes.includes(group.title);
+	const ranIn = (group: TeamProvaGroup) => group.provas.some((prova) => hasRows(prova.resultadoId));
+	if (!groups.some((group) => isClass(group) && ranIn(group))) return groups;
+	return groups.filter((group) => !isClass(group) || ranIn(group));
 }
 
 const LIVE_GROUP_TITLE = 'Ao vivo';
@@ -52,12 +83,33 @@ export function buildMenu(event: EventAnswer): MenuGroup[] {
 }
 
 /**
- * What to open when the address names nothing: the overall standings (their
- * id ends in "_GER"), else the first resultado of the menu.
+ * The overall standings of an event: one, or one for each class.
+ *
+ * @param endings how their ids end on this site: "GER" for 26BR_GER (src/lib/sites/)
  */
-export function defaultSelectionValue(event: EventAnswer): string | null {
-	const overall = event.resultados.find((resultado) => resultado.id.endsWith('_GER'));
-	const chosen = overall ?? event.resultados[0];
+export function overallResultados(event: EventAnswer, endings: string[]): ResultadoSummary[] {
+	return event.resultados.filter((resultado) => endings.some((ending) => resultado.id.endsWith(`_${ending}`)));
+}
+
+/**
+ * The classes of an event, such as "Combustão" and "Elétrico": cars that
+ * compete apart, each class with its own provas and overall standings. In the
+ * menu, a class is a group with overall standings of its own.
+ *
+ * Empty for an event with a single overall, as all of Baja's: then no group is
+ * a class, and nothing on the page speaks of classes.
+ */
+export function classNames(event: EventAnswer, endings: string[]): string[] {
+	const overall = overallResultados(event, endings);
+	return overall.length < 2 ? [] : overall.flatMap((resultado) => resultado.group ?? []);
+}
+
+/**
+ * What to open when the address names nothing: the (first) overall standings,
+ * else the first resultado of the menu.
+ */
+export function defaultSelectionValue(event: EventAnswer, endings: string[]): string | null {
+	const chosen = overallResultados(event, endings)[0] ?? event.resultados[0];
 	return chosen ? `r:${chosen.id}` : null;
 }
 
@@ -76,11 +128,22 @@ export function parseSelectionValue(value: string, event: EventAnswer): Selectio
 	return null;
 }
 
-/** The name to show as the heading for a choice. */
-export function labelForSelectionValue(value: string, menu: MenuGroup[]): string {
+/** A resultado's name with its class, unless the name already says it: "Skid Pad - Elétrico". */
+export function nameWithClass(name: string, className: string): string {
+	return name.includes(className) ? name : `${name} - ${className}`;
+}
+
+/**
+ * The name to show as the heading for a choice.
+ *
+ * @param classes classNames(): both classes have a "Skid Pad", so the heading says which one it is
+ */
+export function labelForSelectionValue(value: string, menu: MenuGroup[], classes: string[] = []): string {
 	for (const group of menu) {
 		const entry = group.entries.find((candidate) => candidate.value === value);
-		if (entry) return group.title === LIVE_GROUP_TITLE ? `${entry.label} ao vivo` : entry.label;
+		if (!entry) continue;
+		if (group.title === LIVE_GROUP_TITLE) return `${entry.label} ao vivo`;
+		return group.title !== null && classes.includes(group.title) ? nameWithClass(entry.label, group.title) : entry.label;
 	}
 	return 'Resultado';
 }

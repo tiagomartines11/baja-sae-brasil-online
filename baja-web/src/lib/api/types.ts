@@ -33,6 +33,8 @@ export interface EventAnswer {
 		title: string;
 		year: number;
 		type: string;
+		/** Whose event it is; "site" is the program at the top, whose site lists it. Missing in answers from before BAJAAPP-96. */
+		program?: { id: string; name: string | null; site: string };
 		/** Null for old events whose place or dates were never recorded. */
 		location: string | null;
 		dates: string | null;
@@ -138,8 +140,13 @@ export interface RaceAnswer {
 
 export interface TournamentSlot {
 	type: 'team' | 'bye' | 'pending' | 'unknown' | string;
-	team?: { number: number; short_name: string; school_short: string };
+	/** Set for "team". An event may have no short names. */
+	team?: { number: number; short_name: string | null; school_short: string | null };
+	/** Races won, in a "best of 3" match. */
 	wins?: number | null;
+	/** Set for "pending": the match this car will come from, and whether as its winner or its loser. */
+	from_match?: number;
+	takes?: 'winner' | 'loser' | string;
 }
 
 export interface TournamentMatch {

@@ -11,8 +11,16 @@
 # tag such as 8.3-fpm-alpine would reuse whatever base image the host cached.
 FROM php:8.3.38-fpm-alpine
 
-# phpBB version - matched to production
-ARG PHPBB_VERSION=3.3.15
+# The phpBB version, and the one this image upgrades FROM (what production
+# runs until then). Each download is checked against the SHA-256 published
+# next to it: https://download.phpbb.com/pub/release/3.3/<version>/
+#
+# Changing these does NOT upgrade a running forum: its code is in a volume.
+# See docs/phpbb-upgrade.md, which also says what to change here next time.
+ARG PHPBB_VERSION=3.3.20
+ARG PHPBB_SHA256=1121db76343d67749aa12091fdcf75089f5b0b99ab85c5968e70bc5d59d2e297
+ARG PHPBB_PREVIOUS_VERSION=3.3.15
+ARG PHPBB_PREVIOUS_SHA256=b4a1d0b579651dcdd55f02c0b742d23fb5d45f915de60628d5aadd34d32cf761
 
 # Install build deps and runtime PHP extensions phpBB needs.
 RUN apk add --no-cache \
@@ -46,10 +54,26 @@ RUN apk add --no-cache \
 WORKDIR /var/www/html
 RUN curl -fsSL "https://download.phpbb.com/pub/release/3.3/${PHPBB_VERSION}/phpBB-${PHPBB_VERSION}.tar.bz2" \
         -o /tmp/phpbb.tar.bz2 \
+    && echo "${PHPBB_SHA256}  /tmp/phpbb.tar.bz2" | sha256sum -c - \
     && tar -xjf /tmp/phpbb.tar.bz2 --strip-components=1 \
     && rm /tmp/phpbb.tar.bz2 \
     && mv /var/www/html/install /var/www/html/install.off \
     && chown -R www-data:www-data /var/www/html
+
+# The file list of the previous version, for scripts/upgrade-phpbb.sh: it
+# tells an old core file (deleted by an upgrade) from one an admin added
+# (never deleted). Only the list stays in the image, not the files.
+RUN mkdir -p /tmp/previous /usr/local/share/baja/phpbb \
+    && curl -fsSL "https://download.phpbb.com/pub/release/3.3/${PHPBB_PREVIOUS_VERSION}/phpBB-${PHPBB_PREVIOUS_VERSION}.tar.bz2" \
+        -o /tmp/previous.tar.bz2 \
+    && echo "${PHPBB_PREVIOUS_SHA256}  /tmp/previous.tar.bz2" | sha256sum -c - \
+    && tar -xjf /tmp/previous.tar.bz2 -C /tmp/previous --strip-components=1 \
+    && mv /tmp/previous/install /tmp/previous/install.off \
+    && ( cd /tmp/previous && find . -type f -print0 | xargs -0 sha256sum ) \
+        > /usr/local/share/baja/phpbb/previous.sha256 \
+    && echo "${PHPBB_PREVIOUS_VERSION}" > /usr/local/share/baja/phpbb/previous-version \
+    && echo "${PHPBB_VERSION}" > /usr/local/share/baja/phpbb/version \
+    && rm -rf /tmp/previous /tmp/previous.tar.bz2
 
 # Brazilian Portuguese language pack (pt_br). Formula currently ships
 # English, but the pack is baked here so a future ACP switch to pt_br is a
@@ -60,11 +84,11 @@ RUN curl -fsSL "https://download.phpbb.com/pub/release/3.3/${PHPBB_VERSION}/phpB
 # Sourced from suportephpbb/phpbb — the community-maintained pack the phpbb.com
 # customise DB points at. phpbb.com is not on the build network's allowlist;
 # github.com is, so this follows the extension-fetch pattern below. Pinned
-# to a commit on the pack's 3.3.x branch (no versioned releases on that
-# line). Version-match: the branch tracks phpBB 3.3.x — revisit when
-# ARG PHPBB_VERSION is bumped; strings missing at the pinned commit fall
-# back to English rather than breaking.
-RUN curl -fsSL "https://github.com/suportephpbb/phpbb/archive/f4c24709c957d1c2a577c07208aac9cd59a85666.tar.gz" \
+# to the commit of the pack's 3.3.x branch made for phpBB 3.3.20 (no
+# versioned releases on that line). Revisit when ARG PHPBB_VERSION is
+# bumped; strings missing at the pinned commit fall back to English rather
+# than breaking.
+RUN curl -fsSL "https://github.com/suportephpbb/phpbb/archive/fa064be937d5ea8a96ca8b6b4476aed3dec84348.tar.gz" \
         -o /tmp/lang_ptbr.tar.gz \
     && mkdir -p /tmp/lang_ptbr \
     && tar -xzf /tmp/lang_ptbr.tar.gz -C /tmp/lang_ptbr --strip-components=1 \
@@ -77,16 +101,17 @@ RUN curl -fsSL "https://github.com/suportephpbb/phpbb/archive/f4c24709c957d1c2a5
         /var/www/html/styles/prosilver/theme/pt_br
 
 # Third-party extensions.
-# Note: bakasura/xforwardedfor has no versioned releases — pinned to master.
-# If the author pushes breaking changes this build will silently pick them up.
-RUN curl -fsSL "https://github.com/BakasuraRCE/phpbb-ext-xforwardedfor/archive/refs/heads/master.tar.gz" \
+# bakasura/xforwardedfor: pinned to the commit of its v1.1.1, so that a
+#   rebuild cannot bring in different code.
+# vse/abbc3: 3.3.12, the last 3.3.x. 3.4.0 redesigns the posting toolbar.
+RUN curl -fsSL "https://github.com/BakasuraRCE/phpbb-ext-xforwardedfor/archive/c303414da5ba0d285d47223fb00a332c94af3a0c.tar.gz" \
         -o /tmp/xforwardedfor.tar.gz \
     && mkdir -p /var/www/html/ext/bakasura/xforwardedfor \
     && tar -xzf /tmp/xforwardedfor.tar.gz --strip-components=3 \
         -C /var/www/html/ext/bakasura/xforwardedfor \
     && rm /tmp/xforwardedfor.tar.gz \
     \
-    && curl -fsSL "https://github.com/iMattPro/abbc3/archive/refs/tags/v3.3.8.tar.gz" \
+    && curl -fsSL "https://github.com/iMattPro/abbc3/archive/28ba694643a5e36c83646eb5192abab303375a20.tar.gz" \
         -o /tmp/abbc3.tar.gz \
     && mkdir -p /var/www/html/ext/vse/abbc3 \
     && tar -xzf /tmp/abbc3.tar.gz --strip-components=1 \
@@ -97,10 +122,16 @@ RUN curl -fsSL "https://github.com/BakasuraRCE/phpbb-ext-xforwardedfor/archive/r
 # Bake in the dev seed config.php — entrypoint copies it to the volume on
 # first boot if no config.php exists yet.
 #
-# COUPLING NOTE: this file contains DB password as a string literal. Changes
-# to MYSQL_PHPBB_FORMULA_PASSWORD in .env require rebuilding this image
-# (docker compose down -v && docker compose build phpbb-formula && up -d).
+# The entrypoint fills in the database password from the environment.
 COPY baja-infra/phpbb-formula/config.php.template /var/www/html/config.php.template
+
+# The list of everything this image brings, for scripts/upgrade-phpbb.sh, and
+# the script it runs in here. Keep this after the last COPY or RUN that
+# writes to /var/www/html.
+RUN cd /var/www/html && find . -type f -print0 | xargs -0 sha256sum \
+        > /usr/local/share/baja/phpbb/new.sha256
+COPY baja-infra/docker/phpbb/code-sync.sh /usr/local/bin/code-sync.sh
+RUN chmod +x /usr/local/bin/code-sync.sh
 
 # Forum branding (the prosilver logo). Lands OUTSIDE /var/www/html on
 # purpose — the entrypoint installs it into the theme on every boot, so a

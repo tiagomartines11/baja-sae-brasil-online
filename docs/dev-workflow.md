@@ -47,7 +47,7 @@ Production and staging each need their own, generated with
 
 Before requesting review:
 
-- [ ] Lint passes locally: (`baja-js`: `cd baja-js && npm run lint`; baja-php: TBD, `php -l` for syntax, not enforced linter yet).
+- [ ] Lint passes locally: (`baja-web`: `cd baja-web && npm run lint`; baja-php: TBD, `php -l` for syntax, not enforced linter yet).
 - [ ] Smoke test passes: `baja-php/tests/smoke-test.sh` against a
       running local stack.
 - [ ] If you touched anything under `baja-php/src/Baja/Certificado/`,
@@ -190,18 +190,17 @@ Before requesting review:
       then re-run smoke-test.sh.
 - [ ] If you touched `baja-web/` or the app's host
       (`baja-infra/baja-web/`, `baja-infra/nginx/templates/baja-web.conf.template`):
-      in `baja-web/`, `npm run lint`, `npm run check` and `npm test` pass, and
-      so do, from the repository root:
+      in `baja-web/`, `npm run lint`, `npm run check`, `npm test`, `npm run build`
+      and `npm run test:build` pass, and so do, from the repository root:
 
       ```
       baja-infra/tests/app-host/run-tests.sh          # cache and security headers, every LISTEN_MODE
       baja-infra/tests/app-stack/stack.sh up          # the full stack, apart from your own
-      baja-infra/tests/app-stack/stack.sh browser     # a real browser, phone and desktop
+      baja-infra/tests/app-stack/stack.sh browser     # a real browser, phone and desktop, every site
       baja-infra/tests/app-stack/stack.sh down
       ```
 
       CI runs all of them. See [`baja-web/README.md`](../baja-web/README.md).
-- [ ] If you touched `baja-js/`, `npm run build` succeeds.
 - [ ] No commented-out code left behind. No `console.log` /
       `var_dump` / debug prints.
 - [ ] Commit messages explain *why*, not just *what*.
@@ -290,6 +289,11 @@ The site at `app.<domain>`: plain files in a small nginx container of their
 own, `baja-web`. The main nginx sends it everything except `/api/`, which goes
 to PHP. Why: [`adr/0001-static-front-end.md`](adr/0001-static-front-end.md).
 
+The same container also holds the results site of each other competition,
+Fórmula SAE's at `FORMULA_RESULTS_DOMAIN`. A new version of one is a new
+version of all. How they differ, and how to add one:
+[`program-sites.md`](program-sites.md).
+
 ### Running it on your machine
 
 | To | Run | Open |
@@ -347,7 +351,10 @@ Two cache rules (**Caching → Cache Rules**) belong to this host:
    with `/api/resultados/`. The same settings as the `api.<domain>` rule in
    [`results-api.md`](results-api.md#cloudflare-cache-rule-after-deploy).
 
-Do not turn on anything that rewrites pages for this host (Rocket Loader, for
+Another program's results site has its API on its own address too, so it needs
+rule 2 for that address, in that domain's zone. It has no `/api/app/`.
+
+Do not turn on anything that rewrites pages for these hosts (Rocket Loader, for
 example): the pages' Content-Security-Policy refuses scripts that are not ours,
 and the app would not start.
 
@@ -534,7 +541,9 @@ exist to put the fire out.
 compose up -d` but my changes aren't showing up.**
 A: phpBB extensions are baked into the image at build time, AND
 the `phpbb_baja_html` volume retains its initial content across
-container restarts. You need:
+container restarts. On your own machine only (on a server, `down -v`
+destroys the forums' code, settings and Redis; a phpBB upgrade goes
+through [`phpbb-upgrade.md`](phpbb-upgrade.md) instead), you need:
 ```
 cd baja-infra
 docker compose down -v
@@ -632,7 +641,7 @@ phpBB DB passwords no longer need a rebuild — `config.php` is generated
 at container boot from `phpbb-baja/config.php.template` and
 `phpbb-formula/config.php.template` via `envsubst`, reading directly from
 the live environment. Changing `MYSQL_PHPBB_BAJA_PASSWORD` or
-`MYSQL_PHPBB_FORMULA_PASSWORD` only requires:
+`MYSQL_PHPBB_FORMULA_PASSWORD` in dev (never on a server) only requires:
     docker compose down -v
     docker compose up -d
 (`-v` resets the volume holding the previous `config.php`; no `build`
@@ -648,19 +657,18 @@ local DB changes you want to keep, dump first
 A: You need entries in your hosts file. On WSL2, edit Windows
 `C:\Windows\System32\drivers\etc\hosts` (WSL inherits from there):
 ```
-127.0.0.1 baja.local app.baja.local resultados.baja.local juiz.baja.local fila.baja.local certificado.baja.local forum.baja.local
+127.0.0.1 baja.local app.baja.local resultados.baja.local juiz.baja.local fila.baja.local certificado.baja.local forum.baja.local resultados.formula.local
 ```
 
 **Q: Where do PHP changes go vs JS changes?**
 A: Existing functionality (judging, fila, results, certificates)
 stays in `baja-php/`. New screens live in `baja-web/`, with their data
 from the API in `baja-php/src/Baja/Api/App/` (see
-[`app-api.md`](app-api.md)). The landing page and the recruitment site
-live in `baja-js/`. When in doubt, ask before
+[`app-api.md`](app-api.md)). When in doubt, ask before
 duplicating logic across the two.
 
 **Q: My PR has lint failures only on Windows line endings.**
-A: The PHP files use LF, like the TS/JS files in `baja-js/`. A few
+A: The PHP files use LF, like the TS/JS files in `baja-web/`. A few
 older PHP files still have CRLF (`git ls-files --eol` lists them).
 Write new files with LF, and configure your editor to keep an existing
 file's line endings rather than rewriting them, so a change to one of
@@ -673,4 +681,4 @@ proxied through nginx, add a template in
 `baja-infra/nginx/templates/`, and give its address a `$backend_*`
 variable in `00-backends.conf.template` rather than naming the container
 in `fastcgi_pass`/`proxy_pass` (see the forum 502 entry above). The
-phpbb-baja and baja-js services are good templates for either pattern.
+phpbb-baja and baja-web services are good templates for either pattern.

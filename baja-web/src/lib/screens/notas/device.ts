@@ -2,6 +2,8 @@
  * Three small things this browser remembers for the score screens, in
  * localStorage. Without storage, they last as long as the page.
  */
+import { site } from '#site';
+
 const inMemory = new Map<string, string>();
 
 function read(key: string): string | null {
@@ -34,8 +36,8 @@ export function newSaveId(): string {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20)}`;
 }
 
-const LAST_USER = 'baja-notas-pessoa';
-const PHONE = 'baja-notas-aparelho';
+const LAST_USER = `${site.id}-notas-pessoa`;
+const PHONE = `${site.id}-notas-aparelho`;
 
 /** Whoever used the score screens last and did not log out: whose pages open without signal. */
 export const lastUser = {
