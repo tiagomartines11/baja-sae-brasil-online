@@ -1,0 +1,28 @@
+{"resultado_id":"23SU_SPR","name":"Super Prime","rounds":[
+{"round":3,"name":"Oitavas de Final","matches":[
+{"match_id":1,"best_of":null,"slots":[{"type":"team","team":{"number":5,"short_name":"Baja de Galpão","school_short":"UNISC"},"wins":null},{"type":"team","team":{"number":18,"short_name":"UFSC Baja","school_short":"UFSC"},"wins":null}],"winner":18},
+{"match_id":2,"best_of":null,"slots":[{"type":"team","team":{"number":17,"short_name":"Bajagual","school_short":"UCS - Bento"},"wins":null},{"type":"team","team":{"number":12,"short_name":"Imperador","school_short":"UTFPR - Curitiba"},"wins":null}],"winner":12},
+{"match_id":3,"best_of":null,"slots":[{"type":"team","team":{"number":7,"short_name":"Tchê","school_short":"UFRGS"},"wins":null},{"type":"team","team":{"number":11,"short_name":"Guaicurus","school_short":"UFGD"},"wins":null}],"winner":7},
+{"match_id":4,"best_of":null,"slots":[{"type":"team","team":{"number":14,"short_name":"Pato Baja","school_short":"UTFPR - PB"},"wins":null},{"type":"team","team":{"number":8,"short_name":"FURG","school_short":"FURG"},"wins":null}],"winner":14},
+{"match_id":5,"best_of":null,"slots":[{"type":"team","team":{"number":10,"short_name":"Sinuelo","school_short":"FAHOR"},"wins":null},{"type":"team","team":{"number":13,"short_name":"UFPR Baja","school_short":"UFPR"},"wins":null}],"winner":10},
+{"match_id":6,"best_of":null,"slots":[{"type":"team","team":{"number":15,"short_name":"Baja SATC","school_short":"SATC"},"wins":null},{"type":"team","team":{"number":6,"short_name":"Gralha Azul","school_short":"UTFPR - PG"},"wins":null}],"winner":15},
+{"match_id":7,"best_of":null,"slots":[{"type":"team","team":{"number":16,"short_name":"Bombaja","school_short":"UFSM"},"wins":null},{"type":"team","team":{"number":1,"short_name":"Procobaja","school_short":"UTFPF - CP"},"wins":null}],"winner":16},
+{"match_id":8,"best_of":null,"slots":[{"type":"team","team":{"number":20,"short_name":"Baja Univates","school_short":"UNIVATES"},"wins":null},{"type":"team","team":{"number":3,"short_name":"Cataratas","school_short":"UNIOESTE"},"wins":null}],"winner":3}
+]},
+{"round":2,"name":"Quartas de final","matches":[
+{"match_id":9,"best_of":null,"slots":[{"type":"team","team":{"number":18,"short_name":"UFSC Baja","school_short":"UFSC"},"wins":null},{"type":"team","team":{"number":12,"short_name":"Imperador","school_short":"UTFPR - Curitiba"},"wins":null}],"winner":18},
+{"match_id":10,"best_of":null,"slots":[{"type":"team","team":{"number":7,"short_name":"Tchê","school_short":"UFRGS"},"wins":null},{"type":"team","team":{"number":14,"short_name":"Pato Baja","school_short":"UTFPR - PB"},"wins":null}],"winner":7},
+{"match_id":11,"best_of":null,"slots":[{"type":"team","team":{"number":10,"short_name":"Sinuelo","school_short":"FAHOR"},"wins":null},{"type":"team","team":{"number":15,"short_name":"Baja SATC","school_short":"SATC"},"wins":null}],"winner":10},
+{"match_id":12,"best_of":null,"slots":[{"type":"team","team":{"number":16,"short_name":"Bombaja","school_short":"UFSM"},"wins":null},{"type":"team","team":{"number":3,"short_name":"Cataratas","school_short":"UNIOESTE"},"wins":null}],"winner":16}
+]},
+{"round":1,"name":"Semifinais","matches":[
+{"match_id":13,"best_of":3,"slots":[{"type":"team","team":{"number":18,"short_name":"UFSC Baja","school_short":"UFSC"},"wins":1},{"type":"team","team":{"number":7,"short_name":"Tchê","school_short":"UFRGS"},"wins":2}],"winner":7},
+{"match_id":14,"best_of":3,"slots":[{"type":"team","team":{"number":10,"short_name":"Sinuelo","school_short":"FAHOR"},"wins":0},{"type":"team","team":{"number":16,"short_name":"Bombaja","school_short":"UFSM"},"wins":0}],"winner":10}
+]},
+{"round":-1,"name":"Disputa 3° lugar","matches":[
+{"match_id":15,"best_of":3,"slots":[{"type":"team","team":{"number":18,"short_name":"UFSC Baja","school_short":"UFSC"},"wins":0},{"type":"team","team":{"number":16,"short_name":"Bombaja","school_short":"UFSM"},"wins":0}],"winner":18}
+]},
+{"round":0,"name":"Final","matches":[
+{"match_id":16,"best_of":3,"slots":[{"type":"team","team":{"number":7,"short_name":"Tchê","school_short":"UFRGS"},"wins":2},{"type":"team","team":{"number":10,"short_name":"Sinuelo","school_short":"FAHOR"},"wins":0}],"winner":7}
+]}
+]}

@@ -9,8 +9,8 @@
  * It serves made-up events with the same shapes as docs/results-api.md:
  *   26BR  a finished event: overall table, enduro table, a tournament.
  *         Some "Dinâmicas" cells carry a discarded (struck-through) score.
- *   00NE  a RUNNING event: scores and the live race change every few seconds,
- *         so you can see how the page behaves during an event
+ *   00NE  a RUNNING event: scores, the live race and a tournament change every
+ *         few seconds, so you can see how the page behaves during an event
  *   18BR  an old finished event with no recorded dates or place
  *   97FO  Fórmula's: two classes, each with its own provas and overall
  *
@@ -174,18 +174,71 @@ function liveRace(eventId, teams) {
 	};
 }
 
-function tournament(eventId, teams) {
-	const slot = (team, wins = null) => ({ type: 'team', team: { number: team.number, short_name: team.name.replace(' Baja', ''), school_short: 'UF' }, seed: team.number, wins });
-	return {
-		event_id: eventId, resultado_id: `${eventId}_SPR`, name: 'Chaveamento Super Prime', spoilers_active: false,
-		rounds: [
-			{ round: 1, name: 'Semifinais', matches: [
-				{ match_id: 1, best_of: null, slots: [slot(teams[0]), slot(teams[3])], winner: teams[0].number },
-				{ match_id: 2, best_of: null, slots: [slot(teams[1]), { type: 'bye' }], winner: teams[1].number }
-			] },
-			{ round: 0, name: 'Final', matches: [{ match_id: 3, best_of: 3, slots: [slot(teams[0], 1), slot(teams[1], 2)], winner: teams[1].number }] }
-		]
-	};
+/** Who meets whom in the first round, so that the two best can only meet in the final: 1-16, 8-9, 4-13... */
+function pairSeeds(places) {
+	let order = [1];
+	while (order.length < places) order = order.flatMap((seed) => [seed, order.length * 2 + 1 - seed]);
+	return order;
+}
+
+const ROUND_NAMES = { 0: 'Final', 1: 'Semifinais', 2: 'Quartas de final', 3: 'Oitavas de Final', 4: '16 avos de Final', 5: '32 avos de Final' };
+
+/**
+ * A tournament with every car of the event. In a running event a race ends
+ * every 6 seconds, and it starts over some time after the final.
+ */
+function tournament(eventId, teams, isRunning) {
+	const places = 2 ** Math.ceil(Math.log2(teams.length));
+	let racesLeft = isRunning ? Math.floor((Date.now() - startedAtMs) / 6000) % (places * 2) : Infinity;
+	let matchId = 1;
+	const slot = (team, wins = null) => ({
+		type: 'team',
+		team: { number: team.number, short_name: team.name.replace(' Baja', ''), school_short: `UF${team.state}` },
+		// As the real API: none while the event runs.
+		seed: isRunning ? null : team.number,
+		wins
+	});
+
+	/** Races a match, if its two cars are known and there is a race left. A side is { team }, { bye } or { from, takes }. */
+	function race([one, other], round) {
+		const bestOf = round <= 1 ? 3 : null;
+		const match = { match_id: matchId++, best_of: bestOf, slots: [], winner: null };
+		const wins = [0, 0];
+		let winner = null;
+		if (other.bye) winner = one.team;
+		else if (one.team && other.team) {
+			while (winner === null && racesLeft > 0) {
+				racesLeft--;
+				const side = pseudoRandom(match.match_id * 7 + wins[0] + wins[1]) > 0.4 ? 0 : 1;
+				wins[side]++;
+				if (bestOf === null || wins[side] === 2) winner = [one, other][side].team;
+			}
+		}
+		match.winner = winner?.number ?? null;
+		match.slots = [one, other].map((side, index) => {
+			if (side.bye) return { type: 'bye' };
+			if (side.team) return slot(side.team, bestOf === null ? null : wins[index]);
+			return { type: 'pending', from_match: side.from, takes: side.takes };
+		});
+		const loser = winner && [one, other].find((side) => side.team !== winner)?.team;
+		const comesOut = (team, takes) => (team ? { team } : { from: match.match_id, takes });
+		return { match, winner: comesOut(winner, 'winner'), loser: comesOut(loser, 'loser') };
+	}
+
+	const rounds = [];
+	let sides = pairSeeds(places).map((seed) => (teams[seed - 1] ? { team: teams[seed - 1] } : { bye: true }));
+	let losers = [];
+	for (let round = Math.log2(places) - 1; round >= 0; round--) {
+		// Raced before the final, but sent after it, as the real API does.
+		const thirdPlace = round === 0 ? { round: -1, name: 'Disputa 3° lugar', matches: [race(losers, 0).match] } : null;
+		const raced = [];
+		for (let i = 0; i < sides.length; i += 2) raced.push(race([sides[i], sides[i + 1]], round));
+		rounds.push({ round, name: ROUND_NAMES[round], matches: raced.map(({ match }) => match) });
+		if (thirdPlace) rounds.push(thirdPlace);
+		sides = raced.map(({ winner }) => winner);
+		losers = raced.map(({ loser }) => loser);
+	}
+	return { event_id: eventId, resultado_id: `${eventId}_SPR`, name: 'Chaveamento Super Prime', spoilers_active: false, rounds };
 }
 
 const BAJA = { id: 'BAJA', name: 'Baja SAE BRASIL', site: 'BAJA' };
@@ -244,10 +297,8 @@ function eventAnswer(eventId, isRunning) {
 		status: { default_event: !isRunning, finished: !isRunning, spoilers_active: false },
 		resultados: [
 			table('END', 'Enduro', 'Enduro'),
-			...(isRunning ? [] : [
-				table('MAN', 'Manobrabilidade', 'Dinâmicas'),
-				{ id: `${eventId}_SPR`, name: 'Super Prime', group: 'Dinâmicas', type: 'tournament', provas: ['SPR'] }
-			]),
+			...(isRunning ? [] : [table('MAN', 'Manobrabilidade', 'Dinâmicas')]),
+			{ id: `${eventId}_SPR`, name: 'Super Prime', group: 'Dinâmicas', type: 'tournament', provas: ['SPR'] },
 			table('GER', 'Geral', null)
 		],
 		provas: isRunning ? [{ id: 'ZZL', name: 'Enduro de teste', status: 'partial', lap_counted: true }] : [{ id: 'END', name: 'Enduro', status: 'final', lap_counted: false }]
@@ -281,7 +332,7 @@ function answerFor(endpoint, query) {
 	if (endpoint === 'resultado' && id === `${eventId}_GER`) return overallTable(eventId, event.teams, event.isRunning);
 	if (endpoint === 'resultado' && id === `${eventId}_END`) return enduroTable(eventId, event.teams);
 	if (endpoint === 'resultado' && id === `${eventId}_MAN` && !event.isRunning) return manoeuvrabilityTable(eventId, event.teams);
-	if (endpoint === 'torneio' && id === `${eventId}_SPR`) return tournament(eventId, event.teams);
+	if (endpoint === 'torneio' && id === `${eventId}_SPR`) return tournament(eventId, event.teams, event.isRunning);
 	if (endpoint === 'corrida' && event.isRunning && query.get('p') === 'ZZL') return liveRace(eventId, event.teams);
 	return null;
 }

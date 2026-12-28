@@ -140,8 +140,13 @@ export interface RaceAnswer {
 
 export interface TournamentSlot {
 	type: 'team' | 'bye' | 'pending' | 'unknown' | string;
-	team?: { number: number; short_name: string; school_short: string };
+	/** Set for "team". An event may have no short names. */
+	team?: { number: number; short_name: string | null; school_short: string | null };
+	/** Races won, in a "best of 3" match. */
 	wins?: number | null;
+	/** Set for "pending": the match this car will come from, and whether as its winner or its loser. */
+	from_match?: number;
+	takes?: 'winner' | 'loser' | string;
 }
 
 export interface TournamentMatch {

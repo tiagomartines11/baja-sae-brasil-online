@@ -16,7 +16,7 @@ const computer = { ...devices['Desktop Chrome'], viewport: { width: 1366, height
 
 /** A test file of one site only is named after it. */
 const baja = { testIgnore: 'formula.spec.ts', use: { baseURL: sites.baja.address, site: sites.baja } };
-const formula = { testMatch: ['resultados.spec.ts', 'formula.spec.ts'], use: { baseURL: sites.formula.address, site: sites.formula } };
+const formula = { testMatch: ['resultados.spec.ts', 'torneio.spec.ts', 'formula.spec.ts'], use: { baseURL: sites.formula.address, site: sites.formula } };
 
 export default defineConfig<SiteOption>({
 	testDir: 'tests/browser',
