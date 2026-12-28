@@ -43,7 +43,7 @@
 <AllocationFrame program={program.id} round={round.id} here="historico" counts={board.data}>
 	<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 		{#snippet children(data: History)}
-			<p>Quando o evento acaba, grave no histórico de cada pessoa o que ela fez: um registro para cada atividade em cada dia. Ele diz “alocado”, porque veio da alocação e ninguém conferiu a presença. Quem está como ausente fica de fora.</p>
+			<p>Quando o evento acaba, grave no histórico de cada pessoa o que ela fez: um registro para cada atividade em cada dia. Ele diz “alocado”, e não “presente”: vem da alocação, e o sistema ainda não sabe quem faltou.</p>
 			{#if data.cannot !== null}<div class="notice"><Notice title="Ainda não dá para gravar">{data.cannot}</Notice></div>{/if}
 			<dl>
 				<div><dt>Para gravar</dt><dd>{data.new}</dd></div>
