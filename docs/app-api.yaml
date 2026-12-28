@@ -173,6 +173,412 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScoreSaved' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/queues:
+    get:
+      summary: The queues this person may use, in events that are not finished
+      operationId: getQueues
+      x-access: forum_account
+      responses:
+        '200':
+          description: Empty lists for whoever has none
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [managed, teams, configurable_events]
+                properties:
+                  managed: { type: array, items: { $ref: '#/components/schemas/Queue' }, description: Those they run }
+                  teams:
+                    type: array
+                    description: Those where they take numbers for a car
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [queue, car, team]
+                      properties:
+                        queue: { $ref: '#/components/schemas/Queue' }
+                        car: { type: integer }
+                        team: { type: string }
+                  configurable_events:
+                    type: array
+                    description: Events whose queues they may create and change
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, title]
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue:
+    get:
+      summary: A queue, for who manages it
+      operationId: getQueue
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - name: state
+          in: query
+          required: false
+          description: '"state" of the last answer. When nothing changed since, "content" is null.'
+          schema: { type: string, pattern: '^[0-9-]{1,80}$' }
+      responses:
+        '200':
+          description: The queue now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueManaged'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/status:
+    post:
+      summary: Call a number, say what became of it, or correct it
+      operationId: setQueueStatus
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number, seen, to, as_next]
+              properties:
+                number: { type: integer }
+                seen: { type: integer, description: '"seen" of that number, as the screen had it' }
+                to: { $ref: '#/components/schemas/QueueStatus' }
+                as_next: { type: boolean, description: 'The person pressed "next": refused when this number is no longer the first' }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueManagerOutcome'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/undo:
+    post:
+      summary: Undo a change of a number, while nothing else happened to it
+      operationId: undoQueueStatus
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [history_id]
+              properties:
+                history_id: { type: integer }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueManagerOutcome'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/take:
+    post:
+      summary: Take a number for a car
+      operationId: takeQueueNumber
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [car, open]
+              properties:
+                car: { type: integer }
+                open:
+                  type: array
+                  description: 'The open numbers of the car, as the screen had them'
+                  items: { $ref: '#/components/schemas/QueueSeen' }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueManagerOutcome'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/notify:
+    post:
+      summary: Notify the phones of one car, or of the next ones in line
+      operationId: notifyQueue
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number]
+              properties:
+                number: { type: [integer, 'null'], description: null for the next ones }
+                seen: { type: integer, description: With a number }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueManagerOutcome'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/access:
+    post:
+      summary: Let a person take numbers for a car
+      operationId: giveQueueAccess
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, car]
+              properties:
+                username: { type: string, description: Of the forum }
+                car: { type: integer }
+      responses:
+        '200':
+          description: They may now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [username, car]
+                properties:
+                  username: { type: string }
+                  car: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/team:
+    get:
+      summary: A queue, for a team
+      description: >-
+        403 for whoever has neither the car's code for this queue nor manages it.
+      operationId: getQueueTeam
+      x-access: forum_account
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - { name: car, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,5}$' } }
+      responses:
+        '200':
+          description: Its numbers now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueTeam'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/team/take:
+    post:
+      summary: Take a number
+      operationId: takeTeamNumber
+      x-access: forum_account
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - { name: car, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,5}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [open]
+              properties:
+                open:
+                  type: array
+                  description: 'The open numbers of the car, as the screen had them'
+                  items: { $ref: '#/components/schemas/QueueSeen' }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueTeamOutcome'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/team/swap:
+    post:
+      summary: Exchange the number for one at the end, in one step
+      operationId: swapTeamNumber
+      x-access: forum_account
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - { name: car, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,5}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number, seen]
+              properties:
+                number: { type: integer }
+                seen: { type: integer, description: '"seen" of that number, as the screen had it' }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueTeamOutcome'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/team/give-up:
+    post:
+      summary: Leave the queue
+      operationId: giveUpTeamNumber
+      x-access: forum_account
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - { name: car, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,5}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number, seen]
+              properties:
+                number: { type: integer }
+                seen: { type: integer, description: '"seen" of that number, as the screen had it' }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueTeamOutcome'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/queue/settings:
+    get:
+      summary: The settings of an event's queues
+      operationId: getQueueSettings
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: All of them, and what a new one starts with
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [queues, defaults]
+                properties:
+                  queues: { type: array, items: { $ref: '#/components/schemas/QueueSettings' } }
+                  defaults: { $ref: '#/components/schemas/QueueValues' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Create a queue
+      operationId: createQueue
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueueValues'
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueSettingsOutcome'
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: Change the settings of a queue
+      operationId: updateQueue
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/QueueValues'
+                - type: object
+                  required: [seen]
+                  properties:
+                    seen: { type: string, description: '"seen" of the settings that were changed' }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueSettingsOutcome'
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a queue that never gave a number
+      operationId: deleteQueue
+      x-access: permission:fila.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: id, in: query, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,3}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: Done or refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueSettingsOutcome'
+        default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
     CsrfToken:
@@ -454,6 +860,201 @@ components:
             Only with ?resume=1 and nobody logged in. When not null, send the
             page there with ?redirect=<this page's address>; the forum brings
             it back logged in.
+    QueueStatus:
+      type: string
+      enum: [waiting, at_door, attended, absent, gave_up, cancelled]
+    QueueReason:
+      description: Why an action was refused; null when it was done
+      enum:
+        - null
+        - closed
+        - event_finished
+        - has_number
+        - changed           # somebody changed it since the screen last looked
+        - not_next
+        - someone_at_door
+        - swap_off
+        - not_allowed
+        - no_such_number
+        - no_such_car
+        - has_numbers       # a queue that gave numbers is not deleted
+    QueueSeen:
+      type: object
+      additionalProperties: false
+      required: [number, seen]
+      properties:
+        number: { type: integer }
+        seen: { type: integer }
+    Queue:
+      type: object
+      description: As in GET /api/resultados/fila.php (docs/results-api.md)
+      additionalProperties: false
+      required: [event, id, name, open, opens_at_ms, closes_at_ms, allows_swap, allows_multiple, calls_while_waiting, wait_seconds]
+      properties:
+        event:
+          type: object
+          additionalProperties: false
+          required: [id, title, finished]
+          properties:
+            id: { type: string }
+            title: { type: string }
+            finished: { type: boolean }
+        id: { type: integer }
+        name: { type: string }
+        open: { type: boolean }
+        opens_at_ms: { type: [integer, 'null'] }
+        closes_at_ms: { type: [integer, 'null'] }
+        allows_swap: { type: boolean }
+        allows_multiple: { type: boolean }
+        calls_while_waiting: { type: boolean }
+        wait_seconds: { type: [integer, 'null'] }
+    QueueChange:
+      type: object
+      description: One line of the history
+      additionalProperties: false
+      required: [id, at_ms, who, action, number, car, from, to, new_number]
+      properties:
+        id: { type: integer }
+        at_ms: { type: integer }
+        who: { type: [string, 'null'] }
+        action: { enum: [taken, gave_up, swapped, status, undone, created, configured, deleted, access, other] }
+        number: { type: [integer, 'null'] }
+        car: { type: [integer, 'null'] }
+        from: { oneOf: [{ $ref: '#/components/schemas/QueueStatus' }, { type: 'null' }] }
+        to: { oneOf: [{ $ref: '#/components/schemas/QueueStatus' }, { type: 'null' }] }
+        new_number: { type: [integer, 'null'], description: With swapped }
+    QueueManaged:
+      type: object
+      additionalProperties: false
+      required: [queue, version, server_time_ms, state, content]
+      properties:
+        queue: { $ref: '#/components/schemas/Queue' }
+        version: { type: integer }
+        server_time_ms: { type: integer }
+        state: { type: string }
+        content:
+          description: Null when nothing changed since the "state" that was sent
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [numbers, history, notices, teams]
+              properties:
+                numbers:
+                  type: array
+                  description: Every number ever given, in order
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [number, car, team, status, seen, taken_at_ms, called_at_ms, until_ms]
+                    properties:
+                      number: { type: integer }
+                      car: { type: integer }
+                      team: { type: [string, 'null'] }
+                      status: { $ref: '#/components/schemas/QueueStatus' }
+                      seen: { type: integer, description: 'Changes with every change of the number; sent back with an action' }
+                      taken_at_ms: { type: [integer, 'null'] }
+                      called_at_ms: { type: [integer, 'null'] }
+                      until_ms: { type: [integer, 'null'], description: 'at_door: until when the car may arrive' }
+                history:
+                  type: array
+                  description: The last changes, newest first
+                  items: { $ref: '#/components/schemas/QueueChange' }
+                notices:
+                  type: array
+                  description: What became of the last phone notifications of the numbers still open
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [number, kind, state, at_ms]
+                    properties:
+                      number: { type: integer }
+                      kind: { enum: [coming_up, called] }
+                      state: { enum: [pending, sent, no_subscriber, failed] }
+                      at_ms: { type: integer }
+                teams:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [car, team]
+                    properties:
+                      car: { type: integer }
+                      team: { type: string }
+    QueueManagerOutcome:
+      type: object
+      additionalProperties: false
+      required: [outcome, reason, message, last_change, view]
+      properties:
+        outcome: { enum: [done, refused] }
+        reason: { $ref: '#/components/schemas/QueueReason' }
+        message: { type: [string, 'null'], description: In Portuguese }
+        last_change:
+          description: When refused, the last thing that happened to that number
+          oneOf: [{ $ref: '#/components/schemas/QueueChange' }, { type: 'null' }]
+        view: { $ref: '#/components/schemas/QueueManaged' }
+    QueueTeamNumber:
+      type: object
+      additionalProperties: false
+      required: [number, status, seen, until_ms]
+      properties:
+        number: { type: integer }
+        status: { $ref: '#/components/schemas/QueueStatus' }
+        seen: { type: integer }
+        until_ms: { type: [integer, 'null'] }
+    QueueTeam:
+      type: object
+      additionalProperties: false
+      required: [queue, version, server_time_ms, car, team, numbers, last_ended]
+      properties:
+        queue: { $ref: '#/components/schemas/Queue' }
+        version: { type: integer }
+        server_time_ms: { type: integer }
+        car: { type: integer }
+        team: { type: [string, 'null'] }
+        numbers: { type: array, items: { $ref: '#/components/schemas/QueueTeamNumber' }, description: The open ones }
+        last_ended:
+          description: What became of the last one that ended
+          oneOf: [{ $ref: '#/components/schemas/QueueTeamNumber' }, { type: 'null' }]
+    QueueTeamOutcome:
+      type: object
+      additionalProperties: false
+      required: [outcome, reason, message, view]
+      properties:
+        outcome: { enum: [done, refused] }
+        reason: { $ref: '#/components/schemas/QueueReason' }
+        message: { type: [string, 'null'] }
+        view: { $ref: '#/components/schemas/QueueTeam' }
+    QueueValues:
+      type: object
+      required: [name, mode, opens_at, closes_at, allows_swap, allows_multiple, calls_while_waiting, wait_seconds]
+      properties:
+        name: { type: string, maxLength: 45 }
+        mode: { enum: [closed, open, opens_at, closes_at] }
+        opens_at: { type: [string, 'null'], description: '2027-03-31T08:00, on the clock of São Paulo' }
+        closes_at: { type: [string, 'null'] }
+        allows_swap: { type: boolean }
+        allows_multiple: { type: boolean }
+        calls_while_waiting: { type: boolean }
+        wait_seconds: { type: [integer, 'null'], minimum: 10, maximum: 36000 }
+    QueueSettings:
+      allOf:
+        - $ref: '#/components/schemas/QueueValues'
+        - type: object
+          required: [id, seen, numbers_given]
+          properties:
+            id: { type: integer }
+            seen: { type: string }
+            numbers_given: { type: integer }
+    QueueSettingsOutcome:
+      type: object
+      additionalProperties: false
+      required: [outcome, reason, message, queues]
+      properties:
+        outcome: { enum: [done, refused] }
+        reason: { $ref: '#/components/schemas/QueueReason' }
+        message: { type: [string, 'null'] }
+        queues: { type: array, items: { $ref: '#/components/schemas/QueueSettings' } }
     Error:
       type: object
       additionalProperties: false
