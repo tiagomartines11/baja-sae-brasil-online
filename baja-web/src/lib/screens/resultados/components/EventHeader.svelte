@@ -81,6 +81,12 @@
 		padding: 12px 0;
 		color: var(--link);
 	}
+	@media (max-width: 411px) {
+		header {
+			/* There the dates and place take two lines. */
+			min-height: 148px;
+		}
+	}
 	@media (min-width: 600px) {
 		header {
 			min-height: 84px;

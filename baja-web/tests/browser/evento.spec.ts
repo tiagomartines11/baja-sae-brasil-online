@@ -48,10 +48,12 @@ test("the clock is there on both sites, the notifications only on Baja's", async
 
 test('nothing moves while the event is on its way, and it fits in every window', async ({ page, site, isMobile }) => {
 	await page.route('**/api/resultados/**', async (route) => {
-		await new Promise((done) => setTimeout(done, 400));
+		// Longer than 500 ms: for that long after a window changes size, the
+		// browser does not report what moves.
+		await new Promise((done) => setTimeout(done, 700));
 		await route.continue();
 	});
-	for (const width of isMobile ? [320, 412] : [768, 1366]) {
+	for (const width of isMobile ? [320, 360, 412] : [768, 1366]) {
 		await resizeWindow(page, width);
 		await page.goto(`/evento?evt=${site.event}`);
 		await expect(page.getByRole('link', { name: 'Ver os resultados' })).toBeVisible();
