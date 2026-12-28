@@ -20,7 +20,8 @@ type DraftSaved = components['schemas']['DraftSaved'];
 /** What the API gives for a form, whichever form it is. */
 export interface FormToFill {
 	form: Form;
-	privacy: Agreement;
+	/** Null: this form has no notice of its own to agree to. */
+	privacy: Agreement | null;
 	answers: Record<string, unknown>;
 	saved: LastSave;
 	kept: string[];
@@ -40,7 +41,7 @@ const SAVE_AFTER_MS = 1200;
 
 export class FormDraft {
 	readonly form: Form;
-	readonly privacy: Agreement;
+	readonly privacy: Agreement | null;
 	readonly cpf: string | null;
 	states: FieldStates = $state({});
 	/** What is wrong, by question code. */
@@ -54,6 +55,7 @@ export class FormDraft {
 	#askedFor = $state.raw<Record<string, string>>({});
 	readonly #path: string;
 	readonly #query: string;
+	readonly #savesDrafts: boolean;
 	#revision: number | null;
 	#isDirty = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,14 +64,16 @@ export class FormDraft {
 	/**
 	 * @param path of the API, e.g. "/volunteer/signup"; the draft goes to `${path}/draft`
 	 * @param query "?event=..." when the form belongs to an event
+	 * @param savesDrafts false for a short form: only "Enviar" saves it
 	 */
-	constructor(toFill: FormToFill, path: string, query = '') {
+	constructor(toFill: FormToFill, path: string, query = '', savesDrafts = true) {
 		this.form = toFill.form;
 		this.privacy = toFill.privacy;
 		this.cpf = toFill.cpf ?? null;
 		this.states = fieldStates(toFill.form, toFill.answers, toFill.kept);
 		this.#path = path;
 		this.#query = query;
+		this.#savesDrafts = savesDrafts;
 		this.#revision = toFill.saved?.revision ?? null;
 		if (toFill.saved?.is_draft) this.status = { kind: 'saved', at: toFill.saved.at };
 	}
@@ -83,7 +87,7 @@ export class FormDraft {
 	get statusText(): string {
 		switch (this.status.kind) {
 			case 'nothing':
-				return 'Suas respostas são salvas enquanto você preenche.';
+				return this.#savesDrafts ? 'Suas respostas são salvas enquanto você preenche.' : 'As respostas só são salvas quando você envia.';
 			case 'saving':
 				return 'Salvando…';
 			case 'saved':
@@ -125,7 +129,7 @@ export class FormDraft {
 		}
 		this.#isDirty = true;
 		clearTimeout(this.#timer);
-		this.#timer = setTimeout(() => void this.save(), SAVE_AFTER_MS);
+		if (this.#savesDrafts) this.#timer = setTimeout(() => void this.save(), SAVE_AFTER_MS);
 	}
 
 	/** They are done with this field, for now. A blank one waits for "Enviar". */
@@ -145,7 +149,7 @@ export class FormDraft {
 	}
 
 	async #saveNow(): Promise<void> {
-		if (!this.#isDirty || this.status.kind === 'outdated') return;
+		if (!this.#savesDrafts || !this.#isDirty || this.status.kind === 'outdated') return;
 		this.#isDirty = false;
 		this.status = { kind: 'saving' };
 		try {
@@ -211,7 +215,7 @@ export class FormDraft {
 			await this.#queue;
 			const answer = await session.send<Answer>('POST', `${this.#path}${this.#query}`, {
 				version_id: this.form.version_id,
-				privacy_id: this.privacy.id,
+				...(this.privacy === null ? {} : { privacy_id: this.privacy.id }),
 				answers: answersToSend(this.form, this.states, this.#askedFor),
 				...more
 			});

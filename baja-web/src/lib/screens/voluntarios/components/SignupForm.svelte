@@ -153,7 +153,7 @@
 		<Rules reply={rulesReply} />
 		{#each commitments as question (question.code)}<Field {question} {draft} />{/each}
 
-		<AgreementText agreement={draft.privacy} />
+		{#if draft.privacy !== null}<AgreementText agreement={draft.privacy} />{/if}
 		<!-- Always as tall, whatever it says. -->
 		<p class="status" class:bad={draft.status.kind === 'failed' || draft.status.kind === 'outdated'} role="status">
 			<span>{draft.statusText}</span>

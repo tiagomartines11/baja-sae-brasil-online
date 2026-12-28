@@ -50,6 +50,21 @@ export async function openAs(page: Page, username: string, address = '/voluntari
 	await expect(page).toHaveURL(new RegExp(`${address.replace(/[?/]/g, '\\$&')}`));
 }
 
+// ---- The selection of a round, which HR prepares ----------------------------
+
+export const STEPS = '/gestao/voluntarios/selecao?prog=BAJA';
+export const roundPicker = (page: Page) => page.getByRole('combobox', { name: 'Rodada', exact: true });
+
+/** Opens one step of a round the way HR does: the tab, the round, the step. */
+export async function openStep(page: Page, who: string, info: TestInfo, round: string, step?: string) {
+	await openAs(page, accountOf(who, info), STEPS);
+	await roundPicker(page).selectOption({ label: `Nacional da Seleção de ${info.project.name}: ${round}` });
+	await expect(page).toHaveURL(/rodada=\d+/);
+	if (step === undefined) return;
+	await page.getByRole('listitem').getByRole('link', { name: step, exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1, name: step })).toBeVisible();
+}
+
 /** What every sign-up needs: a part, one afternoon, the commitment. */
 export async function fillSignup(page: Page) {
 	await page.getByLabel('Competição').check();

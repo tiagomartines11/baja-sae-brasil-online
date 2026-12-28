@@ -10,6 +10,7 @@ use Baja\Api\App\Request;
 use Baja\Api\App\Profile\CardView;
 use Baja\Pessoa\Recusado;
 use Baja\Voluntario\AceiteRegras;
+use Baja\Voluntario\EstadoPublico;
 use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
 
@@ -21,6 +22,7 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
  *     PUT  signup/draft      as they go
  *     POST signup            "Enviar", the first time or to change it
  *     POST signup/withdraw   leaves one part of the event, or all of it
+ *     POST signup/confirm    "Confirmar que vou", for who got a place
  */
 final class SignupEndpoints
 {
@@ -38,6 +40,7 @@ final class SignupEndpoints
             $endpoint('PUT', '/draft', self::saveDraft(...)),
             $endpoint('POST', '', self::send(...)),
             $endpoint('POST', '/withdraw', self::withdraw(...)),
+            $endpoint('POST', '/confirm', self::confirm(...)),
         ];
     }
 
@@ -54,6 +57,8 @@ final class SignupEndpoints
             return null;
         }
         $campaign = $area->services->campanhas->ler($campaignId);
+        // Empty for everybody until the result is published.
+        $items = $area->services->itens->listas(array_column($signup['candidaturas'], 'candidatura_id'));
         return [
             'event' => ['code' => $campaign['codigo'], 'name' => $campaign['nome']],
             // Closed, the answers cannot change. Withdrawing still can.
@@ -64,8 +69,23 @@ final class SignupEndpoints
             'has_unsent_changes' => $signup['estado'] !== 'rascunho' && ($signup['envio']['estado'] ?? null) === 'rascunho',
             'parts' => array_map(static fn(array $c): array => [
                 'code' => $c['codigo'], 'name' => $c['nome'], 'state' => $c['estado'], 'label' => $c['rotulo'], 'contact' => $c['contato'],
+                'explanation' => $c['explicacao'],
+                'confirm' => ($item = self::toConfirm($items[$c['candidatura_id']] ?? [])) === null ? null : ['deadline' => VolunteerArea::moment($item['prazo']), 'is_late' => $item['atrasado']],
+                'to_do' => ItemEndpoints::toDo($area, $items[$c['candidatura_id']] ?? []),
             ], $signup['candidaturas']),
         ];
+    }
+
+    /**
+     * Of what a person with a place still has to do, the confirmation of the
+     * place; null when it is done, or when HR does not ask for one.
+     *
+     * @param list<array<string, mixed>> $items see Itens::da()
+     * @return array<string, mixed>|null
+     */
+    private static function toConfirm(array $items): ?array
+    {
+        return array_values(array_filter($items, static fn(array $i): bool => $i['tipo'] === 'confirmacao' && !$i['feito']))[0] ?? null;
     }
 
     private static function open(VolunteerArea $area, Request $request): array
@@ -155,6 +175,31 @@ final class SignupEndpoints
             }
         } catch (Recusado $refused) {
             throw $refused->motivo === Recusado::ESTADO ? new ApiError(409, ApiError::NOT_POSSIBLE_NOW, 'Esta parte do evento já terminou, então não dá mais para desistir dela.') : $refused;
+        }
+        return ['signup' => self::status($area, $campaignId, $personId)];
+    }
+
+    /**
+     * {"part": "presencial"}. Confirming twice is not an error: they may have
+     * the page open on the phone and on the computer.
+     *
+     * Before the result is published everybody gets the same refusal, so that
+     * trying it does not tell anybody whether they were selected.
+     */
+    private static function confirm(VolunteerArea $area, Request $request): array
+    {
+        $campaignId = (int) $area->campaign($request->query['event'])['campanha_id'];
+        $personId = $area->person($request);
+        $part = $request->body['part'] ?? null;
+        if (!is_string($part)) {
+            throw ApiError::invalidFields(['part' => 'Diga que parte quer confirmar.']);
+        }
+        // Looked up among the person's own, so nobody can name another's.
+        $own = array_column($area->services->inscricoes->ler($campaignId, $personId)['candidaturas'] ?? [], null, 'codigo')[$part] ?? throw new Recusado(Recusado::NAO_EXISTE, 'Inscrição não encontrada.');
+        if ($own['estado'] !== EstadoPublico::CONFIRMADO->value) {
+            $item = self::toConfirm($area->services->itens->da($own['candidatura_id']))
+                ?? throw new ApiError(409, ApiError::NOT_POSSIBLE_NOW, 'Não dá para confirmar por aqui agora. Recarregue a página.');
+            $area->services->itens->confirmar($item['item_id'], $own['candidatura_id']);
         }
         return ['signup' => self::status($area, $campaignId, $personId)];
     }

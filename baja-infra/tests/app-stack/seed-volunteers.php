@@ -118,6 +118,35 @@ foreach (['celular', 'computador'] as $device) {
     array_splice($base['campanhas'], 1, 0, [$prepared + $base['campanhas'][1]]);
     $signup['campanhas'][] = $prepared + ['estado' => 'rascunho', 'publico' => 'nao_formados'] + $signup['campanhas'][0];
 }
+// An event for each device, whose selection HR prepares. A round for each test
+// that changes something, because they all run at the same time.
+// The form asks when people are free only for "presencial", so only there somebody can be selected.
+const ROUNDS = ['presencial' => 'Oficinas', 'competicao' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem', 'abertura' => 'Abertura', 'provas' => 'Provas', 'encerramento' => 'Encerramento', 'graduados' => 'Graduados', 'comissarios' => 'Comissários'];
+// Read before anything is copied: each copy goes in front of the one it was made from.
+$models = [$base['campanhas'][1]['rodadas'], $signup['campanhas'][0]['rodadas']];
+foreach (['celular', 'computador'] as $device) {
+    $selection = ['codigo' => "teste-selecao-$device", 'nome' => "Nacional da Seleção de $device"];
+    $named = static fn(array $round): array => array_map(static fn(string $code): array => ['codigo' => $code, 'nome' => ROUNDS[$code]] + $round, array_keys(ROUNDS));
+    [$place, $reports] = $models[0];
+    array_splice($base['campanhas'], 1, 0, [$selection + ['rodadas' => [...$named($place), $reports]] + $base['campanhas'][1]]);
+    [$place, $reports] = $models[1];
+    $signup['campanhas'][] = $selection + ['rodadas' => [...$named($place), $reports]] + $signup['campanhas'][0];
+}
+// And one whose selection HR runs, approves and publishes. Reports have no day, so there can be several rounds of them.
+// In the third one the result is out, and HR calls people from the waitlist.
+const CHOICE = ['relatorios' => 'Relatórios', 'custos' => 'Relatório de custos', 'projeto' => 'Relatório de projeto'];
+foreach (['celular', 'computador', 'celular', 'computador'] as $n => $device) {
+    $choice = $n < 2 ? ['codigo' => "teste-escolha-$device", 'nome' => "Nacional da Escolha de $device"] : ['codigo' => "teste-espera-$device", 'nome' => "Nacional da Espera de $device"];
+    foreach ([&$base['campanhas'], &$signup['campanhas']] as $i => &$campaigns) {
+        [$place, $reports] = $models[$i];
+        $rounds = [['nome' => 'Etapa presencial'] + $place];
+        foreach (CHOICE as $code => $name) {
+            $rounds[] = ['codigo' => $code, 'nome' => $name] + $reports;
+        }
+        array_splice($campaigns, $i === 0 ? 1 : count($campaigns), 0, [$choice + ['rodadas' => $rounds] + $campaigns[1 - $i]]);
+    }
+    unset($campaigns);
+}
 $signup['campanhas'][0]['publico'] = 'formados';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
@@ -167,7 +196,7 @@ $newcomer = static fn(string $username, string $name): int => $s->contas->criar(
 /**
  * They asked to be a volunteer. teams: a text is a "Sim" with it, and without it a plain "Não".
  *
- * @param array{teams?: string|array<string, mixed>, cpf?: string, studying?: bool} $change
+ * @param array{teams?: string|array<string, mixed>, cpf?: string, studying?: bool, graduated?: int} $change
  */
 $register = static function (int $person, array $change = []) use ($s): void {
     $screen = $s->voluntariado->situacao($person, PROGRAM);
@@ -175,7 +204,7 @@ $register = static function (int $person, array $change = []) use ($s): void {
     $cards = [];
     foreach ([
         'contato' => ['telefone' => '11 90000-0000'], 'identificacao' => isset($change['cpf']) ? ['cpf' => $change['cpf']] : ['sem_cpf' => true],
-        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => 'Universidade de Teste', 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : 2020]]],
+        'formacao' => ['formacoes' => [['nivel' => 'graduacao', 'curso' => null, 'escola' => 'Universidade de Teste', 'concluida' => !($change['studying'] ?? false), 'ano' => ($change['studying'] ?? false) ? (int) date('Y') + 2 : $change['graduated'] ?? 2020]]],
         'equipes' => is_string($change['teams'] ?? null) ? ['tem_vinculo' => true, 'texto' => $change['teams']] : $change['teams'] ?? ['tem_vinculo' => false],
     ] as $card => $data) {
         $cards[$card] = ['versao' => $versions[$card], 'dados' => $data];
@@ -197,6 +226,14 @@ $signUp = static fn(int $person, array $change = []): int => (int) $signUpFor($c
 /** HR read what they answered about teams, and it is no impediment. */
 $clear = static fn(int $person) => $s->relacoes->semImpedimento(PROGRAM, [$s->relacoes->ler($person, PROGRAM)['relacao_id']], $hr);
 $registration = static fn(int $person): int => (int) $db->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE programa_id = ? AND pessoa_id = ?', [PROGRAM, $person]);
+/** Without this item nobody can confirm, and the result cannot be published. */
+$canConfirm = static fn(int $round) => $s->itens->salvar($round, 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
+/** Runs the selection of a round, approves it and publishes it. */
+$publish = static function (int $round) use ($s, $hr): void {
+    $selection = $s->selecoes->rodar($round, $hr);
+    $s->selecoes->aprovar($selection, $hr, $s->selecoes->ler($selection, $hr)['impressao']);
+    $s->publicacao->publicar($round, $hr);
+};
 /** Somebody from an old spreadsheet: approved, and never opened the site. */
 $onFile = static function (string $name, string $email) use ($s, $db): int {
     $person = $s->pessoas->criar(['nome' => $name, 'telefone' => '11 90000-0000'], 'manual');
@@ -295,11 +332,13 @@ foreach (['celular', 'computador'] as $device) {
         $s->candidaturas->mudar($candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
     }
 
-    // Selected inside for both parts of the event whose sign-up closed. One of them is published, at the end.
-    $register($late = $newcomer($u('encerrada'), 'Célia de Teste'));
-    foreach ($signUpFor($closedEvent, $late) as $candidacy) {
-        foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
-            $s->candidaturas->mudar((int) $candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
+    // All selected inside for both parts of the event whose sign-up closed. One of them is published, at the end.
+    foreach (['encerrada' => 'Célia de Teste', 'confirma' => 'Vanda de Teste', 'confirma2' => 'Vitor de Teste'] as $who => $name) {
+        $register($late = $newcomer($u($who), $name));
+        foreach ($signUpFor($closedEvent, $late) as $candidacy) {
+            foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
+                $s->candidaturas->mudar((int) $candidacy, $state, 'selecao', 'Motivo interno que ninguém pode ler');
+            }
         }
     }
 
@@ -353,6 +392,114 @@ foreach (['celular', 'computador'] as $device) {
     foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
         $register($newcomer($u($who), "$name de $device"));
     }
+    // Three who signed up for the event whose selection HR prepares. Then it closes.
+    $preparing = $s->campanhas->id("teste-selecao-$device");
+    $asking = [];
+    foreach (['pedido1' => 'Saulo Solicitado', 'pedido2' => 'Selma Solicitada'] as $who => $name) {
+        $register($asked = $newcomer($u($who), "$name $device"));
+        $asking[$who] = [$asked, $signUpFor($preparing, $asked, ['rodadas' => [...array_keys(ROUNDS), 'relatorios']])];
+    }
+    $register($recent = $newcomer($u('regra'), "Raul Recente $device"), ['graduated' => (int) date('Y') - 1]);
+    $asking['regra'] = [$recent, $signUpFor($preparing, $recent, ['rodadas' => ['presencial']])];
+    $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $preparing]);
+    // The rounds where the demand is written have the hours of a normal day. One has a small limit.
+    $round = static fn(string $code): int => $s->rodadas->idDaRodada("teste-selecao-$device", $code);
+    foreach (['abertura', 'provas', 'encerramento', 'presencial', 'graduados', 'comissarios'] as $code) {
+        $s->ajustes->mudarHoras($round($code), '08:00', '18:00', $hr);
+    }
+    $s->ajustes->mudarLimite($round('abertura'), 10, $hr);
+    // Two rounds of one event, which no other round here belongs to: the page of the whole event adds up exactly these two.
+    foreach (['graduados', 'comissarios'] as $code) {
+        $s->rodadas->gravarEvento($round($code), $device === 'celular' ? '24BR' : '25BR');
+    }
+    // Two approved people HR may appoint as leaders. The second never opened the site.
+    $register($leader = $newcomer($u('lidera'), "Lara Liderança de $device"));
+    $s->analiseCadastros->aprovar($registration($leader), $s->cadastros->idDoCodigo('cargo', PROGRAM, 'juiz'), $hr, semCpf: true);
+    $onFile("Nilo Liderança de $device", "nilo-$device@exemplo.invalid");
+    // "Oficinas" has its result out. Both got a place in Projeto, and only Saulo confirmed. Livia leads it.
+    // Raul graduated too recently for its rule, and reads that.
+    $out = $round('presencial');
+    $assistant = $s->cadastros->idDoCodigo('cargo', PROGRAM, 'assessor');
+    foreach ($asking as [$asked]) {
+        $s->analiseCadastros->aprovar($registration($asked), $assistant, $hr, semCpf: true);
+    }
+    $s->rodadas->gravarEvento($out, '26BR');
+    $canConfirm($out);
+    $s->ajustes->mudarLimite($out, 10, $hr);
+    $s->regras->publicar($s->regras->salvar($out, ['elegibilidade' => [['tipo' => 'formado_ha', 'anos' => 3, 'texto_publico' => 'Quem se formou há menos de 3 anos não participa desta parte.']]], $hr), $hr);
+    $project = (int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$out, 'projeto']);
+    $s->demandas->salvar($out, null, ['atividades' => [$project], 'dia' => $firstDay, 'quantidade' => 2, 'inicio' => '13:00', 'fim' => '18:00'], $hr);
+    $publish($out);
+    $s->candidatos->decidir((int) $asking['pedido1'][1]['presencial'], EstadoCandidatura::CONFIRMADO, 'Confirmou por telefone', $hr);
+    $register($leads = $newcomer($u('lider'), "Livia Líder de $device"));
+    $s->analiseCadastros->aprovar($registration($leads), $assistant, $hr, semCpf: true);
+    $s->lideres->nomear($project, $leads, $hr);
+    // The five of the event whose selection HR runs. Two places: Ana and Beto have them by the priorities, and Cris waits. Nobody read what
+    // Dani answered about teams, so HR has to decide. Enzo graduated too recently.
+    $choosing = $s->campanhas->id("teste-escolha-$device");
+    foreach (['escolha1' => ['Ana Antiga', 2009], 'escolha2' => ['Beto Bastante', 2013], 'escolha3' => ['Cris Corrente', 2018], 'escolha4' => ['Dani Dividida', 2019], 'escolha5' => ['Enzo Estreante', (int) date('Y') - 1]] as $who => [$name, $year]) {
+        $register($person = $newcomer($u($who), "$name $device"), ['graduated' => $year] + ($who === 'escolha4' ? ['teams' => 'Ajudei a Equipe Inventada.'] : []));
+        $signUpFor($choosing, $person, ['rodadas' => ['presencial', ...array_keys(CHOICE)]]);
+        $s->analiseCadastros->aprovar($registration($person), $assistant, $hr, semCpf: true);
+    }
+    $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $choosing]);
+    foreach (['presencial', ...array_keys(CHOICE)] as $code) {
+        $canConfirm($s->rodadas->idDaRodada("teste-escolha-$device", $code));
+        $s->rodadas->gravarEvento($chosenRound = $s->rodadas->idDaRodada("teste-escolha-$device", $code), '26BR');
+        $code === 'presencial' && $s->ajustes->mudarHoras($chosenRound, '08:00', '18:00', $hr);
+        $s->ajustes->mudarLimite($chosenRound, 2, $hr);
+        $s->regras->publicar($s->regras->salvar($chosenRound, [
+            'elegibilidade' => [['tipo' => 'formado_ha', 'anos' => 3, 'texto_publico' => 'Quem se formou há menos de 3 anos não participa desta parte.']],
+            'prioridades' => [['nome' => 'Formados há muito tempo', 'formula' => '$ano_formatura <= 2010'], ['nome' => 'Formados há algum tempo', 'formula' => '$ano_formatura <= 2015']],
+        ], $hr), $hr);
+        $s->demandas->salvar($chosenRound, null, [
+            'atividades' => [(int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$chosenRound, $code === 'presencial' ? 'projeto' : 'relatorio'])],
+            // One more place than the limit lets in, in one of them: Cris waits, and fits it.
+            'quantidade' => $code === 'projeto' ? 3 : 2,
+        ] + ($code === 'presencial' ? ['dia' => $firstDay, 'inicio' => '13:00', 'fim' => '18:00'] : []), $hr);
+    }
+    // The three of the event whose result is out. Alba has the only place. Bento waits, and so does Clara, who says now that she graduated
+    // last year. Then the rounds got room for more: two places on the first day and one on the last, or one more report to read.
+    $calling = $s->campanhas->id("teste-espera-$device");
+    $three = [];
+    foreach (['espera1' => ['Alba Aceita', 2009], 'espera2' => ['Bento Benquisto', 2013], 'espera3' => ['Clara Corrigida', 2018]] as $who => [$name, $year]) {
+        $register($three[$who] = $newcomer($u($who), "$name $device"), ['graduated' => $year]);
+        $signUpFor($calling, $three[$who], ['rodadas' => ['presencial', ...array_keys(CHOICE)], 'quando' => ['periodos' => array_map(static fn(string $date): array => ['inicio' => "$date 08:00", 'fim' => "$date 20:00"], [$firstDay, $lastDay])]]
+            // Alba said what she eats already, and has to confirm it once she has a place.
+            + ($who === 'espera1' ? ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]] : []));
+        $s->analiseCadastros->aprovar($registration($three[$who]), $assistant, $hr, semCpf: true);
+    }
+    $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $calling]);
+    foreach (['presencial', ...array_keys(CHOICE)] as $code) {
+        $s->rodadas->gravarEvento($calledRound = $s->rodadas->idDaRodada("teste-espera-$device", $code), '26BR');
+        $code === 'presencial' && $s->ajustes->mudarHoras($calledRound, '08:00', '18:00', $hr);
+        $s->ajustes->mudarLimite($calledRound, 1, $hr);
+        $s->regras->publicar($s->regras->salvar($calledRound, [
+            'elegibilidade' => [['tipo' => 'formado_ha', 'anos' => 3, 'texto_publico' => 'Quem se formou há menos de 3 anos não participa desta parte.']],
+            'prioridades' => [['nome' => 'Formados há muito tempo', 'formula' => '$ano_formatura <= 2010'], ['nome' => 'Formados há algum tempo', 'formula' => '$ano_formatura <= 2015']],
+        ], $hr), $hr);
+        $activity = (int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$calledRound, $code === 'presencial' ? 'projeto' : 'relatorio']);
+        $need = static fn(int $people, ?string $date = null): int => $s->demandas->salvar($calledRound, null, ['atividades' => [$activity], 'quantidade' => $people] + ($date === null ? [] : ['dia' => $date, 'inicio' => '13:00', 'fim' => '18:00']), $hr);
+        $code === 'presencial' ? $need(1, $firstDay) : $need(1);
+        $canConfirm($calledRound);
+        // In one of them there is more to do than confirming. The deadline of the shirt was yesterday.
+        if ($code === 'projeto') {
+            $s->itens->salvar($calledRound, 'alimentacao', ['nome' => 'Restrições alimentares', 'tipo' => 'perguntas', 'formulario' => 'alimentacao', 'ordem' => 2, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
+            $s->itens->salvar($calledRound, 'camiseta', ['nome' => 'Camiseta e hotel', 'tipo' => 'perguntas', 'formulario' => 'camiseta', 'ordem' => 3, 'prazo' => $day('-1 day') . ' 23:59:59'], $hr->getUserId());
+            $s->itens->salvar($calledRound, 'termo', ['nome' => 'Termo de voluntariado', 'tipo' => 'documento', 'texto' => 'termo', 'ordem' => 4, 'prazo' => $day('+30 days') . ' 23:59:59'], $hr->getUserId());
+            $s->itens->salvar($calledRound, 'camiseta-entregue', ['nome' => 'Camiseta entregue', 'tipo' => 'equipe', 'ordem' => 5], $hr->getUserId());
+        }
+        $publish($calledRound);
+        $s->ajustes->mudarLimite($calledRound, 3, $hr);
+        if ($code === 'presencial') {
+            $need(2, $firstDay);
+            $need(1, $lastDay);
+        } else {
+            $need(1);
+        }
+    }
+    $db->executar('UPDATE pessoa_formacao SET ano_conclusao = ? WHERE pessoa_id = ?', [(int) date('Y') - 1, $three['espera3']]);
+
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');
     $waiting('ultimodia', 'Eva Escalada');

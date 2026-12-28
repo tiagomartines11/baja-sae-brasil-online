@@ -25,12 +25,23 @@ final class Endpoints
             ...Volunteer\ArrivalEndpoints::all(),
             ...Volunteer\RegistrationEndpoints::all(),
             ...Volunteer\SignupEndpoints::all(),
+            ...Volunteer\ItemEndpoints::all(),
             ...Hr\RegistrationEndpoints::all(),
             ...Hr\PersonEndpoints::all(),
             ...Hr\HistoryEndpoints::all(),
             ...Hr\RelationEndpoints::all(),
             ...Hr\EventEndpoints::all(),
             ...Hr\DuplicateEndpoints::all(),
+            ...Hr\RoundEndpoints::all(),
+            ...Hr\RequestEndpoints::all(),
+            ...Hr\RuleEndpoints::all(),
+            ...Hr\DemandEndpoints::all(),
+            ...Hr\LeaderEndpoints::all(),
+            ...Hr\PeopleEndpoints::all(),
+            ...Hr\SelectionEndpoints::all(),
+            ...Hr\PublicationEndpoints::all(),
+            ...Hr\WaitlistEndpoints::all(),
+            ...Hr\ItemEndpoints::all(),
         ];
     }
 }

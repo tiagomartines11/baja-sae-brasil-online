@@ -20,15 +20,19 @@ use PHPUnit\Framework\Attributes\Group;
 final class WhoMayTest extends HrApiTestCase
 {
     /** These answer with a list, a number or what there is to choose from, in which a person of another program is not. */
-    private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/duplicates'];
+    private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/duplicates', '/rounds'];
+
+    /** For anybody logged in: what they get is about themselves. */
+    private const OWN = ['/programs', '/demand/mine'];
 
     /**
      * A complete request for each endpoint, so that nothing but the permission
-     * can refuse it. A text is what a GET has after ?prog=.
+     * can refuse it. A text is what a GET has after ?prog=. Where one address
+     * both reads and saves, the saving one is "POST /address".
      *
      * @return array<string, array<string, mixed>|string>
      */
-    private function requests(int $id, int $event, int $pair): array
+    private function requests(int $id, int $event, int $pair, int $round = 0): array
     {
         $seen = ['state' => 'em_analise', 'sent_at' => '2099-01-10T10:00:00-03:00'];
         return [
@@ -67,6 +71,55 @@ final class WhoMayTest extends HrApiTestCase
             '/duplicates' => '',
             '/duplicate' => "&pair=$pair",
             '/duplicate/decide' => ['pair' => $pair, 'decision' => 'different', 'stays' => null],
+            '/rounds' => '',
+            '/round' => "&round=$round",
+            '/round/settings' => "&round=$round",
+            '/round/event' => "&round=$round",
+            'POST /round/event' => ['round' => $round, 'seen' => null, 'event' => '96ZX'],
+            '/round/hours' => ['round' => $round, 'seen' => null, 'hours' => ['from' => '08:00', 'to' => '18:00']],
+            '/round/limit' => ['round' => $round, 'seen' => null, 'limit' => 10],
+            '/round/approvals' => ['round' => $round, 'seen' => 1, 'approvals' => 2],
+            '/round/requests' => "&round=$round",
+            '/round/requests/find' => ['round' => $round, 'text' => 'Ana'],
+            '/round/requests/add' => ['round' => $round, 'signup' => 1, 'asked_by' => 'Texto', 'reason' => 'Texto'],
+            '/round/requests/withdraw' => ['round' => $round, 'request' => 1],
+            '/round/rules' => "&round=$round",
+            'POST /round/rules' => ['round' => $round, 'seen' => null, 'rules' => ['newcomers_percent' => 10]],
+            '/round/rules/publish' => ['round' => $round, 'seen' => null],
+            '/round/demand' => "&round=$round",
+            '/round/demand/event' => "&round=$round",
+            '/round/demand/changes' => "&round=$round&line=1",
+            '/round/demand/save' => ['round' => $round, 'line' => null, 'data' => ['activities' => [1], 'people' => 1, 'day' => '2099-03-20']],
+            '/round/demand/close' => ['round' => $round, 'line' => 1, 'seen' => 'x'],
+            '/round/demand/reopen' => ['round' => $round, 'line' => 1, 'seen' => 'x'],
+            '/round/demand/copy' => ['round' => $round, 'lines' => [1], 'days' => ['2099-03-20']],
+            '/round/default-activity' => ['round' => $round, 'day' => '2099-03-20', 'seen' => null, 'activity' => null, 'limit' => null],
+            '/round/selection' => "&round=$round",
+            '/round/selection/run' => ['round' => $round, 'seen' => null],
+            '/round/selection/people' => ['round' => $round, 'selection' => 1, 'filters' => (object) [], 'page' => 1],
+            '/round/selection/decide' => ['round' => $round, 'selection' => 1, 'people' => [['id' => 1, 'mark' => 'x']], 'decision' => 'espera', 'reason' => 'Texto'],
+            '/round/selection/undo' => ['round' => $round, 'selection' => 1, 'people' => [['id' => 1, 'mark' => 'x']]],
+            '/round/selection/approve' => ['round' => $round, 'selection' => 1, 'mark' => 'x'],
+            '/round/publication' => "&round=$round",
+            '/round/publish' => ['round' => $round, 'name' => 'Texto', 'seen' => ['selected' => 0]],
+            '/round/waitlist' => "&round=$round",
+            '/round/waitlist/people' => ['round' => $round, 'line' => 1, 'filters' => (object) [], 'page' => 1],
+            '/round/waitlist/call' => ['round' => $round, 'person' => 1, 'lines' => [1], 'reason' => 'Texto', 'warnings' => null],
+            '/round/people' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
+            '/round/people/decide' => ['round' => $round, 'person' => 1, 'seen' => 'inscrito', 'to' => 'recusado', 'reason' => 'Texto'],
+            '/round/people/changes' => "&round=$round&person=1",
+            '/round/items' => "&round=$round",
+            '/round/items/totals' => "&round=$round&item=1",
+            '/round/items/people' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
+            '/round/items/person' => "&round=$round&person=1",
+            '/round/items/mark' => ['round' => $round, 'person' => 1, 'item' => 1, 'seen' => 'x', 'done' => true],
+            '/round/items/document' => ['round' => $round, 'person' => 1, 'item' => 1, 'seen' => 'x', 'state' => 'enviado', 'received_on' => null, 'address' => null],
+            '/round/items/deadline' => ['round' => $round, 'person' => 1, 'item' => 1, 'seen' => 'x', 'deadline' => null],
+            '/activity/people' => ['filters' => (object) [], 'page' => 1],
+            '/round/leaders' => "&round=$round",
+            '/round/leaders/find' => ['round' => $round, 'text' => 'Ana'],
+            '/round/leaders/appoint' => ['round' => $round, 'activity' => 1, 'person' => 1],
+            '/round/leaders/remove' => ['round' => $round, 'activity' => 1, 'person' => 1],
         ];
     }
 
@@ -92,26 +145,27 @@ final class WhoMayTest extends HrApiTestCase
         foreach (['volunteer_cpf_reader', 'volunteer_sensitive_reader'] as $role) {
             $this->with($role, 'AERO', 'fora');
         }
-        [$requests, $noOne] = [$this->requests($ana, $this->campanha, $pair), $this->requests(999999999, 999999999, 999999999)];
+        [$requests, $noOne] = [$this->requests($ana, $this->campanha, $pair, $this->rodada), $this->requests(999999999, 999999999, 999999999, 999999999)];
         $checked = 0;
         foreach (Endpoints::all() as $endpoint) {
             $path = substr($endpoint->path, strlen(RegistrationEndpoints::PATH));
-            if (!str_starts_with($endpoint->path, RegistrationEndpoints::PATH . '/') || $path === '/programs') {
+            if (!str_starts_with($endpoint->path, RegistrationEndpoints::PATH . '/') || in_array($path, self::OWN, true)) {
                 continue;
             }
-            $this->assertArrayHasKey($path, $requests, "$path is new: add a request for it above");
+            $key = isset($requests["$endpoint->method $path"]) ? "$endpoint->method $path" : $path;
+            $this->assertArrayHasKey($key, $requests, "$path is new: add a request for it above");
             $call = fn(?\Baja\Api\App\Caller $who, string $program, array|string $request) => $this->ask($endpoint->method, $who, "manage/volunteers$path?prog=$program" . (is_string($request) ? $request : ''), is_string($request) ? null : $request);
 
-            $this->assertRefused(401, 'not_logged_in', $call(null, self::PROGRAM, $requests[$path]));
-            $this->assertRefused(403, 'forbidden', $call($volunteer, self::PROGRAM, $requests[$path]));
-            $this->assertRefused(403, 'forbidden', $call($elsewhere, self::PROGRAM, $requests[$path]));
-            $theirs = $call($elsewhere, 'AERO', $requests[$path]);
+            $this->assertRefused(401, 'not_logged_in', $call(null, self::PROGRAM, $requests[$key]));
+            $this->assertRefused(403, 'forbidden', $call($volunteer, self::PROGRAM, $requests[$key]));
+            $this->assertRefused(403, 'forbidden', $call($elsewhere, self::PROGRAM, $requests[$key]));
+            $theirs = $call($elsewhere, 'AERO', $requests[$key]);
             if (in_array($path, self::LISTS, true)) {
                 $this->assertSame(200, $theirs->status);
                 $this->assertStringNotContainsString('Ana', (string) json_encode($theirs->body), "$path of AERO does not have her");
             } else {
                 $this->assertRefused(403, 'forbidden', $theirs);
-                $this->assertSame($call($elsewhere, 'AERO', $noOne[$path])->body, $theirs->body, $path);
+                $this->assertSame($call($elsewhere, 'AERO', $noOne[$key])->body, $theirs->body, $path);
             }
             $checked++;
         }
@@ -120,6 +174,8 @@ final class WhoMayTest extends HrApiTestCase
         $this->assertSame(0, $this->quantas('pessoa_acesso_restrito'), 'nothing was read');
         $this->assertNull($this->banco->valor('SELECT decisao FROM pessoa_duplicata'), 'nothing was decided');
         $this->assertSame(0, $this->quantas('pessoa_relacao_avaliacao'));
+        $this->assertSame([0, 0, 0], [$this->quantas('voluntario_rodada_mudanca'), $this->quantas('voluntario_pedido_chefe'), $this->quantas('voluntario_regra_versao')], 'nothing about the round changed');
+        $this->assertSame([0, 0], [$this->quantas('voluntario_demanda'), $this->quantas('voluntario_atividade_lider')], 'nor its demand');
     }
 
     /** Somebody with the role in both programs still cannot open Ana as if she were AERO's: her address would say something false. */
@@ -150,6 +206,11 @@ final class WhoMayTest extends HrApiTestCase
         foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation', '/registration/remove-photo'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
+        // They prepare the selection. How many must approve it, and publishing its rules, is HR's.
+        foreach (['/round/approvals', '/round/rules/publish', '/round/leaders/find', '/round/leaders/appoint', '/round/leaders/remove'] as $path) {
+            $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0, $this->rodada)[$path]));
+        }
+        $this->assertSame(200, $this->manage($manager, 'round/limit', $this->requests($ana, 0, 0, $this->rodada)['/round/limit'])->status);
         $this->assertSame('ana', $this->record($manager, $ana)->body['account']['username'], 'nothing was disconnected');
         // Checking the identity gives nobody anything, so the manager may. (This CPF is hers.)
         $this->assertSame(200, $this->manage($manager, 'registration/check-identity', $this->requests($ana, 0, 0)['/registration/check-identity'])->status);
@@ -185,9 +246,9 @@ final class WhoMayTest extends HrApiTestCase
     /** voluntario.manage exists on events too, but registrations are of a program: each endpoint must ask there. */
     public function testEveryEndpointAsksForAVolunteerPermission(): void
     {
-        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE]);
+        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE, Permission::VOLUNTARIO_DEMAND]);
         foreach (Endpoints::all() as $endpoint) {
-            if (str_starts_with($endpoint->path, RegistrationEndpoints::PATH) && $endpoint->path !== RegistrationEndpoints::PATH . '/programs') {
+            if (str_starts_with($endpoint->path, RegistrationEndpoints::PATH) && !in_array(substr($endpoint->path, strlen(RegistrationEndpoints::PATH)), self::OWN, true)) {
                 $this->assertContains($endpoint->access->name, $permissions, $endpoint->path);
                 $this->assertArrayHasKey('prog', $endpoint->parameters(), $endpoint->path);
             }
