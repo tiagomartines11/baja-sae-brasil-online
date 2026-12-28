@@ -99,6 +99,7 @@ final class HomeTest extends RbacPageTestCase
             'volunteer HR' => ['volunteer_hr', $program, ['admin_usuarios.php']],
             'reader of CPFs' => ['volunteer_cpf_reader', $program, []],
             'reader of diets' => ['volunteer_sensitive_reader', $program, []],
+            'includer of people who never signed up' => ['volunteer_late_includer', $program, []],
         ];
     }
 
