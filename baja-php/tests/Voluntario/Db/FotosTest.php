@@ -300,6 +300,21 @@ final class FotosTest extends InscricaoDbTestCase
     }
 
     /** @return array{0: int, 1: string} what the daily command answers, and what it prints */
+    /**
+     * SAE says 1000 days for whoever does nothing. Ana sent a photo and never
+     * did anything else, so her whole record goes, and the photo with it.
+     * TRYING IT OUT counts her, and her files are still there: the database
+     * can take back what it did, a deleted file cannot come back.
+     */
+    public function testAnInactivePersonsPhoto(): void
+    {
+        $this->enviar($this->novata('Ana Teste'), 'red');
+        $this->s->retencao->definir('pessoa', 1000, null);
+        $this->clock->moveTo('2110-01-01 03:00:00');
+        $this->assertSame([1, 2], [$this->s->retencao->aplicar(false)['pessoa']['linhas'], $this->arquivos()]);
+        $this->assertSame([1, 0], [$this->s->retencao->aplicar(true)['pessoa']['linhas'], $this->arquivos()]);
+    }
+
     private function comando(string ...$opcoes): array
     {
         $saida = '';

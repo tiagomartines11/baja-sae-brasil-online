@@ -21,13 +21,45 @@ final class Candidaturas
     {
     }
 
-    /** The first state of a new candidacy. */
-    public function inscrever(int $inscricaoId, int $rodadaId): int
+    /** The first state of a new candidacy. @param string $origem pessoa, or rh, with the reason and who (Inclusoes) */
+    public function inscrever(int $inscricaoId, int $rodadaId, string $origem = 'pessoa', ?string $motivo = null, ?int $autorId = null): int
     {
         $agora = $this->relogio->now()->format('Y-m-d H:i:s');
         $id = $this->banco->inserir('voluntario_candidatura', ['inscricao_id' => $inscricaoId, 'rodada_id' => $rodadaId, 'estado' => EstadoCandidatura::INSCRITO->value, 'criado_em' => $agora]);
-        $this->banco->inserir('voluntario_candidatura_mudanca', ['candidatura_id' => $id, 'para' => EstadoCandidatura::INSCRITO->value, 'origem' => 'pessoa', 'criado_em' => $agora]);
+        $this->banco->inserir('voluntario_candidatura_mudanca', ['candidatura_id' => $id, 'para' => EstadoCandidatura::INSCRITO->value, 'origem' => $origem, 'motivo' => $motivo, 'autor_id' => $autorId, 'criado_em' => $agora]);
         return $id;
+    }
+
+    /**
+     * Another event with the same days, which they signed up to and did not
+     * leave. Nobody can be at two, also when HR lets them in.
+     *
+     * Only what the person may know counts: a refusal that HR did not publish
+     * still stops them, or it would tell them.
+     *
+     * @param int[] $registros every record of the person
+     * @param int[] $rodadas the ones they are entering now
+     * @return array{nome: string, inicio: string, fim: string}|null
+     */
+    public function nosMesmosDias(int $campanhaId, array $registros, array $rodadas): ?array
+    {
+        foreach ($rodadas === [] ? [] : $this->banco->linhas(
+            "SELECT c.nome, r.inicio, r.fim, r.resultado_publicado_em, d.estado FROM voluntario_candidatura d JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c ON c.campanha_id = i.campanha_id
+             WHERE i.campanha_id <> ? AND i.estado = 'enviada' AND r.conclusao = 'presenca' AND i.pessoa_id IN (" . Banco::marcas($registros) . ")
+               AND EXISTS (SELECT 1 FROM voluntario_rodada n WHERE n.rodada_id IN (" . Banco::marcas($rodadas) . ") AND n.conclusao = 'presenca' AND n.inicio <= r.fim AND n.fim >= r.inicio) ORDER BY r.inicio, d.candidatura_id",
+            [$campanhaId, ...$registros, ...$rodadas]
+        ) as $o) {
+            if (!in_array(EstadoPublico::de(EstadoCandidatura::from($o['estado']), $o['resultado_publicado_em'] !== null), [EstadoPublico::DESISTIU, EstadoPublico::RECUSADO, EstadoPublico::NAO_ELEGIVEL], true)) {
+                return array_intersect_key($o, ['nome' => 0, 'inicio' => 0, 'fim' => 0]);
+            }
+        }
+        return null;
+    }
+
+    /** Somebody who left: had HR refused them before that? Then leaving does not undo it. */
+    public function recusadaAntesDeDesistir(int $candidaturaId): bool
+    {
+        return $this->banco->valor("SELECT de FROM voluntario_candidatura_mudanca WHERE candidatura_id = ? AND para = 'desistiu' ORDER BY mudanca_id DESC LIMIT 1", [$candidaturaId]) === EstadoCandidatura::RECUSADO->value;
     }
 
     /**
@@ -78,13 +110,80 @@ final class Candidaturas
     {
         $this->banco->transacao(function () use ($candidaturaId): void {
             $this->banco->linha('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ? FOR UPDATE', [$candidaturaId]);
-            $antes = $this->banco->valor("SELECT de FROM voluntario_candidatura_mudanca WHERE candidatura_id = ? AND para = 'desistiu' ORDER BY mudanca_id DESC LIMIT 1", [$candidaturaId]);
-            if ($antes !== EstadoCandidatura::RECUSADO->value) {
+            if (!$this->recusadaAntesDeDesistir($candidaturaId)) {
                 $this->mudar($candidaturaId, EstadoCandidatura::INSCRITO, 'pessoa');
                 return;
             }
             $this->gravarMudanca($candidaturaId, EstadoCandidatura::DESISTIU, EstadoCandidatura::RECUSADO, 'pessoa', 'Inscrição refeita: a recusa do RH continua valendo.', null);
         });
+    }
+
+    /**
+     * An approved selection takes effect: everybody goes to the state it gave
+     * them, all at once. Each step on the way is allowed and written down, as
+     * in mudar(). Who left or was refused after the run stays as they are.
+     *
+     * @param array<int, EstadoCandidatura> $para by candidatura_id
+     * @return int[] the ones who are in that state now
+     */
+    public function aplicarSelecao(array $para, string $motivo, ?int $autorId): array
+    {
+        return $para === [] ? [] : $this->banco->transacao(function () use ($para, $motivo, $autorId): array {
+            $agora = $this->relogio->now()->format('Y-m-d H:i:s');
+            $feitas = $mudancas = $porEstado = [];
+            foreach ($this->banco->linhas('SELECT candidatura_id, estado FROM voluntario_candidatura WHERE candidatura_id IN (' . Banco::marcas($para) . ') ORDER BY candidatura_id FOR UPDATE', array_keys($para)) as $c) {
+                $id = (int) $c['candidatura_id'];
+                $caminho = self::caminho($de = EstadoCandidatura::from($c['estado']), $para[$id]);
+                if ($caminho === null) {
+                    continue;
+                }
+                $feitas[] = $id;
+                foreach ($caminho as $estado) {
+                    array_push($mudancas, $id, $de->value, $estado->value, 'selecao', $motivo, $autorId, $agora);
+                    $de = $estado;
+                }
+                if ($caminho !== []) {
+                    $porEstado[$de->value][] = $id;
+                }
+            }
+            foreach (array_chunk($mudancas, 7 * 200) as $parte) {
+                $this->banco->executar('INSERT INTO voluntario_candidatura_mudanca (candidatura_id, de, para, origem, motivo, autor_id, criado_em) VALUES ' . implode(', ', array_fill(0, intdiv(count($parte), 7), '(?, ?, ?, ?, ?, ?, ?)')), $parte);
+            }
+            foreach ($porEstado as $estado => $ids) {
+                $this->banco->executar('UPDATE voluntario_candidatura SET estado = ? WHERE candidatura_id IN (' . Banco::marcas($ids) . ')', [$estado, ...$ids]);
+            }
+            return $feitas;
+        });
+    }
+
+    /**
+     * The shortest way from one state to another, for the selection: [] when
+     * it is there already, null when somebody left or was refused, or their
+     * round is over.
+     *
+     * @return EstadoCandidatura[]|null
+     */
+    public static function caminho(EstadoCandidatura $de, EstadoCandidatura $para): ?array
+    {
+        $fechados = [EstadoCandidatura::RECUSADO, EstadoCandidatura::DESISTIU];
+        if (in_array($de, $fechados, true) || $de->conclusao() !== null) {
+            return null;
+        }
+        if ($de === $para || ($de === EstadoCandidatura::CONFIRMADO && $para === EstadoCandidatura::SELECIONADO)) {
+            return [];
+        }
+        $vistos = [$de->value => []];
+        for ($fila = [$de]; $fila !== [];) {
+            $aqui = array_shift($fila);
+            foreach ($aqui->seguintes() as $proximo) {
+                if (isset($vistos[$proximo->value]) || in_array($proximo, $fechados, true) || $proximo->conclusao() !== null) {
+                    continue;
+                }
+                $vistos[$proximo->value] = [...$vistos[$aqui->value], $proximo];
+                $fila[] = $proximo;
+            }
+        }
+        return $vistos[$para->value] ?? null;
     }
 
     private function gravarMudanca(int $candidaturaId, EstadoCandidatura $de, EstadoCandidatura $para, string $origem, ?string $motivo, ?int $autorId): void
@@ -94,6 +193,13 @@ final class Candidaturas
             'candidatura_id' => $candidaturaId, 'de' => $de->value, 'para' => $para->value, 'origem' => $origem, 'motivo' => $motivo, 'autor_id' => $autorId,
             'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s'),
         ]);
+        if (!in_array($para, EstadoCandidatura::COM_LUGAR, true) && $para->conclusao() === null) {
+            // The places they were counted on are open again, for whoever is on the waitlist.
+            $agora = $this->relogio->now()->format('Y-m-d H:i:s');
+            $this->banco->executar("UPDATE voluntario_alocacao SET encerrada_em = ?, encerrada_por = ?, encerrada_motivo = 'Deixou de ter lugar nesta rodada.' WHERE candidatura_id = ? AND encerrada_em IS NULL", [$agora, $autorId, $candidaturaId]);
+            // If they get a place again, what they were told and what they answered before says nothing about it.
+            $this->banco->executar('UPDATE voluntario_alocacao_envio SET encerrado_em = ? WHERE candidatura_id = ? AND encerrado_em IS NULL', [$agora, $candidaturaId]);
+        }
     }
 
     /** The person's days in this round, as they say now. Null: no answer, so none. */

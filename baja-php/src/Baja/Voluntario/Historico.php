@@ -96,7 +96,7 @@ final class Historico
     public function vigentes(int $pessoaId, array $certezas): array
     {
         if ($certezas === [] || array_diff($certezas, self::CERTEZAS) !== []) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, 'Diga quais níveis de certeza valem: ' . implode(', ', self::CERTEZAS) . '.');
+            throw self::semCerteza();
         }
         $registros = (new Pessoas($this->banco, $this->relogio))->registros($pessoaId);
         return $this->banco->linhas(
@@ -123,12 +123,25 @@ final class Historico
      */
     public function experiencia(int $pessoaId, array $certezas): array
     {
-        $aceitos = array_column($this->vigentes($pessoaId, $certezas), null, 'historico_id');
-        $todos = $this->vigentes($pessoaId, self::CERTEZAS);
+        if ($certezas === [] || array_diff($certezas, self::CERTEZAS) !== []) {
+            throw self::semCerteza();
+        }
+        return $this->cadastros->arvoreDoCatalogo()->experiencia(self::valem($this->vigentes($pessoaId, self::CERTEZAS), $certezas));
+    }
+
+    /**
+     * Which facts of one person count as experience: see experiencia().
+     *
+     * @param list<array<string, mixed>> $todos all that stands about the person, of every certainty
+     * @param string[] $certezas
+     * @return list<array{atividade: int, evento: string}>
+     */
+    public static function valem(array $todos, array $certezas): array
+    {
         $faltas = array_filter($todos, self::faltou(...));
         $fatos = [];
-        foreach ($aceitos as $h) {
-            $desfeito = self::faltou($h);
+        foreach ($todos as $h) {
+            $desfeito = self::faltou($h) || !in_array($h['certeza'], $certezas, true);
             foreach ($faltas as $falta) {
                 $desfeito = $desfeito || (
                     $falta['atividade_catalogo_id'] === $h['atividade_catalogo_id'] && self::evento($falta) === self::evento($h)
@@ -140,7 +153,12 @@ final class Historico
                 $fatos[] = ['atividade' => (int) $h['atividade_catalogo_id'], 'evento' => self::evento($h)];
             }
         }
-        return $this->cadastros->arvoreDoCatalogo()->experiencia($fatos);
+        return $fatos;
+    }
+
+    private static function semCerteza(): Recusado
+    {
+        return new Recusado(Recusado::VALOR_INVALIDO, 'Diga quais níveis de certeza valem: ' . implode(', ', self::CERTEZAS) . '.');
     }
 
     /** Recorded as absent, or as not having delivered: it happened, and it is not taking part. */

@@ -115,9 +115,9 @@ enum Assunto: string
         return match ($this) {
             self::CAMPANHA => $iguais('nome', 'estado', 'abre_em', 'fecha_em', 'publico') + ['formulario' => self::FORMULARIO_DELE, 'privacidade' => $texto('privacidade_texto_id')],
             self::RODADA => $iguais('nome', 'ordem', 'conclusao', 'inicio', 'fim', 'limite_pessoas', 'aprovacoes_necessarias', 'estado', 'resultado_publicado_em') + ['evento' => 'a.evento_id'],
-            self::ATIVIDADE => $iguais('nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes') + ['prova' => 'a.prova_id', 'fila' => 'a.fila_id'],
+            self::ATIVIDADE => $iguais('nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'grupo_whatsapp') + ['prova' => 'a.prova_id', 'fila' => 'a.fila_id', 'papel' => '(SELECT p.code FROM role p WHERE p.role_id = a.papel_id)', 'nota' => 'a.orientacao'],
             self::LIDER => [],
-            self::ITEM => $iguais('nome', 'ajuda', 'tipo', 'ordem', 'prazo', 'lembretes', 'ativo') + ['formulario' => self::FORMULARIO_DELE, 'texto' => $texto('texto_id')],
+            self::ITEM => $iguais('nome', 'ajuda', 'tipo', 'ordem', 'prazo', 'dias_para_chamados', 'lembretes', 'ativo') + ['formulario' => self::FORMULARIO_DELE, 'texto' => $texto('texto_id')],
             self::ITEM_PESSOA => $iguais('estado', 'prazo', 'endereco', 'recebido_em'),
             self::EXCECAO => $iguais('motivo'),
             self::FORMULARIO => $iguais('nome') + ['ultima_versao' => $versao('v.numero'), 'conteudo' => $versao('LEFT(v.conteudo_sha256, 12)'), 'versao_publicada' => $versao('v.numero', ' AND v.publicada_em IS NOT NULL')],
@@ -138,6 +138,7 @@ enum Assunto: string
     public function semValor(): array
     {
         return match ($this) {
+            self::ATIVIDADE => ['grupo_whatsapp'], // Whoever has the link is in the group.
             self::ITEM_PESSOA => ['endereco'], // The person's own copy of a document.
             self::EXCECAO => ['motivo'],
             default => [],

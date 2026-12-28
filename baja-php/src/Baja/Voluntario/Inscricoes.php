@@ -228,28 +228,15 @@ final class Inscricoes
      * Nobody can be at two events on the same days. Also when HR let them in:
      * they have to leave the other one first.
      *
-     * Only what the person may know counts: a refusal that HR did not publish
-     * still stops them, or it would tell them.
-     *
      * @param int[] $rodadas the ones they are entering now
      * @throws Recusado ESTADO
      */
     private function exigirDiasLivres(int $campanhaId, int $pessoaId, array $rodadas): void
     {
-        if ($rodadas === []) {
-            return;
-        }
-        $registros = $this->pessoas->registros($pessoaId);
-        foreach ($this->banco->linhas(
-            "SELECT c.nome, r.inicio, r.fim, r.resultado_publicado_em, d.estado FROM voluntario_candidatura d JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c ON c.campanha_id = i.campanha_id
-             WHERE i.campanha_id <> ? AND i.estado = 'enviada' AND r.conclusao = 'presenca' AND i.pessoa_id IN (" . Banco::marcas($registros) . ")
-               AND EXISTS (SELECT 1 FROM voluntario_rodada n WHERE n.rodada_id IN (" . Banco::marcas($rodadas) . ") AND n.conclusao = 'presenca' AND n.inicio <= r.fim AND n.fim >= r.inicio) ORDER BY r.inicio, d.candidatura_id",
-            [$campanhaId, ...$registros, ...$rodadas]
-        ) as $o) {
-            if (!in_array(EstadoPublico::de(EstadoCandidatura::from($o['estado']), $o['resultado_publicado_em'] !== null), [EstadoPublico::DESISTIU, EstadoPublico::RECUSADO, EstadoPublico::NAO_ELEGIVEL], true)) {
-                $dia = static fn(string $d): string => date('d/m/Y', strtotime($d));
-                throw new Recusado(Recusado::ESTADO, "Você já tem inscrição em \"{$o['nome']}\", de {$dia($o['inicio'])} a {$dia($o['fim'])}, e os dias são os mesmos. Para se inscrever aqui, primeiro abra aquela inscrição, em \"Minhas inscrições\", e desista dela.");
-            }
+        $o = $this->candidaturas->nosMesmosDias($campanhaId, $this->pessoas->registros($pessoaId), $rodadas);
+        if ($o !== null) {
+            $dia = static fn(string $d): string => date('d/m/Y', strtotime($d));
+            throw new Recusado(Recusado::ESTADO, "Você já tem inscrição em \"{$o['nome']}\", de {$dia($o['inicio'])} a {$dia($o['fim'])}, e os dias são os mesmos. Para se inscrever aqui, primeiro abra aquela inscrição, em \"Minhas inscrições\", e desista dela.");
         }
     }
 
@@ -267,15 +254,33 @@ final class Inscricoes
         if ($i === null) {
             return null;
         }
-        $candidaturas = array_map(function (array $c) use ($campanhaId): array {
+        $explicacoes = $this->porQueNaoElegivel(array_column($i['candidaturas'], 'candidatura_id'));
+        $candidaturas = array_map(function (array $c) use ($campanhaId, $explicacoes): array {
             $estado = EstadoPublico::de(EstadoCandidatura::from($c['estado']), $c['resultado_publicado_em'] !== null);
             return [
                 'candidatura_id' => (int) $c['candidatura_id'], 'rodada_id' => (int) $c['rodada_id'], 'codigo' => $c['codigo'], 'nome' => $c['nome'], 'estado' => $estado->value, 'rotulo' => $estado->rotulo(),
                 'contato' => $estado === EstadoPublico::RECUSADO ? $this->modelos->remetente((string) $this->campanhas->ler($campanhaId)['programa_id'])['responder_a'] : null,
                 'inicio' => $c['inicio'], 'fim' => $c['fim'], 'conclusao' => $c['conclusao'], 'evento' => NomeEvento::limpo($c['evento']),
+                'explicacao' => $estado === EstadoPublico::NAO_ELEGIVEL ? $explicacoes[$c['candidatura_id']] ?? null : null,
             ];
         }, $i['candidaturas']);
         return ['inscricao_id' => (int) $i['inscricao_id'], 'estado' => $i['estado'], 'enviada_em' => $i['enviada_em'], 'envio' => $i['envio'], 'candidaturas' => $candidaturas];
+    }
+
+    /**
+     * The rule that kept them out, in the words HR wrote for them, as the
+     * approved selection stored it.
+     *
+     * @param array<int|string> $candidaturaIds
+     * @return array<int, string> by candidatura_id
+     */
+    private function porQueNaoElegivel(array $candidaturaIds): array
+    {
+        return $candidaturaIds === [] ? [] : array_column($this->banco->linhas(
+            "SELECT c.candidatura_id, c.explicacao FROM voluntario_selecao_candidato c JOIN voluntario_selecao s USING (selecao_id)
+             WHERE s.estado = 'aprovada' AND c.resultado = 'nao_elegivel' AND c.explicacao IS NOT NULL AND c.candidatura_id IN (" . Banco::marcas($candidaturaIds) . ')',
+            $candidaturaIds
+        ), 'explicacao', 'candidatura_id');
     }
 
     /**

@@ -54,6 +54,18 @@ final class OQueRegistrar
         'voluntario_secao' => 'belongs to one version, which never changes', 'voluntario_pergunta' => 'the same', 'voluntario_pergunta_opcao' => 'the same',
         'voluntario_importacao' => 'each spreadsheet brought in is a row, with who',
         'voluntario_registro' => 'IS the record',
+        // The selection.
+        'voluntario_rodada_mudanca' => 'IS the history of the hours, the limit and the approvals of a round',
+        'voluntario_demanda' => 'each change is a row of voluntario_demanda_mudanca, with who', 'voluntario_demanda_atividade' => 'the same', 'voluntario_demanda_mudanca' => 'IS the history of the demand',
+        'voluntario_regra_versao' => 'each version is a row, with who',
+        'voluntario_pedido_chefe' => 'each request is a row, with who',
+        'voluntario_selecao' => 'each run is a row, with who', 'voluntario_selecao_candidato' => 'belongs to one run',
+        'voluntario_selecao_alteracao' => 'each change by hand is a row, with who and why', 'voluntario_selecao_aprovacao' => 'each approval is a row, with who',
+        // The allocation.
+        'voluntario_alocacao' => 'each place is a row, with who gave it and who ended it',
+        'voluntario_alocacao_envio' => 'each version sent is a row, with who', 'voluntario_alocacao_resposta' => 'each answer of the person is a row',
+        'voluntario_inclusao' => 'each person put in a round without a sign-up is a row, with who and why',
+        'voluntario_papel_dado' => 'which roles were given from here: user_role has who gave and who took them',
     ];
 
     /** Tables that nobody "changes". */
@@ -62,6 +74,7 @@ final class OQueRegistrar
         'voluntario_lembrete' => 'the reminders already sent, so that none goes twice',
         'pessoa_link' => 'one-time links: each has when it was made, used and cancelled, and what using it did is recorded',
         'pessoa_email_pendente' => 'an address not proved yet. When it is, that is recorded',
+        'voluntario_cozinha_nome' => 'the kitchen\'s names for food answers, the same: each time HR gives one there is a row "cozinha.nomear", which says who and when and not the name',
         'voluntario_resposta_sigilosa' => 'food answers: health data, which says nothing here. voluntario_envio has when they were deleted, and pessoa_acesso_restrito who read them',
     ];
 
@@ -75,6 +88,9 @@ final class OQueRegistrar
         'Baja\Pessoa\FichaPessoa::darAssento' => 'pessoa_comite has who',
         'Baja\Voluntario\RegistroCadastro::criar' => 'voluntario_cadastro_mudanca has who and how',
         'Baja\Voluntario\RegistroCadastro::mudar' => 'voluntario_cadastro_mudanca has who and why',
+        'Baja\Voluntario\AjustesRodada::mudarHoras' => 'voluntario_rodada_mudanca has who, and before and after',
+        'Baja\Voluntario\AjustesRodada::mudar' => 'the same',
+        'Baja\Voluntario\LoginsJuizes::garantir' => 'the login that comes with a role: user_role has who gave it',
         // Nothing to say.
         'Baja\Pessoa\ExclusaoPessoa::excluir' => 'the person is erased, with their rows of the record; exclusao_pessoa keeps that it happened, and nothing about them',
         'Baja\Voluntario\Inscricoes::inscricao' => 'an empty draft. Sending it is recorded',
@@ -85,6 +101,7 @@ final class OQueRegistrar
     /** These do record, where the reader of the code cannot see it: a function is written in one method and called, inside a record, by another. ComandoVigiado does see it. */
     public const SO_PARA_QUEM_LE = [
         'Baja\Voluntario\Inscricoes::inscrever' => 'the function it gives to gravar(), which records',
+        'Baja\Voluntario\Inclusoes::gravar' => 'the function it gives to Registro::pessoa(), which records',
         'Baja\Voluntario\Importacao\Importador::umaLinha' => 'the function it gives to identificar(), which records',
     ];
 

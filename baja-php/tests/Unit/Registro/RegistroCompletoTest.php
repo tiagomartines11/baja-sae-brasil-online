@@ -30,7 +30,7 @@ final class RegistroCompletoTest extends TestCase
     /** Columns that are not in the record, and why. Ids, and when a row was written or last touched, are not here: sobra() skips them. */
     private const COLUNAS_DE_FORA = [
         // Who did it: the record has its own.
-        'voluntario_rodada' => ['resultado_publicado_por', 'evento_vinculado_por'],
+        'voluntario_rodada' => ['resultado_publicado_por', 'evento_vinculado_por', 'dia_comeca', 'dia_termina'], // The hours: voluntario_rodada_mudanca has them.
         'voluntario_atividade' => ['evento_id', 'parent_id'], // From the round, and from the catalogue (Cadastros::arrumarRodada).
         // Where the person came from never changes; the account has its own history; "unida_a" is the action pessoa.unir.
         'pessoa' => ['codigo', 'forum_user_id', 'user_id', 'unida_a_id', 'origem', 'chave_importacao'],

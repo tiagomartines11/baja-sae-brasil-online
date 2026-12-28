@@ -3,8 +3,8 @@
 Who the volunteers are, what they did, and how last seasons' spreadsheets get
 into the system, and how they sign up for the next one (BAJAAPP-119). There
 are no screens here: this is the data, the rules and the command-line tools.
-The volunteers' pages are BAJAAPP-120. Selection and allocation come in later
-stages.
+The volunteers' pages are BAJAAPP-120, and HR's pages for the selection
+BAJAAPP-131. Moving people between places during the event comes in stage 4.
 
 - [The model](#the-model)
 - [Who may see what](#who-may-see-what)
@@ -14,6 +14,7 @@ stages.
 - [Setting up a program](#setting-up-a-program)
 - [Registration and approval](#registration-and-approval)
 - [Sign-up](#sign-up)
+- [Choosing who comes](#choosing-who-comes)
 - [The result of a round](#the-result-of-a-round)
 - [Writing a form](#writing-a-form)
 - [After selection: the items](#after-selection-the-items)
@@ -52,8 +53,8 @@ event only, and a seat in a regional one only at that regional's events. For
 example, a Juiz of the national committee is "Comitê" at the national event
 and "Juiz" at a regional one. A round with no event yet goes by the program of
 its campaign. The rule is in one class, `Papel`. It never counts as a rank: a
-place that asks for a Juiz asks for the rank. The list of ranks refuses one
-called "Comitê".
+line of the demand asks for Comitê, or for a rank ("Demand", below). The list of
+ranks refuses one called "Comitê".
 
 **Activities** come in two layers:
 
@@ -90,17 +91,27 @@ Experience is counted in events: three jobs at one event are one event.
 Someone recorded as absent, or who did not deliver the report, gets no
 experience for it, even if our records say they were assigned.
 
+`alocado` is written from [the allocation](#the-allocation-who-does-what), when
+HR asks for it after the round.
+
 ## Who may see what
 
 | Permission | Allows | Who has it |
 |---|---|---|
 | `voluntario.manage` | the volunteers of a program or event, imports | platform_admin, program_manager, volunteer_manager, volunteer_hr |
+| `voluntario.demand` | how many people an activity needs, and who is counted there | platform_admin, program_manager, volunteer_manager, volunteer_hr, and activity_leader on one activity and those below it |
 | `voluntario.approve` | the decisions: registrations, relations with teams, candidates, two records of one person, which forum account is whose, publishing a result | platform_admin, volunteer_hr |
+| `voluntario.include_late` | [give a place to somebody who never signed up](#somebody-who-never-signed-up), together with `voluntario.manage` | platform_admin, volunteer_late_includer |
 | `voluntario.read_cpf` | one person's full CPF | platform_admin, volunteer_cpf_reader |
-| `voluntario.read_sensitive` | why a standing changed, dietary restrictions | platform_admin, volunteer_sensitive_reader |
+| `voluntario.read_kitchen` | [the caterer's list](#the-kitchen): every food restriction with its number for each day, without people's names | platform_admin, volunteer_kitchen_reader |
+| `voluntario.read_sensitive` | why a standing changed, dietary restrictions with people's names, and giving them names for the kitchen | platform_admin, volunteer_sensitive_reader |
 
-The two readers are system roles: only a platform admin can give them. A
+The three readers are system roles: only a platform admin can give them. A
 program manager who has one cannot pass it on.
+
+`volunteer_late_includer` ("Inclusão de última hora") is not one, and no HR role
+has its permission. A platform admin gives it first. After that the normal rule
+counts: whoever has it, and may give roles in that program, may pass it on.
 
 People are shared by all programs, so a permission reaches a person through a
 **tie**: a sign-up, history, a rank, a standing, a seat or a credential in that
@@ -168,8 +179,14 @@ the CPFs are lost**: people have to give them again.
    | `1798500000` | sign-up | |
    | `1798600000` to `1798600200` | registration and approval | |
    | `1798650000` to `1798650200` | the profile | |
+   | `1798700000` to `1798700300` | the selection | |
    | `1798770000` and `1798770100` | the fixes after the first test | |
    | `1798770200` | the record of every change | yes |
+   | `1798770300` | the default activity of a day | |
+   | `1798770400` | a place somebody leaves in the middle of a day | |
+   | `1798770450` | the message to a person, with their activities | |
+   | `1798770500` | including somebody who never signed up | |
+   | `1798770600` | the names for the kitchen | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -432,6 +449,9 @@ A waiting answer does not stop the approval of the registration.
   first, then the stricter result. It settles when the person saves their
   answer again.
 
+What the result does in a selection is in
+[What a run does](#what-a-run-does).
+
 Whether somebody **was** in a team in the past is only a record (it
 comes from imports). Nobody evaluates it, and it changes nothing.
 
@@ -497,6 +517,466 @@ first. Only days in person count.
 place that says which may follow which. Every change is written down with who,
 when and why. A person may leave at any moment, also after being selected.
 
+## Choosing who comes
+
+From the open sign-up to the published result, for each round:
+
+1. **Settings** (`ajustes`): the hours of a normal day, and the limit of people.
+2. **Demand** (`demandas`): how many people, where and when.
+3. **Rules** (`regras`): who may come, and who goes first.
+4. **Run** (`selecoes->rodar`): a proposal. Nobody's state changes.
+5. **Look and correct** (`mudar`), with a written reason.
+6. **Approve** (`aprovar`). People still read "Inscrito".
+7. **Publish** (`publicacao->publicar`). This one sends the e-mails.
+
+A run needs the round linked to its event, a limit of people, at least one
+open demand line, rules (they may be empty), and an active item of type
+`confirmacao`, where the selected confirm. `selecoes->falta` says what is missing.
+Without the event, `Selecoes::FALTA_EVENTO` is in it, and `rodar` refuses with
+`$codigo === Recusado::SEM_EVENTO`.
+
+### The hours of a normal day
+
+HR types them for each round, and until then the round has none. A demand line
+without hours of its own uses them, whatever they are at the moment. So one
+change moves all of those lines, and no line that has its own hours.
+
+- While the round has none, a line without hours is refused.
+- They cannot be cleared while a line uses them.
+- Changing them undoes an approval of the selection.
+- `voluntario.manage` is enough, until the result is published. After that it
+  takes `voluntario.approve`. The same goes for the limit of people.
+
+### Demand
+
+A line is one person's job on one day, times how many people. The job may be
+several activities in order: Finanças, then Dinâmico. It may ask for Comitê or
+for a rank, and for a credential. An end before the start is on the next day. In
+a round of reports, a line has no day.
+
+HR plans each rank separately, and Comitê as if it were one more:
+
+| The line asks for | Takes |
+| --- | --- |
+| Comitê | whoever is Comitê at that event (`Papel`), whatever their rank |
+| exactly one rank (the default) | who has that rank and is **not** Comitê there |
+| a rank or above | who has that rank or a higher one, Comitê or not |
+| nothing | anybody |
+
+So a member of the committee never takes, without HR noticing, one of the places
+planned for a Juiz. `demandas->doEvento` adds up what a whole event needs and
+has, from all of its rounds that people go to, by activity and day. A place
+counts under what its line asks for, whoever is on it.
+
+Who leads an activity (`lideres->nomear`) edits the lines that are only theirs,
+and sees those shared with another activity. Appointing somebody creates their
+login in the judge area, if they have none, from the forum account they
+connected. A volunteer gets a login only here, and with
+[a role that their activity needs](#roles-of-the-judge-area). The access ends by
+itself with the round.
+
+Before the result is published, a line may always change or be closed, also when
+an approved selection already put people on it. The approval then stops counting,
+and the next run places everybody again. After publishing, a line with people on
+it only takes another note and a bigger quantity, and HR may do
+[a little more](#changing-the-plan-with-people-in-it).
+
+### The default activity of a day
+
+For each day HR may choose one activity for whoever has nothing specific, such as
+Enduro on Sunday (`lugaresPadrao->definir`). It is optional, and so is its
+maximum. It takes anybody who can come all day, whatever their rank, unless HR
+keeps them away from it because of a team.
+
+- **It is not demand.** Its places are never needed or missing, so they are
+  counted apart: `lugaresPadrao->ler`, and `padrao` in `selecoes->ler`.
+- **The priorities decide who comes.** A day with a default activity counts as a
+  day the person can help. Somebody with a higher priority who only fits there
+  goes before somebody with a lower one who fits a place of the demand.
+- **Where each one goes is another matter:** to a place of the demand if there is
+  one for them on that day, and only then to the default. Newcomers may use the
+  places kept for them there too.
+- **Changing it moves nobody.** The activity of before takes nobody new, and keeps
+  its people until HR moves them (`anteriores`). Before publishing, a change undoes
+  the approval of the selection, like a change of the demand.
+
+So the limit may leave a place of the demand empty while somebody on the waitlist
+fits it. `faltas` in `selecoes->ler` has these people: `cabem`, the first 20 in
+order, and `cabem_total`. HR may select one of them by hand, or raise the limit.
+
+### Rules
+
+[`regras.json`](../baja-php/scripts/voluntarios-exemplos/regras.json) has one of
+each block. All of them are optional.
+
+| Block | What it does |
+|---|---|
+| `elegibilidade` | who may take part. All must hold. `formado_ha` compares years, and a person who may be some months short **needs a decision** |
+| `reserva_novatos` | percentage of the limit kept for newcomers, rounded up. 10% of 45 people is 5. Places no newcomer takes go to the others |
+| `prioridades` | groups, in order. Each person goes with the first that fits them |
+| `desempates` | in order, inside a group. After the last one, a draw |
+| `ajustes` | what the facts below need: the round before, the report rounds, the days hard to fill, the least days a person must cover, and which levels of the history count |
+
+The tie-breakers:
+
+| `tipo` | Who goes first |
+|---|---|
+| `encaixe` | who fills more days that are still open; then who has done it before; then who asked for it |
+| `pedido_do_chefe` | somebody a head judge asked for. Only the first `limite` requests count |
+| `ficou_de_fora` | who signed up to `rodada_anterior` and got no place |
+| `formula` | the bigger number |
+
+**A rule only keeps somebody out if it has a public text** (`texto_publico`), in
+plain words. That is what the person reads next to "Não elegível". A rule without
+one sends them to "needs a decision".
+
+**Formulas** are the same as in the scores: `$eventos >= 1 || $comite_nacional`.
+`regras->fatos` lists what they may use, with an explanation of each. What has a
+date, as a rank, is what it will be on the first day of the round. Two of them
+say the same as the person's own page:
+
+- `$eventos` is the larger of the number they declared in earlier years and the
+  events of their history, at the levels the rules accept. The old number always
+  counts, because no event stands behind it. To count only what was recorded at
+  the event, use `$eventos_confirmados`.
+- `$novato` is somebody with nothing on record, no number declared before, and
+  "Nunca participei" ticked. Without the tick we do not know.
+
+A fact we do
+not know never counts as "no": the person needs a decision.
+
+A draft can be tried as often as HR likes, and every run uses it while it
+exists. Discarding it (`regras->descartar`) brings the published version back.
+Only a published version can be approved, and it never changes again.
+
+### What a run does
+
+Everybody gets one of four results, with the reason in words. For who waits, it
+says what did not fit: "As linhas da demanda pedem só Juiz, e a pessoa é Novato".
+
+| Result | Who |
+|---|---|
+| `selecionado` | has a place, and a line on each day they can fill one |
+| `lista_de_espera` | in order |
+| `nao_elegivel` | a rule with a public text keeps them out, or HR said so about their answer on teams |
+| `decidir` | **needs a decision** from a person. Nothing can be approved while there is one |
+
+These need a decision: a registration not approved yet, a fact that is missing, a
+rule without a public text, a year on the edge, and **a CPF that is also on
+another record**. The last one also happens to somebody already approved, who
+typed the CPF later: they stay approved, and HR compares the two records before
+they get a place.
+
+What HR decided about their answer on [teams](#relations-with-teams) counts too:
+
+| The answer | In a selection |
+|---|---|
+| a "não" that needs nobody (`sem_vinculo`) | takes part like anybody else |
+| waits for HR | **needs a decision**. The decision is evaluating the answer: until then nobody can give them a place, only put them on the waitlist |
+| `sem_impedimento` | takes part like anybody else |
+| `restrito` | gets no line with one of those activities, or one under it |
+| `nao_elegivel` | not eligible, whatever was decided about them in this or an earlier run. The page tells them that it is because of the answer about teams, never HR's reason |
+| was never asked (an import) | takes part like anybody else |
+
+**The system cannot check restricted teams.** A line of the demand says which
+activity it is, not which team is judged there. The names go along with the
+person (`equipes_vedadas` in `selecoes->candidatos`, `avisos` in
+`candidatos->quemCabe`), and whoever hands out the work must look at them.
+
+**Where each thing is solved.** `selecoes->candidatos` and `candidato` have
+`bloqueios`, a list of codes, so that a page can link to the right place without
+reading the sentence in `motivo`. It has all of them; `motivo` may say only the
+first.
+
+| Code | What is in the way | Where it is solved |
+|---|---|---|
+| `relacao` | the answer about teams: nobody read it, or it keeps them out | HR evaluates the answer |
+| `cadastro` | the registration was not approved | the person's registration |
+| `cpf` | the CPF is also on another record | the two records are compared |
+| `formatura` | the rule about years since graduating is not met or not certain, or their education does not say enough | the education in their profile, or a decision |
+| `regra` | they do not meet another rule | a decision |
+| `dados` | another fact is missing, for a rule, a priority or a tie-break | the person's record, or a decision |
+
+After somebody of HR decided about the person, only `relacao` and `cadastro` can
+still be there: no decision gets past those two.
+
+What HR can do about somebody (`selecoes->mudar`):
+
+| `decisao` | |
+|---|---|
+| `selecionar` | has a place, before everybody else |
+| `concorrer` | takes part like the others, whatever the rules of eligibility or a missing fact say |
+| `espera` | the end of the waitlist |
+| `nao_elegivel` | out, by one of the rules with a public text |
+
+The proposal is worked out again at once, with the same draw, so the limit still
+holds. The answer lists everybody whose result changed. These decisions come
+along to the next run.
+
+**A run can be repeated.** It keeps a copy of everything it read, without names,
+and the seed of the draw. The same copy and seed always give the same result,
+and `selecoes->reproduz` checks it.
+
+**An approval is for one exact result.** It stops counting when the hours, the
+limit, the demand or the rules change, even after everybody approved: the round
+cannot be published until a new run is approved. The page says what changed
+(`desatualizada`). Before the approval, new sign-ups, new answers and new
+evaluations of an answer about teams count as a change too.
+
+**Between the approval and publishing**, the answers about teams are looked at
+once more, for the people with a place. One that waits must be evaluated first.
+If somebody may no longer have the place they were given, a new run is needed.
+
+### After publishing: the waitlist
+
+It is used until the event ends. `candidatos->vagas` has the open places,
+`quemCabe` who on the waitlist fits one, and `chamar` gives it to somebody. They
+read "Selecionado" and get the e-mail at once. Nothing is published again.
+
+A registration not approved, or an answer about teams that waits or is
+`nao_elegivel`, stops the call. Restricted activities are not offered. If an
+evaluation changes about somebody who **already has** a place, nothing happens
+by itself: HR decides with `candidatos->decidir`.
+
+Whoever signed up after the selection was never checked against the rules of
+eligibility, and a year or a rule may have changed since for anybody. So
+`quemCabe` checks everybody against the published rules as they are now, and
+warns in `avisos` when somebody:
+
+- does not meet a rule, whether it has a public text or not;
+- has a fact missing, so we cannot tell;
+- has a CPF that is on another record.
+
+These people come with `confirmar => true`. `chamar` refuses them with the
+reason `Recusado::CONFIRMAR`, and the message says what is wrong. To call them
+all the same, HR sends `mesmoAssim: true` with a reason. What was confirmed is
+written next to the reason in `mudancas`. This holds too for somebody HR already
+let through in the selection: calling is a new decision.
+
+Deadlines may be long gone by then. An item with `dias_para_chamados` gives that
+many days to whoever is called.
+
+## The allocation: who does what
+
+The selection says who comes, and on which days. After the result is published,
+HR decides the rest: who works where, on each day. It starts from the places
+the selection gave (`alocacoes`).
+
+**It is never finished.** HR changes it until the last hour of the event, and a
+small change stays small: nothing moves anybody by itself, and a change to one
+person never changes another.
+
+**Volunteers see nothing of it until HR sends it to them.** One person has at
+most one line a day.
+
+| | |
+|---|---|
+| **Always refused** | the line is full or closed (but HR can make [an extra place](#an-extra-place)); the person already has a line that day; HR keeps them away from that activity because of a team |
+| **Refused until HR says why** | outside the days they gave; hours that overlap; not what the line asks for (Comitê, a rank, a credential); an answer about teams that nobody evaluated; a registration not approved; they answered that they cannot on that day |
+
+The board (`quadro`) goes on showing what is not right about each person, also
+when it became so later. `sugerir` proposes people for the empty places, only
+who fits with nothing to confirm. It moves nobody.
+
+### The changes HR can make
+
+| | |
+|---|---|
+| `colocar` | gives a place to somebody who has none that day |
+| `mover` | from one place to another |
+| `tirar` | off a place: to the default activity of the day, or to nothing. Always ask which |
+| `trocar` | two people take each other's place, on the same day |
+| `substituir` | somebody takes the place of somebody else, who did not show up for example |
+
+Each one happens whole or not at all. HR first sees what would change, for each
+person, and then says yes. If anything changed in between, it is refused and HR
+looks again.
+
+**HR may tell the people in the same step** (`avisar`). Only those it touched
+get a new version, and only if what they read is different. A change they were not
+told about before goes along, and HR sees it first. When somebody cannot be told,
+nothing is saved, and HR reads who and why: they can save it without telling that
+person. The answer has each person's telephone, because during the event an e-mail
+is too slow. Without `avisar`, `por_avisar` lists who still has to be told.
+
+### An extra place
+
+HR can put somebody in any activity of the round, also when the demand asked for
+nobody there, or for fewer, and with other hours. It needs a reason. **It is not
+demand**, so the plan can still be read: "10 pedidas, mais 1 à mão" (`totais` in
+`quadro`). It is for that person, and is gone when they leave it. If the demand
+has a free place there that fits them, they get that one instead.
+
+### Whoever is left
+
+On a day with [a default activity](#the-default-activity-of-a-day), HR can put
+there everybody who has nothing to do. `quemSobrou` shows the names first, and
+who can come but does not go there, with the reason: they come only part of the
+day, or are kept away from it. `colocarQuemSobrou` places the ones HR chose.
+
+It also serves who was called from the waitlist. These places are stored like any
+other, and changing the default later moves nobody.
+
+### In the middle of a day
+
+Ana works in Segurança in the morning, and at noon HR moves her to Enduro. When a
+place has already begun, HR says until when she was there. The answer comes filled
+in with the time now (`ate_sugerido`), so it is one touch.
+
+| HR says | Her page | Her history |
+|---|---|---|
+| "até 12:00" | Segurança 08:00–12:00, already done, and Enduro from 12:00 | both |
+| "não esteve lá" | Enduro | only Enduro |
+
+Nothing is asked about a place that has not begun. If she goes home, her page
+keeps what she did, and there is nothing to answer about that day.
+
+### Somebody who never signed up
+
+The day before the event a judge is missing, and Duda, who never signed up, can
+come. HR gives Duda a place in one step (`inclusoes`), with a reason. It needs
+`voluntario.include_late` and `voluntario.manage`, and works from the day the
+result is published until the round's last day. Before that, the way is an
+exception, and the person signs up.
+
+1. **Look for them** by CPF, e-mail or phone, so that nobody gets two records.
+2. **Include them.** Somebody we do not have needs a name, a phone, an e-mail, a
+   CPF (or "não tem CPF") and the answer about teams. HR first sees what would
+   happen, and what there is to confirm: "a rodada passa de 60 para 61", for
+   example, or that the person did not say on which days they can come.
+3. **They finish it.** An e-mail with a link, which works for 30 days, asks them
+   to connect a forum account, read the privacy notice, accept the rules and send
+   what is missing. HR cannot do any of that for them, and never sees the link.
+
+| | |
+|---|---|
+| **Never, with any reason** | the registration or this sign-up was refused; suspended; `nao_elegivel` because of a team; an activity they are kept away from; signed up to another event on the same days |
+| **Only a warning** | the same e-mail or phone as another record, because families share both. Whoever approves the registration sees the pair in [Two records of one person](#two-records-of-one-person) |
+
+The rules of eligibility of the round are not looked at: HR is choosing this
+person by name.
+
+**Including is not approving.** The registration stays "em análise", and HR
+approves or refuses it as any other.
+
+**Until they finish**, every list of HR says "incluída pelo RH, falta completar",
+with who did it and why. `inclusoes->daRodada` has all of them, and `doEvento`
+the numbers of an event. What they did goes to their history as for everybody.
+
+**Leave them out of the certificates until they finish.** The system cannot do
+it: certificates are made from a spreadsheet, which knows nothing of this. Look
+at `inclusoes->daRodada` before making it.
+
+**What the search does not tell.** People are shared by all programs, and HR of
+one may not see a person of another. That person reads "não encontrada". If HR
+then types their CPF:
+
+- with the same name, their record is the one that enters, because a CPF never
+  gets a second one. Before saving, HR reads what they would read about somebody
+  new;
+- with another name, or when that person cannot be included, HR reads one
+  sentence that does not say why.
+
+That sentence still says that something is there. So each search is written in
+the record, without what was typed, and there are 10 a minute for each user.
+
+### Sending it, and the answers
+
+HR sends to the people it chooses (`enviosAlocacao`). Each gets an e-mail that
+says "look at your page", and a new version there. Every version is kept
+exactly as they read it.
+
+| Where a person is | Meaning |
+|---|---|
+| `sem_atividade` | nothing to do for now |
+| `nunca_enviada` | has something to do, and was not told |
+| `sem_resposta` | was told, and did not answer |
+| `confirmada` | will be there |
+| `nao_pode` | cannot on some of the days |
+| `mudou` | it is different now from what they last read |
+
+- **Confirming the work confirms the place in the event** too, if they had not
+  done it. Confirming the place first, before any work, is still possible.
+- **"Não posso" is about days, not about leaving.** They keep their place and
+  their lines, with a flag, until HR decides. Leaving the event is another button.
+- They may change their mind. The last answer counts, and all are kept.
+- When somebody answers by telephone, HR writes down what they said and to whom.
+  The person's page shows the answer, and not that note.
+- **What counts as a change is what they read.** Moving somebody from "Tenda 1" to
+  "Tenda 2", which volunteers read as "Segurança", changes nothing for them.
+- Somebody who loses their place and gets one again starts afresh: the old
+  versions stay on record and no longer count.
+
+**A message to the person.** HR may write up to 500 letters that go with a
+version: "Leve sapato fechado".
+
+- It is on the person's page and in the e-mail of that sending, and is kept with
+  that version. In a change that touches two people, each may get their own. When
+  HR sends to a list, everybody gets the same one.
+- **It is not the reason of the change.** The reason is for HR, and the person
+  never reads it, on the page, in the e-mail or in the copy of their data (which
+  only says that notes exist, unless whoever makes the copy asks for them).
+- It only goes with a new version. Whoever has nothing new to read gets no
+  message, and a message for them is refused, so that it is never lost in silence.
+- A later version does not take it away: the page still has the earlier messages.
+- The text of the e-mail `alocacao` must have `{mensagem}`, on a line of its own.
+  With no message, the line disappears.
+- It is deleted together with what people wrote in their answers (`logistica`).
+
+### The WhatsApp group and a note
+
+Each activity of a round may have the link of its WhatsApp group and a short
+note, such as "Organizar com o chefe de prova" (`orientacoes`).
+
+- **Whoever has the link can enter the group** and see everybody's phone. So only
+  the people who work there, or below, read it, on their own page, and only after
+  HR sent them their allocation. It is not in the e-mails.
+- **An activity without its own uses the one above.** The link and the note do
+  so each by itself.
+- **HR and who leads the activity write them,** the leader also for the activities
+  below. Only a link that starts with `https://chat.whatsapp.com/` is accepted.
+- **They are read as they are now.** A corrected link reaches everybody at once,
+  with no new version to send, and nobody has to confirm again.
+- **Copying a round copies the notes and not the links:** the people in those
+  groups are the ones of last time.
+
+[The record of every change](#the-record-of-every-change) has who changed them and
+when. Of the note, also what it said; of the link, only that it was added, changed
+or removed.
+
+### Changing the plan with people in it
+
+| Change | What happens |
+|---|---|
+| hours of a normal day | HR is told how many people would have to confirm again, and says yes |
+| hours or activities of a line | the same checks for everybody on it. HR sees who no longer fits, and says why they stay |
+| to an activity that somebody on the line is kept away from | refused, until they are moved |
+| day of a line, or what it asks for (Comitê, rank, credential) | never. Make another line |
+
+Who leads an activity sees the people on it, and from which teams each must be
+kept away (`longe_de`): only the names of the teams, not why.
+
+### Roles of the judge area
+
+An activity may say which role it needs, such as "Juiz" on its prova
+(`papeisAlocacao->definir`). From that comes a list of roles to give, and of
+roles to take away from who was moved. **Nothing is given or taken by itself:**
+somebody presses a button, and must be allowed to give that role there. "RH de
+voluntários" is not, for the roles of judges: that takes a "Gestor de evento" who
+also manages volunteers.
+
+A role given here **ends with the last day of the event** (`evento.data_fim`),
+and cannot be given while that is empty. If that date changes later, the roles
+already given keep the old one. Roles given in any other way are never touched.
+
+### After the event
+
+`historicoAlocacao->gravar` writes one fact in each person's history for each
+activity and day, as `alocado`: our records say so, and nobody checked. Who
+changed places during a day has a fact for each one. Somebody recorded as absent
+is left out. Doing it again only adds what is missing. A
+fact that a person corrected or cancelled does not come back.
+
 ## The result of a round
 
 **Until HR publishes the result, everybody reads "Inscrito"**, whatever the
@@ -509,12 +989,16 @@ finds out by accident. Items, deadlines and reminders also start only then.
 | Selecionado | they have a place. They still have to confirm it |
 | Confirmado | they confirmed |
 | Lista de espera | everybody who was neither selected nor refused |
-| Não elegível | a published rule of the round keeps them out |
+| Não elegível | a published rule of the round keeps them out. They read which one (`explicacao`) |
 | Recusado | HR refused them, with the address to write to. The reason stays inside |
 | Desistiu | they left |
 
 - Publishing is done **once** for each round, by who has `voluntario.approve`,
-  and cannot be taken back. It is refused while nobody has a place.
+  and cannot be taken back. It is refused while nobody has a place, and while
+  a selection was run and its approval does not count.
+- It sends two e-mails: "you were selected", and to everybody else still in the
+  round only "the result is out". **No e-mail says that somebody was not chosen**,
+  not even to who was refused.
 - **The waitlist is used until the event ends.** Nobody is told "not selected".
   Somebody called from it reads "Selecionado" at once.
 - **Only a person of HR refuses somebody**, one at a time, with a reason. The
@@ -577,9 +1061,11 @@ changes either: another wording needs another `versao`.
 
 **Sensitive questions** (diet) are encrypted in a table of their own. Only who
 has `voluntario.read_sensitive` reads them, one person at a time, and each
-reading is written down. The totals for the kitchen have no names, and an
-answer given by fewer than 5 people is only counted under "outros". Do not ask
-about health in a free text question: that is an ordinary answer.
+reading is written down. The totals of an item, which anybody who manages the
+volunteers sees, have no names, and an answer given by fewer than 5 people is
+only counted under "outros". [The kitchen](#the-kitchen) has a list of its own.
+Do not ask about health in a free text question that is not `sensivel`: that is
+an ordinary answer.
 
 **Asking the diet already at the sign-up.** Put the question in the sign-up form
 too, with the same `codigo`, `tipo`, `opcoes` and `texto` as in the item's form,
@@ -610,16 +1096,68 @@ given (`itens`):
 | `confirmacao` | the person confirms their place |
 | `perguntas` | the person answers the `formulario`: diet, shirt, hotel |
 | `documento` | staff write down that the signed `texto` came back, and on which day |
+| `alocacao` | the person confirms the activities and days they were last sent. It is on the list only after HR sends them. Whoever answered "não posso" is not late, and gets no reminder: it is HR's turn |
 | `equipe` | staff tick it, as in "got the shirt" |
 
 `prazo` is the deadline and `lembretes` the days before it, as in `"7,3,1"`.
 **A deadline never cancels anybody.** Whoever is late goes on HR's list
-(`itens->atrasados()`), and can still answer. One person can have a deadline of
-their own.
+(`itensRh->pendentes()`), and can still answer. One person can have a deadline of
+their own. `dias_para_chamados` is how many days somebody called from the
+waitlist gets. For the kind `alocacao`, whoever is sent another version gets them too.
+
+## The kitchen
+
+The caterer needs to know how many people cannot eat what, on each day. That is
+`cozinha`, for people with a place, after the result is published.
+
+**Each restriction by name, with its number for each day**, also when it is one
+person, and never whose it is. A person counts on the days they have work,
+including the one on which they left at noon. Whoever has a place and no work
+yet is under "ainda sem dia".
+
+**Three numbers beside the list**, for people the caterer does not know about:
+
+| | |
+|---|---|
+| ainda sem nome | they wrote something, and HR gave it no name yet |
+| marcou "Outra" e não escreveu | somebody has to ask them |
+| não respondeu | the same |
+
+### The kitchen's names
+
+People write the same thing in many ways: "amendoim", "alergia a amendoim". HR
+gives each free text one name or more, and the list counts by these. "Camarão e
+amendoim" is two. A name is one already in use, an option of the form, or a new
+one.
+
+- **What the person wrote never changes.** The list with people's names shows
+  both.
+- **Nothing is joined by itself.** "Não gosto de amendoim" and "alergia a
+  amendoim" are not the same to a cook. A text equal to another, except for
+  capitals and spaces, gets its names as a suggestion, and HR confirms.
+- **When the person changes the text, its name is gone**, and it waits for HR
+  again. When they only confirm the same words, it stays.
+- "Outra" is refused as a name: it would hide what the person cannot eat.
+
+### Who may see it
+
+| | Permission |
+|---|---|
+| the caterer's list | `voluntario.read_kitchen`, or the next one. In a role of its own, "Lista da cozinha", for the program or for the event |
+| the list with people's names, and giving names to the texts | `voluntario.read_sensitive` |
+
+Not HR by itself: "camarão: 1" may be enough to know who it is. Each reading is
+written down: of the caterer's list in
+[the record](#the-record-of-every-change), and of the other one line for each
+person in `pessoa_acesso_restrito`.
+
+A name says what somebody cannot eat, so it is treated as the answer: encrypted,
+not in the nightly backup, and deleted together with it. The record says who gave
+one and when, and never which.
 
 ## E-mails
 
-There are seven, and their texts are in the JSON file:
+There are eleven, and their texts are in the JSON file:
 
 | Text | When it goes |
 |---|---|
@@ -630,8 +1168,13 @@ There are seven, and their texts are in the JSON file:
 | `inscricao_recebida` | they signed up |
 | `lembrete` | an item is due soon |
 | `confirmar_email` | they want to add another address to their profile. It may reach a stranger, so it cannot have a name. Without this text that one thing is not possible, and everything else works |
+| `resultado_selecionado` | the person has a place |
+| `resultado_publicado` | the result is out, for everybody else in the round |
+| `alocacao` | HR sent them their activities, or sent them again |
+| `inclusao` | HR included them without a sign-up, and they have to finish their registration. The link works for 30 days, and a new one cancels it. Without this text nobody can be included, and everything else works |
 
-A text with a field that does not exist is refused when it is loaded. To see one
+A campaign can open without the last four, but **no result can be published
+without the two of the result**, and no allocation can be sent without its own. A text with a field that does not exist is refused when it is loaded. To see one
 as it arrives (add `--campanha=<code>` for the texts of one campaign):
 
 ```
@@ -667,7 +1210,7 @@ command says so. The days go in the JSON file, and are the same for every
 program:
 
 ```json
-"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "mensagens": 0, "fotos": 0, "registro": 0}
+"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "selecao": 0, "mensagens": 0, "fotos": 0, "registro": 0, "pessoa": 0}
 ```
 
 (The zeros are to be replaced: 0 is refused.)
@@ -677,16 +1220,21 @@ program:
 | `sem_lugar` | dietary restrictions of people without a place | the day after the round's last day. **It has no period to set, and always runs** |
 | `sigilosas` | dietary restrictions | the end of the round |
 | `sigilosas_guardadas` | the diet a person asked to keep for the next event | their last answer |
-| `logistica` | answers to the items: shirt, hotel | the end of the round |
+| `logistica` | answers to the items: shirt, hotel; what people wrote when they answered about their activities, and what HR wrote to them with these. The answer itself stays | the end of the round |
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
 | | a registration that was begun and never sent | the last save |
+| `selecao` | what each run copied and decided about each person, and the requests of head judges | the end of the campaign's last round |
 | `mensagens` | the record of e-mails sent, and old links | when they were made |
 | `fotos` | the photo | the last of these: it was sent, they sent their registration, a round they signed up to ended |
 | `registro` | rows of [the record of every change](#the-record-of-every-change) that are about a person. Those about settings stay | the change |
+| `pessoa` | **the whole record** of somebody inactive, with their history | the last thing they or HR did: a sign-up, a round, an answer, a correction |
 
-Always kept: that the person signed up and how it ended, their history, and
-what they accepted and when. The periods for a person's record and for the
-selection come with stage 3; the first data they apply to is from 2029.
+Only `pessoa` deletes that somebody signed up and how it ended, their history,
+and what they accepted and when. It never touches who has a login of the judge
+area or a seat on a committee. Each record it deletes must then go into the
+erasure log, as in [Erasing a person](#erasing-a-person): the command says so.
+The runs of a selection stay, with the rules and who approved, but without the
+people. SAE has not set these two periods yet.
 
 **"Guardar para o próximo evento".** With the diet question, a person may tick
 that we keep a copy of the answer for next time. It is a separate choice, never
@@ -718,6 +1266,11 @@ Every change leaves who, when and what. Where, depends on what changed.
 | ties to teams, and what HR decided | `pessoa_relacao_equipe`, `pessoa_relacao_avaliacao` |
 | who read a CPF or a sensitive answer | `pessoa_acesso_restrito` |
 | texts, and who accepted them | `voluntario_texto`, `voluntario_aceite` |
+| a round's normal hours, its limit, how many approve | `voluntario_rodada_mudanca` |
+| the demand | `voluntario_demanda_mudanca` |
+| rules, head judges' requests, runs of the selection, changes by hand, approvals | `voluntario_regra_versao`, `voluntario_pedido_chefe`, `voluntario_selecao` and its tables |
+| who was included without a sign-up, by whom and why | `voluntario_inclusao` |
+| the allocation: each place, each version sent, each answer, each role given | `voluntario_alocacao`, `voluntario_alocacao_envio`, `voluntario_alocacao_resposta`, `user_role` |
 
 **Everything else is in one table**, `voluntario_registro`:
 
@@ -730,7 +1283,10 @@ Every change leaves who, when and what. Where, depends on what changed.
 - what a person, or HR for them, changes on the profile, their days and
   preferences, and each time a form is sent. The answers sent before stay in
   `voluntario_envio`;
-- two records joined, or told apart, and what the retention deleted.
+- two records joined, or told apart, and what the retention deleted;
+- each search for somebody to include, and each link sent again;
+- each time somebody sees the caterer's list, or gives a food answer a name for
+  the kitchen. Never the name.
 
 | Column | What it says |
 |---|---|
@@ -786,7 +1342,7 @@ the e-mails open them, and until then they lead nowhere.
      ...
      textos              4
      formularios         3
-     emails              7
+     emails             10
      retencao            0
      campanhas           1
      rodadas             1
@@ -1169,6 +1725,20 @@ and sends it **in the body** of a POST. Do not put it in an address.
    next to it when `guardadas->tem($pessoaId)` is true. A button to delete it at
    any time calls `guardadas->apagar($pessoaId)`.
 
+9. **What they will do at the event:** `minhaAlocacao->ler($candidaturaId, $pessoaId)`
+   has the days, hours and activities that HR last sent, and what changed since
+   the version before; null while nothing was sent. `mensagem` is what HR wrote to
+   them with it, or null: show it at the top. `mensagens_anteriores` came with
+   the versions before. Each day has `orientacoes`:
+   under the name of the activity, the link of its WhatsApp group (`whatsapp`)
+   and a short text (`nota`). Either may be null, and the list may be empty. An
+   item of the kind `alocacao` in `itens->da()` means: show this, with two buttons. "Confirmar"
+   is `minhaAlocacao->confirmar`, and also confirms the place at the event.
+   "Não posso em alguns dias" is `naoPosso`, with the days: they keep their
+   place, and HR decides. Leaving the event is another button, apart from
+   these two: `inscricoes->desistir`. Send back the `numero` they had on
+   screen. On `DESATUALIZADO`, tell them that it changed and load it again.
+
 **The person's own page** is [the profile](#the-profile-for-every-person-bajaapp-135).
 What to say to somebody whose CPF is already on another record: nothing. The
 page shows it like any other CPF, and only HR sees that it is on two records.
@@ -1394,6 +1964,12 @@ that somebody corrected meanwhile is `DESATUALIZADO`: load the page again.
 | the profile, `topo.papeis` | the rank and the seats, as text: `["Juiz", "Comitê nacional (Coordenador)"]` |
 
 On pages about an event, and in its spreadsheets, show `papel`.
+
+In the selection, `selecoes->candidatos`, `candidatos->quemCabe` and
+`candidatos->daAtividade` also have `papel` (`codigo` and `nome`) beside `cargo`,
+which there is only the name of the rank. So do `alocacoes->pessoas` and
+`quemPode` in the allocation. The facts of the rules did not change:
+`cargo` is the rank, and `comite_nacional` and `comite_regional` are about seats.
 
 They need `voluntario.manage`; `conferirNome` needs `voluntario.approve`. The
 e-mail texts of one campaign are in the JSON file, as `"emails"` inside the
@@ -1736,11 +2312,148 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 | how many people for each day, and what they are | `analiseInscricoes->totais($campanhaId, $user)` |
 | publish the result of a round | `publicacao->publicar($rodadaId, $user)`; `quando($rodadaId)` says when and who |
 
+**Demand, rules and selection (BAJAAPP-131).** The descriptions in the classes are
+the contract. In the order HR uses them:
+
+| Page | Service |
+|---|---|
+| settings of a round: hours of a normal day, limit of people, approvals | `ajustes->ler`, `mudarHoras`, `mudarLimite`, `mudarAprovacoes` |
+| the rounds where this user may write the demand | `demandas->minhas($user)`: HR, or who leads an activity |
+| what a line may have: days, activities, ranks, credentials | `demandas->opcoes($rodadaId, $user)`: HR, or who leads an activity of the round |
+| demand: the lines, one line, its changes | `demandas->listar`, `salvar`, `fechar`, `reabrir`, `mudancas`. Before publishing, a line may change or be closed also when an approved selection put people on it: the approval stops counting. After that it is `EM_USO` |
+| who leads each activity | `lideres->daRodada`, `nomear`, `tirar`. `motivo` says why somebody has no access: `sem_conta` (they must sign in with a forum account first), `sem_papel` (they connected one later: appoint them again), `tirado` (taken away on the users' page) or `terminou` (the round is over) |
+| rules: write, try, publish | `regras->fatos`, `ler`, `salvar`, `publicar`, `descartar` (a draft). `RegrasInvalidas::$erros` has a message for each block |
+| the public rules, on the sign-up page | `regras->publicas($rodadaId)`, no login |
+| requests of head judges | `pedidosChefe->listar`, `registrar`, `retirar` |
+| run the selection | `selecoes->falta` (what is missing), then `rodar` |
+| the default activity of each day | `lugaresPadrao->ler`, `definir`. The activities to choose from: `demandas->opcoes` |
+| a proposal: its head, its people, one person | `selecoes->ler`, `candidatos`, `candidato`. In `ler`, `faltas` has who on the waitlist fits each empty place (`cabem`, `cabem_total`): show it as a warning |
+| disagree, go back, approve | `selecoes->mudar`, `desfazer`, `aprovar`. Both of the first two answer with everybody whose result changed: show it. `aprovar` takes the `impressao` that `ler` gave to the page. `Recusado::DESATUALIZADO`: a colleague changed the result meanwhile, so show it again |
+| before publishing | `publicacao->previa($rodadaId, $user)`. `impede` says why it cannot be published, and `publicar` refuses for the same reason. One of them: the round has no active item of type `confirmacao`, so the selected would have no button to confirm. Not asked of a round that is already over |
+| after publishing: everybody, in any state | `candidatos->daRodada($rodadaId, $filtros, $user, $pagina)`. Filters `estado` and `texto`. With `estado` `lista_de_espera`, in the order of the waitlist |
+| open places and who fits | `candidatos->vagas`, `quemCabe` |
+| call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` |
+| what is still to do: how each item is going, who is missing what | `itensRh->daRodada`, `pendentes` (filters `item` and `atrasado`), `dePessoa` |
+| a signed document, a shirt handed over, a deadline for one person | `itensRh->documento`, `marcar`, `mudarPrazo`. Do not call `itens->...` from HR's pages: it does not ask who is asking |
+| for who leads an activity | `demandas->listar`, `candidatos->daAtividade`. `telefone` is null while the person has not confirmed their place; whoever has `voluntario.manage` always gets it |
+
+What a definition of rules looks like is in [Rules](#rules).
+
+**Allocation.** After the result is published, in the order HR uses them:
+
+| Page | Service |
+|---|---|
+| the timetable: who is on each line, what is missing, what is not right, and the totals | `alocacoes->quadro`. `tipo` of a line: `pedida`, `mao` (an extra place) or `padrao`, whose `quantidade` may be null |
+| the people: their days, and who has a free one | `alocacoes->pessoas` |
+| who could go on a line | `alocacoes->quemPode` |
+| any change | `alocacoes->colocar`, `mover`, `tirar`, `trocar`, `substituir`: see [below](#changing-the-allocation) |
+| somebody who never signed up | `inclusoes->procurar`, `incluir`, `reenviarLink`: see [below](#including-somebody-who-never-signed-up) |
+| who was included, and who did not finish | `inclusoes->daRodada`, `doEvento`; the filter `incluida` (`sim`, `falta_completar`) of `candidatos->daRodada`; and `incluida` of each person in `quadro`, `pessoas`, `quemPode` and `quemSobrou` |
+| who is left on a day, for the default activity | `alocacoes->quemSobrou($rodadaId, $dia, $user)`, then `colocarQuemSobrou` with the ids HR ticked |
+| every place a person had | `alocacoes->mudancas` |
+| the WhatsApp group and the note of each activity, for HR and who leads it | `orientacoes->listar($rodadaId, $user)`: only the activities they may write in, with their own `whatsapp` and `nota`, and in `vale` what the people there read. `orientacoes->salvar($atividadeId, $whatsapp, $nota, $user)` writes both; null: none of its own |
+| suggestions for the empty places | `alocacoes->sugerir`, then `aceitar` with the ones HR ticked |
+| the caterer's list | `cozinha->totais`: `linhas`, each with its `conta` (`pessoas`, `dias`, `sem_dia`), and beside them `sem_nome`, `sem_texto` and `sem_resposta`. **Not** `itens->totais`, which puts the rare ones together |
+| who cannot eat what, and the names for the kitchen | `cozinha->lista($rodadaId, $user, $finalidade)`; with `true` at the end, only who waits for a name. `nomes` is what to choose from. Show `sugestao` as something to confirm, never as done. Then `cozinha->nomear($rodadaId, $envioId, $perguntaId, $nomes, $user)`. `Recusado::DESATUALIZADO`: the person changed it meanwhile |
+| before sending: who would read what, and what changed | `enviosAlocacao->resumo`, `previa` |
+| send, and write down an answer that came by telephone | `enviosAlocacao->enviar`, `registrar`, `versoes` |
+| roles of the judge area that an activity needs | `papeisAlocacao->daRodada`, `definir` |
+| give them and take them away | `papeisAlocacao->pendentes`, `dar`, `tirar` |
+| after the event, write it in people's history | `historicoAlocacao->previa`, `gravar` |
+| change the hours or the activities of a line that has people | `demandas->previa` says who no longer fits, then `demandas->salvar` with `mesmoAssim: true` and a reason |
+| change the hours of a normal day | `ajustes->previaHoras` says how many people would have to confirm again, then `ajustes->mudarHoras` with `mesmoAssim: true` |
+
 In these, the states of a round are the internal ones: never send them to the
 person's page.
 
-`motivo` is what HR writes for itself, and `mensagem` is what the person reads.
+#### Changing the allocation
+
+The five changes, and `colocarQuemSobrou`, take where to go (`Lugar`) and how
+(`Mudanca`), and answer the same.
+
+```php
+Lugar::linha($demandaId)                              // a place of the demand
+Lugar::atividade($atividadeId, $dia, '08:00', '12:00') // any activity; without hours, the normal day
+Lugar::padrao($dia)                                   // the default activity of that day
+Lugar::nenhum()                                       // only to take somebody off
+
+$previa = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, ensaio: true));
+$feito = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, $motivo, mesmoAssim: true,
+    avisar: true, trabalhouAte: [$ana => '12:00'], impressao: $previa['impressao'], mensagens: [$ana => 'Leve sapato fechado.']));
+```
+
+1. **Ask first** with `ensaio: true`. Nothing is saved.
+2. **Show it.** For each one in `pessoas`: `mudancas`, what this step changes, and
+   `outras_mudancas`, what they were never told. A day has `feito`, what is already
+   done, beside `atividades`.
+3. **Ask only what is needed:**
+
+   | In the answer | Ask |
+   |---|---|
+   | `confirmar` is not empty (of each person, also in `pessoas`) | if HR does it all the same: `mesmoAssim`, and a reason |
+   | `a_mao` is true | a reason. The page may offer a few ready ones, and free text |
+   | `ate_sugerido` of a person is not null | until when they worked there, with this hour filled in: `trabalhouAte: [$id => 'HH:MM']`, or `false` when they did not |
+
+4. **Send it again**, with `impressao`. `Recusado::DESATUALIZADO`: something
+   changed, so begin again.
+5. **Look at `salvou`.** With `avisar`, it is false when somebody cannot be told:
+   nothing was saved, and `nao_avisa` of each person says why. To save without telling
+   them, send again with their ids in `semAvisar`.
+6. **`avisada`** says who was told. Offer their WhatsApp button, with `telefone`.
+7. **A message to the person** goes in `mensagens`, by candidacy, and is optional.
+   Offer it only where `a_avisar` is true: telling them would send something new.
+   With "Salvar sem avisar", send no `mensagens`: a message for somebody who is
+   sent nothing is refused (`VALOR_INVALIDO`), and nothing is saved.
+
+Changing needs `voluntario.manage`, and `avisar` needs `voluntario.approve` too.
+
+`motivo` is what HR writes for itself, and `mensagens` is what each person reads.
 Label the two fields so that nobody mixes them up.
+
+`enviosAlocacao->enviar($rodadaId, $quem, $user, $mensagem)` takes one message,
+the same for everybody it is sent to. `versoes()` has the message of each version.
+
+#### Including somebody who never signed up
+
+1. **`procurar($rodadaId, 'cpf' | 'email' | 'telefone', $typed, $user)`**, always
+   first. For each person, `estado` says what to do:
+
+   | `estado` | The page |
+   |---|---|
+   | `pode_incluir` | goes on with their `pessoa_id`. `pede_equipes`: ask about teams |
+   | `com_lugar` | goes to their line (`candidatura_id`) |
+   | `inscrita` | goes to the waitlist |
+   | `nao_pode` | shows `motivo` |
+
+   An empty list: "não encontrada". Open the form.
+2. **`incluir($rodadaId, $quem, $lugar, $mudanca, $equipes)`**, with a `pessoa_id` or
+   with what was typed: `nome`, `telefone`, `email`, and `cpf` or `sem_cpf: true`. It
+   takes a `Lugar` and a `Mudanca` and answers as [above](#changing-the-allocation):
+   first with `ensaio: true`, then with the reason, `mesmoAssim` and `impressao`.
+   What is new in the answer:
+   - `parecidas`: people with the same e-mail or phone. Show them, because it may
+     be one of these: then send their `pessoa_id`;
+   - `sugestoes`: "did you mean", for each field, as on a card of the profile;
+   - `avisos`: show them after it is saved.
+
+   With `avisar: true` they are also told what they will do. A message to them goes in
+   `mensagens: [0 => '...']`, because somebody new has no number yet.
+3. **`reenviarLink($candidaturaId, $user, $email)`** sends another link. The e-mail
+   is only for one typed wrong, while nobody used that record.
+
+`RespostasInvalidas` has the wrong fields, all together: `nome`, `telefone`,
+`email`, `cpf`, `tem_vinculo` and `texto`. Never put what was typed in an address.
+
+#### Demand by rank, with Comitê
+
+| Service | What it does with it |
+| --- | --- |
+| `demandas->salvar(...)` | `comite` (bool, false when left out): the line asks for whoever is Comitê at the event. With it, `cargo_id` must be null, or it is refused (`VALOR_INVALIDO`). As the whole line is sent every time, send `comite` back when saving a line that has it |
+| the same | `cargo_exato` left out, with a `cargo_id`, means **true**: that rank only. For "this rank or above", send `false` |
+| `demandas->listar(...)` | each line has `comite` (bool). When it is true, `cargo` is null, and that does **not** mean "any" |
+| `demandas->opcoes(...)` | `comite`: `codigo` and `nome`, for the choice next to `cargos`. It is not in `cargos`, because it has no `cargo_id` |
+| `demandas->mudancas(...)` | `antes` and `depois` have `comite` (bool), also in changes written before a line could ask for it |
+| `demandas->doEvento($eventoId, $user)` | places needed and filled in one event, by activity and day, split by Comitê, each rank and "any". The exact shape is on the function |
 
 ### For both
 
@@ -1759,8 +2472,8 @@ which keeps them from stopping each other. `BancoTest` and
 `EnviosSimultaneosTest` show both.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*`, `17985000*`, `17986000*`, `17986500*` and `17987700*`, and
-`baja-infra/mysql/init/15-*.sql` to `20-*.sql`.
+migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
+`17987500*` and `17987700*`, and `baja-infra/mysql/init/15-*.sql` to `20-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

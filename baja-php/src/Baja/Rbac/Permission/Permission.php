@@ -88,18 +88,29 @@ enum Permission: string
     /** Decide about volunteers: approve or refuse a registration, decide about a candidate, join two records, approve a selection and publish it. New in BAJAAPP-119. */
     case VOLUNTARIO_APPROVE = 'voluntario.approve';
 
+    /** Edit how many volunteers an activity needs, and see who is allocated there. On one activity, it is what its leader has (role activity_leader). New in BAJAAPP-119. */
+    case VOLUNTARIO_DEMAND = 'voluntario.demand';
+
     /** Read a volunteer's full CPF; each read is logged (Baja\Pessoa\CofreCpf). Only platform_admin can give it: see docs/rbac.md. New in BAJAAPP-119. */
     case VOLUNTARIO_READ_CPF = 'voluntario.read_cpf';
 
     /** Read a volunteer's sensitive texts (why a standing changed; later, diet); each read is logged. Only platform_admin can give it. New in BAJAAPP-119. */
     case VOLUNTARIO_READ_SENSITIVE = 'voluntario.read_sensitive';
 
+    /** Put somebody who never signed up in a round, after its result is out (Baja\Voluntario\Inclusoes). With voluntario.manage, and in no HR role by itself. New in BAJAAPP-119. */
+    case VOLUNTARIO_INCLUDE_LATE = 'voluntario.include_late';
+
+    /** The caterer's list: every food restriction with its number for each day, without people's names (Baja\Voluntario\Cozinha). One restriction may be enough to know who it is, so no HR role has it by itself. New in BAJAAPP-119. */
+    case VOLUNTARIO_READ_KITCHEN = 'voluntario.read_kitchen';
+
     /** @return ScopeType[] the node types this permission can be asked about */
     public function appliesTo(): array
     {
         return match ($this) {
             self::EVENTO_MANAGE, self::CERTIFICADO_MANAGE,
-            self::VOLUNTARIO_MANAGE, self::VOLUNTARIO_APPROVE, self::VOLUNTARIO_READ_CPF, self::VOLUNTARIO_READ_SENSITIVE => [ScopeType::PROGRAMA, ScopeType::EVENTO],
+            self::VOLUNTARIO_MANAGE, self::VOLUNTARIO_APPROVE, self::VOLUNTARIO_READ_CPF, self::VOLUNTARIO_READ_SENSITIVE, self::VOLUNTARIO_READ_KITCHEN => [ScopeType::PROGRAMA, ScopeType::EVENTO],
+            self::VOLUNTARIO_INCLUDE_LATE => [ScopeType::PROGRAMA],
+            self::VOLUNTARIO_DEMAND => [ScopeType::PROGRAMA, ScopeType::EVENTO, ScopeType::ATIVIDADE],
             self::PROVA_CONFIGURE => [ScopeType::EVENTO, ScopeType::PROVA],
             self::FILA_MANAGE => [ScopeType::EVENTO, ScopeType::FILA],
             self::PROVA_ENTER_SCORES, self::CONTAGEM_COUNT, self::CONTAGEM_PIT_LOG, self::CONTAGEM_CONTROL => [ScopeType::PROVA],

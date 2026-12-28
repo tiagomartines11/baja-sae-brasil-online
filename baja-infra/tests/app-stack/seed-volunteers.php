@@ -27,13 +27,19 @@ use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Servicos;
 
+// stack.sh keeps what is printed here in a file, as JSON. An error has to go
+// the other way, to the screen, or nobody reads why it stopped.
+ini_set('display_errors', 'stderr');
 if (PHP_SAPI !== 'cli' || getenv('BAJA_APP_STACK') !== '1') {
     fwrite(STDERR, "Only for the test stack (stack.sh).\n");
     exit(2);
 }
 require '/var/www/html/vendor/autoload.php';
 date_default_timezone_set('America/Sao_Paulo');
-($why = WritableTestDatabase::whyUnavailable()) === null || exit($why . "\n");
+if (($why = WritableTestDatabase::whyUnavailable()) !== null) {
+    fwrite(STDERR, $why . "\n");
+    exit(2);
+}
 
 const PROGRAM = 'BAJA';
 const EVENT = 'teste-aberto';
@@ -139,6 +145,8 @@ foreach (['presencial', 'relatorios'] as $code) {
     $s->rodadas->gravarEvento($closedRounds[$code] = $s->rodadas->idDaRodada(CLOSED, $code), '26BR');
 }
 $hr = UserQuery::create()->findOneByUsername('superadmin');
+// Who gets a place in its reports has to confirm it.
+$s->itens->salvar($closedRounds['relatorios'], 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
 
 // ---- The people ------------------------------------------------------------
 

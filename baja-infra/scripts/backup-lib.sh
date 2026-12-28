@@ -47,7 +47,8 @@ backup_min_tables() {
 #                 a restore is not complete until that rebuild runs.
 #   deliberately not kept — volunteers' dietary restrictions
 #                 (voluntario_resposta_sigilosa, and the copy a person asked to
-#                 keep, voluntario_sigilosa_guardada, BAJAAPP-119). Health data,
+#                 keep, voluntario_sigilosa_guardada; and what the kitchen
+#                 calls them, voluntario_cozinha_nome, BAJAAPP-119). Health data,
 #                 deleted some days after each event, which a copy kept for
 #                 years would undo. Losing them costs one question asked
 #                 again: after a restore, the item shows as not answered.
@@ -84,7 +85,8 @@ backup_excluded_tables() {
         baja_resultados)
             printf '%s\n' \
                 voluntario_resposta_sigilosa \
-                voluntario_sigilosa_guardada
+                voluntario_sigilosa_guardada \
+                voluntario_cozinha_nome
             ;;
     esac
 }

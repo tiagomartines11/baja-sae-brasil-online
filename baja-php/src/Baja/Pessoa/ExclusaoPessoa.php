@@ -73,8 +73,21 @@ final class ExclusaoPessoa
      */
     public function excluir(string $codigo, string $pedido, ?int $autorId, bool $manterPapeis = false): array
     {
+        [$codigos, $fotos] = $this->banco->transacao(fn() => $this->excluirSemOsArquivos($codigo, $pedido, $autorId, $manterPapeis));
+        $this->fotos->apagarArquivos($fotos);
+        return $codigos;
+    }
+
+    /**
+     * For whoever has a transaction of their own (Retencao). A file does not
+     * come back when a transaction is undone, so they delete these after it.
+     *
+     * @return array{0: string[], 1: list<array{armazem: string, codigo: string}>} the codes erased, and the files for Fotos::apagarArquivos()
+     */
+    public function excluirSemOsArquivos(string $codigo, string $pedido, ?int $autorId, bool $manterPapeis = false): array
+    {
         self::exigirPedido($pedido);
-        [$codigos, $fotos] = $this->banco->transacao(function () use ($codigo, $pedido, $autorId, $manterPapeis): array {
+        return $this->banco->transacao(function () use ($codigo, $pedido, $autorId, $manterPapeis): array {
             $plano = $this->plano($codigo);
             if ($plano['papeis'] > 0 && !$manterPapeis) {
                 throw new Recusado(Recusado::TEM_PAPEIS, 'Esta pessoa ainda tem papéis na área de juízes: retire-os antes, ou confirme que ficam.');
@@ -87,8 +100,6 @@ final class ExclusaoPessoa
             }
             return [$plano['codigos'], $fotos];
         });
-        $this->fotos->apagarArquivos($fotos);
-        return $codigos;
     }
 
     /** The reference of a request, as it goes into logs: also used by ExportacaoPessoa. */

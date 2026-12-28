@@ -49,6 +49,9 @@ final class RetencaoComando extends Comando
                 default => "prazo de {$r['dias']} dias",
             }));
         }
+        if (isset($o['gravar']) && $resultado['pessoa']['linhas'] > 0) {
+            $this->dizer("\nCadastros inteiros foram apagados. Registre-os no erasure log, ou um backup restaurado os traria de volta:\n  php scripts/pessoa-excluir.php --pendentes\n");
+        }
         return $this->fotos(isset($o['gravar']), isset($o['conferi-as-fotos']));
     }
 
