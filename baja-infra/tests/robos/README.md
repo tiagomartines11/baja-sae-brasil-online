@@ -104,7 +104,10 @@ the system's own code, so this part runs on staging too.
    complete the registration themselves. HR also tries to include who is already
    there, who waits and whom it refused. Only one of the two HR robots has the
    role for this; the other must not even be able to search.
-8. **During the event.** The robots' event begins on the day of the run, so two
+8. **The caterer.** `robo-904` has only the role "Lista da cozinha", and only on
+   the robots' competition. HR's robots and a volunteer try to open the list,
+   and the caterer tries what has people's names in it: all of them must be refused.
+9. **During the event.** The robots' event begins on the day of the run, so two
    people change places in the middle of the work.
 
 Every change is tried first without saving, as the page does, and after each
@@ -117,6 +120,18 @@ Everything HR writes for itself starts with `NOTA-INTERNA-DO-RH`. It is looked
 for in everything a volunteer receives, e-mails included. What HR writes *to*
 a person has that person's account in it, so it would be noticed anywhere else.
 
+**The caterer's numbers** are compared four times: before anybody has something
+to do, with everybody in their places, after HR gave names to what people
+wrote, and at the end. The robots count again by themselves
+([robos/comida.ts](robos/comida.ts)), from what each one answered and the days on
+which HR's board has them, and every number must be the same. One option of the form
+is ticked by one person only, because a number 1 is the easiest to lose. The
+list may not have anybody's name, or what they wrote.
+
+To give a name to what somebody wrote, one has to read it. Only `robo-903` may,
+so that part is only tried on the test stack. On staging these people stay
+under "ainda sem nome", and must be counted there.
+
 **Only robots.** A selection is about everybody who signed up, and publishing
 sends each of them an e-mail. Before each step that reaches people, HR's robots
 read who is there. If one name is not in their own list, they stop, without
@@ -124,7 +139,6 @@ saying whose it is.
 
 What this part does not try:
 
-- the numbers for the caterer, which no page shows yet (BAJAAPP-152);
 - the draw between two equal people giving the same result twice: HR has no page
   for it;
 - changes during the event in the last half hour of a day, or the first ten
@@ -164,7 +178,8 @@ What to know when reading the times:
 ## Who the robots are
 
 Volunteers are `robo-001` to `robo-900`; HR is `robo-901` to
-`robo-903`. All have an address ending in `@robos.invalid`, where no e-mail can arrive.
+`robo-903`, and the caterer is `robo-904`. All have an address ending in
+`@robos.invalid`, where no e-mail can arrive.
 Their events are `teste-robos` and `teste-robos-2`. The robots change nothing
 outside these names.
 

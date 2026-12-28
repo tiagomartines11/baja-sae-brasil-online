@@ -276,6 +276,10 @@ What else to know:
   give. Like the other one, it is taken back at the end, and ends by itself after
   12 hours. With it HR can look anybody up by CPF. The robots only type the CPFs
   they invented, and stop if the answer is not a robot.
+- One more robot, `robo-904`, plays the caterer. It gets the role "Lista da
+  cozinha" (`volunteer_kitchen_reader`) **only on the competition "Teste com
+  robôs"**, so it cannot read a number about anybody else's event. This one, too,
+  only a platform admin may give.
 - The robots' event begins on the day of the run, so that HR can also change
   places in the middle of it. **Start in the morning or the afternoon.** If
   midnight comes during the run, that step is left out and some rules may fail
@@ -307,6 +311,7 @@ It took 2 to 3 minutes on our computer. It says what is happening:
   O RH chamando a lista de espera...
   O RH dizendo quem trabalha onde, em cada dia...
   O RH incluindo quem não se inscreveu...
+  A cozinha lendo quantas pessoas não podem comer o quê, em cada dia...
   Mudanças no meio do evento...
   Todos lendo os próprios e-mails...
   Todos olhando a própria página...
@@ -333,6 +338,8 @@ the activities of HR's event.
 - incluídos que nunca se inscreveram: 1
 - cadastros completados por quem o RH incluiu: 1
 - avisados no último envio: 1
+- vezes em que a lista da cozinha foi conferida: 4
+- listas da cozinha com uma restrição de uma pessoa só: 4
 ```
 
 "Regras que ninguém chegou a testar" should have only what depends on
@@ -374,7 +381,40 @@ Then clean (step 6). The table has more lines than in step 6, among them:
   voluntario_selecao                         2           0           0
 ```
 
-**Not in it yet,** because no page shows them yet: the caterer's numbers.
+### The roles are gone too
+
+A season gives roles to robots, "Inclusão de última hora" among them. They are taken
+back when the run ends, and `limpar --apagar` deletes them from the table. **Look
+for these two lines in its output:**
+
+```
+No sistema                           dos robôs  dos outros     ficaram
+  ...
+  user                                       5           7           7
+  user_role                                  7          14          14
+```
+
+`user_role` is who has which role. "dos robôs" is how many the robots had, all of
+them deleted. "ficaram" must be equal to "dos outros": nobody real lost or got one.
+On staging the robots' number is 5 and not 7, because `robo-903`, who has
+two, only exists on the test stack.
+
+The 5 are: HR for `robo-901` and `robo-902`, "Inclusão de última hora" for
+`robo-901`, "Lista da cozinha" for `robo-904`, and the activity that one volunteer
+leads.
+
+To be sure, look once more:
+
+```bash
+baja-infra/tests/robos/robos.sh staging limpar
+```
+
+Expected: no line `user_role`, and `0 linha(s) de robôs em 0 tabela(s)`, twice.
+
+This also works after a run that was cut in the middle, when nobody took the roles
+back: the cleaning does not need the run to have ended well. What stays, on purpose,
+are the lines of `role_audit`, which say that the roles were given and taken.
+They give no permission to anybody.
 
 ## 8. Opening day
 
