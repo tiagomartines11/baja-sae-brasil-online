@@ -55,7 +55,8 @@ export class Voluntario {
       await this.#cadastro.antesDeInscrever(this.#cena.eventos[primeiro])
       const tela = this.#tela(primeiro)
       await tela.preencherEEnviar((aberta, respostas) => {
-        this.#cena.comida.set(this.pessoa.conta, { inscricao: lerComida(aberta.form!, respostas), item: {} })
+        // What they say to one event is not for the caterer of the other.
+        if (primeiro === 'primeiro') this.#cena.comida.set(this.pessoa.conta, { inscricao: lerComida(aberta.form!, respostas), item: {} })
         return this.#cadastro.errarNaInscricao(aberta, (outros) => tela.mandar(aberta, respostas, [200, 422], outros))
       })
       this.#cena.diario.feito('inscrições enviadas')

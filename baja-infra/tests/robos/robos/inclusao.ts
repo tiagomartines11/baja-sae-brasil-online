@@ -64,7 +64,8 @@ export class Inclusao {
     const r = this.#r
     const estados = await r.estados()
     for (const [estado, certo] of [['confirmado', 'has_place'], ['lista_de_espera', 'signed_up'], ['recusado', 'cannot']] as const) {
-      const alguem = this.#dePlano((p) => estados.get(p.conta) === estado)
+      // Of those who wait, only who can be called: when HR refused the registration, or what they said about teams, the right answer is another.
+      const alguem = this.#dePlano((p) => estados.get(p.conta) === estado && (estado !== 'lista_de_espera' || (p.rh.decisao === 'aprovar' && p.rh.equipe !== 'nao_elegivel')))
       if (alguem === undefined) continue
       const achada = await this.#procurar(alguem)
       r.conferir('inclusao_recusada', 'procurar quem já está no evento', achada?.state === certo, `está "${estado}", e a busca disse "${achada?.state ?? 'não encontrada'}"`, alguem.conta)
