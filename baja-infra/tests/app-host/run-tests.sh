@@ -95,7 +95,7 @@ PHP
 # The old results site's pages. Each says its name and what nginx told it. The
 # pages that are gone are not here, so asking PHP for one would be an error.
 mkdir -p "${TMP}/php/resultados"
-for page in index prova index_juiz prova_juiz clock notificacoes overlay overlaydata contagem_feed; do
+for page in index prova index_juiz prova_juiz overlay overlaydata contagem_feed; do
     cat > "${TMP}/php/resultados/${page}.php" <<'PHP'
 <?php
 header('Cache-Control: ' . (empty($_SERVER['SKIP_AUTH']) ? 'private, no-store' : 'public, max-age=10, s-maxage=15'));
@@ -139,6 +139,9 @@ test_mode() {
     # One mode with "opening without signal" turned off (docs/notas.md).
     local offline=on
     [[ "$mode" == listen-proxied ]] && offline=off
+    # The same for the other setting: both values are seen.
+    local old_worker=keep
+    [[ "$mode" == listen-proxied ]] && old_worker=remove
 
     docker network create --label "$LABEL" "$net" > /dev/null
     docker run -d --label "$LABEL" --name "${net}-php" --network "$net" --network-alias baja-app \
@@ -147,8 +150,8 @@ test_mode() {
         -e BAJA_DOMAIN="$DOMAIN" -e APP_OFFLINE="$offline" "$WEB_IMAGE" > /dev/null
     docker run -d --label "$LABEL" --name "${net}-nginx" --network "$net" -p "127.0.0.1::${inside}" \
         -e BAJA_DOMAIN="$DOMAIN" -e FORMULA_DOMAIN=formula.test -e FORMULA_RESULTS_DOMAIN="$FORMULA_SITE" -e LISTEN_MODE="$mode" \
-        -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef \
-        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$' \
+        -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef -e OLD_PUSH_WORKER="$old_worker" \
+        -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|OLD_PUSH_WORKER|STAFF_COOKIE_VALUE)$' \
         -v "${INFRA}/nginx/templates:/etc/nginx/templates:ro" \
         -v "${REPO}/baja-php:/var/www/baja-app:ro" \
         -v "${TMP}/letsencrypt:/etc/letsencrypt:ro" "$NGINX_IMAGE" > /dev/null
@@ -223,6 +226,15 @@ test_mode() {
     check "the service worker is a script" "$(header content-type)" "application/javascript"
     check "with APP_OFFLINE=$offline, it is the right one" "$(grep -c 'registration.unregister' <<< "$body" || true)" "$([[ $offline == off ]] && echo 1 || echo 0)"
 
+    # --- The one that receives notifications, whatever APP_OFFLINE says.
+    get /avisos-worker.js
+    check "the notifications' worker is found" "$(status)" 200
+    check "the notifications' worker is never kept" "$(header cache-control)" "no-store"
+    check "the notifications' worker is a script" "$(header content-type)" "application/javascript"
+    get /manifest.json
+    check "what a phone needs to put the app on its Home Screen" "$(status) $(header content-type)" "200 application/json"
+    check "and the policy lets the page name it" "$(grep -c "manifest-src 'self';" <<< "$policy" || true)" 1
+
     get /resultados
     # --- Files with a fingerprint in the name: kept for a year.
     local asset page="$body"
@@ -247,6 +259,26 @@ test_mode() {
     check "the version file is re-checked every time" "$(status) $(header cache-control)" "200 no-cache"
     get /fonts/barlow-latin-400-normal.woff2
     check "a font is kept for 30 days" "$(status) $(header cache-control)" "200 public, max-age=2592000"
+
+    # --- What time it is, for the official clock. nginx answers alone, on both
+    # sites: the stand-in for PHP knows nothing of this address.
+    local site first second
+    for site in "app.${DOMAIN}" "$FORMULA_SITE"; do
+        host="$site"
+        get /api/hora
+        check "${site} says what time it is" "$(status) $(header content-type)" "200 application/json; charset=utf-8"
+        check "and nobody may keep the answer" "$(header cache-control)" "no-store"
+        # Seconds since 1970 with milliseconds, as this computer counts them.
+        first="$(sed -nE 's/^\{"server_time_s":([0-9]+)\.([0-9]{3})\}$/\1\2/p' <<< "$body")"
+        check "it is the time now" "$([[ -n "$first" ]] && (( $(date +%s%3N) - first < 5000 && first - $(date +%s%3N) < 5000 )) && echo yes)" yes
+        sleep 0.05
+        get /api/hora
+        second="$(tr -dc 0-9 <<< "$body")"
+        check "and later the second time" "$(( second > first ))" 1
+        get /relogio
+        check "and it has the clock's page" "$(status) $(header content-type)" "200 text/html"
+    done
+    host="app.${DOMAIN}"
 
     # --- Addresses that lead elsewhere, or nowhere.
     get '/?evt=26BR'
@@ -330,6 +362,8 @@ test_mode() {
     check "its results API is asked for Fórmula's program" "$(status) ${body}" '200 {"program":"FORMULA","skip_auth":"1","forwarded":"","path_info":""}'
     get '/ir/baja?evt=26BR'
     check "it sends a Baja event's visitor to Baja's site" "$(status) $(header location)" "302 //app.${DOMAIN}/resultados?evt=26BR"
+    get '/ir/fila?evt=26FO&fila=1'
+    check "a queue's page is in Baja's app, for every program" "$(status) $(header location)" "302 //app.${DOMAIN}/fila?evt=26FO&fila=1"
     get /ir/forum
     check "and to Fórmula's forum" "$(status) $(header location)" "302 //formula.test/"
     host="app.${DOMAIN}"
@@ -422,17 +456,36 @@ test_mode() {
     goes_to //stranger.invalid/                  /resultados
     goes_to /26br/prova.php                      /resultados
 
-    # What stays on this address: the broadcast, the notifications and the
-    # official clock, as they were, for everybody.
+    # The official clock is a page of the app now, the same for every event.
+    for path in /clock.php /26BR/clock.php '/clock.php?fbclid=IwAR0abc'; do
+        goes_to "$path"                          /relogio
+    done
+
+    # So are the notifications. "antigas": the page then says that the ones
+    # turned on here no longer arrive.
+    goes_to /notificacoes.php                    '/notificacoes?antigas=1'
+    goes_to '/26BR/notificacoes.php?fbclid=x'    '/notificacoes?antigas=1&evt=26BR'
+
+    # The script of the notifications before ours, which browsers still have
+    # and ask for by these names. The setting decides whether it goes away now.
+    for path in /OneSignalSDKWorker.js /OneSignalSDKUpdaterWorker.js; do
+        get "$path"
+        check "with OLD_PUSH_WORKER=${old_worker}, ${path}" "$(status) $(grep -c 'registration.unregister' <<< "$body" || true)" \
+            "$([[ $old_worker == remove ]] && echo '200 1' || echo '404 0')"
+        check "and nobody keeps the answer" "$(header cache-control)" "no-store"
+        if [[ $old_worker == remove ]]; then
+            check "it is a script" "$(header content-type)" "application/javascript"
+        fi
+    done
+
+    # What stays on this address: the broadcast, as it was, for everybody.
     local answer
-    for answer in 'overlay evt=26BR&ovl=1' 'overlaydata evt=26BR&mode=json' 'contagem_feed evt=26BR' 'clock ' 'notificacoes '; do
+    for answer in 'overlay evt=26BR&ovl=1' 'overlaydata evt=26BR&mode=json' 'contagem_feed evt=26BR'; do
         get "/26BR/${answer%% *}.php?${answer#* }"
         check "${answer%% *}.php still answers here" "$(status) ${body}" "200 ${answer%% *} event=26BR session=no query=${answer#* }"
         check "and may be kept for a moment" "$(header cache-control)" "public, max-age=10, s-maxage=15"
     done
-    # The notifications' own files. A phone that subscribed at this address
-    # asks for them here, by these names.
-    for path in /manifest.json /OneSignalSDKWorker.js /robots.txt /css/overlay.css /js/overlay.js /img/baja.png; do
+    for path in /robots.txt /css/overlay.css /js/overlay.js /img/baja.png; do
         get "$path"
         check "the file ${path} is still here" "$(status)" 200
     done

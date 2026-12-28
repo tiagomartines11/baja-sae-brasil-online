@@ -143,9 +143,9 @@ export function barPlaces(page: Page) {
  * Gives the window another width. The page is left first: a page rearranges
  * itself for the new width, which would count as something that moved.
  */
-export async function resizeWindow(page: Page, width: number) {
+export async function resizeWindow(page: Page, width: number, height = 700) {
 	await page.goto('about:blank');
-	await page.setViewportSize({ width, height: 700 });
+	await page.setViewportSize({ width, height });
 }
 
 /**

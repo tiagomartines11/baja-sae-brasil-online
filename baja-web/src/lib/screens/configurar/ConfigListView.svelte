@@ -5,6 +5,7 @@
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
 	import { eventGroups } from '#lib/screens/inicio/homeView.ts';
 	import { editAddress, newAddress, type ConfigList } from './configApi.ts';
+	import { linksAddress } from './links/linksApi.ts';
 
 	let { list }: { list: ConfigList } = $props();
 
@@ -34,8 +35,11 @@
 		{/if}
 	{/each}
 	{#if list.may.edit_menu}
-		<h2>Site de resultados</h2>
-		<ul><li><a href={editAddress(list.event.id, 'menu', '')}>Menu do evento</a></li></ul>
+		<h2>Para o público</h2>
+		<ul>
+			<li><a href={linksAddress(list.event.id)}>Links do evento</a></li>
+			<li><a href={editAddress(list.event.id, 'menu', '')}>Menu do evento</a></li>
+		</ul>
 	{/if}
 	<p class="old">Excluir, clonar um evento e mudar os dados dele continuam nas páginas antigas, que estão no <a href="/?evt={list.event.id}">Início</a>.</p>
 </div>

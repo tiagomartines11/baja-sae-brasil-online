@@ -33,9 +33,9 @@ test('every page has its title in the file itself, before any JavaScript', () =>
 });
 
 for (const site of resultsOnly) {
-	test(`${site.name}: the results are the only page`, () => {
+	test(`${site.name}: only what the public sees is there`, () => {
 		// 404.html is what an unknown address shows.
-		assert.deepEqual(filesOf(site).filter((file) => file.endsWith('.html')).sort(), ['404.html', 'index.html']);
+		assert.deepEqual(filesOf(site).filter((file) => file.endsWith('.html')).sort(), ['404.html', 'evento.html', 'index.html', 'relogio.html']);
 	});
 
 	test(`${site.name}: nothing of the login is in the files`, () => {

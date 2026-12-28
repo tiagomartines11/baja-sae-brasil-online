@@ -423,13 +423,16 @@ services:
       # map in baja-app-resultados.conf.template match visitors with no
       # cookie at all.
       STAFF_COOKIE_VALUE: ${STAFF_COOKIE_VALUE:?set STAFF_COOKIE_VALUE in .env, see .env.example}
+      # "remove" makes browsers drop the service worker of the notifications
+      # we had before ours. When to set it: docs/notificacoes.md.
+      OLD_PUSH_WORKER: ${OLD_PUSH_WORKER:-keep}
       # The image's 20-envsubst-on-templates.sh substitutes EVERY $VAR it
       # finds unless filtered — which would blank $host, $remote_addr,
       # $request_uri and the rest of nginx's own runtime variables, silently
       # breaking the Cloudflare real-IP restoration and every proxy header
       # while still starting cleanly. Restrict it to exactly ours.
       # The $$ is Compose escaping for a literal $.
-      NGINX_ENVSUBST_FILTER: "^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$$"
+      NGINX_ENVSUBST_FILTER: "^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|OLD_PUSH_WORKER|STAFF_COOKIE_VALUE)$$"
     ports:
       - "80:80"
     volumes:

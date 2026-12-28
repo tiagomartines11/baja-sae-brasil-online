@@ -124,6 +124,18 @@ test('a team takes a number, goes to the end, leaves, and is called', async ({ p
 	await expect(page.locator('main')).toContainText(/Tempo: [01]:\d\d/);
 });
 
+test("the event's page shows the queue with who is in it, and leads to it", async ({ page, browser }) => {
+	const manager = await anotherPerson(browser, MANAGER);
+	const id = await makeQueue(manager);
+	await takeFor(manager, id, 1, 2);
+	// A browser may keep the list for 5 seconds, and this one has never asked.
+	await page.goto(`/evento?evt=${EVENT}`);
+	const link = page.locator(`a[href="${publicPage(id)}"]`);
+	await expect(link).toContainText('2 carros na fila');
+	await link.click();
+	await expect(page).toHaveURL(publicPage(id));
+});
+
 test('an older answer never takes back the number a team has just taken', async ({ page, browser }) => {
 	// Cloudflare keeps the public queue for two seconds. Right after taking a
 	// number, the team's phone may be handed the queue without it. Here that

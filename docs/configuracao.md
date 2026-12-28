@@ -13,6 +13,9 @@ with numbered lines. The old pages (`prova.php`, `resultado.php`, `evento.php`)
 still work and stay as they were: they check less, and know nothing of versions
 or of the history. They will be retired one by one.
 
+The links of the event's page are edited in the same place, with a screen of
+their own: [evento.md](evento.md).
+
 What may be written in each config is explained on the help pages
 (`ajuda_prova.php`, `ajuda_resultado.php`, `ajuda_menu.php`), which the editor
 links to.

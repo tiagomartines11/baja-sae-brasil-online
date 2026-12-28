@@ -42,6 +42,17 @@ export interface EventAnswer {
 	status: { default_event: boolean; finished: boolean; spoilers_active: boolean };
 	resultados: ResultadoSummary[];
 	provas: ProvaSummary[];
+	/** What the organisers put on the event's page, in its order. Missing in answers from before BAJAAPP-148. */
+	links?: EventLink[];
+}
+
+export interface EventLink {
+	/** Its title on the page: src/lib/eventLinks/sections.ts. */
+	section: 'regulation' | 'bulletins' | 'almanac' | 'maps' | 'other' | string;
+	/** Plain text, never HTML. */
+	name: string;
+	/** Always https:// */
+	address: string;
 }
 
 /** One entry of the event's results menu. */
@@ -190,8 +201,16 @@ export interface Queue {
 	wait_seconds: number | null;
 }
 
+/** An entry of filas.php. The counts are only there when the list is of one event. */
+export interface ListedQueue extends Queue {
+	/** Cars in line. */
+	waiting_count?: number;
+	/** Cars called to the door and awaited. */
+	at_door_count?: number;
+}
+
 export interface QueueListAnswer {
-	queues: Queue[];
+	queues: ListedQueue[];
 }
 
 export interface QueuedCar {

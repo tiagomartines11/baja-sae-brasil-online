@@ -393,6 +393,58 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ConfigLine' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/event/links:
+    get:
+      summary: The links of an event's page, the hidden ones too
+      operationId: getEventLinks
+      x-access: permission:evento.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: The links as they are stored now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventLinksPage' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Store the whole list over the one that is there
+      description: >-
+        A refused save is a normal answer: see "result". Links copied from
+        another event count as checked after any save, also one that changes
+        nothing in them.
+      operationId: saveEventLinks
+      x-access: permission:evento.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventLinksSave' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventLinksAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/event/links/history:
+    get:
+      summary: What one line of the history changed
+      operationId: getEventLinksLine
+      x-access: permission:evento.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: line, in: query, required: true, description: The id of the line, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: The links before and after it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventLinksLine' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/queues:
     get:
       summary: The queues this person may use, in events that are not finished
@@ -1537,6 +1589,121 @@ components:
         name: { type: string }
         before: { type: [string, 'null'] }
         after: { type: [string, 'null'] }
+    EventLink:
+      type: object
+      additionalProperties: false
+      required: [section, name, address, visible]
+      properties:
+        section: { enum: [regulation, bulletins, almanac, maps, other] }
+        name: { type: string, description: 'Plain text, never HTML. Up to 80 characters' }
+        address: { type: string, description: 'https:// only. Up to 2000 characters' }
+        visible: { type: boolean, description: Whether the public sees it }
+    EventLinks:
+      type: array
+      description: By section, and in each one in the order of the page
+      maxItems: 100
+      items: { $ref: '#/components/schemas/EventLink' }
+    EventLinksCopiedFrom:
+      type: [string, 'null']
+      description: The event they were cloned from, until somebody saves. The public does not see them before that
+    EventLinksPage:
+      type: object
+      additionalProperties: false
+      required: [event, links, copied_from, version, history]
+      properties:
+        event:
+          type: object
+          additionalProperties: false
+          required: [id, title]
+          properties:
+            id: { type: string }
+            title: { type: string }
+        links: { $ref: '#/components/schemas/EventLinks' }
+        copied_from: { $ref: '#/components/schemas/EventLinksCopiedFrom' }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+        history:
+          type: array
+          description: The newest first
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, action, username, at, origin]
+            properties:
+              id: { type: integer }
+              action: { enum: [salvar, conferir, copiar, importar] }
+              username: { type: string }
+              at: { $ref: '#/components/schemas/LocalTime' }
+              origin: { type: [string, 'null'], description: 'The event they were copied from, or "menu"' }
+    EventLinksSave:
+      type: object
+      additionalProperties: false
+      required: [links, version]
+      properties:
+        links: { $ref: '#/components/schemas/EventLinks' }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+    EventLinksContent:
+      type: object
+      additionalProperties: false
+      required: [links, copied_from]
+      properties:
+        links: { $ref: '#/components/schemas/EventLinks' }
+        copied_from: { $ref: '#/components/schemas/EventLinksCopiedFrom' }
+    EventLinksLine:
+      type: object
+      additionalProperties: false
+      required: [before, after]
+      properties:
+        before:
+          description: Null in the first line
+          oneOf:
+            - $ref: '#/components/schemas/EventLinksContent'
+            - { type: 'null' }
+        after: { $ref: '#/components/schemas/EventLinksContent' }
+    EventLinksAnswer:
+      type: object
+      additionalProperties: false
+      required: [result, problems, conflict, page]
+      properties:
+        result:
+          enum: [saved, unchanged, conflict, refused]
+          description: >-
+            conflict, somebody saved since they were opened; refused, a name or
+            an address is wrong
+        problems:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [link, field, message]
+            properties:
+              link: { type: integer, description: 'Which of those sent, from 0' }
+              field: { enum: [name, address] }
+              message: { type: string, minLength: 1, description: In Portuguese }
+        conflict:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [by, at, stored]
+              properties:
+                by: { type: [string, 'null'] }
+                at:
+                  oneOf:
+                    - $ref: '#/components/schemas/LocalTime'
+                    - { type: 'null' }
+                stored:
+                  type: object
+                  additionalProperties: false
+                  required: [links, copied_from, version]
+                  properties:
+                    links: { $ref: '#/components/schemas/EventLinks' }
+                    copied_from: { $ref: '#/components/schemas/EventLinksCopiedFrom' }
+                    version: { $ref: '#/components/schemas/ConfigVersionId' }
+            - { type: 'null' }
+        page:
+          description: After saved and unchanged, the links as they are now
+          oneOf:
+            - $ref: '#/components/schemas/EventLinksPage'
+            - { type: 'null' }
     Session:
       oneOf:
         - $ref: '#/components/schemas/LoggedIn'

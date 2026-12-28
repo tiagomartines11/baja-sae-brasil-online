@@ -5,6 +5,8 @@ namespace Baja\Configuracao;
 
 /**
  * Who changed each config, when, why and what: the table config_historico.
+ * The links of an event keep their history here too (Baja\EventLinks\LinkStore);
+ * addLine(), linesOf() and textsOf() are for what is not a config.
  *
  * Only the new editors write here. An old page, the lap counting and the
  * brackets change configs without a line; changedElsewhere() notices that
@@ -29,12 +31,20 @@ final class ConfigHistory
     public static function add(string $action, string $user, ?string $reason, ?string $origin, ?StoredConfig $before, StoredConfig $after): void
     {
         $config = $after->config;
+        self::addLine(
+            $config->kind->value, $config->eventId, $config->id, $action, $user, $reason, $origin,
+            $before === null ? null : self::pack($before->config), self::pack($config), $before?->version, $after->version
+        );
+    }
+
+    /**
+     * @param ?string $before what it was, as JSON text; null when it did not exist
+     */
+    public static function addLine(string $kind, string $eventId, string $id, string $action, string $user, ?string $reason, ?string $origin, ?string $before, string $after, ?string $versionBefore, string $versionAfter): void
+    {
         ConfigStore::connection()
             ->prepare('INSERT INTO config_historico (evento_id, tipo, config_id, acao, user, motivo, origem, antes, depois, versao_antes, versao_depois) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([
-                $config->eventId, $config->kind->value, $config->id, $action, $user, $reason, $origin,
-                $before === null ? null : self::pack($before->config), self::pack($config), $before?->version, $after->version,
-            ]);
+            ->execute([$eventId, $kind, $id, $action, $user, $reason, $origin, $before, $after, $versionBefore, $versionAfter]);
     }
 
     /**
@@ -45,11 +55,17 @@ final class ConfigHistory
      */
     public static function lines(ConfigKind $kind, string $eventId, string $id): array
     {
+        return self::linesOf($kind->value, $eventId, $id);
+    }
+
+    /** @return list<array<string, mixed>> as lines() */
+    public static function linesOf(string $kind, string $eventId, string $id): array
+    {
         $statement = ConfigStore::connection()->prepare(
             'SELECT historico_id, acao, user, quando, motivo, origem, versao_antes, versao_depois FROM config_historico
              WHERE evento_id = ? AND tipo = ? AND config_id = ? ORDER BY historico_id DESC LIMIT ' . self::MOST_LINES
         );
-        $statement->execute([$eventId, $kind->value, $id]);
+        $statement->execute([$eventId, $kind, $id]);
         $rows = $statement->fetchAll(\PDO::FETCH_ASSOC);
         $lines = [];
         foreach ($rows as $index => $row) {
@@ -92,12 +108,8 @@ final class ConfigHistory
      */
     public static function versions(ConfigKind $kind, string $eventId, string $id, int $lineId): ?array
     {
-        $statement = ConfigStore::connection()->prepare(
-            'SELECT CAST(antes AS CHAR) AS antes, CAST(depois AS CHAR) AS depois FROM config_historico WHERE historico_id = ? AND evento_id = ? AND tipo = ? AND config_id = ?'
-        );
-        $statement->execute([$lineId, $eventId, $kind->value, $id]);
-        $row = $statement->fetch(\PDO::FETCH_ASSOC);
-        if ($row === false) {
+        $texts = self::textsOf($kind->value, $eventId, $id, $lineId);
+        if ($texts === null) {
             return null;
         }
         $unpack = static function (string $packed) use ($kind, $eventId, $id): Draft {
@@ -105,7 +117,18 @@ final class ConfigHistory
             $config = (string) $json->slice(['config']);
             return new Draft($kind, $eventId, $id, $json->value->name, $json->value->provas, $config === 'null' ? '' : $config);
         };
-        return ['before' => $row['antes'] === null ? null : $unpack($row['antes']), 'after' => $unpack((string) $row['depois'])];
+        return ['before' => $texts['before'] === null ? null : $unpack($texts['before']), 'after' => $unpack($texts['after'])];
+    }
+
+    /** @return ?array{before: ?string, after: string} what one line keeps, as JSON text; null when there is no such line */
+    public static function textsOf(string $kind, string $eventId, string $id, int $lineId): ?array
+    {
+        $statement = ConfigStore::connection()->prepare(
+            'SELECT CAST(antes AS CHAR) AS antes, CAST(depois AS CHAR) AS depois FROM config_historico WHERE historico_id = ? AND evento_id = ? AND tipo = ? AND config_id = ?'
+        );
+        $statement->execute([$lineId, $eventId, $kind, $id]);
+        $row = $statement->fetch(\PDO::FETCH_ASSOC);
+        return $row === false ? null : ['before' => $row['antes'], 'after' => (string) $row['depois']];
     }
 
     /** @return ?array{user: string, quando: string, versao_depois: string} */

@@ -18,6 +18,12 @@ export interface SiteLink {
 /** Where the results page lives. */
 export const RESULTS_PATH = site.resultsPath;
 
+/** The page of one event: its results, its links and the rest. */
+export const eventPageAddress = (eventId: string) => `/evento?evt=${encodeURIComponent(eventId)}`;
+
+/** The results of one event. */
+export const eventResultsAddress = (eventId: string) => `${RESULTS_PATH}?evt=${encodeURIComponent(eventId)}`;
+
 /** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 

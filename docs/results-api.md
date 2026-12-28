@@ -175,7 +175,11 @@ not finished, else 300 (see [Caching](#caching)).
     {"id": "EPN", "name": "Penalizações Enduro", "type": "rolling", "status": "final",
      "tournament": false, "lap_counted": false, "live_url": null}
   ],
-  "teams_url": "/resultados/equipes.php?evt=26BR"
+  "teams_url": "/resultados/equipes.php?evt=26BR",
+  "links": [
+    {"section": "almanac", "name": "Almanaque",
+     "address": "https://arquivos.saebrasil.org.br/2026/BajaNacional/AlmanaqueBajaSAE2026.pdf"}
+  ]
 }
 ```
 
@@ -189,6 +193,7 @@ not finished, else 300 (see [Caching](#caching)).
 | `status.spoilers_active` | spoilers hide some values right now; see [Spoilers](#spoilers) |
 | `resultados` | the event's menu, in menu order. `group` is the submenu it is under (null at the top level). `type`: `table` (fetch `url`, which is `resultado.php`) or `tournament` (`url` is `torneio.php`). `provas`: the provas it is made of |
 | `provas` | each prova of those resultados, once. `type`: `normal`, `rolling`, `tournament` or `laps`. `status`: `partial` while judges are still entering it, `final` once closed. `lap_counted` provas have a live race at `live_url` |
+| `links` | what the organisers put on [the event's page](evento.md), in its order; often empty. `section`: `regulation`, `bulletins`, `almanac`, `maps` or `other`. `name` is plain text: escape it. `address` is always `https://` |
 
 Only the menu's resultados are listed, as on the public site. A resultado
 the organisers left out of the menu still answers at its own URL, as the
@@ -525,6 +530,13 @@ an entry of that list. What the states mean: [`filas.md`](filas.md).
 | `id`, `name` | the queue |
 | `open` | right now; `opens_at_ms` and `closes_at_ms` are when it will change by itself, or null |
 | `allows_swap`, `allows_multiple`, `calls_while_waiting`, `wait_seconds` | how it is set up |
+
+Only in `filas.php?evt=`, the list of one event:
+
+| Field | Meaning |
+|---|---|
+| `waiting_count` | how many cars are in line |
+| `at_door_count` | how many were called and are awaited at the door |
 
 Only in `fila.php`:
 

@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Rbac\Db;
 
+use Baja\EventLinks\Link;
+use Baja\EventLinks\LinkStore;
+use Baja\EventLinks\Section;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Scope\ScopeNode;
 use PDO;
@@ -326,6 +329,24 @@ final class EventoPageTest extends RbacPageTestCase
         $this->assertSame('FORMULA', $this->programOf('96FO'));
         $this->assertSame('Presidente de teste', $this->value("SELECT presidente FROM evento WHERE evento_id = '96FO'"));
         $this->assertSame('0', (string) $this->value("SELECT ativo + em_andamento FROM evento WHERE evento_id = '96FO'"));
+    }
+
+    /**
+     * SITUATION: the event being cloned has a link on its page, its regulation.
+     * EXPECTED: the clone has it too, marked with the event it came from, so
+     * the public does not see it before somebody checks it.
+     */
+    public function testAClonesLinksWaitToBeChecked(): void
+    {
+        $this->formulaEvent('95FO', 2098);
+        LinkStore::import('95FO', [new Link(Section::Regulation, 'Regulamento', 'https://example.org/2095')], 'teste');
+
+        $this->submitAs('admin', '96BR', 'clonar_evento.php', [], ['ref_evento_id' => '95FO', 'novo_evento_id' => '96FO']);
+
+        $links = LinkStore::read('96FO');
+        $this->assertSame(['95FO', 'Regulamento'], [$links->copiedFrom, $links->links[0]->name]);
+        $this->assertSame([], $links->publicly());
+        $this->assertCount(1, LinkStore::read('95FO')->publicly(), 'the event it came from keeps its own');
     }
 
     /** SITUATION: the same, with a wrong code. EXPECTED: refused, saying why, and nothing created. */

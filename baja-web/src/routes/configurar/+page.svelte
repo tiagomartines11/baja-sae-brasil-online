@@ -1,10 +1,11 @@
 <!--
-	Configuring an event: its provas, resultados and menu. The address says what:
+	Configuring an event: its provas, resultados, menu and links. The address says what:
 
 	  /configurar?evt=26BR                              what there is
 	  /configurar?evt=26BR&tipo=prova&id=AVF            one config
 	  /configurar?evt=26BR&tipo=prova&novo=1            a new one
 	  /configurar?evt=26BR&tipo=prova&novo=1&de=25BR_AVF  a new one, as a copy
+	  /configurar?evt=26BR&tipo=links                   the links of the event's page
 
 	docs/configuracao.md explains what a save checks and what it sets in motion.
 -->
@@ -18,6 +19,8 @@
 	import { configPath, listPath, screenOf, type ConfigList, type ConfigPage } from '#lib/screens/configurar/configApi.ts';
 	import ConfigEditor from '#lib/screens/configurar/ConfigEditor.svelte';
 	import ConfigListView from '#lib/screens/configurar/ConfigListView.svelte';
+	import LinksEditor from '#lib/screens/configurar/links/LinksEditor.svelte';
+	import { linksPath, type EventLinksPage } from '#lib/screens/configurar/links/linksApi.ts';
 	import NewConfig from '#lib/screens/configurar/NewConfig.svelte';
 	import { loginAddress } from '#lib/session/loginTrip.ts';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
@@ -27,7 +30,7 @@
 	const screen = $derived(screenOf(new URLSearchParams(search)));
 
 	/** What was loaded, and the address it is for. */
-	let loaded = $state.raw<{ search: string; list?: ConfigList; config?: ConfigPage } | null>(null);
+	let loaded = $state.raw<{ search: string; list?: ConfigList; config?: ConfigPage; links?: EventLinksPage } | null>(null);
 	let error = $state.raw<ApiError | null>(null);
 	/** Counts the presses on "Tentar de novo". */
 	let attempt = $state(0);
@@ -43,7 +46,9 @@
 		const answer =
 			screen.name === 'edit'
 				? session.get<ConfigPage>(configPath(evt, screen.kind, screen.id), cancel.signal).then((config) => ({ search: asked, config }))
-				: session.get<ConfigList>(listPath(evt), cancel.signal).then((list) => ({ search: asked, list }));
+				: screen.name === 'links'
+					? session.get<EventLinksPage>(linksPath(evt), cancel.signal).then((links) => ({ search: asked, links }))
+					: session.get<ConfigList>(listPath(evt), cancel.signal).then((list) => ({ search: asked, list }));
 		answer
 			.then((all) => {
 				if (!cancel.signal.aborted) loaded = all;
@@ -93,6 +98,8 @@
 	{#key search}
 		{#if loaded.config !== undefined && screen.name === 'edit'}
 			<ConfigEditor opened={loaded.config} kind={screen.kind} />
+		{:else if loaded.links !== undefined}
+			<LinksEditor opened={loaded.links} />
 		{:else if loaded.list !== undefined && screen.name === 'new'}
 			<NewConfig list={loaded.list} kind={screen.kind} from={screen.from} />
 		{:else if loaded.list !== undefined}

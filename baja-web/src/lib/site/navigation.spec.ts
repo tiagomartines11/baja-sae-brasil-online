@@ -44,13 +44,13 @@ describe('siteLinks (the sections in the bar)', () => {
 	});
 
 	it('links to one page of another site, on the same domain', () => {
-		// The official clock is a page of the old results site. On staging it
+		// The notifications are a page of the old results site. On staging it
 		// must open staging's.
-		const clock = siteLinks([{ label: 'Relógio Oficial', address: { siblingSite: 'resultados', path: '/clock.php' } }], {
+		const notifications = siteLinks([{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } }], {
 			protocol: 'https:',
 			hostname: 'app.example.test'
 		});
-		expect(clock).toEqual([{ label: 'Relógio Oficial', address: 'https://resultados.example.test/clock.php', isAnotherSite: true }]);
+		expect(notifications).toEqual([{ label: 'Notificações', address: 'https://resultados.example.test/notificacoes.php', isAnotherSite: true }]);
 	});
 
 	it('knows that an address starting with /ir/ leads to another site', () => {

@@ -5,7 +5,7 @@ gets past the spoilers there (BAJAAPP-23).
 
 The results tables themselves are in the app since BAJAAPP-146; their old
 addresses only lead there ([`results-address.md`](results-address.md)). What is
-cached here is what stayed: the broadcast, the notifications and the clock. Each
+cached here is what stayed: the broadcast and the notifications. Each
 is the same for everybody and says how long it may be kept, so the server builds
 it once per cache period, not once per visitor. Judges carry a cookie that skips
 the cache.
@@ -46,13 +46,11 @@ reads; any other parameter gets a redirect, see [Clean URLs](#clean-urls).
 
 | Page | Parameters kept | Event that sets the cache time |
 |---|---|---|
-| `clock.php` | none | the URL's event |
 | `notificacoes.php` | none | the URL's event |
 | `overlay.php` | `evt`, `ovl` | `evt` |
 | `overlaydata.php` | `evt`, `mode`, `order`, `time` | `evt` (race data) |
 
-`clock.php` is safe to cache: the clock syncs against the static
-`js/ServerDate.js`, not against the page. `overlay.js` POSTs to
+`overlay.js` POSTs to
 `overlaydata.php`, and nothing caches a POST; the GET form is cached.
 
 ### Not cached
@@ -146,7 +144,7 @@ screenshots, and rotate it if it leaks.
 ## Clean URLs
 
 Cloudflare keeps one copy per distinct URL, query string included. A link
-shared on Facebook comes back as `clock.php?fbclid=...` with a
+shared on Facebook comes back as `notificacoes.php?fbclid=...` with a
 new `fbclid` on every click, and each would be a cache miss.
 
 So `Baja\Site\CleanUrl::enforce()` answers a GET or HEAD whose query string
@@ -156,7 +154,7 @@ is not exactly the page's clean one with a **301** to it:
 - the kept ones are put in the page's order (`ovl=1&evt=26BR` becomes
   `evt=26BR&ovl=1`), and spelled one way (`%5F` becomes `_`, `+` becomes
   `%20`);
-- the path, with its event prefix, is kept (`/26BR/clock.php`);
+- the path, with its event prefix, is kept (`/26BR/notificacoes.php`);
 - the redirect carries the long public header (where a messy URL leads
   never changes), or `private, no-store` on the session path.
 
@@ -185,8 +183,8 @@ Cache Rules → Create rule**.
    and not http.cookie contains "baja_staff=<STAFF_COOKIE_VALUE>")
   ```
 
-  The lines of `/`, `index.php`, `prova.php`, `torneio.php`, `mapa.php` and
-  `enduro_dump.php` have nothing to keep any more: those addresses answer
+  The lines of `/`, `index.php`, `prova.php`, `torneio.php`, `mapa.php`,
+  `clock.php` and `enduro_dump.php` have nothing to keep any more: those addresses answer
   `no-cache`. They do no harm, so the rule was left as it was.
 
   `ends_with` covers both `/prova.php` and `/26BR/prova.php`. The free plan
@@ -206,7 +204,7 @@ Cache Rules → Create rule**.
 
 To publish a correction before the cache time runs out: **Caching →
 Configuration → Purge Cache → Custom Purge**, by URL (each page's clean
-URL, e.g. `https://resultados.bajasaebrasil.net/clock.php`).
+URL, e.g. `https://resultados.bajasaebrasil.net/notificacoes.php`).
 
 ## Deploy (first time)
 
@@ -256,7 +254,7 @@ Against production, from any machine. `U` is a page of the event in
 progress; `V` is the value from `.env`.
 
 ```
-U="https://resultados.bajasaebrasil.net/clock.php"
+U="https://resultados.bajasaebrasil.net/notificacoes.php"
 V="<STAFF_COOKIE_VALUE>"
 show() { grep -iE '^(HTTP|cf-cache-status|cache-control|age|set-cookie|location):'; }
 ```
@@ -275,10 +273,10 @@ show() { grep -iE '^(HTTP|cf-cache-status|cache-control|age|set-cookie|location)
    `HIT` or `MISS`, `cache-control: public, …`.
 5. **Tracking tags are redirected.**
    `curl -s -o /dev/null -D - "$U?fbclid=abc" | show` → `HTTP/2 301`,
-   `location: /clock.php`.
+   `location: /notificacoes.php`.
 6. **A judge.** Log in to the judge area, then in the browser's developer
    tools check that `baja_staff` is set for `.bajasaebrasil.net`, and that
-   the clock shows `cf-cache-status: DYNAMIC`.
+   the notifications page shows `cf-cache-status: DYNAMIC`.
 
 ## Tests
 

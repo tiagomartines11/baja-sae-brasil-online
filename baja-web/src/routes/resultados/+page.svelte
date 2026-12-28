@@ -18,7 +18,7 @@
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import { REFRESH_INTERVAL_MS } from '#lib/config.ts';
-	import { buildEventsMenu, defaultEventId } from '#lib/screens/resultados/eventsMenu.ts';
+	import { buildEventsMenu } from '#lib/screens/resultados/eventsMenu.ts';
 	import {
 		buildMenu,
 		classNames,
@@ -49,18 +49,7 @@
 	// is no address to read; then it shows the default event's loading state.
 	const addressParameters = $derived(browser ? page.url.searchParams : new URLSearchParams());
 
-	/**
-	 * The event to show. From the address when it names one; otherwise the
-	 * site's default event, which we only know once the list of events has
-	 * loaded (null until then). If the list cannot be loaded, the fallback of
-	 * the site's settings is used so the page still works.
-	 */
-	const eventId = $derived.by(() => {
-		const fromAddress = addressParameters.get('evt');
-		if (fromAddress) return fromAddress;
-		if (screen.eventList) return defaultEventId(screen.eventList);
-		return screen.eventListFailed ? site.fallbackEventId : null;
-	});
+	const eventId = $derived(screen.eventIdFor(addressParameters.get('evt')));
 
 	/** A site whose program has no event yet: the list came, and it is empty. */
 	const hasNoEvents = $derived(eventId === null && screen.eventList !== null);
@@ -231,7 +220,7 @@
 
 <svelte:head><title>{heading ? `${heading} - ` : ''}Resultados - {site.name}</title></svelte:head>
 
-<EventHeader event={screen.event} hasFailed={nothingToShow} />
+<EventHeader event={screen.event} hasFailed={nothingToShow} title="Resultados" linksToEventPage />
 
 <div class="columns">
 	<aside bind:this={sideColumn}>
