@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { ApiError } from '#lib/api/client.ts';
+	import { activitiesPath, inShortText, isWaitingForThem } from '../activities.ts';
 	import { hasPlace, partText, type SignupPart } from '../nextStep.ts';
 	import ToDoList from './ToDoList.svelte';
 
@@ -54,7 +55,7 @@
 				<span class="state" class:good={hasPlace(part)}>{part.label}</span>
 				{#if partText(part) !== null}<p>{partText(part)}</p>{/if}
 			</div>
-			{#if onconfirm && part.confirm !== null}
+			{#if onconfirm && part.confirm !== null && !isWaitingForThem(part.activities)}
 				<div class="answer">
 					<!-- aria-disabled, and not disabled: the button keeps the focus while it works. -->
 					<button type="button" class="button primary" aria-disabled={confirming !== null} onclick={() => confirm(part)}>Confirmar que vou<span class="visually-hidden">: {part.name}</span></button>
@@ -66,6 +67,12 @@
 				<button type="button" class="as-link" onclick={() => withdraw(part)}>
 					{#if hasPlace(part)}Não vou poder ir<span class="visually-hidden">: {part.name}</span>{:else}Desistir<span class="visually-hidden"> de {part.name}</span>{/if}
 				</button>
+			{/if}
+			{#if event !== undefined && part.activities !== null}
+				<div class="activities">
+					<p>{inShortText(part.activities)}</p>
+					<a class="button" class:primary={isWaitingForThem(part.activities)} href={activitiesPath(event, part.code)}>Ver minhas atividades<span class="visually-hidden">: {part.name}</span></a>
+				</div>
 			{/if}
 			{#if event !== undefined && part.to_do.length > 0}<ToDoList {event} {part} />{/if}
 		</li>
@@ -123,6 +130,15 @@
 	}
 	.answer .button {
 		flex: 1 1 180px;
+	}
+	.activities {
+		display: grid;
+		gap: var(--space-2);
+		width: 100%;
+		margin-top: var(--space-3);
+	}
+	.activities .button {
+		justify-self: start;
 	}
 	.error {
 		width: 100%;

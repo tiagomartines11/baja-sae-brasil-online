@@ -62,6 +62,25 @@ final class Cozinha
     }
 
     /**
+     * The rounds whose list this user may read, the latest first. The caterer has a role on one event, and none of HR's lists to find it in.
+     *
+     * Only after the result is published: before that nobody has a place. It says nothing about people, so it is not written down.
+     *
+     * @return list<array{rodada_id: int, nome: string, campanha_nome: string, inicio: string, fim: string, pode_nomear: bool}> pode_nomear: may use lista() and nomear() too
+     */
+    public function rodadas(User $leitor): array
+    {
+        $rodadas = [];
+        foreach ($this->banco->linhas('SELECT r.rodada_id, r.nome, r.inicio, r.fim, r.evento_id, c.programa_id, c.nome AS campanha_nome FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.resultado_publicado_em IS NOT NULL ORDER BY r.inicio DESC, r.rodada_id DESC') as $r) {
+            $nomeia = self::pode($r, $leitor, Permission::VOLUNTARIO_READ_SENSITIVE);
+            if ($nomeia || self::pode($r, $leitor, Permission::VOLUNTARIO_READ_KITCHEN)) {
+                $rodadas[] = ['rodada_id' => (int) $r['rodada_id'], 'nome' => $r['nome'], 'campanha_nome' => $r['campanha_nome'], 'inicio' => $r['inicio'], 'fim' => $r['fim'], 'pode_nomear' => $nomeia];
+            }
+        }
+        return $rodadas;
+    }
+
+    /**
      * The caterer's list.
      *
      * A person counts on the days they have work. On a day they are free they are not at the event, as far as we know.
@@ -125,14 +144,15 @@ final class Cozinha
      *
      * @param int $envioId the text's, with $perguntaId, as in lista()
      * @param list<string> $nomes one in use, an option of the form, or a new one, up to 60 letters; the case does not make another one. Empty: it waits for a name again
+     * @return list<string> the names as they were kept: one in use keeps the spelling it had
      * @throws Recusado SEM_PERMISSAO. DESATUALIZADO: the person changed the answer, or has no place any more. SEM_CHAVE
      * @throws RespostasInvalidas nomes
      */
-    public function nomear(int $rodadaId, int $envioId, int $perguntaId, #[\SensitiveParameter] array $nomes, User $autor): void
+    public function nomear(int $rodadaId, int $envioId, int $perguntaId, #[\SensitiveParameter] array $nomes, User $autor): array
     {
         $r = $this->exigir($rodadaId, $autor, Permission::VOLUNTARIO_READ_SENSITIVE);
         $nomes = array_filter(array_map(static fn(mixed $n) => Entrada::linha($n, 'nomes', self::LETRAS), Entrada::lista($nomes, 'nomes', self::NOMES)), static fn(?string $n) => $n !== null);
-        $this->banco->transacao(function () use ($r, $envioId, $perguntaId, $nomes, $autor): void {
+        return $this->banco->transacao(function () use ($r, $envioId, $perguntaId, $nomes, $autor): array {
             // The person cannot change it while it gets its names.
             $this->banco->valor('SELECT 1 FROM voluntario_resposta_sigilosa WHERE envio_id = ? AND pergunta_id = ? FOR UPDATE', [$envioId, $perguntaId]);
             $gente = $this->gente($r);
@@ -155,11 +175,12 @@ final class Cozinha
                 $certos[$chave] = $emUso[$chave] ?? $nome;
             }
             if (array_values($certos) === $dele['nomes']) {
-                return;
+                return $dele['nomes'];
             }
             $this->registro->feito($certos === [] ? 'cozinha.tirar_nome' : 'cozinha.nomear', Quem::usuario($autor->getUserId()), fn() => $certos === []
                 ? $this->nomes->apagar($envioId, $perguntaId)
                 : $this->nomes->guardar($envioId, $perguntaId, array_values($certos), $autor->getUserId(), $this->relogio->now()->format('Y-m-d H:i:s')), static fn() => [['alvo' => "{$r['campanha']}/{$r['codigo']}", 'pessoa' => $dele['pessoa_id']]]);
+            return array_values($certos);
         }, concorrida: true);
     }
 
@@ -276,10 +297,16 @@ final class Cozinha
     {
         $r = AcessoRodada::ler($this->banco, $rodadaId) ?? throw AcessoRodada::recusar();
         foreach ($permissoes as $permissao) {
-            if (AcessoRodada::pode($r, $quem, $permissao) || ($r['evento_id'] !== null && Authorization::can($quem, $permissao, ScopeNode::evento((string) $r['evento_id'])))) {
+            if (self::pode($r, $quem, $permissao)) {
                 return $r;
             }
         }
         throw AcessoRodada::recusar();
+    }
+
+    /** On the round's program, or on its event. */
+    private static function pode(array $r, User $quem, Permission $permissao): bool
+    {
+        return AcessoRodada::pode($r, $quem, $permissao) || ($r['evento_id'] !== null && Authorization::can($quem, $permissao, ScopeNode::evento((string) $r['evento_id'])));
     }
 }

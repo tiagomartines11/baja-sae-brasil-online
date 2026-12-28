@@ -211,6 +211,7 @@ volunteer: the server says which cards and which fields somebody has.
 | `/voluntarios` | for a visitor, what is open; for a volunteer, where they stand and the one next thing |
 | `/voluntarios/cadastro` | becoming a volunteer, once for all years: only what is missing from the profile |
 | `/voluntarios/inscricao?evento=…` | the sign-up for one event |
+| `/voluntarios/atividades?evento=…&parte=…` | what somebody with a place does at the event, on which days, what changed, and their answer |
 | `/voluntarios/lideranca` | for who leads an activity: its demand and, once the result is out, who works there |
 | `/voluntarios/entrar#…`, `/voluntarios/parar#…` | links from e-mails |
 
@@ -223,6 +224,11 @@ volunteer: the server says which cards and which fields somebody has.
 - **Which questions are shown** is decided here (`conditions.ts`) and again by the
   server. Both are tested with one list, `baja-php/tests/fixtures/so-se.json`.
 - **Drafts are on the server**, never in the browser (`formDraft.svelte.ts`).
+- **"Minhas atividades" shows only what HR sent**, with HR's message on top. An
+  answer sends back the number of the version on the screen. When HR sent something
+  newer meanwhile (409 `out_of_date`), the page shows the new one and says that the
+  answer was not taken. What an answer changes is at the end of the page or in
+  places of a fixed height, so nothing jumps.
 - **The secret of a link** comes after `#`, which browsers do not send. The page
   takes it out of the address bar at once and sends it in a body.
 - Never "campanha", "rodada" or "candidatura" on screen: "inscrição", and the
@@ -246,8 +252,14 @@ wait in the queue and shows them, with their links.
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
 | `…/selecao/alocacao`, `…/alocacao/pessoas` | once the result is out: who works where on each day, by place and by person; changing it, and including somebody who never signed up |
 | `…/alocacao/avisos`, `…/preencher`, `…/grupos` | telling people, and their answers; filling several places at once; the WhatsApp group and the note of each activity |
+| `…/selecao/alocacao/papeis`, `…/alocacao/historico` | roles of the judge area to give or to take away; after the event, what each person did goes into their history |
 | `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
+| `/gestao/cozinha?rodada=…`, `/gestao/cozinha/nomes?rodada=…` | what the caterer cooks, by restriction and day, with nobody's name; and who wrote what, to give it a name |
 
+- **The kitchen is not one of HR's pages** (`KitchenPage.svelte`): the caterer has
+  one permission, often on one event, and none of HR's. So it asks the server
+  which lists the person may read, and has no `?prog=`. A suggested name is shown
+  as a question, never as done.
 - `ManagedPage.svelte` is the frame of each: it finds out which programs the
   person manages, and links the pages to each other. `WithEvent.svelte` adds the
   choice of an event. Buttons they may not use are not shown; the API refuses anyway.

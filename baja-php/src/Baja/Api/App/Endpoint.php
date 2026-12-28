@@ -33,6 +33,8 @@ final class Endpoint
      *        when the body carries its own proof, such as the secret of a link
      *        we e-mailed. The login is then not even looked at, so another
      *        site gains nothing from the browser's cookie (SavingRules).
+     * @param bool $isPicture a list asks for many of them at once, so they have
+     *        a count of their own (Limits::USER_PICTURES)
      */
     public function __construct(
         public readonly string $method,
@@ -43,6 +45,7 @@ final class Endpoint
         public readonly array $query = [],
         public readonly ?StricterLimit $limit = null,
         public readonly bool $savesWithoutLogin = false,
+        public readonly bool $isPicture = false,
     ) {
         if ($method !== 'GET' && !in_array($method, self::SAVING_METHODS, true)) {
             throw new \LogicException("Unknown method $method for $path");
@@ -53,6 +56,9 @@ final class Endpoint
         }
         if ($access->permission !== null && $place === null) {
             throw new \LogicException("$method $path asks for a permission without saying where (place)");
+        }
+        if ($isPicture && $method !== 'GET') {
+            throw new \LogicException("$method $path is no picture: it may save");
         }
         if ($savesWithoutLogin && ($method === 'GET' || $access->name !== 'anyone' || $limit === null)) {
             throw new \LogicException("$method $path saves without login: it must be anyone()'s, and have a limit of its own");

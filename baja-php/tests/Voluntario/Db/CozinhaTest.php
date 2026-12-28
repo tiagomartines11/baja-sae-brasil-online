@@ -240,6 +240,37 @@ final class CozinhaTest extends AlocacaoDbTestCase
     }
 
     /**
+     * The caterer does not know the number of a round, so the page asks which
+     * lists there are. Each user gets only theirs, and only once the result is
+     * out: until then nobody has a place, so there is nothing to cook.
+     */
+    public function testWhichListsAreMine(): void
+    {
+        $this->assertSame([], $this->s->cozinha->rodadas($this->leitora), 'the result is not out yet');
+        $this->comLugar(['Ana' => null]);
+        $minhas = fn(User $u): array => array_column($this->s->cozinha->rodadas($u), 'pode_nomear', 'rodada_id');
+        $this->assertSame([$this->rodada => true], $minhas($this->leitora));
+        $this->assertSame([$this->rodada => false], $minhas($this->cozinha), 'the caterer reads the list, and names nothing');
+        $this->assertSame([], $minhas($this->rh));
+        $this->assertSame([], $minhas($this->usuarioCom('vizinha', 'volunteer_kitchen_reader', ScopeNode::programa('AERO'))), 'the same role, in another program');
+        $this->assertSame(0, (int) $this->banco->valor("SELECT COUNT(*) FROM voluntario_registro WHERE acao LIKE 'cozinha.%'"), 'nothing about anybody was read');
+    }
+
+    /** The page shows the name as it was kept: "amendoim" typed again is the "Amendoim" that is in use. */
+    public function testNamingGivesTheNamesAsTheyWereKept(): void
+    {
+        ['Ana' => $ana, 'Bia' => $bia] = $this->comLugar(['Ana' => null, 'Bia' => null]);
+        $this->responder($ana, [], 'amendoim');
+        $this->responder($bia, [], 'alergia a amendoim');
+        $this->nomear($ana, 'Amendoim');
+        $t = $this->texto($bia);
+        $dar = fn(string ...$nomes): array => $this->s->cozinha->nomear($this->rodada, $t['envio_id'], $t['pergunta_id'], $nomes, $this->leitora);
+        $this->assertSame(['Amendoim'], $dar('AMENDOIM'));
+        $this->assertSame(['Amendoim'], $dar('amendoim'), 'the same again changes nothing, and still answers');
+        $this->assertSame([], $dar());
+    }
+
+    /**
      * Every reading leaves a line, and so does every name. None of them, and
      * nothing in the table of names, says what Ana cannot eat.
      */

@@ -10,7 +10,7 @@ test('a rule nobody checked is not shown as one that held', () => {
   const d = new Diario()
   d.conferir('nota_interna', 'robo-001', 'abrir', true, '')
   const [valeram, semTeste] = relatorio(tudo(d)).split('## Regras que ninguém chegou a testar')
-  assert.match(valeram!, /não chegou à pessoa \(1\)/)
+  assert.match(valeram!, /não chegou à pessoa.* \(1\)/)
   assert.match(semTeste!, /erro do sistema \(500\)/)
 })
 

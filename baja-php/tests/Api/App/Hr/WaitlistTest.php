@@ -5,6 +5,7 @@ namespace Baja\Tests\Api\App\Hr;
 
 use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
+use Baja\Tests\Unit\Arquivo\FotoTeste;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -125,6 +126,40 @@ final class WaitlistTest extends HrApiTestCase
 
         $this->assertRefused(409, 'not_possible_now', $this->call($waiting, $line, caller: $this->hr('rh2')));
         $this->assertSame(1, (int) $this->banco->valor("SELECT COUNT(*) FROM voluntario_email WHERE chave LIKE 'chamada:%'"), 'one call, one e-mail');
+    }
+
+    /**
+     * HR recognises people by their face, so every list of theirs has the
+     * small photo. Whoever waits has one, and whoever has the place has none:
+     * if a list mixed two people up, or invented one, it would show here.
+     *
+     * A list has only a code. The picture itself is another request, which
+     * checks again who is asking (PhotoTest).
+     */
+    public function testEveryListHasThePhotos(): void
+    {
+        [$placed, $waiting] = $this->whoIsWhere();
+        $this->carregar(['programa' => self::PROGRAM, 'cadastro' => ['privacidade' => 'privacidade', 'foto' => 'opcional']]);
+        $privacy = $this->get($this->callers[$waiting], 'registration')->body['privacy']['id'];
+        $sent = $this->ask('PUT', $this->callers[$waiting], 'profile/photo', ['photo' => base64_encode(FotoTeste::lisa(300, 300, 'png', [255, 0, 0])), 'privacy_id' => $privacy]);
+        $code = $sent->body['card']['data']['photo'];
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $code);
+
+        $all = ['filters' => (object) [], 'page' => 1];
+        $run = $this->s->selecoes->daRodada($this->rodada, $this->rh->user)[0]['selecao_id'];
+        $lists = [
+            'registrations' => $this->manage($this->rh, 'registrations', $all + ['sort' => '']),
+            'sign-ups' => $this->manage($this->rh, 'event/signups', $all + ['event' => $this->campanha]),
+            'selection' => $this->press('selection/people', $all + ['selection' => $run]),
+            'everybody of the round' => $this->press('people', $all),
+        ];
+        foreach ($lists as $name => $list) {
+            $this->assertSame(200, $list->status, $name . ' ' . json_encode($list->body));
+            $photos = array_map(static fn(array $p): ?string => $p['photo'], self::byName($list->body['items']));
+            $this->assertSame([null, $code], [$photos[$placed], $photos[$waiting]], $name);
+        }
+        $this->assertSame([$waiting => $code], array_map(static fn(array $p): ?string => $p['photo'], $this->whoFits($this->line('final'))), 'the waitlist');
+        $this->assertSame('image/jpeg', $this->get($this->rh, "photo?code=$code&size=small")->content->type);
     }
 
     /**

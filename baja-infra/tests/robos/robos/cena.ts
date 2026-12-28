@@ -1,4 +1,5 @@
 /** What every robot of a run shares. */
+import type { Prato } from './comida.ts'
 import type { Correio } from './correio.ts'
 import type { Diario } from './diario.ts'
 import type { Fatos } from './formulario.ts'
@@ -12,6 +13,9 @@ export interface Cena {
   senha: string
   /** From bastidores/Preparo.php: the codes of the robots' two events. */
   eventos: Record<Evento, string>
+  /** The first one, as HR's lists show it, and its code in the list of competitions. */
+  nome_do_evento: string
+  competicao: string
   /** The second starts this many days after the first. */
   dias_entre_eventos: number
   programa: string
@@ -25,6 +29,8 @@ export interface Cena {
   correio: Correio
   /** The code of each robot's photo => their account. With it the curious ones try to see somebody else's. */
   fotos: Map<string, string>
+  /** Account => what they said they cannot eat at the first event. For the caterer's numbers: see cozinha.ts. */
+  comida: Map<string, Prato>
 }
 
 /** What HR writes for itself starts with this, so that it can be recognised if it ever reaches a volunteer. */

@@ -7,11 +7,12 @@
 import { text } from 'node:stream/consumers'
 import { abrir, horarios } from './abertura.ts'
 import { emFila, type Cena } from './cena.ts'
-import { compararPaginas, type Vista } from './comparar.ts'
+import { aVista, compararPaginas, type Vista } from './comparar.ts'
 import { Correio } from './correio.ts'
 import { Diario, Parou } from './diario.ts'
 import type { Pessoa } from './pessoas.ts'
 import { Rh } from './rh.ts'
+import { temporada } from './temporada.ts'
 import { Voluntario } from './voluntario.ts'
 
 interface Pedido {
@@ -21,12 +22,12 @@ interface Pedido {
   /** Opening day: in how many minutes they all arrive. */
   minutos: number
   mailpit: string
-  cena: Omit<Cena, 'diario' | 'correio' | 'fotos'>
+  cena: Omit<Cena, 'diario' | 'correio' | 'fotos' | 'comida'>
 }
 
 const pedido = JSON.parse(await text(process.stdin)) as Pedido
 const diario = new Diario()
-const cena: Cena = { ...pedido.cena, diario, correio: new Correio(pedido.mailpit), fotos: new Map() }
+const cena: Cena = { ...pedido.cena, diario, correio: new Correio(pedido.mailpit), fotos: new Map(), comida: new Map() }
 const { pessoas } = cena.plano
 const contar = (texto: string): void => console.error(`  ${texto}`)
 
@@ -87,19 +88,14 @@ await semParar('RH', async () => {
   const semFoto = await rh.tirarFotos(pessoas.filter((p) => p.rh.tira_foto))
   await emFila([...semFoto], pedido.juntos, ([p, velha]) => semParar(p.conta, () => new Voluntario(cena, p, enviou).mandarOutraFoto(velha)))
   await rh.tentarLerComida(pessoas)
+  await temporada(cena, rh, { juntos: pedido.juntos, voluntario: (p) => new Voluntario(cena, p, enviou), semParar, contar })
 })
 rh.sair()
 
 contar('Todos olhando a própria página...')
 const vistas: Vista[] = []
 await emFila(pessoas, pedido.juntos, (p) => semParar(p.conta, async () => {
-  const pagina = await new Voluntario(cena, p, enviou).oQueVe()
-  const [cadastro, inscricoes] = pagina
-  // Joined with an old record, a person has that one's history; and who stopped
-  // in the middle still has things to correct. Compared only with others like them.
-  const parou = p.faz.desiste_no_meio && [p.telefone_no_cadastro !== null, p.formacoes_no_cadastro]
-  const grupo = JSON.stringify([p.chegada === 'repetida', parou, cadastro?.state, cadastro?.sent_at, inscricoes.map((i) => [i.event.code, i.state, i.parts.map((parte) => parte.code)])])
-  vistas.push({ conta: p.conta, resultado: p.rh.equipe ?? 'sem decisão', grupo, pagina })
+  vistas.push(aVista(p, await new Voluntario(cena, p, enviou).oQueVe()))
 }))
 compararPaginas(vistas, diario)
 terminar()

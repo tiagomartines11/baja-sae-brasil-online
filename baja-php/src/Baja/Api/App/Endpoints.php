@@ -26,6 +26,7 @@ final class Endpoints
             ...Volunteer\RegistrationEndpoints::all(),
             ...Volunteer\SignupEndpoints::all(),
             ...Volunteer\ItemEndpoints::all(),
+            ...Volunteer\ActivitiesEndpoints::all(),
             ...Hr\RegistrationEndpoints::all(),
             ...Hr\PersonEndpoints::all(),
             ...Hr\HistoryEndpoints::all(),
@@ -46,6 +47,9 @@ final class Endpoints
             ...Hr\InclusionEndpoints::all(),
             ...Hr\GuidanceEndpoints::all(),
             ...Hr\ItemEndpoints::all(),
+            ...Hr\KitchenEndpoints::all(),
+            ...Hr\JudgeRoleEndpoints::all(),
+            ...Hr\AllocationHistoryEndpoints::all(),
         ];
     }
 }

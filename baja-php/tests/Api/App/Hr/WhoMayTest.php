@@ -22,8 +22,12 @@ final class WhoMayTest extends HrApiTestCase
     /** These answer with a list, a number or what there is to choose from, in which a person of another program is not. */
     private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/duplicates', '/rounds'];
 
-    /** For anybody logged in: what they get is about themselves. */
-    private const OWN = ['/programs', '/demand/mine'];
+    /**
+     * For anybody logged in: the first two are about themselves. The kitchen has
+     * permissions of its own, also on one event only, which ?prog= cannot say.
+     * KitchenTest goes through who may do what there.
+     */
+    private const OWN = ['/programs', '/demand/mine', '/kitchen', '/kitchen/list', '/kitchen/people', '/kitchen/name'];
 
     /**
      * A complete request for each endpoint, so that nothing but the permission
@@ -123,6 +127,13 @@ final class WhoMayTest extends HrApiTestCase
             '/round/allocation/include/link' => ['round' => $round, 'person' => 1],
             '/round/guidance' => "&round=$round",
             '/round/guidance/save' => ['round' => $round, 'activity' => 1, 'seen' => ['whatsapp' => null, 'note' => null], 'whatsapp' => '', 'note' => ''],
+            // The judge area's roles, and the history (BAJAAPP-152)
+            '/round/roles' => "&round=$round",
+            '/round/roles/choose' => ['round' => $round, 'activity' => 1, 'seen' => null, 'role' => null],
+            '/round/roles/give' => ['round' => $round, 'people' => [['person' => 1, 'activity' => 1]]],
+            '/round/roles/take' => ['round' => $round, 'grants' => [1]],
+            '/round/history' => "&round=$round",
+            '/round/history/write' => ['round' => $round, 'seen' => 0],
             '/round/people' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
             '/round/people/decide' => ['round' => $round, 'person' => 1, 'seen' => 'inscrito', 'to' => 'recusado', 'reason' => 'Texto'],
             '/round/people/changes' => "&round=$round&person=1",

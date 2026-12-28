@@ -22,6 +22,7 @@ declare(strict_types=1);
 use Baja\Model\UserQuery;
 use Baja\Pessoa\Banco;
 use Baja\Tests\Support\WritableTestDatabase;
+use Baja\Voluntario\Alocacao\{Lugar, Mudanca};
 use Baja\Voluntario\CadastroBase;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Formulario\Formularios;
@@ -46,6 +47,8 @@ const EVENT = 'teste-aberto';
 const CLOSED = 'teste-encerrado';
 /** The same event as EVENT, for people without a finished degree. EVENT is for people with one. */
 const COMISSARIOS = 'teste-comissarios';
+/** An event whose volunteers were told what they do, and on which days. */
+const WORKING = 'teste-atividades';
 /** Forum accounts from this number on are ours. */
 const FIRST_ACCOUNT = 900000;
 
@@ -67,6 +70,9 @@ foreach (['phpbb_users', 'phpbb_user_group', 'phpbb_sessions'] as $table) {
 // HR's people of a run before, with their roles.
 $db->executar("DELETE FROM user_role WHERE user_id IN (SELECT user_id FROM user WHERE username LIKE 'vol-%')");
 $db->executar("DELETE FROM user WHERE username LIKE 'vol-%'");
+// The made-up event of the site, of seed-judges.php.
+$db->executar("DELETE FROM prova WHERE evento_id = '99ZT'");
+$db->executar("DELETE FROM evento WHERE evento_id = '99ZT'");
 // The counts of "too many requests" last an hour, and every test comes from the
 // same address: a third run within the hour would be refused.
 $redis = new Redis();
@@ -147,12 +153,32 @@ foreach (['celular', 'computador', 'celular', 'computador'] as $n => $device) {
     }
     unset($campaigns);
 }
+// And one where everybody has a place and was told what they do, for "Minhas atividades".
+foreach ([&$base['campanhas'], &$signup['campanhas']] as $i => &$campaigns) {
+    array_splice($campaigns, $i === 0 ? 1 : count($campaigns), 0, [['codigo' => WORKING, 'nome' => 'Nacional das Atividades', 'rodadas' => $models[$i]] + $campaigns[1 - $i]]);
+}
+unset($campaigns);
 // And the ones whose people HR moves from place to place: see seed-allocation.php.
 $allocation = require __DIR__ . '/seed-allocation.php';
 foreach (['celular', 'computador'] as $device) {
     array_splice($base['campanhas'], 1, 0, $allocation['campaigns']($device, $models[0][0], $base['campanhas'][1]));
     array_push($signup['campanhas'], ...$allocation['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
 }
+// And the one the caterer cooks for: see seed-kitchen.php.
+$kitchen = require __DIR__ . '/seed-kitchen.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, [$kitchen['campaign']($device, $models[0][0], $base['campanhas'][1])]);
+    $signup['campanhas'][] = $kitchen['campaign']($device, $models[1][0], $signup['campanhas'][0]);
+}
+// And the ones of the judge area's roles and of the history: see seed-judges.php.
+$judges = require __DIR__ . '/seed-judges.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, $judges['campaigns']($device, $models[0][0], $base['campanhas'][1]));
+    array_push($signup['campanhas'], ...$judges['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
+}
+// Not active, and of an old year: no page opens on it by itself.
+$db->executar("INSERT INTO evento (evento_id, titulo, nome, ano, ativo, programa_id, data_fim) VALUES ('99ZT', 'Evento Inventado', 'Evento Inventado', 1999, 0, ?, ?)", [PROGRAM, $lastDay]);
+$db->executar("INSERT INTO prova (evento_id, prova_id, nome, params) VALUES ('99ZT', 'SUS', 'Suspensão e tração', '{}')");
 $signup['campanhas'][0]['publico'] = 'formados';
 $forms = array_column($signup['formularios'], null, 'codigo');
 $diet = $forms['alimentacao']['secoes'][0]['perguntas'];
@@ -182,6 +208,15 @@ foreach (['presencial', 'relatorios'] as $code) {
 $hr = UserQuery::create()->findOneByUsername('superadmin');
 // Who gets a place in its reports has to confirm it.
 $s->itens->salvar($closedRounds['relatorios'], 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
+
+$working = $s->campanhas->id(WORKING);
+$workRound = $s->rodadas->idDaRodada(WORKING, 'presencial');
+$s->rodadas->gravarEvento($workRound, '26BR');
+$s->ajustes->mudarHoras($workRound, '08:00', '18:00', $hr);
+$s->ajustes->mudarLimite($workRound, 50, $hr);
+$s->itens->salvar($workRound, 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
+/** @var array<string, int> $workers who works there: the username => the candidacy */
+$workers = [];
 
 // ---- The people ------------------------------------------------------------
 
@@ -348,6 +383,16 @@ foreach (['celular', 'computador'] as $device) {
         }
     }
 
+    // They have a place in the event whose activities are ready. What they do is written at the end, once its result is out.
+    foreach (['atividades1' => 'Wanda de Teste', 'atividades2' => 'Wilson de Teste', 'atividades3' => 'Wesley de Teste', 'atividades4' => 'Walter de Teste', 'atividades5' => 'Wilma de Teste'] as $who => $name) {
+        $register($worker = $newcomer($u($who), $name));
+        $s->analiseCadastros->aprovar($registration($worker), $s->cadastros->idDoCodigo('cargo', PROGRAM, 'assessor'), $hr, semCpf: true);
+        $workers[$u($who)] = (int) $signUpFor($working, $worker, ['rodadas' => ['presencial'], 'quando' => ['periodos' => array_map(static fn(string $date): array => ['inicio' => "$date 08:00", 'fim' => "$date 20:00"], [$firstDay, $lastDay])]])['presencial'];
+        foreach ([EstadoCandidatura::ELEGIVEL, EstadoCandidatura::SELECIONADO] as $state) {
+            $s->candidaturas->mudar($workers[$u($who)], $state, 'selecao', 'Motivo interno que ninguém pode ler');
+        }
+    }
+
     $register($diner = $newcomer($u('dados'), 'Nina de Teste'));
     $questions = Formularios::perguntas($s->formularios->montar($s->formularios->versaoAtual($s->formularios->id(PROGRAM, 'alimentacao'))));
     $s->guardadas->trocar($diner, PROGRAM, $questions, ['restricao' => [['codigo' => 'vegana', 'rotulo' => 'Vegana']]], true);
@@ -509,6 +554,8 @@ foreach (['celular', 'computador'] as $device) {
     }
     $db->executar('UPDATE pessoa_formacao SET ano_conclusao = ? WHERE pessoa_id = ?', [(int) date('Y') - 1, $three['espera3']]);
     $allocation['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
+    $kitchen['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
+    $judges['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');
@@ -525,6 +572,27 @@ foreach (['celular', 'computador'] as $device) {
 // One part of the closed event has its result out, and the other not yet. Then it closes.
 $s->publicacao->publicar($closedRounds['relatorios'], $hr);
 $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $closedEvent]);
+// Everybody works on the first and on the last day, and HR told them. Then HR moved Wilson on the last day, and told him again.
+$s->publicacao->publicar($workRound, $hr);
+$db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $working]);
+$activity = static fn(string $code): int => (int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$workRound, $code]);
+$place = static fn(string $code, string $date): int => $s->demandas->salvar($workRound, null, ['atividades' => [$activity($code)], 'dia' => $date, 'quantidade' => count($workers)], $hr);
+[$first, $last, $other] = [$place('projeto', $firstDay), $place('final', $lastDay), $place('projeto', $lastDay)];
+$s->orientacoes->salvar($activity('projeto'), 'https://chat.whatsapp.com/GrupoInventadoDosTestes', 'Encontro na porta 3, às 07:45.', $hr);
+$tell = static function (array $who, string $message) use ($s, $hr, $workRound): void {
+    $now = array_column($s->enviosAlocacao->previa($workRound, null, $hr)->itens, 'impressao', 'candidatura_id');
+    $s->enviosAlocacao->enviar($workRound, array_intersect_key($now, array_flip($who)), $hr, $message);
+};
+foreach ($workers as $candidacy) {
+    $s->alocacoes->colocar($candidacy, Lugar::linha($first), new Mudanca($hr));
+    $s->alocacoes->colocar($candidacy, Lugar::linha($last), new Mudanca($hr));
+}
+$tell(array_values($workers), 'Leve sapato fechado e garrafa de água.');
+$moved = [$workers['vol-atividades2-celular'], $workers['vol-atividades2-computador']];
+foreach ($moved as $candidacy) {
+    $s->alocacoes->mover($candidacy, $last, Lugar::linha($other), new Mudanca($hr, 'Motivo interno que ninguém pode ler'));
+}
+$tell($moved, 'Precisamos de você no Projeto também no último dia.');
 // From now on whoever registers has to send a photo, as in the real program.
 // Only now, because the people above registered without one.
 $loader->carregar(['programa' => PROGRAM, 'cadastro' => ['foto' => 'obrigatoria'] + $signup['cadastro']], null);

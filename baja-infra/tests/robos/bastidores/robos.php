@@ -6,7 +6,7 @@ declare(strict_types=1);
  * runs this by hand: ../robos.sh does.
  *
  *     php robos.php conferir                     may the robots run here?
- *     php robos.php preparar --autor=X < plano   the two events, the people on file and HR's roles
+ *     php robos.php preparar --autor=X < plano   the two events, the people on file and HR's roles. With --temporada at the end, first asks if the real HR did its part
  *     php robos.php entregar                     sends the e-mails until its input closes
  *     php robos.php medir                        how busy the database and PHP are, one line of JSON every 2 seconds, until its input closes
  *     php robos.php regras                       checks the rules, prints JSON
@@ -85,7 +85,7 @@ try {
             // Next to real people nobody gets a permission that the test can do without.
             $naPilha || $plano['leitor'] === null || $sair('Quem pode ler respostas sigilosas é só para a pilha de teste.');
             // On opening day there is nobody of HR, so nobody gives a role.
-            $mostrar($preparo()->fazer($plano, $plano['rh'] === [] ? null : $autor()));
+            $mostrar($preparo()->fazer($plano, $plano['rh'] === [] ? null : $autor(), in_array('--temporada', $argv, true)));
             break;
         case 'entregar':
             $mostrar(['enviados' => (new Entregador($s, new CarteiroSmtp()))->ate($chega)]);

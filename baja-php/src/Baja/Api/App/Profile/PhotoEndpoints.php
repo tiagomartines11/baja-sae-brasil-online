@@ -32,7 +32,7 @@ final class PhotoEndpoints
             new Endpoint('GET', '/api/app/photo', Access::forumAccount(), VolunteerArea::handler(self::see(...)), query: [
                 // Random, and new with each photo: it says nothing about the person.
                 'code' => ['/^[0-9a-f]{32}$/', true], 'size' => ['/^(small|large)$/', true],
-            ]),
+            ], isPicture: true),
             new Endpoint('PUT', '/api/app/profile/photo', Access::forumAccount(), VolunteerArea::handler(self::send(...)), limit: new StricterLimit('photo', perAccount: 60, perAddress: 600)),
             new Endpoint('DELETE', '/api/app/profile/photo', Access::forumAccount(), VolunteerArea::handler(self::delete(...))),
         ];

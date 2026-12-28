@@ -3,6 +3,7 @@
  * received and answers it by its type. The forms are HR's and change, so
  * nothing here knows a form by heart.
  */
+import { raraDe } from './comida.ts'
 import { cpfDoSeuJeito, telefoneDoSeuJeito } from './errados.ts'
 import type { Dias, Pessoa } from './pessoas.ts'
 import { Sorte } from './sorte.ts'
@@ -22,6 +23,8 @@ export interface Condicao {
 export interface Pergunta {
   code: string
   type: string
+  /** The question itself. */
+  text: string
   required: boolean
   show_if: Condicao | null
   min: number | string | null
@@ -42,14 +45,15 @@ export type Fatos = Record<string, string>
 /** How every sensitive text of a robot starts. After it comes whose it is. */
 export const COMIDA = 'comida do '
 
-export function preencher(formulario: Formulario, fatos: Fatos, pessoa: Pessoa, sorte: Sorte): Respostas {
+/** @param soDela whether this is the one person with the restriction that nobody else has (raraDe, in comida.ts) */
+export function preencher(formulario: Formulario, fatos: Fatos, pessoa: Pessoa, sorte: Sorte, soDela = false): Respostas {
   const respostas: Respostas = {}
   /** The same, without the consent around a sensitive one: what the conditions look at. */
   const ditas: Respostas = {}
   for (const secao of formulario.sections) {
     for (const p of secao.questions) {
       if (vale(secao.show_if, ditas) && vale(p.show_if, ditas)) {
-        const r = p.code in fatos ? sabida(p, fatos[p.code]!, pessoa, sorte) : qualquerUma(p, pessoa, sorte)
+        const r = p.code in fatos ? sabida(p, fatos[p.code]!, pessoa, sorte) : comida(formulario, p, soDela) ?? qualquerUma(p, pessoa, sorte, raraDe(formulario, p))
         if (r === null) continue
         ditas[p.code] = r
         respostas[p.code] = p.sensitive ? { valor: r, consentimento: true } : r
@@ -57,6 +61,12 @@ export function preencher(formulario: Formulario, fatos: Fatos, pessoa: Pessoa, 
     }
   }
   return respostas
+}
+
+/** The answer of the one with the rare restriction; null for everybody else, and for any other question. */
+function comida(formulario: Formulario, p: Pergunta, soDela: boolean): Resposta {
+  const rara = soDela ? raraDe(formulario, p) : null
+  return rara === null ? null : [rara]
 }
 
 /** What this robot knows about itself. */
@@ -93,10 +103,10 @@ function rodadas(p: Pergunta, pessoa: Pessoa, sorte: Sorte): string[] {
 }
 
 /** An acceptable answer to a question we know nothing about. */
-function qualquerUma(p: Pergunta, { dias, conta }: Pessoa, sorte: Sorte): Resposta {
+function qualquerUma(p: Pergunta, { dias, conta }: Pessoa, sorte: Sorte, menos: string | null = null): Resposta {
   // Not everybody answers what they do not have to.
   if (!p.required && sorte.numero() < 0.3) return null
-  const opcoes = (p.options ?? []).map((o) => o.code)
+  const opcoes = (p.options ?? []).map((o) => o.code).filter((codigo) => codigo !== menos)
   switch (p.type) {
     case 'texto_curto':
       // What they cannot eat, for example. With a mark, to be found wherever it should not be.

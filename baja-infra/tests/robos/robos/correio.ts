@@ -24,16 +24,39 @@ export class Correio {
 
   /** The link with `parte` in it, in the newest message to this robot that has one. */
   async link(para: string, parte: string, segundos = 120): Promise<string | null> {
-    if (!para.endsWith('@robos.invalid')) throw new Error('Um robô ia abrir a caixa de outra pessoa, e parou.')
     for (const ate = Date.now() + segundos * 1000; Date.now() < ate; await esperar(1000)) {
-      const busca = await this.#ler(`search?query=${encodeURIComponent(`to:"${para}"`)}`)
-      for (const { ID } of (busca?.messages ?? []) as { ID: string }[]) {
+      for (const ID of await this.#mensagens(para)) {
         const texto = String((await this.#ler(`message/${ID}`))?.Text ?? '')
         const link = texto.split(/\s+/).find((palavra) => palavra.includes(parte))
         if (link !== undefined) return link
       }
     }
     return null
+  }
+
+  /** Every message this robot has now, as text, with its subject. */
+  async textos(para: string): Promise<string[]> {
+    const textos: string[] = []
+    for (const ID of await this.#mensagens(para)) {
+      const mensagem = await this.#ler(`message/${ID}`)
+      textos.push(`${mensagem?.Subject ?? ''}\n${mensagem?.Text ?? ''}`)
+    }
+    return textos
+  }
+
+  /** @returns whether a message with `trecho` in it came in time */
+  async esperarTexto(para: string, trecho: string, segundos = 120): Promise<boolean> {
+    for (const ate = Date.now() + segundos * 1000; Date.now() < ate; await esperar(1000)) {
+      if ((await this.textos(para)).some((texto) => texto.includes(trecho))) return true
+    }
+    return false
+  }
+
+  /** The newest first. */
+  async #mensagens(para: string): Promise<string[]> {
+    if (!para.endsWith('@robos.invalid')) throw new Error('Um robô ia abrir a caixa de outra pessoa, e parou.')
+    const busca = await this.#ler(`search?query=${encodeURIComponent(`to:"${para}"`)}`)
+    return ((busca?.messages ?? []) as { ID: string }[]).map((m) => m.ID)
   }
 
   async #ler(caminho: string): Promise<Record<string, unknown> | null> {

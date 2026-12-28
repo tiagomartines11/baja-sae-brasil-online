@@ -1,12 +1,12 @@
 <!--
 	The end of the menu's panel, for who is logged in:
-	 - at every width, "Meu perfil" and the volunteers, for HR, or for who leads an activity;
+	 - at every width, "Meu perfil" and the volunteers, for HR, or for who leads an activity, and the kitchen's list;
 	 - on a narrow screen, their name and "Sair". Wider ones have both in the
 	   bar (AccountArea.svelte).
 -->
 <script lang="ts">
 	import { session } from '#lib/session/session.svelte.ts';
-	import { LEADING_PATH, MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
+	import { KITCHEN_PATH, LEADING_PATH, MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
 
 	let { closeMenu }: { closeMenu: () => void } = $props();
 </script>
@@ -15,6 +15,7 @@
 	<a class="own-page" href="/perfil" onclick={closeMenu}>Meu perfil</a>
 	{#if session.mayDo('voluntario.manage')}<a class="own-page" href={MANAGE_VOLUNTEERS_PATH} onclick={closeMenu}>Gestão de voluntários</a>
 	{:else if session.mayDo('voluntario.demand')}<a class="own-page" href={LEADING_PATH} onclick={closeMenu}>Atividades que lidero</a>{/if}
+	{#if session.mayDo('voluntario.read_kitchen') || session.mayDo('voluntario.read_sensitive')}<a class="own-page" href={KITCHEN_PATH} onclick={closeMenu}>Lista da cozinha</a>{/if}
 	<div class="account">
 		<span class="account-name">{session.user?.username}</span>
 		<button type="button" class="button" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>

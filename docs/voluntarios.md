@@ -969,6 +969,9 @@ A role given here **ends with the last day of the event** (`evento.data_fim`),
 and cannot be given while that is empty. If that date changes later, the roles
 already given keep the old one. Roles given in any other way are never touched.
 
+On the site: "Papéis dos juízes", in the allocation. It shows both lists, and gives
+or takes away only for the people somebody marked.
+
 ### After the event
 
 `historicoAlocacao->gravar` writes one fact in each person's history for each
@@ -976,6 +979,9 @@ activity and day, as `alocado`: our records say so, and nobody checked. Who
 changed places during a day has a fact for each one. Somebody recorded as absent
 is left out. Doing it again only adds what is missing. A
 fact that a person corrected or cancelled does not come back.
+
+On the site: "Depois do evento", in the allocation. It says how many facts it would
+write, and refuses when that number changed since the page was opened.
 
 ## The result of a round
 
@@ -1123,6 +1129,10 @@ yet is under "ainda sem dia".
 | marcou "Outra" e não escreveu | somebody has to ask them |
 | não respondeu | the same |
 
+On the site: `/gestao/cozinha`, for whoever has the role below. It prints as one
+table. "Ver totais" of an item is not this list: it hides what few people
+answered, and leads here when the item is about food.
+
 ### The kitchen's names
 
 People write the same thing in many ways: "amendoim", "alergia a amendoim". HR
@@ -1138,6 +1148,9 @@ one.
 - **When the person changes the text, its name is gone**, and it waits for HR
   again. When they only confirm the same words, it stays.
 - "Outra" is refused as a name: it would hide what the person cannot eat.
+
+On the site: `/gestao/cozinha/nomes`. It asks what for before it shows anything,
+and opens with only the texts that wait for a name.
 
 ### Who may see it
 
@@ -1738,6 +1751,12 @@ and sends it **in the body** of a POST. Do not put it in an address.
    place, and HR decides. Leaving the event is another button, apart from
    these two: `inscricoes->desistir`. Send back the `numero` they had on
    screen. On `DESATUALIZADO`, tell them that it changed and load it again.
+   `minhaAlocacao->resumo` says the same in short, for a list of their sign-ups: is
+   there something to read, something to answer, and did it change.
+   The page is `/voluntarios/atividades` (BAJAAPP-152), over `GET
+   /api/app/volunteer/signup/activities` and its two answers, `confirm` and
+   `cannot`. While nothing was sent, the answer is the same 404 as for a sign-up
+   that does not exist, so trying the address tells nobody what HR is preparing.
 
 **The person's own page** is [the profile](#the-profile-for-every-person-bajaapp-135).
 What to say to somebody whose CPF is already on another record: nothing. The

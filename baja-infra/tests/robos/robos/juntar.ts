@@ -17,7 +17,8 @@ switch (oQue) {
   /** plan, password => what forum/contas.php needs: everybody but who creates their own account */
   case 'contas': {
     const [plano, senha] = linhas as [Plano, string]
-    const nomes = [...plano.pessoas.filter((p) => !p.cria_conta).map((p) => p.conta), ...plano.rh, ...(plano.leitor === null ? [] : [plano.leitor])]
+    const outros = [plano.leitor, plano.cozinha, plano.incluida?.conta ?? null].filter((conta) => conta !== null)
+    const nomes = [...plano.pessoas.filter((p) => !p.cria_conta).map((p) => p.conta), ...plano.rh, ...outros]
     console.log(JSON.stringify({ senha, contas: nomes.map((nome) => ({ nome, email: `${nome}@robos.invalid` })) }))
     break
   }
@@ -25,7 +26,7 @@ switch (oQue) {
   case 'pedido': {
     const [plano, senha, contexto] = linhas
     const lugar = { alvo: opcao.alvo, dominio: opcao.dominio, esquema: opcao.esquema }
-    console.log(JSON.stringify({ modo: opcao.modo, juntos: Number(opcao.juntos), minutos: Number(opcao.minutos), mailpit: 'http://mailpit:8025', cena: { comPaginas: opcao.modo === 'abertura', lugar, plano, senha, eventos: contexto.eventos, dias_entre_eventos: contexto.dias_entre_eventos, programa: contexto.programa, fatos: contexto.fatos, pede: contexto.pede } }))
+    console.log(JSON.stringify({ modo: opcao.modo, juntos: Number(opcao.juntos), minutos: Number(opcao.minutos), mailpit: 'http://mailpit:8025', cena: { comPaginas: opcao.modo === 'abertura', lugar, plano, senha, eventos: contexto.eventos, nome_do_evento: contexto.nome_do_evento, competicao: contexto.competicao, dias_entre_eventos: contexto.dias_entre_eventos, programa: contexto.programa, fatos: contexto.fatos, pede: contexto.pede } }))
     break
   }
   /** what rodar.ts found, what Regras.php found, what the logs had, and on opening day what medidas.ts made => what relatorio.ts needs */

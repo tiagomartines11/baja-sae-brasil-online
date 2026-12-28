@@ -16,8 +16,8 @@ describe('how an item is going', () => {
 
 describe('the totals of an item', () => {
 	it('keeps who did not confirm apart from who said nothing', () => {
-		expect(totalLines({ name: 'Alimentação', answered: 120, unconfirmed: 25, silent: 1, questions: [] })).toEqual(['120 pessoas responderam', '25 pessoas disseram na inscrição e ainda não confirmaram', '1 pessoa ainda não respondeu nada']);
-		expect(totalLines({ name: 'Alimentação', answered: 1, unconfirmed: 1, silent: 0, questions: [] })).toEqual(['1 pessoa respondeu', '1 pessoa disse na inscrição e ainda não confirmou', '0 pessoas ainda não responderam nada']);
+		expect(totalLines({ name: 'Alimentação', answered: 120, unconfirmed: 25, silent: 1, is_for_kitchen: true, questions: [] })).toEqual(['120 pessoas responderam', '25 pessoas disseram na inscrição e ainda não confirmaram', '1 pessoa ainda não respondeu nada']);
+		expect(totalLines({ name: 'Alimentação', answered: 1, unconfirmed: 1, silent: 0, is_for_kitchen: true, questions: [] })).toEqual(['1 pessoa respondeu', '1 pessoa disse na inscrição e ainda não confirmou', '0 pessoas ainda não responderam nada']);
 	});
 	it('names the answers that are not an option of the question', () => {
 		expect(answerName({ kind: 'option', label: 'Sem glúten', people: 9 })).toBe('Sem glúten');

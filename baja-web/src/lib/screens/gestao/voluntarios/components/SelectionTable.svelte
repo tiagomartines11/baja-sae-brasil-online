@@ -5,6 +5,7 @@
 	the lines there were, and the rest is there after "Atualizar a lista".
 -->
 <script lang="ts">
+	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 	import { DECISION, placeLine, RESULT, standingOf, wayOut, whyLine, type Candidate } from '../selection.ts';
 	import type { SelectionList } from '../selectionList.svelte.ts';
@@ -56,9 +57,14 @@
 					</td>
 				{/if}
 				<td class="name">
-					{#if person.registration !== null}<a href={registrationAddress(list.program, person.registration)}>{person.name}</a>{:else}<strong>{person.name}</strong>{/if}
-					<span class="muted">{[person.nickname, person.role ?? 'Sem cargo'].filter((part) => part !== null).join(', ')}</span>
-					{#if person.away_from.length > 0}<span class="muted">Fica longe de: {person.away_from.join(', ')}</span>{/if}
+					<div class="person">
+						<PersonPhoto code={person.photo} name={person.name} />
+						<div>
+							{#if person.registration !== null}<a href={registrationAddress(list.program, person.registration)}>{person.name}</a>{:else}<strong>{person.name}</strong>{/if}
+							<span class="muted">{[person.nickname, person.role ?? 'Sem cargo'].filter((part) => part !== null).join(', ')}</span>
+							{#if person.away_from.length > 0}<span class="muted">Fica longe de: {person.away_from.join(', ')}</span>{/if}
+						</div>
+					</div>
 				</td>
 				<td class="result">
 					<StatusFlag kind={RESULT[person.result].flag} text={RESULT[person.result].text} />
@@ -146,6 +152,15 @@
 	}
 	a {
 		color: var(--link);
+	}
+	/* The photo beside the name. Its place is there with or without one. */
+	.person {
+		display: flex;
+		gap: var(--space-3);
+	}
+	.person > div {
+		flex: 1;
+		min-width: 0;
 	}
 	.name a,
 	.name strong {

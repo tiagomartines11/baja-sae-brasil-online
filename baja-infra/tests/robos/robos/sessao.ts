@@ -25,6 +25,7 @@ export class Sessao {
   readonly #navegador: Navegador
   readonly #voluntario: boolean
   #digitou = ''
+  #lendoComida = false
   #token = ''
 
   /** @param voluntario whether what comes back is looked at for other people's data (HR is meant to see it) */
@@ -117,8 +118,8 @@ export class Sessao {
     }
     const texto = JSON.stringify(dados)
     if (this.#voluntario) this.#procurarDadosAlheios(passo, texto)
-    // Nobody has a place yet, so HR has no answer about food to read, in any page.
-    else diario.conferir('comida_fechada', this.conta, passo, !texto.includes(COMIDA), 'veio a resposta de alguém sobre comida')
+    // The answers about food are only read on purpose (lendoComida). No other page of HR's may have one.
+    else if (!this.#lendoComida) diario.conferir('comida_fechada', this.conta, passo, !texto.includes(COMIDA), 'veio a resposta de alguém sobre comida')
     const codigo = r.status === 200 ? null : (dados.code ?? 'sem código')
     // Which fields, and not what the system says about them: a text could quote somebody.
     const campos = Object.keys(dados.fields ?? {})
@@ -152,6 +153,16 @@ export class Sessao {
       await fazer()
     } finally {
       this.#digitou = ''
+    }
+  }
+
+  /** Meanwhile, what people wrote about food is what was asked for. Only for who may read it. */
+  async lendoComida<T>(fazer: () => Promise<T>): Promise<T> {
+    this.#lendoComida = true
+    try {
+      return await fazer()
+    } finally {
+      this.#lendoComida = false
     }
   }
 

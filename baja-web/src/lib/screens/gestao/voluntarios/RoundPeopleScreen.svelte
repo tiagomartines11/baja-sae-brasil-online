@@ -1,6 +1,7 @@
 <!-- Everybody of a round, in whatever state: to find somebody, refuse them, or write down what they told HR. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 	import WhatsAppButton from '#lib/components/WhatsAppButton.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
@@ -69,6 +70,7 @@
 	{#key lists}<ul class:is-loading={list.isLoading}>
 		{#each list.current?.items ?? [] as person (person.id)}
 			<li>
+				<PersonPhoto code={person.photo} name={person.name} pixels={48} />
 				<div class="who" bind:this={boxes[person.id]} style:min-height={held[person.id] === undefined ? undefined : `${held[person.id]}px`}>
 					<!-- Written anew when it changes, so that no text slides. -->
 					{#key person.state}
@@ -110,13 +112,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: start;
-		gap: var(--space-2) var(--space-6);
+		gap: var(--space-2) var(--space-4);
 		padding: var(--space-3) 0;
 		border-bottom: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
 	.who {
-		flex: 1 1 300px;
+		/* Narrow enough to stay beside the photo on a phone. */
+		flex: 1 1 220px;
 	}
 	a,
 	.who strong {

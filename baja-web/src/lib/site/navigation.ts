@@ -24,6 +24,9 @@ export const MANAGE_VOLUNTEERS_PATH = '/gestao/voluntarios';
 /** How many people my activity needs, for who leads one. In no menu but theirs. */
 export const LEADING_PATH = '/voluntarios/lideranca';
 
+/** What the caterer cooks. In no menu but that of who may read it: the kitchen's role is not HR's. */
+export const KITCHEN_PATH = '/gestao/cozinha';
+
 /** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 

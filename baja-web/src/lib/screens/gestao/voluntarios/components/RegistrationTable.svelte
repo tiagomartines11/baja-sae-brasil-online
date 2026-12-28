@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
+	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 	import SortHeader from './SortHeader.svelte';
 	import { canApproveWithOthers, type RegistrationList } from '../registrationList.svelte.ts';
@@ -62,8 +63,13 @@
 						</td>
 					{/if}
 					<td class="name">
-						<a href={registrationAddress(list.program, item.id)}>{item.name}</a>
-						{#if item.nickname !== null}<span class="nickname">{item.nickname}</span>{/if}
+						<div class="person">
+							<PersonPhoto code={item.photo} name={item.name} />
+							<div>
+								<a href={registrationAddress(list.program, item.id)}>{item.name}</a>
+								{#if item.nickname !== null}<span class="nickname">{item.nickname}</span>{/if}
+							</div>
+						</div>
 					</td>
 					<td class="sent">{item.sent_at === null ? 'Nunca' : momentLabel(item.sent_at)}</td>
 					<td class="state"><StatusFlag kind={STATE[item.state].flag} text={STATE[item.state].text} /></td>
@@ -144,6 +150,16 @@
 		height: 20px;
 		margin: 0;
 		accent-color: var(--action);
+	}
+	/* The photo beside the name. Its place is there with or without one. */
+	.person {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+	.person > div {
+		flex: 1;
+		min-width: 0;
 	}
 	.name a {
 		color: var(--link);

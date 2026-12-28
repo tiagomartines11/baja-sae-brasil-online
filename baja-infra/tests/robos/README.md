@@ -32,7 +32,7 @@ numbers.
 
 | Command | Where | What happens |
 | --- | --- | --- |
-| `temporada` | test stack | Everybody signs up, HR decides about everybody and removes some photos, and those people return to correct what HR asked for |
+| `temporada` | test stack, staging | The whole season: everybody signs up, HR decides about everybody, selects, publishes the result, and says who works where on each day. The volunteers come back at each step |
 | `popular --ate=inscritos` | test stack, staging | Everybody signs up and HR does half of its work. The rest is left for you to try |
 | `abertura` | test stack, staging | Opening day: everybody arrives in a few minutes. The report also says how long each step took and how the server was |
 | `limpar` | test stack, staging | Shows, and with `--apagar` deletes, everything the robots made, with the files of their photos. Also after a run that was interrupted |
@@ -58,22 +58,91 @@ something on, its rules are listed as not tested.
 - **Course and school.** Some take a name from the suggestions, typed without
   accents; the others write their own. Some forget the school.
 - **Food.** Those who answer write "comida do robo-NNN", so it is easy to find
-  where it should not be. Nobody has a place yet, so nobody may read it.
+  where it should not be. Of who has no place, nobody may read it.
 - **Two events open at the same time.** `teste-robos` is for everybody, and
   `teste-robos-2`, 40 days later, only for who has not graduated. Some sign up
   for both and leave one. Some graduates try the one that is not for them.
 
 On the test stack there is a third robot of HR, `robo-903`, who may read
-sensitive answers, and finds none. On staging, next to real people's
-answers, it does not exist. There the rule is checked by the other two, who
+sensitive answers, and finds none of who has no place. On staging, next to real
+people's answers, it does not exist. There the rule is checked by the other two, who
 must be refused, and by what the database says was read.
 
 What they do not try:
 
-- the selection, the places and what comes after. That is PR #182;
 - a second event on the same days as the first, which the system refuses;
 - the page itself: the browser makes the photo smaller and turns it into a
   JPEG before sending. The robots send a PNG of about the same weight.
+
+## The selection, and who works where
+
+Only in `temporada`. HR's two robots use the same pages as the real HR, never
+the system's own code, so this part runs on staging too.
+
+1. **HR chooses.** The demand of each day, a volunteer who leads one activity
+   and writes its demand, the rules, two requests of head judges. They run the
+   selection, disagree with some of it, and both approve. Then the demand
+   changes, the approval no longer counts, and they do it again. Now everybody
+   opens their own page, where nothing may have changed.
+2. **The result.** It is published, and everybody reads their own.
+3. **The volunteers answer.** Most of the selected confirm and answer what HR
+   still asks (diet, shirt). Some give up. HR calls people from the waitlist,
+   and for the last place the two of HR call different people at the same
+   instant.
+4. **Who works where.** The system's suggestions, the default activity for who
+   is left, and the first sending. One person is not told, and must go on
+   seeing nothing. Who has no place reads exactly the same as that person.
+5. **The answers.** People press "Confirmar" or "Não posso em algum dia" on their
+   own page, or tell HR by telephone, and then change their minds.
+6. **Changes.** A swap, a move to an extra place (first without telling), a
+   replacement, somebody taken out, somebody who gives up. One person confirms
+   with a page that was open since before the change, and must be refused.
+   HR also tries what must be refused, saves an old screen, and changes the same
+   person twice at the same instant.
+7. **Somebody who never signed up.** `robo-950` is in no list until HR looks for
+   their CPF, finds nobody, and gives them a place. They get a link by e-mail and
+   complete the registration themselves. HR also tries to include who is already
+   there, who waits and whom it refused. Only one of the two HR robots has the
+   role for this; the other must not even be able to search.
+8. **The caterer.** `robo-904` has only the role "Lista da cozinha", and only on
+   the robots' competition. HR's robots and a volunteer try to open the list,
+   and the caterer tries what has people's names in it: all of them must be refused.
+9. **During the event.** The robots' event begins on the day of the run, so two
+   people change places in the middle of the work.
+
+Every change is tried first without saving, as the page does, and after each
+one the robots compare the whole board: nobody in two places, only the people
+of that change moved, and only they were told. Who was told opens their own
+page, which must say the same as HR's list, and show the WhatsApp group of the
+activities they have and of no other. The links are invented.
+
+Everything HR writes for itself starts with `NOTA-INTERNA-DO-RH`. It is looked
+for in everything a volunteer receives, e-mails included. What HR writes *to*
+a person has that person's account in it, so it would be noticed anywhere else.
+
+**The caterer's numbers** are compared four times: before the first sending,
+with everybody in their places, after HR gave names to what people
+wrote, and at the end. The robots count again by themselves
+([robos/comida.ts](robos/comida.ts)), from what each one answered and the days on
+which HR's board has them, and every number must be the same. One option of the form
+is ticked by one person only, because a number 1 is the easiest to lose. The
+list may not have anybody's name, or what they wrote.
+
+To give a name to what somebody wrote, one has to read it. Only `robo-903` may,
+so that part is only tried on the test stack. On staging these people stay
+under "ainda sem nome", and must be counted there.
+
+**Only robots.** A selection is about everybody who signed up, and publishing
+sends each of them an e-mail. Before each step that reaches people, HR's robots
+read who is there. If one name is not in their own list, they stop, without
+saying whose it is.
+
+What this part does not try:
+
+- the draw between two equal people giving the same result twice: HR has no page
+  for it;
+- changes during the event in the last half hour of a day, or the first ten
+  minutes: the hours would fall on another day, and the step is left out.
 
 ## Opening day
 
@@ -109,7 +178,8 @@ What to know when reading the times:
 ## Who the robots are
 
 Volunteers are `robo-001` to `robo-900`; HR is `robo-901` to
-`robo-903`. All have an address ending in `@robos.invalid`, where no e-mail can arrive.
+`robo-903`, and the caterer is `robo-904`. All have an address ending in
+`@robos.invalid`, where no e-mail can arrive.
 Their events are `teste-robos` and `teste-robos-2`. The robots change nothing
 outside these names.
 
@@ -202,6 +272,10 @@ Good places: [robos/pessoas.ts](robos/pessoas.ts) (who the
 people are), [robos/voluntario.ts](robos/voluntario.ts) (what they do) and
 [bastidores/Regras.php](bastidores/Regras.php) (the rules read from the
 database; the others are at the top of [robos/diario.ts](robos/diario.ts)).
+What comes after the sign-ups begins in [robos/temporada.ts](robos/temporada.ts),
+which only says the order. The selection is in
+[robos/selecao.ts](robos/selecao.ts), and who works where in
+[robos/alocacao.ts](robos/alocacao.ts).
 
 ## The robots' own tests
 
