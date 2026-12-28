@@ -132,13 +132,22 @@ final class Mensagens
                 if (in_array($estado, EstadoCandidatura::COM_LUGAR, true) !== ($modelo['codigo'] !== Modelos::RESULTADO_PUBLICADO)) {
                     return 'resultado_mudou';
                 }
-                if ($modelo['codigo'] === Modelos::ALOCACAO && $this->banco->valor("SELECT 1 FROM voluntario_email WHERE modelo_id = ? AND candidatura_id = ? AND email_fila_id > ? LIMIT 1", [$linha['modelo_id'], $linha['candidatura_id'], $linha['email_fila_id']]) !== null) {
-                    return 'ha_outro_mais_novo'; // HR sent twice in a few minutes: the page only shows the last one.
+                if ($modelo['codigo'] === Modelos::ALOCACAO) {
+                    $valores['mensagem'] = $this->mensagemDoRh($linha);
+                    if ($valores['mensagem'] === '' && $this->banco->valor("SELECT 1 FROM voluntario_email WHERE modelo_id = ? AND candidatura_id = ? AND email_fila_id > ? LIMIT 1", [$linha['modelo_id'], $linha['candidatura_id'], $linha['email_fila_id']]) !== null) {
+                        return 'ha_outro_mais_novo'; // HR sent twice in a few minutes: the page only shows the last one. With words of HR in it, this one goes too.
+                    }
                 }
                 $valores['rodada'] = $c['nome'];
                 break;
         }
         return ['para' => $email['email'], 'remetente' => $remetente, 'link_id' => $linkId, 'pendente_id' => $linha['pendente_id'] === null ? null : (int) $linha['pendente_id']] + $this->modelos->preencher((int) $linha['modelo_id'], $valores);
+    }
+
+    /** What HR wrote to the person with the version this e-mail is about, or ''. The queue's key says which version (EnviosAlocacao::mandar). Never the reason of the change, which is somewhere else and only for HR. */
+    private function mensagemDoRh(array $linha): string
+    {
+        return (string) $this->banco->valor('SELECT mensagem FROM voluntario_alocacao_envio WHERE envio_id = ? AND candidatura_id = ?', [(int) substr($linha['chave'], strlen('alocacao:')), $linha['candidatura_id']]);
     }
 
     /** The message did not go: the link in it opens nothing. */

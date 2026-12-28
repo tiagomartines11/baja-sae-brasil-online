@@ -87,7 +87,11 @@ ALTER TABLE `voluntario_alocacao`
     ADD COLUMN `trabalhou_ate` DATETIME NULL COMMENT 'until when they worked there. On the same day, their next place is only from then on',
     ADD CONSTRAINT `voluntario_alocacao_check_1` CHECK ((`trabalhou_de` IS NULL) = (`trabalhou_ate` IS NULL) AND (`trabalhou_ate` IS NULL OR (`trabalhou_de` < `trabalhou_ate` AND `encerrada_em` IS NOT NULL)));
 
+ALTER TABLE `voluntario_alocacao_envio`
+    ADD COLUMN `mensagem` VARCHAR(500) NULL COMMENT 'what HR wrote to the person with this version: on their page and in the e-mail. Not the reason of the change, which only HR reads' AFTER `impressao`;
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798750000),
   (NULL, 1798750100),
-  (NULL, 1798770400);
+  (NULL, 1798770400),
+  (NULL, 1798770450);
