@@ -26,6 +26,7 @@
 		labelForSelectionValue,
 		parseSelectionValue
 	} from '#lib/screens/resultados/menu.ts';
+	import { hasRoomForProvaState, lastChangeText, provaStateFlag } from '#lib/screens/resultados/provaState.ts';
 	import { ResultsScreen } from '#lib/screens/resultados/resultsScreen.svelte.ts';
 	import { TeamScreen } from '#lib/screens/resultados/teamScreen.svelte.ts';
 	import EventHeader from '#lib/screens/resultados/components/EventHeader.svelte';
@@ -218,9 +219,17 @@
 	const heading = $derived(
 		selectionValue && menu ? labelForSelectionValue(selectionValue, menu, classes) : ''
 	);
+
+	// ---- The state of the prova the table is made of ------------------------
+	const provaState = $derived(screen.view?.kind === 'table' ? screen.view.provaState : null);
+	const provaFlag = $derived(provaStateFlag(provaState, !isLive));
+	/** Whether lines are kept free for it, decided before the table arrives. */
+	const keepsRoomForProva = $derived(
+		screen.event !== null && hasRoomForProvaState(screen.event, selection?.kind === 'table' ? selection.resultadoId : null)
+	);
 </script>
 
-<svelte:head><title>Resultados - {site.name}</title></svelte:head>
+<svelte:head><title>{heading ? `${heading} - ` : ''}Resultados - {site.name}</title></svelte:head>
 
 <EventHeader event={screen.event} hasFailed={nothingToShow} />
 
@@ -248,12 +257,21 @@
 		{:else}
 		<div class="heading">
 			<h2>{heading}</h2>
-			<!-- This line always takes its height, with or without a flag in it. -->
-			<div class="heading-flags">
+			<!-- These lines always take their height, with or without something in them. -->
+			<div class="heading-flags" class:two-flags={keepsRoomForProva && screen.event?.status.spoilers_active}>
+				{#if provaFlag}<StatusFlag kind={provaFlag.kind} text={provaFlag.text} />{/if}
 				{#if screen.view?.kind === 'table' && screen.view.spoilersActive}
 					<StatusFlag kind="info" text="Pontuações ocultas até a premiação" />
 				{/if}
 			</div>
+			{#if keepsRoomForProva}
+				<div class="prova-facts" class:two-facts={isLive}>
+					{#if provaState}
+						<span>{lastChangeText(provaState) ?? ''}</span>
+						{#if isLive}<span>Sujeito a alterações</span>{/if}
+					{/if}
+				</div>
+			{/if}
 		</div>
 
 		{#if screen.viewError}
@@ -342,8 +360,30 @@
 		font: 600 22px/28px var(--font-data);
 	}
 	.heading-flags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-2);
 		height: 24px;
 		margin-top: var(--space-1);
+	}
+	.prova-facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-4);
+		height: 20px;
+		margin-top: var(--space-1);
+		color: var(--ink-muted);
+		font-size: 14px;
+		line-height: 20px;
+	}
+	/* A phone has no room for two of them side by side. */
+	@media (max-width: 599.98px) {
+		.heading-flags.two-flags {
+			height: calc(48px + var(--space-1));
+		}
+		.prova-facts.two-facts {
+			height: 40px;
+		}
 	}
 	.elsewhere {
 		margin-right: var(--space-3);

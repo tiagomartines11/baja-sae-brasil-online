@@ -59,6 +59,7 @@ function overallTable(eventId, teams, isRunning, ending = 'GER', name = 'Geral')
 		resultado_id: `${eventId}_${ending}`,
 		name,
 		spoilers_active: false,
+		prova_state: null,
 		ranking: { by: 'Total', order: 'desc' },
 		columns: [
 			{ header: 'Pos', kind: 'position', ranking: false },
@@ -91,11 +92,22 @@ function displayFor(raw, valueIndex, teamNumber) {
 	return raw;
 }
 
+/** The state of the prova a table is made of. A running one began 85 minutes before the mock did. */
+function provaState(provaId, isRunning) {
+	return {
+		prova_id: provaId,
+		status: isRunning ? 'partial' : 'final',
+		elapsed_ms: isRunning ? 85 * 60000 + Date.now() - startedAtMs : null,
+		updated_at_ms: isRunning ? Date.now() - 20000 : Date.UTC(2026, 2, 28, 13, 0)
+	};
+}
+
 function enduroTable(eventId, teams, ending = 'END') {
 	const scored = teams.map((team) => ({ team, laps: 30 + Math.floor(pseudoRandom(team.number + 500) * 30) }));
 	scored.sort((a, b) => b.laps - a.laps);
 	return {
 		event_id: eventId, resultado_id: `${eventId}_${ending}`, name: 'Enduro', spoilers_active: false,
+		prova_state: provaState(ending, eventId === '00NE'),
 		ranking: { by: 'Voltas', order: 'desc' },
 		columns: [
 			{ header: 'Pos', kind: 'position', ranking: false }, { header: '#', kind: 'team_number', ranking: false },
@@ -144,6 +156,7 @@ function manoeuvrabilityTable(eventId, teams) {
 	scored.sort((a, b) => a.best - b.best);
 	return {
 		event_id: eventId, resultado_id: `${eventId}_MAN`, name: 'Manobrabilidade', spoilers_active: false,
+		prova_state: provaState('MAN', false),
 		ranking: { by: 'Pontos', order: 'desc' },
 		columns: [
 			{ header: 'Pos', kind: 'position', ranking: false }, { header: '#', kind: 'team_number', ranking: false },

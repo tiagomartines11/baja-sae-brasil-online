@@ -6,6 +6,7 @@ namespace Baja\Tests\Unit\Api\Resultados;
 use Baja\Api\Resultados\Endpoint;
 use Baja\Api\Resultados\ResultadoEndpoint;
 use Baja\Model\Evento;
+use Baja\Model\Prova;
 use Baja\Model\Resultado;
 use Baja\Results\EventStatus;
 use Baja\Results\ResultsConfig;
@@ -244,5 +245,84 @@ final class ResultadoShapeTest extends TestCase
     {
         $config = Fixtures::config(self::CONFIG);
         $this->assertFalse(self::json($config, Fixtures::build($config, self::threeTeams()))['spoilers_active']);
+    }
+
+    // --- The prova's state -------------------------------------------------
+
+    /** Saturday 28 March 2026, 10:00:00 in Brasília. Any moment would do. */
+    private const NOW_MS = 1774702800000;
+
+    /** What the API says about a prova that the table is made of. */
+    private static function provaState(?Prova $prova, bool $eventFinished = false): ?array
+    {
+        $config = Fixtures::config(self::CONFIG);
+        $body = ResultadoEndpoint::shape(
+            self::evento()->setFinalizado($eventFinished),
+            self::resultado(),
+            $config,
+            Fixtures::build($config, self::threeTeams()),
+            false,
+            $prova,
+            self::NOW_MS
+        );
+        return json_decode(Endpoint::encode($body), true)['prova_state'];
+    }
+
+    /** A prova that started so many minutes before NOW_MS and was last changed one minute before it. */
+    private static function prova(string $status, ?int $startedMinutesAgo): Prova
+    {
+        $now = intdiv(self::NOW_MS, 1000);
+        return (new Prova())->setProvaId('END')->setStatus($status)
+            ->setTempo($startedMinutesAgo === null ? null : $now - 60 * $startedMinutesAgo)
+            ->setModificado(new \DateTime('@' . ($now - 60)));
+    }
+
+    /** The race started 85 minutes ago: the page can write "01:25". */
+    public function testAProvaGoingOnSaysForHowLongAndWhenItLastChanged(): void
+    {
+        $this->assertSame(
+            ['prova_id' => 'END', 'status' => 'partial', 'elapsed_ms' => 85 * 60000, 'updated_at_ms' => self::NOW_MS - 60000],
+            self::provaState(self::prova('Parcial', 85))
+        );
+    }
+
+    /** Most provas have no start time: the judges only enter scores. */
+    public function testAProvaWithNoStartHasNoElapsedTime(): void
+    {
+        $this->assertSame(['partial', null], self::statusAndElapsed(self::prova('Parcial', null)));
+    }
+
+    /** Its start stays in the database, but the clock of a closed prova must not go on. */
+    public function testAClosedProvaHasNoElapsedTime(): void
+    {
+        $this->assertSame(['final', null], self::statusAndElapsed(self::prova('Final', 85)));
+        // Nor one the judges forgot to close, once the whole event is over.
+        $this->assertSame(['partial', null], self::statusAndElapsed(self::prova('Parcial', 85), eventFinished: true));
+    }
+
+    /** Cloning an event copies last year's start. A start in the future is a wrong clock somewhere. */
+    public function testAStartThatCannotBeTrueIsIgnored(): void
+    {
+        $this->assertSame(['partial', null], self::statusAndElapsed(self::prova('Parcial', 365 * 24 * 60)));
+        $this->assertSame(['partial', null], self::statusAndElapsed(self::prova('Parcial', -5)));
+    }
+
+    /** Provas of old events (05NE to 17SU) have no date of change. */
+    public function testAProvaWithNoDateOfChangeSaysNull(): void
+    {
+        $this->assertNull(self::provaState((new Prova())->setProvaId('END')->setStatus('Final'))['updated_at_ms']);
+    }
+
+    /** The overall standings are made of many provas, so no single state is theirs. */
+    public function testATableOfSeveralProvasHasNoState(): void
+    {
+        $this->assertNull(self::provaState(null));
+    }
+
+    /** @return array{0: ?string, 1: ?int} */
+    private static function statusAndElapsed(Prova $prova, bool $eventFinished = false): array
+    {
+        $state = self::provaState($prova, $eventFinished);
+        return [$state['status'], $state['elapsed_ms']];
     }
 }

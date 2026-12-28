@@ -14,6 +14,8 @@ export interface SiteUnderTest {
 	event: string;
 	/** Its overall standings. */
 	overall: string;
+	/** A table of it made of one prova, which is closed. */
+	ofOneProva: string;
 	/** A tournament that is still running, and its event: baja-infra/tests/app-stack/running-tournaments.sql. */
 	tournament: { event: string; resultado: string };
 	/** Where the "Fórum" of the bar points to. */
@@ -37,6 +39,7 @@ export const sites = {
 		results: '/resultados',
 		event: '26BR',
 		overall: '26BR_GER',
+		ofOneProva: '26BR_END',
 		tournament: { event: '98BT', resultado: '98BT_SPR' },
 		forum: 'http://forum.baja.local',
 		certificates: 'http://certificado.baja.local',
@@ -55,6 +58,7 @@ export const sites = {
 		results: '/',
 		event: '98FO',
 		overall: '98FO_GEC',
+		ofOneProva: '98FO_ENC',
 		tournament: { event: '98FT', resultado: '98FT_SPR' },
 		forum: '/ir/forum',
 		certificates: null,
