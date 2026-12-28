@@ -5,6 +5,7 @@ namespace Baja\Configuracao;
 
 use Baja\Formula\FormulaOrder;
 use Baja\Formula\SafeEngine;
+use Baja\Formula\VariableName;
 use Baja\Model\Input;
 use Baja\Model\Prova;
 use Baja\Posicoes\EventGraph;
@@ -38,7 +39,6 @@ use Throwable;
  */
 final class ConfigValidator
 {
-    private const NAME = '/^[A-Za-z_][A-Za-z0-9_]*$/D';
     private const PROVA_KEYS = ['type', 'inputs', 'vars', 'min_max', 'posicoes', 'pontos', 'contagem', 'contagem_salvo', 'seeding', 'tournament', 'status'];
     private const PROVA_TYPES = ['normal', 'rolling', 'laps', 'tournament'];
     private const FIELD_KEYS = ['code', 'name', 'type', 'pass', 'xor', 'sensitive', 'options', 'multiple', 'precision', 'negative'];
@@ -179,7 +179,7 @@ final class ConfigValidator
         }
         $code = is_string($field->code ?? null) ? $field->code : '';
         $where = $code === '' ? 'campo ' . ((int) end($path) + 1) : 'campo ' . $code;
-        if (preg_match(self::NAME, $code) !== 1) {
+        if (!VariableName::isValid($code)) {
             $this->error('field', $path, 'O campo precisa de um código ("code") com letras sem acento, números e _, sem começar com número.', $where);
             $code = null;
         }
@@ -212,7 +212,7 @@ final class ConfigValidator
         }
         $fine = true;
         foreach ((array) $formulas as $name => $formula) {
-            if (preg_match(self::NAME, (string) $name) !== 1) {
+            if (!VariableName::isValid((string) $name)) {
                 $this->error('name', [$group, $name], 'O nome deve ter só letras sem acento, números e _, sem começar com número. Outras fórmulas usam ele com "$" na frente.');
                 $fine = false;
             }

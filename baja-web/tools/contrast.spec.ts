@@ -67,6 +67,13 @@ const PAIRS: { least: number; of: string; on: string[] }[] = [
 	// The text of a button.
 	{ least: 4.5, of: 'on-action', on: ['action', 'action-hover'] },
 	{ least: 4.5, of: 'on-plate', on: ['plate'] },
+	// A tournament: the winner's plate, the names of who lost, a pressed car,
+	// and the lines of the tree.
+	{ least: 4.5, of: 'bg', on: ['ok'] },
+	{ least: 4.5, of: 'ink-faint', on: ['surface'] },
+	{ least: 4.5, of: 'ink-muted', on: ['action-soft over surface'] },
+	{ least: 4.5, of: 'ok', on: ['action-soft over surface'] },
+	{ least: 3, of: 'action', on: ['surface-sunken'] },
 	// As a label, and as a number in a table.
 	{ least: 4.5, of: 'ok', on: ['ok-soft over bg', 'surface', 'row-alternate'] },
 	{ least: 4.5, of: 'warn', on: ['warn-soft over bg', 'surface', 'row-alternate'] },

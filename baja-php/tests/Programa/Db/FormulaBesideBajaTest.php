@@ -9,6 +9,7 @@ use Baja\Api\Resultados\EquipesEndpoint;
 use Baja\Api\Resultados\EventoEndpoint;
 use Baja\Api\Resultados\EventosEndpoint;
 use Baja\Api\Resultados\ResultadoEndpoint;
+use Baja\Api\Resultados\TorneioEndpoint;
 use Baja\Tests\Prova\Db\Support\JuizPages;
 use Baja\Tests\Support\FormulaEvent;
 use Baja\Tests\Support\WritableTestDatabase;
@@ -88,9 +89,9 @@ final class FormulaBesideBajaTest extends TestCase
 
     /**
      * One page, as [status, where it redirects to, html, PHP warnings]. An
-     * empty $event: the address names none. Two public pages (tournament,
-     * notifications) raise warnings today; the test only asks that a Fórmula
-     * event does not change them either.
+     * empty $event: the address names none. The notifications page
+     * raises warnings today; the test only asks that a Fórmula event does not
+     * change them either.
      */
     private function page(string $dir, string $event, string $page, array $query = [], string $username = '', string $site = 'BAJA'): array
     {
@@ -121,8 +122,6 @@ final class FormulaBesideBajaTest extends TestCase
             'results home of a regional event' => $this->page('resultados', '25SU', 'index.php'),
             'a results table' => $this->page('resultados', '26BR', 'prova.php', ['id' => '26BR_GER']),
             'a results table, no event in the address' => $this->page('resultados', '', 'prova.php', ['id' => '26BR_GER']),
-            'a tournament' => $this->page('resultados', '24SU', 'torneio.php', ['id' => '24SU_SPR']),
-            'map' => $this->page('resultados', '', 'mapa.php'),
             'official clock' => $this->page('resultados', '', 'clock.php'),
             'notifications' => $this->page('resultados', '', 'notificacoes.php'),
             'overlay' => $this->page('resultados', '', 'overlay.php', ['evt' => '26BR', 'ovl' => '1']),
@@ -138,6 +137,7 @@ final class FormulaBesideBajaTest extends TestCase
             'api events' => self::api(EventosEndpoint::class, '', 'BAJA'),
             'api event' => self::api(EventoEndpoint::class, 'evt=26BR', 'BAJA'),
             'api teams' => self::api(EquipesEndpoint::class, 'evt=26BR', 'BAJA'),
+            'api tournament' => self::api(TorneioEndpoint::class, 'evt=24SU&id=24SU_SPR', 'BAJA'),
             'api table' => self::api(ResultadoEndpoint::class, 'evt=26BR&id=26BR_GER', 'BAJA'),
         ];
     }

@@ -36,16 +36,13 @@ check_in() {
     return 1
 }
 
-# 1. Anonymous can hit prova.php (SKIP_AUTH path — nginx sets SKIP_AUTH=1 here).
-# After WP3 (PHP 8.3 dep upgrade), Propel is functional again so prova.php
-# without an ?id= falls through to the natural redirect (302 → index.php)
-# instead of the prior R7 fatal. Pre-WP3, this returned 500 because the
-# bundled Propel dev-master was incompatible with PHP 8. What we're really
-# verifying here is that the SKIP_AUTH branch in bootstrap.php doesn't
-# fatal *because of the shim* — any endpoint reaching application code
-# proves bootstrap completed.
+# 1. The old results address leads to the app, and a page that stays on it (the
+# official clock) runs without the forum session: nginx sets SKIP_AUTH=1, and
+# bootstrap.php must not need the session code then.
 status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_BAJA/prova.php")
-check_in "anonymous /prova.php (SKIP_AUTH path reaches app code)" "$status" 200 302 500
+check_in "anonymous /prova.php goes to the app" "$status" 302
+status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_BAJA/clock.php")
+check_in "anonymous /clock.php (SKIP_AUTH path reaches app code)" "$status" 200
 
 # 2. Anonymous can hit certificado root. It used to render an event selector
 # and a CPF field; since the certificate rewrite it redirects to /buscar, which

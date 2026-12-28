@@ -17,7 +17,7 @@ use Baja\Results\ResultsConfig;
  * GET resultados/torneio.php?evt=26BR&id=26BR_SPR
  *
  * A tournament bracket: the resultado of type "tournament" that publishes
- * it, read the way resultados/torneio.php reads it.
+ * it, read the way the old page, resultados/torneio.php, read it.
  *
  * HOW A BRACKET IS STORED (table "tournament", one row per match)
  *

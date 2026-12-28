@@ -6,7 +6,8 @@
 	  ?evt=26BR&r=26BR_END   one resultado of it
 	  ?evt=26BR&live=END     the live race of a prova
 	  ?evt=26BR&equipe=28    every result of one team (car number 28)
-	  ...&r=26BR_END&destaque=28   a resultado with one team's row marked
+	  ...&r=26BR_END&destaque=28   a resultado with one team's row marked,
+	                               or its way through a tournament
 
 	This file decides WHEN data is loaded. HOW it is loaded and kept is in
 	src/lib/screens/resultados/resultsScreen.svelte.ts.
@@ -36,7 +37,7 @@
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 	import TableSkeleton from '#lib/screens/resultados/components/TableSkeleton.svelte';
 	import TeamResults from '#lib/screens/resultados/components/TeamResults.svelte';
-	import TournamentRounds from '#lib/screens/resultados/components/TournamentRounds.svelte';
+	import Tournament from '#lib/screens/resultados/components/Tournament.svelte';
 	import UpdateBar from '#lib/screens/resultados/components/UpdateBar.svelte';
 
 	const screen = new ResultsScreen();
@@ -91,6 +92,9 @@
 		if (resultado) return `r:${resultado}`;
 		return defaultSelectionValue(screen.event, site.overallEndings);
 	});
+
+	/** What the choice is: a table, a race or a tournament. */
+	const selection = $derived(screen.event && selectionValue ? parseSelectionValue(selectionValue, screen.event) : null);
 
 	const isLive = $derived(screen.event !== null && !screen.event.status.finished);
 
@@ -270,6 +274,7 @@
 			<UpdateBar
 				{isLive}
 				{lastUpdateText}
+				hasOrder={selection?.kind !== 'tournament' && screen.view?.kind !== 'tournament'}
 				isOrderOutOfDate={screen.isOrderOutOfDate}
 				reordersByItself={screen.reordersByItself}
 				onReorder={() => screen.reorderNow()}
@@ -303,7 +308,12 @@
 					teamAddressFor={addressForTeam}
 				/>
 			{:else}
-				<TournamentRounds rounds={screen.view.rounds} />
+				<Tournament
+					bracket={screen.view.bracket}
+					availableWidth={sectionWidth}
+					{highlightedCarNumber}
+					teamAddressFor={addressForTeam}
+				/>
 			{/if}
 		{/if}
 		{/if}

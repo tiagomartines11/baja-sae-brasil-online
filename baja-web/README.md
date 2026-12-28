@@ -221,16 +221,18 @@ an https site, so on `http://app.baja.local` start Chrome also with
 - During an event the data refreshes every 5 s (2 s for a race). Numbers change
   in place; rows only change order when the visitor presses "Reordenar" or
   ticks "Reordenar sozinho".
+- A tournament has its last rounds as a tree and the ones before as boards, one
+  line per match. `lib/screens/resultados/bracket.ts` decides what to show;
+  `bracketTree.ts`, where the tree draws it. `&destaque=28` marks a car's way.
 - `lib/screens/resultados/displayText.ts` reads the official page's HTML (struck
   through scores, cones, colours) safely, without ever inserting it.
 
 Known gaps:
 
-- The team page asks for every table of the event, about twenty requests per
-  visit, because the API has no endpoint for one team. It does not refresh
-  during an event. Only `teamScreen.svelte.ts` would change.
+- The team page asks for every table and tournament of the event, about twenty
+  requests per visit, because the API has no endpoint for one team. It does not
+  refresh during an event. Only `teamScreen.svelte.ts` would change.
 - Events not marked as finished in the API are treated as running and refreshed.
 - Links, other colours and sizes typed into a formula are dropped.
 - On a phone, a table's header does not stay on screen when scrolling down.
-- Tournaments are a list of matches per round, not a drawn bracket.
 - The sort choice is not kept in the address.

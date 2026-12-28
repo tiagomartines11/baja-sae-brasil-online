@@ -132,21 +132,6 @@ final class TableExtractionTest extends TestCase
         $this->assertSame([], ResultsPageReader::tables('<html><body><img src="img/aviso2_18.gif"></body></html>'));
     }
 
-    public function testATournamentKeepsItsRoundsAndTheWinner(): void
-    {
-        $rounds = ResultsPageReader::tournamentRounds(FakePages::torneio());
-
-        $this->assertSame('Final', $rounds[0]['round']);
-        $match = $rounds[0]['matches'][0];
-        $this->assertSame('Melhor de 3', $match['caption']);
-        $this->assertSame('tournament-bracket__team tournament-bracket__team--winner', $match['rows'][0]['tr.class'],
-            'The winner is marked by a class on the <tr>, so the row class is kept.');
-
-        $swapped = ResultsPageReader::tournamentRounds(FakePages::torneio(winnerClassOn: 'second'));
-        $this->assertNotSame([], self::differences(['rounds' => $rounds], ['rounds' => $swapped]),
-            'Giving the match to the other team is a difference.');
-    }
-
     /** @return array<string, mixed> what PageTask would store for this HTML */
     private static function snapshotOf(string $html): array
     {
