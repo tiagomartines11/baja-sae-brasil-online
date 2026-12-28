@@ -136,6 +136,7 @@ about:
 | programa.manage | platform only | (new, BAJAAPP-90) create and edit programs on `admin_programas.php` |
 | voluntario.manage | programa, evento | (new, BAJAAPP-119) volunteers: see [`voluntarios.md`](voluntarios.md) |
 | voluntario.approve | programa, evento | (new, BAJAAPP-119) approve registrations, decide about candidates, publish a selection |
+| voluntario.read_kitchen | programa, evento | (new, BAJAAPP-119) the caterer's list: food restrictions by day, without people's names, logged |
 | voluntario.include_late | programa | (new, BAJAAPP-119) with voluntario.manage, give a place to somebody who never signed up |
 | voluntario.demand | programa, evento, atividade | (new, BAJAAPP-119) how many volunteers an activity needs, and who is allocated there |
 | voluntario.read_cpf | programa, evento | (new, BAJAAPP-119) read a volunteer's CPF, logged |
@@ -163,7 +164,7 @@ phase 3's (one legacy code each), the volunteer ones from BAJAAPP-119:
 | Role | Given on | Carries |
 |---|---|---|
 | platform_admin (system) | platform | everything |
-| program_manager | programa | everything except role.manage, programa.manage, voluntario.approve, voluntario.include_late, voluntario.read_cpf and voluntario.read_sensitive |
+| program_manager | programa | everything except role.manage, programa.manage, voluntario.approve, voluntario.include_late, voluntario.read_cpf, voluntario.read_kitchen and voluntario.read_sensitive |
 | event_manager | evento | everything except certificado.manage, role.manage, programa.manage and the voluntario ones |
 | head_judge | prova | prova.enter_scores, contagem.control, contagem.count, contagem.pit_log (BAJAAPP-116, so they can add lap counters and pit loggers), role.grant |
 | judge | prova | prova.enter_scores, contagem.control |
@@ -179,10 +180,11 @@ phase 3's (one legacy code each), the volunteer ones from BAJAAPP-119:
 | volunteer_late_includer | programa | voluntario.include_late, which no HR role has: a platform admin gives it first |
 | activity_leader | atividade | voluntario.demand |
 | volunteer_cpf_reader (system) | programa, evento | voluntario.read_cpf |
+| volunteer_kitchen_reader (system) | programa, evento | voluntario.read_kitchen |
 | volunteer_sensitive_reader (system) | programa, evento | voluntario.read_sensitive |
 
-The two volunteer readers are system roles so that only a platform admin gives
-access to CPFs and sensitive answers. A program manager who was given one of
+The three volunteer readers are system roles so that only a platform admin gives
+access to CPFs, sensitive answers and the caterer's list. A program manager who was given one of
 them holds its permission, and could otherwise pass it on.
 `volunteer_hr` is not one: a program manager does not have `voluntario.approve`,
 and nobody can give a role that has more than they have. For the same reason the

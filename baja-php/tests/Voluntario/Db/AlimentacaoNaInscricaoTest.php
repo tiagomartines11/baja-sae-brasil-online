@@ -333,7 +333,41 @@ final class AlimentacaoNaInscricaoTest extends InscricaoDbTestCase
         $this->assertSame([['restricao' => ['vegetariana']], 'inscricao'], $this->tela($gente['Edu']));
     }
 
-    /** Only one person answered, and has not confirmed. The kitchen's list must not say what: everybody would know who it is. */
+    /**
+     * Ana wrote "amendoim" when she signed up, and Bia ticked "Sem glúten".
+     * Neither confirmed yet, and both are on the caterer's list. HR gives
+     * Ana's text a name. When she confirms the same words, the answer moves to
+     * the item, and the name goes with it.
+     *
+     * Ana also writes reports. Nobody eats there, so the list of that round
+     * does not have her answer.
+     */
+    public function testTheKitchensNamesOfWhatWasSaidAtTheSignUp(): void
+    {
+        $come = ['restricao' => ['valor' => ['outra'], 'consentimento' => true], 'restricao-outra' => ['valor' => 'amendoim', 'consentimento' => true]];
+        $ana = $this->inscrita('Ana Teste', $come, ['presencial', 'relatorios']);
+        $bia = $this->inscrita('Bia Teste', self::come('gluten'));
+        $relatorios = $this->em('relatorios', $this->pessoaDe($ana));
+        $outra = $this->s->rodadas->idDaRodada('exemplo-2099', 'relatorios');
+        $this->s->rodadas->gravarEvento($outra, '96ZX');
+        array_map($this->selecionar(...), [$ana, $bia, $relatorios]);
+        $this->publicar();
+        $this->banco->executar('UPDATE voluntario_rodada SET resultado_publicado_em = ? WHERE rodada_id = ?', [self::ABERTA, $outra]);
+        $contas = fn(): array => array_map(static fn(array $c) => $c['pessoas'], array_column($this->s->cozinha->totais($this->rodada, $this->cozinha)['linhas'], 'conta', 'nome'));
+
+        [$pessoa] = $this->s->cozinha->lista($this->rodada, $this->cozinha, 'Teste', true)['pessoas'];
+        $this->assertSame([$ana, false, 'amendoim'], [$pessoa['candidatura_id'], $pessoa['confirmada'], $pessoa['textos'][0]['texto']]);
+        $this->s->cozinha->nomear($this->rodada, $pessoa['textos'][0]['envio_id'], $pessoa['textos'][0]['pergunta_id'], ['Alergia a amendoim'], $this->cozinha);
+        $this->assertSame([['Alergia a amendoim' => 1, 'Sem glúten' => 1], 2], [$contas(), $this->s->cozinha->totais($this->rodada, $this->cozinha)['nao_confirmadas']]);
+        $reports = $this->s->cozinha->totais($outra, $this->cozinha);
+        $this->assertSame([[], 1, 1], [$reports['linhas'], $reports['total']['pessoas'], $reports['sem_resposta']['pessoas']]);
+
+        $this->responder($ana, $come);
+        $this->assertSame([['Alergia a amendoim' => 1, 'Sem glúten' => 1], 1], [$contas(), $this->s->cozinha->totais($this->rodada, $this->cozinha)['nao_confirmadas']]);
+        $this->assertSame(1, $this->quantas('voluntario_cozinha_nome'));
+    }
+
+    /** Only one person answered, and has not confirmed. This list is for anybody who manages the volunteers, so it must not say what: everybody would know who it is. The caterer's list is another one (CozinhaTest). */
     public function testARareAnswerIsStillOnlyOthers(): void
     {
         $ana = $this->inscrita('Ana Teste', self::come('gluten'));

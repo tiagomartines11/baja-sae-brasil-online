@@ -34,6 +34,7 @@ use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Mensagens;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\Envios;
+use Baja\Voluntario\Formulario\NomesCozinha;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
@@ -67,6 +68,7 @@ final class Servicos
     public readonly Envios $envios;
     public readonly Itens $itens;
     public readonly ItensRh $itensRh;
+    public readonly Cozinha $cozinha;
     public readonly Modelos $modelos;
     public readonly Fila $fila;
     public readonly Campanhas $campanhas;
@@ -119,6 +121,7 @@ final class Servicos
         $this->historico = new Historico($banco, $relogio, $this->cadastros);
         $this->rodadas = new Rodadas($banco, $relogio, $this->cadastros, $this->registro);
         $porLugar = new SigilosasPorLugar($banco, $relogio);
+        $nomesCozinha = new NomesCozinha($banco);
         $this->candidaturas = new Candidaturas($banco, $relogio, $porLugar);
         $this->fotos = new Fotos($banco, $relogio, $this->pessoas, $this->acesso, new Armazens(), $this->registro);
         $this->exclusao = new ExclusaoPessoa($banco, $relogio, $this->fotos);
@@ -129,7 +132,7 @@ final class Servicos
         $this->programas = new Programas($banco, $relogio, $this->cadastros, $this->textos, $this->registro);
         $this->relacoes = new RelacoesEquipe($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas);
         $this->guardadas = new SigilosasGuardadas($banco, $relogio, $this->pessoas, $this->registro);
-        $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas, $porLugar);
+        $this->envios = new Envios($banco, $relogio, $this->textos, $this->acesso, $this->guardadas, $porLugar, $nomesCozinha);
         $this->exportacao = new ExportacaoPessoa($banco, $this->pessoas, $this->cpf, $this->ficha, $this->envios, $this->guardadas, $this->acesso, $this->fotos);
         $rascunhos = new Rascunhos($this->envios);
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->envios);
@@ -139,6 +142,7 @@ final class Servicos
         $this->itensRh = new ItensRh($banco, $relogio, $this->itens);
         $publicos = new Publicos($banco, $relogio, $this->pessoas);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros, $this->registro);
+        $this->cozinha = new Cozinha($banco, $relogio, $this->acesso, $this->envios, $nomesCozinha, $this->itens, $this->registro);
         $marcas = new MarcasInclusao($banco, $this->programas);
         $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas));
         $this->registroCadastro = new RegistroCadastro($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas, $this->registro);

@@ -58,6 +58,19 @@ final class SigilosasPorLugar
         return $visiveis;
     }
 
+    /**
+     * Which of these sensitive questions are about this round: the ones an
+     * item of it asks, and the ones that no round asks.
+     *
+     * @param string[] $codigos
+     * @return string[]
+     */
+    public function daRodada(int $campanhaId, int $rodadaId, array $codigos): array
+    {
+        $pedem = $this->rodadasQuePedem([$campanhaId])[$campanhaId] ?? [];
+        return array_values(array_filter($codigos, static fn(string $c) => !isset($pedem[$c]) || isset($pedem[$c][$rodadaId])));
+    }
+
     /** The person left a round, or was refused. With $rascunhos, also what they were still writing. */
     public function mudou(int $candidaturaId, bool $rascunhos = false): void
     {

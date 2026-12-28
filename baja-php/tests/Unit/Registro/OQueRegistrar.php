@@ -74,6 +74,7 @@ final class OQueRegistrar
         'voluntario_lembrete' => 'the reminders already sent, so that none goes twice',
         'pessoa_link' => 'one-time links: each has when it was made, used and cancelled, and what using it did is recorded',
         'pessoa_email_pendente' => 'an address not proved yet. When it is, that is recorded',
+        'voluntario_cozinha_nome' => 'the kitchen\'s names for food answers, the same: each time HR gives one there is a row "cozinha.nomear", which says who and when and not the name',
         'voluntario_resposta_sigilosa' => 'food answers: health data, which says nothing here. voluntario_envio has when they were deleted, and pessoa_acesso_restrito who read them',
     ];
 

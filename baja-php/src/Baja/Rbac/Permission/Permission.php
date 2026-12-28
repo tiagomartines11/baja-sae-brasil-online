@@ -100,12 +100,15 @@ enum Permission: string
     /** Put somebody who never signed up in a round, after its result is out (Baja\Voluntario\Inclusoes). With voluntario.manage, and in no HR role by itself. New in BAJAAPP-119. */
     case VOLUNTARIO_INCLUDE_LATE = 'voluntario.include_late';
 
+    /** The caterer's list: every food restriction with its number for each day, without people's names (Baja\Voluntario\Cozinha). One restriction may be enough to know who it is, so no HR role has it by itself. New in BAJAAPP-119. */
+    case VOLUNTARIO_READ_KITCHEN = 'voluntario.read_kitchen';
+
     /** @return ScopeType[] the node types this permission can be asked about */
     public function appliesTo(): array
     {
         return match ($this) {
             self::EVENTO_MANAGE, self::CERTIFICADO_MANAGE,
-            self::VOLUNTARIO_MANAGE, self::VOLUNTARIO_APPROVE, self::VOLUNTARIO_READ_CPF, self::VOLUNTARIO_READ_SENSITIVE => [ScopeType::PROGRAMA, ScopeType::EVENTO],
+            self::VOLUNTARIO_MANAGE, self::VOLUNTARIO_APPROVE, self::VOLUNTARIO_READ_CPF, self::VOLUNTARIO_READ_SENSITIVE, self::VOLUNTARIO_READ_KITCHEN => [ScopeType::PROGRAMA, ScopeType::EVENTO],
             self::VOLUNTARIO_INCLUDE_LATE => [ScopeType::PROGRAMA],
             self::VOLUNTARIO_DEMAND => [ScopeType::PROGRAMA, ScopeType::EVENTO, ScopeType::ATIVIDADE],
             self::PROVA_CONFIGURE => [ScopeType::EVENTO, ScopeType::PROVA],

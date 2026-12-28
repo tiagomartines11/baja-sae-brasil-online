@@ -164,6 +164,7 @@ final class ExportacaoPessoa
         'usuario' => 'Equipe de RH', 'desconhecido' => 'Não ficou registrado', 'pessoa.criar' => 'Cadastro criado', 'pessoa.mudar' => 'Cadastro mudado', 'pessoa.unir' => 'Dois cadastros seus viraram um',
         'lider.criar' => 'Você virou líder de uma atividade', 'lider.apagar' => 'Você deixou de ser líder de uma atividade', 'item_pessoa.criar' => 'Item da seleção marcado', 'item_pessoa.mudar' => 'Item da seleção mudado', 'item_pessoa.apagar' => 'Item da seleção desmarcado',
         'inclusao' => 'Completar o cadastro', 'manual' => 'Escrito pela equipe', 'inclusao.incluir' => 'A equipe incluiu você em um evento, sem inscrição', 'inclusao.reenviar' => 'Mandamos outro link para você completar o cadastro',
+        'cozinha.nomear' => 'A equipe deu um nome, para a cozinha, ao que você escreveu sobre comida', 'cozinha.tirar_nome' => 'A equipe tirou o nome que tinha dado para a cozinha',
         'excecao.criar' => 'Evento aberto para você', 'excecao.mudar' => 'Evento aberto para você: motivo mudado', 'excecao.apagar' => 'Evento deixou de estar aberto para você',
     ];
 
@@ -280,12 +281,13 @@ final class ExportacaoPessoa
             $respostas = $this->envios->ler((int) $e['envio_id']);
             $escondidas = array_map(static fn(array $v) => $v['valor'], $this->envios->escondidas((int) $e['envio_id']));
             $linhas = [self::emPalavras(['#Situação' => $e['estado'], 'Enviado em' => $e['enviado_em'], 'Começado em' => $e['criado_em'], 'Atualizado em' => $e['atualizado_em'], 'Respostas sensíveis apagadas em' => $e['sensiveis_apagadas_em']])];
+            $nomes = $this->envios->nomesDaCozinha((int) $e['envio_id']);
             foreach ($respostas as $r) {
                 if ($r['sensivel']) {
                     $this->acesso->registrarLeitura($registros[0], 'resposta_sigilosa', $finalidade, $leitor);
                 }
                 $valor = self::texto($escondidas[$r['codigo']] ?? $r['valor']);
-                $linhas[] = ['Pergunta' => $r['enunciado'], 'Resposta' => $valor === '' ? '(em branco)' : $valor];
+                $linhas[] = ['Pergunta' => $r['enunciado'], 'Resposta' => $valor === '' ? '(em branco)' : $valor] + (isset($nomes[$r['codigo']]) ? ['Como a cozinha leu' => implode(', ', $nomes[$r['codigo']])] : []);
             }
             $partes[sprintf('Formulário %d: %s, %s', $n + 1, $e['nome'], $e['onde'])] = $linhas;
         }

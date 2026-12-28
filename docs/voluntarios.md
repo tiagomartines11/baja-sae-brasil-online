@@ -103,9 +103,10 @@ HR asks for it after the round.
 | `voluntario.approve` | the decisions: registrations, relations with teams, candidates, two records of one person, which forum account is whose, publishing a result | platform_admin, volunteer_hr |
 | `voluntario.include_late` | [give a place to somebody who never signed up](#somebody-who-never-signed-up), together with `voluntario.manage` | platform_admin, volunteer_late_includer |
 | `voluntario.read_cpf` | one person's full CPF | platform_admin, volunteer_cpf_reader |
-| `voluntario.read_sensitive` | why a standing changed, dietary restrictions | platform_admin, volunteer_sensitive_reader |
+| `voluntario.read_kitchen` | [the caterer's list](#the-kitchen): every food restriction with its number for each day, without people's names | platform_admin, volunteer_kitchen_reader |
+| `voluntario.read_sensitive` | why a standing changed, dietary restrictions with people's names, and giving them names for the kitchen | platform_admin, volunteer_sensitive_reader |
 
-The two readers are system roles: only a platform admin can give them. A
+The three readers are system roles: only a platform admin can give them. A
 program manager who has one cannot pass it on.
 
 `volunteer_late_includer` ("Inclusão de última hora") is not one, and no HR role
@@ -1039,9 +1040,11 @@ changes either: another wording needs another `versao`.
 
 **Sensitive questions** (diet) are encrypted in a table of their own. Only who
 has `voluntario.read_sensitive` reads them, one person at a time, and each
-reading is written down. The totals for the kitchen have no names, and an
-answer given by fewer than 5 people is only counted under "outros". Do not ask
-about health in a free text question: that is an ordinary answer.
+reading is written down. The totals of an item, which anybody who manages the
+volunteers sees, have no names, and an answer given by fewer than 5 people is
+only counted under "outros". [The kitchen](#the-kitchen) has a list of its own.
+Do not ask about health in a free text question that is not `sensivel`: that is
+an ordinary answer.
 
 **Asking the diet already at the sign-up.** Put the question in the sign-up form
 too, with the same `codigo`, `tipo`, `opcoes` and `texto` as in the item's form,
@@ -1080,6 +1083,56 @@ given (`itens`):
 (`itensRh->pendentes()`), and can still answer. One person can have a deadline of
 their own. `dias_para_chamados` is how many days somebody called from the
 waitlist gets. For the kind `alocacao`, whoever is sent another version gets them too.
+
+## The kitchen
+
+The caterer needs to know how many people cannot eat what, on each day. That is
+`cozinha`, for people with a place, after the result is published.
+
+**Each restriction by name, with its number for each day**, also when it is one
+person, and never whose it is. A person counts on the days they have work,
+including the one on which they left at noon. Whoever has a place and no work
+yet is under "ainda sem dia".
+
+**Three numbers beside the list**, for people the caterer does not know about:
+
+| | |
+|---|---|
+| ainda sem nome | they wrote something, and HR gave it no name yet |
+| marcou "Outra" e não escreveu | somebody has to ask them |
+| não respondeu | the same |
+
+### The kitchen's names
+
+People write the same thing in many ways: "amendoim", "alergia a amendoim". HR
+gives each free text one name or more, and the list counts by these. "Camarão e
+amendoim" is two. A name is one already in use, an option of the form, or a new
+one.
+
+- **What the person wrote never changes.** The list with people's names shows
+  both.
+- **Nothing is joined by itself.** "Não gosto de amendoim" and "alergia a
+  amendoim" are not the same to a cook. A text equal to another, except for
+  capitals and spaces, gets its names as a suggestion, and HR confirms.
+- **When the person changes the text, its name is gone**, and it waits for HR
+  again. When they only confirm the same words, it stays.
+- "Outra" is refused as a name: it would hide what the person cannot eat.
+
+### Who may see it
+
+| | Permission |
+|---|---|
+| the caterer's list | `voluntario.read_kitchen`, or the next one. In a role of its own, "Lista da cozinha", for the program or for the event |
+| the list with people's names, and giving names to the texts | `voluntario.read_sensitive` |
+
+Not HR by itself: "camarão: 1" may be enough to know who it is. Each reading is
+written down: of the caterer's list in
+[the record](#the-record-of-every-change), and of the other one line for each
+person in `pessoa_acesso_restrito`.
+
+A name says what somebody cannot eat, so it is treated as the answer: encrypted,
+not in the nightly backup, and deleted together with it. The record says who gave
+one and when, and never which.
 
 ## E-mails
 
@@ -1210,7 +1263,9 @@ Every change leaves who, when and what. Where, depends on what changed.
   preferences, and each time a form is sent. The answers sent before stay in
   `voluntario_envio`;
 - two records joined, or told apart, and what the retention deleted;
-- each search for somebody to include, and each link sent again.
+- each search for somebody to include, and each link sent again;
+- each time somebody sees the caterer's list, or gives a food answer a name for
+  the kitchen. Never the name.
 
 | Column | What it says |
 |---|---|
@@ -2275,6 +2330,8 @@ What a definition of rules looks like is in [Rules](#rules).
 | every place a person had | `alocacoes->mudancas` |
 | the WhatsApp group and the note of each activity, for HR and who leads it | `orientacoes->listar($rodadaId, $user)`: only the activities they may write in, with their own `whatsapp` and `nota`, and in `vale` what the people there read. `orientacoes->salvar($atividadeId, $whatsapp, $nota, $user)` writes both; null: none of its own |
 | suggestions for the empty places | `alocacoes->sugerir`, then `aceitar` with the ones HR ticked |
+| the caterer's list | `cozinha->totais`: `linhas`, each with its `conta` (`pessoas`, `dias`, `sem_dia`), and beside them `sem_nome`, `sem_texto` and `sem_resposta`. **Not** `itens->totais`, which puts the rare ones together |
+| who cannot eat what, and the names for the kitchen | `cozinha->lista($rodadaId, $user, $finalidade)`; with `true` at the end, only who waits for a name. `nomes` is what to choose from. Show `sugestao` as something to confirm, never as done. Then `cozinha->nomear($rodadaId, $envioId, $perguntaId, $nomes, $user)`. `Recusado::DESATUALIZADO`: the person changed it meanwhile |
 | before sending: who would read what, and what changed | `enviosAlocacao->resumo`, `previa` |
 | send, and write down an answer that came by telephone | `enviosAlocacao->enviar`, `registrar`, `versoes` |
 | roles of the judge area that an activity needs | `papeisAlocacao->daRodada`, `definir` |

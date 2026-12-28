@@ -35,8 +35,9 @@ final class MigrationDataTest extends RbacDbTestCase
         'platform_admin' => [true, ['platform'], 'ALL'],
         // Everything but what only platform_admin has: role.manage and
         // programa.manage (BAJAAPP-90), which are about the platform; and
-        // voluntario.read_cpf, voluntario.read_sensitive, voluntario.approve
-        // and voluntario.include_late (BAJAAPP-119). Those four do apply to a
+        // voluntario.read_cpf, voluntario.read_sensitive,
+        // voluntario.read_kitchen, voluntario.approve and
+        // voluntario.include_late (BAJAAPP-119). Those five do apply to a
         // program, and are left out on purpose: managing volunteers does not
         // need their CPFs or sensitive answers, HR decides who is approved,
         // and including somebody who never signed up skips the selection.
@@ -58,7 +59,7 @@ final class MigrationDataTest extends RbacDbTestCase
         'pit_logger' => [false, ['prova'], ['contagem.pit_log']],
         'timer_operator' => [false, ['evento'], ['timer.operate']],
         'awards_viewer' => [false, ['evento'], ['premiacao.view']],
-        // Volunteers (BAJAAPP-119). Two readers, because who orders the
+        // Volunteers (BAJAAPP-119). Readers apart, because who orders the
         // meals has no reason to read CPFs. They are system roles so that
         // only a platform admin gives them: see
         // testOnlyThePlatformAdminHandsOutTheVolunteerReaders.
@@ -69,6 +70,8 @@ final class MigrationDataTest extends RbacDbTestCase
         'volunteer_late_includer' => [false, ['programa'], ['voluntario.include_late']],
         'activity_leader' => [false, ['atividade'], ['voluntario.demand']],
         'volunteer_cpf_reader' => [true, ['programa', 'evento'], ['voluntario.read_cpf']],
+        // The caterer's list has no names of people, and still "camarão: 1" may be enough to know who it is.
+        'volunteer_kitchen_reader' => [true, ['programa', 'evento'], ['voluntario.read_kitchen']],
         'volunteer_sensitive_reader' => [true, ['programa', 'evento'], ['voluntario.read_sensitive']],
     ];
 
@@ -76,7 +79,7 @@ final class MigrationDataTest extends RbacDbTestCase
     {
         $all = array_map(fn(Permission $p) => $p->value, Permission::cases());
         sort($all);
-        $allButAdminOnly = array_values(array_diff($all, ['role.manage', 'programa.manage', 'voluntario.approve', 'voluntario.include_late', 'voluntario.read_cpf', 'voluntario.read_sensitive']));
+        $allButAdminOnly = array_values(array_diff($all, ['role.manage', 'programa.manage', 'voluntario.approve', 'voluntario.include_late', 'voluntario.read_cpf', 'voluntario.read_kitchen', 'voluntario.read_sensitive']));
 
         foreach (self::EXPECTED as $code => [$isSystem, $types, $permissions]) {
             $role = $this->rbac->roles->byCode($code);
@@ -105,14 +108,14 @@ final class MigrationDataTest extends RbacDbTestCase
     }
 
     /**
-     * The platform admin and the two readers of volunteers' private data are
+     * The platform admin and the three readers of volunteers' private data are
      * system roles, given only by a platform admin. Every other one must be
      * delegable, or a head judge could not add a judge.
      */
     public function testWhichRolesAreSystemRoles(): void
     {
         $system = array_filter(self::EXPECTED, fn($e) => $e[0]);
-        $this->assertSame(['platform_admin', 'volunteer_cpf_reader', 'volunteer_sensitive_reader'], array_keys($system));
+        $this->assertSame(['platform_admin', 'volunteer_cpf_reader', 'volunteer_kitchen_reader', 'volunteer_sensitive_reader'], array_keys($system));
     }
 
     /** Every role that carries role.grant can pass on each role meant to be below it. */
@@ -134,7 +137,7 @@ final class MigrationDataTest extends RbacDbTestCase
     }
 
     /**
-     * The manager of BAJA was given the two reader roles by a platform admin,
+     * The manager of BAJA was given the three reader roles by a platform admin,
      * so they hold every permission those roles carry, and may give roles in
      * BAJA. They still cannot pass the readers on to a judge: only a platform
      * admin decides who reads volunteers' CPFs and sensitive answers.
@@ -144,7 +147,7 @@ final class MigrationDataTest extends RbacDbTestCase
         $baja = ScopeNode::programa('BAJA');
         $this->giveDirectly($this->user('manager'), 'program_manager', $baja);
         $this->giveDirectly($this->user('admin'), 'platform_admin', ScopeNode::platform());
-        foreach (['volunteer_cpf_reader', 'volunteer_sensitive_reader'] as $reader) {
+        foreach (['volunteer_cpf_reader', 'volunteer_kitchen_reader', 'volunteer_sensitive_reader'] as $reader) {
             $this->giveDirectly($this->user('manager'), $reader, $baja);
             $this->newRequest();
             try {
