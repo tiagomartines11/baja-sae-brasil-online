@@ -220,6 +220,22 @@ test('a change with the keyboard only', async ({ page }, info) => {
 	await expect(place(page, 'Segurança')).toContainText('Mara Teclado');
 });
 
+/* HR closes the window and presses a name right after, faster than the browser says that the window closed. The new window stays open. */
+test('a name pressed right after the window closes', async ({ page }, info) => {
+	const dialog = page.getByRole('dialog');
+	await openBoard(page, 'gerente', info, 'Alocação sem Mouse');
+	await button(page, /^Mara Teclado/).click();
+	await expect(button(dialog, 'Fechar')).toBeVisible();
+	await page.evaluate(() => {
+		const press = (text: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.trim().startsWith(text))?.click();
+		press('Fechar');
+		press('Noel Teclado');
+	});
+	await expect(dialog.getByRole('heading', { name: /^Noel Teclado/ })).toBeFocused();
+	await button(dialog, 'Fechar').click();
+	await expect(dialog).toHaveCount(0);
+});
+
 /* The manager prepares the allocation, and reads who can tell people. There is no button to press in vain. */
 test('somebody who may change places and may not tell anybody', async ({ page }, info) => {
 	const dialog = page.getByRole('dialog');

@@ -60,25 +60,37 @@
 		return change.hasMessage ? 'A mensagem só vai com “Salvar e avisar”.' : '';
 	});
 
-	function finish() {
+	/**
+	 * Closes and says so at once. The browser's own "close" event comes a moment
+	 * later: a name pressed in between would have its new window closed by it.
+	 */
+	let isClosed = false;
+	function close() {
+		if (isClosed) return;
+		isClosed = true;
+		dialog?.close();
 		const told = change.people.filter((one) => change.told.includes(one.person));
 		onclose(change.board, change.step === 'done' ? `Mudança salva: ${fewNames(change.people)}. ${told.length === 0 ? 'Ninguém foi avisado.' : `Aviso enviado para ${fewNames(told)}.`}` : '', change.boardMayBeOld);
 	}
+	function escape(event: Event) {
+		event.preventDefault();
+		if (change.busy !== 'saving') close();
+	}
 	function goBack() {
 		change.error = '';
-		if (isChosen) dialog?.close();
+		if (isChosen) close();
 		else if (!isChoosing) change.step = 'choosing';
 		else back?.();
 	}
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="change-title" onclose={finish} oncancel={(event) => change.busy === 'saving' && event.preventDefault()}>
+<dialog bind:this={dialog} aria-labelledby="change-title" onclose={close} oncancel={escape}>
 	<header>
 		<div>
 			<h2 id="change-title" tabindex="-1" bind:this={heading}>{change.step === 'choosing' ? title : TITLES[change.step]}</h2>
 			<p>{isChoosing ? under : ''}</p>
 		</div>
-		<button type="button" class="button" disabled={change.busy === 'saving'} onclick={() => dialog?.close()}>Fechar</button>
+		<button type="button" class="button" disabled={change.busy === 'saving'} onclick={() => close()}>Fechar</button>
 	</header>
 
 	{#key screen}
@@ -135,7 +147,7 @@
 				{:else if change.step === 'unknown'}
 					<button type="button" class="button primary" disabled={change.busy !== ''} onclick={() => change.check()}>Ver se foi salvo</button>
 				{:else if change.step === 'old' || change.step === 'done'}
-					<button type="button" class="button primary" onclick={() => dialog?.close()}>{change.step === 'old' ? 'Ver como está agora' : 'Pronto'}</button>
+					<button type="button" class="button primary" onclick={() => close()}>{change.step === 'old' ? 'Ver como está agora' : 'Pronto'}</button>
 				{:else}{@render forward?.()}{/if}
 			</div>
 		</div>

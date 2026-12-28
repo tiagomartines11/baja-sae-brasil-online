@@ -84,11 +84,13 @@
 {#snippet inside(board: Allocation)}{@render children(board, (start) => (changing = start), (counts) => screen.data !== null && (screen.data = { ...screen.data, untold: counts.untold, told: counts.told }))}{/snippet}
 
 {#if changing !== null && screen.data !== null}
-	{#if 'include' in changing}
-		<IncludeDialog {program} {round} board={screen.data} line={changing.include} onclose={closed} />
-	{:else}
-		<ChangeDialog {program} {round} board={screen.data} start={changing} onstart={(start) => (changing = start)} onclose={closed} />
-	{/if}
+	{#key changing}
+		{#if 'include' in changing}
+			<IncludeDialog {program} {round} board={screen.data} line={changing.include} onclose={closed} />
+		{:else}
+			<ChangeDialog {program} {round} board={screen.data} start={changing} onstart={(start) => (changing = start)} onclose={closed} />
+		{/if}
+	{/key}
 {/if}
 
 <style>
