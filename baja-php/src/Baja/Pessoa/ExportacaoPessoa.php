@@ -106,9 +106,10 @@ final class ExportacaoPessoa
         // One row for each day they read. It is kept as they read it, so the names come from there.
         'Suas atividades no evento' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", e.numero AS "Envio número", e.criado_em AS "Enviado em", IF(JSON_LENGTH(e.conteudo) = 0, "Sem atividades por enquanto", NULL) AS "Aviso",
             d.dia AS "Dia", d.inicio AS "De", d.fim AS "Até", (SELECT GROUP_CONCAT(x.nome ORDER BY x.n SEPARATOR ", ") FROM JSON_TABLE(d.atividades, "$[*]" COLUMNS (n FOR ORDINALITY, nome VARCHAR(255) PATH "$.nome")) x) AS "Atividades",
+            (SELECT GROUP_CONCAT(x.nome, ", das ", SUBSTR(x.inicio, 12, 5), " às ", SUBSTR(x.fim, 12, 5) ORDER BY x.n, x.m SEPARATOR "; ") FROM JSON_TABLE(d.feito, "$[*]" COLUMNS (n FOR ORDINALITY, inicio VARCHAR(19) PATH "$.inicio", fim VARCHAR(19) PATH "$.fim", NESTED PATH "$.atividades[*]" COLUMNS (m FOR ORDINALITY, nome VARCHAR(255) PATH "$.nome"))) x) AS "O que você já tinha feito no dia",
             e.encerrado_em AS "Deixou de valer em"
             FROM voluntario_alocacao_envio e JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
-            LEFT JOIN JSON_TABLE(e.conteudo, "$[*]" COLUMNS (n FOR ORDINALITY, dia VARCHAR(10) PATH "$.dia", inicio VARCHAR(19) PATH "$.inicio", fim VARCHAR(19) PATH "$.fim", atividades JSON PATH "$.atividades")) d ON TRUE
+            LEFT JOIN JSON_TABLE(e.conteudo, "$[*]" COLUMNS (n FOR ORDINALITY, dia VARCHAR(10) PATH "$.dia", inicio VARCHAR(19) PATH "$.inicio", fim VARCHAR(19) PATH "$.fim", atividades JSON PATH "$.atividades", feito JSON PATH "$.feito")) d ON TRUE
             WHERE i.pessoa_id IN ({em}) ORDER BY e.envio_id, d.n',
         'Suas atividades: o que você respondeu' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", e.numero AS "Sobre o envio número", a.criado_em AS "Quando", a.resposta AS "#Resposta",
             (SELECT GROUP_CONCAT(DATE_FORMAT(x.dia, "%d/%m/%Y") ORDER BY x.dia SEPARATOR ", ") FROM JSON_TABLE(a.dias, "$[*]" COLUMNS (dia DATE PATH "$")) x) AS "Dias em que não pode",

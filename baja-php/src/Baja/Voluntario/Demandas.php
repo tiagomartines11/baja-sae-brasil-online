@@ -13,7 +13,6 @@ use Baja\Rbac\Scope\ScopeNode;
 use Baja\Rbac\Scope\ScopeType;
 use Baja\Voluntario\Alocacao\Confirmacao;
 use Baja\Voluntario\Alocacao\Retratos;
-use DateTimeImmutable;
 
 /**
  * How many volunteers a round needs, and for what (BAJAAPP-119).
@@ -426,35 +425,11 @@ final class Demandas
                 throw $erro("$qual não é deste programa.");
             }
         }
-        [$inicio, $fim] = $this->horas($r, $d);
+        [$inicio, $fim] = LinhasDemanda::horas($r, $d['dia'], $d['inicio'], $d['fim']);
         return [[
             'dia' => $d['dia'], 'inicio' => $inicio, 'fim' => $fim, 'quantidade' => $d['quantidade'], 'cargo_id' => $d['cargo_id'], 'cargo_exato' => (int) ($d['cargo_id'] !== null && $d['cargo_exato']), 'pede_comite' => (int) $d['comite'],
             'tipo_credencial_id' => $d['tipo_credencial_id'], 'nota' => $nota,
         ], $atividades];
-    }
-
-    /** @return array{0: ?string, 1: ?string} the line's own hours, as they are stored; both null for the normal day */
-    private function horas(array $r, array $d): array
-    {
-        if ($r['conclusao'] === 'entrega') {
-            return $d['dia'] === null && $d['inicio'] === null && $d['fim'] === null ? [null, null] : throw new Recusado(Recusado::VALOR_INVALIDO, 'Numa rodada de relatórios a demanda não tem dia nem horas.');
-        }
-        if (!is_string($d['dia']) || !Datas::valida($d['dia']) || $d['dia'] < $r['inicio'] || $d['dia'] > $r['fim']) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha um dia da rodada.');
-        }
-        if ($d['inicio'] === null && $d['fim'] === null) {
-            if ($r['dia_comeca'] === null) {
-                throw new Recusado(Recusado::ESTADO, "A rodada \"{$r['nome']}\" ainda não tem as horas de um dia normal. Informe-as nos ajustes da rodada, ou dê a esta linha o seu próprio início e fim.");
-            }
-            return [null, null];
-        }
-        foreach ([$d['inicio'], $d['fim']] as $hora) {
-            if (!is_string($hora) || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $hora) !== 1 || $d['inicio'] === $d['fim']) {
-                throw new Recusado(Recusado::VALOR_INVALIDO, 'As horas da linha são HH:MM, início e fim, e diferentes. Deixe as duas vazias para usar as do dia normal.');
-            }
-        }
-        $ate = $d['fim'] > $d['inicio'] ? $d['dia'] : (new DateTimeImmutable($d['dia']))->modify('+1 day')->format('Y-m-d');
-        return ["{$d['dia']} {$d['inicio']}:00", "$ate {$d['fim']}:00"];
     }
 
     /** Are there people on this line who know it already? Before publishing, another run places everybody again. */

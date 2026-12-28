@@ -184,8 +184,8 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
             'pessoa_duplicata' => '*',
             // The facts the selection read are copies of what is in the other parts.
             'voluntario_selecao_candidato' => 'dados lugares',
-            // HR's own drafts. What the person was told is in voluntario_alocacao_envio.
-            'voluntario_alocacao' => 'origem criado_em encerrada_em',
+            // HR's own drafts. What the person was told is in voluntario_alocacao_envio, also what they had already done on a day.
+            'voluntario_alocacao' => 'origem criado_em encerrada_em trabalhou_de trabalhou_ate',
             // Only useful to the system: it says whether two versions are the same.
             'voluntario_alocacao_envio' => 'impressao',
             // Who asked is about somebody else.

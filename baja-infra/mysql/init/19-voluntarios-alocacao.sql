@@ -82,6 +82,12 @@ ALTER TABLE `voluntario_atividade`
     ADD COLUMN `orientacao` VARCHAR(300) NULL COMMENT 'a short note for who works there. Empty: the one of the activity above',
     ADD CONSTRAINT `voluntario_atividade_check_3` CHECK (`grupo_whatsapp` LIKE 'https://chat.whatsapp.com/_%');
 
+ALTER TABLE `voluntario_alocacao`
+    ADD COLUMN `trabalhou_de` DATETIME NULL COMMENT 'HR took them off this place after they worked there for a while: from when. Empty: they never did',
+    ADD COLUMN `trabalhou_ate` DATETIME NULL COMMENT 'until when they worked there. On the same day, their next place is only from then on',
+    ADD CONSTRAINT `voluntario_alocacao_check_1` CHECK ((`trabalhou_de` IS NULL) = (`trabalhou_ate` IS NULL) AND (`trabalhou_ate` IS NULL OR (`trabalhou_de` < `trabalhou_ate` AND `encerrada_em` IS NOT NULL)));
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798750000),
-  (NULL, 1798750100);
+  (NULL, 1798750100),
+  (NULL, 1798770400);

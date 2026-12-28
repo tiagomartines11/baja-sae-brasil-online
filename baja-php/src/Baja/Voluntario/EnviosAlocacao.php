@@ -32,6 +32,8 @@ final class EnviosAlocacao
 {
     /** What HR's list may be filtered by. Nobody is in two of them. */
     public const SITUACOES = ['sem_atividade', 'nunca_enviada', 'mudou', 'nao_pode', 'sem_resposta', 'confirmada'];
+    /** Also a filter, beside the situation: what they last read, if anything, is not what they have now. */
+    public const POR_AVISAR = 'por_avisar';
 
     public function __construct(
         private Banco $banco,
@@ -47,14 +49,17 @@ final class EnviosAlocacao
     /**
      * How many people are in each situation.
      *
-     * @return array<string, int> by each of SITUACOES. sem_atividade: on no line, and what they last read says nothing else. nunca_enviada: they were told nothing yet. mudou: it is different from what they last read.
+     * @return array<string, int> by each of SITUACOES, and por_avisar and avisadas, which count across them. por_avisar: they have to be told something, also whoever is in nao_pode. avisadas: they were sent something at least once.
+     * sem_atividade: on no line, and what they last read says nothing else. nunca_enviada: they were told nothing yet. mudou: it is different from what they last read.
      *         nao_pode: they said that they cannot on a day they still have (they keep the place until HR decides). The others read the present one: sem_resposta, or confirmada
      */
     public function resumo(int $rodadaId, User $leitor): array
     {
-        $conta = array_fill_keys(self::SITUACOES, 0);
+        $conta = array_fill_keys([...self::SITUACOES, self::POR_AVISAR, 'avisadas'], 0);
         foreach ($this->situacoes(AcessoRodada::exigir($this->banco, $rodadaId, $leitor)) as $p) {
             $conta[$p['situacao']]++;
+            $conta[self::POR_AVISAR] += (int) $p['por_avisar'];
+            $conta['avisadas'] += (int) ($p['versao'] !== null);
         }
         return $conta;
     }
@@ -62,18 +67,18 @@ final class EnviosAlocacao
     /**
      * The people, with what sending would change for each: show it before the button.
      *
-     * @param string|null $situacao one of SITUACOES; null: everybody
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, situacao, impressao (for enviar()), agora (what they would read, see MinhaAlocacao::ler()), mudancas (against what they last read: dia, antes, agora, one of them null),
+     * @param string|null $situacao one of SITUACOES, or POR_AVISAR; null: everybody
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, foto, situacao, por_avisar, impressao (for enviar()), agora (what they would read, see MinhaAlocacao::ler()), mudancas (against what they last read: dia, antes, agora, one of them null),
      *         impede (in words, or null: why it cannot be sent), enviada_em, resposta (the newest one to what they last read: resposta, dias, comentario, origem, quando; or null)
      */
     public function previa(int $rodadaId, ?string $situacao, User $leitor, int $pagina = 1): Pagina
     {
-        if ($situacao !== null && !in_array($situacao, self::SITUACOES, true)) {
+        if ($situacao !== null && !in_array($situacao, [...self::SITUACOES, self::POR_AVISAR], true)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Situação desconhecida.');
         }
         $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
         $retrato = $this->retratos->de($r);
-        $lista = array_values(array_filter($this->situacoes($r, $retrato), static fn(array $p) => $situacao === null || $p['situacao'] === $situacao));
+        $lista = array_values(array_filter($this->situacoes($r, $retrato), static fn(array $p) => $situacao === null || ($situacao === self::POR_AVISAR ? $p['por_avisar'] : $p['situacao'] === $situacao)));
         $pagina = max(1, $pagina);
         return new Pagina(array_map(static function (array $p) use ($retrato): array {
             $versao = $p['versao'];
@@ -98,7 +103,7 @@ final class EnviosAlocacao
             $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $retrato = $this->retratos->de($r);
             $pessoas = array_column($this->situacoes($r, $retrato), null, 'candidatura_id');
-            $emails = [];
+            $mandar = [];
             foreach ($quem as $id => $impressao) {
                 $p = $pessoas[$id] ?? throw new Recusado(Recusado::ESTADO, 'Uma destas pessoas não tem mais lugar nesta rodada. Veja a lista de novo.');
                 if ($impressao !== Conteudo::impressao($p['conteudo'])) {
@@ -106,18 +111,50 @@ final class EnviosAlocacao
                 }
                 $impede = self::impede($p, $retrato);
                 if ($impede !== null) {
-                    throw new Recusado(Recusado::ESTADO, $impede);
+                    throw new Recusado(Recusado::ESTADO, "Uma das pessoas não pode receber. $impede");
                 }
-                if (($p['versao']['impressao'] ?? null) === $impressao) {
-                    continue;
+                if (($p['versao']['impressao'] ?? null) !== $impressao) {
+                    $mandar[$id] = $p['pessoa_id'];
                 }
-                $envio = $this->versoes->enviar($id, $p['conteudo'], $autor->getUserId(), $this->agora());
-                $this->itens->darPrazo($rodadaId, $id, $autor->getUserId(), 'alocacao');
-                $emails["alocacao:$envio"] = ['pessoa_id' => $p['pessoa_id'], 'candidatura_id' => $id];
             }
-            $this->fila->colocarVarios(Modelos::ALOCACAO, (string) $r['programa_id'], (int) $r['campanha_id'], $emails);
-            return count($emails);
+            $this->mandar($r, $retrato, $mandar, $autor);
+            return count($mandar);
         });
+    }
+
+    /**
+     * What each of these people has to be told, after a change that HR is making (Alocacoes). It does not ask who wants it.
+     *
+     * @param int[] $candidaturaIds with a place in the round
+     * @return array<int, array{versao: ?array<string, mixed>, por_avisar: bool, impede: ?string}> versao: what they last read. impede: in words, why it cannot be sent; null also when there is nothing to send
+     */
+    public function comoEstao(Retrato $retrato, array $candidaturaIds): array
+    {
+        $versoes = $this->versoes->de($candidaturaIds);
+        $como = [];
+        foreach ($candidaturaIds as $id) {
+            $p = ['candidatura_id' => $id, 'conteudo' => $retrato->conteudo($id), 'versao' => $versoes[$id][0] ?? null];
+            $porAvisar = self::porAvisar($p['conteudo'], $p['versao']);
+            $como[$id] = ['versao' => $p['versao'], 'por_avisar' => $porAvisar, 'impede' => $porAvisar ? self::impede($p, $retrato) : null];
+        }
+        return $como;
+    }
+
+    /**
+     * Writes the new versions and puts the e-mails in the queue. Inside the caller's transaction, which already checked everything.
+     *
+     * @param array<int, int> $pessoas candidatura_id => pessoa_id
+     * @throws Recusado NAO_EXISTE: the text of the e-mail is missing
+     */
+    public function mandar(array $rodada, Retrato $retrato, array $pessoas, User $autor): void
+    {
+        $emails = [];
+        foreach ($pessoas as $id => $pessoaId) {
+            $envio = $this->versoes->enviar($id, $retrato->conteudo($id), $autor->getUserId(), $this->agora());
+            $this->itens->darPrazo((int) $rodada['rodada_id'], $id, $autor->getUserId(), 'alocacao');
+            $emails["alocacao:$envio"] = ['pessoa_id' => $pessoaId, 'candidatura_id' => $id];
+        }
+        $this->fila->colocarVarios(Modelos::ALOCACAO, (string) $rodada['programa_id'], (int) $rodada['campanha_id'], $emails);
     }
 
     /**
@@ -151,7 +188,7 @@ final class EnviosAlocacao
     /**
      * Everybody with a place in the round, with what they would read now and what they last read.
      *
-     * @return list<array<string, mixed>> as Retratos::gente(), and situacao, conteudo, versao (see Versoes::de(), or null)
+     * @return list<array<string, mixed>> as Retratos::gente(), and situacao, por_avisar, conteudo, versao (see Versoes::de(), or null)
      */
     private function situacoes(array $rodada, ?Retrato $retrato = null): array
     {
@@ -162,9 +199,10 @@ final class EnviosAlocacao
             $conteudo = $retrato->conteudo($p['candidatura_id']);
             $versao = $versoes[$p['candidatura_id']][0] ?? null;
             $resposta = $versao['respostas'][0] ?? null;
-            $naoPode = ($resposta['resposta'] ?? null) === Versoes::NAO_POSSO && ($resposta['dias'] === [] ? $conteudo !== [] : array_intersect($resposta['dias'], array_column($conteudo, 'dia')) !== []);
-            return $p + ['conteudo' => $conteudo, 'versao' => $versao, 'situacao' => match (true) {
-                $conteudo === [] && ($versao['conteudo'] ?? []) === [] => 'sem_atividade',
+            $aFazer = Conteudo::aFazer($conteudo);
+            $naoPode = ($resposta['resposta'] ?? null) === Versoes::NAO_POSSO && ($resposta['dias'] === [] ? $aFazer !== [] : array_intersect($resposta['dias'], array_column($aFazer, 'dia')) !== []);
+            return $p + ['conteudo' => $conteudo, 'versao' => $versao, 'por_avisar' => self::porAvisar($conteudo, $versao), 'situacao' => match (true) {
+                $aFazer === [] && Conteudo::aFazer($versao['conteudo'] ?? []) === [] => 'sem_atividade',
                 $versao === null => 'nunca_enviada',
                 $naoPode => 'nao_pode',
                 $versao['impressao'] !== Conteudo::impressao($conteudo) => 'mudou',
@@ -174,15 +212,21 @@ final class EnviosAlocacao
         }, $gente));
     }
 
-    /** @param array<string, mixed> $p of situacoes() */
+    /** Is there something they have to be told? Whoever has nothing to do, and never was told anything, does not. */
+    private static function porAvisar(array $conteudo, ?array $versao): bool
+    {
+        return $versao === null ? Conteudo::aFazer($conteudo) !== [] : $versao['impressao'] !== Conteudo::impressao($conteudo);
+    }
+
+    /** @param array{candidatura_id: int, conteudo: array, versao: ?array} $p */
     private static function impede(array $p, Retrato $retrato): ?string
     {
-        if ($p['conteudo'] === [] && $p['versao'] === null) {
-            return 'Uma das pessoas ainda não tem nenhuma atividade para enviar.';
+        if (Conteudo::aFazer($p['conteudo']) === [] && $p['versao'] === null) {
+            return 'A pessoa ainda não tem nenhuma atividade para enviar.';
         }
         foreach ($retrato->lugares()[$p['candidatura_id']] ?? [] as $demandaId) {
             if ($retrato->impede($p['candidatura_id'], $demandaId) !== null) {
-                return 'Uma das pessoas está numa atividade de que o RH decidiu que ela fica fora. Mude-a de lugar antes de enviar.';
+                return 'A pessoa está numa atividade de que o RH decidiu que ela fica fora. Mude-a de lugar antes de enviar.';
             }
         }
         return null;

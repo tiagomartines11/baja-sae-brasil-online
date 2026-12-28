@@ -39,6 +39,8 @@ final class Retrato
      * @param array<string, mixed> $rodada its row
      * @param array<int, array<string, mixed>> $linhas see LinhasDemanda::daRodada()
      * @param array<int, int[]> $lugares candidatura_id => the lines they are on
+     * @param array<int, list<array{demanda_id: int, inicio: string, fim: string}>> $feitas candidatura_id => the lines they left after working there, and from when until when
+     * @param array<int, array{atividade_id: int, atividade_catalogo_id: int, codigo: string, nome: string}> $atividades of the round
      * @param array<int, array{id: int, nome: string}> $mostradas see Conteudo::mostradas()
      * @param Closure(): array<int, array<string, mixed>> $lerPessoas see Entrada::pessoas(). Only called when something asks about a person
      * @param Closure(): array<int, string[]> $lerNaoPodem the days each person said they cannot, by candidatura_id
@@ -47,6 +49,8 @@ final class Retrato
         public readonly array $rodada,
         private array $linhas,
         private array $lugares,
+        private array $feitas,
+        private readonly array $atividades,
         private readonly array $mostradas,
         private readonly Closure $lerPessoas,
         private readonly Closure $lerNaoPodem,
@@ -83,16 +87,52 @@ final class Retrato
         return null;
     }
 
+    /** @return array<int, array{atividade_id: int, atividade_catalogo_id: int, codigo: string, nome: string}> of the round, by atividade_id */
+    public function atividades(): array
+    {
+        return $this->atividades;
+    }
+
+    /** @return list<array<string, mixed>> the lines this person left after working there: as in linhas(), and inicio and fim are the hours they worked */
+    public function feitas(int $candidaturaId): array
+    {
+        return array_map(fn(array $f) => $f + $this->linhas[$f['demanda_id']], $this->feitas[$candidaturaId] ?? []);
+    }
+
+    /** From when this person is on that line: from its start, or from when they left another one on the same day. */
+    public function inicio(int $candidaturaId, int $demandaId): ?string
+    {
+        $l = $this->linhas[$demandaId];
+        $saiu = $l['inicio'] === null ? [] : array_column(array_filter($this->feitas($candidaturaId), static fn(array $f) => $f['dia'] === $l['dia']), 'fim');
+        return $saiu === [] ? $l['inicio'] : max($l['inicio'], ...$saiu);
+    }
+
     public function por(int $candidaturaId, int $demandaId): void
     {
         $this->lugares[$candidaturaId][] = $demandaId;
-        $this->linhas[$demandaId]['ocupadas']++;
+        $this->ocupar($demandaId, 1);
     }
 
-    public function tirar(int $candidaturaId, int $demandaId): void
+    /** @param array{0: string, 1: string}|null $trabalhou from when until when they worked there; null: they did not */
+    public function tirar(int $candidaturaId, int $demandaId, ?array $trabalhou = null): void
     {
         $this->lugares[$candidaturaId] = array_values(array_diff($this->lugares[$candidaturaId], [$demandaId]));
-        $this->linhas[$demandaId]['ocupadas']--;
+        $this->ocupar($demandaId, -1);
+        if ($trabalhou !== null) {
+            $this->feitas[$candidaturaId][] = ['demanda_id' => $demandaId, 'inicio' => $trabalhou[0], 'fim' => $trabalhou[1]];
+        }
+    }
+
+    /** One line more. */
+    public function acrescentar(array $linha): void
+    {
+        $this->linhas[$linha['demanda_id']] = $linha;
+    }
+
+    private function ocupar(int $demandaId, int $quantos): void
+    {
+        $this->linhas[$demandaId]['ocupadas'] += $quantos;
+        $this->linhas[$demandaId]['estado'] = LinhasDemanda::estado($this->linhas[$demandaId]);
     }
 
     /** The same, with this line changed. */
@@ -118,7 +158,7 @@ final class Retrato
     /** What they would read, if it were sent now. */
     public function conteudo(int $candidaturaId): array
     {
-        return Conteudo::de(array_map(fn(int $id) => $this->linhas[$id], $this->lugares[$candidaturaId] ?? []), $this->mostradas);
+        return Conteudo::de(array_map(fn(int $id) => ['inicio' => $this->inicio($candidaturaId, $id)] + $this->linhas[$id], $this->lugares[$candidaturaId] ?? []), $this->mostradas, $this->feitas($candidaturaId));
     }
 
     /** Why nobody may put this person on this line; null: somebody may. */
@@ -144,15 +184,14 @@ final class Retrato
         if ($p === null) {
             return ['Esta inscrição não conta: veja se a pessoa tem outra.'];
         }
-        $l = $this->linhas[$demandaId];
+        $l = ['inicio' => $this->inicio($candidaturaId, $demandaId)] + $this->linhas[$demandaId];
         $this->naoPodem ??= ($this->lerNaoPodem)();
         $avisos = [
             'A pessoa respondeu que não pode neste dia.' => in_array($l['dia'], $this->naoPodem[$candidaturaId] ?? [], true),
             'A pessoa não disse em que dias pode ir.' => $l['dia'] !== null && $p['periodos'] === [],
             'Fora dos dias ou horários que a pessoa informou.' => $l['dia'] !== null && $p['periodos'] !== []
                 && !Disponibilidade::de(array_map(static fn(array $q) => ['inicio' => $q[0], 'fim' => $q[1]], $p['periodos']))->cobre($l['inicio'], $l['fim']),
-            self::porqueNaoServe($l, $p) => !Motor::aceita(['credencial' => null] + $l, $p),
-            'Não tem a credencial que o lugar pede.' => !Motor::aceita(['comite' => false, 'cargo' => null] + $l, $p),
+            ...array_fill_keys($this->naoServe($candidaturaId, $demandaId), true),
             'Falta avaliar o que a pessoa respondeu sobre vínculo com equipes.' => ($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA,
             'O cadastro de voluntário não está aprovado.' => $p['cadastro'] !== EstadoCadastro::APROVADO->value,
         ];
@@ -163,6 +202,16 @@ final class Retrato
             }
         }
         return array_keys(array_filter($avisos));
+    }
+
+    /** @return string[] in words, what the line asks for that they are not, or do not have: Comitê, a rank, a credential */
+    public function naoServe(int $candidaturaId, int $demandaId): array
+    {
+        [$l, $p] = [$this->linhas[$demandaId], $this->pessoa($candidaturaId)];
+        return $p === null ? [] : array_keys(array_filter([
+            self::porqueNaoServe($l, $p) => !Motor::aceita(['credencial' => null] + $l, $p),
+            'Não tem a credencial que o lugar pede.' => !Motor::aceita(['comite' => false, 'cargo' => null] + $l, $p),
+        ]));
     }
 
     /** In words, for somebody who is not what the line asks for: Comitê, or a rank. */

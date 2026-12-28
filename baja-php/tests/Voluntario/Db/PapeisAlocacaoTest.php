@@ -9,6 +9,8 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Rbac\Scope\ScopeType;
+use Baja\Voluntario\Alocacao\Lugar;
+use Baja\Voluntario\Alocacao\Mudanca;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -98,7 +100,7 @@ final class PapeisAlocacaoTest extends AlocacaoDbTestCase
         $grant = (int) $this->banco->valor('SELECT grant_id FROM voluntario_papel_dado');
         $this->recusa(Recusado::ESTADO, fn() => $this->s->papeisAlocacao->tirar($grant, $this->gestor), 'she still needs it');
 
-        $this->s->alocacoes->mover($this->ana, $this->linha, $this->linha('final', self::QUI), $this->rh);
+        $this->s->alocacoes->mover($this->ana, $this->linha, Lugar::linha($this->linha('final', self::QUI)), new Mudanca($this->rh));
         $this->assertTrue($this->daAnotas(), 'nothing is taken away by itself');
         [$linha] = $this->s->papeisAlocacao->pendentes($this->rodada, $this->gestor)['tirar'];
         $this->assertSame([$grant, 'Ana Teste', 'Juiz', 'Suspensão e tração', true], [$linha['grant_id'], $linha['nome'], $linha['papel'], $linha['onde'], $linha['pode']]);
@@ -125,7 +127,7 @@ final class PapeisAlocacaoTest extends AlocacaoDbTestCase
         $this->banco->executar('UPDATE pessoa SET user_id = ? WHERE pessoa_id = ?', [$this->user('ana'), $this->pessoaDe($this->ana)]);
         $this->giveDirectly($this->user('ana'), 'judge', ScopeNode::prova('96ZX', 'SUS'));
         $this->assertSame([], $this->s->papeisAlocacao->pendentes($this->rodada, $this->gestor)['dar']);
-        $this->s->alocacoes->tirar($this->ana, $this->linha, $this->rh);
+        $this->s->alocacoes->tirar($this->ana, $this->linha, Lugar::nenhum(), new Mudanca($this->rh));
         $this->assertSame([], $this->s->papeisAlocacao->pendentes($this->rodada, $this->gestor)['tirar']);
     }
 

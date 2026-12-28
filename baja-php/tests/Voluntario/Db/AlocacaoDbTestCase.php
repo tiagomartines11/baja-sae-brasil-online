@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Voluntario\Db;
 
+use Baja\Voluntario\Alocacao\Lugar;
+use Baja\Voluntario\Alocacao\Mudanca;
+
 /**
  * Base of the tests of the allocation: who does what, on which day
  * (BAJAAPP-119).
@@ -43,7 +46,7 @@ abstract class AlocacaoDbTestCase extends SelecaoDbTestCase
 
     protected function por(int $candidatura, int $linha): void
     {
-        $this->s->alocacoes->colocar($candidatura, $linha, $this->gerente);
+        $this->s->alocacoes->colocar($candidatura, Lugar::linha($linha), new Mudanca($this->gerente));
     }
 
     /** HR sends to these people what they would read now. @return int how many it went to */

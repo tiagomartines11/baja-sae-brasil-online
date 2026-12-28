@@ -9,6 +9,7 @@ use Baja\Pessoa\Pessoas;
 use Baja\Voluntario\Cadastros;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\LinhasDemanda;
+use Baja\Voluntario\Fotos;
 use Baja\Voluntario\Papel;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Regras;
@@ -16,7 +17,7 @@ use Baja\Voluntario\Selecao\Regras;
 /** Reads the allocation of a round, for the services that need it (BAJAAPP-119). It does not ask who wants it. */
 final class Retratos
 {
-    public function __construct(private Banco $banco, private Cadastros $cadastros, private Entrada $entrada, private Regras $regras, private Versoes $versoes)
+    public function __construct(private Banco $banco, private Cadastros $cadastros, private Entrada $entrada, private Regras $regras, private Versoes $versoes, private Fotos $fotos)
     {
     }
 
@@ -24,15 +25,20 @@ final class Retratos
     public function de(array $rodada): Retrato
     {
         $id = $rodada['rodada_id'];
-        $lugares = [];
+        $lugares = $feitas = [];
         foreach ($this->banco->linhas('SELECT a.candidatura_id, a.demanda_id FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) WHERE d.rodada_id = ? AND a.encerrada_em IS NULL ORDER BY d.dia, a.alocacao_id', [$id]) as $a) {
             $lugares[(int) $a['candidatura_id']][] = (int) $a['demanda_id'];
         }
-        $atividades = $this->banco->linhas('SELECT a.atividade_id, a.parent_id, a.mostrar_ao_voluntario, COALESCE(a.nome, k.nome) AS nome FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ?', [$id]);
+        foreach ($this->banco->linhas('SELECT a.candidatura_id, a.demanda_id, a.trabalhou_de AS inicio, a.trabalhou_ate AS fim FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) WHERE d.rodada_id = ? AND a.trabalhou_ate IS NOT NULL ORDER BY a.trabalhou_ate, a.alocacao_id', [$id]) as $f) {
+            $feitas[(int) $f['candidatura_id']][] = ['demanda_id' => (int) $f['demanda_id'], 'inicio' => $f['inicio'], 'fim' => $f['fim']];
+        }
+        $atividades = $this->banco->linhas('SELECT a.atividade_id, a.atividade_catalogo_id, k.codigo, a.parent_id, a.mostrar_ao_voluntario, COALESCE(a.nome, k.nome) AS nome FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ?', [$id]);
         return new Retrato(
             $rodada,
             (new LinhasDemanda($this->banco))->daRodada($rodada),
             $lugares,
+            $feitas,
+            array_column(array_map(static fn(array $a) => ['atividade_id' => (int) $a['atividade_id'], 'atividade_catalogo_id' => (int) $a['atividade_catalogo_id'], 'codigo' => $a['codigo'], 'nome' => $a['nome']], $atividades), null, 'atividade_id'),
             Conteudo::mostradas($atividades),
             fn(): array => $this->entrada->pessoas($rodada, $this->entrada->configuracao($rodada, $this->regras->vigente($rodada))),
             fn(): array => array_map(Versoes::diasQueNaoPode(...), $this->versoes->de($this->banco->coluna('SELECT DISTINCT e.candidatura_id FROM voluntario_alocacao_envio e JOIN voluntario_candidatura c USING (candidatura_id) WHERE c.rodada_id = ?', [$id]))),
@@ -60,7 +66,7 @@ final class Retratos
     /**
      * Everybody with a place in the round, also after it is over, by name.
      *
-     * @return array<int, array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, estado: string, cargo: ?string, papel: ?array{codigo: string, nome: string}}> by candidatura_id. papel: what they are at the event, see Papel. cargo: the name of their rank, on the first day of the round
+     * @return array<int, array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, estado: string, cargo: ?string, papel: ?array{codigo: string, nome: string}, foto: ?string}> by candidatura_id. papel: what they are at the event, see Papel. cargo: the name of their rank, on the first day of the round
      */
     public function gente(array $rodada): array
     {
@@ -77,6 +83,7 @@ final class Retratos
             $papel = Papel::de(isset($comites[$p['pessoa_id']]), $p['cargo'] === null ? null : ['codigo' => $p['cargo_codigo'], 'nome' => $p['cargo']]);
             $gente[(int) $p['candidatura_id']] = ['candidatura_id' => (int) $p['candidatura_id'], 'pessoa_id' => (int) $p['pessoa_id'], 'papel' => $papel] + array_diff_key($p, ['cargo_codigo' => 0]);
         }
-        return $gente;
+        $fotos = $this->fotos->codigos(array_column($gente, 'pessoa_id'));
+        return array_map(static fn(array $p) => $p + ['foto' => $fotos[$p['pessoa_id']] ?? null], $gente);
     }
 }

@@ -5,6 +5,8 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\Alocacao\Lugar;
+use Baja\Voluntario\Alocacao\Mudanca;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -100,7 +102,7 @@ final class AlocacaoMudancasTest extends AlocacaoDbTestCase
         $novo = $this->dados(['final', 'projeto'], self::QUA);
         $this->assertSame([['candidatura_id' => $ana, 'nome' => 'Ana Teste']], $this->s->demandas->previa($linha, $novo, $this->rh)['impedem']);
         $this->recusa(Recusado::EM_USO, fn() => $this->s->demandas->salvar($this->rodada, $linha, $novo, $this->rh, 'porque sim', mesmoAssim: true));
-        $this->s->alocacoes->tirar($ana, $linha, $this->rh);
+        $this->s->alocacoes->tirar($ana, $linha, Lugar::nenhum(), new Mudanca($this->rh));
         $this->s->demandas->salvar($this->rodada, $linha, $novo, $this->rh);
         $this->assertSame(['Final', 'Projeto'], array_column($this->s->demandas->listar($this->rodada, $this->rh)[0]['atividades'], 'nome'));
         $this->assertSame([$linha], $this->lugares($bia));

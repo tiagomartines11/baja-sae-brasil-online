@@ -19,7 +19,7 @@ final class AlocacaoSimultaneaTest extends AlocacaoDbTestCase
     {
         $gente = $this->comLugar(['Ana' => null, 'Bia' => null, 'Caio' => null]);
         $linha = $this->linha('projeto', self::QUA);
-        $this->assertSame(['em_uso' => 2, 'ok' => 1], $this->aoMesmoTempo(array_map(static fn(int $c) => ['alocacoes', 'colocar', [$c, $linha, '@']], array_values($gente))));
+        $this->assertSame(['em_uso' => 2, 'ok' => 1], $this->aoMesmoTempo(array_map(static fn(int $c) => ['alocacoes', 'colocar', [$c, ['linha' => $linha], '@mudanca']], array_values($gente))));
         $this->assertSame(1, $this->quantas('voluntario_alocacao', "demanda_id = $linha AND encerrada_em IS NULL"));
     }
 
@@ -30,7 +30,7 @@ final class AlocacaoSimultaneaTest extends AlocacaoDbTestCase
     public function testSomebodyLeavingMeanwhile(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
-        $colocar = ['alocacoes', 'colocar', [$ana, $this->linha('projeto', self::QUA), '@']];
+        $colocar = ['alocacoes', 'colocar', [$ana, ['linha' => $this->linha('projeto', self::QUA)], '@mudanca']];
         $this->con->beginTransaction();
         $this->s->inscricoes->desistir($ana, $this->pessoaDe($ana));
         $fim = $this->aoMesmoTempo([$colocar], function (): void {

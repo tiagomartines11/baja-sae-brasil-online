@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Voluntario;
 
 use Baja\Pessoa\Banco;
+use Baja\Pessoa\Recusado;
 use DateTimeImmutable;
 
 /**
@@ -17,7 +18,8 @@ use DateTimeImmutable;
  * THREE KINDS OF LINE. "pedida" is the demand: what was planned (Demandas).
  * "padrao" is the default activity of a day (LugaresPadrao): it takes whoever
  * has nothing specific, and its number is only a maximum, or none. "mao" is one
- * extra place that HR made by hand for one person. Only the first one is
+ * extra place that HR made by hand for one person, and it exists only while
+ * somebody is on it: with nobody, it reads as closed. Only the first one is
  * demand, so whoever counts what is needed or missing asks for that kind.
  */
 final class LinhasDemanda
@@ -44,7 +46,7 @@ final class LinhasDemanda
             'SELECT d.*, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.ordem AS cargo_ordem, t.codigo AS credencial_codigo, t.nome AS credencial_nome,
                 (SELECT COUNT(*) FROM voluntario_alocacao a WHERE a.demanda_id = d.demanda_id AND a.encerrada_em IS NULL) AS ocupadas
              FROM voluntario_demanda d LEFT JOIN cargo k USING (cargo_id) LEFT JOIN tipo_credencial t USING (tipo_credencial_id)
-             WHERE d.rodada_id = ?' . ($soAbertas ? " AND d.estado = 'aberta'" : '') . ($soEsta === null ? '' : ' AND d.demanda_id = ?') . ($tipos === null ? '' : ' AND d.tipo IN (' . Banco::marcas($tipos) . ')') . ' ORDER BY d.demanda_id',
+             WHERE d.rodada_id = ?' . ($soAbertas ? " AND d.estado = 'aberta' AND (d.tipo <> 'mao' OR EXISTS (SELECT 1 FROM voluntario_alocacao a WHERE a.demanda_id = d.demanda_id AND a.encerrada_em IS NULL))" : '') . ($soEsta === null ? '' : ' AND d.demanda_id = ?') . ($tipos === null ? '' : ' AND d.tipo IN (' . Banco::marcas($tipos) . ')') . ' ORDER BY d.demanda_id',
             [$rodada['rodada_id'], ...($soEsta === null ? [] : [$soEsta]), ...($tipos ?? [])]
         );
         $atividades = [];
@@ -60,7 +62,7 @@ final class LinhasDemanda
             [$inicio, $fim] = $l['inicio'] !== null ? [$l['inicio'], $l['fim']] : self::diaNormal($rodada, $l['dia']);
             $lidas[(int) $l['demanda_id']] = [
                 'demanda_id' => (int) $l['demanda_id'], 'dia' => $l['dia'], 'inicio' => $inicio, 'fim' => $fim, 'horas_proprias' => $l['inicio'] !== null,
-                'tipo' => $l['tipo'], 'quantidade' => $l['quantidade'] === null ? null : (int) $l['quantidade'], 'ocupadas' => (int) $l['ocupadas'], 'estado' => $l['estado'],
+                'tipo' => $l['tipo'], 'quantidade' => $l['quantidade'] === null ? null : (int) $l['quantidade'], 'ocupadas' => (int) $l['ocupadas'], 'estado' => self::estado($l),
                 'comite' => (bool) $l['pede_comite'],
                 'cargo' => $l['cargo_id'] === null ? null : ['cargo_id' => (int) $l['cargo_id'], 'codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome'], 'ordem' => (int) $l['cargo_ordem'], 'exato' => (bool) $l['cargo_exato']],
                 'credencial' => $l['tipo_credencial_id'] === null ? null : ['tipo_credencial_id' => (int) $l['tipo_credencial_id'], 'codigo' => $l['credencial_codigo'], 'nome' => $l['credencial_nome']],
@@ -88,6 +90,47 @@ final class LinhasDemanda
             'atividades' => array_column($l['atividades'], 'nome'), 'dia' => $l['dia'], 'horas' => $l['horas_proprias'] ? substr($l['inicio'], 11, 5) . '-' . substr($l['fim'], 11, 5) : null, 'quantidade' => $l['quantidade'],
             'comite' => $l['comite'], 'cargo' => $l['cargo']['nome'] ?? null, 'cargo_exato' => $l['cargo']['exato'] ?? false, 'credencial' => $l['credencial']['nome'] ?? null, 'nota' => $l['nota'], 'estado' => $l['estado'],
         ];
+    }
+
+    /** An extra place is there only while somebody is on it. @param array{tipo: string, ocupadas: int|string, estado: string} $linha */
+    public static function estado(array $linha): string
+    {
+        return $linha['tipo'] === self::MAO && (int) $linha['ocupadas'] === 0 ? 'fechada' : $linha['estado'];
+    }
+
+    /** May one more person go there? */
+    public static function temVaga(array $linha): bool
+    {
+        return $linha['estado'] === 'aberta' && ($linha['quantidade'] === null || $linha['ocupadas'] < $linha['quantidade']);
+    }
+
+    /**
+     * Checks a day and hours that somebody typed.
+     *
+     * @return array{0: ?string, 1: ?string} the hours of its own, as they are stored; both null for the normal day
+     * @throws Recusado VALOR_INVALIDO, or ESTADO: no hours typed, and the round has no normal day yet
+     */
+    public static function horas(array $rodada, mixed $dia, mixed $inicio, mixed $fim): array
+    {
+        if ($rodada['conclusao'] === 'entrega') {
+            return $dia === null && $inicio === null && $fim === null ? [null, null] : throw new Recusado(Recusado::VALOR_INVALIDO, 'Numa rodada de relatórios a demanda não tem dia nem horas.');
+        }
+        if (!is_string($dia) || !Datas::valida($dia) || $dia < $rodada['inicio'] || $dia > $rodada['fim']) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha um dia da rodada.');
+        }
+        if ($inicio === null && $fim === null) {
+            if ($rodada['dia_comeca'] === null) {
+                throw new Recusado(Recusado::ESTADO, "A rodada \"{$rodada['nome']}\" ainda não tem as horas de um dia normal. Informe-as nos ajustes da rodada, ou dê a esta linha o seu próprio início e fim.");
+            }
+            return [null, null];
+        }
+        foreach ([$inicio, $fim] as $hora) {
+            if (!is_string($hora) || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $hora) !== 1 || $inicio === $fim) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'As horas da linha são HH:MM, início e fim, e diferentes. Deixe as duas vazias para usar as do dia normal.');
+            }
+        }
+        $ate = $fim > $inicio ? $dia : (new DateTimeImmutable($dia))->modify('+1 day')->format('Y-m-d');
+        return ["$dia $inicio:00", "$ate $fim:00"];
     }
 
     /** @return array{0: ?string, 1: ?string} the normal day of the round on this date; both null when there is no date, or HR has not set the hours */

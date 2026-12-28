@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
+use Baja\Voluntario\Alocacao\Lugar;
+use Baja\Voluntario\Alocacao\Mudanca;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Historico;
 use PHPUnit\Framework\Attributes\Group;
@@ -60,7 +62,7 @@ final class HistoricoAlocacaoTest extends AlocacaoDbTestCase
         $this->assertSame(0, $this->s->historicoAlocacao->gravar($this->rodada, $this->rh)['novos']);
         $this->assertSame([['projeto', self::QUA]], $this->historico($ana));
         // Off the line altogether, only Projeto is one too many: Final was already cancelled.
-        $this->s->alocacoes->tirar($ana, $linha, $this->rh);
+        $this->s->alocacoes->tirar($ana, $linha, Lugar::nenhum(), new Mudanca($this->rh, trabalhouAte: [$ana => false]));
         $this->assertSame(1, $this->s->historicoAlocacao->previa($this->rodada, $this->rh)['sobram']);
     }
 
@@ -72,7 +74,7 @@ final class HistoricoAlocacaoTest extends AlocacaoDbTestCase
         $final = $this->linha('final', self::QUA);
         $this->clock->moveTo('2099-03-22 08:00:00');
         $this->s->historicoAlocacao->gravar($this->rodada, $this->rh);
-        $this->s->alocacoes->mover($ana, $projeto, $final, $this->rh, 'Trocou no dia');
+        $this->s->alocacoes->mover($ana, $projeto, Lugar::linha($final), new Mudanca($this->rh, 'Trocou no dia', trabalhouAte: [$ana => false]));
         $this->assertSame(['novos' => 1, 'iguais' => 0, 'sobram' => 1], $this->s->historicoAlocacao->gravar($this->rodada, $this->rh));
         $this->assertSame([['final', self::QUA], ['projeto', self::QUA]], $this->historico($ana));
     }

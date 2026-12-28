@@ -106,7 +106,7 @@ final class Versoes
         $comentario = trim((string) $comentario) === '' ? null : trim((string) $comentario);
         $dias = array_values(array_unique($dias));
         sort($dias);
-        $daVersao = array_filter(array_column($versao['conteudo'], 'dia'));
+        $daVersao = array_filter(array_column(Conteudo::aFazer($versao['conteudo']), 'dia'));
         $diasCertos = $resposta === self::CONFIRMADA ? $dias === [] : array_diff($dias, $daVersao) === [] && ($dias !== [] || $daVersao === []);
         if (!in_array($resposta, [self::CONFIRMADA, self::NAO_POSSO], true) || !$diasCertos) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Marque em quais dos dias não dá para ir.');
@@ -126,7 +126,7 @@ final class Versoes
     /** Is there something to answer, and still time to? @param array{estado: string, fim: string} $c the candidacy, and the last day of its round */
     public static function esperaResposta(array $versao, array $c, string $agora): bool
     {
-        return $versao['conteudo'] !== [] && in_array(EstadoCandidatura::from($c['estado']), EstadoCandidatura::COM_LUGAR, true) && "{$c['fim']} 23:59:59" >= $agora;
+        return Conteudo::aFazer($versao['conteudo']) !== [] && in_array(EstadoCandidatura::from($c['estado']), EstadoCandidatura::COM_LUGAR, true) && "{$c['fim']} 23:59:59" >= $agora;
     }
 
     /** @param string[] $dias */

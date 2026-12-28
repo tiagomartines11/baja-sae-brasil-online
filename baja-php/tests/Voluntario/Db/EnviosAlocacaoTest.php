@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
+use Baja\Voluntario\Alocacao\Lugar;
+use Baja\Voluntario\Alocacao\Mudanca;
 use Baja\Voluntario\EstadoCandidatura;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -36,14 +38,14 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->assertSame(1, $this->mandar($ana));
         $this->assertSame(0, $this->mandar($ana), 'the same again is not sent');
         $this->assertSame('sem_resposta', $this->situacao($ana));
-        $dia = ['atividades' => ['Projeto'], 'dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00'];
+        $dia = ['atividades' => ['Projeto'], 'dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00', 'feito' => []];
         $minha = $this->minha($ana);
         $this->assertEquals([1, [$dia + ['orientacoes' => []]], [], null, true], [$minha['numero'], $minha['dias'], $minha['mudancas'], $minha['resposta'], $minha['pode_responder']]);
 
         $this->confirmar($ana);
         $this->assertSame(['confirmada', 'confirmada'], [$this->situacao($ana), $this->minha($ana)['resposta']]);
 
-        $this->s->alocacoes->mover($ana, $projeto, $this->linha('final', self::QUI), $this->rh);
+        $this->s->alocacoes->mover($ana, $projeto, Lugar::linha($this->linha('final', self::QUI)), new Mudanca($this->rh));
         $this->assertSame('mudou', $this->situacao($ana));
         $this->assertSame(['Projeto'], $this->minha($ana)['dias'][0]['atividades'], 'she still reads what she was sent');
         [$previa] = $this->s->enviosAlocacao->previa($this->rodada, 'mudou', $this->gerente)->itens;
@@ -93,13 +95,13 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         [$previa] = $this->s->enviosAlocacao->previa($this->rodada, 'nao_pode', $this->rh)->itens;
         $this->assertSame(['nao_posso', [self::QUI]], [$previa['resposta']['resposta'], $previa['resposta']['dias']]);
 
-        $this->s->alocacoes->tirar($ana, $quinta, $this->rh);
+        $this->s->alocacoes->tirar($ana, $quinta, Lugar::nenhum(), new Mudanca($this->rh));
         $this->assertSame('mudou', $this->situacao($ana));
         $this->mandar($ana);
         $this->confirmar($ana);
         $this->assertSame(['confirmada', 'confirmado'], [$this->situacao($ana), $this->estado($ana)]);
         // If HR ever thinks of her for Thursday again, it is reminded.
-        $aviso = $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($ana, $quinta, $this->rh));
+        $aviso = $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($ana, Lugar::linha($quinta), new Mudanca($this->rh)));
         $this->assertStringContainsString('A pessoa respondeu que não pode neste dia.', $aviso->getMessage());
     }
 
@@ -128,7 +130,7 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->por($ana, $seguranca = $this->linha('seguranca', self::QUA));
         $this->mandar($ana);
         $this->confirmar($ana);
-        $this->s->alocacoes->mover($ana, $seguranca, $tenda = $this->linha(['seguranca-1', 'seguranca'], self::QUA), $this->rh);
+        $this->s->alocacoes->mover($ana, $seguranca, Lugar::linha($tenda = $this->linha(['seguranca-1', 'seguranca'], self::QUA)), new Mudanca($this->rh));
         $this->assertSame([[$tenda], 'confirmada'], [$this->lugares($ana), $this->situacao($ana)]);
         $this->assertSame([['Segurança']], array_column($this->minha($ana)['dias'], 'atividades'));
         // Another name for the same activity is not a change either.
@@ -181,7 +183,7 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->s->relacoes->restringir($this->relacao($ana), 'Teste', $this->rh, [], [$this->catalogo('projeto')]);
         $this->assertStringContainsString('Mude-a de lugar', $this->s->enviosAlocacao->previa($this->rodada, 'nunca_enviada', $this->rh)->itens[0]['impede']);
         $this->recusa(Recusado::ESTADO, fn() => $this->mandar($ana));
-        $this->s->alocacoes->mover($ana, $projeto, $this->linha('final', self::QUA), $this->rh);
+        $this->s->alocacoes->mover($ana, $projeto, Lugar::linha($this->linha('final', self::QUA)), new Mudanca($this->rh));
         $this->assertSame(1, $this->mandar($ana));
     }
 
@@ -191,7 +193,7 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
         $this->por($ana, $linha = $this->linha('projeto', self::QUA));
         $this->mandar($ana);
-        $this->s->alocacoes->tirar($ana, $linha, $this->rh);
+        $this->s->alocacoes->tirar($ana, $linha, Lugar::nenhum(), new Mudanca($this->rh));
         $this->assertSame(['mudou', 'pendente'], [$this->situacao($ana), $this->naLista($ana)['estado']]);
         $this->assertSame(1, $this->mandar($ana));
         $this->assertSame('feito', $this->naLista($ana)['estado']);
@@ -316,7 +318,7 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->por($gente['Ana'], $linha);
         $this->por($gente['Bia'], $linha);
         $this->mandar($gente['Ana']);
-        $this->assertSame(['sem_atividade' => 1, 'nunca_enviada' => 1, 'mudou' => 0, 'nao_pode' => 0, 'sem_resposta' => 1, 'confirmada' => 0], $this->s->enviosAlocacao->resumo($this->rodada, $this->gerente));
+        $this->assertSame(['sem_atividade' => 1, 'nunca_enviada' => 1, 'mudou' => 0, 'nao_pode' => 0, 'sem_resposta' => 1, 'confirmada' => 0, 'por_avisar' => 1, 'avisadas' => 1], $this->s->enviosAlocacao->resumo($this->rodada, $this->gerente));
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->enviosAlocacao->previa($this->rodada, 'talvez', $this->gerente));
         $this->assertSame(3, $this->s->enviosAlocacao->previa($this->rodada, null, $this->gerente)->total);
     }

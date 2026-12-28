@@ -5,6 +5,8 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\Alocacao\Lugar;
+use Baja\Voluntario\Alocacao\Mudanca;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -100,7 +102,7 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
         $doProjeto = [self::QUA => [['Projeto', self::link('projeto'), 'Chegue às 7h']]];
         $this->assertSame($doProjeto, $this->le($ana));
 
-        $this->s->alocacoes->mover($ana, $projeto, $this->linha('projeto-suspensao', self::QUA), $this->rh);
+        $this->s->alocacoes->mover($ana, $projeto, Lugar::linha($this->linha('projeto-suspensao', self::QUA)), new Mudanca($this->rh));
         $this->assertSame($doProjeto, $this->le($ana));
         $this->mandar($ana);
         $this->assertSame([self::QUA => [['Suspensão', self::link('projeto'), 'Traga trena']]], $this->le($ana));
@@ -120,7 +122,7 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
         $this->escrever();
         $this->por($ana, $tenda = $this->linha('seguranca-1', self::QUI));
         $this->mandar($ana);
-        $this->s->alocacoes->mover($ana, $tenda, $this->linha('seguranca', self::QUI), $this->rh);
+        $this->s->alocacoes->mover($ana, $tenda, Lugar::linha($this->linha('seguranca', self::QUI)), new Mudanca($this->rh));
         $this->assertSame('sem_resposta', $this->situacao($ana), 'not "mudou"');
         $this->assertSame([self::QUI => [['Segurança', self::link('seg'), null]]], $this->le($ana));
     }

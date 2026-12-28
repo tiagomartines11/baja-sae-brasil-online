@@ -3555,6 +3555,8 @@
     <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" description="why they were put here all the same, when something was in the way. Only HR reads it"/>
     <column name="encerrada_por" phpName="EncerradaPor" type="INTEGER" description="who ended it"/>
     <column name="encerrada_motivo" phpName="EncerradaMotivo" type="VARCHAR" size="500" description="why it ended. Only HR reads it"/>
+    <column name="trabalhou_de" phpName="TrabalhouDe" type="TIMESTAMP" sqlType="DATETIME" description="HR took them off this place after they worked there for a while: from when. Empty: they never did"/>
+    <column name="trabalhou_ate" phpName="TrabalhouAte" type="TIMESTAMP" sqlType="DATETIME" description="until when they worked there. On the same day, their next place is only from then on"/>
     <foreign-key foreignTable="voluntario_candidatura" name="voluntario_alocacao_candidatura_id" phpName="CandidaturaIdRef" refPhpName="VoluntarioAlocacaoCandidaturaId" onDelete="CASCADE">
       <reference local="candidatura_id" foreign="candidatura_id"/>
     </foreign-key>

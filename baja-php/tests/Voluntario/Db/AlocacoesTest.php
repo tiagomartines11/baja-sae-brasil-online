@@ -5,6 +5,8 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\Alocacao\Lugar;
+use Baja\Voluntario\Alocacao\Mudanca;
 use Baja\Voluntario\EstadoCandidatura;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -32,7 +34,7 @@ final class AlocacoesTest extends AlocacaoDbTestCase
         $linha = $this->linha('projeto', self::QUA);
         foreach ([
             fn() => $this->s->alocacoes->quadro($this->rodada, $this->rh), fn() => $this->s->alocacoes->pessoas($this->rodada, [], $this->rh), fn() => $this->s->alocacoes->quemPode($linha, $this->rh),
-            fn() => $this->s->alocacoes->colocar($ana, $linha, $this->rh), fn() => $this->s->alocacoes->sugerir($this->rodada, $this->rh), fn() => $this->s->alocacoes->aceitar($this->rodada, [], $this->rh),
+            fn() => $this->s->alocacoes->colocar($ana, Lugar::linha($linha), new Mudanca($this->rh)), fn() => $this->s->alocacoes->sugerir($this->rodada, $this->rh), fn() => $this->s->alocacoes->aceitar($this->rodada, [], $this->rh),
         ] as $tentar) {
             $this->recusa(Recusado::ESTADO, $tentar);
         }
@@ -77,7 +79,7 @@ final class AlocacoesTest extends AlocacaoDbTestCase
         [$projeto, $final, $fechada] = [$this->linha('projeto', self::QUA), $this->linha('final', self::QUA), $this->linha('final', self::QUI)];
         $this->s->demandas->fechar($fechada, $this->rh);
         $this->por($ana, $projeto);
-        $colocar = fn(int $quem, int $linha) => fn() => $this->s->alocacoes->colocar($quem, $linha, $this->rh, 'porque sim', mesmoAssim: true);
+        $colocar = fn(int $quem, int $linha) => fn() => $this->s->alocacoes->colocar($quem, Lugar::linha($linha), new Mudanca($this->rh, 'porque sim', mesmoAssim: true));
         $this->recusa(Recusado::EM_USO, $colocar($bia, $projeto), 'full');
         $this->recusa(Recusado::EM_USO, $colocar($bia, $fechada), 'closed');
         $this->recusa(Recusado::ESTADO, $colocar($ana, $final), 'already somewhere that day');
@@ -94,12 +96,12 @@ final class AlocacoesTest extends AlocacaoDbTestCase
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => [self::QUA]]);
         $linha = $this->linha('final', self::QUI, 1, ['cargo_id' => $this->cargo('juiz')]);
-        $recusa = $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($ana, $linha, $this->rh, 'Ela pode ir'));
+        $recusa = $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($ana, Lugar::linha($linha), new Mudanca($this->rh, 'Ela pode ir')));
         $this->assertStringContainsString('Fora dos dias ou horários que a pessoa informou. Não tem o cargo que o lugar pede.', $recusa->getMessage());
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->alocacoes->colocar($ana, $linha, $this->rh, ' ', mesmoAssim: true));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->alocacoes->colocar($ana, Lugar::linha($linha), new Mudanca($this->rh, ' ', mesmoAssim: true)));
         $this->assertSame([], $this->lugares($ana));
 
-        $this->s->alocacoes->colocar($ana, $linha, $this->rh, 'Ela pode ir', mesmoAssim: true);
+        $this->s->alocacoes->colocar($ana, Lugar::linha($linha), new Mudanca($this->rh, 'Ela pode ir', mesmoAssim: true));
         $this->assertSame('Ela pode ir [Confirmado: Fora dos dias ou horários que a pessoa informou. Não tem o cargo que o lugar pede.]', $this->s->alocacoes->mudancas($ana, $this->gerente)[0]['motivo']);
         // The board goes on saying so.
         $this->assertCount(2, $this->s->alocacoes->quadro($this->rodada, $this->rh)['linhas'][0]['pessoas'][0]['avisos']);
@@ -109,7 +111,7 @@ final class AlocacoesTest extends AlocacaoDbTestCase
     public function testEachWarning(): void
     {
         ['Ana' => $ana, 'Bia' => $bia] = $this->comLugar(['Ana' => null, 'Bia' => null]);
-        $pergunta = fn(int $quem, int $linha) => $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($quem, $linha, $this->rh))->getMessage();
+        $pergunta = fn(int $quem, int $linha) => $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($quem, Lugar::linha($linha), new Mudanca($this->rh)))->getMessage();
         $this->por($ana, $this->linha('final', self::SEX, 1, ['inicio' => '20:00', 'fim' => '02:00']));
         $this->assertStringContainsString('O horário se sobrepõe ao do dia 20/03.', $pergunta($ana, $this->linha('projeto', self::SAB, 1, ['inicio' => '01:00', 'fim' => '05:00'])));
         $this->por($ana, $this->linha('projeto', self::SAB, 1, ['inicio' => '02:00', 'fim' => '05:00'])); // One begins as the other ends.
@@ -132,12 +134,12 @@ final class AlocacoesTest extends AlocacaoDbTestCase
         $this->s->relacoes->restringir($this->relacao($ana), 'Irmã na equipe', $this->rh, ['Equipe Inventada'], [$this->catalogo('projeto')]);
 
         $suspensao = $this->linha(['final', 'projeto-suspensao'], self::QUI, 5);
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->alocacoes->colocar($ana, $suspensao, $this->rh, 'porque sim', mesmoAssim: true));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->alocacoes->colocar($ana, Lugar::linha($suspensao), new Mudanca($this->rh, 'porque sim', mesmoAssim: true)));
         $this->assertSame([], $this->s->alocacoes->quemPode($suspensao, $this->rh)->itens);
         $quadro = $this->s->alocacoes->quadro($this->rodada, $this->rh);
         $this->assertSame([true, 'O RH decidiu que a pessoa fica fora desta atividade.'], [$quadro['linhas'][0]['pessoas'][0]['impede'], $quadro['linhas'][0]['pessoas'][0]['avisos'][0]]);
 
-        $this->s->alocacoes->mover($ana, $ja, $final = $this->linha('final', self::QUA), $this->rh);
+        $this->s->alocacoes->mover($ana, $ja, Lugar::linha($final = $this->linha('final', self::QUA)), new Mudanca($this->rh));
         $this->assertSame([$final], $this->lugares($ana));
     }
 
@@ -148,15 +150,15 @@ final class AlocacoesTest extends AlocacaoDbTestCase
         [$projeto, $final, $cheia] = [$this->linha('projeto', self::QUA), $this->linha('final', self::QUI), $this->linha('seguranca', self::QUA)];
         $this->por($ana, $projeto);
         $this->por($bia, $cheia);
-        $this->recusa(Recusado::EM_USO, fn() => $this->s->alocacoes->mover($ana, $projeto, $cheia, $this->rh));
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->alocacoes->mover($ana, $projeto, $projeto, $this->rh));
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->alocacoes->mover($ana, $final, $projeto, $this->rh));
+        $this->recusa(Recusado::EM_USO, fn() => $this->s->alocacoes->mover($ana, $projeto, Lugar::linha($cheia), new Mudanca($this->rh)));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->alocacoes->mover($ana, $projeto, Lugar::linha($projeto), new Mudanca($this->rh)));
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->alocacoes->mover($ana, $final, Lugar::linha($projeto), new Mudanca($this->rh)));
         $this->assertSame([$projeto], $this->lugares($ana));
 
         $this->clock->moveTo('2099-02-01 09:00:00');
-        $this->s->alocacoes->mover($ana, $projeto, $final, $this->rh, 'Falta gente na final');
-        $this->s->alocacoes->tirar($ana, $final, $this->gerente);
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->alocacoes->tirar($ana, $final, $this->gerente));
+        $this->s->alocacoes->mover($ana, $projeto, Lugar::linha($final), new Mudanca($this->rh, 'Falta gente na final'));
+        $this->s->alocacoes->tirar($ana, $final, Lugar::nenhum(), new Mudanca($this->gerente));
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->alocacoes->tirar($ana, $final, Lugar::nenhum(), new Mudanca($this->gerente)));
         $this->assertSame([], $this->lugares($ana));
         $this->assertSame('selecionado', $this->estado($ana), 'she still has her place in the event');
         $this->assertSame([
@@ -212,8 +214,8 @@ final class AlocacoesTest extends AlocacaoDbTestCase
 
         // HR may put her there all the same, saying why. The board goes on showing it.
         $exata = $this->linha('final', self::SAB, 1, ['cargo_id' => $this->cargo('assessor')]);
-        $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($ana, $exata, $this->rh));
-        $this->s->alocacoes->colocar($ana, $exata, $this->rh, 'Combinado com o comitê', mesmoAssim: true);
+        $this->recusa(Recusado::CONFIRMAR, fn() => $this->s->alocacoes->colocar($ana, Lugar::linha($exata), new Mudanca($this->rh)));
+        $this->s->alocacoes->colocar($ana, Lugar::linha($exata), new Mudanca($this->rh, 'Combinado com o comitê', mesmoAssim: true));
         $this->assertSame([$exata], $this->lugares($ana));
     }
 
@@ -273,7 +275,7 @@ final class AlocacoesTest extends AlocacaoDbTestCase
         $this->assertSame([], $this->lugares($ana));
 
         // Meanwhile somebody else took Final's place: the other two go in, and who was meant for Final is named as left out.
-        $this->s->alocacoes->colocar($davi, $final, $this->rh, 'Vem na quarta também', mesmoAssim: true);
+        $this->s->alocacoes->colocar($davi, Lugar::linha($final), new Mudanca($this->rh, 'Vem na quarta também', mesmoAssim: true));
         $feito = $this->s->alocacoes->aceitar($this->rodada, array_map(static fn(array $s) => ['candidatura_id' => $s['candidatura_id'], 'demanda_id' => $s['demanda_id']], $sugestoes), $this->gerente);
         $this->assertSame([2, [$onde[$final]]], [$feito['colocadas'], array_column($feito['recusadas'], 'candidatura_id')]);
         $this->assertSame([[$projeto], []], [$this->lugares($bia), $this->lugares($onde[$final])]);
@@ -317,13 +319,13 @@ final class AlocacoesTest extends AlocacaoDbTestCase
         $naoExiste = $this->recusa(Recusado::SEM_PERMISSAO, fn() => $a()->quadro(999999999, $this->rh))->getMessage();
         foreach ([$lider, $outro] as $u) {
             foreach ([
-                fn() => $a()->quadro($this->rodada, $u), fn() => $a()->pessoas($this->rodada, [], $u), fn() => $a()->quemPode($linha, $u), fn() => $a()->colocar($ana, $outra, $u), fn() => $a()->mover($ana, $linha, $outra, $u),
-                fn() => $a()->tirar($ana, $linha, $u), fn() => $a()->mudancas($ana, $u), fn() => $a()->sugerir($this->rodada, $u), fn() => $a()->aceitar($this->rodada, [], $u),
+                fn() => $a()->quadro($this->rodada, $u), fn() => $a()->pessoas($this->rodada, [], $u), fn() => $a()->quemPode($linha, $u), fn() => $a()->colocar($ana, Lugar::linha($outra), new Mudanca($u)), fn() => $a()->mover($ana, $linha, Lugar::linha($outra), new Mudanca($u)),
+                fn() => $a()->tirar($ana, $linha, Lugar::nenhum(), new Mudanca($u)), fn() => $a()->mudancas($ana, $u), fn() => $a()->sugerir($this->rodada, $u), fn() => $a()->aceitar($this->rodada, [], $u),
             ] as $tentar) {
                 $this->assertSame($naoExiste, $this->recusa(Recusado::SEM_PERMISSAO, $tentar)->getMessage());
             }
         }
-        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $a()->colocar(999999999, $linha, $this->rh));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $a()->colocar(999999999, Lugar::linha($linha), new Mudanca($this->rh)));
         $this->assertSame([$linha], $this->lugares($ana));
     }
 }

@@ -8,43 +8,68 @@ use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
-use Baja\Voluntario\Alocacao\Confirmacao;
+use Baja\Rbac\Permission\Permission;
+use Baja\Voluntario\Alocacao\Conteudo;
+use Baja\Voluntario\Alocacao\Lugar;
+use Baja\Voluntario\Alocacao\Mudanca;
+use Baja\Voluntario\Alocacao\Plano;
 use Baja\Voluntario\Alocacao\Retrato;
 use Baja\Voluntario\Alocacao\Retratos;
+use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Motor;
+use Closure;
 use DateTimeImmutable;
 
 /**
  * Who does what, on which day: HR's work on the allocation (BAJAAPP-119).
  *
- * It starts from the places the selection gave, once the result is published.
- * Volunteers see none of it until HR sends it to them (EnviosAlocacao), so HR
- * can change its mind freely here.
+ * It starts from the places the selection gave, once the result is published,
+ * and is never finished: HR changes it until the last hour of the event.
  *
- * ONE LINE PER PERSON PER DAY. A line that is full, and an activity that HR
- * keeps the person away from because of a team, are always refused. Anything
- * else that is not right (outside the days they gave, hours that overlap,
- * without the rank or the credential, an answer about teams that nobody
- * evaluated) is refused with CONFIRMAR: show the message, ask, and send again
- * with $mesmoAssim and a reason.
+ * A CHANGE TO ONE PERSON NEVER CHANGES ANOTHER, and nothing here moves anybody
+ * by itself. Volunteers see nothing of a change until HR sends it to them: in
+ * the same step ($avisar in Mudanca), or later with EnviosAlocacao.
  *
- * Seeing and changing needs voluntario.manage. Everything is refused with
- * ESTADO before the result is published.
+ * ONE PLACE PER PERSON PER DAY. Always refused: a line that is full (but an
+ * activity always has room, see Lugar), and an activity that HR keeps the
+ * person away from because of a team. Anything else that is not right (outside
+ * the days they gave, hours that overlap, without the rank or the credential,
+ * an answer about teams that nobody evaluated) is refused with CONFIRMAR: show
+ * the message, ask, and send again with $mesmoAssim and a reason.
+ *
+ * THE FIVE CHANGES are colocar, mover, tirar, trocar and substituir. Each takes
+ * a Mudanca and gives the same answer. With $ensaio nothing is saved, so the
+ * page shows that answer first, and sends back its "impressao" with the real
+ * one. Each names the place the person was on: a page that is out of date is
+ * refused.
+ *
+ * Seeing and changing needs voluntario.manage, and telling people needs
+ * voluntario.approve too. Everything is refused with ESTADO before the result
+ * is published.
+ *
+ * @phpstan-type Feito array{salvou: bool, impressao: string, agora: string, confirmar: string[], a_mao: bool, pessoas: list<array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, foto: ?string,
+ *         antes: list<array>, agora: list<array>, mudancas: list<array>, outras_mudancas: list<array>, confirmar: string[], ate_sugerido: ?string, avisada: bool, nao_avisa: ?string}>}
+ *         salvou: false in an ensaio, and also when $avisar was asked and somebody cannot be told: then nothing was saved, and nao_avisa says who and why. Send again with them in $semAvisar.
+ *         impressao: to send back. agora: the hour on our clock, "HH:MM". confirmar: what HR has to confirm; empty: nothing. a_mao: it makes an extra place, so a reason is required.
+ *         pessoas: everybody it touches. antes and agora: all of their days, before and after, as they would read them (see MinhaAlocacao::ler()). mudancas: the days this step changes, and outras_mudancas, the ones that changed before and they were
+ *         never told: a new version tells them both. confirmar: what is about this person. ate_sugerido: the place they leave has started, so ask until when they worked there, with this hour filled in; null: do not ask.
+ *         avisada: they were sent a new version. nao_avisa: why they cannot be; null also when what they read did not change
  */
 final class Alocacoes
 {
-    private const CONFIRMAR = 'Falta a sua confirmação: %s Para fazer mesmo assim, confirme e diga o motivo.';
-
-    public function __construct(private Banco $banco, private Clock $relogio, private Retratos $retratos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Retratos $retratos, private EnviosAlocacao $envios)
     {
     }
 
     /**
      * The whole round on one page, by day and hour. Not in pages: it is the timetable.
      *
-     * @return array{linhas: list<array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{atividade_id: int, codigo: string, nome: string}>, quantidade: int, faltam: int,
+     * @return array{linhas: list<array{demanda_id: int, tipo: string, dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{atividade_id: int, codigo: string, nome: string}>, quantidade: ?int, faltam: int,
      *             pessoas: list<array{candidatura_id: int, nome: string, apelido: ?string, avisos: string[], impede: bool}>}>,
-     *         faltam: list<array{dia: ?string, atividade_id: int, atividade: string, faltam: int}>, pessoas: int, sem_lugar: int}
+     *         faltam: list<array{dia: ?string, atividade_id: int, atividade: string, faltam: int}>,
+     *         totais: list<array{dia: ?string, atividade_id: int, atividade: string, pedidas: int, ocupadas: int, a_mao: int, no_padrao: int}>, pessoas: int, sem_lugar: int}
+     *         tipo: pedida (the demand), mao (an extra place for one person) or padrao (the default activity of the day; quantidade is its maximum, or null). A default of before is here while somebody is on it.
+     *         totais: "20 pedidas, mais 1 à mão, mais 14 no lugar padrão". pedidas and ocupadas: places of the demand, and how many of them have somebody. a_mao and no_padrao: people. A line of two activities counts in both
      *         avisos: what is not right now, in words, also when it became so after they were put there. impede: one of them can no longer be confirmed, so they must be moved.
      *         faltam: places nobody has, by day and activity; a line of two activities counts in both. pessoas: with a place in the round. sem_lugar: of these, on no line
      */
@@ -63,14 +88,22 @@ final class Alocacoes
                 ];
             }
         }
-        $linhas = $faltam = [];
+        $linhas = $faltam = $totais = [];
         $agora = $this->agora();
         foreach ($retrato->linhas() as $id => $l) {
-            if ($l['estado'] !== 'aberta') {
+            if ($l['estado'] !== 'aberta' && $l['ocupadas'] === 0) {
                 continue;
             }
-            $vagas = max(0, $l['quantidade'] - $l['ocupadas']);
-            $linhas[] = array_intersect_key($l, array_flip(['demanda_id', 'dia', 'inicio', 'fim', 'quantidade'])) + [
+            $pedida = $l['tipo'] === LinhasDemanda::PEDIDA;
+            foreach ($l['atividades'] as $a) {
+                $t = &$totais["{$l['dia']} {$a['atividade_id']}"];
+                $t ??= ['dia' => $l['dia'], 'atividade_id' => $a['atividade_id'], 'atividade' => $a['nome'], 'pedidas' => 0, 'ocupadas' => 0, 'a_mao' => 0, 'no_padrao' => 0];
+                $t['pedidas'] += $pedida ? $l['quantidade'] : 0;
+                $t[[LinhasDemanda::PEDIDA => 'ocupadas', LinhasDemanda::MAO => 'a_mao', LinhasDemanda::PADRAO => 'no_padrao'][$l['tipo']]] += $l['ocupadas'];
+                unset($t);
+            }
+            $vagas = $pedida ? max(0, $l['quantidade'] - $l['ocupadas']) : 0;
+            $linhas[] = array_intersect_key($l, array_flip(['demanda_id', 'tipo', 'dia', 'inicio', 'fim', 'quantidade'])) + [
                 'atividades' => self::atividades($l), 'faltam' => $vagas, 'pessoas' => $naLinha[$id] ?? [],
             ];
             foreach ($vagas === 0 || ($l['fim'] !== null && $l['fim'] <= $agora) ? [] : $l['atividades'] as $a) {
@@ -79,14 +112,14 @@ final class Alocacoes
             }
         }
         $semLugar = array_filter(array_keys($gente), static fn(int $id) => ($retrato->lugares()[$id] ?? []) === []);
-        return ['linhas' => $linhas, 'faltam' => array_values($faltam), 'pessoas' => count($gente), 'sem_lugar' => count($semLugar)];
+        return ['linhas' => $linhas, 'faltam' => array_values($faltam), 'totais' => array_values($totais), 'pessoas' => count($gente), 'sem_lugar' => count($semLugar)];
     }
 
     /**
      * Everybody with a place in the round.
      *
      * @param array{texto?: string, livre_em?: string, sem_lugar?: bool} $filtros texto: part of the name; livre_em: a day (AAAA-MM-DD) on which they can come and have no line; sem_lugar: on no line at all
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), estado (selecionado or confirmado), lugares (demanda_id, dia, inicio, fim, atividades (names), avisos),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, foto (its code, or null), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), estado (selecionado or confirmado), lugares (demanda_id, tipo, dia, inicio, fim, atividades (names), avisos),
      *         livre (days on which they can come, even if only for some hours, and have no line: dia, periodos (inicio, fim, nota))
      */
     public function pessoas(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -115,7 +148,7 @@ final class Alocacoes
         $pagina = max(1, $pagina);
         return new Pagina(array_map(static fn(array $p) => $p + ['lugares' => array_map(static function (int $d) use ($retrato, $p): array {
             $l = $retrato->linhas()[$d];
-            return ['demanda_id' => $d, 'dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome'),
+            return ['demanda_id' => $d, 'tipo' => $l['tipo'], 'dia' => $l['dia'], 'inicio' => $retrato->inicio($p['candidatura_id'], $d), 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome'),
                 'avisos' => [...array_filter([$retrato->impede($p['candidatura_id'], $d)]), ...$retrato->avisos($p['candidatura_id'], $d)]];
         }, $retrato->lugares()[$p['candidatura_id']] ?? [])], array_values(array_slice($lista, ($pagina - 1) * Pagina::POR_PAGINA, Pagina::POR_PAGINA))), count($lista), $pagina);
     }
@@ -123,7 +156,7 @@ final class Alocacoes
     /**
      * Who could be put on this line: everybody with a place in the round, no line on that day, and nothing that forbids it. Whoever fits comes first, by experience and preference.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, papel, cargo (as in pessoas()), experiencia (events in these activities), preferencia (their place for it, or null), lugares (how many days they have already), avisos (empty: they fit)
+     * @return Pagina each item: candidatura_id, nome, apelido, foto, papel, cargo (as in pessoas()), experiencia (events in these activities), preferencia (their place for it, or null), lugares (how many days they have already), avisos (empty: they fit)
      */
     public function quemPode(int $demandaId, User $leitor, int $pagina = 1): Pagina
     {
@@ -137,7 +170,7 @@ final class Alocacoes
                 continue;
             }
             $preferencia = Motor::preferencia($linha, $sabe);
-            $quem[] = ['candidatura_id' => $id, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'papel' => $p['papel'], 'cargo' => $p['cargo'], 'experiencia' => Motor::experiencia($linha, $sabe),
+            $quem[] = ['candidatura_id' => $id, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'foto' => $p['foto'], 'papel' => $p['papel'], 'cargo' => $p['cargo'], 'experiencia' => Motor::experiencia($linha, $sabe),
                 'preferencia' => $preferencia === PHP_INT_MAX ? null : $preferencia, 'lugares' => count($retrato->lugares()[$id] ?? []), 'avisos' => $retrato->avisos($id, $demandaId)];
         }
         $nota = static fn(array $p) => [count($p['avisos']), -$p['experiencia'], $p['preferencia'] ?? PHP_INT_MAX, $p['lugares'], $p['nome'], $p['candidatura_id']];
@@ -147,54 +180,163 @@ final class Alocacoes
     }
 
     /**
-     * @param string $motivo why, when something is in the way
-     * @throws Recusado EM_USO: the line is full. ESTADO: no place in the round, or already on a line that day (use mover). VALOR_INVALIDO: an activity they are kept away from, or no reason.
-     *         CONFIRMAR: something is not right
+     * Gives a place to somebody who has none on that day.
+     *
+     * @return Feito
+     * @throws Recusado as in Plano::por(), and DESATUALIZADO: it is not what the ensaio showed any more. CONFIRMAR: something is not right. VALOR_INVALIDO: also when the reason is missing
      */
-    public function colocar(int $candidaturaId, int $demandaId, User $autor, string $motivo = '', bool $mesmoAssim = false): void
+    public function colocar(int $candidaturaId, Lugar $para, Mudanca $como): array
     {
-        $rodadaId = $this->rodadaDaPessoa($candidaturaId);
-        $this->banco->transacao(function () use ($rodadaId, $candidaturaId, $demandaId, $autor, $motivo, $mesmoAssim): void {
-            $retrato = $this->paraMudar($rodadaId, $autor);
-            $this->por($retrato, $candidaturaId, $demandaId, $autor, $motivo, $mesmoAssim);
+        return $this->mudar([$candidaturaId], $como, static fn(Plano $p) => $p->por($candidaturaId, $para));
+    }
+
+    /**
+     * Off one place and on another, of any day, or neither happens.
+     *
+     * @return Feito
+     * @throws Recusado as in colocar(), and ESTADO: they are not on that place any more
+     */
+    public function mover(int $candidaturaId, int $deDemandaId, Lugar $para, Mudanca $como): array
+    {
+        return $this->mudar([$candidaturaId], $como, static function (Plano $p) use ($candidaturaId, $deDemandaId, $para): void {
+            $p->tirar($candidaturaId, $deDemandaId);
+            $p->por($candidaturaId, $para);
         });
     }
 
-    /** Off one line and on another, of any day, or neither happens. @throws Recusado as in colocar() */
-    public function mover(int $candidaturaId, int $deDemandaId, int $paraDemandaId, User $autor, string $motivo = '', bool $mesmoAssim = false): void
+    /**
+     * Off that place, and to the default activity or to nothing: always ask which. They keep their place in the round.
+     *
+     * @param Lugar $para Lugar::padrao() or Lugar::nenhum()
+     * @return Feito
+     */
+    public function tirar(int $candidaturaId, int $demandaId, Lugar $para, Mudanca $como): array
     {
-        $rodadaId = $this->rodadaDaPessoa($candidaturaId);
-        $this->banco->transacao(function () use ($rodadaId, $candidaturaId, $deDemandaId, $paraDemandaId, $autor, $motivo, $mesmoAssim): void {
-            $retrato = $this->paraMudar($rodadaId, $autor);
-            if ($deDemandaId === $paraDemandaId) {
-                throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha outro lugar.');
+        return $para->tipo === 'nenhum' ? $this->mudar([$candidaturaId], $como, static fn(Plano $p) => $p->tirar($candidaturaId, $demandaId)) : $this->mover($candidaturaId, $demandaId, $para, $como);
+    }
+
+    /**
+     * Two people take each other's place on a day: both or neither.
+     *
+     * @return Feito
+     * @throws Recusado as in mover(), and VALOR_INVALIDO: the two places are not on the same day
+     */
+    public function trocar(int $candidaturaA, int $demandaA, int $candidaturaB, int $demandaB, Mudanca $como): array
+    {
+        return $this->mudar([$candidaturaA, $candidaturaB], $como, static function (Plano $p) use ($candidaturaA, $demandaA, $candidaturaB, $demandaB): void {
+            $dia = static fn(int $d) => $p->retrato->linhas()[$d]['dia'] ?? null;
+            if ($candidaturaA === $candidaturaB || $dia($demandaA) !== $dia($demandaB)) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'A troca é entre duas pessoas, no mesmo dia.');
             }
-            $this->encerrar($retrato, $candidaturaId, $deDemandaId, $autor, $motivo);
-            $this->por($retrato, $candidaturaId, $paraDemandaId, $autor, $motivo, $mesmoAssim);
+            $p->tirar($candidaturaA, $demandaA);
+            $p->tirar($candidaturaB, $demandaB);
+            $p->por($candidaturaA, Lugar::linha($demandaB));
+            $p->por($candidaturaB, Lugar::linha($demandaA));
         });
     }
 
-    /** They keep their place in the round. */
-    public function tirar(int $candidaturaId, int $demandaId, User $autor, string $motivo = ''): void
+    /**
+     * Somebody takes the place of somebody else on a day, for example of who did not show up. If they were somewhere else on that day, they leave it, and HR confirms when that leaves a place of the demand empty.
+     *
+     * @param Lugar $paraQuemSai Lugar::nenhum(), or where the one who leaves goes
+     * @return Feito
+     * @throws Recusado as in mover()
+     */
+    public function substituir(int $sai, int $demandaId, int $entra, Lugar $paraQuemSai, Mudanca $como): array
     {
-        $rodadaId = $this->rodadaDaPessoa($candidaturaId);
-        $this->banco->transacao(fn() => $this->encerrar($this->paraMudar($rodadaId, $autor), $candidaturaId, $demandaId, $autor, $motivo));
+        return $this->mudar([$sai, $entra], $como, static function (Plano $p) use ($sai, $demandaId, $entra, $paraQuemSai): void {
+            if ($sai === $entra) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha outra pessoa para entrar.');
+            }
+            $p->tirar($sai, $demandaId);
+            $deixa = $p->retrato->linhaDoDia($entra, $p->retrato->linhas()[$demandaId]['dia']);
+            if ($deixa !== null) {
+                $p->tirar($entra, $deixa);
+                $l = $p->retrato->linhas()[$deixa];
+                if ($l['tipo'] === LinhasDemanda::PEDIDA) {
+                    $p->perguntar($entra, 'Quem entra deixa vago o seu lugar em ' . LinhasDemanda::nomes($l) . '.');
+                }
+            }
+            $p->por($entra, Lugar::linha($demandaId));
+            if ($paraQuemSai->tipo !== 'nenhum') {
+                $p->por($sai, $paraQuemSai);
+            }
+        });
     }
 
-    /** @return list<array{demanda_id: int, dia: ?string, atividades: string[], origem: string, quem: ?string, quando: string, motivo: ?string, tirada_em: ?string, tirada_por: ?string, tirada_motivo: ?string}> every line they were on, oldest first */
+    /**
+     * Who has a place in the round and nothing to do on this day, for the default activity. Show the names, and send the chosen ones to colocarQuemSobrou(). Nothing is saved.
+     *
+     * @param string $dia AAAA-MM-DD
+     * @return array{demanda_id: int, atividade: string, maximo: ?int, vagas: ?int, cabem: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string}>, nao: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string, motivos: string[]}>, outros_dias: int}
+     *         vagas: how many more it takes; null: no maximum. nao: can come on this day and does not go there, and why: only part of the day, for example, or kept away from that activity. HR may still place them one by one, when that is possible.
+     *         outros_dias: how many cannot come on this day at all. Both lists by name
+     * @throws Recusado ESTADO: the day has no default activity
+     */
+    public function quemSobrou(int $rodadaId, string $dia, User $leitor): array
+    {
+        $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $leitor));
+        $retrato = $this->retratos->de($r);
+        $linha = current(array_filter($retrato->linhas(), static fn(array $l) => $l['tipo'] === LinhasDemanda::PADRAO && $l['estado'] === 'aberta' && $l['dia'] === $dia))
+            ?: throw new Recusado(Recusado::ESTADO, 'Este dia não tem atividade padrão.');
+        $sobrou = [
+            'demanda_id' => $linha['demanda_id'], 'atividade' => LinhasDemanda::nomes($linha), 'maximo' => $linha['quantidade'], 'vagas' => $linha['quantidade'] === null ? null : max(0, $linha['quantidade'] - $linha['ocupadas']),
+            'cabem' => [], 'nao' => [], 'outros_dias' => 0,
+        ];
+        foreach ($this->retratos->gente($r) as $id => $p) {
+            if (!self::temLugar($p) || $retrato->linhaDoDia($id, $dia) !== null) {
+                continue;
+            }
+            $motivos = [...array_filter([$retrato->impede($id, $linha['demanda_id'])]), ...$retrato->avisos($id, $linha['demanda_id'])];
+            $quem = array_intersect_key($p, array_flip(['candidatura_id', 'nome', 'apelido', 'foto', 'papel', 'cargo']));
+            $vem = array_filter($retrato->pessoa($id)['periodos'] ?? [], static fn(array $q) => $q[0] < $linha['fim'] && $q[1] > $linha['inicio']) !== [];
+            match (true) {
+                $motivos === [] => $sobrou['cabem'][] = $quem,
+                $vem => $sobrou['nao'][] = $quem + ['motivos' => $motivos],
+                default => $sobrou['outros_dias']++,
+            };
+        }
+        return $sobrou;
+    }
+
+    /**
+     * Puts these people on the default activity of the day: all of them or nobody.
+     *
+     * @param int[] $candidaturaIds from "cabem" of quemSobrou()
+     * @return Feito
+     * @throws Recusado EM_USO: more than its maximum. DESATUALIZADO: one of them got something to do meanwhile, or does not fit any more
+     */
+    public function colocarQuemSobrou(int $rodadaId, string $dia, array $candidaturaIds, Mudanca $como): array
+    {
+        return $this->mudar($candidaturaIds, $como, static function (Plano $p) use ($dia, $candidaturaIds): void {
+            $velha = new Recusado(Recusado::DESATUALIZADO, 'Uma destas pessoas não está mais sem atividade neste dia, ou não cabe mais. Veja a lista de novo.');
+            foreach (array_unique($candidaturaIds) as $id) {
+                if ($p->retrato->linhaDoDia($id, $dia) !== null) {
+                    throw $velha; // Before the room: the same list sent twice may have filled it.
+                }
+                try {
+                    $p->por($id, Lugar::padrao($dia), soSeCouber: true);
+                } catch (Recusado $recusa) {
+                    throw in_array($recusa->motivo, [Recusado::CONFIRMAR, Recusado::VALOR_INVALIDO], true) ? $velha : $recusa;
+                }
+            }
+        }, $rodadaId);
+    }
+
+    /** @return list<array{demanda_id: int, tipo: string, dia: ?string, atividades: string[], origem: string, quem: ?string, quando: string, motivo: ?string, trabalhou_de: ?string, trabalhou_ate: ?string, tirada_em: ?string, tirada_por: ?string, tirada_motivo: ?string}> every line they were on, oldest first. trabalhou_de and trabalhou_ate: taken off it after they worked there for a while */
     public function mudancas(int $candidaturaId, User $leitor): array
     {
         $r = AcessoRodada::exigir($this->banco, $this->rodadaDaPessoa($candidaturaId), $leitor);
         $linhas = (new LinhasDemanda($this->banco))->daRodada($r);
-        return array_map(static fn(array $a) => ['demanda_id' => (int) $a['demanda_id'], 'dia' => $linhas[$a['demanda_id']]['dia'], 'atividades' => array_column($linhas[$a['demanda_id']]['atividades'], 'nome')] + $a, $this->banco->linhas(
-            'SELECT a.demanda_id, a.origem, u.username AS quem, a.criado_em AS quando, a.motivo, a.encerrada_em AS tirada_em, v.username AS tirada_por, a.encerrada_motivo AS tirada_motivo
+        return array_map(static fn(array $a) => ['demanda_id' => (int) $a['demanda_id'], 'tipo' => $linhas[$a['demanda_id']]['tipo'], 'dia' => $linhas[$a['demanda_id']]['dia'], 'atividades' => array_column($linhas[$a['demanda_id']]['atividades'], 'nome')] + $a, $this->banco->linhas(
+            'SELECT a.demanda_id, a.origem, u.username AS quem, a.criado_em AS quando, a.motivo, a.trabalhou_de, a.trabalhou_ate, a.encerrada_em AS tirada_em, v.username AS tirada_por, a.encerrada_motivo AS tirada_motivo
              FROM voluntario_alocacao a LEFT JOIN user u ON u.user_id = a.autor_id LEFT JOIN user v ON v.user_id = a.encerrada_por WHERE a.candidatura_id = ? ORDER BY a.alocacao_id',
             [$candidaturaId]
         ));
     }
 
     /**
-     * People for the places nobody has. It only suggests, never moves anybody, and only suggests who fits with nothing to confirm. Nothing is saved.
+     * People for the places nobody has. Only places of the demand. It only suggests, never moves anybody, and only suggests who fits with nothing to confirm. Nothing is saved.
      *
      * @return list<array{candidatura_id: int, nome: string, demanda_id: int, dia: ?string, atividades: string[], experiencia: int, preferencia: ?int}> by day and line, at most one a day for each person
      */
@@ -206,7 +348,7 @@ final class Alocacoes
         $agora = $this->agora();
         $porDia = [];
         foreach ($retrato->linhas() as $id => $l) {
-            if ($l['estado'] === 'aberta' && $l['ocupadas'] < $l['quantidade'] && ($l['fim'] === null || $l['fim'] > $agora)) {
+            if ($l['tipo'] === LinhasDemanda::PEDIDA && LinhasDemanda::temVaga($l) && ($l['fim'] === null || $l['fim'] > $agora)) {
                 $porDia[(string) $l['dia']][] = $id;
             }
         }
@@ -235,19 +377,18 @@ final class Alocacoes
     {
         return $this->banco->transacao(function () use ($rodadaId, $escolhidas, $autor): array {
             $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true));
-            $retrato = $this->retratos->de($r);
+            $estados = $this->travar($r, array_map(static fn(array $e) => (int) $e['candidatura_id'], $escolhidas));
+            $plano = new Plano($this->retratos->de($r), new Mudanca($autor), $estados, $this->agora());
             $feito = ['colocadas' => 0, 'recusadas' => []];
             foreach ($escolhidas as $e) {
                 try {
-                    $this->por($retrato, (int) $e['candidatura_id'], (int) $e['demanda_id'], $autor, '', false);
+                    $plano->por((int) $e['candidatura_id'], Lugar::linha((int) $e['demanda_id']), soSeCouber: true);
                     $feito['colocadas']++;
                 } catch (Recusado $recusa) {
-                    if ($recusa->motivo === Recusado::BANCO) {
-                        throw $recusa;
-                    }
                     $feito['recusadas'][] = ['candidatura_id' => (int) $e['candidatura_id'], 'demanda_id' => (int) $e['demanda_id'], 'motivo' => $recusa->motivo === Recusado::CONFIRMAR ? 'Mudou enquanto você escolhia: agora falta uma confirmação. Coloque esta pessoa à mão.' : $recusa->getMessage()];
                 }
             }
+            $plano->gravar($this->banco, $rodadaId);
             return $feito;
         });
     }
@@ -311,45 +452,77 @@ final class Alocacoes
         return array_filter($quem);
     }
 
-    private function por(Retrato $retrato, int $candidaturaId, int $demandaId, User $autor, string $motivo, bool $mesmoAssim): void
+    /**
+     * Makes one change, or with $ensaio only says what it would do.
+     *
+     * @param int[] $candidaturaIds everybody $passos may touch
+     * @param Closure(Plano): void $passos
+     * @return Feito
+     */
+    private function mudar(array $candidaturaIds, Mudanca $como, Closure $passos, ?int $rodadaId = null): array
     {
-        $l = $retrato->linhas()[$demandaId] ?? throw new Recusado(Recusado::NAO_EXISTE, 'Este lugar não é desta rodada.');
-        // Locked too: they may be giving up their place at this very moment, from their own page.
-        $estado = $this->banco->valor('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ? AND rodada_id = ? FOR UPDATE', [$candidaturaId, $retrato->rodada['rodada_id']]);
-        if (!self::temLugar(['estado' => $estado])) {
-            throw new Recusado(Recusado::ESTADO, 'Esta pessoa não tem lugar nesta rodada: chame-a da lista de espera antes.');
-        }
-        if ($l['estado'] !== 'aberta' || $l['ocupadas'] >= $l['quantidade']) {
-            throw new Recusado(Recusado::EM_USO, 'Este lugar já foi preenchido ou foi fechado. Veja de novo o quadro.');
-        }
-        if ($retrato->linhaDoDia($candidaturaId, $l['dia']) !== null) {
-            throw new Recusado(Recusado::ESTADO, $l['dia'] === null ? 'Esta pessoa já tem um lugar nesta rodada. Mude-a de lugar.' : 'Esta pessoa já tem um lugar neste dia. Mude-a de lugar.');
-        }
-        $impede = $retrato->impede($candidaturaId, $demandaId);
-        if ($impede !== null) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, $impede);
-        }
-        $motivo = Confirmacao::motivo($retrato->avisos($candidaturaId, $demandaId), $motivo, $mesmoAssim, self::CONFIRMAR);
-        $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidaturaId, 'demanda_id' => $demandaId, 'origem' => 'rh', 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora(), 'motivo' => $motivo]);
-        $retrato->por($candidaturaId, $demandaId);
+        $rodadaId ??= $this->rodadaDaPessoa($candidaturaIds[0]);
+        return $this->banco->transacao(function () use ($rodadaId, $candidaturaIds, $como, $passos): array {
+            $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $como->autor, travar: true)); // Two people of HR take turns.
+            if ($como->avisar) {
+                AcessoRodada::exigir($this->banco, $rodadaId, $como->autor, Permission::VOLUNTARIO_APPROVE);
+            }
+            $estados = $this->travar($r, $candidaturaIds);
+            $antes = $this->retratos->de($r);
+            $plano = new Plano(clone $antes, $como, $estados, $this->agora());
+            $passos($plano);
+            $feito = $this->feito($r, $antes, $plano);
+            if ($como->ensaio) {
+                return $feito;
+            }
+            if ($como->impressao !== null && $como->impressao !== $feito['impressao']) {
+                throw new Recusado(Recusado::DESATUALIZADO, 'Algo mudou enquanto você conferia. Veja de novo antes de salvar.');
+            }
+            $plano->conferir();
+            $avisar = $como->avisar ? array_filter($feito['pessoas'], static fn(array $p) => !in_array($p['candidatura_id'], $como->semAvisar, true)) : [];
+            if (array_filter(array_column($avisar, 'nao_avisa')) !== []) {
+                return $feito;
+            }
+            $plano->gravar($this->banco, $rodadaId);
+            $comoEstao = $this->envios->comoEstao($plano->retrato, array_column($avisar, 'candidatura_id'));
+            $mandar = array_filter($avisar, static fn(array $p) => $comoEstao[$p['candidatura_id']]['por_avisar']);
+            if ($mandar !== []) {
+                $this->envios->mandar($r, $plano->retrato, array_column($mandar, 'pessoa_id', 'candidatura_id'), $como->autor);
+            }
+            return ['salvou' => true, 'pessoas' => array_map(static fn(array $p) => ['avisada' => in_array($p['candidatura_id'], array_column($mandar, 'candidatura_id'), true)] + $p, $feito['pessoas'])] + $feito;
+        });
     }
 
-    private function encerrar(Retrato $retrato, int $candidaturaId, int $demandaId, User $autor, string $motivo): void
+    /** @return Feito what the change does, with nothing saved */
+    private function feito(array $rodada, Retrato $antes, Plano $plano): array
     {
-        if (!in_array($demandaId, $retrato->lugares()[$candidaturaId] ?? [], true)) {
-            throw new Recusado(Recusado::ESTADO, 'Esta pessoa não está mais neste lugar. Veja de novo o quadro.');
+        $gente = $this->retratos->gente($rodada);
+        $envios = $this->envios->comoEstao($plano->retrato, array_keys($plano->pessoas()));
+        $destinos = $plano->destinos();
+        $pessoas = $conferem = [];
+        foreach ($plano->pessoas() as $id => $p) {
+            [$era, $fica] = [$antes->conteudo($id), $plano->retrato->conteudo($id)];
+            $pessoas[] = array_intersect_key($gente[$id], array_flip(['candidatura_id', 'pessoa_id', 'nome', 'apelido', 'telefone', 'foto'])) + [
+                'antes' => Conteudo::paraLer($era), 'agora' => Conteudo::paraLer($fica), 'mudancas' => Conteudo::mudancas($era, $fica), 'outras_mudancas' => Conteudo::mudancas($envios[$id]['versao']['conteudo'] ?? [], $era),
+                'confirmar' => $p['confirmar'], 'ate_sugerido' => $p['ate_sugerido'], 'avisada' => false, 'nao_avisa' => $envios[$id]['impede'],
+            ];
+            // Without the hours until which they worked: the clock goes on between the ensaio and the button.
+            $conferem[] = [$id, Conteudo::impressao($era), $destinos[$id] ?? [], $p['confirmar'], $envios[$id]['impede']];
         }
-        $this->banco->executar(
-            'UPDATE voluntario_alocacao SET encerrada_em = ?, encerrada_por = ?, encerrada_motivo = ? WHERE candidatura_id = ? AND demanda_id = ? AND encerrada_em IS NULL',
-            [$this->agora(), $autor->getUserId(), Confirmacao::motivo([], $motivo, true, ''), $candidaturaId, $demandaId]
-        );
-        $retrato->tirar($candidaturaId, $demandaId);
+        return ['salvou' => false, 'impressao' => Entrada::sha([$conferem, $plano->aMao()]), 'agora' => substr($this->agora(), 11, 5), 'confirmar' => $plano->confirmar(), 'a_mao' => $plano->aMao(), 'pessoas' => $pessoas];
     }
 
-    /** The allocation as it is, with the round locked: two people of HR take turns. */
-    private function paraMudar(int $rodadaId, User $autor): Retrato
+    /**
+     * Where these people are in the round. Locked: they may be giving up their place at this very moment, from their own page.
+     *
+     * @param int[] $candidaturaIds
+     * @return array<int, string>
+     */
+    private function travar(array $rodada, array $candidaturaIds): array
     {
-        return $this->retratos->de($this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true)));
+        $ids = array_unique($candidaturaIds);
+        sort($ids);
+        return $ids === [] ? [] : array_column($this->banco->linhas('SELECT candidatura_id, estado FROM voluntario_candidatura WHERE rodada_id = ? AND candidatura_id IN (' . Banco::marcas($ids) . ') ORDER BY candidatura_id FOR UPDATE', [$rodada['rodada_id'], ...$ids]), 'estado', 'candidatura_id');
     }
 
     /** @throws Recusado ESTADO before the result is out: until then the selection may still change everything */

@@ -28,9 +28,10 @@ final class MinhaAlocacao
     }
 
     /**
-     * @return array{numero: int, enviada_em: string, dias: list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: string[], orientacoes: list<array{atividade: string, whatsapp: ?string, nota: ?string}>}>, mudancas: list<array{dia: ?string, antes: ?array, agora: ?array}>,
+     * @return array{numero: int, enviada_em: string, dias: list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: string[], feito: list<array{inicio: string, fim: string, atividades: string[]}>, orientacoes: list<array{atividade: string, whatsapp: ?string, nota: ?string}>}>, mudancas: list<array{dia: ?string, antes: ?array, agora: ?array}>,
      *         resposta: ?string, dias_que_nao_pode: string[], comentario: ?string, respondida_em: ?string, pode_responder: bool}|null null: nothing was sent yet, or they have no place in this part of the event.
      *         dias: one entry a day, the activities in order; dia is null where there are no days (reports); inicio and fim: AAAA-MM-DD HH:MM:SS, null where there are no hours. Empty: they have no activity for now.
+     *         feito: what they already did on that day somewhere else, before HR moved them. inicio is then the hour from which they are in the new place. With atividades empty, there is nothing more on that day
      *         orientacoes: the WhatsApp group and the note for who works there that day, as they are now, under the name the person reads; empty when there is neither (see OrientacoesAtividade)
      *         mudancas: against the version before; empty in the first one. resposta: confirmada, nao_posso or null. pode_responder: false once it is over, or when there is nothing to answer
      */

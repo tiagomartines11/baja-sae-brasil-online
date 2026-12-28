@@ -7,6 +7,7 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Voluntario\Alocacao\Conteudo;
 use Baja\Voluntario\Alocacao\Versoes;
 use Baja\Voluntario\Formulario\Dono;
 use Baja\Voluntario\Formulario\Envios;
@@ -151,7 +152,7 @@ final class Itens
             $feito = match ($i['tipo']) {
                 'perguntas' => isset($respondidos[$i['candidatura_id']][$i['item_id']]),
                 'confirmacao' => $i['da_candidatura'] === EstadoCandidatura::CONFIRMADO->value,
-                'alocacao' => $versao['conteudo'] === [] || Versoes::confirmou($versao),
+                'alocacao' => Conteudo::aFazer($versao['conteudo']) === [] || Versoes::confirmou($versao),
                 'documento' => $i['estado'] === 'assinado',
                 'equipe' => $i['estado'] === 'feito',
             };

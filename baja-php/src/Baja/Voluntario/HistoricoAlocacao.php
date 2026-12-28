@@ -16,7 +16,9 @@ use Baja\Voluntario\Alocacao\Retratos;
  * (BAJAAPP-119), with the certainty "alocado": our records say so, and nobody
  * checked that they were there.
  *
- * One fact for each activity and day. Doing it again adds only what is
+ * One fact for each activity and day, also for a place they left in the middle
+ * of the day after working there. Somebody who did not show up at a place, and
+ * was replaced, has nothing about it. Doing it again adds only what is
  * missing. A fact that a person corrected or cancelled is not written again.
  * One that the allocation no longer says is counted, for a person to cancel
  * (Historico::anular): history is never undone by itself.
@@ -73,8 +75,8 @@ final class HistoricoAlocacao
             if (in_array(EstadoCandidatura::from($p['estado']), [EstadoCandidatura::AUSENTE, EstadoCandidatura::NAO_ENTREGUE], true)) {
                 continue;
             }
-            foreach ($retrato->lugares()[$id] ?? [] as $demandaId) {
-                $l = $retrato->linhas()[$demandaId];
+            // Where they were at the end, and where they worked before somebody moved them during the day.
+            foreach ([...array_map(static fn(int $d) => $retrato->linhas()[$d], $retrato->lugares()[$id] ?? []), ...$retrato->feitas($id)] as $l) {
                 foreach ($l['atividades'] as $a) {
                     $chave = "{$p['pessoa_id']} {$a['atividade_catalogo_id']} {$l['dia']}";
                     if (!isset($ja[$chave]) && !isset($agora[$chave])) {

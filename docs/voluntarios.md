@@ -149,8 +149,9 @@ the CPFs are lost**: people have to give them again.
    `1798600000` to `1798600200` the ones for registration and approval, and
    `1798650000` to `1798650200` the ones for the profile, `1798700000` to
    `1798700300` the ones for the selection, `1798770000` and `1798770100` the
-   ones for the fixes after the first test, and `1798770300` the one for the
-   default activity of a day. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
+   ones for the fixes after the first test, `1798770300` the one for the
+   default activity of a day, and `1798770400` the one for a place somebody
+   leaves in the middle of a day. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
 4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
 
 If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
@@ -704,17 +705,74 @@ The selection says who comes, and on which days. After the result is published,
 HR decides the rest: who works where, on each day. It starts from the places
 the selection gave (`alocacoes`).
 
-**Volunteers see nothing of it until HR sends it to them.** So HR can move
-people around freely. One person has at most one line a day.
+**It is never finished.** HR changes it until the last hour of the event, and a
+small change stays small: nothing moves anybody by itself, and a change to one
+person never changes another.
+
+**Volunteers see nothing of it until HR sends it to them.** One person has at
+most one line a day.
 
 | | |
 |---|---|
-| **Always refused** | the line is full or closed; the person already has a line that day; HR keeps them away from that activity because of a team |
+| **Always refused** | the line is full or closed (but HR can make [an extra place](#an-extra-place)); the person already has a line that day; HR keeps them away from that activity because of a team |
 | **Refused until HR says why** | outside the days they gave; hours that overlap; not what the line asks for (Comitê, a rank, a credential); an answer about teams that nobody evaluated; a registration not approved; they answered that they cannot on that day |
 
 The board (`quadro`) goes on showing what is not right about each person, also
 when it became so later. `sugerir` proposes people for the empty places, only
 who fits with nothing to confirm. It moves nobody.
+
+### The changes HR can make
+
+| | |
+|---|---|
+| `colocar` | gives a place to somebody who has none that day |
+| `mover` | from one place to another |
+| `tirar` | off a place: to the default activity of the day, or to nothing. Always ask which |
+| `trocar` | two people take each other's place, on the same day |
+| `substituir` | somebody takes the place of somebody else, who did not show up for example |
+
+Each one happens whole or not at all. HR first sees what would change, for each
+person, and then says yes. If anything changed in between, it is refused and HR
+looks again.
+
+**HR may tell the people in the same step** (`avisar`). Only those it touched
+get a new version, and only if what they read is different. A change they were not
+told about before goes along, and HR sees it first. When somebody cannot be told,
+nothing is saved, and HR reads who and why: they can save it without telling that
+person. The answer has each person's telephone, because during the event an e-mail
+is too slow. Without `avisar`, `por_avisar` lists who still has to be told.
+
+### An extra place
+
+HR can put somebody in any activity of the round, also when the demand asked for
+nobody there, or for fewer, and with other hours. It needs a reason. **It is not
+demand**, so the plan can still be read: "10 pedidas, mais 1 à mão" (`totais` in
+`quadro`). It is for that person, and is gone when they leave it. If the demand
+has a free place there that fits them, they get that one instead.
+
+### Whoever is left
+
+On a day with [a default activity](#the-default-activity-of-a-day), HR can put
+there everybody who has nothing to do. `quemSobrou` shows the names first, and
+who can come but does not go there, with the reason: they come only part of the
+day, or are kept away from it. `colocarQuemSobrou` places the ones HR chose.
+
+It also serves who was called from the waitlist. These places are stored like any
+other, and changing the default later moves nobody.
+
+### In the middle of a day
+
+Ana works in Segurança in the morning, and at noon HR moves her to Enduro. When a
+place has already begun, HR says until when she was there. The answer comes filled
+in with the time now (`ate_sugerido`), so it is one touch.
+
+| HR says | Her page | Her history |
+|---|---|---|
+| "até 12:00" | Segurança 08:00–12:00, already done, and Enduro from 12:00 | both |
+| "não esteve lá" | Enduro | only Enduro |
+
+Nothing is asked about a place that has not begun. If she goes home, her page
+keeps what she did, and there is nothing to answer about that day.
 
 ### Sending it, and the answers
 
@@ -789,8 +847,9 @@ already given keep the old one. Roles given in any other way are never touched.
 ### After the event
 
 `historicoAlocacao->gravar` writes one fact in each person's history for each
-activity and day, as `alocado`: our records say so, and nobody checked. Somebody
-recorded as absent is left out. Doing it again only adds what is missing. A
+activity and day, as `alocado`: our records say so, and nobody checked. Who
+changed places during a day has a fact for each one. Somebody recorded as absent
+is left out. Doing it again only adds what is missing. A
 fact that a person corrected or cancelled does not come back.
 
 ## The result of a round
@@ -1991,10 +2050,12 @@ What a definition of rules looks like is in [Rules](#rules).
 
 | Page | Service |
 |---|---|
-| the timetable: who is on each line, what is missing, what is not right | `alocacoes->quadro` |
+| the timetable: who is on each line, what is missing, what is not right, and the totals | `alocacoes->quadro`. `tipo` of a line: `pedida`, `mao` (an extra place) or `padrao`, whose `quantidade` may be null |
 | the people: their days, and who has a free one | `alocacoes->pessoas` |
 | who could go on a line | `alocacoes->quemPode` |
-| put, move, take off | `alocacoes->colocar`, `mover`, `tirar`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` and a reason |
+| any change | `alocacoes->colocar`, `mover`, `tirar`, `trocar`, `substituir`: see [below](#changing-the-allocation) |
+| who is left on a day, for the default activity | `alocacoes->quemSobrou($rodadaId, $dia, $user)`, then `colocarQuemSobrou` with the ids HR ticked |
+| every place a person had | `alocacoes->mudancas` |
 | the WhatsApp group and the note of each activity, for HR and who leads it | `orientacoes->listar($rodadaId, $user)`: only the activities they may write in, with their own `whatsapp` and `nota`, and in `vale` what the people there read. `orientacoes->salvar($atividadeId, $whatsapp, $nota, $user)` writes both; null: none of its own |
 | suggestions for the empty places | `alocacoes->sugerir`, then `aceitar` with the ones HR ticked |
 | before sending: who would read what, and what changed | `enviosAlocacao->resumo`, `previa` |
@@ -2007,6 +2068,43 @@ What a definition of rules looks like is in [Rules](#rules).
 
 In these, the states of a round are the internal ones: never send them to the
 person's page.
+
+#### Changing the allocation
+
+The five changes, and `colocarQuemSobrou`, take where to go (`Lugar`) and how
+(`Mudanca`), and answer the same.
+
+```php
+Lugar::linha($demandaId)                              // a place of the demand
+Lugar::atividade($atividadeId, $dia, '08:00', '12:00') // any activity; without hours, the normal day
+Lugar::padrao($dia)                                   // the default activity of that day
+Lugar::nenhum()                                       // only to take somebody off
+
+$previa = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, ensaio: true));
+$feito = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, $motivo, mesmoAssim: true,
+    avisar: true, trabalhouAte: [$ana => '12:00'], impressao: $previa['impressao']));
+```
+
+1. **Ask first** with `ensaio: true`. Nothing is saved.
+2. **Show it.** For each one in `pessoas`: `mudancas`, what this step changes, and
+   `outras_mudancas`, what they were never told. A day has `feito`, what is already
+   done, beside `atividades`.
+3. **Ask only what is needed:**
+
+   | In the answer | Ask |
+   |---|---|
+   | `confirmar` is not empty (of each person, also in `pessoas`) | if HR does it all the same: `mesmoAssim`, and a reason |
+   | `a_mao` is true | a reason. The page may offer a few ready ones, and free text |
+   | `ate_sugerido` of a person is not null | until when they worked there, with this hour filled in: `trabalhouAte: [$id => 'HH:MM']`, or `false` when they did not |
+
+4. **Send it again**, with `impressao`. `Recusado::DESATUALIZADO`: something
+   changed, so begin again.
+5. **Look at `salvou`.** With `avisar`, it is false when somebody cannot be told:
+   nothing was saved, and `nao_avisa` of each person says why. To save without telling
+   them, send again with their ids in `semAvisar`.
+6. **`avisada`** says who was told. Offer their WhatsApp button, with `telefone`.
+
+Changing needs `voluntario.manage`, and `avisar` needs `voluntario.approve` too.
 
 `motivo` is what HR writes for itself, and `mensagem` is what the person reads.
 Label the two fields so that nobody mixes them up.
