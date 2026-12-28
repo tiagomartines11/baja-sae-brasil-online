@@ -80,7 +80,7 @@ final class UnknownVariables
                     $seen = true;
                 }
                 if ($seen && $slot->path[0] !== 'tiebreak') {
-                    $later[$key] = 'is a column at or to the right of this one: columns are worked out left to right, so here it is still empty';
+                    $later[$key] = ['reason' => 'column'];
                 } else {
                     $known[$key] = true;
                 }
@@ -153,12 +153,12 @@ final class UnknownVariables
                 default => $fields + $vars + $minMax + $totals + $positions,
             };
             if ($group === 'posicoes') {
-                $later = array_fill_keys(array_keys($totals + $positions), 'is a Total or a posicoes: a posicoes formula only sees the input fields, the vars and the min_max, so here it is empty');
+                $later = array_fill_keys(array_keys($totals + $positions), ['reason' => 'total']);
             } else {
                 [$ready, $later] = self::sameGroup($orders[$group], $group, (string)$name);
                 $known += $ready;
                 if ($group === 'vars') {
-                    $later += array_fill_keys(array_keys($minMax), 'is a min_max: they are worked out after the vars, so here it is empty');
+                    $later += array_fill_keys(array_keys($minMax), ['reason' => 'min_max']);
                 }
             }
             array_push($findings, ...self::findings($slot, $known, $later));
@@ -168,9 +168,9 @@ final class UnknownVariables
 
     /**
      * The other formulas of the same group, for the formula $name: those it
-     * can use, and those still empty when it runs, with the reason.
+     * can use, and those still empty when it runs, with why (whyEmpty()).
      *
-     * @return array{array<string, true>, array<string, string>}
+     * @return array{array<string, true>, array<string, array<string, mixed>>}
      */
     private static function sameGroup(FormulaOrder $order, string $group, string $name): array
     {
@@ -183,17 +183,17 @@ final class UnknownVariables
         $later = [];
         foreach (array_diff($order->names, $ready) as $other) {
             $later[$other] = match (true) {
-                $other === $name => 'is this formula itself: it has no value yet while it is worked out, so here it is empty',
-                in_array($other, $circle, true) => 'and this formula need each other (' . implode(', ', array_map(fn($one) => '$' . $one, $circle)) . ' go round in a circle), so neither can be first, and here it is empty',
-                default => 'is worked out after this one: a ' . $group . ' formula that cannot be read keeps its old place, since nothing is known about what it uses, so here it is empty',
+                $other === $name => ['reason' => 'itself'],
+                in_array($other, $circle, true) => ['reason' => 'circle', 'circle' => $circle],
+                default => ['reason' => 'unreadable', 'group' => $group],
             };
         }
         return [array_fill_keys($ready, true), $later];
     }
 
     /**
-     * @param array<string, true>   $known
-     * @param array<string, string> $later why each is still empty here
+     * @param array<string, true> $known
+     * @param array<string, array<string, mixed>> $later why each is still empty here
      * @return list<Finding>
      */
     private static function findings(FormulaSlot $slot, array $known, array $later): array
@@ -208,23 +208,32 @@ final class UnknownVariables
             if (isset($known[$variable])) {
                 continue;
             }
-            $detail = '$' . $variable . ' ' . ($later[$variable]
-                ?? 'is given by nothing here, so it is empty for every team' . self::lookAlike($variable, $known));
-            $findings[] = new Finding(Finding::UNKNOWN_VARIABLE, $slot->where, $detail, $slot->formula, slot: $slot);
+            $facts = ['variable' => $variable] + ($later[$variable] ?? ['reason' => 'unknown', 'similar' => self::similar($variable, $known)]);
+            $findings[] = new Finding(Finding::UNKNOWN_VARIABLE, $slot->where, '$' . $variable . ' ' . self::whyEmpty($facts), $slot->formula, slot: $slot, facts: $facts);
         }
         return $findings;
     }
 
-    /** " (there is $ACEMIN; names care about case)": a known name that differs only in case. */
-    private static function lookAlike(string $variable, array $known): string
+    /** @param array<string, mixed> $facts */
+    private static function whyEmpty(array $facts): string
     {
-        $close = [];
-        foreach (array_keys($known) as $name) {
-            if (strcasecmp((string)$name, $variable) === 0) {
-                $close[] = '$' . $name;
-            }
-        }
-        return $close === [] ? '' : ' (there is ' . implode(', ', $close) . '; names care about case)';
+        $names = static fn(array $list): string => implode(', ', array_map(static fn(string $name): string => '$' . $name, $list));
+        return match ($facts['reason']) {
+            'column' => 'is a column at or to the right of this one: columns are worked out left to right, so here it is still empty',
+            'total' => 'is a Total or a posicoes: a posicoes formula only sees the input fields, the vars and the min_max, so here it is empty',
+            'min_max' => 'is a min_max: they are worked out after the vars, so here it is empty',
+            'itself' => 'is this formula itself: it has no value yet while it is worked out, so here it is empty',
+            'circle' => 'and this formula need each other (' . $names($facts['circle']) . ' go round in a circle), so neither can be first, and here it is empty',
+            'unreadable' => 'is worked out after this one: a ' . $facts['group'] . ' formula that cannot be read keeps its old place, since nothing is known about what it uses, so here it is empty',
+            'unknown' => 'is given by nothing here, so it is empty for every team'
+                . ($facts['similar'] === [] ? '' : ' (there is ' . $names($facts['similar']) . '; names care about case)'),
+        };
+    }
+
+    /** @return list<string> the known names that differ from $variable only in case */
+    private static function similar(string $variable, array $known): array
+    {
+        return array_values(array_filter(array_map('strval', array_keys($known)), static fn(string $name): bool => strcasecmp($name, $variable) === 0));
     }
 
     /**

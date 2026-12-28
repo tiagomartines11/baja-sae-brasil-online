@@ -6,6 +6,7 @@ namespace Baja\Api\App;
 use Baja\Api\Resultados\Query;
 use Baja\Juiz\Inicio;
 use Baja\Model\Evento;
+use Baja\Model\User;
 use Baja\Url;
 
 /**
@@ -65,7 +66,15 @@ final class HomeEndpoint
             'event' => $evento === null ? null : self::event($evento),
             'events' => array_map(self::event(...), $eventos),
             'items' => $items,
+            // Whether /configurar has something for this person in this event.
+            'can_configure' => $evento !== null && ConfigEndpoints::mayConfigure($user, (string) $evento->getEventoId()),
         ];
+    }
+
+    /** @return list<array<string, mixed>> the events this person has a role in, newest first */
+    public static function events(User $user): array
+    {
+        return array_map(self::event(...), Inicio::eventos($user));
     }
 
     /** @return array<string, mixed> named as in the results API */

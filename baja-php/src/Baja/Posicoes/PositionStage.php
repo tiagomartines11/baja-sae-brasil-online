@@ -31,8 +31,11 @@ final class PositionStage
      *
      * @param iterable<Input> $inputs the prova's inputs, each with its team
      *                                (as workOutPoints() selects them)
+     * @param ?callable(string): array<int|string, int> $external the
+     *        positions in another resultado, by its id, for whoever works
+     *        an event out in memory; without it, those of the stored points
      */
-    public static function apply(Prova $prova, iterable $inputs): void
+    public static function apply(Prova $prova, iterable $inputs, ?callable $external = null): void
     {
         $specs = PositionSpec::allOf($prova->getParams());
         if ($specs === []) {
@@ -57,10 +60,11 @@ final class PositionStage
             return;  // no team to give a position to
         }
 
+        $external ??= static fn(string $resultadoId): array => ExternalPositions::ofResultado((string)$prova->getEventoId(), $resultadoId);
         $positions = [];
         foreach ($specs as $spec) {
             $positions[$spec->name] = $spec->isExternal()
-                ? ExternalPositions::ofResultado((string)$prova->getEventoId(), (string)$spec->resultadoId())
+                ? $external((string)$spec->resultadoId())
                 : InternalPositions::rank($spec, $teams);
         }
 
