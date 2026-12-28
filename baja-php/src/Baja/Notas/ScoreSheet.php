@@ -121,8 +121,14 @@ final class ScoreSheet
         return $statement->fetchAll(\PDO::FETCH_ASSOC);
     }
 
-    /** @param Field[] $fields @return array<string, mixed> */
-    private static function stored(?string $kind, array $fields, array $row): array
+    /**
+     * A row of `input` as the form shows it.
+     *
+     * @param Field[] $fields
+     * @param array{dados: ?string, versao: int|string} $row
+     * @return array<string, mixed>
+     */
+    public static function stored(?string $kind, array $fields, array $row): array
     {
         $values = (array) json_decode((string) ($row['dados'] ?? ''), true);
         $entries = [];
