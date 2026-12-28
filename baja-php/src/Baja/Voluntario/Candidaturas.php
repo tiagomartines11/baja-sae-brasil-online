@@ -21,13 +21,45 @@ final class Candidaturas
     {
     }
 
-    /** The first state of a new candidacy. */
-    public function inscrever(int $inscricaoId, int $rodadaId): int
+    /** The first state of a new candidacy. @param string $origem pessoa, or rh, with the reason and who (Inclusoes) */
+    public function inscrever(int $inscricaoId, int $rodadaId, string $origem = 'pessoa', ?string $motivo = null, ?int $autorId = null): int
     {
         $agora = $this->relogio->now()->format('Y-m-d H:i:s');
         $id = $this->banco->inserir('voluntario_candidatura', ['inscricao_id' => $inscricaoId, 'rodada_id' => $rodadaId, 'estado' => EstadoCandidatura::INSCRITO->value, 'criado_em' => $agora]);
-        $this->banco->inserir('voluntario_candidatura_mudanca', ['candidatura_id' => $id, 'para' => EstadoCandidatura::INSCRITO->value, 'origem' => 'pessoa', 'criado_em' => $agora]);
+        $this->banco->inserir('voluntario_candidatura_mudanca', ['candidatura_id' => $id, 'para' => EstadoCandidatura::INSCRITO->value, 'origem' => $origem, 'motivo' => $motivo, 'autor_id' => $autorId, 'criado_em' => $agora]);
         return $id;
+    }
+
+    /**
+     * Another event with the same days, which they signed up to and did not
+     * leave. Nobody can be at two, also when HR lets them in.
+     *
+     * Only what the person may know counts: a refusal that HR did not publish
+     * still stops them, or it would tell them.
+     *
+     * @param int[] $registros every record of the person
+     * @param int[] $rodadas the ones they are entering now
+     * @return array{nome: string, inicio: string, fim: string}|null
+     */
+    public function nosMesmosDias(int $campanhaId, array $registros, array $rodadas): ?array
+    {
+        foreach ($rodadas === [] ? [] : $this->banco->linhas(
+            "SELECT c.nome, r.inicio, r.fim, r.resultado_publicado_em, d.estado FROM voluntario_candidatura d JOIN voluntario_inscricao i USING (inscricao_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c ON c.campanha_id = i.campanha_id
+             WHERE i.campanha_id <> ? AND i.estado = 'enviada' AND r.conclusao = 'presenca' AND i.pessoa_id IN (" . Banco::marcas($registros) . ")
+               AND EXISTS (SELECT 1 FROM voluntario_rodada n WHERE n.rodada_id IN (" . Banco::marcas($rodadas) . ") AND n.conclusao = 'presenca' AND n.inicio <= r.fim AND n.fim >= r.inicio) ORDER BY r.inicio, d.candidatura_id",
+            [$campanhaId, ...$registros, ...$rodadas]
+        ) as $o) {
+            if (!in_array(EstadoPublico::de(EstadoCandidatura::from($o['estado']), $o['resultado_publicado_em'] !== null), [EstadoPublico::DESISTIU, EstadoPublico::RECUSADO, EstadoPublico::NAO_ELEGIVEL], true)) {
+                return array_intersect_key($o, ['nome' => 0, 'inicio' => 0, 'fim' => 0]);
+            }
+        }
+        return null;
+    }
+
+    /** Somebody who left: had HR refused them before that? Then leaving does not undo it. */
+    public function recusadaAntesDeDesistir(int $candidaturaId): bool
+    {
+        return $this->banco->valor("SELECT de FROM voluntario_candidatura_mudanca WHERE candidatura_id = ? AND para = 'desistiu' ORDER BY mudanca_id DESC LIMIT 1", [$candidaturaId]) === EstadoCandidatura::RECUSADO->value;
     }
 
     /**
@@ -78,8 +110,7 @@ final class Candidaturas
     {
         $this->banco->transacao(function () use ($candidaturaId): void {
             $this->banco->linha('SELECT estado FROM voluntario_candidatura WHERE candidatura_id = ? FOR UPDATE', [$candidaturaId]);
-            $antes = $this->banco->valor("SELECT de FROM voluntario_candidatura_mudanca WHERE candidatura_id = ? AND para = 'desistiu' ORDER BY mudanca_id DESC LIMIT 1", [$candidaturaId]);
-            if ($antes !== EstadoCandidatura::RECUSADO->value) {
+            if (!$this->recusadaAntesDeDesistir($candidaturaId)) {
                 $this->mudar($candidaturaId, EstadoCandidatura::INSCRITO, 'pessoa');
                 return;
             }

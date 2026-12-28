@@ -131,7 +131,9 @@ final class Retencao
         return $this->banco->executar('DELETE e FROM voluntario_envio e WHERE e.item_id IS NOT NULL AND ' . self::FIM . ' < ?', [$antesDe])
             // Which days they were told, and that they confirmed, stay. Why somebody could not come may be about their health.
             + $this->banco->executar('UPDATE voluntario_alocacao_resposta a JOIN voluntario_alocacao_envio v USING (envio_id) JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id)
-                SET a.comentario = NULL WHERE a.comentario IS NOT NULL AND r.fim < ?', [$antesDe]);
+                SET a.comentario = NULL WHERE a.comentario IS NOT NULL AND r.fim < ?', [$antesDe])
+            // And what HR wrote to them, which may answer it.
+            + $this->banco->executar('UPDATE voluntario_alocacao_envio v JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) SET v.mensagem = NULL WHERE v.mensagem IS NOT NULL AND r.fim < ?', [$antesDe]);
     }
 
     private function inscricao(string $antesDe): int

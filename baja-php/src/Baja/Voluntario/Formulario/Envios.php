@@ -37,7 +37,7 @@ final class Envios
     /** A sensitive answer given by fewer people than this is only counted under "outros". */
     public const RARA = 5;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Textos $textos, private AcessoPessoa $acesso, private SigilosasGuardadas $guardadas, private SigilosasPorLugar $porLugar)
+    public function __construct(private Banco $banco, private Clock $relogio, private Textos $textos, private AcessoPessoa $acesso, private SigilosasGuardadas $guardadas, private SigilosasPorLugar $porLugar, private NomesCozinha $nomes)
     {
     }
 
@@ -55,6 +55,7 @@ final class Envios
             $deQuem = array_values($dono->colunas());
             // Locked: two clicks at once must not leave two drafts.
             $pessoaId = (int) $this->banco->valor('SELECT pessoa_id FROM voluntario_inscricao WHERE inscricao_id = ? FOR UPDATE', [$dono->inscricaoId]);
+            $nomeados = $rascunho ? [] : $this->nomeados($dono->inscricaoId);
             $this->banco->executar("DELETE e FROM voluntario_envio e WHERE {$dono->condicao('e')} AND e.estado = 'rascunho'", $deQuem);
             if (!$rascunho) {
                 $this->banco->executar("DELETE s FROM voluntario_resposta_sigilosa s JOIN voluntario_envio e USING (envio_id) WHERE {$dono->condicao('e')}", $deQuem);
@@ -69,6 +70,11 @@ final class Envios
                 if ($p['sensivel']) {
                     if ($valor !== null || !$rascunho) {
                         $this->guardarSigilosa($envioId, $p['pergunta_id'], $valor, $agora);
+                        foreach (is_string($valor) ? $nomeados : [] as $n) {
+                            if ([$n['codigo'], $n['valor']] === [$p['codigo'], $valor]) { // The same words, only confirmed: HR does not have to name them again.
+                                $this->nomes->guardar($envioId, $p['pergunta_id'], $n['nomes'], $n['autor_id'], $n['criado_em']);
+                            }
+                        }
                     }
                     if ($valor !== null && !$rascunho) {
                         $this->textos->registrar($pessoaId, $p['texto']['texto_id'], 'consentimento', $dono->inscricaoId);
@@ -250,6 +256,73 @@ final class Envios
     }
 
     /**
+     * Every sensitive answer about this round, of the people in it. For the
+     * kitchen (Voluntario\Cozinha), which has checked that they have a place
+     * and who is asking, and writes the reading down.
+     *
+     * @param array<int, int> $pessoas candidacy => person, the surviving record
+     * @return array<int, array<string, array{envio_id: int, pergunta_id: int, tipo: string, enunciado: string, opcoes: list<array{codigo: string, rotulo: string, abre: ?string}>, valor: mixed, confirmada: bool}>>
+     *         candidacy => question code => their answer: the item's, or else what they said when they signed up. Blanks too (valor null). opcoes: all the question has; abre: the code of the question where they write what it is, for an option such as "Outra"
+     */
+    public function daRodada(int $campanhaId, int $rodadaId, array $pessoas): array
+    {
+        if ($pessoas === []) {
+            return [];
+        }
+        $candidaturas = array_flip($pessoas);
+        $linhas = $this->banco->linhas(
+            Pessoas::donoDe(array_values($pessoas)) . ' SELECT d.raiz, e.item_id, s.envio_id, s.pergunta_id, s.valor_cifrado, p.codigo, p.tipo, p.enunciado FROM voluntario_envio e JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id)
+                 JOIN voluntario_resposta_sigilosa s USING (envio_id) JOIN voluntario_pergunta p USING (pergunta_id)
+             WHERE i.campanha_id = ? AND e.estado = \'enviado\' AND (e.item_id IS NULL OR e.candidatura_id IN (' . Banco::marcas($pessoas) . ')) ORDER BY e.item_id IS NULL, s.envio_id DESC, p.ordem',
+            [$campanhaId, ...array_keys($pessoas)]
+        );
+        $serve = array_flip($this->porLugar->daRodada($campanhaId, $rodadaId, array_values(array_unique(array_column($linhas, 'codigo')))));
+        $opcoes = $abre = [];
+        $perguntas = array_values(array_unique(array_column($linhas, 'pergunta_id')));
+        // From the form and not from the answers: with no text there, "Outra" would look like something to cook for.
+        foreach ($perguntas === [] ? [] : $this->banco->linhas(
+            "SELECT p.pergunta_id, t.codigo, t.so_se FROM voluntario_pergunta p JOIN voluntario_pergunta t ON t.versao_id = p.versao_id AND t.sensivel = 1 AND t.tipo IN ('texto_curto', 'texto_longo') AND JSON_UNQUOTE(JSON_EXTRACT(t.so_se, '$.pergunta')) = p.codigo
+             WHERE p.pergunta_id IN (" . Banco::marcas($perguntas) . ')', $perguntas
+        ) as $t) {
+            $abre[(int) $t['pergunta_id']] = ($abre[(int) $t['pergunta_id']] ?? []) + array_fill_keys(json_decode($t['so_se'], true, 8, JSON_THROW_ON_ERROR)['um_de'] ?? [], $t['codigo']);
+        }
+        foreach ($perguntas === [] ? [] : $this->banco->linhas('SELECT pergunta_id, codigo, rotulo FROM voluntario_pergunta_opcao WHERE pergunta_id IN (' . Banco::marcas($perguntas) . ') ORDER BY ordem', $perguntas) as $o) {
+            $opcoes[(int) $o['pergunta_id']][] = ['codigo' => $o['codigo'], 'rotulo' => $o['rotulo'], 'abre' => $abre[(int) $o['pergunta_id']][$o['codigo']] ?? null];
+        }
+        $respostas = $daInscricao = [];
+        foreach ($linhas as $l) {
+            $candidaturaId = $candidaturas[(int) $l['raiz']];
+            $confirmada = $l['item_id'] !== null;
+            $daInscricao[$candidaturaId] ??= $confirmada ? null : $l['envio_id']; // Of two sign-ups (two records joined), only the newest.
+            if (isset($serve[$l['codigo']]) && !isset($respostas[$candidaturaId][$l['codigo']]) && ($confirmada || $daInscricao[$candidaturaId] === $l['envio_id'])) {
+                $respostas[$candidaturaId][$l['codigo']] = [
+                    'envio_id' => (int) $l['envio_id'], 'pergunta_id' => (int) $l['pergunta_id'], 'tipo' => $l['tipo'], 'enunciado' => $l['enunciado'],
+                    'opcoes' => $opcoes[(int) $l['pergunta_id']] ?? [], 'valor' => $this->decifrar($l), 'confirmada' => $confirmada,
+                ];
+            }
+        }
+        return $respostas;
+    }
+
+    /** The kitchen's names of the answers of this form. For the person's copy of their data. @return array<string, list<string>> by question code */
+    public function nomesDaCozinha(int $envioId): array
+    {
+        $nomes = $this->nomes->ler([$envioId])[$envioId] ?? [];
+        $codigos = $nomes === [] ? [] : array_column($this->banco->linhas('SELECT pergunta_id, codigo FROM voluntario_pergunta WHERE pergunta_id IN (' . Banco::marcas($nomes) . ')', array_keys($nomes)), 'codigo', 'pergunta_id');
+        return $nomes === [] ? [] : array_combine(array_map(static fn(int $id) => $codigos[$id], array_keys($nomes)), $nomes);
+    }
+
+    /** @return list<array{codigo: string, valor: mixed, nomes: list<string>, autor_id: ?int, criado_em: string}> the texts of this sign-up that HR gave names to */
+    private function nomeados(int $inscricaoId): array
+    {
+        return array_map(fn(array $l) => ['codigo' => $l['codigo'], 'valor' => $this->decifrar($l), 'nomes' => $this->nomes->ler([(int) $l['envio_id']])[(int) $l['envio_id']][(int) $l['pergunta_id']], 'autor_id' => $l['autor_id'] === null ? null : (int) $l['autor_id'], 'criado_em' => $l['criado_em']], $this->banco->linhas(
+            'SELECT s.envio_id, s.pergunta_id, s.valor_cifrado, p.codigo, k.autor_id, k.criado_em FROM voluntario_cozinha_nome k JOIN voluntario_resposta_sigilosa s USING (envio_id, pergunta_id) JOIN voluntario_pergunta p USING (pergunta_id)
+             JOIN voluntario_envio e USING (envio_id) WHERE e.inscricao_id = ?',
+            [$inscricaoId]
+        ));
+    }
+
+    /**
      * What this form has that a page never gets back: the sensitive answers.
      * Only for Rascunhos, to keep them when the same person saves again.
      *
@@ -346,6 +419,7 @@ final class Envios
 
     private function guardarSigilosa(int $envioId, int $perguntaId, #[\SensitiveParameter] mixed $valor, string $agora): void
     {
+        $this->nomes->apagar($envioId, $perguntaId); // They were of the answer before.
         $this->banco->executar(
             'INSERT INTO voluntario_resposta_sigilosa (envio_id, pergunta_id, valor_cifrado, criado_em) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE valor_cifrado = VALUES(valor_cifrado)',
             [$envioId, $perguntaId, Cifra::fechar([$envioId, $perguntaId], $valor), $agora]

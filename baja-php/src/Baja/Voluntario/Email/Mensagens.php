@@ -12,6 +12,7 @@ use Baja\Url;
 use Baja\Voluntario\Campanhas;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Itens;
+use Baja\Voluntario\MarcasInclusao;
 use Baja\Voluntario\Publicos;
 
 /**
@@ -37,7 +38,7 @@ final class Mensagens
     public const PAGINA_INICIAL = '/voluntarios';
     public const PAGINA_EMAIL = '/perfil/email';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos, private MarcasInclusao $marcas)
     {
     }
 
@@ -123,6 +124,7 @@ final class Mensagens
             case Modelos::RESULTADO_SELECIONADO:
             case Modelos::RESULTADO_PUBLICADO:
             case Modelos::ALOCACAO:
+            case Modelos::INCLUSAO:
                 $c = $this->banco->linha('SELECT c.estado, r.nome FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) WHERE c.candidatura_id = ?', [$linha['candidatura_id']]);
                 $estado = EstadoCandidatura::tryFrom((string) ($c['estado'] ?? ''));
                 if ($estado === null || $estado === EstadoCandidatura::DESISTIU) {
@@ -132,13 +134,31 @@ final class Mensagens
                 if (in_array($estado, EstadoCandidatura::COM_LUGAR, true) !== ($modelo['codigo'] !== Modelos::RESULTADO_PUBLICADO)) {
                     return 'resultado_mudou';
                 }
-                if ($modelo['codigo'] === Modelos::ALOCACAO && $this->banco->valor("SELECT 1 FROM voluntario_email WHERE modelo_id = ? AND candidatura_id = ? AND email_fila_id > ? LIMIT 1", [$linha['modelo_id'], $linha['candidatura_id'], $linha['email_fila_id']]) !== null) {
-                    return 'ha_outro_mais_novo'; // HR sent twice in a few minutes: the page only shows the last one.
+                if ($modelo['codigo'] === Modelos::ALOCACAO) {
+                    $valores['mensagem'] = $this->mensagemDoRh($linha);
+                    if ($valores['mensagem'] === '' && $this->banco->valor("SELECT 1 FROM voluntario_email WHERE modelo_id = ? AND candidatura_id = ? AND email_fila_id > ? LIMIT 1", [$linha['modelo_id'], $linha['candidatura_id'], $linha['email_fila_id']]) !== null) {
+                        return 'ha_outro_mais_novo'; // HR sent twice in a few minutes: the page only shows the last one. With words of HR in it, this one goes too.
+                    }
                 }
                 $valores['rodada'] = $c['nome'];
+                if ($modelo['codigo'] === Modelos::INCLUSAO) {
+                    if ($this->marcas->completou($registros, (string) $campanha['programa_id'])) {
+                        return 'ja_completou';
+                    }
+                    $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::INCLUSAO, (int) $linha['campanha_id']);
+                    $linkId = $link['link_id'];
+                    $valores['link'] = self::comSegredo(self::PAGINA_ENTRAR, $link['segredo']);
+                    $valores['validade'] = $link['expira_em']->format('d/m/Y H:i');
+                }
                 break;
         }
         return ['para' => $email['email'], 'remetente' => $remetente, 'link_id' => $linkId, 'pendente_id' => $linha['pendente_id'] === null ? null : (int) $linha['pendente_id']] + $this->modelos->preencher((int) $linha['modelo_id'], $valores);
+    }
+
+    /** What HR wrote to the person with the version this e-mail is about, or ''. The queue's key says which version (EnviosAlocacao::mandar). Never the reason of the change, which is somewhere else and only for HR. */
+    private function mensagemDoRh(array $linha): string
+    {
+        return (string) $this->banco->valor('SELECT mensagem FROM voluntario_alocacao_envio WHERE envio_id = ? AND candidatura_id = ?', [(int) substr($linha['chave'], strlen('alocacao:')), $linha['candidatura_id']]);
     }
 
     /** The message did not go: the link in it opens nothing. */

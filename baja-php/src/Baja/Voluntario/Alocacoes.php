@@ -15,6 +15,7 @@ use Baja\Voluntario\Alocacao\Mudanca;
 use Baja\Voluntario\Alocacao\Plano;
 use Baja\Voluntario\Alocacao\Retrato;
 use Baja\Voluntario\Alocacao\Retratos;
+use Baja\Voluntario\Alocacao\Versoes;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Motor;
 use Closure;
@@ -48,12 +49,12 @@ use DateTimeImmutable;
  * is published.
  *
  * @phpstan-type Feito array{salvou: bool, impressao: string, agora: string, confirmar: string[], a_mao: bool, pessoas: list<array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, foto: ?string,
- *         antes: list<array>, agora: list<array>, mudancas: list<array>, outras_mudancas: list<array>, confirmar: string[], ate_sugerido: ?string, avisada: bool, nao_avisa: ?string}>}
+ *         antes: list<array>, agora: list<array>, mudancas: list<array>, outras_mudancas: list<array>, confirmar: string[], ate_sugerido: ?string, a_avisar: bool, avisada: bool, nao_avisa: ?string}>}
  *         salvou: false in an ensaio, and also when $avisar was asked and somebody cannot be told: then nothing was saved, and nao_avisa says who and why. Send again with them in $semAvisar.
  *         impressao: to send back. agora: the hour on our clock, "HH:MM". confirmar: what HR has to confirm; empty: nothing. a_mao: it makes an extra place, so a reason is required.
  *         pessoas: everybody it touches. antes and agora: all of their days, before and after, as they would read them (see MinhaAlocacao::ler()). mudancas: the days this step changes, and outras_mudancas, the ones that changed before and they were
  *         never told: a new version tells them both. confirmar: what is about this person. ate_sugerido: the place they leave has started, so ask until when they worked there, with this hour filled in; null: do not ask.
- *         avisada: they were sent a new version. nao_avisa: why they cannot be; null also when what they read did not change
+ *         a_avisar: telling them would send a new version. Only then may they have a message (Mudanca::$mensagens). avisada: they were sent a new version. nao_avisa: why they cannot be; null also when what they read did not change
  */
 final class Alocacoes
 {
@@ -65,12 +66,13 @@ final class Alocacoes
      * The whole round on one page, by day and hour. Not in pages: it is the timetable.
      *
      * @return array{linhas: list<array{demanda_id: int, tipo: string, dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{atividade_id: int, codigo: string, nome: string}>, quantidade: ?int, faltam: int,
-     *             pessoas: list<array{candidatura_id: int, nome: string, apelido: ?string, avisos: string[], impede: bool}>}>,
+     *             pessoas: list<array{candidatura_id: int, nome: string, apelido: ?string, incluida: ?array, avisos: string[], impede: bool}>}>,
      *         faltam: list<array{dia: ?string, atividade_id: int, atividade: string, faltam: int}>,
      *         totais: list<array{dia: ?string, atividade_id: int, atividade: string, pedidas: int, ocupadas: int, a_mao: int, no_padrao: int}>, pessoas: int, sem_lugar: int}
      *         tipo: pedida (the demand), mao (an extra place for one person) or padrao (the default activity of the day; quantidade is its maximum, or null). A default of before is here while somebody is on it.
      *         totais: "20 pedidas, mais 1 à mão, mais 14 no lugar padrão". pedidas and ocupadas: places of the demand, and how many of them have somebody. a_mao and no_padrao: people. A line of two activities counts in both
      *         avisos: what is not right now, in words, also when it became so after they were put there. impede: one of them can no longer be confirmed, so they must be moved.
+     *         incluida: HR put them in the round without a sign-up: quem, quando, motivo and falta_completar, see MarcasInclusao; null: they signed up.
      *         faltam: places nobody has, by day and activity; a line of two activities counts in both. pessoas: with a place in the round. sem_lugar: of these, on no line
      */
     public function quadro(int $rodadaId, User $leitor): array
@@ -83,7 +85,7 @@ final class Alocacoes
             foreach ($retrato->lugares()[$id] ?? [] as $demandaId) {
                 $impede = $retrato->impede($id, $demandaId);
                 $naLinha[$demandaId][] = [
-                    'candidatura_id' => $id, 'nome' => $gente[$id]['nome'], 'apelido' => $gente[$id]['apelido'],
+                    'candidatura_id' => $id, 'nome' => $gente[$id]['nome'], 'apelido' => $gente[$id]['apelido'], 'incluida' => $gente[$id]['incluida'],
                     'avisos' => [...array_filter([$impede]), ...$retrato->avisos($id, $demandaId)], 'impede' => $impede !== null,
                 ];
             }
@@ -119,7 +121,7 @@ final class Alocacoes
      * Everybody with a place in the round.
      *
      * @param array{texto?: string, livre_em?: string, sem_lugar?: bool} $filtros texto: part of the name; livre_em: a day (AAAA-MM-DD) on which they can come and have no line; sem_lugar: on no line at all
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, foto (its code, or null), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), estado (selecionado or confirmado), lugares (demanda_id, tipo, dia, inicio, fim, atividades (names), avisos),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, foto (its code, or null), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank), estado (selecionado or confirmado), incluida (as in quadro()), lugares (demanda_id, tipo, dia, inicio, fim, atividades (names), avisos),
      *         livre (days on which they can come, even if only for some hours, and have no line: dia, periodos (inicio, fim, nota))
      */
     public function pessoas(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -156,7 +158,7 @@ final class Alocacoes
     /**
      * Who could be put on this line: everybody with a place in the round, no line on that day, and nothing that forbids it. Whoever fits comes first, by experience and preference.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, foto, papel, cargo (as in pessoas()), experiencia (events in these activities), preferencia (their place for it, or null), lugares (how many days they have already), avisos (empty: they fit)
+     * @return Pagina each item: candidatura_id, nome, apelido, foto, papel, cargo, incluida (as in pessoas()), experiencia (events in these activities), preferencia (their place for it, or null), lugares (how many days they have already), avisos (empty: they fit)
      */
     public function quemPode(int $demandaId, User $leitor, int $pagina = 1): Pagina
     {
@@ -170,7 +172,7 @@ final class Alocacoes
                 continue;
             }
             $preferencia = Motor::preferencia($linha, $sabe);
-            $quem[] = ['candidatura_id' => $id, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'foto' => $p['foto'], 'papel' => $p['papel'], 'cargo' => $p['cargo'], 'experiencia' => Motor::experiencia($linha, $sabe),
+            $quem[] = ['candidatura_id' => $id, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'foto' => $p['foto'], 'papel' => $p['papel'], 'cargo' => $p['cargo'], 'incluida' => $p['incluida'], 'experiencia' => Motor::experiencia($linha, $sabe),
                 'preferencia' => $preferencia === PHP_INT_MAX ? null : $preferencia, 'lugares' => count($retrato->lugares()[$id] ?? []), 'avisos' => $retrato->avisos($id, $demandaId)];
         }
         $nota = static fn(array $p) => [count($p['avisos']), -$p['experiencia'], $p['preferencia'] ?? PHP_INT_MAX, $p['lugares'], $p['nome'], $p['candidatura_id']];
@@ -268,7 +270,7 @@ final class Alocacoes
      * Who has a place in the round and nothing to do on this day, for the default activity. Show the names, and send the chosen ones to colocarQuemSobrou(). Nothing is saved.
      *
      * @param string $dia AAAA-MM-DD
-     * @return array{demanda_id: int, atividade: string, maximo: ?int, vagas: ?int, cabem: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string}>, nao: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string, motivos: string[]}>, outros_dias: int}
+     * @return array{demanda_id: int, atividade: string, maximo: ?int, vagas: ?int, cabem: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string, incluida: ?array}>, nao: list<array{candidatura_id: int, nome: string, apelido: ?string, foto: ?string, papel: ?array{codigo: string, nome: string}, cargo: ?string, incluida: ?array, motivos: string[]}>, outros_dias: int}
      *         vagas: how many more it takes; null: no maximum. nao: can come on this day and does not go there, and why: only part of the day, for example, or kept away from that activity. HR may still place them one by one, when that is possible.
      *         outros_dias: how many cannot come on this day at all. Both lists by name
      * @throws Recusado ESTADO: the day has no default activity
@@ -288,7 +290,7 @@ final class Alocacoes
                 continue;
             }
             $motivos = [...array_filter([$retrato->impede($id, $linha['demanda_id'])]), ...$retrato->avisos($id, $linha['demanda_id'])];
-            $quem = array_intersect_key($p, array_flip(['candidatura_id', 'nome', 'apelido', 'foto', 'papel', 'cargo']));
+            $quem = array_intersect_key($p, array_flip(['candidatura_id', 'nome', 'apelido', 'foto', 'papel', 'cargo', 'incluida']));
             $vem = array_filter($retrato->pessoa($id)['periodos'] ?? [], static fn(array $q) => $q[0] < $linha['fim'] && $q[1] > $linha['inicio']) !== [];
             match (true) {
                 $motivos === [] => $sobrou['cabem'][] = $quem,
@@ -472,6 +474,7 @@ final class Alocacoes
             $plano = new Plano(clone $antes, $como, $estados, $this->agora());
             $passos($plano);
             $feito = $this->feito($r, $antes, $plano);
+            $mensagens = array_filter(array_map(Versoes::mensagem(...), $como->mensagens), static fn(?string $m) => $m !== null);
             if ($como->ensaio) {
                 return $feito;
             }
@@ -485,11 +488,14 @@ final class Alocacoes
             }
             $plano->gravar($this->banco, $rodadaId);
             $comoEstao = $this->envios->comoEstao($plano->retrato, array_column($avisar, 'candidatura_id'));
-            $mandar = array_filter($avisar, static fn(array $p) => $comoEstao[$p['candidatura_id']]['por_avisar']);
-            if ($mandar !== []) {
-                $this->envios->mandar($r, $plano->retrato, array_column($mandar, 'pessoa_id', 'candidatura_id'), $como->autor);
+            $mandar = array_column(array_filter($avisar, static fn(array $p) => $comoEstao[$p['candidatura_id']]['por_avisar']), 'pessoa_id', 'candidatura_id');
+            if (array_diff_key($mensagens, $mandar) !== []) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'A mensagem só vai junto com um aviso, e uma destas pessoas não vai receber nenhum. Apague a mensagem dela, ou avise essa pessoa também.');
             }
-            return ['salvou' => true, 'pessoas' => array_map(static fn(array $p) => ['avisada' => in_array($p['candidatura_id'], array_column($mandar, 'candidatura_id'), true)] + $p, $feito['pessoas'])] + $feito;
+            if ($mandar !== []) {
+                $this->envios->mandar($r, $plano->retrato, $mandar, $mensagens, $como->autor);
+            }
+            return ['salvou' => true, 'pessoas' => array_map(static fn(array $p) => ['avisada' => isset($mandar[$p['candidatura_id']])] + $p, $feito['pessoas'])] + $feito;
         });
     }
 
@@ -504,7 +510,7 @@ final class Alocacoes
             [$era, $fica] = [$antes->conteudo($id), $plano->retrato->conteudo($id)];
             $pessoas[] = array_intersect_key($gente[$id], array_flip(['candidatura_id', 'pessoa_id', 'nome', 'apelido', 'telefone', 'foto'])) + [
                 'antes' => Conteudo::paraLer($era), 'agora' => Conteudo::paraLer($fica), 'mudancas' => Conteudo::mudancas($era, $fica), 'outras_mudancas' => Conteudo::mudancas($envios[$id]['versao']['conteudo'] ?? [], $era),
-                'confirmar' => $p['confirmar'], 'ate_sugerido' => $p['ate_sugerido'], 'avisada' => false, 'nao_avisa' => $envios[$id]['impede'],
+                'confirmar' => $p['confirmar'], 'ate_sugerido' => $p['ate_sugerido'], 'a_avisar' => $envios[$id]['por_avisar'] && $envios[$id]['impede'] === null, 'avisada' => false, 'nao_avisa' => $envios[$id]['impede'],
             ];
             // Without the hours until which they worked: the clock goes on between the ensaio and the button.
             $conferem[] = [$id, Conteudo::impressao($era), $destinos[$id] ?? [], $p['confirmar'], $envios[$id]['impede']];

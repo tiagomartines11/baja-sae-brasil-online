@@ -10,6 +10,7 @@ use Baja\Voluntario\Cadastros;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\LinhasDemanda;
 use Baja\Voluntario\Fotos;
+use Baja\Voluntario\MarcasInclusao;
 use Baja\Voluntario\Papel;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Regras;
@@ -17,7 +18,7 @@ use Baja\Voluntario\Selecao\Regras;
 /** Reads the allocation of a round, for the services that need it (BAJAAPP-119). It does not ask who wants it. */
 final class Retratos
 {
-    public function __construct(private Banco $banco, private Cadastros $cadastros, private Entrada $entrada, private Regras $regras, private Versoes $versoes, private Fotos $fotos)
+    public function __construct(private Banco $banco, private Cadastros $cadastros, private Entrada $entrada, private Regras $regras, private Versoes $versoes, private Fotos $fotos, private MarcasInclusao $marcas)
     {
     }
 
@@ -66,7 +67,7 @@ final class Retratos
     /**
      * Everybody with a place in the round, also after it is over, by name.
      *
-     * @return array<int, array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, estado: string, cargo: ?string, papel: ?array{codigo: string, nome: string}, foto: ?string}> by candidatura_id. papel: what they are at the event, see Papel. cargo: the name of their rank, on the first day of the round
+     * @return array<int, array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, estado: string, cargo: ?string, papel: ?array{codigo: string, nome: string}, foto: ?string, incluida: ?array{quem: ?string, quando: string, motivo: string, falta_completar: bool}}> by candidatura_id. incluida: HR put them here without a sign-up, see MarcasInclusao. papel: what they are at the event, see Papel. cargo: the name of their rank, on the first day of the round
      */
     public function gente(array $rodada): array
     {
@@ -84,6 +85,7 @@ final class Retratos
             $gente[(int) $p['candidatura_id']] = ['candidatura_id' => (int) $p['candidatura_id'], 'pessoa_id' => (int) $p['pessoa_id'], 'papel' => $papel] + array_diff_key($p, ['cargo_codigo' => 0]);
         }
         $fotos = $this->fotos->codigos(array_column($gente, 'pessoa_id'));
-        return array_map(static fn(array $p) => $p + ['foto' => $fotos[$p['pessoa_id']] ?? null], $gente);
+        $incluidas = $this->marcas->daRodada($rodada);
+        return array_map(static fn(array $p) => $p + ['foto' => $fotos[$p['pessoa_id']] ?? null, 'incluida' => $incluidas[$p['candidatura_id']] ?? null], $gente);
     }
 }

@@ -179,7 +179,7 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
     {
         $foraDaCopia = [
             // Tables. Read by other classes, and checked by value in the test above.
-            'pessoa_documento' => '*', 'voluntario_resposta' => '*', 'voluntario_resposta_item' => '*', 'voluntario_resposta_sigilosa' => '*', 'voluntario_sigilosa_guardada' => '*',
+            'pessoa_documento' => '*', 'voluntario_resposta' => '*', 'voluntario_resposta_item' => '*', 'voluntario_resposta_sigilosa' => '*', 'voluntario_cozinha_nome' => '*', 'voluntario_sigilosa_guardada' => '*',
             // It would tell the person about somebody else.
             'pessoa_duplicata' => '*',
             // The facts the selection read are copies of what is in the other parts.

@@ -91,6 +91,8 @@ final class ExportacaoPessoa
         'Suas inscrições: cada mudança' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", m.criado_em AS "Quando", m.de AS "#De", m.para AS "#Para", m.origem AS "#Por", m.motivo AS "!Motivo"
             FROM voluntario_candidatura_mudanca m JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
             WHERE i.pessoa_id IN ({em}) AND (r.resultado_publicado_em IS NOT NULL OR m.origem IN ("pessoa", "importacao") OR m.para = "desistiu") ORDER BY m.mudanca_id',
+        'Quando a equipe incluiu você sem inscrição' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", n.criado_em AS "Quando", n.motivo AS "!Motivo"
+            FROM voluntario_inclusao n JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) ORDER BY n.inclusao_id',
         'Resultados que ainda não saíram' => 'SELECT DISTINCT k.nome AS "Evento", r.nome AS "Etapa", "O resultado ainda não foi publicado. Depois dele, peça outra cópia." AS "Aviso"
             FROM voluntario_candidatura c JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
             WHERE i.pessoa_id IN ({em}) AND r.resultado_publicado_em IS NULL AND EXISTS (SELECT 1 FROM voluntario_candidatura_mudanca m WHERE m.candidatura_id = c.candidatura_id AND m.origem NOT IN ("pessoa", "importacao")
@@ -108,7 +110,7 @@ final class ExportacaoPessoa
         'Suas atividades no evento' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", e.numero AS "Envio número", e.criado_em AS "Enviado em", IF(JSON_LENGTH(e.conteudo) = 0, "Sem atividades por enquanto", NULL) AS "Aviso",
             d.dia AS "Dia", d.inicio AS "De", d.fim AS "Até", (SELECT GROUP_CONCAT(x.nome ORDER BY x.n SEPARATOR ", ") FROM JSON_TABLE(d.atividades, "$[*]" COLUMNS (n FOR ORDINALITY, nome VARCHAR(255) PATH "$.nome")) x) AS "Atividades",
             (SELECT GROUP_CONCAT(x.nome, ", das ", SUBSTR(x.inicio, 12, 5), " às ", SUBSTR(x.fim, 12, 5) ORDER BY x.n, x.m SEPARATOR "; ") FROM JSON_TABLE(d.feito, "$[*]" COLUMNS (n FOR ORDINALITY, inicio VARCHAR(19) PATH "$.inicio", fim VARCHAR(19) PATH "$.fim", NESTED PATH "$.atividades[*]" COLUMNS (m FOR ORDINALITY, nome VARCHAR(255) PATH "$.nome"))) x) AS "O que você já tinha feito no dia",
-            e.encerrado_em AS "Deixou de valer em"
+            IF(COALESCE(d.n, 1) = 1, e.mensagem, NULL) AS "Mensagem da equipe para você", e.encerrado_em AS "Deixou de valer em"
             FROM voluntario_alocacao_envio e JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id)
             LEFT JOIN JSON_TABLE(e.conteudo, "$[*]" COLUMNS (n FOR ORDINALITY, dia VARCHAR(10) PATH "$.dia", inicio VARCHAR(19) PATH "$.inicio", fim VARCHAR(19) PATH "$.fim", atividades JSON PATH "$.atividades", feito JSON PATH "$.feito")) d ON TRUE
             WHERE i.pessoa_id IN ({em}) ORDER BY e.envio_id, d.n',
@@ -161,6 +163,8 @@ final class ExportacaoPessoa
         'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'medio' => 'Ensino médio', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'confirmada' => 'Confirmou', 'nao_posso' => 'Disse que não pode', 'concorrer' => 'Concorrer com os outros', 'espera' => 'Fim da lista de espera', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',
         'usuario' => 'Equipe de RH', 'desconhecido' => 'Não ficou registrado', 'pessoa.criar' => 'Cadastro criado', 'pessoa.mudar' => 'Cadastro mudado', 'pessoa.unir' => 'Dois cadastros seus viraram um',
         'lider.criar' => 'Você virou líder de uma atividade', 'lider.apagar' => 'Você deixou de ser líder de uma atividade', 'item_pessoa.criar' => 'Item da seleção marcado', 'item_pessoa.mudar' => 'Item da seleção mudado', 'item_pessoa.apagar' => 'Item da seleção desmarcado',
+        'inclusao' => 'Completar o cadastro', 'manual' => 'Escrito pela equipe', 'inclusao.incluir' => 'A equipe incluiu você em um evento, sem inscrição', 'inclusao.reenviar' => 'Mandamos outro link para você completar o cadastro',
+        'cozinha.nomear' => 'A equipe deu um nome, para a cozinha, ao que você escreveu sobre comida', 'cozinha.tirar_nome' => 'A equipe tirou o nome que tinha dado para a cozinha',
         'excecao.criar' => 'Evento aberto para você', 'excecao.mudar' => 'Evento aberto para você: motivo mudado', 'excecao.apagar' => 'Evento deixou de estar aberto para você',
     ];
 
@@ -277,12 +281,13 @@ final class ExportacaoPessoa
             $respostas = $this->envios->ler((int) $e['envio_id']);
             $escondidas = array_map(static fn(array $v) => $v['valor'], $this->envios->escondidas((int) $e['envio_id']));
             $linhas = [self::emPalavras(['#Situação' => $e['estado'], 'Enviado em' => $e['enviado_em'], 'Começado em' => $e['criado_em'], 'Atualizado em' => $e['atualizado_em'], 'Respostas sensíveis apagadas em' => $e['sensiveis_apagadas_em']])];
+            $nomes = $this->envios->nomesDaCozinha((int) $e['envio_id']);
             foreach ($respostas as $r) {
                 if ($r['sensivel']) {
                     $this->acesso->registrarLeitura($registros[0], 'resposta_sigilosa', $finalidade, $leitor);
                 }
                 $valor = self::texto($escondidas[$r['codigo']] ?? $r['valor']);
-                $linhas[] = ['Pergunta' => $r['enunciado'], 'Resposta' => $valor === '' ? '(em branco)' : $valor];
+                $linhas[] = ['Pergunta' => $r['enunciado'], 'Resposta' => $valor === '' ? '(em branco)' : $valor] + (isset($nomes[$r['codigo']]) ? ['Como a cozinha leu' => implode(', ', $nomes[$r['codigo']])] : []);
             }
             $partes[sprintf('Formulário %d: %s, %s', $n + 1, $e['nome'], $e['onde'])] = $linhas;
         }
