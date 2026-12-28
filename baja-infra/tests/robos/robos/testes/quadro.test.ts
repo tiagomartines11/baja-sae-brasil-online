@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dupla, emDoisDias, emDoisLugares, emVoltaDeAgora, lugarDe, mudaram, souberam, type Aviso, type Lugar, type Quadro } from '../quadro.ts'
+import { alguemComLugar, dupla, emDoisDias, emDoisLugares, emVoltaDeAgora, lugarDe, mudaram, souberam, type Aviso, type Lugar, type Quadro } from '../quadro.ts'
 
 const linha = (id: number, day: string, ...pessoas: number[]): Lugar => ({ id, kind: 'asked', day, from: null, to: null, activities: [], is_closed: false, missing: 0, placed: pessoas.map((person) => ({ person, must_move: false })) })
 const quadro = (...lines: Lugar[]): Quadro => ({ now: { day: '2027-01-02', time: '10:00' }, days: ['2027-01-02', '2027-01-03'], activities: [], lines, people: [1, 2, 3].map((id) => ({ id, name: `Robô ${id}`, has_confirmed: false, free: [], included: null })) })
@@ -35,6 +35,17 @@ test('finds where somebody is on a day', () => {
 test('finds two people to change places: on one day, on two different lines', () => {
   assert.deepEqual(dupla(normal), { dia: '2027-01-02', um: 1, outro: 2, linhas: [10, 11] })
   assert.equal(dupla(quadro(linha(10, '2027-01-02', 1, 2), linha(12, '2027-01-03', 3))), null, 'two on the same line have nothing to change')
+})
+
+test('finds somebody to move: better one who was told, or nobody would notice a change that shows too early', () => {
+  const quem = (fora: number[], melhor: number[]): [number, number] | null => {
+    const achou = alguemComLugar(normal, new Set(fora), new Set(melhor))
+    return achou === null ? null : [achou.pessoa, achou.lugar.id]
+  }
+  assert.deepEqual(quem([], [2]), [2, 11])
+  assert.deepEqual(quem([], []), [3, 12], 'nobody was told: anybody, and the first day comes last')
+  assert.deepEqual(quem([2], [2]), [3, 12], 'never one of those who must stay where they are')
+  assert.equal(quem([1, 2, 3], [2]), null)
 })
 
 test('finds somebody who works on two days', () => {

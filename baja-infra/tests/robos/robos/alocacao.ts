@@ -14,7 +14,7 @@ import { ondeDiferem } from './comparar.ts'
 import { NOTA_INTERNA, emFila } from './cena.ts'
 import type { Opcoes } from './necessidade.ts'
 import type { Pessoa } from './pessoas.ts'
-import { dupla, emDoisDias, emDoisLugares, emVoltaDeAgora, lugarDe, lugares, mudaram, souberam, type Aviso, type Quadro } from './quadro.ts'
+import { alguemComLugar, dupla, emDoisDias, emDoisLugares, emVoltaDeAgora, lugarDe, lugares, mudaram, souberam, type Aviso, type Quadro } from './quadro.ts'
 import { PODE_RECUSAR, type Rodada } from './rodada.ts'
 import type { Resposta, Sessao } from './sessao.ts'
 
@@ -191,13 +191,17 @@ export class Alocacao {
   async #moverSemAvisar(): Promise<void> {
     const r = this.#r
     const q = await this.#quadro()
-    const par = dupla(q, this.#presas(q))
-    if (par === null) return
-    const outra = (await this.#principais()).find((a) => !lugarDe(q, par.um, par.dia)!.activities.some((x) => x.id === a.id))
+    // Somebody who was told: on the page of the others there is nothing yet, so nothing could be seen too early.
+    const avisos = await this.#avisos()
+    const quem = alguemComLugar(q, this.#presas(q), new Set(avisos.filter((a) => a.told_at !== null).map((a) => a.id)))
+    if (quem === null) return
+    // One that they read by another name: from "Tenda 1" to "Segurança", which it is part of, nothing changes for them.
+    const hoje = avisos.find((a) => a.id === quem.pessoa)?.days.find((d) => d.day === quem.lugar.day)?.activities ?? []
+    const outra = (await this.#principais()).find((a) => !hoje.includes(a.name) && !quem.lugar.activities.some((x) => x.id === a.id))
     if (outra === undefined) return
-    await this.#semNinguemVer([par.um], () => this.#mudar('mover para um lugar a mais', { kind: 'move', person: par.um, line: par.linhas[0], to: { kind: 'activity', activity: outra.id, day: par.dia, hours: null } }))
+    await this.#semNinguemVer([quem.pessoa], () => this.#mudar('mover para um lugar a mais', { kind: 'move', person: quem.pessoa, line: quem.lugar.id, to: { kind: 'activity', activity: outra.id, day: quem.lugar.day, hours: null } }))
     r.feito('lugares a mais, feitos à mão')
-    const agora = (await this.#avisos()).find((a) => a.id === par.um)
+    const agora = (await this.#avisos()).find((a) => a.id === quem.pessoa)
     if (agora?.situation === 'changed' && agora.cannot_tell === null) await this.#avisar([agora], '')
   }
 

@@ -85,6 +85,12 @@ export function dupla(q: Quadro, fora: ReadonlySet<number> = new Set()): { dia: 
   return null
 }
 
+/** Somebody with something to do, and where: one of `melhor` if there is any, and none of `fora`. The first day comes last, as in dupla(). */
+export function alguemComLugar(q: Quadro, fora: ReadonlySet<number>, melhor: ReadonlySet<number>): { pessoa: number; lugar: Lugar } | null {
+  const todos = [...q.days.slice(1), ...q.days.slice(0, 1)].flatMap((dia) => q.lines.filter((l) => l.day === dia)).flatMap((lugar) => lugar.placed.map((p) => ({ pessoa: p.person, lugar }))).filter((p) => !fora.has(p.pessoa))
+  return todos.find((p) => melhor.has(p.pessoa)) ?? todos[0] ?? null
+}
+
 /** Somebody with something to do on two days, and the two lines. */
 export function emDoisDias(q: Quadro): { pessoa: number; linhas: [number, number] } | null {
   for (const { id } of q.people) {
