@@ -229,7 +229,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $c = $this->mundo();
         $quinta = $this->linha('final', self::QUI, 1, ['cargo_id' => $this->cargo('assessor')]);
         $sexta = $this->linha('seguranca', self::SEX);
-        $this->s->itens->salvar($this->rodada, 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => '2099-02-10 23:59:59', 'dias_para_chamados' => 2]);
+        $this->s->itens->salvar($this->rodada, 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => '2099-02-10 23:59:59', 'dias_para_chamados' => 2], null);
         $this->clock->moveTo('2099-03-08 10:00:00');
 
         $this->assertSame([[$quinta, 1, 1], [$sexta, 1, 1]], array_map(static fn(array $v) => [$v['demanda_id'], $v['faltam'], $v['cabem']], $this->s->candidatos->vagas($this->rodada, $this->gerente)));
@@ -519,8 +519,8 @@ final class ResultadoTest extends SelecaoDbTestCase
     {
         $item = ['nome' => 'Confirmar', 'tipo' => 'confirmacao', 'prazo' => '2099-02-10 23:59:59'];
         foreach ([0, 91, '2'] as $dias) {
-            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->itens->salvar($this->rodada, 'confirmar', $item + ['dias_para_chamados' => $dias]));
+            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->itens->salvar($this->rodada, 'confirmar', $item + ['dias_para_chamados' => $dias], null));
         }
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->itens->salvar($this->rodada, 'confirmar', ['prazo' => null, 'dias_para_chamados' => 2] + $item));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->itens->salvar($this->rodada, 'confirmar', ['prazo' => null, 'dias_para_chamados' => 2] + $item, null));
     }
 }

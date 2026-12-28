@@ -81,6 +81,37 @@ CREATE TABLE IF NOT EXISTS `pessoa_foto_remocao` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Each photo that HR removed, and why.';
 
+CREATE TABLE IF NOT EXISTS `voluntario_registro` (
+    `registro_id` BIGINT NOT NULL AUTO_INCREMENT,
+    `criado_em` DATETIME NOT NULL,
+    `dentro_de_id` BIGINT NULL COMMENT 'the load of a file that made this change: the row that has the file',
+    `quem` VARCHAR(12) NOT NULL COMMENT 'usuario: somebody of the staff, in autor_id; pessoa: the person in pessoa_id, on their own page; sistema: nobody, a command that runs by itself or was run without --autor; desconhecido: a page or a service forgot to say who, which is a mistake in the code',
+    `autor_id` INT NULL COMMENT 'who did it, empty when that login is deleted',
+    `comando` VARCHAR(40) NULL COMMENT 'the command it was done with. Empty: a page',
+    `acao` VARCHAR(40) NOT NULL COMMENT 'what about, and what happened: rodada.mudar',
+    `alvo` VARCHAR(200) NULL COMMENT 'which one, by its codes, which never change',
+    `programa_id` VARCHAR(16) CHARACTER SET latin1 COLLATE latin1_swedish_ci NULL,
+    `pessoa_id` INT NULL COMMENT 'the person it is about, if any',
+    `campos` JSON NOT NULL COMMENT 'each field that changed: entrou (it was empty), mudou or saiu',
+    `antes` JSON NULL COMMENT 'the values before, only of settings: never what a person told us, nor a secret',
+    `depois` JSON NULL,
+    PRIMARY KEY (`registro_id`),
+    KEY `voluntario_registro_criado_em_idx` (`criado_em`),
+    KEY `voluntario_registro_dentro_de_id_idx` (`dentro_de_id`),
+    KEY `voluntario_registro_autor_id_idx` (`autor_id`),
+    KEY `voluntario_registro_programa_id_idx` (`programa_id`),
+    KEY `voluntario_registro_pessoa_id_idx` (`pessoa_id`),
+    CONSTRAINT `voluntario_registro_dentro_de_id` FOREIGN KEY (`dentro_de_id`) REFERENCES `voluntario_registro` (`registro_id`) ON DELETE CASCADE,
+    CONSTRAINT `voluntario_registro_autor_id` FOREIGN KEY (`autor_id`) REFERENCES `user` (`user_id`) ON DELETE SET NULL,
+    CONSTRAINT `voluntario_registro_programa_id` FOREIGN KEY (`programa_id`) REFERENCES `programa` (`programa_id`) ON DELETE SET NULL,
+    CONSTRAINT `voluntario_registro_pessoa_id` FOREIGN KEY (`pessoa_id`) REFERENCES `pessoa` (`pessoa_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Every change that has no history of its own. Rows are only added: MySQL refuses UPDATE (trigger). They go with the person, or after a period (Retencao).';
+
+CREATE TRIGGER IF NOT EXISTS `voluntario_registro_no_update` BEFORE UPDATE ON `voluntario_registro`
+    FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'voluntario_registro is append-only: a row says what happened, and never changes (BAJAAPP-141)';
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798770000),
-  (NULL, 1798770100);
+  (NULL, 1798770100),
+  (NULL, 1798770200);

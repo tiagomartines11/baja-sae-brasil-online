@@ -11,7 +11,8 @@ use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Rbac\Scope\ScopeType;
-use DateTimeImmutable;
+use Baja\Voluntario\Alocacao\Confirmacao;
+use Baja\Voluntario\Alocacao\Retratos;
 
 /**
  * How many volunteers a round needs, and for what (BAJAAPP-119).
@@ -30,10 +31,14 @@ use DateTimeImmutable;
  * edit the lines that are only theirs, and only see a line shared with another
  * activity. Every change is written down.
  *
- * WHEN. Before the result is published, a line may always change, also when an
- * approved selection already put people on it: the approval stops counting, and
- * the next run places them again (Selecoes). After that, people know what they
- * will do, so a line with people on it only takes more people or another note.
+ * A LINE WITH PEOPLE ON IT. Before the result is published, it may always
+ * change, also when an approved selection put people on it: the approval stops
+ * counting, and the next run places them again (Selecoes). After that, people
+ * know what they will do. Its note may change, and its quantity, not below how
+ * many they are. HR may also change its hours and its activities. The people
+ * on it are checked again: whoever no longer fits has to be confirmed with a
+ * reason, and somebody who is kept away from one of the new activities has to
+ * be moved first. Its day, rank and credential never change.
  */
 final class Demandas
 {
@@ -42,7 +47,7 @@ final class Demandas
 
     private LinhasDemanda $linhas;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Retratos $retratos)
     {
         $this->linhas = new LinhasDemanda($banco);
     }
@@ -276,20 +281,28 @@ final class Demandas
      *        the whole line, also when changing it. atividades: atividade_id of this round, in order. dia: AAAA-MM-DD, required in a round people go to.
      *        inicio and fim: "HH:MM", or neither, for the round's normal day. An end before the start is on the next day.
      *        comite: asks for whoever is Comitê at the event, and then cargo_id is null. cargo_exato: that rank only, also when left out; false: that rank or any above it
+     * @param string $motivo     why, when the change no longer suits somebody on the line
+     * @param bool   $mesmoAssim HR saw previa(), or the refusal CONFIRMAR, and changes it all the same
      * @return int demanda_id
      * @throws Recusado VALOR_INVALIDO, with what to correct. ESTADO: no hours, and the round has no normal day yet.
-     *         EM_USO: the result is published, people are counted on it, and more than the note and the quantity would change, or it would be less than they are
+     *         EM_USO: the result is published, people are counted on it, and this may not change any more, or somebody is kept away from one of the new activities.
+     *         CONFIRMAR: somebody on it no longer fits
      */
-    public function salvar(int $rodadaId, ?int $demandaId, array $dados, User $autor): int
+    public function salvar(int $rodadaId, ?int $demandaId, array $dados, User $autor, string $motivo = '', bool $mesmoAssim = false): int
     {
-        return $this->banco->transacao(function () use ($rodadaId, $demandaId, $dados, $autor): int {
+        return $this->banco->transacao(function () use ($rodadaId, $demandaId, $dados, $autor, $motivo, $mesmoAssim): int {
             $r = AcessoRodada::ler($this->banco, $rodadaId, travar: true) ?? throw AcessoRodada::recusar();
             $antes = $demandaId === null ? null : ($this->linhas->daRodada($r, soEsta: $demandaId, tipos: self::SUAS)[$demandaId] ?? throw AcessoRodada::recusar());
             $this->exigirTodas($r, $autor, $antes === null ? [] : array_column($antes['atividades'], 'atividade_id'));
             [$valores, $atividades] = $this->conferir($r, $dados);
             $this->exigirTodas($r, $autor, $atividades);
-            if ($antes !== null && self::prende($r, $antes)) {
-                $this->conferirOcupada($antes, $valores, $atividades);
+            $porque = null;
+            if ($antes !== null && self::prende($r, $antes) && $this->mudaOcupada($r, $antes, $valores, $atividades, $autor)) {
+                $efeito = $this->efeito($r, $antes, $valores, $atividades);
+                if ($efeito['impedem'] !== []) {
+                    throw new Recusado(Recusado::EM_USO, count($efeito['impedem']) . ' pessoa(s) desta linha ficam fora de uma das novas atividades, por decisão do RH. Mude-as de lugar antes.');
+                }
+                $porque = Confirmacao::motivo($efeito['nao_cabem'] === [] ? [] : [count($efeito['nao_cabem']) . ' pessoa(s) desta linha não cabem mais nela.'], $motivo, $mesmoAssim, '%s Veja quem são. Para mudar mesmo assim, confirme e diga o motivo.');
             }
             if ($demandaId === null) {
                 $demandaId = $this->banco->inserir('voluntario_demanda', ['rodada_id' => $rodadaId, 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora()] + $valores);
@@ -301,9 +314,25 @@ final class Demandas
             foreach ($atividades as $i => $atividadeId) {
                 $this->banco->inserir('voluntario_demanda_atividade', ['demanda_id' => $demandaId, 'ordem' => $i + 1, 'atividade_id' => $atividadeId]);
             }
-            $this->linhas->registrar($r, $demandaId, $antes, $autor->getUserId(), $this->agora());
+            $this->linhas->registrar($r, $demandaId, $antes, $autor->getUserId(), $this->agora(), $porque);
             return $demandaId;
         });
+    }
+
+    /**
+     * What salvar() would do to the people on the line, before saving. After the result is published, HR (voluntario.manage) may change the hours and the
+     * activities of a line that has people. The day never changes.
+     *
+     * @param array<string, mixed> $dados as in salvar()
+     * @return array{nao_cabem: list<array{candidatura_id: int, nome: string, avisos: string[]}>, impedem: list<array{candidatura_id: int, nome: string}>, confirmar_de_novo: int}
+     *         nao_cabem: to be confirmed with a reason. impedem: kept away from one of the new activities, so salvar() refuses until they are moved. confirmar_de_novo: people who were sent something that would now be different
+     */
+    public function previa(int $demandaId, array $dados, User $leitor): array
+    {
+        [$r, $antes] = $this->linha($demandaId);
+        [$valores, $atividades] = $this->conferir($r, $dados);
+        $this->exigirTodas($r, $leitor, [...array_column($antes['atividades'], 'atividade_id'), ...$atividades]);
+        return self::prende($r, $antes) && $this->mudaOcupada($r, $antes, $valores, $atividades, $leitor) ? $this->efeito($r, $antes, $valores, $atividades) : ['nao_cabem' => [], 'impedem' => [], 'confirmar_de_novo' => 0];
     }
 
     /** No longer needed. It stays on file, and may be opened again. @throws Recusado EM_USO when the result is published and people are counted on it */
@@ -318,8 +347,8 @@ final class Demandas
     }
 
     /**
-     * @return list<array{antes: ?array, depois: array, quem: ?string, quando: string}> the newest first. antes and depois: atividades (names), dia, horas ("HH:MM-HH:MM", null for
-     *         the normal day), quantidade, comite, cargo, cargo_exato, credencial, nota, estado
+     * @return list<array{antes: ?array, depois: array, motivo: ?string, quem: ?string, quando: string}> the newest first. antes and depois: atividades (names), dia, horas ("HH:MM-HH:MM", null for
+     *         the normal day), quantidade, comite, cargo, cargo_exato, credencial, nota, estado. motivo: why it was changed although somebody no longer fitted; only for HR, null for who leads the activity
      */
     public function mudancas(int $demandaId, User $leitor): array
     {
@@ -329,8 +358,8 @@ final class Demandas
             throw AcessoRodada::recusar();
         }
         $ler = static fn(string $json): array => json_decode($json, true) + ['comite' => false]; // Written before a line could ask for Comitê.
-        return array_map(static fn(array $m) => ['antes' => $m['antes'] === null ? null : $ler($m['antes']), 'depois' => $ler($m['depois']), 'quem' => $m['quem'], 'quando' => $m['quando']], $this->banco->linhas(
-            'SELECT m.antes, m.depois, u.username AS quem, m.criado_em AS quando FROM voluntario_demanda_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.demanda_id = ? ORDER BY m.mudanca_id DESC',
+        return array_map(static fn(array $m) => ['motivo' => $suas === null ? $m['motivo'] : null, 'antes' => $m['antes'] === null ? null : $ler($m['antes']), 'depois' => $ler($m['depois']), 'quem' => $m['quem'], 'quando' => $m['quando']], $this->banco->linhas(
+            'SELECT m.antes, m.depois, m.motivo, u.username AS quem, m.criado_em AS quando FROM voluntario_demanda_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.demanda_id = ? ORDER BY m.mudanca_id DESC',
             [$demandaId]
         ));
     }
@@ -396,35 +425,11 @@ final class Demandas
                 throw $erro("$qual não é deste programa.");
             }
         }
-        [$inicio, $fim] = $this->horas($r, $d);
+        [$inicio, $fim] = LinhasDemanda::horas($r, $d['dia'], $d['inicio'], $d['fim']);
         return [[
             'dia' => $d['dia'], 'inicio' => $inicio, 'fim' => $fim, 'quantidade' => $d['quantidade'], 'cargo_id' => $d['cargo_id'], 'cargo_exato' => (int) ($d['cargo_id'] !== null && $d['cargo_exato']), 'pede_comite' => (int) $d['comite'],
             'tipo_credencial_id' => $d['tipo_credencial_id'], 'nota' => $nota,
         ], $atividades];
-    }
-
-    /** @return array{0: ?string, 1: ?string} the line's own hours, as they are stored; both null for the normal day */
-    private function horas(array $r, array $d): array
-    {
-        if ($r['conclusao'] === 'entrega') {
-            return $d['dia'] === null && $d['inicio'] === null && $d['fim'] === null ? [null, null] : throw new Recusado(Recusado::VALOR_INVALIDO, 'Numa rodada de relatórios a demanda não tem dia nem horas.');
-        }
-        if (!is_string($d['dia']) || !Datas::valida($d['dia']) || $d['dia'] < $r['inicio'] || $d['dia'] > $r['fim']) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha um dia da rodada.');
-        }
-        if ($d['inicio'] === null && $d['fim'] === null) {
-            if ($r['dia_comeca'] === null) {
-                throw new Recusado(Recusado::ESTADO, "A rodada \"{$r['nome']}\" ainda não tem as horas de um dia normal. Informe-as nos ajustes da rodada, ou dê a esta linha o seu próprio início e fim.");
-            }
-            return [null, null];
-        }
-        foreach ([$d['inicio'], $d['fim']] as $hora) {
-            if (!is_string($hora) || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $hora) !== 1 || $d['inicio'] === $d['fim']) {
-                throw new Recusado(Recusado::VALOR_INVALIDO, 'As horas da linha são HH:MM, início e fim, e diferentes. Deixe as duas vazias para usar as do dia normal.');
-            }
-        }
-        $ate = $d['fim'] > $d['inicio'] ? $d['dia'] : (new DateTimeImmutable($d['dia']))->modify('+1 day')->format('Y-m-d');
-        return ["{$d['dia']} {$d['inicio']}:00", "$ate {$d['fim']}:00"];
     }
 
     /** Are there people on this line who know it already? Before publishing, another run places everybody again. */
@@ -433,15 +438,46 @@ final class Demandas
         return $r['resultado_publicado_em'] !== null && $linha['ocupadas'] > 0;
     }
 
-    /** People are counted on this line, and were chosen for what it says. */
-    private function conferirOcupada(array $antes, array $valores, array $atividades): void
+    /**
+     * People are counted on this line, and were chosen for what it says.
+     *
+     * @return bool does what they would do, or when, change?
+     * @throws Recusado EM_USO when this may not change any more
+     */
+    private function mudaOcupada(array $r, array $antes, array $valores, array $atividades, User $autor): bool
     {
-        $igual = $antes['dia'] === $valores['dia'] && ($antes['horas_proprias'] ? [$antes['inicio'], $antes['fim']] : [null, null]) === [$valores['inicio'], $valores['fim']]
-            && ($antes['cargo']['cargo_id'] ?? null) === $valores['cargo_id'] && (int) ($antes['cargo']['exato'] ?? false) === $valores['cargo_exato'] && (int) $antes['comite'] === $valores['pede_comite']
-            && ($antes['credencial']['tipo_credencial_id'] ?? null) === $valores['tipo_credencial_id'] && array_column($antes['atividades'], 'atividade_id') === $atividades;
-        if (!$igual || $valores['quantidade'] < $antes['ocupadas']) {
-            throw new Recusado(Recusado::EM_USO, "Há {$antes['ocupadas']} pessoa(s) contada(s) nesta linha: só dá para mudar a observação e a quantidade, que não pode ser menor. Para o resto, crie outra linha.");
+        $fixo = $antes['dia'] === $valores['dia'] && ($antes['cargo']['cargo_id'] ?? null) === $valores['cargo_id'] && (int) ($antes['cargo']['exato'] ?? false) === $valores['cargo_exato'] && (int) $antes['comite'] === $valores['pede_comite']
+            && ($antes['credencial']['tipo_credencial_id'] ?? null) === $valores['tipo_credencial_id'];
+        $igual = ($antes['horas_proprias'] ? [$antes['inicio'], $antes['fim']] : [null, null]) === [$valores['inicio'], $valores['fim']] && array_column($antes['atividades'], 'atividade_id') === $atividades;
+        $rh = AcessoRodada::pode($r, $autor, Permission::VOLUNTARIO_MANAGE);
+        if (!$fixo || $valores['quantidade'] < $antes['ocupadas'] || (!$igual && !$rh)) {
+            throw new Recusado(Recusado::EM_USO, "Há {$antes['ocupadas']} pessoa(s) contada(s) nesta linha: só dá para mudar a observação e a quantidade, que não pode ser menor"
+                . ($rh ? ', e também as horas e as atividades' : '') . '. Para o resto, crie outra linha.');
         }
+        return !$igual;
+    }
+
+    /** What the new hours and activities do to the people on the line. @return array{nao_cabem: list<array>, impedem: list<array>, confirmar_de_novo: int} see previa() */
+    private function efeito(array $r, array $antes, array $valores, array $atividades): array
+    {
+        $id = $antes['demanda_id'];
+        $catalogo = array_column($this->banco->linhas('SELECT a.atividade_id, a.atividade_catalogo_id, k.codigo, COALESCE(a.nome, k.nome) AS nome FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ?', [$r['rodada_id']]), null, 'atividade_id');
+        [$inicio, $fim] = $valores['inicio'] !== null ? [$valores['inicio'], $valores['fim']] : LinhasDemanda::diaNormal($r, $antes['dia']);
+        $atual = $this->retratos->de($r);
+        $novo = $atual->com(['inicio' => $inicio, 'fim' => $fim, 'atividades' => array_map(static fn(int $a) => ['atividade_id' => $a] + $catalogo[$a], $atividades)] + $antes);
+        $nomes = array_column($this->retratos->gente($r), 'nome', 'candidatura_id');
+        $aqui = array_keys(array_filter($atual->lugares(), static fn(array $linhas) => in_array($id, $linhas, true)));
+        $naoCabem = $impedem = [];
+        foreach ($aqui as $c) {
+            $quem = ['candidatura_id' => $c, 'nome' => $nomes[$c] ?? '?'];
+            $avisos = array_values(array_diff($novo->avisos($c, $id), $atual->avisos($c, $id))); // What HR already knew is not asked again.
+            if ($novo->impede($c, $id) !== null) {
+                $impedem[] = $quem;
+            } elseif ($avisos !== []) {
+                $naoCabem[] = $quem + ['avisos' => $avisos];
+            }
+        }
+        return ['nao_cabem' => $naoCabem, 'impedem' => $impedem, 'confirmar_de_novo' => $aqui === [] ? 0 : $this->retratos->confirmariamDeNovo($atual, $novo, $aqui)['todas']];
     }
 
     /**

@@ -131,6 +131,12 @@ final class Regras
         return $this->versao('v.rodada_id = ? AND v.publicada_em IS NOT NULL', [$rodadaId]);
     }
 
+    /** What the version that applies says, or a definition with no rule at all. @param array<string, mixed> $rodada its row */
+    public function vigente(array $rodada): array
+    {
+        return $this->publicada((int) $rodada['rodada_id'])['definicao'] ?? DefinicaoRegras::conferir([], [], LinhasDemanda::dias($rodada));
+    }
+
     private function exigirRascunho(int $rodadaId, int $versaoId): void
     {
         $nova = $this->maisNova($rodadaId);

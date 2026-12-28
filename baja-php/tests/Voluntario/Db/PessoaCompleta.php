@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Links;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Unit\Arquivo\FotoTeste;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Formulario\Cifra;
@@ -27,17 +28,17 @@ trait PessoaCompleta
         $s->ficha->declararParticipacoes($id, 'BAJA', 3, '2099-01-01');
         $s->ficha->registrarFormacao($id, 'graduacao', 'Engenharia', 'Escola Inventada', 2090, true);
         $campanha = $s->rodadas->salvarCampanha('BAJA', 'zz-2099', 'Campanha', null, null, null);
-        $rodada = $s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'R', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12']);
-        $naRodada = $s->rodadas->salvarAtividade($rodada, $atividade);
+        $rodada = $s->rodadas->salvarRodada($campanha, 'presencial', ['nome' => 'R', 'conclusao' => 'presenca', 'inicio' => '2099-03-10', 'fim' => '2099-03-12'], null);
+        $naRodada = $s->rodadas->salvarAtividade($rodada, $atividade, [], null);
         [$candidatura] = $s->candidaturas->importar($id, $rodada, EstadoCandidatura::INSCRITO, null);
         $s->candidaturas->importarDias($candidatura, ['2099-03-10']);
         $s->candidaturas->importarPreferencias($candidatura, [$naRodada => 1]);
-        $s->rodadas->definirLideres($naRodada, [...$s->rodadas->lideres($naRodada), $id]);
-        $s->ficha->darCargo($id, $s->cadastros->salvar('cargo', 'BAJA', 'zz-juiz', ['nome' => 'Juiz']), '2099-01-01', 'motivo', null);
-        $s->ficha->darCredencial($id, $s->cadastros->salvar('tipo_credencial', 'BAJA', 'zz-local', ['nome' => 'Local']), '2099-01-01', null, null);
-        $comite = $s->cadastros->salvar('comite', 'BAJA', 'zz-nacional', ['nome' => 'Nacional', 'abrangencia' => 'nacional']);
-        $s->ficha->darAssento($id, $comite, $s->cadastros->salvar('comite_funcao', null, 'zz-membro', ['nome' => 'Membro']), '2099-01-01', null, null);
-        $s->ficha->registrarVinculo($id, $s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro']), 'BAJA', ['equipe' => 'Equipe Inventada'], 'manual');
+        $s->rodadas->definirLideres($naRodada, [...$s->rodadas->lideres($naRodada), $id], null);
+        $s->ficha->darCargo($id, $s->cadastros->salvar('cargo', 'BAJA', 'zz-juiz', ['nome' => 'Juiz'], null), '2099-01-01', 'motivo', null);
+        $s->ficha->darCredencial($id, $s->cadastros->salvar('tipo_credencial', 'BAJA', 'zz-local', ['nome' => 'Local'], null), '2099-01-01', null, null);
+        $comite = $s->cadastros->salvar('comite', 'BAJA', 'zz-nacional', ['nome' => 'Nacional', 'abrangencia' => 'nacional'], null);
+        $s->ficha->darAssento($id, $comite, $s->cadastros->salvar('comite_funcao', null, 'zz-membro', ['nome' => 'Membro'], null), '2099-01-01', null, null);
+        $s->ficha->registrarVinculo($id, $s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro'], null), 'BAJA', ['equipe' => 'Equipe Inventada'], 'manual');
         if ($this->banco->valor("SELECT 1 FROM area_atuacao WHERE nome = 'ZZ Area'") === null) {
             $this->banco->inserir('area_atuacao', ['nome' => 'ZZ Area']);
         }
@@ -80,8 +81,8 @@ trait PessoaCompleta
         $versao = $s->formularios->salvar('BAJA', 'zz-form', 'F', [['titulo' => 'S', 'perguntas' => [
             ['codigo' => 'a', 'tipo' => 'escolha', 'enunciado' => 'A?', 'opcoes' => $opcoes], ['codigo' => 'b', 'tipo' => 'texto_curto', 'enunciado' => 'B?', 'sensivel' => true, 'texto' => 'zz-texto'],
         ]]], null);
-        $s->formularios->publicar($versao);
-        $item = $s->itens->salvar($rodada, 'zz-item', ['nome' => 'I', 'tipo' => 'perguntas', 'formulario' => 'zz-form']);
+        $s->formularios->publicar($versao, null);
+        $item = $s->itens->salvar($rodada, 'zz-item', ['nome' => 'I', 'tipo' => 'perguntas', 'formulario' => 'zz-form'], null);
         $inscricao = (int) $this->banco->valor('SELECT inscricao_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidatura]);
         $s->envios->gravar(Dono::inscricao($inscricao), $versao, [], [], rascunho: false);
         $s->envios->gravar(Dono::item($inscricao, $item, $candidatura), $versao, Formularios::perguntas($s->formularios->montar($versao, $campanha)), ['a' => $opcoes[0], 'b' => 'segredo'], rascunho: false);
@@ -89,7 +90,7 @@ trait PessoaCompleta
         $this->banco->inserir('voluntario_lembrete', ['item_id' => $item, 'candidatura_id' => $candidatura, 'prazo' => '2099-03-05', 'dias' => 1, 'criado_em' => '2099-03-01 10:00:00']);
     }
 
-    /** The person's part in a selection: what was copied about them, a decision, a line of the demand, and a head judge's request. */
+    /** The person's part in a selection: what was copied about them, a decision, a line of the demand, and a head judge's request. Then what they were told, both kinds of answer, and the role that came with it. */
     private function selecaoDe(int $id, int $rodada, int $atividade, int $candidatura): void
     {
         $em = ['criado_em' => '2099-03-01 10:00:00'];
@@ -103,7 +104,12 @@ trait PessoaCompleta
         $this->banco->inserir('voluntario_selecao_alteracao', ['selecao_id' => $selecao, 'candidatura_id' => $candidatura, 'decisao' => 'espera', 'motivo' => 'teste'] + $em);
         $demanda = $this->banco->inserir('voluntario_demanda', ['rodada_id' => $rodada, 'dia' => '2099-03-10', 'quantidade' => 1] + $em);
         $this->banco->inserir('voluntario_demanda_atividade', ['demanda_id' => $demanda, 'ordem' => 1, 'atividade_id' => $atividade]);
-        $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidatura, 'demanda_id' => $demanda, 'origem' => 'selecao'] + $em);
+        $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidatura, 'demanda_id' => $demanda, 'origem' => 'rh', 'motivo' => 'Nota da alocação', 'encerrada_em' => '2099-03-01 11:00:00', 'encerrada_motivo' => 'Nota da saída'] + $em);
+        $dia = ['dia' => '2099-03-10', 'inicio' => '2099-03-10 08:00:00', 'fim' => '2099-03-10 18:00:00', 'atividades' => [['id' => $atividade, 'nome' => 'Projeto'], ['id' => 0, 'nome' => 'Final']]];
+        $envio = $this->banco->inserir('voluntario_alocacao_envio', ['candidatura_id' => $candidatura, 'numero' => 1, 'conteudo' => json_encode([$dia]), 'impressao' => $sha] + $em);
+        $this->banco->inserir('voluntario_alocacao_resposta', ['envio_id' => $envio, 'resposta' => 'nao_posso', 'dias' => '["2099-03-10"]', 'comentario' => 'Tenho consulta', 'origem' => 'pessoa'] + $em);
+        $this->banco->inserir('voluntario_alocacao_resposta', ['envio_id' => $envio, 'resposta' => 'confirmada', 'comentario' => 'Nota do telefonema', 'origem' => 'rh'] + $em);
+        $this->banco->inserir('voluntario_papel_dado', ['grant_id' => $this->giveDirectly($this->user("completa$id"), 'judge', ScopeNode::evento('96BR')), 'candidatura_id' => $candidatura] + $em);
         $this->banco->inserir('voluntario_pedido_chefe', ['rodada_id' => $rodada, 'pessoa_id' => $id, 'solicitante' => 'Chefe de teste', 'motivo' => 'teste'] + $em);
     }
 }

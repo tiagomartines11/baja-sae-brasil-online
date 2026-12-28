@@ -13,6 +13,8 @@ use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Throwable;
 
 /**
@@ -47,7 +49,7 @@ final class Fotos
     /** The clean-up stops when it would delete more files than this, and more than one in ten. */
     private const ESTRANHO = 20;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Armazens $armazens)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Armazens $armazens, private Registro $registro)
     {
     }
 
@@ -124,7 +126,7 @@ final class Fotos
             foreach ($fotos as $tamanho => $conteudo) {
                 $this->armazens->pelo($nova['armazem'])->gravar(self::chave($nova['codigo'], $tamanho), $conteudo);
             }
-            $antigas = $this->banco->transacao(function () use ($pessoaId, $nova, $fotos): array {
+            $antigas = $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($pessoaId, $nova, $fotos): array {
                 [$pessoaId] = $this->pessoas->travar($pessoaId);
                 $antigas = $this->tirar($pessoaId);
                 $agora = $this->relogio->now()->format('Y-m-d H:i:s');
@@ -132,7 +134,7 @@ final class Fotos
                 $registros = $this->pessoas->registros($pessoaId);
                 $this->banco->executar('UPDATE pessoa_foto_remocao SET trocada_em = ? WHERE trocada_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$agora, ...$registros]);
                 return $antigas;
-            }, concorrida: true);
+            });
         } catch (Throwable $e) {
             $this->apagarArquivos([$nova]);
             throw $e;
@@ -144,10 +146,10 @@ final class Fotos
     /** The person takes their own photo away. */
     public function apagar(int $pessoaId): void
     {
-        $this->apagarArquivos($this->banco->transacao(function () use ($pessoaId): array {
+        $this->apagarArquivos($this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($pessoaId): array {
             [$pessoaId] = $this->pessoas->travar($pessoaId);
             return $this->tirar($pessoaId);
-        }, concorrida: true));
+        }));
     }
 
     /**
@@ -165,7 +167,7 @@ final class Fotos
         if ($motivo === '' || mb_strlen($motivo) > self::MOTIVO) {
             throw Entrada::erro('motivo', $motivo === '' ? 'Escreva o motivo. A pessoa vai ler.' : 'Use até ' . self::MOTIVO . ' letras.');
         }
-        $this->apagarArquivos($this->banco->transacao(function () use ($pessoaId, $motivo, $autor): array {
+        $this->apagarArquivos($this->registro->pessoa($pessoaId, Quem::usuario($autor->getUserId()), function () use ($pessoaId, $motivo, $autor): array {
             [$pessoaId] = $this->pessoas->travar($pessoaId);
             $antigas = $this->tirar($pessoaId);
             if ($antigas === []) {
@@ -268,9 +270,11 @@ final class Fotos
             }
         }
         if ($gravar && $tudo) {
-            foreach (array_chunk($perdidas, 500) as $ids) {
-                $this->banco->executar('DELETE FROM pessoa_foto WHERE foto_id IN (' . Banco::marcas($ids) . ')', $ids);
-            }
+            $this->registro->feito('foto.esquecer', Quem::sistema(), function () use ($perdidas): void {
+                foreach (array_chunk($perdidas, 500) as $ids) {
+                    $this->banco->executar('DELETE FROM pessoa_foto WHERE foto_id IN (' . Banco::marcas($ids) . ')', $ids);
+                }
+            }, static fn(): array => $perdidas === [] ? [] : [['depois' => ['fotos' => count($perdidas)]]]);
         }
         return ['sem_dono' => count(array_unique(array_column($semDono, 2))), 'perdidas' => count($perdidas), 'parou' => $parou];
     }

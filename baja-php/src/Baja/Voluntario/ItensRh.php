@@ -27,7 +27,7 @@ final class ItensRh
      * How each item is going.
      *
      * @return array{pessoas: int, itens: list<array{item_id: int, codigo: string, nome: string, tipo: string, prazo: ?string, feitos: int, faltam: int, atrasados: int}>}
-     *         pessoas: who has a place, so feitos + faltam. atrasados are part of faltam. prazo: everybody's; one person may have another
+     *         pessoas: who has a place, so feitos + faltam; an item of the kind "alocacao" only counts who was already sent their activities. atrasados are part of faltam. prazo: everybody's; one person may have another
      */
     public function daRodada(int $rodadaId, User $leitor): array
     {

@@ -169,7 +169,7 @@ foreach (['presencial', 'relatorios'] as $code) {
 }
 $hr = UserQuery::create()->findOneByUsername('superadmin');
 // Who gets a place in its reports has to confirm it.
-$s->itens->salvar($closedRounds['relatorios'], 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59']);
+$s->itens->salvar($closedRounds['relatorios'], 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
 
 // ---- The people ------------------------------------------------------------
 

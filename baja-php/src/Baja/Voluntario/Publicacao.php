@@ -9,6 +9,9 @@ use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Selecao\Selecoes;
@@ -36,7 +39,7 @@ final class Publicacao
     public const FALTA_CONFIRMACAO = 'Falta na rodada o item de confirmar presença: o e-mail do resultado pede que a pessoa confirme na página dela, e sem o item não há botão. '
         . 'Peça a quem cuida do sistema para pôr na rodada, no arquivo da campanha, um item ativo do tipo "confirmacao", e carregar o arquivo de novo.';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Selecoes $selecoes, private Candidaturas $candidaturas, private Fila $fila, private SigilosasPorLugar $sigilosas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Selecoes $selecoes, private Candidaturas $candidaturas, private Fila $fila, private SigilosasPorLugar $sigilosas, private Registro $registro)
     {
     }
 
@@ -55,7 +58,10 @@ final class Publicacao
             // Whoever no selection decided about is on the waitlist from now on, and the record says since when.
             $sem = array_filter($this->pessoasDa($rodadaId), static fn(array $p) => self::semResultado($p['estado']));
             $this->candidaturas->aplicarSelecao(array_fill_keys(array_column($sem, 'candidatura_id'), EstadoCandidatura::LISTA_DE_ESPERA), 'Publicação do resultado, sem ter passado por uma seleção', $autor->getUserId());
-            $this->banco->executar('UPDATE voluntario_rodada SET resultado_publicado_em = ?, resultado_publicado_por = ? WHERE rodada_id = ?', [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $rodadaId]);
+            $this->registro->mudanca(Assunto::RODADA, $rodadaId, Quem::usuario($autor->getUserId()), fn() => $this->banco->executar(
+                'UPDATE voluntario_rodada SET resultado_publicado_em = ?, resultado_publicado_por = ? WHERE rodada_id = ?',
+                [$this->relogio->now()->format('Y-m-d H:i:s'), $autor->getUserId(), $rodadaId]
+            ));
             $this->sigilosas->publicou((int) $r['campanha_id']); // After the lines above: only now has everybody their final state.
             if (self::mandaEmails($r, $this->relogio->now()->format('Y-m-d'))) {
                 $this->avisar($r);

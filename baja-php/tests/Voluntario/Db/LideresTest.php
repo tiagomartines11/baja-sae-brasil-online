@@ -4,15 +4,11 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Model\User;
-use Baja\Model\UserQuery;
-use Baja\Pessoa\ContaForum;
-use Baja\Pessoa\ContasForum;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Expiry\GrantExpiry;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
-use Baja\Voluntario\Servicos;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -21,51 +17,12 @@ use PHPUnit\Framework\Attributes\Group;
  * Leading takes two things: being on the activity's list, and the role
  * "activity_leader" on it, which a login of the judge area holds. A volunteer
  * has no login. It is made here, and only here, from the forum account they
- * connected.
- *
- * THE FORUM is a made-up one, with the account of each person made by the
- * tests. No test asks the real one.
+ * connected (see ForumInventado).
  */
 #[Group('voluntarios')]
 final class LideresTest extends SelecaoDbTestCase
 {
-    /** @var array<int, string> the made-up forum: account number => username */
-    private array $forum = [];
-
-    protected function novaRequisicao(): void
-    {
-        parent::novaRequisicao();
-        $this->s = new Servicos($this->banco, $this->clock, new class($this->forum) implements ContasForum {
-            public function __construct(private array &$contas)
-            {
-            }
-
-            public function buscar(int $forumUserId): ?ContaForum
-            {
-                return isset($this->contas[$forumUserId]) ? new ContaForum($forumUserId, $this->contas[$forumUserId], "conta$forumUserId@exemplo.invalid", true, '2099-01-02') : null;
-            }
-        });
-    }
-
-    /** Somebody with a forum account called $usuario, whose name starts with "zzrbac_" so that the tests' cleaning finds the login. */
-    private function comConta(string $nome, string $usuario): int
-    {
-        $pessoa = $this->novata($nome);
-        $this->forum[$this->s->pessoas->contaForum($pessoa)] = $usuario;
-        $this->doPrograma($pessoa);
-        return $pessoa;
-    }
-
-    /** HR only reaches people their program knows. A rank in it is enough. */
-    private function doPrograma(int $pessoa): void
-    {
-        $this->s->ficha->darCargo($pessoa, $this->cargo('juiz'), '2099-01-01', 'Teste', null);
-    }
-
-    private function login(string $usuario): ?User
-    {
-        return UserQuery::create()->findOneByUsername($usuario);
-    }
+    use ForumInventado;
 
     private function pode(User $quem, string $atividade): bool
     {
@@ -108,6 +65,19 @@ final class LideresTest extends SelecaoDbTestCase
         $login = $this->login('zzrbac_leo');
         $this->assertSame([false, true], [$this->pode($login, 'projeto'), $this->pode($login, 'final')]);
         $this->assertSame([$this->local('final')], array_keys($this->s->lideres->daRodada($this->rodada, $this->rh)));
+    }
+
+    /** The table of leaders only has who is one now. The record of every change has both days, with who did it; appointing somebody twice is one of them. */
+    public function testTheRecordHasBoth(): void
+    {
+        $leo = $this->comConta('Leo Teste', 'zzrbac_leo');
+        $this->s->lideres->nomear($this->local('projeto'), $leo, $this->rh);
+        $this->s->lideres->nomear($this->local('projeto'), $leo, $this->rh);
+        $this->s->lideres->tirar($this->local('projeto'), $leo, $this->rh);
+        $this->s->lideres->tirar($this->local('projeto'), $leo, $this->rh);
+        $linhas = $this->banco->linhas("SELECT acao, pessoa_id, autor_id FROM voluntario_registro WHERE acao LIKE 'lider.%' ORDER BY registro_id");
+        $this->assertSame(['lider.criar', 'lider.apagar'], array_column($linhas, 'acao'));
+        $this->assertEquals([[$leo, $this->rh->getUserId()]], array_values(array_unique(array_map(static fn(array $l) => [$l['pessoa_id'], $l['autor_id']], $linhas), SORT_REGULAR)));
     }
 
     /** Eva came from a spreadsheet and never connected an account. She is on the list, HR sees that she has no access, and nobody guesses a login for her. */

@@ -225,10 +225,10 @@ final class DemandaComiteTest extends SelecaoDbTestCase
         $this->s->demandas->fechar($this->linha('projeto', self::QUI, 9), $this->rh);
 
         $r = $this->s->rodadas;
-        $comissarios = $r->salvarRodada($this->campanha, 'comissarios', ['nome' => 'Comissários', 'conclusao' => 'presenca', 'inicio' => self::SEX, 'fim' => self::SAB]);
-        $relatorios = $r->salvarRodada($this->campanha, 'relatorios', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01']);
-        $final = $r->salvarAtividade($comissarios, $this->catalogo('final'));
-        $projeto = $r->salvarAtividade($relatorios, $this->catalogo('projeto'));
+        $comissarios = $r->salvarRodada($this->campanha, 'comissarios', ['nome' => 'Comissários', 'conclusao' => 'presenca', 'inicio' => self::SEX, 'fim' => self::SAB], null);
+        $relatorios = $r->salvarRodada($this->campanha, 'relatorios', ['nome' => 'Relatórios', 'conclusao' => 'entrega', 'inicio' => '2099-01-01', 'fim' => '2099-02-01'], null);
+        $final = $r->salvarAtividade($comissarios, $this->catalogo('final'), [], null);
+        $projeto = $r->salvarAtividade($relatorios, $this->catalogo('projeto'), [], null);
         $r->gravarEvento($comissarios, '96ZX');
         $r->gravarEvento($relatorios, '96ZX');
         $horas = ['inicio' => '08:00', 'fim' => '18:00'];
@@ -287,7 +287,7 @@ final class DemandaComiteTest extends SelecaoDbTestCase
     {
         $this->eventoComDuasRodadas();
         $colunas = fn() => array_column($this->s->demandas->doEvento('96ZX', $this->rh)['papeis'], 'codigo');
-        $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', 'mestre', ['nome' => 'Mestre', 'ordem' => 99]);
+        $this->s->cadastros->salvar('cargo', 'ZZEXEMPLO', 'mestre', ['nome' => 'Mestre', 'ordem' => 99], null);
         $this->assertSame(['comite', 'mestre', 'juiz', 'assessor', 'comissario', null], $colunas());
         $this->con->exec("UPDATE cargo SET ativo = 0 WHERE programa_id = 'ZZEXEMPLO' AND codigo IN ('mestre', 'juiz')");
         $this->assertSame(['comite', 'juiz', 'assessor', 'comissario', null], $colunas());

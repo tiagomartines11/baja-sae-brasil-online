@@ -6,6 +6,9 @@ namespace Baja\Voluntario\Email;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 use Baja\Voluntario\Cadastros;
 
 /**
@@ -30,15 +33,17 @@ final class Modelos
     public const RESULTADO_SELECIONADO = 'resultado_selecionado';
     /** To everybody else in the round: only that the result is out. No e-mail says that somebody was not chosen. */
     public const RESULTADO_PUBLICADO = 'resultado_publicado';
-    /** Needed for publishing a result, not for opening a campaign. */
-    public const DO_RESULTADO = [self::RESULTADO_SELECIONADO, self::RESULTADO_PUBLICADO];
+    /** HR sent them their activities, or sent them again because something changed. What they are is on the person's page. */
+    public const ALOCACAO = 'alocacao';
+    /** Needed for publishing a result or for what comes after it, not for opening a campaign. */
+    public const DEPOIS_DA_INSCRICAO = [self::RESULTADO_SELECIONADO, self::RESULTADO_PUBLICADO, self::ALOCACAO];
     /** To an address somebody typed on their profile. It may be a stranger's: the text cannot say who asked. */
     public const CONFIRMAR_EMAIL = 'confirmar_email';
-    /** Without its text, only one button of the profile does not work. Without those of the result, no result can be published. Any other one stops a campaign from opening. */
-    private const OPCIONAIS = [self::CONFIRMAR_EMAIL, ...self::DO_RESULTADO];
+    /** Without its text, only one button of the profile does not work. Without those that come after the sign-up, no result can be published and no allocation sent. Any other one stops a campaign from opening. */
+    private const OPCIONAIS = [self::CONFIRMAR_EMAIL, ...self::DEPOIS_DA_INSCRICAO];
 
     /** The ones that are about one campaign. */
-    private const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE, ...self::DO_RESULTADO];
+    private const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE, ...self::DEPOIS_DA_INSCRICAO];
 
     /** @var array<string, array<string, array{0: string, 1?: bool}>> e-mail => what it may have: an example, and whether it must be there */
     private const CAMPOS = [
@@ -56,6 +61,7 @@ final class Modelos
         ],
         self::RESULTADO_SELECIONADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
         self::RESULTADO_PUBLICADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
+        self::ALOCACAO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
         self::CONFIRMAR_EMAIL => ['link' => ['https://app.exemplo.invalid/perfil/email#exemplo', true], 'validade' => ['03/01/2099 10:00', true]],
     ];
 
@@ -65,7 +71,7 @@ final class Modelos
         return array_values(array_diff(self::codigos(), self::OPCIONAIS));
     }
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros, private Registro $registro)
     {
     }
 
@@ -99,10 +105,10 @@ final class Modelos
         }
         $valores = ['assunto' => $assunto, 'corpo' => $corpo, 'autor_id' => $autorId, 'atualizado_em' => $this->relogio->now()->format('Y-m-d H:i:s')];
         $atual = $this->banco->linha('SELECT modelo_id, assunto, corpo FROM voluntario_email_modelo WHERE programa_id = ? AND codigo = ? AND campanha_id <=> ?', [$programaId, $codigo, $campanhaId]);
-        if ($atual === null) {
-            $this->banco->inserir('voluntario_email_modelo', ['programa_id' => $programaId, 'codigo' => $codigo, 'campanha_id' => $campanhaId] + $valores);
-        } elseif ($atual['assunto'] !== $assunto || $atual['corpo'] !== $corpo) {
-            $this->banco->executar('UPDATE voluntario_email_modelo SET assunto = ?, corpo = ?, autor_id = ?, atualizado_em = ? WHERE modelo_id = ?', [...array_values($valores), $atual['modelo_id']]);
+        if ($atual === null || $atual['assunto'] !== $assunto || $atual['corpo'] !== $corpo) {
+            $this->registro->mudanca(Assunto::EMAIL, $atual['modelo_id'] ?? null, Quem::usuario($autorId), fn(): int => $atual === null
+                ? $this->banco->inserir('voluntario_email_modelo', ['programa_id' => $programaId, 'codigo' => $codigo, 'campanha_id' => $campanhaId] + $valores)
+                : $this->banco->executar('UPDATE voluntario_email_modelo SET assunto = ?, corpo = ?, autor_id = ?, atualizado_em = ? WHERE modelo_id = ?', [...array_values($valores), $atual['modelo_id']]));
         }
     }
 
@@ -144,16 +150,16 @@ final class Modelos
         }
     }
 
-    public function salvarRemetente(string $programaId, string $nome, string $responderA): void
+    public function salvarRemetente(string $programaId, string $nome, string $responderA, ?int $autorId): void
     {
         $nome = trim($nome);
         if ($nome === '' || mb_strlen($nome) > 120 || preg_match('/[\r\n]/', $nome) === 1 || !\Baja\Util\Mailer::enderecoValido($responderA)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'O remetente precisa de nome (até 120 caracteres) e de um endereço de resposta válido.');
         }
-        $this->banco->executar(
+        $this->registro->mudanca(Assunto::REMETENTE, $programaId, Quem::usuario($autorId), fn() => $this->banco->executar(
             'INSERT INTO voluntario_remetente (programa_id, nome, responder_a) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE nome = VALUES(nome), responder_a = VALUES(responder_a)',
             [$programaId, $nome, $responderA]
-        );
+        ));
     }
 
     /** @return array{assunto: string, corpo: string} the e-mail as it would arrive, with invented values */

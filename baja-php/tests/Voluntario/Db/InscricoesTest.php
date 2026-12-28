@@ -106,7 +106,7 @@ final class InscricoesTest extends InscricaoDbTestCase
     /** The first page, with no login: the campaign, and the rounds that are open, with dates. The event's name appears once it is linked. */
     public function testOpenCampaigns(): void
     {
-        $this->s->rodadas->salvarRodada($this->campanha, 'fechada', ['nome' => 'Rodada fechada', 'conclusao' => 'entrega', 'inicio' => '2099-02-01', 'fim' => '2099-02-10']);
+        $this->s->rodadas->salvarRodada($this->campanha, 'fechada', ['nome' => 'Rodada fechada', 'conclusao' => 'entrega', 'inicio' => '2099-02-01', 'fim' => '2099-02-10'], null);
         [$aberta] = $this->s->campanhas->abertas('ZZEXEMPLO');
         $this->assertSame('exemplo-2099', $aberta['codigo']);
         $this->assertSame([['rodada_id' => $this->rodada, 'codigo' => 'presencial', 'nome' => 'Competição', 'conclusao' => 'presenca', 'inicio' => '2099-03-18', 'fim' => '2099-03-21', 'evento' => 'Evento de teste']], $aberta['rodadas']);
@@ -147,7 +147,7 @@ final class InscricoesTest extends InscricaoDbTestCase
             $aberta ? $this->inscrever($ana) : $this->recusa(Recusado::FECHADA, fn() => $this->inscrever($ana));
         }
         $this->clock->moveTo(self::ABERTA);
-        $this->s->campanhas->mudarEstado($this->campanha, 'encerrada');
+        $this->s->campanhas->mudarEstado($this->campanha, 'encerrada', null);
         $this->recusa(Recusado::FECHADA, fn() => $this->s->inscricoes->salvarRascunho($this->campanha, $ana, [], null));
     }
 
@@ -270,11 +270,11 @@ final class InscricoesTest extends InscricaoDbTestCase
     /** What is missing is told to HR in a list when they open the campaign, all at once. */
     public function testACampaignThatIsNotReady(): void
     {
-        $this->s->campanhas->mudarEstado($this->campanha, 'rascunho');
-        $this->s->campanhas->mudarEstadoDaRodada($this->rodada, 'encerrada');
+        $this->s->campanhas->mudarEstado($this->campanha, 'rascunho', null);
+        $this->s->campanhas->mudarEstadoDaRodada($this->rodada, 'encerrada', null);
         $this->banco->executar("DELETE FROM voluntario_email_modelo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'lembrete'");
         $this->banco->executar('UPDATE voluntario_campanha SET privacidade_texto_id = NULL WHERE campanha_id = ?', [$this->campanha]);
-        $mensagem = $this->recusa(Recusado::ESTADO, fn() => $this->s->campanhas->mudarEstado($this->campanha, 'aberta'))->getMessage();
+        $mensagem = $this->recusa(Recusado::ESTADO, fn() => $this->s->campanhas->mudarEstado($this->campanha, 'aberta', null))->getMessage();
         foreach (['privacidade', 'Nenhuma rodada está aberta', 'lembrete'] as $falta) {
             $this->assertStringContainsString($falta, $mensagem);
         }
@@ -317,7 +317,7 @@ final class InscricoesTest extends InscricaoDbTestCase
         $this->publicar();
         $this->assertSame('selecionado', $this->s->inscricoes->minhas($ana)[0]['candidaturas'][0]['estado']);
 
-        $this->s->campanhas->mudarEstado($this->campanha, 'encerrada');
+        $this->s->campanhas->mudarEstado($this->campanha, 'encerrada', null);
         $this->clock->moveTo('2099-03-21 23:00:00');
         $this->assertCount(1, $this->s->inscricoes->minhas($ana), 'HR closing it by hand changes nothing, and the last day still counts');
         $this->clock->moveTo('2099-03-22 00:00:00');
@@ -334,7 +334,7 @@ final class InscricoesTest extends InscricaoDbTestCase
         $ana = $this->novata('Ana Teste');
         $this->inscrever($ana);
         $regional = $this->s->rodadas->salvarCampanha('ZZEXEMPLO', 'zz-regional', 'Regional 2099', null, null, null);
-        $dia = $this->s->rodadas->salvarRodada($regional, 'dia', ['nome' => 'Dia da prova', 'conclusao' => 'presenca', 'inicio' => '2099-02-14', 'fim' => '2099-02-14']);
+        $dia = $this->s->rodadas->salvarRodada($regional, 'dia', ['nome' => 'Dia da prova', 'conclusao' => 'presenca', 'inicio' => '2099-02-14', 'fim' => '2099-02-14'], null);
         $outra = $this->pessoa('Ana Teste');
         $this->s->candidaturas->importar($outra, $dia, EstadoCandidatura::INSCRITO, null);
         $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$ana, $outra]);
@@ -359,8 +359,8 @@ final class InscricoesTest extends InscricaoDbTestCase
         $this->assertSame('Este item é só para quem tem lugar no evento.', $this->recusa(Recusado::ESTADO, fn() => $this->s->itens->confirmar($this->item('confirmar'), $candidatura))->getMessage());
         $this->banco->executar("UPDATE voluntario_candidatura SET estado = 'presente' WHERE candidatura_id = ?", [$candidatura]);
         $frases = [$this->recusa(Recusado::ESTADO, fn() => $this->s->inscricoes->desistir($candidatura, $ana))->getMessage()];
-        $outra = $this->s->rodadas->salvarRodada($this->campanha, 'outra', ['nome' => 'Outra parte', 'conclusao' => 'entrega', 'inicio' => '2099-02-01', 'fim' => '2099-02-10']);
-        $this->s->campanhas->mudarEstadoDaRodada($outra, 'aberta');
+        $outra = $this->s->rodadas->salvarRodada($this->campanha, 'outra', ['nome' => 'Outra parte', 'conclusao' => 'entrega', 'inicio' => '2099-02-01', 'fim' => '2099-02-10'], null);
+        $this->s->campanhas->mudarEstadoDaRodada($outra, 'aberta', null);
         $frases[] = $this->recusa(Recusado::ESTADO, fn() => $this->inscrever($ana, ['rodadas' => ['outra'], 'quando' => null, 'preferencia' => null]))->getMessage();
         foreach ($frases as $frase) {
             $this->assertStringContainsString('já terminou', $frase);

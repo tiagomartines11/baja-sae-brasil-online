@@ -20,6 +20,7 @@ BAJAAPP-131. Moving people between places during the event comes in stage 4.
 - [After selection: the items](#after-selection-the-items)
 - [E-mails](#e-mails)
 - [How long things are kept](#how-long-things-are-kept)
+- [The record of every change](#the-record-of-every-change)
 - [Runbook: the scheduled commands](#runbook-the-scheduled-commands)
 - [Imports](#imports)
 - [Two records of one person](#two-records-of-one-person)
@@ -90,6 +91,9 @@ Experience is counted in events: three jobs at one event are one event.
 Someone recorded as absent, or who did not deliver the report, gets no
 experience for it, even if our records say they were assigned.
 
+`alocado` is written from [the allocation](#the-allocation-who-does-what), when
+HR asks for it after the round.
+
 ## Who may see what
 
 | Permission | Allows | Who has it |
@@ -134,25 +138,73 @@ the CPFs are lost**: people have to give them again.
    docker compose exec -T baja-app php -r 'echo strlen(base64_decode((string) getenv("STORAGE_ENCRYPTION_KEY"), true)) === 32 ? "ok\n" : "MISSING\n";'
    ```
 
-2. The history table has two triggers, and MySQL refuses to let the
-   application's account create a trigger (error 1419) unless this is on. As
-   the MySQL root user:
+2. **An administrator step, before migrating.** Two tables have triggers, which
+   stop anybody from changing the past. MySQL refuses to let the application's
+   account create one (error 1419) unless this is on. In the folder with
+   `docker-compose.yml`:
 
-   ```sql
-   SET GLOBAL log_bin_trust_function_creators = 1;
+   ```
+   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SET GLOBAL log_bin_trust_function_creators = 1; SELECT @@GLOBAL.log_bin_trust_function_creators AS ligado"'
    ```
 
-3. Run the migrations as usual. `1798500000` is the one for sign-up,
-   `1798600000` to `1798600200` the ones for registration and approval, and
-   `1798650000` to `1798650200` the ones for the profile, `1798700000` to
-   `1798700300` the ones for the selection, `1798770000` and `1798770100` the
-   ones for the fixes after the first test, and `1798770300` the one for the
-   default activity of a day. From the profile on they have no trigger: a server that has all the others does not need steps 2 and 4.
-4. As root again: `SET GLOBAL log_bin_trust_function_creators = 0;`
+   Expected (a warning about the password on the command line is normal):
 
-If step 2 was forgotten, `1798400000` is there and `1798400100` and `1798400200` are
-not. Every command then says the author has no permission, because the
-permissions come with the last one. Do step 2 and migrate again.
+   ```
+   ligado
+   1
+   ```
+
+   **Also on a server that already has the volunteers' tables, such as
+   staging**: `1798770200` has a trigger too.
+
+3. Run the migrations as usual, `./propel migration:migrate`. Expected, at the
+   end:
+
+   ```
+   Executing migration PropelMigration_1798770200 up
+   The record of every change (BAJAAPP-141)
+   2 of 2 SQL statements executed successfully on datasource "resultados"
+   Migration complete. No further migration to execute.
+   ```
+
+   | Migrations | For | Trigger |
+   |---|---|---|
+   | `1798400000` to `1798400200` | people and history | yes |
+   | `1798500000` | sign-up | |
+   | `1798600000` to `1798600200` | registration and approval | |
+   | `1798650000` to `1798650200` | the profile | |
+   | `1798700000` to `1798700300` | the selection | |
+   | `1798770000` and `1798770100` | the fixes after the first test | |
+   | `1798770200` | the record of every change | yes |
+   | `1798770300` | the default activity of a day | |
+   | `1798770400` | a place somebody leaves in the middle of a day | |
+
+4. Turn it off again. The same command with `0`:
+
+   ```
+   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SET GLOBAL log_bin_trust_function_creators = 0; SELECT @@GLOBAL.log_bin_trust_function_creators AS ligado"'
+   ```
+
+   Expected: `ligado`, then `0`.
+
+5. Check that the last trigger is there:
+
+   ```
+   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" baja_resultados -e "SHOW TRIGGERS LIKE \"voluntario_registro\"\G"'
+   ```
+
+   Expected: `Trigger: voluntario_registro_no_update`, and other lines. Nothing
+   printed: it is missing.
+
+**If step 2 was forgotten**, the migration stops with `Failed to execute SQL
+"CREATE TRIGGER ...` and `General error: 1419 You do not have the SUPER
+privilege`. Nothing is lost: do step 2 and migrate again. It goes on from where
+it stopped. Do not leave it there:
+
+- stopped at `1798400100`: every command says that the author has no permission,
+  because the permissions come with a later migration;
+- stopped at `1798770200`: everything works, but a row of the record could be
+  changed.
 
 **On a test server with real data**, set `VOLUNTARIO_EMAIL_PERMITIDOS` in the
 `.env` before anything else: see [E-mails](#e-mails).
@@ -510,13 +562,15 @@ counts under what its line asks for, whoever is on it.
 Who leads an activity (`lideres->nomear`) edits the lines that are only theirs,
 and sees those shared with another activity. Appointing somebody creates their
 login in the judge area, if they have none, from the forum account they
-connected. It is the only place where a volunteer gets a login. The access ends
-by itself with the round.
+connected. A volunteer gets a login only here, and with
+[a role that their activity needs](#roles-of-the-judge-area). The access ends by
+itself with the round.
 
 Before the result is published, a line may always change or be closed, also when
 an approved selection already put people on it. The approval then stops counting,
 and the next run places everybody again. After publishing, a line with people on
-it only takes another note and a bigger quantity.
+it only takes another note and a bigger quantity, and HR may do
+[a little more](#changing-the-plan-with-people-in-it).
 
 ### The default activity of a day
 
@@ -693,6 +747,160 @@ let through in the selection: calling is a new decision.
 Deadlines may be long gone by then. An item with `dias_para_chamados` gives that
 many days to whoever is called.
 
+## The allocation: who does what
+
+The selection says who comes, and on which days. After the result is published,
+HR decides the rest: who works where, on each day. It starts from the places
+the selection gave (`alocacoes`).
+
+**It is never finished.** HR changes it until the last hour of the event, and a
+small change stays small: nothing moves anybody by itself, and a change to one
+person never changes another.
+
+**Volunteers see nothing of it until HR sends it to them.** One person has at
+most one line a day.
+
+| | |
+|---|---|
+| **Always refused** | the line is full or closed (but HR can make [an extra place](#an-extra-place)); the person already has a line that day; HR keeps them away from that activity because of a team |
+| **Refused until HR says why** | outside the days they gave; hours that overlap; not what the line asks for (Comitê, a rank, a credential); an answer about teams that nobody evaluated; a registration not approved; they answered that they cannot on that day |
+
+The board (`quadro`) goes on showing what is not right about each person, also
+when it became so later. `sugerir` proposes people for the empty places, only
+who fits with nothing to confirm. It moves nobody.
+
+### The changes HR can make
+
+| | |
+|---|---|
+| `colocar` | gives a place to somebody who has none that day |
+| `mover` | from one place to another |
+| `tirar` | off a place: to the default activity of the day, or to nothing. Always ask which |
+| `trocar` | two people take each other's place, on the same day |
+| `substituir` | somebody takes the place of somebody else, who did not show up for example |
+
+Each one happens whole or not at all. HR first sees what would change, for each
+person, and then says yes. If anything changed in between, it is refused and HR
+looks again.
+
+**HR may tell the people in the same step** (`avisar`). Only those it touched
+get a new version, and only if what they read is different. A change they were not
+told about before goes along, and HR sees it first. When somebody cannot be told,
+nothing is saved, and HR reads who and why: they can save it without telling that
+person. The answer has each person's telephone, because during the event an e-mail
+is too slow. Without `avisar`, `por_avisar` lists who still has to be told.
+
+### An extra place
+
+HR can put somebody in any activity of the round, also when the demand asked for
+nobody there, or for fewer, and with other hours. It needs a reason. **It is not
+demand**, so the plan can still be read: "10 pedidas, mais 1 à mão" (`totais` in
+`quadro`). It is for that person, and is gone when they leave it. If the demand
+has a free place there that fits them, they get that one instead.
+
+### Whoever is left
+
+On a day with [a default activity](#the-default-activity-of-a-day), HR can put
+there everybody who has nothing to do. `quemSobrou` shows the names first, and
+who can come but does not go there, with the reason: they come only part of the
+day, or are kept away from it. `colocarQuemSobrou` places the ones HR chose.
+
+It also serves who was called from the waitlist. These places are stored like any
+other, and changing the default later moves nobody.
+
+### In the middle of a day
+
+Ana works in Segurança in the morning, and at noon HR moves her to Enduro. When a
+place has already begun, HR says until when she was there. The answer comes filled
+in with the time now (`ate_sugerido`), so it is one touch.
+
+| HR says | Her page | Her history |
+|---|---|---|
+| "até 12:00" | Segurança 08:00–12:00, already done, and Enduro from 12:00 | both |
+| "não esteve lá" | Enduro | only Enduro |
+
+Nothing is asked about a place that has not begun. If she goes home, her page
+keeps what she did, and there is nothing to answer about that day.
+
+### Sending it, and the answers
+
+HR sends to the people it chooses (`enviosAlocacao`). Each gets an e-mail that
+says "look at your page", and a new version there. Every version is kept
+exactly as they read it.
+
+| Where a person is | Meaning |
+|---|---|
+| `sem_atividade` | nothing to do for now |
+| `nunca_enviada` | has something to do, and was not told |
+| `sem_resposta` | was told, and did not answer |
+| `confirmada` | will be there |
+| `nao_pode` | cannot on some of the days |
+| `mudou` | it is different now from what they last read |
+
+- **Confirming the work confirms the place in the event** too, if they had not
+  done it. Confirming the place first, before any work, is still possible.
+- **"Não posso" is about days, not about leaving.** They keep their place and
+  their lines, with a flag, until HR decides. Leaving the event is another button.
+- They may change their mind. The last answer counts, and all are kept.
+- **What counts as a change is what they read.** Moving somebody from "Tenda 1" to
+  "Tenda 2", which volunteers read as "Segurança", changes nothing for them.
+- Somebody who loses their place and gets one again starts afresh: the old
+  versions stay on record and no longer count.
+
+### The WhatsApp group and a note
+
+Each activity of a round may have the link of its WhatsApp group and a short
+note, such as "Organizar com o chefe de prova" (`orientacoes`).
+
+- **Whoever has the link can enter the group** and see everybody's phone. So only
+  the people who work there, or below, read it, on their own page, and only after
+  HR sent them their allocation. It is not in the e-mails.
+- **An activity without its own uses the one above.** The link and the note do
+  so each by itself.
+- **HR and who leads the activity write them,** the leader also for the activities
+  below. Only a link that starts with `https://chat.whatsapp.com/` is accepted.
+- **They are read as they are now.** A corrected link reaches everybody at once,
+  with no new version to send, and nobody has to confirm again.
+- **Copying a round copies the notes and not the links:** the people in those
+  groups are the ones of last time.
+
+[The record of every change](#the-record-of-every-change) has who changed them and
+when. Of the note, also what it said; of the link, only that it was added, changed
+or removed.
+
+### Changing the plan with people in it
+
+| Change | What happens |
+|---|---|
+| hours of a normal day | HR is told how many people would have to confirm again, and says yes |
+| hours or activities of a line | the same checks for everybody on it. HR sees who no longer fits, and says why they stay |
+| to an activity that somebody on the line is kept away from | refused, until they are moved |
+| day of a line, or what it asks for (Comitê, rank, credential) | never. Make another line |
+
+Who leads an activity sees the people on it, and from which teams each must be
+kept away (`longe_de`): only the names of the teams, not why.
+
+### Roles of the judge area
+
+An activity may say which role it needs, such as "Juiz" on its prova
+(`papeisAlocacao->definir`). From that comes a list of roles to give, and of
+roles to take away from who was moved. **Nothing is given or taken by itself:**
+somebody presses a button, and must be allowed to give that role there. "RH de
+voluntários" is not, for the roles of judges: that takes a "Gestor de evento" who
+also manages volunteers.
+
+A role given here **ends with the last day of the event** (`evento.data_fim`),
+and cannot be given while that is empty. If that date changes later, the roles
+already given keep the old one. Roles given in any other way are never touched.
+
+### After the event
+
+`historicoAlocacao->gravar` writes one fact in each person's history for each
+activity and day, as `alocado`: our records say so, and nobody checked. Who
+changed places during a day has a fact for each one. Somebody recorded as absent
+is left out. Doing it again only adds what is missing. A
+fact that a person corrected or cancelled does not come back.
+
 ## The result of a round
 
 **Until HR publishes the result, everybody reads "Inscrito"**, whatever the
@@ -810,17 +1018,18 @@ given (`itens`):
 | `confirmacao` | the person confirms their place |
 | `perguntas` | the person answers the `formulario`: diet, shirt, hotel |
 | `documento` | staff write down that the signed `texto` came back, and on which day |
+| `alocacao` | the person confirms the activities and days they were last sent. It is on the list only after HR sends them. Whoever answered "não posso" is not late, and gets no reminder: it is HR's turn |
 | `equipe` | staff tick it, as in "got the shirt" |
 
 `prazo` is the deadline and `lembretes` the days before it, as in `"7,3,1"`.
 **A deadline never cancels anybody.** Whoever is late goes on HR's list
 (`itensRh->pendentes()`), and can still answer. One person can have a deadline of
 their own. `dias_para_chamados` is how many days somebody called from the
-waitlist gets.
+waitlist gets. For the kind `alocacao`, whoever is sent another version gets them too.
 
 ## E-mails
 
-There are nine, and their texts are in the JSON file:
+There are ten, and their texts are in the JSON file:
 
 | Text | When it goes |
 |---|---|
@@ -833,9 +1042,10 @@ There are nine, and their texts are in the JSON file:
 | `confirmar_email` | they want to add another address to their profile. It may reach a stranger, so it cannot have a name. Without this text that one thing is not possible, and everything else works |
 | `resultado_selecionado` | the person has a place |
 | `resultado_publicado` | the result is out, for everybody else in the round |
+| `alocacao` | HR sent them their activities, or sent them again |
 
-A campaign can open without the last two, but **no result can be published
-without them**. A text with a field that does not exist is refused when it is loaded. To see one
+A campaign can open without the last three, but **no result can be published
+without the two of the result**, and no allocation can be sent without its own. A text with a field that does not exist is refused when it is loaded. To see one
 as it arrives (add `--campanha=<code>` for the texts of one campaign):
 
 ```
@@ -871,7 +1081,7 @@ command says so. The days go in the JSON file, and are the same for every
 program:
 
 ```json
-"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "selecao": 0, "mensagens": 0, "fotos": 0, "pessoa": 0}
+"retencao": {"sigilosas": 0, "sigilosas_guardadas": 0, "logistica": 0, "inscricao": 0, "selecao": 0, "mensagens": 0, "fotos": 0, "registro": 0, "pessoa": 0}
 ```
 
 (The zeros are to be replaced: 0 is refused.)
@@ -881,12 +1091,13 @@ program:
 | `sem_lugar` | dietary restrictions of people without a place | the day after the round's last day. **It has no period to set, and always runs** |
 | `sigilosas` | dietary restrictions | the end of the round |
 | `sigilosas_guardadas` | the diet a person asked to keep for the next event | their last answer |
-| `logistica` | answers to the items: shirt, hotel | the end of the round |
+| `logistica` | answers to the items: shirt, hotel; and what people wrote when they answered about their activities. The answer itself stays | the end of the round |
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
 | | a registration that was begun and never sent | the last save |
 | `selecao` | what each run copied and decided about each person, and the requests of head judges | the end of the campaign's last round |
 | `mensagens` | the record of e-mails sent, and old links | when they were made |
 | `fotos` | the photo | the last of these: it was sent, they sent their registration, a round they signed up to ended |
+| `registro` | rows of [the record of every change](#the-record-of-every-change) that are about a person. Those about settings stay | the change |
 | `pessoa` | **the whole record** of somebody inactive, with their history | the last thing they or HR did: a sign-up, a round, an answer, a correction |
 
 Only `pessoa` deletes that somebody signed up and how it ended, their history,
@@ -910,6 +1121,79 @@ consents to must say all this: see `consentimento-alimentar` in
 are gone, and everybody shows as "not answered", so they are asked again. See
 [`backup-restore.md`](backup-restore.md#8-volunteers-e-mails-and-dietary-restrictions--only-for-baja_resultados).
 
+## The record of every change
+
+Every change leaves who, when and what. Where, depends on what changed.
+
+**Some things have a history of their own**, a row for each change, as before:
+
+| What | Where |
+|---|---|
+| rank, standing, credential, committee seat | `pessoa_cargo`, `pessoa_situacao`, `pessoa_credencial`, `pessoa_comite` |
+| registration, and its approval | `voluntario_cadastro_mudanca` |
+| the state of a candidacy | `voluntario_candidatura_mudanca` |
+| what they did at each event | `voluntario_historico` |
+| the forum account, the name, a photo HR removed | `pessoa_conta_mudanca`, `pessoa_nome_mudanca`, `pessoa_foto_remocao` |
+| ties to teams, and what HR decided | `pessoa_relacao_equipe`, `pessoa_relacao_avaliacao` |
+| who read a CPF or a sensitive answer | `pessoa_acesso_restrito` |
+| texts, and who accepted them | `voluntario_texto`, `voluntario_aceite` |
+| a round's normal hours, its limit, how many approve | `voluntario_rodada_mudanca` |
+| the demand | `voluntario_demanda_mudanca` |
+| rules, head judges' requests, runs of the selection, changes by hand, approvals | `voluntario_regra_versao`, `voluntario_pedido_chefe`, `voluntario_selecao` and its tables |
+| the allocation: each place, each version sent, each answer, each role given | `voluntario_alocacao`, `voluntario_alocacao_envio`, `voluntario_alocacao_resposta`, `user_role` |
+
+**Everything else is in one table**, `voluntario_registro`:
+
+- campaigns (dates, audience, form, state) and the exceptions to the audience,
+  also when one is taken back;
+- rounds, their event, their activities and their items;
+- who became a leader, and who is not one any more;
+- forms, e-mail texts, the sender, retention periods and the lists (ranks,
+  committees, courses, the catalogue of activities);
+- what a person, or HR for them, changes on the profile, their days and
+  preferences, and each time a form is sent. The answers sent before stay in
+  `voluntario_envio`;
+- two records joined, or told apart, and what the retention deleted.
+
+| Column | What it says |
+|---|---|
+| `criado_em` | when |
+| `quem`, `autor_id` | `usuario`: somebody of the staff, and which login. `pessoa`: the person themselves, on their page. `sistema`: nobody, a command that runs by itself or was run without `--autor`. `desconhecido`: the code forgot to say who, see below |
+| `comando` | the command it was done with. Empty: a page |
+| `acao`, `alvo` | what happened, and to which one, by its codes: `rodada.mudar`, `nacional-2027/presencial` |
+| `pessoa_id` | the person it is about, if any |
+| `campos` | each field that is different: `entrou` (it was empty), `mudou` or `saiu` |
+| `antes`, `depois` | the values, **only of settings** |
+| `dentro_de_id` | the load of a file that made this change |
+
+**`desconhecido` is a mistake in the code**, and never somebody's name being
+hidden: a page changed something and did not tell the service who was logged in.
+The tests of the API fail when a request leaves such a row. To look for them,
+which should give nothing:
+
+```sql
+SELECT criado_em, acao, alvo FROM voluntario_registro WHERE quem = 'desconhecido';
+```
+
+**A file that is loaded** has a row of its own, `arquivo.carregar`, with its
+SHA-256, even when it changes nothing. What it changed points at that row. To
+know if a file is the one that was loaded: `sha256sum <file>`.
+
+**What is never there:** a CPF, a food answer, a photo, a token, a secret link.
+Of a person, only WHICH fields changed: "telefone: mudou", and not the phone.
+
+**Nobody changes it.** A row is written in the same transaction as the change: if
+one fails, neither happened. MySQL refuses to change a row. Rows go only with the
+person they are about, or after the period of `registro`, above.
+
+There is no page for it yet (BAJAAPP-142). Until then, the last 20 changes:
+
+```sql
+SELECT r.criado_em, r.quem, u.username, r.comando, r.acao, r.alvo, r.campos, r.antes, r.depois
+  FROM voluntario_registro r LEFT JOIN user u ON u.user_id = r.autor_id
+ ORDER BY r.registro_id DESC LIMIT 20;
+```
+
 ## Runbook: the scheduled commands
 
 **Do not invite anybody before the pages of BAJAAPP-120 are live.** The links in
@@ -925,7 +1209,7 @@ the e-mails open them, and until then they lead nowhere.
      ...
      textos              4
      formularios         3
-     emails              9
+     emails             10
      retencao            0
      campanhas           1
      rodadas             1
@@ -1183,7 +1467,7 @@ then `PRONTO: o arquivo tem N partes.`
 3. Delete it, on your computer and in the container.
 
 **The copy is complete, or there is none.** It has the CPF and the sensitive
-answers, and the photo inside the page itself. If one cannot be read, no file is
+answers, the photo inside the page itself, and every change to their record. If one cannot be read, no file is
 left. Every read of a CPF or a sensitive answer is written down.
 
 Two things are not handed over by accident. The copy says that they exist:
@@ -1307,6 +1591,18 @@ and sends it **in the body** of a POST. Do not put it in an address.
    `itens->responder(...)`. Sent unticked, it deletes what was kept. Say that
    next to it when `guardadas->tem($pessoaId)` is true. A button to delete it at
    any time calls `guardadas->apagar($pessoaId)`.
+
+9. **What they will do at the event:** `minhaAlocacao->ler($candidaturaId, $pessoaId)`
+   has the days, hours and activities that HR last sent, and what changed since
+   the version before; null while nothing was sent. Each day has `orientacoes`:
+   under the name of the activity, the link of its WhatsApp group (`whatsapp`)
+   and a short text (`nota`). Either may be null, and the list may be empty. An
+   item of the kind `alocacao` in `itens->da()` means: show this, with two buttons. "Confirmar"
+   is `minhaAlocacao->confirmar`, and also confirms the place at the event.
+   "Não posso em alguns dias" is `naoPosso`, with the days: they keep their
+   place, and HR decides. Leaving the event is another button, apart from
+   these two: `inscricoes->desistir`. Send back the `numero` they had on
+   screen. On `DESATUALIZADO`, tell them that it changed and load it again.
 
 **The person's own page** is [the profile](#the-profile-for-every-person-bajaapp-135).
 What to say to somebody whose CPF is already on another record: nothing. The
@@ -1536,7 +1832,8 @@ On pages about an event, and in its spreadsheets, show `papel`.
 
 In the selection, `selecoes->candidatos`, `candidatos->quemCabe` and
 `candidatos->daAtividade` also have `papel` (`codigo` and `nome`) beside `cargo`,
-which there is only the name of the rank. The facts of the rules did not change:
+which there is only the name of the rank. So do `alocacoes->pessoas` and
+`quemPode` in the allocation. The facts of the rules did not change:
 `cargo` is the rank, and `comite_nacional` and `comite_regional` are about seats.
 
 They need `voluntario.manage`; `conferirNome` needs `voluntario.approve`. The
@@ -1802,7 +2099,7 @@ come back, they do.
 
 #### In the database
 
-`PropelMigration_1798770000` and `1798770100` only add.
+`PropelMigration_1798770000`, `1798770100` and `1798770200` only add.
 
 | Table | Change |
 |---|---|
@@ -1814,6 +2111,41 @@ come back, they do.
 | `pessoa_foto` | new: which photo a person has, and in which store. The picture itself is not in the database |
 | `pessoa_foto_remocao` | new: the photos HR removed: who, when and the reason |
 | `voluntario_texto` | may have `corpo` and `endereco` at the same time |
+| `voluntario_registro` | new: [the record of every change](#the-record-of-every-change). Has a trigger that refuses to change a row |
+
+### The record, when you write a service (BAJAAPP-141)
+
+Do the work inside one of these. They look at how things were before and after,
+and write only what is different:
+
+```php
+$this->registro->mudanca(Assunto::CAMPANHA, $campanhaId, Quem::usuario($autorId), function () { /* ... */ });
+$this->registro->pessoa($pessoaId, Quem::pessoa(), function () { /* ... */ });
+```
+
+- One inside another, about the same thing, is one row, by whoever is outside.
+- `mudanca(..., null, ...)` creates: the function gives back the new id.
+- `feito()` is for what is not "before and after", such as joining two records.
+- `Assunto` has what is compared of each kind of thing. A field in `semValor()`
+  has no value written: use it for anything secret.
+
+**A test fails when you forget.** Two checks, because each sees what the other
+cannot:
+
+- `RegistroCompletoTest` reads the code, and names the method that reaches a write
+  with no record. It also fails for a new table or column that nobody
+  classified. It needs no database.
+- `ComandoVigiado` watches every write of the database tests, and the test that
+  called the service fails.
+
+What is recorded, what is not, and why, is in the lists of `OQueRegistrar`, in the
+tests.
+
+These now ask who is doing it, `?int $autorId` (null: nobody knows):
+`rodadas->salvarRodada`, `salvarAtividade`, `clonarAtividades`, `definirLideres`;
+`campanhas->configurar`, `gravarPublico`, `mudarEstado`, `mudarEstadoDaRodada`;
+`cadastros->salvar` (before `$acima`); `modelos->salvarRemetente`;
+`formularios->publicar`; `itens->salvar`.
 
 ### For HR's pages (BAJAAPP-120)
 
@@ -1872,8 +2204,65 @@ the contract. In the order HR uses them:
 
 What a definition of rules looks like is in [Rules](#rules).
 
+**Allocation.** After the result is published, in the order HR uses them:
+
+| Page | Service |
+|---|---|
+| the timetable: who is on each line, what is missing, what is not right, and the totals | `alocacoes->quadro`. `tipo` of a line: `pedida`, `mao` (an extra place) or `padrao`, whose `quantidade` may be null |
+| the people: their days, and who has a free one | `alocacoes->pessoas` |
+| who could go on a line | `alocacoes->quemPode` |
+| any change | `alocacoes->colocar`, `mover`, `tirar`, `trocar`, `substituir`: see [below](#changing-the-allocation) |
+| who is left on a day, for the default activity | `alocacoes->quemSobrou($rodadaId, $dia, $user)`, then `colocarQuemSobrou` with the ids HR ticked |
+| every place a person had | `alocacoes->mudancas` |
+| the WhatsApp group and the note of each activity, for HR and who leads it | `orientacoes->listar($rodadaId, $user)`: only the activities they may write in, with their own `whatsapp` and `nota`, and in `vale` what the people there read. `orientacoes->salvar($atividadeId, $whatsapp, $nota, $user)` writes both; null: none of its own |
+| suggestions for the empty places | `alocacoes->sugerir`, then `aceitar` with the ones HR ticked |
+| before sending: who would read what, and what changed | `enviosAlocacao->resumo`, `previa` |
+| send, and write down an answer that came by telephone | `enviosAlocacao->enviar`, `registrar`, `versoes` |
+| roles of the judge area that an activity needs | `papeisAlocacao->daRodada`, `definir` |
+| give them and take them away | `papeisAlocacao->pendentes`, `dar`, `tirar` |
+| after the event, write it in people's history | `historicoAlocacao->previa`, `gravar` |
+| change the hours or the activities of a line that has people | `demandas->previa` says who no longer fits, then `demandas->salvar` with `mesmoAssim: true` and a reason |
+| change the hours of a normal day | `ajustes->previaHoras` says how many people would have to confirm again, then `ajustes->mudarHoras` with `mesmoAssim: true` |
+
 In these, the states of a round are the internal ones: never send them to the
 person's page.
+
+#### Changing the allocation
+
+The five changes, and `colocarQuemSobrou`, take where to go (`Lugar`) and how
+(`Mudanca`), and answer the same.
+
+```php
+Lugar::linha($demandaId)                              // a place of the demand
+Lugar::atividade($atividadeId, $dia, '08:00', '12:00') // any activity; without hours, the normal day
+Lugar::padrao($dia)                                   // the default activity of that day
+Lugar::nenhum()                                       // only to take somebody off
+
+$previa = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, ensaio: true));
+$feito = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, $motivo, mesmoAssim: true,
+    avisar: true, trabalhouAte: [$ana => '12:00'], impressao: $previa['impressao']));
+```
+
+1. **Ask first** with `ensaio: true`. Nothing is saved.
+2. **Show it.** For each one in `pessoas`: `mudancas`, what this step changes, and
+   `outras_mudancas`, what they were never told. A day has `feito`, what is already
+   done, beside `atividades`.
+3. **Ask only what is needed:**
+
+   | In the answer | Ask |
+   |---|---|
+   | `confirmar` is not empty (of each person, also in `pessoas`) | if HR does it all the same: `mesmoAssim`, and a reason |
+   | `a_mao` is true | a reason. The page may offer a few ready ones, and free text |
+   | `ate_sugerido` of a person is not null | until when they worked there, with this hour filled in: `trabalhouAte: [$id => 'HH:MM']`, or `false` when they did not |
+
+4. **Send it again**, with `impressao`. `Recusado::DESATUALIZADO`: something
+   changed, so begin again.
+5. **Look at `salvou`.** With `avisar`, it is false when somebody cannot be told:
+   nothing was saved, and `nao_avisa` of each person says why. To save without telling
+   them, send again with their ids in `semAvisar`.
+6. **`avisada`** says who was told. Offer their WhatsApp button, with `telefone`.
+
+Changing needs `voluntario.manage`, and `avisar` needs `voluntario.approve` too.
 
 `motivo` is what HR writes for itself, and `mensagem` is what the person reads.
 Label the two fields so that nobody mixes them up.
@@ -1906,8 +2295,8 @@ which keeps them from stopping each other. `BancoTest` and
 `EnviosSimultaneosTest` show both.
 
 The tables are written in three places that must agree: `schema.xml`, the
-migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*` and `17987700*`, and
-`baja-infra/mysql/init/15-*.sql` to `20-*.sql`.
+migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
+`17987500*` and `17987700*`, and `baja-infra/mysql/init/15-*.sql` to `20-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

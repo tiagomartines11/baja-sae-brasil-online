@@ -235,10 +235,12 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         $uri = rtrim(preg_match('#^(profile|photo|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
         [$path, $query] = explode('?', $uri, 2) + [1 => ''];
         $dispatcher = new Dispatcher(Endpoints::all(), static fn(): ?Caller => $caller, new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
+        $lastChange = (int) $this->banco->valor('SELECT COALESCE(MAX(registro_id), 0) FROM voluntario_registro');
         $answer = $dispatcher->respond([
             'REQUEST_METHOD' => $method, 'REQUEST_URI' => $uri, 'QUERY_STRING' => $query, 'HTTP_ORIGIN' => 'http://app.baja.local', 'CONTENT_TYPE' => 'application/json',
             'HTTP_X_CSRF_TOKEN' => SessionToken::current(),
         ], $body === null ? '' : (string) json_encode($body === [] ? new \stdClass() : $body));
+        $this->assertEverybodyIsNamed($lastChange, "$method $path");
         if ($answer->content !== null) {
             AppContract::assertFile($method, $path, $answer->content->type);
             return $answer;
@@ -247,6 +249,22 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         AppContract::assertAnswer($method, $path, $answer->status, $json);
         // As the page gets it: objects and lists included.
         return new Answer($answer->status, json_decode($json, true), $answer->headers);
+    }
+
+    /**
+     * The record of every change says who made each one. An endpoint that does
+     * not tell the service who is logged in leaves a row by "desconhecido",
+     * and nobody would notice until the day somebody asks "who did this?".
+     *
+     * Only what the request itself wrote: a test may prepare things with no author.
+     */
+    private function assertEverybodyIsNamed(int $lastChange, string $request): void
+    {
+        $this->assertSame(
+            [],
+            $this->banco->linhas("SELECT acao, alvo FROM voluntario_registro WHERE registro_id > ? AND quem = 'desconhecido'", [$lastChange]),
+            "$request changed something and did not say who: give the service the id of whoever is logged in."
+        );
     }
 
     protected function assertRefused(int $status, string $code, Answer $answer): void

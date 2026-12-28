@@ -12,9 +12,10 @@ use PHPUnit\Framework\Attributes\Group;
  * What is still to do, on HR's pages (BAJAAPP-131). ItensTest has the rules
  * of the items; here is what HR sees and may write down.
  *
- * The example has five items: "confirmar" (deadline 10 February),
+ * The items of the example: "confirmar" (deadline 10 February),
  * "alimentacao" and "camiseta" (questions), "termo" (a document to sign) and
- * "camiseta-entregue" (staff tick it, no deadline). Ana and Bia have a place.
+ * "camiseta-entregue" (staff tick it, no deadline). There is also "atividades",
+ * which only appears once HR sends somebody their activities. Ana and Bia have a place.
  * Caio signed up and has none, so he is never in these lists.
  */
 #[Group('voluntarios')]
@@ -49,7 +50,7 @@ final class ItensRhTest extends SelecaoDbTestCase
         $this->s->itens->confirmar($this->item('confirmar'), $this->ana);
         $this->assertSame([1, 1, 0], $this->contagem()['confirmar']);
         $this->clock->moveTo('2099-02-11 09:00:00');
-        $this->assertSame(['confirmar' => [1, 1, 1], 'alimentacao' => [0, 2, 0], 'camiseta' => [0, 2, 0], 'termo' => [0, 2, 0], 'camiseta-entregue' => [0, 2, 0]], $this->contagem());
+        $this->assertSame(['confirmar' => [1, 1, 1], 'alimentacao' => [0, 2, 0], 'camiseta' => [0, 2, 0], 'termo' => [0, 2, 0], 'camiseta-entregue' => [0, 2, 0], 'atividades' => [0, 0, 0]], $this->contagem());
         $this->assertSame(2, $this->s->itensRh->daRodada($this->rodada, $this->gerente)['pessoas']);
 
         $this->assertSame(['Bia Teste' => ['confirmar']], $this->pendentes(['atrasado' => 'sim']));

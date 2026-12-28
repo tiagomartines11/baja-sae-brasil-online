@@ -37,7 +37,7 @@ final class Historico
 
     private const CAMPOS = ['atividade_catalogo_id', 'certeza', 'evento_id', 'evento_texto', 'ano', 'dia', 'rodada_id', 'resultado'];
 
-    public function __construct(private Banco $banco, private Clock $relogio)
+    public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
     {
     }
 
@@ -126,7 +126,7 @@ final class Historico
         if ($certezas === [] || array_diff($certezas, self::CERTEZAS) !== []) {
             throw self::semCerteza();
         }
-        return (new Cadastros($this->banco))->arvoreDoCatalogo()->experiencia(self::valem($this->vigentes($pessoaId, self::CERTEZAS), $certezas));
+        return $this->cadastros->arvoreDoCatalogo()->experiencia(self::valem($this->vigentes($pessoaId, self::CERTEZAS), $certezas));
     }
 
     /**

@@ -13,7 +13,6 @@ use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
-use Baja\Voluntario\Selecao\DefinicaoRegras;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Motor;
 use Baja\Voluntario\Selecao\Regras;
@@ -205,7 +204,7 @@ final class Candidatos
             foreach ($dias as $demandaId) {
                 $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidaturaId, 'demanda_id' => $demandaId, 'origem' => 'chamada', 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora()]);
             }
-            $this->darPrazo($r, $candidaturaId, (int) $autor->getUserId());
+            $this->itens->darPrazo((int) $r['rodada_id'], $candidaturaId, $autor->getUserId());
             $mudanca = $this->banco->valor('SELECT MAX(mudanca_id) FROM voluntario_candidatura_mudanca WHERE candidatura_id = ?', [$candidaturaId]);
             $this->fila->colocarVarios(Modelos::RESULTADO_SELECIONADO, (string) $r['programa_id'], (int) $r['campanha_id'], ["chamada:$mudanca" => ['pessoa_id' => (int) $r['pessoa_id'], 'candidatura_id' => $candidaturaId]]);
         });
@@ -246,7 +245,8 @@ final class Candidatos
     /**
      * Who is counted on an activity and on those below it. For HR, and for who leads it (voluntario.demand there). Empty until the result is published.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, telefone (null while the person has not confirmed their place, unless the reader has voluntario.manage), estado, papel (codigo and nome, or null), cargo (name of the rank), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities
+     * @return Pagina each item: candidatura_id, nome, apelido, telefone (null while the person has not confirmed their place, unless the reader has voluntario.manage), estado, papel (codigo and nome, or null), cargo (name of the rank), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities, and
+     *         longe_de (names of the teams HR keeps them away from: they must not evaluate them. Not why)
      */
     public function daAtividade(int $atividadeId, User $leitor, int $pagina = 1): Pagina
     {
@@ -274,14 +274,15 @@ final class Candidatos
              GROUP BY c.candidatura_id, p.pessoa_id, p.nome, p.apelido, p.telefone, c.estado, k.nome, k.codigo ORDER BY p.nome, c.candidatura_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA,
             [...$programas, $r['inicio'], $r['inicio'], ...array_keys($linhas)]
         );
+        $sabemos = $this->entrada->relacoesDe($r);
         $comites = Papel::comites($this->banco, (int) $r['rodada_id']);
         $rh = AcessoRodada::pode($r, $leitor, Permission::VOLUNTARIO_MANAGE);
-        return new Pagina(array_map(static function (array $p) use ($linhas, $comites, $rh): array {
+        return new Pagina(array_map(static function (array $p) use ($linhas, $comites, $sabemos, $rh): array {
             if (!$rh && !EstadoCandidatura::from($p['estado'])->confirmou()) {
                 $p['telefone'] = null;
             }
             $lugares = array_intersect_key($linhas, array_flip(json_decode($p['lugares'], true))); // In the order of the lines: day and hour.
-            return ['candidatura_id' => (int) $p['candidatura_id'], 'papel' => Papel::de(isset($comites[$p['pessoa_id']]), $p['cargo'] === null ? null : ['codigo' => $p['cargo_codigo'], 'nome' => $p['cargo']]), 'lugares' => self::lugares($lugares)] + array_diff_key($p, ['pessoa_id' => 0, 'cargo_codigo' => 0]);
+            return ['candidatura_id' => (int) $p['candidatura_id'], 'papel' => Papel::de(isset($comites[$p['pessoa_id']]), $p['cargo'] === null ? null : ['codigo' => $p['cargo_codigo'], 'nome' => $p['cargo']]), 'lugares' => self::lugares($lugares), 'longe_de' => $sabemos[$p['pessoa_id']]['equipes'] ?? []] + array_diff_key($p, ['pessoa_id' => 0, 'cargo_codigo' => 0]);
         }, $pessoas), $total, $pagina);
     }
 
@@ -316,11 +317,10 @@ final class Candidatos
     /** @return array<int, array> everybody waiting, by candidatura_id, in the order of the selection; what Entrada says of each, "ordem", and "confirmar" (see Motor::aConfirmar) */
     private function esperam(array $r): array
     {
-        $regras = ($this->regras->publicada((int) $r['rodada_id']) ?? ['definicao' => DefinicaoRegras::conferir([], [], LinhasDemanda::dias($r))])['definicao'];
         $ordens = array_column($this->banco->linhas(self::ORDENS, [$r['rodada_id']]), 'ordem', 'candidatura_id');
         $esperam = array_column(self::ESPERAM, 'value');
         $ids = array_flip($this->banco->coluna('SELECT candidatura_id FROM voluntario_candidatura WHERE rodada_id = ? AND estado IN (' . Banco::marcas($esperam) . ')', [$r['rodada_id'], ...$esperam]));
-        $configuracao = $this->entrada->configuracao($r, $regras);
+        $configuracao = $this->entrada->configuracao($r, $this->regras->vigente($r));
         $pessoas = array_intersect_key($this->entrada->pessoas($r, $configuracao), $ids);
         $confirmar = Motor::aConfirmar($configuracao, $pessoas);
         foreach ($pessoas as $id => $p) {
@@ -337,17 +337,6 @@ final class Candidatos
         $caminho = Candidaturas::caminho($de, $para) ?? throw new Recusado(Recusado::ESTADO, "Não dá para passar de \"{$de->value}\" para \"{$para->value}\" nesta rodada.");
         foreach ($caminho as $estado) {
             $this->candidaturas->mudar($candidaturaId, $estado, 'rh', $motivo, $autor->getUserId());
-        }
-    }
-
-    /** Called two days before the event, nobody can answer by a deadline of last month: each item says how many days they have. */
-    private function darPrazo(array $r, int $candidaturaId, int $autorId): void
-    {
-        foreach ($this->banco->linhas('SELECT item_id, prazo, dias_para_chamados FROM voluntario_item WHERE rodada_id = ? AND ativo = 1 AND prazo IS NOT NULL AND dias_para_chamados IS NOT NULL', [$r['rodada_id']]) as $i) {
-            $ate = $this->relogio->now()->modify("+{$i['dias_para_chamados']} days")->format('Y-m-d 23:59:59');
-            if ($ate > $i['prazo']) {
-                $this->itens->mudarPrazo((int) $i['item_id'], $candidaturaId, $ate, $autorId);
-            }
         }
     }
 

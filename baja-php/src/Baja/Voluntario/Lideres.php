@@ -6,7 +6,6 @@ namespace Baja\Voluntario;
 use Baja\Model\User;
 use Baja\Pessoa\AcessoPessoa;
 use Baja\Pessoa\Banco;
-use Baja\Pessoa\ContasForum;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Authorization;
@@ -14,21 +13,23 @@ use Baja\Rbac\Clock;
 use Baja\Rbac\Delegation\GrantRefused;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Registro\Assunto;
+use Baja\Registro\Quem;
+use Baja\Registro\Registro;
 
 /**
  * Who leads each activity of a round (BAJAAPP-119). Leading gives the role
  * activity_leader on that activity: its demand, and who is allocated there and
  * below. It ends with the round.
  *
- * APPOINTING creates the judge-area login of somebody who has none. This is
- * the one place where a volunteer gets one, and it is a person of HR deciding.
- * It needs role.grant and voluntario.approve, which "RH de voluntários" has.
+ * APPOINTING creates the judge-area login of somebody who has none
+ * (LoginsJuizes): it is a person of HR deciding. It needs role.grant and voluntario.approve, which "RH de voluntários" has.
  */
 final class Lideres
 {
     private const PAPEL = 'activity_leader';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private ContasForum $forum)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private LoginsJuizes $logins, private Registro $registro)
     {
     }
 
@@ -75,10 +76,12 @@ final class Lideres
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
             $registros = $this->pessoas->travar($pessoaId);
-            if ($this->banco->valor('SELECT 1 FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]) === null) {
-                $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $atividadeId, 'pessoa_id' => $registros[0], 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
-            }
-            $userId = $this->login($registros) ?? $this->criarLogin($registros);
+            $userId = $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $registros[0]], Quem::usuario($autor->getUserId()), function () use ($atividadeId, $registros): ?int {
+                if ($this->ondeLidera($atividadeId, $registros) === []) {
+                    $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $atividadeId, 'pessoa_id' => $registros[0], 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
+                }
+                return $this->logins->garantir($registros);
+            });
             if ($userId === null) {
                 return false;
             }
@@ -96,45 +99,25 @@ final class Lideres
         $this->banco->transacao(function () use ($rodadaId, $atividadeId, $pessoaId, $autor): void {
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $registros = $this->pessoas->travar($pessoaId);
-            $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]);
-            $userId = $this->login($registros);
+            foreach ($this->ondeLidera($atividadeId, $registros) as $registro) {
+                $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $registro], Quem::usuario($autor->getUserId()), fn() => $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id = ?', [$atividadeId, $registro]));
+            }
+            $userId = $this->logins->de($registros);
             foreach ($userId === null ? [] : $this->papeis($atividadeId, $userId) as $grantId) {
                 $this->pelasRegras(static fn() => Authorization::services()->granting->revoke((int) $autor->getUserId(), $grantId));
             }
         });
     }
 
+    /** @return int[] which of the person's records lead this activity: one, unless two that did were joined */
+    private function ondeLidera(int $atividadeId, array $registros): array
+    {
+        return $this->banco->coluna('SELECT pessoa_id FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]);
+    }
+
     private function rodadaDa(int $atividadeId): int
     {
         return (int) $this->banco->valor('SELECT rodada_id FROM voluntario_atividade WHERE atividade_id = ?', [$atividadeId]);
-    }
-
-    /** The person's judge-area login, on whichever of their records. */
-    private function login(array $registros): ?int
-    {
-        $id = $this->banco->valor('SELECT user_id FROM pessoa WHERE user_id IS NOT NULL AND pessoa_id IN (' . Banco::marcas($registros) . ') LIMIT 1', $registros);
-        return $id === null ? null : (int) $id;
-    }
-
-    /** The login of the forum account they are connected to, created if there is none. Null: no account connected. */
-    private function criarLogin(array $registros): ?int
-    {
-        $contaId = $this->pessoas->contaForum($registros[0]);
-        $conta = $contaId === null ? null : $this->forum->buscar($contaId);
-        if ($conta === null) {
-            return null;
-        }
-        // Compared again in PHP: for MySQL, "jose" and "josé" are the same username.
-        $iguais = array_values(array_filter(
-            $this->banco->linhas('SELECT u.user_id, u.username, p.pessoa_id FROM user u LEFT JOIN pessoa p ON p.user_id = u.user_id WHERE u.username = ?', [$conta->usuario]),
-            static fn(array $u) => mb_strtolower((string) $u['username']) === mb_strtolower($conta->usuario)
-        ));
-        if (($iguais[0]['pessoa_id'] ?? null) !== null) {
-            throw new Recusado(Recusado::CONTA_EM_USO, 'O login desta conta do fórum está ligado ao cadastro de outra pessoa. Resolva isso antes.');
-        }
-        $userId = $iguais === [] ? $this->banco->inserir('user', ['username' => $conta->usuario]) : (int) $iguais[0]['user_id'];
-        $this->banco->executar('UPDATE pessoa SET user_id = ? WHERE forum_user_id = ?', [$userId, $contaId]);
-        return $userId;
     }
 
     /** @return int[] the active grants of this role to this user on this activity */
