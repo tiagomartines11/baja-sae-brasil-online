@@ -211,6 +211,7 @@ volunteer: the server says which cards and which fields somebody has.
 | `/voluntarios` | for a visitor, what is open; for a volunteer, where they stand and the one next thing |
 | `/voluntarios/cadastro` | becoming a volunteer, once for all years: only what is missing from the profile |
 | `/voluntarios/inscricao?evento=…` | the sign-up for one event |
+| `/voluntarios/atividades?evento=…&parte=…` | what somebody with a place does at the event, on which days, what changed, and their answer |
 | `/voluntarios/lideranca` | for who leads an activity: its demand and, once the result is out, who works there |
 | `/voluntarios/entrar#…`, `/voluntarios/parar#…` | links from e-mails |
 
@@ -223,6 +224,11 @@ volunteer: the server says which cards and which fields somebody has.
 - **Which questions are shown** is decided here (`conditions.ts`) and again by the
   server. Both are tested with one list, `baja-php/tests/fixtures/so-se.json`.
 - **Drafts are on the server**, never in the browser (`formDraft.svelte.ts`).
+- **"Minhas atividades" shows only what HR sent**, with HR's message on top. An
+  answer sends back the number of the version on the screen. When HR sent something
+  newer meanwhile (409 `out_of_date`), the page shows the new one and says that the
+  answer was not taken. What an answer changes is at the end of the page or in
+  places of a fixed height, so nothing jumps.
 - **The secret of a link** comes after `#`, which browsers do not send. The page
   takes it out of the address bar at once and sends it in a body.
 - Never "campanha", "rodada" or "candidatura" on screen: "inscrição", and the

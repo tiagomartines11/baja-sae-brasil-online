@@ -152,6 +152,34 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->enviosAlocacao->enviar($this->rodada, [], $this->gerente), 'only who approves sends');
     }
 
+    /**
+     * The page with all their sign-ups only says "there is something to read,
+     * and to answer", so it asks for resumo() and not for every day. It must
+     * never disagree with the whole page, or the button would lead to nothing.
+     */
+    public function testInShort(): void
+    {
+        ['Ana' => $ana, 'Bia' => $bia] = $this->comLugar(['Ana' => null, 'Bia' => null]);
+        $resumo = fn(): ?array => $this->s->minhaAlocacao->resumo($ana, $this->pessoaDe($ana));
+        $this->por($ana, $projeto = $this->linha('projeto', self::QUA));
+        $this->assertNull($resumo(), 'HR has not told her');
+
+        $this->mandar($ana);
+        $this->assertSame(['enviada_em' => $this->minha($ana)['enviada_em'], 'resposta' => null, 'pode_responder' => true, 'mudou' => false], $resumo());
+        $this->confirmar($ana);
+        $this->assertSame('confirmada', $resumo()['resposta']);
+
+        // HR moves her. Nothing is different for her until HR sends it.
+        $this->s->alocacoes->mover($ana, $projeto, Lugar::linha($this->linha('final', self::QUI)), new Mudanca($this->rh));
+        $this->assertSame(['confirmada', false], [$resumo()['resposta'], $resumo()['mudou']]);
+        $this->mandar($ana);
+        $this->assertSame([null, true], [$resumo()['resposta'], $resumo()['mudou']]);
+
+        $this->recusa(Recusado::NAO_EXISTE, fn() => $this->s->minhaAlocacao->resumo($ana, $this->pessoaDe($bia)), 'not hers');
+        $this->clock->moveTo('2099-03-22 00:00:00');
+        $this->assertFalse($resumo()['pode_responder'], 'it is over');
+    }
+
     /** The same the other way: Ana answers a page that is old, or somebody else's. */
     public function testAnAnswerToAnOldPage(): void
     {

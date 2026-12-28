@@ -3,6 +3,7 @@
  * first, and what each open event has for them.
  */
 import type { components } from '#lib/api/app-api.d.ts';
+import { activitiesPath, isWaitingForThem } from './activities.ts';
 import { dayLabel, momentLabel } from './dates.ts';
 
 export type Overview = components['schemas']['VolunteerOverview'];
@@ -69,6 +70,14 @@ export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[])
 	const register = (label: string, reason: string) => ({ label, reason, address: REGISTRATION_PATH });
 	if (registration?.state === 'falta_informacao') return register('Completar meu cadastro', 'Corrija o que pedimos e envie de novo.');
 	if (!maySignUp(registration)) return register('Fazer meu cadastro', 'Pedimos só o que falta no seu perfil. Você faz uma vez, e vale para todos os anos.');
+	// What they do at the event. Before the place alone: answering this confirms the place too.
+	for (const { event, parts } of signups) {
+		const told = parts.find(({ activities }) => isWaitingForThem(activities));
+		if (told !== undefined) {
+			const reason = told.activities?.has_changed ? 'O que você faz no evento mudou. Confira e responda.' : 'Já sabemos o que você faz no evento. Confira e responda.';
+			return { label: `Ver minhas atividades: ${event.name}`, reason, address: activitiesPath(event.code, told.code) };
+		}
+	}
 	// They got a place. The result's e-mail sends them here to say whether they will come.
 	const chosen = signups.find((signup) => signup.parts.some((part) => part.confirm !== null));
 	if (chosen !== undefined) {

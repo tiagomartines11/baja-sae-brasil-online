@@ -279,6 +279,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/volunteer/signup/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Minhas atividades": what they do at the event, on which days, as HR last sent it */
+        get: operations["getVolunteerActivities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/signup/activities/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** They will be there. It also confirms their place in this part of the event */
+        post: operations["confirmVolunteerActivities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/volunteer/signup/activities/cannot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** They cannot on some of the days. They keep their place, and HR decides */
+        post: operations["refuseVolunteerActivities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/profile": {
         parameters: {
             query?: never;
@@ -2271,6 +2322,18 @@ export interface components {
                     /** @description Confirming is still possible */
                     is_late: boolean;
                 } | null;
+                /** @description What they do at the event, in short. Null for everybody until HR sends it to them */
+                activities: {
+                    sent_at: string;
+                    /** @description Null: they did not answer what was last sent */
+                    answer: components["schemas"]["ActivitiesAnswer"] | null;
+                    may_answer: boolean;
+                    /** @description It is not what they had read in the version before */
+                    has_changed: boolean;
+                    deadline: string | null;
+                    /** @description They can still answer */
+                    is_late: boolean;
+                } | null;
                 /** @description What they still have to answer or sign, done or not. Empty for everybody before the result is published */
                 to_do: {
                     code: string;
@@ -2325,6 +2388,86 @@ export interface components {
             may_keep: boolean;
             /** @description Something is kept now, and sending without "keep" deletes it */
             has_kept: boolean;
+        };
+        /** @description What HR sent to this person. Never why something changed, nor who changed it */
+        VolunteerActivities: {
+            event: {
+                code: string;
+                name: string;
+            };
+            part: {
+                code: string;
+                name: string;
+                /**
+                 * @description selecionado: answering "Confirmar" also confirms their place
+                 * @enum {unknown}
+                 */
+                state: "selecionado" | "confirmado";
+            };
+            /** @description Which version this is. An answer sends it back */
+            number: number;
+            sent_at: string;
+            /** @description What HR wrote to them with this version */
+            message: string | null;
+            /** @description The ones that came with the versions before, newest first */
+            earlier_messages: {
+                sent_at: string;
+                message: string;
+            }[];
+            /** @description One for each day, in order. Empty: nothing to do for now */
+            days: {
+                /** @description Null where there are no days: reports */
+                day: string | null;
+                from: string | null;
+                to: string | null;
+                /** @description Empty: only what is in "done", and nothing more on that day */
+                activities: string[];
+                /** @description Where they already were that day, before HR moved them */
+                done: components["schemas"]["VolunteerDoneActivity"][];
+                /** @description As it is now, for who works there that day */
+                guidance: {
+                    activity: string;
+                    /** @description Whoever has this link can enter the group. Never in an address or a log */
+                    whatsapp: string | null;
+                    note: string | null;
+                }[];
+            }[];
+            /** @description The days that are not what they had read in the version before */
+            changes: {
+                day: string | null;
+                /** @description Null: there was nothing on that day */
+                before: components["schemas"]["VolunteerDay"] | null;
+                /** @description Null: there is nothing any more */
+                now: components["schemas"]["VolunteerDay"] | null;
+            }[];
+            /** @description The last one. Null: none to this version */
+            answer: {
+                kind: components["schemas"]["ActivitiesAnswer"];
+                /** @description On which they cannot. Only with "cannot" */
+                days: string[];
+                /** @description Their own words. Never what HR noted about a call */
+                comment: string | null;
+                at: string;
+            } | null;
+            /** @description False once it is over, or with nothing to do */
+            may_answer: boolean;
+            deadline: string | null;
+            /** @description They can still answer */
+            is_late: boolean;
+        };
+        /** @enum {unknown} */
+        ActivitiesAnswer: "confirmed" | "cannot";
+        VolunteerDay: {
+            day: string | null;
+            from: string | null;
+            to: string | null;
+            activities: string[];
+            done: components["schemas"]["VolunteerDoneActivity"][];
+        };
+        VolunteerDoneActivity: {
+            from: string;
+            to: string;
+            activities: string[];
         };
         VolunteerRegistration: {
             status: components["schemas"]["VolunteerRegistrationStatus"];
@@ -4888,6 +5031,110 @@ export interface operations {
                     "application/json": {
                         signup: components["schemas"]["VolunteerSignup"];
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVolunteerActivities: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+                /** @description The code of a part of it */
+                part: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The same 404 while nothing was sent, for whoever has no place and for what does not exist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerActivities"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    confirmVolunteerActivities: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+                /** @description The code of a part of it */
+                part: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of what was on the screen */
+                    number: number;
+                    /** @description In their own words, for HR */
+                    comment: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved: the page as it is now. 409 out_of_date when HR sent something else meanwhile, and nothing was saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerActivities"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    refuseVolunteerActivities: {
+        parameters: {
+            query: {
+                /** @description The code of the event */
+                event: string;
+                /** @description The code of a part of it */
+                part: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of what was on the screen */
+                    number: number;
+                    /** @description Days of what was sent, such as 2027-03-19. Empty only where there are no days */
+                    days: string[];
+                    /** @description In their own words, for HR */
+                    comment: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved: the page as it is now. 409 out_of_date when HR sent something else meanwhile, and nothing was saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerActivities"];
                 };
             };
             default: components["responses"]["Error"];

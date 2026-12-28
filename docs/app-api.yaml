@@ -530,6 +530,76 @@ paths:
                 properties:
                   signup: { $ref: '#/components/schemas/VolunteerSignup' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/signup/activities:
+    get:
+      summary: '"Minhas atividades": what they do at the event, on which days, as HR last sent it'
+      operationId: getVolunteerActivities
+      x-access: forum_account
+      parameters:
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+        - { name: part, in: query, required: true, description: 'The code of a part of it', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      responses:
+        '200':
+          description: 'The same 404 while nothing was sent, for whoever has no place and for what does not exist'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VolunteerActivities' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/signup/activities/confirm:
+    post:
+      summary: 'They will be there. It also confirms their place in this part of the event'
+      operationId: confirmVolunteerActivities
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+        - { name: part, in: query, required: true, description: 'The code of a part of it', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number, comment]
+              properties:
+                number: { type: integer, description: 'Of what was on the screen' }
+                comment: { type: [string, 'null'], maxLength: 500, description: 'In their own words, for HR' }
+      responses:
+        '200':
+          description: 'Saved: the page as it is now. 409 out_of_date when HR sent something else meanwhile, and nothing was saved'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VolunteerActivities' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/volunteer/signup/activities/cannot:
+    post:
+      summary: 'They cannot on some of the days. They keep their place, and HR decides'
+      operationId: refuseVolunteerActivities
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: event, in: query, required: true, description: 'The code of the event', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+        - { name: part, in: query, required: true, description: 'The code of a part of it', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [number, days, comment]
+              properties:
+                number: { type: integer, description: 'Of what was on the screen' }
+                days: { type: array, items: { type: string }, description: 'Days of what was sent, such as 2027-03-19. Empty only where there are no days' }
+                comment: { type: [string, 'null'], maxLength: 500, description: 'In their own words, for HR' }
+      responses:
+        '200':
+          description: 'Saved: the page as it is now. 409 out_of_date when HR sent something else meanwhile, and nothing was saved'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VolunteerActivities' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/profile:
     get:
       summary: '"Meu perfil": who the person is, one card for each subject'
@@ -3771,7 +3841,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [code, name, state, label, contact, explanation, confirm, to_do]
+            required: [code, name, state, label, contact, explanation, confirm, to_do, activities]
             properties:
               code: { type: string }
               name: { type: string }
@@ -3790,6 +3860,20 @@ components:
                     properties:
                       deadline: { type: [string, 'null'] }
                       is_late: { type: boolean, description: 'Confirming is still possible' }
+                  - { type: 'null' }
+              activities:
+                description: 'What they do at the event, in short. Null for everybody until HR sends it to them'
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [sent_at, answer, may_answer, has_changed, deadline, is_late]
+                    properties:
+                      sent_at: { type: string }
+                      answer: { oneOf: [{ $ref: '#/components/schemas/ActivitiesAnswer' }, { type: 'null' }], description: 'Null: they did not answer what was last sent' }
+                      may_answer: { type: boolean }
+                      has_changed: { type: boolean, description: 'It is not what they had read in the version before' }
+                      deadline: { type: [string, 'null'] }
+                      is_late: { type: boolean, description: 'They can still answer' }
                   - { type: 'null' }
               to_do:
                 type: array
@@ -3841,6 +3925,80 @@ components:
         filled_from: { enum: [last_time, signup, null], description: 'Where the sensitive answers come from while they were not sent here: kept from another event, or said when they signed up. The person has to check them. null: nothing was filled in, or they are the ones sent here' }
         may_keep: { type: boolean, description: 'Offer to keep the sensitive ones for the next event, never ticked beforehand' }
         has_kept: { type: boolean, description: 'Something is kept now, and sending without "keep" deletes it' }
+    VolunteerActivities:
+      type: object
+      additionalProperties: false
+      required: [event, part, number, sent_at, message, earlier_messages, days, changes, answer, may_answer, deadline, is_late]
+      description: 'What HR sent to this person. Never why something changed, nor who changed it'
+      properties:
+        event: { type: object, additionalProperties: false, required: [code, name], properties: { code: { type: string }, name: { type: string } } }
+        part:
+          type: object
+          additionalProperties: false
+          required: [code, name, state]
+          properties:
+            code: { type: string }
+            name: { type: string }
+            state: { enum: [selecionado, confirmado], description: 'selecionado: answering "Confirmar" also confirms their place' }
+        number: { type: integer, description: 'Which version this is. An answer sends it back' }
+        sent_at: { type: string }
+        message: { type: [string, 'null'], description: 'What HR wrote to them with this version' }
+        earlier_messages: { type: array, items: { type: object, additionalProperties: false, required: [sent_at, message], properties: { sent_at: { type: string }, message: { type: string } } }, description: 'The ones that came with the versions before, newest first' }
+        days:
+          type: array
+          description: 'One for each day, in order. Empty: nothing to do for now'
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, from, to, activities, done, guidance]
+            properties:
+              day: { type: [string, 'null'], description: 'Null where there are no days: reports' }
+              from: { type: [string, 'null'] }
+              to: { type: [string, 'null'] }
+              activities: { type: array, items: { type: string }, description: 'Empty: only what is in "done", and nothing more on that day' }
+              done: { type: array, items: { $ref: '#/components/schemas/VolunteerDoneActivity' }, description: 'Where they already were that day, before HR moved them' }
+              guidance:
+                type: array
+                description: 'As it is now, for who works there that day'
+                items: { type: object, additionalProperties: false, required: [activity, whatsapp, note], properties: { activity: { type: string }, whatsapp: { type: [string, 'null'], description: 'Whoever has this link can enter the group. Never in an address or a log' }, note: { type: [string, 'null'] } } }
+        changes:
+          type: array
+          description: 'The days that are not what they had read in the version before'
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, before, now]
+            properties:
+              day: { type: [string, 'null'] }
+              before: { oneOf: [{ $ref: '#/components/schemas/VolunteerDay' }, { type: 'null' }], description: 'Null: there was nothing on that day' }
+              now: { oneOf: [{ $ref: '#/components/schemas/VolunteerDay' }, { type: 'null' }], description: 'Null: there is nothing any more' }
+        answer:
+          description: 'The last one. Null: none to this version'
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [kind, days, comment, at]
+              properties:
+                kind: { $ref: '#/components/schemas/ActivitiesAnswer' }
+                days: { type: array, items: { type: string }, description: 'On which they cannot. Only with "cannot"' }
+                comment: { type: [string, 'null'], description: 'Their own words. Never what HR noted about a call' }
+                at: { type: string }
+            - { type: 'null' }
+        may_answer: { type: boolean, description: 'False once it is over, or with nothing to do' }
+        deadline: { type: [string, 'null'] }
+        is_late: { type: boolean, description: 'They can still answer' }
+    ActivitiesAnswer: { enum: [confirmed, cannot] }
+    VolunteerDay:
+      type: object
+      additionalProperties: false
+      required: [day, from, to, activities, done]
+      properties:
+        day: { type: [string, 'null'] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        activities: { type: array, items: { type: string } }
+        done: { type: array, items: { $ref: '#/components/schemas/VolunteerDoneActivity' } }
+    VolunteerDoneActivity: { type: object, additionalProperties: false, required: [from, to, activities], properties: { from: { type: string }, to: { type: string }, activities: { type: array, items: { type: string } } } }
     VolunteerRegistration:
       type: object
       additionalProperties: false

@@ -8,6 +8,11 @@ export function dayLabel(day: string): string {
 	return new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(atNoon(day));
 }
 
+/** "quinta-feira, 18 de março": the title of a day. */
+export function longDayLabel(day: string): string {
+	return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(atNoon(day));
+}
+
 /** "18 a 21 de março de 2027", "30 de março a 2 de abril de 2027" or "18 de março de 2027". */
 export function dayRange(first: string, last: string): string {
 	const [yearA, monthA, dayA] = first.split('-').map(Number);

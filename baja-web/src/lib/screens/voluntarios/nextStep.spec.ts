@@ -52,15 +52,28 @@ describe('nextStep', () => {
 	it('asks who got a place to confirm it, before anything about another event', () => {
 		const chosen = signup('sent', false, false);
 		chosen[0].event = { code: 'regional', name: 'Regional' };
-		chosen[0].parts = [{ code: 'x', name: 'X', state: 'selecionado', label: 'Selecionado', contact: null, explanation: null, confirm: { deadline: null, is_late: false }, to_do: [] }];
+		chosen[0].parts = [{ code: 'x', name: 'X', state: 'selecionado', label: 'Selecionado', contact: null, explanation: null, confirm: { deadline: null, is_late: false }, to_do: [], activities: null }];
 		expect(nextStep(me('aprovado', SENT_AT, chosen), [EVENT])).toMatchObject({ label: 'Confirmar minha vaga: Regional', address: '/voluntarios/inscricao?evento=regional' });
 		chosen[0].parts[0].confirm = null;
 		expect(nextStep(me('aprovado', SENT_AT, chosen), [])).toBeNull();
 	});
 
+	// Answering what they do confirms the place too: two buttons for one thing would be one too many.
+	it('sends who was told what they do there first, until they answer', () => {
+		const told = signup('sent', false, false);
+		const activities = { sent_at: SENT_AT, answer: null, may_answer: true, has_changed: false, deadline: null, is_late: false };
+		told[0].parts = [{ code: 'x', name: 'X', state: 'selecionado', label: 'Selecionado', contact: null, explanation: null, confirm: { deadline: null, is_late: false }, to_do: [], activities }];
+		const ana = me('aprovado', SENT_AT, told);
+		expect(nextStep(ana, [OTHER])).toMatchObject({ label: 'Ver minhas atividades: Nacional', address: '/voluntarios/atividades?evento=nacional&parte=x' });
+		told[0].parts[0].activities = { ...activities, has_changed: true };
+		expect(nextStep(ana, [])?.reason).toContain('mudou');
+		told[0].parts[0].activities = { ...activities, answer: 'cannot' };
+		expect(nextStep(ana, [])?.label).toBe('Confirmar minha vaga: Nacional');
+	});
+
 	it('says what is missing for the event they have a place in, also while another one is open', () => {
 		const chosen = signup('sent', false, false);
-		chosen[0].parts = [{ code: 'x', name: 'X', state: 'confirmado', label: 'Confirmado', contact: null, explanation: null, confirm: null, to_do: [{ code: 'camiseta', name: 'Camiseta', help: null, kind: 'questions', deadline: null, is_done: false, is_late: false, document: null }] }];
+		chosen[0].parts = [{ code: 'x', name: 'X', state: 'confirmado', label: 'Confirmado', contact: null, explanation: null, confirm: null, to_do: [{ code: 'camiseta', name: 'Camiseta', help: null, kind: 'questions', deadline: null, is_done: false, is_late: false, document: null }], activities: null }];
 		expect(nextStep(me('aprovado', SENT_AT, chosen), [OTHER])).toMatchObject({ label: 'Ver o que falta: Nacional', reason: 'Falta: Camiseta.' });
 	});
 });
@@ -117,7 +130,7 @@ describe('after sign-up closed', () => {
 });
 
 describe('what a state means, in words', () => {
-	const part = (state: SignupPart['state'], contact: string | null = null): SignupPart => ({ code: 'x', name: 'X', state, label: '', contact, explanation: null, confirm: null, to_do: [] });
+	const part = (state: SignupPart['state'], contact: string | null = null): SignupPart => ({ code: 'x', name: 'X', state, label: '', contact, explanation: null, confirm: null, to_do: [], activities: null });
 
 	it('tells the waitlist that there is still a chance, and that we write', () => {
 		expect(partText(part('lista_de_espera'))).toContain('últimos dias');

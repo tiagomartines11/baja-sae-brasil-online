@@ -1738,6 +1738,12 @@ and sends it **in the body** of a POST. Do not put it in an address.
    place, and HR decides. Leaving the event is another button, apart from
    these two: `inscricoes->desistir`. Send back the `numero` they had on
    screen. On `DESATUALIZADO`, tell them that it changed and load it again.
+   `minhaAlocacao->resumo` says the same in short, for a list of their sign-ups: is
+   there something to read, something to answer, and did it change.
+   The page is `/voluntarios/atividades` (BAJAAPP-152), over `GET
+   /api/app/volunteer/signup/activities` and its two answers, `confirm` and
+   `cannot`. While nothing was sent, the answer is the same 404 as for a sign-up
+   that does not exist, so trying the address tells nobody what HR is preparing.
 
 **The person's own page** is [the profile](#the-profile-for-every-person-bajaapp-135).
 What to say to somebody whose CPF is already on another record: nothing. The
