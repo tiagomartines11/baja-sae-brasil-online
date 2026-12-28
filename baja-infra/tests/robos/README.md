@@ -120,8 +120,8 @@ Everything HR writes for itself starts with `NOTA-INTERNA-DO-RH`. It is looked
 for in everything a volunteer receives, e-mails included. What HR writes *to*
 a person has that person's account in it, so it would be noticed anywhere else.
 
-**The caterer's numbers** are compared four times: before anybody has something
-to do, with everybody in their places, after HR gave names to what people
+**The caterer's numbers** are compared four times: before the first sending,
+with everybody in their places, after HR gave names to what people
 wrote, and at the end. The robots count again by themselves
 ([robos/comida.ts](robos/comida.ts)), from what each one answered and the days on
 which HR's board has them, and every number must be the same. One option of the form

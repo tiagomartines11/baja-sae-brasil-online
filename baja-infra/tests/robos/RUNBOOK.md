@@ -390,14 +390,13 @@ for these two lines in its output:**
 ```
 No sistema                           dos robôs  dos outros     ficaram
   ...
-  user                                       5           7           7
-  user_role                                  7          14          14
+  user                                       4           7           7
+  user_role                                  5          14          14
 ```
 
 `user_role` is who has which role. "dos robôs" is how many the robots had, all of
 them deleted. "ficaram" must be equal to "dos outros": nobody real lost or got one.
-On staging the robots' number is 5 and not 7, because `robo-903`, who has
-two, only exists on the test stack.
+The other two numbers are staging's own.
 
 The 5 are: HR for `robo-901` and `robo-902`, "Inclusão de última hora" for
 `robo-901`, "Lista da cozinha" for `robo-904`, and the activity that one volunteer
@@ -412,7 +411,8 @@ baja-infra/tests/robos/robos.sh staging limpar
 Expected: no line `user_role`, and `0 linha(s) de robôs em 0 tabela(s)`, twice.
 
 This also works after a run that was cut in the middle, when nobody took the roles
-back: the cleaning does not need the run to have ended well. What stays, on purpose,
+back. We tried it: we killed a season during the selection, the robots still had their
+roles, and after `limpar --apagar` they had none. What stays, on purpose,
 are the lines of `role_audit`, which say that the roles were given and taken.
 They give no permission to anybody.
 

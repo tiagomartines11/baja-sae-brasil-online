@@ -89,7 +89,7 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
   const alocacao = new Alocacao(rodada, fora)
   const cozinha = new Cozinha(rodada, rh.leitor)
   await cozinha.entrar()
-  await cozinha.conferir('antes de alguém ter um lugar')
+  await cozinha.conferir('antes do primeiro envio')
   await alocacao.primeiroEnvio()
   await alocacao.respostas()
   await alocacao.mudancas()
