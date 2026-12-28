@@ -198,8 +198,13 @@ make_certs() {
 # --network none: nothing can reach it, and it reaches nothing. The
 # upstreams (baja-app, phpbb-*, baja-js) are named in --add-host only
 # because nginx looks them up once when it loads the configuration.
+#
+# nginx's messages ("syntax is ok") come after the configuration, and not
+# where they happened: they are another stream, and docker now and then put
+# one in the middle of a "# configuration file X:" line. The ":" was then
+# alone on a line, and looked like a directive that changed.
 render() {
-    local templates="$1" mode="$2"
+    local templates="$1" mode="$2" status=0
     docker run --rm --network none \
         --add-host baja-app:127.0.0.1 --add-host baja-js:127.0.0.1 \
         --add-host phpbb-baja:127.0.0.1 --add-host phpbb-formula:127.0.0.1 \
@@ -209,7 +214,9 @@ render() {
         -e NGINX_ENTRYPOINT_QUIET_LOGS=1 \
         -v "${templates}:/etc/nginx/templates:ro" \
         -v "${TMP}/letsencrypt:/etc/letsencrypt:ro" \
-        "$NGINX_IMAGE" nginx -T 2>&1
+        "$NGINX_IMAGE" nginx -T 2> "${TMP}/nginx-messages" || status=$?
+    cat "${TMP}/nginx-messages"
+    return "$status"
 }
 
 # directives: the directives of a `nginx -T` output, one per line, sorted.
