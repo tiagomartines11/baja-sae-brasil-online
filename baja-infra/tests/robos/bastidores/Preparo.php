@@ -31,6 +31,7 @@ use RuntimeException;
 final class Preparo
 {
     private const PAPEL = 'volunteer_hr';
+    private const PAPEL_DE_INCLUIR = 'volunteer_late_includer';
     private const NOME = 'Teste com robôs (não se inscreva)';
     /** Who has it may also read what people with a place cannot eat. Nobody has a place here, so there must be nothing to read. */
     private const PAPEL_DO_LEITOR = 'volunteer_sensitive_reader';
@@ -84,7 +85,7 @@ final class Preparo
             if (array_sum(array_column((new Limpeza($this->s->banco, new Armazens()))->olhar()['tabelas'], 'robos')) > 0) {
                 throw new RuntimeException('Já há robôs aqui, de uma execução anterior. Limpe antes de começar outra.');
             }
-            $this->conferirCpfs(array_filter(array_column($plano['pessoas'], 'cpf')));
+            $this->conferirCpfs(array_filter(array_column(self::todos($plano), 'cpf')));
             $temporada && $this->conferirTemporada();
             $cena = $this->criarEventos($autor?->getUserId());
             foreach ($plano['pessoas'] as $p) {
@@ -92,8 +93,9 @@ final class Preparo
                     $this->jaNoCadastro($p, $this->s->campanhas->id(Robo::EVENTO));
                 }
             }
-            foreach ($plano['rh'] as $conta) {
-                $this->darPapeis($conta, [self::PAPEL], $autor);
+            foreach ($plano['rh'] as $i => $conta) {
+                // Only one of the two may include people who never signed up: the other must be refused.
+                $this->darPapeis($conta, $temporada && $i === 0 ? [self::PAPEL, self::PAPEL_DE_INCLUIR] : [self::PAPEL], $autor);
             }
             if ($plano['leitor'] !== null) {
                 $this->darPapeis($plano['leitor'], [self::PAPEL, self::PAPEL_DO_LEITOR], $autor);
@@ -105,7 +107,7 @@ final class Preparo
     /** Better to know it now than after half an hour of robots signing up. */
     private function conferirTemporada(): void
     {
-        $falta = array_map(static fn(string $codigo): string => "o texto do e-mail \"$codigo\"", array_filter(Modelos::DEPOIS_DA_INSCRICAO, function (string $codigo): bool {
+        $falta = array_map(static fn(string $codigo): string => "o texto do e-mail \"$codigo\"", array_filter([...Modelos::DEPOIS_DA_INSCRICAO, Modelos::INCLUSAO], function (string $codigo): bool {
             try {
                 $this->s->modelos->id(Robo::PROGRAMA, $codigo);
                 return false;
@@ -142,10 +144,16 @@ final class Preparo
         return count($papeis);
     }
 
+    /** @return list<array<string, mixed>> who signs up, and who HR includes without that */
+    private static function todos(array $plano): array
+    {
+        return [...$plano['pessoas'], ...array_filter([$plano['incluida'] ?? null])];
+    }
+
     /** A plan is a file, and somebody may have edited it. Nobody in it may be anything but a robot. */
     private static function conferirPlano(array $plano): void
     {
-        foreach ($plano['pessoas'] as $p) {
+        foreach (self::todos($plano) as $p) {
             if (!Robo::ehConta($p['conta'], $p['email']) || !Robo::ehEmail($p['email_no_cadastro'] ?? $p['email'])) {
                 throw new RuntimeException('O plano tem uma conta que não é de robô.');
             }

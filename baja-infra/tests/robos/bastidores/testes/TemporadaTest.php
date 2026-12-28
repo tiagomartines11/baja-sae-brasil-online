@@ -78,7 +78,7 @@ final class TemporadaTest extends ComBanco
         $this->s->publicacao->publicar($this->rodada, $this->rh);
     }
 
-    /** Everybody is told; then one of them goes to an extra place, and is told again; and another gives up. */
+    /** Everybody is told; then one of them goes to an extra place, and is told again; another gives up; and HR includes somebody who never signed up. */
     private function alocar(): void
     {
         $this->avisarTodos();
@@ -86,6 +86,8 @@ final class TemporadaTest extends ComBanco
         $this->s->alocacoes->mover($quem, $linha, Lugar::atividade($this->atividades[2], $this->dia), new Mudanca($this->rh, 'NOTA-INTERNA-DO-RH: teste', mesmoAssim: true, avisar: true, trabalhouAte: [$quem => false]));
         $sai = $this->banco->linha('SELECT candidatura_id, pessoa_id FROM voluntario_alocacao JOIN voluntario_candidatura USING (candidatura_id) JOIN voluntario_inscricao USING (inscricao_id) WHERE encerrada_em IS NULL AND candidatura_id <> ? ORDER BY candidatura_id DESC LIMIT 1', [$quem]);
         $this->s->inscricoes->desistir((int) $sai['candidatura_id'], (int) $sai['pessoa_id']);
+        $nova = ['nome' => 'Robô Sete', 'telefone' => '11 90000-0950', 'email' => 'robo-950@robos.invalid', 'sem_cpf' => true];
+        $this->s->inclusoes->incluir($this->rodada, $nova, Lugar::atividade($this->atividades[2], $this->dia), new Mudanca($this->rh, 'NOTA-INTERNA-DO-RH: teste', mesmoAssim: true, avisar: true), ['tem_vinculo' => false]);
     }
 
     private function avisarTodos(): void
@@ -108,12 +110,12 @@ final class TemporadaTest extends ComBanco
     {
         self::assertSame([], $this->quebradas());
         $semNada = array_keys(array_filter(array_column((new Regras($this->banco, $this->armazens))->conferir(), 'vezes', 'frase'), static fn(int $vezes): bool => $vezes === 0));
-        self::assertSame([], array_values(preg_grep('/aviso|lugar a mais|dois lugares|linha tem|limite|aprovações pedidas/', $semNada)));
+        self::assertSame([], array_values(preg_grep('/aviso|lugar a mais|incluiu sem inscrição|dois lugares|linha tem|limite|aprovações pedidas/', $semNada)));
     }
 
     public function testCleaningTakesAwayEverythingASeasonLeaves(): void
     {
-        foreach (['voluntario_selecao', 'voluntario_selecao_aprovacao', 'voluntario_regra_versao', 'voluntario_demanda', 'voluntario_alocacao', 'voluntario_alocacao_envio', 'voluntario_item', 'evento'] as $tabela) {
+        foreach (['voluntario_selecao', 'voluntario_selecao_aprovacao', 'voluntario_regra_versao', 'voluntario_demanda', 'voluntario_alocacao', 'voluntario_alocacao_envio', 'voluntario_item', 'voluntario_inclusao', 'evento'] as $tabela) {
             self::assertNotSame($this->antes["baja_resultados.$tabela"], $this->fotografia()["baja_resultados.$tabela"], "the season left nothing in $tabela, so this test would prove nothing about it");
         }
         (new Limpeza($this->banco, $this->armazens))->apagar();
@@ -149,6 +151,7 @@ final class TemporadaTest extends ComBanco
             // About who works where.
             'worked there until an hour at which they were already somewhere else' => ["INSERT INTO voluntario_alocacao (candidatura_id, demanda_id, origem, autor_id, criado_em, encerrada_em, trabalhou_de, trabalhou_ate) SELECT {c}, demanda_id, 'rh', {rh}, NOW(), NOW(), CONCAT(dia, ' 08:00:00'), CONCAT(dia, ' 12:00:00') FROM voluntario_demanda WHERE demanda_id = {l}; INSERT INTO voluntario_alocacao (candidatura_id, demanda_id, origem, autor_id, criado_em, encerrada_em, trabalhou_de, trabalhou_ate) SELECT {c}, demanda_id, 'rh', {rh}, NOW(), NOW(), CONCAT(dia, ' 10:00:00'), CONCAT(dia, ' 11:00:00') FROM voluntario_demanda WHERE demanda_id = {l}", 'dois lugares ao mesmo tempo'],
             'an extra place without a reason' => ['UPDATE voluntario_alocacao SET motivo = NULL WHERE alocacao_id = {a}', 'lugar a mais'],
+            'included, and nobody knows why' => ["UPDATE voluntario_inclusao SET motivo = ' '", 'incluiu sem inscrição tem o motivo'],
             'told, and no e-mail' => ["DELETE FROM voluntario_email WHERE chave = CONCAT('alocacao:', $aviso)", 'teve um e-mail'],
             'told again what they had already read' => ["UPDATE voluntario_alocacao_envio SET encerrado_em = NULL WHERE candidatura_id = {c}; UPDATE voluntario_alocacao_envio SET impressao = REPEAT('0', 64) WHERE candidatura_id = {c}", 'sem nada de novo'],
             "HR's reason in what they were told" => ["UPDATE voluntario_alocacao_envio SET mensagem = 'NOTA-INTERNA-DO-RH: x' WHERE envio_id = $aviso", 'escreveu para si'],
@@ -160,7 +163,7 @@ final class TemporadaTest extends ComBanco
     public function testNoticesEveryDefectAndBlamesTheRightRule(): void
     {
         // Who is on the extra place: the most interesting one, because all the rules look at them.
-        $a = $this->banco->linha("SELECT a.alocacao_id, a.candidatura_id, a.demanda_id, i.pessoa_id FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE d.tipo = 'mao' AND a.encerrada_em IS NULL")
+        $a = $this->banco->linha("SELECT a.alocacao_id, a.candidatura_id, a.demanda_id, i.pessoa_id FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE d.tipo = 'mao' AND a.encerrada_em IS NULL ORDER BY a.alocacao_id LIMIT 1")
             ?? throw new RuntimeException('Nobody is on an extra place.');
         $numeros = ['{a}' => $a['alocacao_id'], '{c}' => $a['candidatura_id'], '{l}' => $a['demanda_id'], '{p}' => $a['pessoa_id'], '{rh}' => $this->rh->getUserId(),
             '{e}' => $this->banco->valor("SELECT candidatura_id FROM voluntario_candidatura WHERE estado = 'lista_de_espera' LIMIT 1")];

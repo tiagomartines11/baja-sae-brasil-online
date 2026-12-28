@@ -21,8 +21,8 @@ export interface Quadro {
   days: string[]
   activities: { id: number; name: string }[]
   lines: Lugar[]
-  /** Everybody with a place in the event. free: the days on which they can come and have nothing to do. */
-  people: { id: number; name: string; has_confirmed: boolean; free: { day: string }[] }[]
+  /** Everybody with a place in the event. free: the days on which they can come and have nothing to do. included: HR put them there without a sign-up. */
+  people: { id: number; name: string; has_confirmed: boolean; free: { day: string }[]; included: { must_complete: boolean } | null }[]
 }
 
 /** One line of the list of who was told, and of what they answered. */

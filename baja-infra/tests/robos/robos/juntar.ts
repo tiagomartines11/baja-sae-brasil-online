@@ -17,7 +17,7 @@ switch (oQue) {
   /** plan, password => what forum/contas.php needs: everybody but who creates their own account */
   case 'contas': {
     const [plano, senha] = linhas as [Plano, string]
-    const nomes = [...plano.pessoas.filter((p) => !p.cria_conta).map((p) => p.conta), ...plano.rh, ...(plano.leitor === null ? [] : [plano.leitor])]
+    const nomes = [...plano.pessoas.filter((p) => !p.cria_conta).map((p) => p.conta), ...plano.rh, ...(plano.leitor === null ? [] : [plano.leitor]), ...(plano.incluida === null ? [] : [plano.incluida.conta])]
     console.log(JSON.stringify({ senha, contas: nomes.map((nome) => ({ nome, email: `${nome}@robos.invalid` })) }))
     break
   }

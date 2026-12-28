@@ -103,6 +103,10 @@ export class Voluntario {
     return this.#entrarE(() => this.#cadastro.corrigir())
   }
 
+  completar(): Promise<void> {
+    return this.#entrarE(() => this.#cadastro.completar())
+  }
+
   mandarOutraFoto(velha: string): Promise<void> {
     return this.#entrarE(() => this.#cadastro.mandarOutraFoto(velha))
   }

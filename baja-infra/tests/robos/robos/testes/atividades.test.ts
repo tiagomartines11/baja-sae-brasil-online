@@ -14,7 +14,7 @@ import type { Pessoa } from '../pessoas.ts'
 import type { Sessao } from '../sessao.ts'
 
 const dia = (day: string, ...activities: string[]): Dia => ({ day, from: '08:00', to: '18:00', activities, done: [] })
-const pagina: Pagina = { number: 1, sent_at: '2027-01-02T10:00:00', message: null, part: { state: 'selecionado' }, days: [dia('2027-01-02', 'Projeto')], changes: [], answer: null, may_answer: true }
+const pagina: Pagina = { number: 1, sent_at: '2027-01-02T10:00:00', message: null, part: { state: 'selecionado' }, days: [{ ...dia('2027-01-02', 'Projeto'), guidance: [] }], changes: [], answer: null, may_answer: true }
 
 /** @param errado what this site does differently from a good one, after an answer */
 function site(errado: Partial<Pagina> = {}, { aceitaVelha = false, aceitaSemDia = false } = {}): { atividades: Atividades; queixas: (regra: Regra) => number } {

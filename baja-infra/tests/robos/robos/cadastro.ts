@@ -161,6 +161,19 @@ export class Cadastro {
   }
 
   /** To the second event, whoever they are: all that is about the person was already said. */
+  /**
+   * HR gave them a place without a sign-up. They come by the link, and send
+   * the registration: nobody may accept the notice and the rules for them.
+   */
+  async completar(): Promise<void> {
+    await this.chegar()
+    const tela = await this.#abrir()
+    if (this.#cena.pede.foto) await mandarFoto(this.#cena, this.#pessoa, this.#sessao, tela.privacy.id)
+    await this.#pedir(tela, await this.#escrever(), [200])
+    await this.#reler(false)
+    this.#cena.diario.feito('cadastros completados por quem o RH incluiu')
+  }
+
   async nadaMaisFalta(evento: string): Promise<void> {
     const { dados } = await this.#abrirInscricao(evento)
     this.#naoPediuDeNovo(dados.missing, dados.rules)

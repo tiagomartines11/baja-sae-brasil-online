@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { dupla, emDoisDias, emDoisLugares, emVoltaDeAgora, lugarDe, mudaram, souberam, type Aviso, type Lugar, type Quadro } from '../quadro.ts'
 
 const linha = (id: number, day: string, ...pessoas: number[]): Lugar => ({ id, kind: 'asked', day, from: null, to: null, activities: [], is_closed: false, missing: 0, placed: pessoas.map((person) => ({ person, must_move: false })) })
-const quadro = (...lines: Lugar[]): Quadro => ({ now: { day: '2027-01-02', time: '10:00' }, days: ['2027-01-02', '2027-01-03'], activities: [], lines, people: [1, 2, 3].map((id) => ({ id, name: `Robô ${id}`, has_confirmed: false, free: [] })) })
+const quadro = (...lines: Lugar[]): Quadro => ({ now: { day: '2027-01-02', time: '10:00' }, days: ['2027-01-02', '2027-01-03'], activities: [], lines, people: [1, 2, 3].map((id) => ({ id, name: `Robô ${id}`, has_confirmed: false, free: [], included: null })) })
 const normal = quadro(linha(10, '2027-01-02', 1), linha(11, '2027-01-02', 2), linha(12, '2027-01-03', 3))
 
 test('the same board twice: nobody moved', () => {

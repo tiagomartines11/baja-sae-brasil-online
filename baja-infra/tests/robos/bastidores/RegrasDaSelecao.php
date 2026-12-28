@@ -20,6 +20,8 @@ final class RegrasDaSelecao
         contados AS (SELECT k.robo, k.pessoa_id, k.candidatura_id, k.estado, a.alocacao_id, a.motivo IS NOT NULL AS mesmo_assim, d.demanda_id, d.tipo, d.dia, d.quantidade, d.cargo_id, d.cargo_exato, d.tipo_credencial_id, r.inicio AS evento_comeca,
                             COALESCE(d.inicio, TIMESTAMP(d.dia, r.dia_comeca)) AS comeca, COALESCE(d.fim, TIMESTAMP(d.dia, r.dia_termina)) AS termina
                      FROM candidaturas k JOIN voluntario_alocacao a USING (candidatura_id) JOIN voluntario_demanda d USING (demanda_id) JOIN rodadas r ON r.rodada_id = d.rodada_id WHERE a.encerrada_em IS NULL),
+        -- HR gave them a place without a sign-up. Their registration still waits, and they told no days: both are as the system intends.
+        incluidas AS (SELECT k.robo, k.candidatura_id, i.autor_id, i.motivo FROM candidaturas k JOIN voluntario_inclusao i USING (candidatura_id)),
         -- The activities each person must stay away from, with everything under them.
         vetadas AS (SELECT q.robo, x.atividade_catalogo_id AS atividade FROM equipes q JOIN pessoa_relacao_restricao x ON x.avaliacao_id = (SELECT MAX(avaliacao_id) FROM pessoa_relacao_avaliacao a WHERE a.relacao_id = q.relacao_id)
                     WHERE q.resultado = 'restrito' AND x.atividade_catalogo_id IS NOT NULL
@@ -30,9 +32,9 @@ final class RegrasDaSelecao
 
     /** @var array<string, array{0: string, 1: string, 2: string}> as Regras::LISTA. Where the culprit is not a person, it says what it is */
     public const LISTA = [
-        'Ninguém tem vaga sem cadastro aprovado' => [
+        'Ninguém tem vaga sem cadastro aprovado, a não ser quem o RH incluiu sem inscrição' => [
             'SELECT COUNT(*) FROM com_vaga',
-            "SELECT robo FROM com_vaga v WHERE NOT EXISTS (SELECT 1 FROM cadastros c WHERE c.robo = v.robo AND c.estado = 'aprovado')",
+            "SELECT robo FROM com_vaga v WHERE NOT EXISTS (SELECT 1 FROM cadastros c WHERE c.robo = v.robo AND c.estado = 'aprovado') AND candidatura_id NOT IN (SELECT candidatura_id FROM incluidas)",
             'tem vaga, e o cadastro não está aprovado',
         ],
         'Ninguém tem vaga enquanto o RH não leu a resposta sobre equipes, nem se ela impede' => [
@@ -76,7 +78,7 @@ final class RegrasDaSelecao
         ],
         'O evento não passou do limite de pessoas' => [
             'SELECT COUNT(*) FROM rodadas WHERE limite_pessoas IS NOT NULL',
-            "SELECT '(o evento)' AS robo FROM rodadas r WHERE r.limite_pessoas < (SELECT COUNT(*) FROM candidaturas k WHERE k.rodada_id = r.rodada_id AND k.estado IN ('selecionado', 'confirmado'))",
+            "SELECT '(o evento)' AS robo FROM rodadas r WHERE r.limite_pessoas < (SELECT COUNT(*) FROM candidaturas k WHERE k.rodada_id = r.rodada_id AND k.estado IN ('selecionado', 'confirmado') AND k.candidatura_id NOT IN (SELECT candidatura_id FROM incluidas))",
             'tem mais gente do que o limite',
         ],
         'Uma seleção só valeu com as aprovações pedidas, todas do mesmo resultado' => [
@@ -98,7 +100,7 @@ final class RegrasDaSelecao
         ],
         'O e-mail "você foi selecionado" foi para quem tem vaga, e só para quem já teve uma' => [
             "SELECT COUNT(*) FROM mensagens WHERE codigo = 'resultado_selecionado'",
-            "SELECT k.robo FROM candidaturas k JOIN rodadas r USING (rodada_id) WHERE r.resultado_publicado_em IS NOT NULL AND k.estado IN ('selecionado', 'confirmado') AND k.robo NOT IN (SELECT robo FROM mensagens WHERE codigo = 'resultado_selecionado')
+            "SELECT k.robo FROM candidaturas k JOIN rodadas r USING (rodada_id) WHERE r.resultado_publicado_em IS NOT NULL AND k.estado IN ('selecionado', 'confirmado') AND k.robo NOT IN (SELECT robo FROM mensagens WHERE codigo = 'resultado_selecionado') AND k.candidatura_id NOT IN (SELECT candidatura_id FROM incluidas)
              UNION SELECT robo FROM mensagens WHERE codigo = 'resultado_selecionado' AND robo NOT IN (SELECT robo FROM ordens WHERE para = 'selecionado')",
             'recebeu o e-mail errado, ou nenhum',
         ],

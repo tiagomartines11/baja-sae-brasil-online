@@ -31,10 +31,17 @@ final class RegrasDaAlocacao
             'SELECT p.robo FROM presencas p JOIN presencas q ON q.candidatura_id = p.candidatura_id AND q.alocacao_id > p.alocacao_id AND p.comeca < q.termina AND q.comeca < p.termina',
             'está em dois lugares ao mesmo tempo',
         ],
-        'Quem está num lugar a mais, feito à mão, tem o motivo de quem o pôs lá' => [
+        // Only who was put there first: somebody may take that place later, in a swap, and it is not a new one.
+        'Cada lugar a mais, feito à mão, tem o motivo de quem o fez' => [
             'SELECT COUNT(*) FROM a_mao',
-            "SELECT robo FROM contados WHERE tipo = 'mao' AND NOT mesmo_assim",
-            'está lá sem motivo',
+            'SELECT k.robo FROM a_mao d JOIN voluntario_alocacao a USING (demanda_id) JOIN candidaturas k USING (candidatura_id)
+             WHERE a.motivo IS NULL AND a.alocacao_id = (SELECT MIN(x.alocacao_id) FROM voluntario_alocacao x WHERE x.demanda_id = a.demanda_id)',
+            'foi posta lá sem motivo',
+        ],
+        'Quem o RH incluiu sem inscrição tem o motivo e o nome de quem a incluiu' => [
+            'SELECT COUNT(*) FROM incluidas',
+            "SELECT robo FROM incluidas WHERE autor_id IS NULL OR TRIM(motivo) = ''",
+            'não se sabe quem a incluiu, ou por quê',
         ],
         'Cada aviso de atividade teve um e-mail, e não houve e-mail sem aviso' => [
             'SELECT COUNT(*) FROM avisos',

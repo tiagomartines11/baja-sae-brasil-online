@@ -256,8 +256,8 @@ change something in the meantime: the robots would report it as a mistake.
 
 **What HR must have loaded before,** for the newest event with a sign-up form:
 
-- the texts of the e-mails `resultado_selecionado`, `resultado_publicado` and
-  `alocacao`, the last one with `{mensagem}` on a line of its own;
+- the texts of the e-mails `resultado_selecionado`, `resultado_publicado`,
+  `inclusao` and `alocacao`, the last one with `{mensagem}` on a line of its own;
 - in the part of the event that people come to, something to do of the kind
   `confirmacao`.
 
@@ -271,6 +271,11 @@ Para a temporada inteira, o RH precisa cadastrar antes:
 
 What else to know:
 
+- **`--autor` must be a platform admin.** One of the two HR robots also gets the
+  role "Inclusão de última hora" (`volunteer_late_includer`), which only they may
+  give. Like the other one, it is taken back at the end, and ends by itself after
+  12 hours. With it HR can look anybody up by CPF. The robots only type the CPFs
+  they invented, and stop if the answer is not a robot.
 - The robots' event begins on the day of the run, so that HR can also change
   places in the middle of it. **Start in the morning or the afternoon.** If
   midnight comes during the run, that step is left out and some rules may fail
@@ -301,6 +306,7 @@ It took 2 to 3 minutes on our computer. It says what is happening:
   Quem tem vaga confirmando, respondendo o que falta, ou desistindo...
   O RH chamando a lista de espera...
   O RH dizendo quem trabalha onde, em cada dia...
+  O RH incluindo quem não se inscreveu...
   Mudanças no meio do evento...
   Todos lendo os próprios e-mails...
   Todos olhando a própria página...
@@ -324,6 +330,8 @@ the activities of HR's event.
 - trocas de duas pessoas: 1
 - mudaram de lugar no meio do dia: 1
 - tirados de um lugar: 2
+- incluídos que nunca se inscreveram: 1
+- cadastros completados por quem o RH incluiu: 1
 - avisados no último envio: 1
 ```
 
@@ -336,6 +344,9 @@ staging's configuration (see step 5), and:
 
 With so few people another rule may be there by chance, for example because
 nobody was free on the right day. Try `--semente=2`, after cleaning.
+
+Not more than ten runs in one hour: after that, the site refuses the robots who ask for
+their link again (`pedir o link: resposta 429`), as it should.
 
 Clean (step 6), and then the big one:
 
@@ -359,11 +370,11 @@ Then clean (step 6). The table has more lines than in step 6, among them:
   evento                                     1          18          18
   voluntario_alocacao                       42           0           0
   voluntario_demanda                        24           0           0
+  voluntario_inclusao                        1           0           0
   voluntario_selecao                         2           0           0
 ```
 
-**Not in it yet,** because HR has no page for it yet: including somebody who
-never signed up, and the caterer's numbers.
+**Not in it yet,** because no page shows them yet: the caterer's numbers.
 
 ## 8. Opening day
 

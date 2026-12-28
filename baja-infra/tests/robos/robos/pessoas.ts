@@ -101,11 +101,14 @@ export interface Plano {
   rh: string[]
   /** One more of HR, who may also read sensitive answers. Only on the test stack: see robos.sh. */
   leitor: string | null
+  /** Never signs up. In a whole season HR includes them in the last days: see inclusao.ts. */
+  incluida: Pessoa | null
 }
 
 const NOMES = ['Abel', "D'Ávila", 'Ana-Lia', 'Bia', 'Caio', 'Dora', 'Enzo', 'Flora', 'Guto', 'Helena', 'Ivo', 'Joana', 'Kauã', 'Lia', 'Mário', 'Nina', 'Otto', 'Paula', 'Quirino', 'Rute', 'Saulo', 'Tainá', 'Ugo', 'Vera', 'Wilson', 'Xênia', 'Yara', 'Zeca']
 const RH = ['robo-901', 'robo-902']
 const LEITOR = 'robo-903'
+const INCLUIDA = 950
 
 /**
  * @param quantos from 20 (one of each kind) to 900
@@ -191,7 +194,33 @@ export function inventarPlano(semente: number, quantos: number, naPilha = false)
     const quem = [...pessoas.filter((p) => p.chegada === 'nova').slice(0, 2), pessoas.find((p) => p.chegada === 'mesmo_email')!]
     for (const p of quem) p.cria_conta = true
   }
-  return { semente, pessoas, rh: RH, leitor: naPilha ? LEITOR : null }
+  return { semente, pessoas, rh: RH, leitor: naPilha ? LEITOR : null, incluida: quemNuncaVeio(semente) }
+}
+
+/** Does everything right, and quietly. HR types their other address, so that only the link can tell whose account it is. */
+function quemNuncaVeio(semente: number): Pessoa {
+  const conta = `robo-${INCLUIDA}`
+  return {
+    numero: INCLUIDA,
+    conta,
+    email: `${conta}@robos.invalid`,
+    email_no_cadastro: `${conta}-antigo@robos.invalid`,
+    nome: nomeDeRobo('Zilda', INCLUIDA),
+    telefone: `11 90000-0${INCLUIDA}`,
+    telefone_no_cadastro: null,
+    cpf: cpfInventado(semente, INCLUIDA),
+    chegada: 'convidada',
+    cria_conta: false,
+    formada: true,
+    ...estudos(INCLUIDA, true, false, false),
+    eventos: [],
+    historico: 'nunca',
+    dias: 'todos',
+    equipe: { tipo: 'nao', texto: null, trocou: false },
+    faz: { rascunho_e_volta: false, aperta_duas_vezes: false, corrige: false, duas_abas: false, desiste_no_meio: false, cancela: false, usa_cpf_de: null, sessao_cai: false, bisbilhota: false, vira_nao: false, tenta_o_outro_evento: false, usa_sugestao: false },
+    erra: { cpf: null, telefone: null, email: null, foto: null, formacao: null, sem_foto: false, sem_regras: false },
+    rh: { decisao: 'deixar', equipe: null, os_dois_juntos: false, tira_foto: false, longe_de: [] },
+  }
 }
 
 /**

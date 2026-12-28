@@ -42,12 +42,15 @@ export interface Fora {
   desistir: (quem: readonly Pessoa[]) => Promise<void>
   /** Somebody enters, and does something on "Minhas atividades". */
   atividades: <T>(quem: Pessoa, fazer: (a: Atividades) => Promise<T>) => Promise<T>
+  /** Somebody HR included opens the link in their e-mail, and completes their registration. */
+  completar: (quem: Pessoa) => Promise<void>
 }
 
 const MOTIVO = `${NOTA_INTERNA}: mudança inventada`
 /** Whose it is, in the text itself: if it reached somebody else, the robots would notice. */
 export const recadoPara = (conta: string): string => `Recado de teste para ${conta}: leve sapato fechado.`
 const RECADO_A_TODOS = 'Recado de teste a todos: a entrada é pelo portão inventado.'
+const GRUPO = 'https://chat.whatsapp.com/GrupoInventadoDeRobos'
 /** Of each kind of person. Enough to notice, also with 300. */
 const ALGUNS = 10
 const JUNTOS = 5
@@ -57,6 +60,8 @@ export class Alocacao {
   readonly #fora: Fora
   /** Who was sent a message of their own: their e-mail must have it. */
   readonly comRecado = new Set<string>()
+  /** Activity, by the name people read => the link of its group. */
+  readonly #links = new Map<string, string>()
 
   constructor(rodada: Rodada, fora: Fora) {
     this.#r = rodada
@@ -69,6 +74,7 @@ export class Alocacao {
   async primeiroEnvio(): Promise<void> {
     const r = this.#r
     await this.#atividadePadrao()
+    await this.#grupos()
     await this.#sugestoes()
     await this.#quemSobrou()
 
@@ -89,6 +95,15 @@ export class Alocacao {
     const { default_days } = await r.ler<{ default_days: { day: string; current: unknown }[] }>('abrir os ajustes', 'round/settings')
     await r.mandar('escolher a atividade padrão de um dia', 'round/default-activity', { day, activity: antes.activities.at(-1)!.id, limit: null, seen: default_days.find((d) => d.day === day)?.current ?? null })
     this.#ninguemMais('escolher a atividade padrão de um dia', antes, await this.#quadro(), [])
+  }
+
+  /** An invented WhatsApp group for each activity but one. Whoever has the link can enter, so only who works there may read it. */
+  async #grupos(): Promise<void> {
+    for (const { id, name } of (await this.#principais()).slice(1)) {
+      const whatsapp = `${GRUPO}${id}`
+      await this.#r.mandar('escrever o grupo de uma atividade', 'round/guidance/save', { activity: id, whatsapp, note: 'Encontro no portão inventado.', seen: { whatsapp: null, note: null } })
+      this.#links.set(name, whatsapp)
+    }
   }
 
   async #sugestoes(): Promise<void> {
@@ -388,6 +403,8 @@ export class Alocacao {
       const conta = this.#conta(name)
       const pagina = await this.#fora.atividades(this.#r.robo(name)!, (a) => a.ler())
       this.#r.conferir('atividades_certas', passo, pagina !== null && mesmosDias(pagina.days, days), pagina === null ? 'foi avisada, e a página não mostra nada' : 'a página mostra outra coisa', conta)
+      const [leu, certos] = [linksDe(pagina?.days ?? []), days.flatMap((d) => d.activities.map((a) => this.#links.get(a) ?? ''))]
+      this.#r.conferir('grupo_certo', passo, soOs(leu) === soOs(certos), 'falta o link de um grupo, ou está lá o de outra atividade', conta)
       if (recado !== undefined) this.#r.conferir('recado_certo', passo, pagina?.message === recado(conta), 'o recado não está na página', conta)
     })
   }
@@ -470,6 +487,10 @@ export class Alocacao {
     return this.#r.robo(nome)?.conta ?? this.#r.uma.parar('RH: abrir a alocação', 'há alguém que não é robô')
   }
 }
+
+const linksDe = (dias: Pagina['days']): string[] => dias.flatMap((d) => d.guidance.map((g) => g.whatsapp ?? ''))
+/** The same links, whatever their order. */
+const soOs = (links: string[]): string => [...new Set(links.filter((l) => l !== ''))].sort().join(' ')
 
 /** Until when each one worked on the place they leave, for who the page asks about. */
 function horas(ensaio: Feito, trabalhou?: string | false): Record<string, string | false> {

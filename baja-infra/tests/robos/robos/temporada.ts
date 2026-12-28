@@ -6,9 +6,10 @@
  * Between the steps the volunteers open their own pages, because what must
  * NOT be there is as important as what must.
  */
-import { Alocacao, recadoPara } from './alocacao.ts'
+import { Alocacao, recadoPara, type Fora } from './alocacao.ts'
 import { NOTA_INTERNA, emFila, type Cena } from './cena.ts'
 import { aVista, type Vista } from './comparar.ts'
+import { Inclusao } from './inclusao.ts'
 import { aParte, lemOResultado, nadaMudou, type Estados, type Onde } from './leitura.ts'
 import { robosCitados } from './nome.ts'
 import type { Pessoa } from './pessoas.ts'
@@ -72,7 +73,7 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
   lemOResultado(await olhar(pessoas.filter((p) => antes.get(p.conta) !== dentro.get(p.conta))), dentro, onde, diario)
 
   contar('O RH dizendo quem trabalha onde, em cada dia...')
-  const alocacao = new Alocacao(rodada, {
+  const fora: Fora = {
     ver: async (quem) => {
       const paginas = new Map((await olhar(quem)).map((v) => [v.conta, v.pagina]))
       const lidas = new Map<string, unknown>()
@@ -80,17 +81,23 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
       return lidas
     },
     atividades: (p, fazer) => voluntario(p).emAtividades(codigo, fazer),
+    completar: (p) => voluntario(p).completar(),
     desistir: (quem) => cada(quem, (p) => voluntario(p).desistirDe(codigo)),
-  })
+  }
+  const alocacao = new Alocacao(rodada, fora)
   await alocacao.primeiroEnvio()
   await alocacao.respostas()
   await alocacao.mudancas()
+  contar('O RH incluindo quem não se inscreveu...')
+  await new Inclusao(rodada, fora).incluir()
   contar('Mudanças no meio do evento...')
   await alocacao.durante()
   await alocacao.ultimoEnvio()
 
   contar('Todos lendo os próprios e-mails...')
   await cada(pessoas, (p) => lerEmails(cena, p, alocacao.comRecado.has(p.conta)))
+  const { incluida } = cena.plano
+  if (incluida !== null) await lerEmails(cena, { ...incluida, email: incluida.email_no_cadastro! }, true)
 }
 
 /** The whole mailbox of one robot: nothing of HR's or of somebody else's, and what HR wrote to them. */

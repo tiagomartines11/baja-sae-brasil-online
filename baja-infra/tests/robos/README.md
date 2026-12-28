@@ -64,8 +64,8 @@ something on, its rules are listed as not tested.
   for both and leave one. Some graduates try the one that is not for them.
 
 On the test stack there is a third robot of HR, `robo-903`, who may read
-sensitive answers, and finds none. On staging, next to real people's
-answers, it does not exist. There the rule is checked by the other two, who
+sensitive answers, and finds none of who has no place. On staging, next to real
+people's answers, it does not exist. There the rule is checked by the other two, who
 must be refused, and by what the database says was read.
 
 What they do not try:
@@ -99,13 +99,19 @@ the system's own code, so this part runs on staging too.
    with a page that was open since before the change, and must be refused.
    HR also tries what must be refused, saves an old screen, and changes the same
    person twice at the same instant.
-7. **During the event.** The robots' event begins on the day of the run, so two
+7. **Somebody who never signed up.** `robo-950` is in no list until HR looks for
+   their CPF, finds nobody, and gives them a place. They get a link by e-mail and
+   complete the registration themselves. HR also tries to include who is already
+   there, who waits and whom it refused. Only one of the two HR robots has the
+   role for this; the other must not even be able to search.
+8. **During the event.** The robots' event begins on the day of the run, so two
    people change places in the middle of the work.
 
 Every change is tried first without saving, as the page does, and after each
 one the robots compare the whole board: nobody in two places, only the people
 of that change moved, and only they were told. Who was told opens their own
-page, which must say the same as HR's list.
+page, which must say the same as HR's list, and show the WhatsApp group of the
+activities they have and of no other. The links are invented.
 
 Everything HR writes for itself starts with `NOTA-INTERNA-DO-RH`. It is looked
 for in everything a volunteer receives, e-mails included. What HR writes *to*
@@ -118,9 +124,7 @@ saying whose it is.
 
 What this part does not try:
 
-- including somebody who never signed up, the numbers for the caterer, and who
-  can read the link of an activity's WhatsApp group. HR has no page for them yet
-  (BAJAAPP-131 and BAJAAPP-152);
+- the numbers for the caterer, which no page shows yet (BAJAAPP-152);
 - the draw between two equal people giving the same result twice: HR has no page
   for it;
 - changes during the event in the last half hour of a day, or the first ten

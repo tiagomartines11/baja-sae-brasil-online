@@ -24,7 +24,8 @@ export interface Pagina {
   sent_at: string
   message: string | null
   part: { state: string }
-  days: Dia[]
+  /** guidance: the WhatsApp group of what they do that day. */
+  days: (Dia & { guidance: { activity: string; whatsapp: string | null }[] })[]
   changes: { day: string | null }[]
   answer: { kind: 'confirmed' | 'cannot'; days: string[]; comment: string | null } | null
   may_answer: boolean

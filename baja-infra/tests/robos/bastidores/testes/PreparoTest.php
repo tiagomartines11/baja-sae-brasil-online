@@ -130,6 +130,22 @@ final class PreparoTest extends ComBanco
         self::assertSame(0, (int) $this->banco->valor('SELECT ativo FROM evento WHERE evento_id = ?', [$cena['competicao']]));
     }
 
+    /** Including somebody who never signed up needs a role of its own. One robot of HR gets it, and the other must be refused. Outside a whole season, nobody does. */
+    public function testOnlyOneOfHrMayIncludePeople(): void
+    {
+        $quem = fn(): array => $this->banco->coluna("SELECT u.username FROM user_role r JOIN user u USING (user_id) JOIN role p USING (role_id) WHERE p.code = 'volunteer_late_includer' AND r.revoked_at IS NULL");
+        $this->preparo()->fazer(self::plano(), $this->quemRoda, temporada: true);
+        self::assertSame(['robo-901'], $quem());
+        $this->preparo()->tirarPapeis($this->quemRoda);
+        self::assertSame([], $quem(), 'and it is taken back with the others');
+    }
+
+    /** Who HR will include is in the plan too, and must be a robot like everybody else. */
+    public function testTheOneWhoNeverSignsUpMustAlsoBeARobot(): void
+    {
+        $this->recusa('não é de robô', ['incluida' => ['email' => 'ana@exemplo.invalid'] + self::plano()['pessoas'][0]] + self::plano());
+    }
+
     public function testDoesNotSendTheEmailsOfRealPeople(): void
     {
         $this->robos();

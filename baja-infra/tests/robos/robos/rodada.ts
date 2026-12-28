@@ -90,7 +90,8 @@ export class Rodada {
   }
 
   robo(nome: string): Pessoa | undefined {
-    return this.cena.plano.pessoas.find((p) => p.nome === nome)
+    const { pessoas, incluida } = this.cena.plano
+    return incluida?.nome === nome ? incluida : pessoas.find((p) => p.nome === nome)
   }
 
   conferir(regra: Regra, passo: string, certo: boolean, detalhe: string, quem = '(RH)'): boolean {
