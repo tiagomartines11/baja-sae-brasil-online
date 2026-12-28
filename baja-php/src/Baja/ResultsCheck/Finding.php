@@ -13,6 +13,8 @@ namespace Baja\ResultsCheck;
  *   formula  the formula, when the problem is in one
  *   teams    how many teams it hits, out of ofTeams (formula errors only)
  *   slot     where the formula is, so that a fix can be put back
+ *   facts    what "detail" says, in parts, for whoever says it in other words
+ *            (Configuracao\Messages, in Portuguese for the editors)
  */
 final class Finding
 {
@@ -45,6 +47,8 @@ final class Finding
         public readonly ?int $teams = null,
         public readonly ?int $ofTeams = null,
         public readonly ?FormulaSlot $slot = null,
+        /** @var array<string, mixed> */
+        public readonly array $facts = [],
     ) {
     }
 }

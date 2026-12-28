@@ -123,6 +123,17 @@ which counts once. [notas.md](notas.md) explains the whole way of a save.
 An endpoint may leave work for after the answer (`Request::afterAnswer()`):
 here, the points.
 
+## Configs
+
+**`GET /api/app/configs`** lists what the person may configure in an event;
+**`/api/app/config/prova`, `/resultado` and `/menu`** open one config (`GET`)
+and check it, save it or change its named backups (`POST`, with `action`).
+**`.../history`** gives one line of the history, before and after, and
+**`.../new`** checks and creates a prova or a resultado, also as a copy.
+
+A refused save is a normal answer (200): `result` says `refused`, `conflict` or
+`reason_needed`. The rules are in [configuracao.md](configuracao.md).
+
 ## How to add an endpoint
 
 The example shows a prova's name to whoever may enter its scores.

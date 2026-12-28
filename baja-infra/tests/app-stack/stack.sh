@@ -90,8 +90,9 @@ case "${1:-}" in
         ;;
     browser)
         shift
-        # The invented event the score screens are tested in.
+        # The invented events the score screens and the config editor are tested in.
         run_php php tests/Support/score-screens-world.php
+        run_php php tests/Support/config-screens-world.php
         compose run --rm browser npx playwright test "$@"
         ;;
     php)

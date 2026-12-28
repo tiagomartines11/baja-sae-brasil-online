@@ -116,6 +116,8 @@ final class HomeTest extends RbacPageTestCase
         sort($found);
         sort($expected);
         $this->assertSame($expected, $found);
+        // The app's config editor: for whoever has the old configuration pages.
+        $this->assertSame(in_array('admin.php', $expected, true), $answer->body['can_configure']);
     }
 
     /** A role created tomorrow has to get its line in roles() above, or nobody checked what it shows. */
@@ -187,7 +189,7 @@ final class HomeTest extends RbacPageTestCase
     public function testARevokedRoleShowsNothing(): void
     {
         $this->giveDirectly($this->user('ana'), 'judge', ScopeNode::prova('96BR', 'ZZN'), revokedAt: '2099-01-02 00:00:00');
-        $this->assertSame(['event' => null, 'events' => [], 'items' => []], $this->home('ana')->body);
+        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false], $this->home('ana')->body);
     }
 
     /** A volunteer: a forum account and no row in `user`. Empty, and not an error. */
@@ -195,7 +197,7 @@ final class HomeTest extends RbacPageTestCase
     {
         $answer = $this->ask(new Caller(9002, 'voluntaria', null), null);
         $this->assertSame(200, $answer->status);
-        $this->assertSame(['event' => null, 'events' => [], 'items' => []], $answer->body);
+        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false], $answer->body);
         $this->assertSame(403, $this->ask(new Caller(9002, 'voluntaria', null), '96BR')->status);
     }
 
