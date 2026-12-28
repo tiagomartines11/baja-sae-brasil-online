@@ -249,6 +249,7 @@ jobs:
       #   12  the RBAC switch-over's roles and the seed users' grants (BAJAAPP-76)
       #   13  programa.manage, for platform_admin only (BAJAAPP-90)
       #   20  judges saving at the same time (BAJAAPP-136)
+      #   30  the queues in the new app (BAJAAPP-149)
       # 03 and 04 are the forum databases, which SKIP_AUTH pages never read.
       - name: Load the dev seed
         working-directory: baja-infra/mysql/init
@@ -276,6 +277,7 @@ jobs:
           mysql -uroot -proot < 14-head-judge-counting.sql
           mysql -uroot -proot < 20-notas.sql
           mysql -uroot -proot < 21-notas-envio.sql
+          mysql -uroot -proot < 30-filas.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition
@@ -376,6 +378,17 @@ jobs:
           BAJA_TEST_DB_USER: root
           BAJA_TEST_DB_PASS: root
         run: vendor/bin/phpunit --testsuite db --group rbac --fail-on-skipped
+
+      # The queues (docs/filas.md): each rule, many requests at the same
+      # moment, who may do what, the migration there and back, and the seed's
+      # past queues. Writes a made-up event and removes it.
+      # --fail-on-skipped: a test skipped here would be a check nobody ran.
+      - name: PHPUnit (queues)
+        env:
+          BAJA_TEST_DB: '1'
+          BAJA_TEST_DB_USER: root
+          BAJA_TEST_DB_PASS: root
+        run: vendor/bin/phpunit --testsuite fila-db --fail-on-skipped
 
       # scripts/formula-engine-compare.php (docs/formula-engine.md): on the
       # seed, eval() and the new formula engine give the same value for every

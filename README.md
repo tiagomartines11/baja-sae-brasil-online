@@ -62,7 +62,7 @@ After ~60 seconds (first run includes image builds), visit:
 - `http://app.baja.local/` — the app: login, start page, results
 - `http://forum.baja.local/` — phpBB Baja
 - `http://juiz.baja.local/` — judges dashboard
-- `http://fila.baja.local/` — competition queue management
+- `http://fila.baja.local/` — the old queue addresses; sends you to the queues in the app
 - `http://resultados.baja.local/` — public results
 - `http://certificado.baja.local/` — certificate generator
 - `http://resultados.formula.local/` — Fórmula SAE's results (empty until an event of its program is listed)
