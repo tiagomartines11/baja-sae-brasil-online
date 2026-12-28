@@ -33,7 +33,7 @@ final class Modelos
     public const RESULTADO_SELECIONADO = 'resultado_selecionado';
     /** To everybody else in the round: only that the result is out. No e-mail says that somebody was not chosen. */
     public const RESULTADO_PUBLICADO = 'resultado_publicado';
-    /** HR sent them their activities, or sent them again because something changed. What they are is on the person's page. */
+    /** HR sent them their activities, or sent them again because something changed. What they are is on the person's page. It has HR's message to the person, when there is one. */
     public const ALOCACAO = 'alocacao';
     /** HR put them in a round without a sign-up: the link to connect an account and complete the registration. */
     public const INCLUSAO = 'inclusao';
@@ -63,7 +63,7 @@ final class Modelos
         ],
         self::RESULTADO_SELECIONADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
         self::RESULTADO_PUBLICADO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
-        self::ALOCACAO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
+        self::ALOCACAO => ['nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'mensagem' => ['Venha de sapato fechado.', true], 'link' => ['https://app.exemplo.invalid/voluntarios', true]],
         self::INCLUSAO => [
             'nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'],
             'link' => ['https://app.exemplo.invalid/voluntarios/entrar#exemplo', true], 'validade' => ['03/02/2099 10:00', true],
@@ -108,6 +108,9 @@ final class Modelos
         }
         if (preg_match('/\{link[a-z_]*\}/', $assunto) === 1) {
             throw new Recusado(Recusado::VALOR_INVALIDO, "E-mail $codigo: um link não pode ir no assunto.");
+        }
+        if (str_contains($assunto, '{mensagem}')) { // It may have several lines.
+            throw new Recusado(Recusado::VALOR_INVALIDO, "E-mail $codigo: a mensagem não pode ir no assunto.");
         }
         $valores = ['assunto' => $assunto, 'corpo' => $corpo, 'autor_id' => $autorId, 'atualizado_em' => $this->relogio->now()->format('Y-m-d H:i:s')];
         $atual = $this->banco->linha('SELECT modelo_id, assunto, corpo FROM voluntario_email_modelo WHERE programa_id = ? AND codigo = ? AND campanha_id <=> ?', [$programaId, $codigo, $campanhaId]);
@@ -183,6 +186,9 @@ final class Modelos
         $modelo = $this->banco->linha('SELECT assunto, corpo FROM voluntario_email_modelo WHERE modelo_id = ?', [$modeloId]);
         $trocas = [];
         foreach ($valores as $campo => $valor) {
+            if ($valor === '') { // Alone on its line and with nothing to say: the line goes too, and the empty one after it.
+                $modelo['corpo'] = (string) preg_replace('/^\{' . $campo . '\}(?:\R\R?|\z)/mu', '', $modelo['corpo']);
+            }
             $trocas['{' . $campo . '}'] = $valor;
         }
         // strtr goes over the text once: a person called "{link}" stays "{link}".

@@ -3601,6 +3601,7 @@
         <parameter name="Collate" value="ascii_bin"/>
       </vendor>
     </column>
+    <column name="mensagem" phpName="Mensagem" type="VARCHAR" size="500" description="what HR wrote to the person with this version: on their page and in the e-mail. Not the reason of the change, which only HR reads"/>
     <column name="autor_id" phpName="AutorId" type="INTEGER" description="who sent it"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="encerrado_em" phpName="EncerradoEm" type="TIMESTAMP" sqlType="DATETIME" description="they lost their place: this version and its answers no longer count"/>

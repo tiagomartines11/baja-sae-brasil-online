@@ -1,8 +1,8 @@
 -- Volunteers, stage 4 (BAJAAPP-119), for the dev database.
 --
 -- Runs once, on the first boot of the mysql container, after 18. The same SQL
--- as PropelMigration_1798750000, _1798750100, _1798770400, _1798770500
--- and _1798770600, which explain it, and records them as applied.
+-- as PropelMigration_1798750000, _1798750100, _1798770400, _1798770450,
+-- _1798770500 and _1798770600, which explain it, and records them as applied.
 
 SET NAMES utf8mb4;
 
@@ -87,6 +87,9 @@ ALTER TABLE `voluntario_alocacao`
     ADD COLUMN `trabalhou_ate` DATETIME NULL COMMENT 'until when they worked there. On the same day, their next place is only from then on',
     ADD CONSTRAINT `voluntario_alocacao_check_1` CHECK ((`trabalhou_de` IS NULL) = (`trabalhou_ate` IS NULL) AND (`trabalhou_ate` IS NULL OR (`trabalhou_de` < `trabalhou_ate` AND `encerrada_em` IS NOT NULL)));
 
+ALTER TABLE `voluntario_alocacao_envio`
+    ADD COLUMN `mensagem` VARCHAR(500) NULL COMMENT 'what HR wrote to the person with this version: on their page and in the e-mail. Not the reason of the change, which only HR reads' AFTER `impressao`;
+
 CREATE TABLE IF NOT EXISTS `voluntario_inclusao` (
     `inclusao_id` INT NOT NULL AUTO_INCREMENT,
     `candidatura_id` INT NOT NULL,
@@ -156,5 +159,6 @@ INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798750000),
   (NULL, 1798750100),
   (NULL, 1798770400),
+  (NULL, 1798770450),
   (NULL, 1798770500),
   (NULL, 1798770600);

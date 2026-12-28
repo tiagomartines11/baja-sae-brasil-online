@@ -17,6 +17,8 @@ final class Versoes
 {
     public const CONFIRMADA = 'confirmada';
     public const NAO_POSSO = 'nao_posso';
+    /** Letters in what HR may write to a person with a version. */
+    public const TAMANHO_DA_MENSAGEM = 500;
 
     public function __construct(private Banco $banco)
     {
@@ -25,7 +27,7 @@ final class Versoes
     /**
      * @param int[] $candidaturaIds
      * @param bool $encerradas also the ones from before they lost their place and got it back, which no longer count
-     * @return array<int, list<array{envio_id: int, numero: int, conteudo: array, impressao: string, criado_em: string, por: ?string, encerrado_em: ?string,
+     * @return array<int, list<array{envio_id: int, numero: int, conteudo: array, impressao: string, mensagem: ?string, criado_em: string, por: ?string, encerrado_em: ?string,
      *         respostas: list<array{resposta: string, dias: string[], comentario: ?string, origem: string, por: ?string, quando: string}>}>> by candidatura_id, the newest first in both lists
      */
     public function de(array $candidaturaIds, bool $encerradas = false): array
@@ -44,7 +46,7 @@ final class Versoes
         foreach ($this->banco->linhas("SELECT e.*, u.username AS por FROM voluntario_alocacao_envio e LEFT JOIN user u ON u.user_id = e.autor_id WHERE $quais ORDER BY numero DESC", $valores) as $v) {
             $versoes[(int) $v['candidatura_id']][] = [
                 'envio_id' => (int) $v['envio_id'], 'numero' => (int) $v['numero'], 'conteudo' => json_decode($v['conteudo'], true), 'impressao' => $v['impressao'],
-                'criado_em' => $v['criado_em'], 'por' => $v['por'], 'encerrado_em' => $v['encerrado_em'], 'respostas' => $respostas[$v['envio_id']] ?? [],
+                'mensagem' => $v['mensagem'], 'criado_em' => $v['criado_em'], 'por' => $v['por'], 'encerrado_em' => $v['encerrado_em'], 'respostas' => $respostas[$v['envio_id']] ?? [],
             ];
         }
         return $versoes;
@@ -75,12 +77,23 @@ final class Versoes
         return $dias;
     }
 
-    public function enviar(int $candidaturaId, array $conteudo, ?int $autorId, string $agora): int
+    /** What HR typed for the person, ready to keep; null: nothing. */
+    public static function mensagem(?string $texto): ?string
+    {
+        $texto = trim((string) $texto);
+        if (mb_strlen($texto) > self::TAMANHO_DA_MENSAGEM) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'A mensagem tem até ' . self::TAMANHO_DA_MENSAGEM . ' caracteres.');
+        }
+        return $texto === '' ? null : $texto;
+    }
+
+    /** @param string|null $mensagem what HR writes to them with this version, from mensagem() */
+    public function enviar(int $candidaturaId, array $conteudo, ?string $mensagem, ?int $autorId, string $agora): int
     {
         $numero = 1 + (int) $this->banco->valor('SELECT MAX(numero) FROM voluntario_alocacao_envio WHERE candidatura_id = ?', [$candidaturaId]);
         return $this->banco->inserir('voluntario_alocacao_envio', [
             'candidatura_id' => $candidaturaId, 'numero' => $numero, 'conteudo' => json_encode($conteudo, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'impressao' => Conteudo::impressao($conteudo),
-            'autor_id' => $autorId, 'criado_em' => $agora,
+            'mensagem' => $mensagem, 'autor_id' => $autorId, 'criado_em' => $agora,
         ]);
     }
 
