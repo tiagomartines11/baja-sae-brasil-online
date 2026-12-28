@@ -169,9 +169,10 @@ final class EventEndpoints
         $campaign = self::chosen($area, $request);
         $page = self::page($area, $request, $campaign['campanha_id'], max(1, (int) ($request->body['page'] ?? 1)));
         $registrations = $area->registrationsOf(array_column($page->itens, 'pessoa_id'), $request);
+        $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
             'items' => array_map(static fn(array $i): array => [
-                'id' => $i['inscricao_id'], 'name' => $i['nome'], 'nickname' => $i['apelido'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']),
+                'id' => $i['inscricao_id'], 'name' => $i['nome'], 'nickname' => $i['apelido'], 'photo' => $photos[$i['pessoa_id']] ?? null, 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']),
                 'registration_id' => $registrations[$i['pessoa_id']] ?? null, 'registration' => $i['cadastro'], 'role' => $i['papel']['nome'] ?? null, 'is_out_of_audience' => $i['fora_do_publico'],
                 'rounds' => array_map(static fn(array $r): array => [
                     'code' => $r['codigo'], 'name' => $r['nome'], 'state' => $r['estado'], 'preferences' => $r['preferencias'],

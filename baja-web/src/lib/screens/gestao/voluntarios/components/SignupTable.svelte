@@ -1,5 +1,6 @@
 <!-- Who signed up, one person per line, with each part of the event they chose. On a phone, a small card each. -->
 <script lang="ts">
+	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import type { SignupList } from '../signupList.svelte.ts';
@@ -19,10 +20,15 @@
 			{#each items as item (item.id)}
 				<tr>
 					<td class="name">
-						{#if item.registration_id !== null}<a href={registrationAddress(list.program, item.registration_id)}>{item.name}</a>{:else}<strong>{item.name}</strong>{/if}
-						{#if item.nickname !== null}<span class="muted">{item.nickname}</span>{/if}
-						<span class="muted when">{item.state === 'cancelada' ? 'Cancelada' : item.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(item.sent_at)}`}</span>
-						{#if item.is_out_of_audience}<span class="when"><StatusFlag kind="warn" text="Fora do público" /></span>{/if}
+						<div class="person">
+							<PersonPhoto code={item.photo} name={item.name} />
+							<div>
+								{#if item.registration_id !== null}<a href={registrationAddress(list.program, item.registration_id)}>{item.name}</a>{:else}<strong>{item.name}</strong>{/if}
+								{#if item.nickname !== null}<span class="muted">{item.nickname}</span>{/if}
+								<span class="muted when">{item.state === 'cancelada' ? 'Cancelada' : item.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(item.sent_at)}`}</span>
+								{#if item.is_out_of_audience}<span class="when"><StatusFlag kind="warn" text="Fora do público" /></span>{/if}
+							</div>
+						</div>
 					</td>
 					<td class="role">{item.role ?? 'Sem cargo'}</td>
 					<td class="registration">
@@ -76,6 +82,15 @@
 	}
 	.registration {
 		width: 160px;
+	}
+	/* The photo beside the name. Its place is there with or without one. */
+	.person {
+		display: flex;
+		gap: var(--space-3);
+	}
+	.person > div {
+		flex: 1;
+		min-width: 0;
 	}
 	.name a,
 	.name strong {

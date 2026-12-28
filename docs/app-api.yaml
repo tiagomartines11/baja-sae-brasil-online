@@ -4838,12 +4838,13 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, role, phone, position, experience, preference, warnings, needs_confirmation, other_places]
+            required: [id, registration, name, nickname, photo, role, phone, position, experience, preference, warnings, needs_confirmation, other_places]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'] }
               name: { type: string }
               nickname: { type: [string, 'null'] }
+              photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
               role: { type: [string, 'null'] }
               phone: { type: [string, 'null'] }
               position: { type: [integer, 'null'], description: 'On the waitlist. Null: signed up after the selection' }
@@ -5220,12 +5221,13 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, role, phone, position, state, places, may_become]
+            required: [id, registration, name, nickname, photo, role, phone, position, state, places, may_become]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'] }
               name: { type: string }
               nickname: { type: [string, 'null'] }
+              photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
               role: { type: [string, 'null'] }
               phone: { type: [string, 'null'] }
               position: { type: [integer, 'null'], description: 'On the waitlist' }
@@ -5423,12 +5425,13 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, role, result, position, priority, is_newcomer, reason, blocks, away_from, places, decision, mark]
+            required: [id, registration, name, nickname, photo, role, result, position, priority, is_newcomer, reason, blocks, away_from, places, decision, mark]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'], description: 'To link to their record' }
               name: { type: string }
               nickname: { type: [string, 'null'] }
+              photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
               role: { type: [string, 'null'], description: 'At this event: "Comitê", or their rank' }
               result: { $ref: '#/components/schemas/SelectionResult' }
               position: { type: [integer, 'null'], description: 'Among the selected, or on the waitlist' }
@@ -5924,11 +5927,12 @@ components:
     SignupItem:
       type: object
       additionalProperties: false
-      required: [id, name, nickname, state, sent_at, registration_id, registration, role, is_out_of_audience, rounds]
+      required: [id, name, nickname, photo, state, sent_at, registration_id, registration, role, is_out_of_audience, rounds]
       properties:
         id: { type: integer }
         name: { type: string }
         nickname: { type: [string, 'null'] }
+        photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
         state: { enum: [enviada, cancelada] }
         sent_at: { type: [string, 'null'], description: 'Null when only an import put them here' }
         registration_id: { type: [integer, 'null'], description: 'Null when there is none, or it is of the program above' }
@@ -5987,6 +5991,9 @@ components:
     RegistrationItem:
       type: object
       unevaluatedProperties: false
+      required: [photo]
+      properties:
+        photo: { type: [string, 'null'], description: 'Code for GET /photo. Null: they have none' }
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
     RegistrationLine:
       type: object

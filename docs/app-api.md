@@ -85,7 +85,8 @@ yet. In the app, `session.get()` does all this.
 ### Limits
 
 Per minute, all in `Limits.php`: 300 reads and 120 saves per forum account,
-wherever the person is; 1200 per internet address for visitors, all together. A
+wherever the person is, and 1000 photos apart from them (`isPicture`: one page of
+a list has 50); 1200 per internet address for visitors, all together. A
 venue shares one internet address, so people are never counted by it, except
 for the ceiling of 3000, which exists to stop made-up sessions before each one
 costs a database lookup. While Redis is down nothing is limited.

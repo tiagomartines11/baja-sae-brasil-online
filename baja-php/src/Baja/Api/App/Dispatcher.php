@@ -117,7 +117,7 @@ final class Dispatcher
         $caller = $endpoint->savesWithoutLogin ? null : ($this->findCaller)();
         Session::useForApi($caller?->user);
         ApiLogger::setUser($caller?->user);
-        $this->limits->countCaller($caller, $address, $endpoint->saves());
+        $this->limits->countCaller($caller, $address, $endpoint->saves(), $endpoint->isPicture);
         if ($caller === null && $endpoint->access->needsLogin()) {
             throw ApiError::notLoggedIn();
         }

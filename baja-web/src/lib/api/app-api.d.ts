@@ -3097,6 +3097,8 @@ export interface components {
                 registration: number | null;
                 name: string;
                 nickname: string | null;
+                /** @description Code for GET /photo. Null: they have none */
+                photo: string | null;
                 role: string | null;
                 phone: string | null;
                 /** @description On the waitlist. Null: signed up after the selection */
@@ -3587,6 +3589,8 @@ export interface components {
                 registration: number | null;
                 name: string;
                 nickname: string | null;
+                /** @description Code for GET /photo. Null: they have none */
+                photo: string | null;
                 role: string | null;
                 phone: string | null;
                 /** @description On the waitlist */
@@ -3732,6 +3736,8 @@ export interface components {
                 registration: number | null;
                 name: string;
                 nickname: string | null;
+                /** @description Code for GET /photo. Null: they have none */
+                photo: string | null;
                 /** @description At this event: "Comitê", or their rank */
                 role: string | null;
                 result: components["schemas"]["SelectionResult"];
@@ -4103,6 +4109,8 @@ export interface components {
             id: number;
             name: string;
             nickname: string | null;
+            /** @description Code for GET /photo. Null: they have none */
+            photo: string | null;
             /** @enum {unknown} */
             state: "enviada" | "cancelada";
             /** @description Null when only an import put them here */
@@ -4148,7 +4156,10 @@ export interface components {
                 created: string[];
             };
         };
-        RegistrationItem: components["schemas"]["RegistrationLine"];
+        RegistrationItem: {
+            /** @description Code for GET /photo. Null: they have none */
+            photo: string | null;
+        } & components["schemas"]["RegistrationLine"];
         RegistrationLine: {
             id: number;
             name: string;
