@@ -31,7 +31,7 @@ export const ALLOCATION_PAGES = [
 	{ page: 'avisos', name: 'Avisos' },
 	{ page: 'preencher', name: 'Preencher lugares' },
 	{ page: 'grupos', name: 'Grupos de WhatsApp' },
-	{ page: 'papeis', name: 'Papéis dos juízes' },
+	{ page: 'papeis', name: 'Acesso à área dos juízes' },
 	{ page: 'historico', name: 'Depois do evento' }
 ] as const;
 export type AllocationPage = (typeof ALLOCATION_PAGES)[number]['page'];

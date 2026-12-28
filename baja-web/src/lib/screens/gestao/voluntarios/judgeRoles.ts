@@ -1,5 +1,6 @@
 /**
- * The roles of the judge area that come with an activity: what the page says,
+ * The roles of the judge area that come with an activity: what the page says
+ * (always "acesso": "papel" was read as somebody's rank),
  * and sending a long list in parts. Nothing is given or taken away by itself.
  */
 import type { components } from '#lib/api/app-api.d.ts';
@@ -41,16 +42,16 @@ export async function inParts<One extends { name: string }>(all: One[], send: (p
 	return outcome;
 }
 
-/** "3 papéis dados. Ana Teste: a pessoa ainda não conectou a conta do fórum." */
+/** "3 acessos dados. Ana Teste: a pessoa ainda não conectou a conta do fórum." */
 export function outcomeLine({ done, refused }: Outcome, what: 'give' | 'take'): string {
-	const word = what === 'give' ? ['papel dado', 'papéis dados'] : ['papel tirado', 'papéis tirados'];
+	const word = what === 'give' ? ['acesso dado', 'acessos dados'] : ['acesso tirado', 'acessos tirados'];
 	const first = done === 0 ? `Nenhum ${word[0]}.` : `${done} ${done === 1 ? word[0] : word[1]}.`;
 	return [first, ...refused.map(({ name, reason }) => `${name}: ${reason}`)].join(' ');
 }
 
 /** What one activity needs, in words. */
 export function needLine({ role, roles, place }: ActivityRole): string {
-	if (role === null) return 'Nenhum papel';
+	if (role === null) return 'Não precisa de acesso';
 	const name = roles.find(({ code }) => code === role)?.name ?? role;
 	return place === null ? `${name}, mas não há onde dar: ligue a rodada ao evento e a atividade à prova` : `${name} em ${place}`;
 }
