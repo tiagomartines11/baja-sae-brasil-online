@@ -15,7 +15,7 @@ export function kitchenMessage(round: Pick<Kitchen, 'event_name' | 'name'>, list
 		const lines: [string, KitchenCount][] = [
 			...list.restrictions.map(({ name, count }): [string, KitchenCount] => [name, count]),
 			// Beside the restrictions, so that a day is never read as "no restrictions" when there is something we do not know.
-			['Escreveu algo, ainda vamos conferir', list.unnamed],
+			['Restrição ainda a conferir', list.unnamed],
 			['Marcou “Outra” sem dizer qual', list.untold],
 			['Não respondeu', list.silent]
 		];

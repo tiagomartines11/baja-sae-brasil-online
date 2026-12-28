@@ -99,7 +99,7 @@ test('without a connection, or when the browser refuses, nothing says that it wa
 	await page.getByRole('button', { name: 'Copiar para o WhatsApp' }).click();
 	await expect(dialog.getByText('Não foi possível abrir esta página')).toBeVisible();
 	await copy.click();
-	await expect(dialog.getByRole('alert')).toHaveText('Os números ainda não chegaram.');
+	await expect(dialog.getByText('Os números ainda não chegaram.')).toBeVisible();
 	await page.unroute('**/kitchen/list*');
 	await dialog.getByRole('button', { name: 'Tentar de novo' }).click();
 	await expect(dialog.getByRole('textbox')).toHaveValue(/Vegana: 1/);

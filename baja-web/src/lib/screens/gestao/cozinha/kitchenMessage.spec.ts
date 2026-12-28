@@ -32,7 +32,7 @@ Copiado em 17/03 às 12:05
 qui., 18/03: 8 pessoas
 - Alergia a amendoim: 1
 - Vegana: 3
-- Escreveu algo, ainda vamos conferir: 2
+- Restrição ainda a conferir: 2
 
 sex., 19/03: 1 pessoa
 - Nenhuma restrição
