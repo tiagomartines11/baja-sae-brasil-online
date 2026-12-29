@@ -5,131 +5,28 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Tests\Support\WritableTestDatabase;
 use Baja\Util\Entrega;
-use Baja\Voluntario\Email\AjustesServico;
 use Baja\Voluntario\Email\EstadoServico;
-use Baja\Voluntario\Email\Expedidor;
 use Baja\Voluntario\Email\Modelos;
-use Baja\Voluntario\Email\SinalDeVida;
 use Baja\Voluntario\EstadoCandidatura;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * The service that sends the e-mails within seconds (BAJAAPP-158).
+ * The service that sends the e-mails within seconds (BAJAAPP-158). What it
+ * does when the limit of the day is reached is in LimiteDoDiaTest.
  *
  * WHY IT MATTERS. On the morning of the event HR moves somebody to another
  * place. That e-mail has to arrive in a minute, even if 300 invitations are
  * waiting; and nobody may ever get the same one twice.
  *
- * HOW TIME PASSES HERE. Nobody waits. The service asks to sleep two seconds,
- * and the test answers at once, after moving the clock two seconds. So
- * servico(60) is a whole minute of the service, and takes no time. What
- * should happen in the middle of it is said before, with aos():
- *
- *     $this->aos(20, fn() => ...);     when 20 seconds have passed, HR does this
- *     $this->servico(60);              the service works for one minute
+ * HOW TIME PASSES HERE: see ServicoEmailDbTestCase. Nobody waits.
  *
  * What really cannot be pretended (MySQL going away, the service being
  * killed) is tried on the real thing by
  * baja-infra/tests/app-stack/email-worker-test.sh.
  */
 #[Group('voluntarios')]
-final class ExpedidorTest extends AlocacaoDbTestCase
+final class ExpedidorTest extends ServicoEmailDbTestCase
 {
-    /** Seconds since the beginning of the test. */
-    private float $segundos = 0.0;
-    /** @var array<int, callable> second => what happens then */
-    private array $planos = [];
-    /** @var list<array{0: float, 1: string}> when each e-mail went, and to whom */
-    private array $saidas = [];
-    /** @var string[] what the service wrote in its log */
-    private array $anotado = [];
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        foreach (['SMTP_HOST' => 'nenhum.invalid', 'SMTP_PORT' => '25', 'SMTP_FROM_EMAIL' => 'teste@exemplo.invalid', 'VOLUNTARIO_EMAIL_POR_MINUTO' => '60'] as $nome => $valor) {
-            $this->ambiente($nome, $valor);
-        }
-        $this->carteiro->durante = function (): void {
-            $this->saidas[] = [$this->segundos, strtok(end($this->carteiro->enviados)['para'], '@')];
-        };
-    }
-
-    protected function comLugar(array $quem): array
-    {
-        $gente = parent::comLugar($quem);
-        $this->saidas = []; // What they got on the way there.
-        return $gente;
-    }
-
-    private function aos(int $segundo, callable $acontece): void
-    {
-        $this->planos[$segundo] = $acontece;
-    }
-
-    private function passar(float $segundos): void
-    {
-        $inicio = $this->clock->now()->modify('-' . (int) floor($this->segundos) . ' seconds');
-        $this->segundos += $segundos;
-        $this->clock->moveTo($inicio->modify('+' . (int) floor($this->segundos) . ' seconds')->format('Y-m-d H:i:s'));
-        foreach ($this->planos as $segundo => $acontece) {
-            if ($segundo <= $this->segundos) {
-                unset($this->planos[$segundo]);
-                $acontece();
-            }
-        }
-    }
-
-    private function novoServico(): Expedidor
-    {
-        $anotar = function (string $linha): void {
-            $this->anotado[] = $linha;
-        };
-        return new Expedidor(
-            $this->s->despacho, $this->s->estadoEmails, $this->s->fila, $this->carteiro, AjustesServico::doAmbiente(), new SinalDeVida('', $anotar), $anotar,
-            tempo: fn(): float => $this->segundos,
-            dormir: fn(float $s) => $this->passar($s),
-        );
-    }
-
-    /** The service works for this long. */
-    private function servico(int $segundos): void
-    {
-        $this->novoServico()->rodar($segundos);
-    }
-
-    /** Somebody the program knows, with an address: ana@exemplo.invalid. */
-    private function conhecida(string $nome): int
-    {
-        $id = $this->pessoa("$nome Teste");
-        $this->s->pessoas->adicionarEmail($id, mb_strtolower($nome) . '@exemplo.invalid');
-        return $id;
-    }
-
-    /** Puts one message in the queue, to a new person with this name. */
-    private function naFila(string $modelo, string $nome): void
-    {
-        $this->s->fila->colocar("teste:$nome", $modelo, 'ZZEXEMPLO', $this->conhecida($nome), ['campanha_id' => $this->campanha]);
-    }
-
-    private function convites(int $quantos): void
-    {
-        for ($i = 1; $i <= $quantos; $i++) {
-            $this->naFila(Modelos::CONVITE, "Convidada$i");
-        }
-    }
-
-    private function estadoDe(string $nome): string
-    {
-        return (string) $this->banco->valor("SELECT CONCAT(estado, COALESCE(CONCAT(' ', erro), '')) FROM voluntario_email WHERE chave = ?", ["teste:$nome"]);
-    }
-
-    /** @return string[] who got something, in order */
-    private function quem(): array
-    {
-        return array_column($this->saidas, 1);
-    }
-
     // --- Within seconds ---
 
     /** Ana asks for a link while the service is looking at an empty queue. Two seconds later, at most, it has left. */

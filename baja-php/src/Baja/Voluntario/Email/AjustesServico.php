@@ -9,29 +9,52 @@ use Baja\Util\Mailer;
 /**
  * What the .env says to the service that sends the volunteer e-mails.
  *
- *   VOLUNTARIO_EMAIL_POR_MINUTO   how many a minute the relay accepts, from 1
- *                                 to 600. Missing or misspelled: NOTHING IS
- *                                 SENT, and the messages wait in the queue.
+ *   VOLUNTARIO_EMAIL_POR_MINUTO   how many a minute, from 1 to 600. Missing:
+ *                                 NOTHING IS SENT, and the messages wait in
+ *                                 the queue.
+ *   VOLUNTARIO_EMAIL_POR_DIA      how many in 24 hours, from 1 to 10000.
+ *                                 Missing: 1500. See CotaDiaria.
  *
- * Who may receive is another setting: see Permitidos.
+ * Misspelled, either of them: nothing is sent. Who may receive is another
+ * setting: see Permitidos.
  */
 final class AjustesServico
 {
-    private const MAXIMO = 600;
+    /** Google Workspace accepts 2000 from an account; the forums and the certificates may use the same one. */
+    public const POR_DIA = 1500;
+    private const MAXIMO_POR_MINUTO = 600;
+    private const MAXIMO_POR_DIA = 10000;
 
     /** @param list<string> $problemas why nothing can be sent, for the log; empty when it can */
-    private function __construct(public readonly int $porMinuto, public readonly array $problemas)
+    private function __construct(public readonly int $porMinuto, public readonly int $porDia, public readonly array $problemas)
     {
     }
 
     public static function doAmbiente(): self
     {
-        $escrito = trim((string) Env::get('VOLUNTARIO_EMAIL_POR_MINUTO', ''));
-        $vale = preg_match('/^\d{1,3}$/D', $escrito) === 1 && (int) $escrito >= 1 && (int) $escrito <= self::MAXIMO;
-        return new self($vale ? (int) $escrito : 0, array_keys(array_filter([
-            'VOLUNTARIO_EMAIL_POR_MINUTO is missing: nothing is sent' => $escrito === '',
-            "VOLUNTARIO_EMAIL_POR_MINUTO is \"$escrito\", which is not a number from 1 to " . self::MAXIMO . ': nothing is sent' => $escrito !== '' && !$vale,
-            'SMTP_HOST, SMTP_PORT or SMTP_FROM_EMAIL is missing: nothing is sent' => !Mailer::configurado(),
-        ])));
+        $problemas = [];
+        $porMinuto = self::numero('VOLUNTARIO_EMAIL_POR_MINUTO', self::MAXIMO_POR_MINUTO, null, $problemas);
+        $porDia = self::numero('VOLUNTARIO_EMAIL_POR_DIA', self::MAXIMO_POR_DIA, self::POR_DIA, $problemas);
+        if (!Mailer::configurado()) {
+            $problemas[] = 'SMTP_HOST, SMTP_PORT or SMTP_FROM_EMAIL is missing: nothing is sent';
+        }
+        return new self($porMinuto, $porDia, $problemas);
+    }
+
+    /**
+     * @param int|null $seFaltar null: it may not be missing
+     * @param list<string> $problemas what is wrong is added here
+     */
+    private static function numero(string $nome, int $maximo, ?int $seFaltar, array &$problemas): int
+    {
+        $escrito = trim((string) Env::get($nome, ''));
+        if ($escrito === '' && $seFaltar !== null) {
+            return $seFaltar;
+        }
+        if (preg_match('/^\d{1,5}$/D', $escrito) === 1 && (int) $escrito >= 1 && (int) $escrito <= $maximo) {
+            return (int) $escrito;
+        }
+        $problemas[] = $escrito === '' ? "$nome is missing: nothing is sent" : "$nome is \"$escrito\", which is not a number from 1 to $maximo: nothing is sent";
+        return 0;
     }
 }

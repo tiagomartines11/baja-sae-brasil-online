@@ -65,6 +65,7 @@ services:
     environment:
       VOLUNTARIO_EMAIL_PERMITIDOS: "@exemplo.invalid"
       VOLUNTARIO_EMAIL_POR_MINUTO: "600"
+      VOLUNTARIO_EMAIL_POR_DIA: "10000"
   baja-web:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-web

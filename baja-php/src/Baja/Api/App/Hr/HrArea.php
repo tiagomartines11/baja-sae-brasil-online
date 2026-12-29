@@ -216,7 +216,10 @@ final class HrArea
     public static function emailService(array $state): array
     {
         return [
-            'state' => [EstadoServico::FUNCIONANDO => 'working', EstadoServico::PARADO => 'stopped', EstadoServico::RECUSADO => 'refused'][$state['situacao']],
+            'state' => [
+                EstadoServico::FUNCIONANDO => 'working', EstadoServico::PARADO => 'stopped', EstadoServico::RECUSADO => 'refused',
+                EstadoServico::LIMITE_DO_DIA => 'day_limit', EstadoServico::SO_URGENTES => 'only_urgent',
+            ][$state['situacao']],
             'since' => VolunteerArea::moment($state['desde']),
         ];
     }

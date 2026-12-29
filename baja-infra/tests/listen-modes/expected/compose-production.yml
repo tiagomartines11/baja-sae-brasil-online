@@ -196,6 +196,7 @@ services:
       SMTP_USER: ""
       TZ: America/Sao_Paulo
       VOLUNTARIO_EMAIL_PERMITIDOS: ""
+      VOLUNTARIO_EMAIL_POR_DIA: "1500"
       VOLUNTARIO_EMAIL_POR_MINUTO: "60"
     image: baja-app:latest
     mem_limit: "134217728"

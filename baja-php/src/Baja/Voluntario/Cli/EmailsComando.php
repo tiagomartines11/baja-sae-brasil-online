@@ -4,8 +4,10 @@ declare(strict_types=1);
 namespace Baja\Voluntario\Cli;
 
 use Baja\Pessoa\Recusado;
+use Baja\Voluntario\Email\AjustesServico;
 use Baja\Voluntario\Email\Carteiro;
 use Baja\Voluntario\Email\CarteiroSmtp;
+use Baja\Voluntario\Email\CotaDiaria;
 use Baja\Voluntario\Email\EstadoServico;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Servicos;
@@ -26,12 +28,14 @@ final class EmailsComando extends Comando
     protected function uso(): string
     {
         return <<<'TXT'
-            Uso: php scripts/voluntarios-emails.php --enviar [--maximo=100] [--por-minuto=20] [--sem-espera]
+            Uso: php scripts/voluntarios-emails.php --enviar [--maximo=100] [--por-minuto=20] [--por-dia=1500] [--sem-espera]
                  php scripts/voluntarios-emails.php --situacao
                  php scripts/voluntarios-emails.php --previa=<e-mail> --programa=<código> [--campanha=<código>]
 
               --enviar    manda os e-mails que estão na fila, e termina. Só com o serviço
                           email-worker parado: é ele que manda, em segundos
+              --por-dia   quantos podem sair em 24 horas, contando os que já saíram. Os 300
+                          últimos ficam para os urgentes
               --sem-espera  com --enviar: sem os 30 segundos dos avisos de atividade
               --situacao  diz se o serviço está funcionando e quantos e-mails há em cada
                           situação, sem mandar nada
@@ -42,7 +46,7 @@ final class EmailsComando extends Comando
 
     protected function opcoes(): array
     {
-        return ['enviar' => false, 'maximo' => true, 'por-minuto' => true, 'sem-espera' => false, 'situacao' => false, 'previa' => true, 'programa' => true, 'campanha' => true];
+        return ['enviar' => false, 'maximo' => true, 'por-minuto' => true, 'por-dia' => true, 'sem-espera' => false, 'situacao' => false, 'previa' => true, 'programa' => true, 'campanha' => true];
     }
 
     protected function aoFalhar(): string
@@ -64,19 +68,24 @@ final class EmailsComando extends Comando
             $this->mostrar('Na fila, ao todo:', $this->s->fila->contagem());
             return self::OK;
         }
-        if (!isset($o['enviar']) || preg_grep('/^\d{1,5}$/', [$o['maximo'] ?? '100', $o['por-minuto'] ?? '20'], PREG_GREP_INVERT) !== []) {
+        if (!isset($o['enviar']) || preg_grep('/^\d{1,5}$/', [$o['maximo'] ?? '100', $o['por-minuto'] ?? '20', $o['por-dia'] ?? '1'], PREG_GREP_INVERT) !== []) {
             $this->dizer($this->uso());
             return self::USO;
         }
         if (isset($o['sem-espera'])) {
             $this->s->fila->semEspera();
         }
-        $c = $this->s->despacho->enviar($this->carteiro, (int) ($o['maximo'] ?? 100), (int) ($o['por-minuto'] ?? 20), $this->dormir);
+        $porDia = (int) ($o['por-dia'] ?? AjustesServico::POR_DIA);
+        $c = $this->s->despacho->enviar($this->carteiro, (int) ($o['maximo'] ?? 100), (int) ($o['por-minuto'] ?? 20), $this->dormir, $porDia);
         if ($c === null) {
             $this->dizer("O serviço email-worker, ou outra execução, já está enviando. Nada a fazer.\n");
             return self::OK;
         }
         $this->mostrar(array_sum($c) === 0 ? 'Nada para enviar.' : 'Nesta execução:', array_filter($c));
+        $this->dizer([
+            CotaDiaria::ESGOTADA => "Já saíram $porDia em 24 horas, o máximo de um dia: o resto espera na fila.\n",
+            CotaDiaria::RESERVA => "Já saíram quase todos os $porDia de um dia: por enquanto, só vão os urgentes.\n",
+        ][$this->s->despacho->cota($porDia)] ?? '');
         return $c['falhou'] + $c['incerto'] > 0 || ($c['pendente'] > 0 && $c['enviado'] === 0) ? self::FALHOU : self::OK;
     }
 
@@ -87,6 +96,8 @@ final class EmailsComando extends Comando
         return match ($estado['situacao']) {
             EstadoServico::FUNCIONANDO => "Serviço de e-mails: funcionando.\n",
             EstadoServico::RECUSADO => "Serviço de e-mails: funcionando, mas o servidor de e-mail recusa tudo$desde.\n",
+            EstadoServico::LIMITE_DO_DIA => "Serviço de e-mails: funcionando, mas o limite do dia foi atingido$desde. O resto espera, e vai sozinho.\n",
+            EstadoServico::SO_URGENTES => "Serviço de e-mails: funcionando, mas só com os urgentes$desde, porque o limite do dia está perto. O resto espera, e vai sozinho.\n",
             default => 'Serviço de e-mails: PARADO' . ($desde === '' ? ' (nunca foi ligado aqui)' : $desde) . ".\n",
         };
     }

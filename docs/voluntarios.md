@@ -194,6 +194,7 @@ the CPFs are lost**: people have to give them again.
    | `1798772000` | who came to work, day by day | |
    | `1798773000` | which one, for "Outra atividade" | |
    | `1798773001` | which e-mail goes first, and whether the service runs | |
+   | `1798773002` | the limit of e-mails in a day | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -1352,19 +1353,44 @@ one at a time, as many a minute as `VOLUNTARIO_EMAIL_POR_MINUTO` says. The mail
 server decides that number. **Without it nothing is sent.** How to run the
 service is [below](#runbook-the-e-mail-service).
 
+**In 24 hours**, no more than `VOLUNTARIO_EMAIL_POR_DIA` leave; empty means 1500.
+The mail server is Google Workspace's, which accepts 2000 from one account in any
+24 hours, and then refuses everything for up to 24 more. The forums and the
+certificates may use the same account, and this queue only counts its own.
+**The last 300 are only for urgent ones** (1 and 2 in the table below), so that
+2000 invitations never use up what a change of activity needs:
+
+| Left in the last 24 hours, of 1500 | Who goes |
+|---|---|
+| up to 1199 | everybody |
+| 1200 to 1499 | urgent ones. The others wait |
+| 1500 | nobody |
+
+With less than 600 a day, half of them are for urgent ones.
+
 **Who goes first.** Before each message the service chooses again, so an urgent
 one waits for one other at most, even with 300 invitations in the queue:
 
 | | What | When the mail server refuses, again after |
 |---|---|---|
-| 1 | links that somebody is waiting for: `link_conta`, `confirmar_email` | 1, 3, 10, 30 minutes, 2 and 12 hours |
+| 1 | links that somebody is waiting for: `link_conta`, `confirmar_email` | 1, 3, 10, 30 minutes, 2, 12 and 12 hours |
 | 2 | what cannot wait: `alocacao`, `inclusao`, a call from the waitlist | the same |
-| 3 | results, confirmations and the rest | 5 and 30 minutes, 2 and 12 hours |
+| 3 | results, confirmations and the rest | 5 and 30 minutes, 2, 12 and 12 hours |
 | 4 | `convite` and `lembrete` | the same |
 
-After the last of these the message is given up (`falhou`). When three in a row
-are refused, the problem is the mail server and not the messages: the service
-then tries one a minute until one goes, so that nobody's attempts are used up.
+After the last of these, about 27 hours after the first, the message is given up
+(`falhou`). When three in a row are refused, the problem is the mail server and
+not the messages: the service then tries one a minute until one goes.
+
+**Whose fault is a refusal?** The mail server says it with a second code, such as
+`5.1.1`. Only the last kind in this table costs a message one of its attempts:
+
+| It says | It means | The message |
+|---|---|---|
+| `5.4.5`, at any step | our account sent all it may in 24 hours | waits, up to 24 hours or more. One is tried every 15 minutes, and when one is accepted everything goes on by itself |
+| `5.7.x`, `4.7.x`, `5.1.7`, `5.1.8`, any refusal before it hears the recipient's address, or no connection | it does not accept us: password, sender, too fast | waits as long as it takes. Tried again after 2 minutes if urgent, 5 if not |
+| the other `5.1.x`, at the recipient | that address does not exist | is given up at once: `falhou`, "o endereço não existe" |
+| anything else | we do not know | is tried again at the times above |
 
 **A notice of an activity waits 30 seconds.** HR often sees a mistake right
 after telling somebody. Whoever is told again in that time gets one e-mail. The
@@ -1378,8 +1404,8 @@ stops earlier, while the text is being written, the message waits again.
 
 **HR sees what happened.** "Avisos" says for each person whether the e-mail is
 in the queue, went (and when) or did not go (and why). There and in "Evento", a
-notice says when the service has stopped for two minutes, or the mail server
-refuses everything.
+notice says when the service has stopped for two minutes, the mail server
+refuses everything, or the limit of the day was reached.
 
 Importing never sends anything. Whoever clicks "stop inviting me" gets no more
 invitations, but still gets the messages about a place they hold.
@@ -1533,15 +1559,19 @@ dc() { docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"; }
 The old line stays in the crontab until step 6. That does no harm: only one can
 send at a time, and the other one does nothing.
 
-**1. How many a minute?** Ask whoever runs the mail server, and stay below. Put
-it in the `.env`:
+**1. How many?** For **production**, with Google Workspace, put this in the
+`.env`:
 
 ```
-VOLUNTARIO_EMAIL_POR_MINUTO=20
+VOLUNTARIO_EMAIL_POR_MINUTO=60
+VOLUNTARIO_EMAIL_POR_DIA=1500
 KUMA_PUSH_URL_EMAIL=
 ```
 
-20 is what the old line used. In **production**, create a check for the service
+Google accepts 2000 in 24 hours from each account. If the forums or the
+certificates use the same account (the same `SMTP_USER`) and send more than 500 a
+day, lower the 1500. On staging, where Mailpit receives everything, use 60 and
+10000. Then, in **production**, create a check for the service
 where the other ones are (period 1 minute, grace 5 minutes) and put its address
 in `KUMA_PUSH_URL_EMAIL`. **On staging**, look at the list first. It must have
 only addresses of the team:
@@ -1550,13 +1580,16 @@ only addresses of the team:
 grep VOLUNTARIO_EMAIL_PERMITIDOS .env
 ```
 
-**2. The migration**, right after the new code arrives: until it runs, nothing
+**2. The migrations**, right after the new code arrives: until they run, nothing
 can enter the queue, and a sign-up fails. As in [Deploying](#deploying), step 3;
-this one has no trigger, so steps 2 and 4 are not needed for it. Expected:
+these have no trigger, so steps 2 and 4 are not needed for them. Expected:
 
 ```
 Executing migration PropelMigration_1798773001 up
 Volunteer e-mails: urgent ones first (BAJAAPP-158)
+...
+Executing migration PropelMigration_1798773002 up
+Volunteer e-mails: the limit of a day (BAJAAPP-158)
 ```
 
 **3. The image.** The service needs `pcntl`, which the old image does not have:
@@ -1614,6 +1647,8 @@ Expected: `0`, then `2`.
 
 **Silence is the alarm**: the service opens the address in `KUMA_PUSH_URL_EMAIL`
 once a minute only while all is well. HR sees the same as a notice in "Avisos".
+The limit of the day is told in the same way, although there is nothing to repair:
+Healthchecks.io takes any visit, also one that says "down", for "all is well".
 
 ```
 dc ps email-worker
@@ -1625,12 +1660,14 @@ The reason is after `NO HEARTBEAT WHILE THIS LASTS:`.
 | It says | Do |
 |---|---|
 | nothing, and `ps` does not say `Up` | `dc up -d --no-deps email-worker` |
-| `VOLUNTARIO_EMAIL_POR_MINUTO` or `SMTP_...` | fix it in the `.env`, then `dc up -d --no-deps email-worker` |
-| `the mail server refuses every message` | the line above it that begins with `Mailer:` has the mail server's own words. It goes on by itself when the server accepts again. If it says that there were too many, lower `VOLUNTARIO_EMAIL_POR_MINUTO` |
+| `the mail server says that the limit of the day was reached` | nothing: it tries by itself every 15 minutes, and goes on when one is accepted. **Do not restart it to hurry.** Something else used the same account, or it was used by hand: find out what, and lower `VOLUNTARIO_EMAIL_POR_DIA` by as much as that sends in a day |
+| `VOLUNTARIO_EMAIL_POR_DIA was reached` | nothing: the messages go by themselves as the older ones turn 24 hours. Raise it only if you know that nothing else uses the account, and never above 1900 |
+| `VOLUNTARIO_EMAIL_POR_... is` or `SMTP_...` | fix it in the `.env`, then `dc up -d --no-deps email-worker` |
+| `the mail server refuses every message` | the line above it that begins with `Mailer:` ends with the step and the code, such as `[AUTH LOGIN: 535 5.7.8]`, which is a wrong `SMTP_USER` or `SMTP_PASS`. [Google explains each code](https://support.google.com/a/answer/3726730). No message is lost, and it goes on by itself when the server accepts again. If the code is `4.7.28` or it says that there were too many, lower `VOLUNTARIO_EMAIL_POR_MINUTO` |
 | `another program is sending the e-mails` for more than some minutes | the old line is still in the crontab, or somebody is sending by hand |
 | `ended with an error` again and again | the line above it says why. MySQL down: the whole site has that problem |
 | `Call to undefined function pcntl_...` | the image is the old one: step 3 |
-| `Unknown column 'prioridade'` or `SQLSTATE 42S22` | the migration did not run: step 2 |
+| `Unknown column` or `SQLSTATE 42S22` | a migration did not run: step 2 |
 | `message(s) were on their way when the last one died` | they are `incerto`: [what to do](#each-command-and-what-to-do) |
 
 **Another number a minute, or another list**: change the `.env`, then
@@ -1649,7 +1686,7 @@ dc rm -sf email-worker
 ```
 
 Put the old line back in the crontab, from the copy of step 6. The old code works
-with the new column, so **leave the migration as it is**. With the new code and
+with the new columns, so **leave the migrations as they are**. With the new code and
 the old line, e-mails also go, every 5 minutes, but HR reads that they are
 stopped: only the service says that it is there.
 

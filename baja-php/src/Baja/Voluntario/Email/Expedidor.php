@@ -19,6 +19,11 @@ use Baja\Util\Entrega;
  * tries one message a minute until one goes, instead of using up everybody's
  * attempts.
  *
+ * WHEN THE RELAY SAYS THAT THE DAY'S LIMIT WAS REACHED, which may last 24
+ * hours, it tries one every 15 minutes. No message loses an attempt. As soon
+ * as one is accepted, everything goes on. Our own limit (CotaDiaria) comes
+ * first, so this should be rare: something else used the same account.
+ *
  * An error of the database ends it. The script starts a new one, with a new
  * connection.
  */
@@ -29,9 +34,18 @@ final class Expedidor
     private const DIZER_QUE_ESTOU_AQUI = 10.0;
     private const SINAL_DE_VIDA = 60.0;
 
+    /** For the monitor and the log. Not when some are left for urgent ones: that is as it should be. */
+    private const LIMITES = [
+        EstadoServico::LIMITE_DO_SERVIDOR => 'the mail server says that the limit of the day was reached; the messages wait, and go by themselves',
+        CotaDiaria::ESGOTADA => 'VOLUNTARIO_EMAIL_POR_DIA was reached; the messages wait, and go by themselves',
+    ];
+
     private bool $parar = false;
+    /** What HR was told last: see EstadoServico::estouAqui(). */
+    private ?string $limite = null;
     private bool $comAVez = false;
     private int $recusasSeguidas = 0;
+    private bool $limiteDoServidor = false;
     /** Moments, in the seconds of $tempo. */
     private float $proximoEnvio = 0.0;
     private float $proximoEstouAqui = 0.0;
@@ -64,7 +78,9 @@ final class Expedidor
     public function rodar(float $segundos): void
     {
         // The one before this may have left with the relay refusing everything.
-        $this->recusasSeguidas = $this->estado->ler()['situacao'] === EstadoServico::RECUSADO ? Despacho::RELAY_FORA_APOS : 0;
+        ['recusando' => $recusando, 'limite' => $this->limiteDoServidor, 'esperar' => $esperar] = $this->estado->retomar();
+        $this->recusasSeguidas = $recusando ? Despacho::RELAY_FORA_APOS : 0;
+        $this->proximoEnvio = ($this->tempo)() + $esperar;
         $fim = ($this->tempo)() + $segundos;
         try {
             while (!$this->parar && ($this->tempo)() < $fim) {
@@ -89,18 +105,28 @@ final class Expedidor
         if ($falta > 0) {
             return min($falta, self::OLHAR_A_CADA);
         }
-        $fim = $this->despacho->enviarProxima($this->carteiro);
+        $fim = $this->despacho->enviarProxima($this->carteiro, $this->ajustes->porDia, $this->limiteDoServidor);
         if ($fim === null) {
-            if ($this->recusasSeguidas > 0 && $this->fila->contagem()['pendente'] === 0) {
-                $this->recusasSeguidas = 0; // Nothing waits any more, so nothing is being refused.
+            if (($this->recusasSeguidas > 0 || $this->limiteDoServidor) && $this->fila->contagem()['pendente'] === 0) {
+                [$this->recusasSeguidas, $this->limiteDoServidor] = [0, false]; // Nothing waits any more, so nothing is being refused.
             }
             return self::OLHAR_A_CADA;
         }
         if ($fim[1] === null) {
             return 0.0; // It made no sense any more, so the relay was not asked.
         }
-        $this->recusasSeguidas = $fim[1] === Entrega::RECUSADA ? $this->recusasSeguidas + 1 : 0;
-        $pausa = $this->relayFora() ? self::DESCANSO : 60 / $this->ajustes->porMinuto;
+        $this->recusasSeguidas = Despacho::talvezDoServidor($fim[1]) ? $this->recusasSeguidas + 1 : 0;
+        // Only a message that is accepted ends the limit: any other answer says nothing about it.
+        $limite = $fim[1] === Entrega::LIMITE_DIARIO || ($this->limiteDoServidor && $fim[1] !== Entrega::ACEITA);
+        if ($limite || $this->limiteDoServidor) {
+            $this->proximoEstouAqui = 0.0; // Written down at once: the next process goes on from it.
+        }
+        $this->limiteDoServidor = $limite;
+        $pausa = match (true) {
+            $this->limiteDoServidor => Despacho::ESPERA_LIMITE * 60.0,
+            $this->relayFora() => self::DESCANSO,
+            default => 60 / $this->ajustes->porMinuto,
+        };
         $this->proximoEnvio = ($this->tempo)() + $pausa;
         return min($pausa, self::OLHAR_A_CADA);
     }
@@ -127,13 +153,15 @@ final class Expedidor
     {
         $agora = ($this->tempo)();
         if ($this->ajustes->problemas === [] && $agora >= $this->proximoEstouAqui) {
-            $this->estado->estouAqui($this->relayFora());
+            $this->limite = $this->limiteDoServidor ? EstadoServico::LIMITE_DO_SERVIDOR : $this->despacho->cota($this->ajustes->porDia);
+            $this->estado->estouAqui($this->relayFora(), $this->limite, $this->limiteDoServidor ? (int) ceil(max(0, $this->proximoEnvio - $agora)) : null);
             $this->proximoEstouAqui = $agora + self::DIZER_QUE_ESTOU_AQUI;
         }
         if ($agora >= $this->proximoSinal) {
             $this->sinal->dar(array_merge($this->ajustes->problemas, array_keys(array_filter([
                 'another program is sending the e-mails' => $this->ajustes->problemas === [] && !$this->comAVez,
-                'the mail server refuses every message' => $this->relayFora(),
+                self::LIMITES[$this->limite] ?? '' => isset(self::LIMITES[$this->limite]),
+                'the mail server refuses every message' => $this->relayFora() && !$this->limiteDoServidor,
             ]))));
             $this->proximoSinal = $agora + self::SINAL_DE_VIDA;
         }

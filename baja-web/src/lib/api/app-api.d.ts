@@ -5717,10 +5717,10 @@ export interface components {
         /** @description Whether the volunteer e-mails of the whole site are being sent */
         EmailService: {
             /**
-             * @description refused: it runs, but the mail server refuses everything
+             * @description refused: it runs, but the mail server refuses everything. day_limit: as many left in 24 hours as may leave; the others wait, and leave by themselves. only_urgent: that is near, and what is left is for urgent ones (changes of activity, links that somebody waits for)
              * @enum {unknown}
              */
-            state: "working" | "stopped" | "refused";
+            state: "working" | "stopped" | "refused" | "day_limit" | "only_urgent";
             /** @description Null when it works, or when it was never started */
             since: string | null;
         };

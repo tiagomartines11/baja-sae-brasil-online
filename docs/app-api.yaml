@@ -8156,7 +8156,7 @@ components:
       additionalProperties: false
       required: [state, since]
       properties:
-        state: { enum: [working, stopped, refused], description: 'refused: it runs, but the mail server refuses everything' }
+        state: { enum: [working, stopped, refused, day_limit, only_urgent], description: 'refused: it runs, but the mail server refuses everything. day_limit: as many left in 24 hours as may leave; the others wait, and leave by themselves. only_urgent: that is near, and what is left is for urgent ones (changes of activity, links that somebody waits for)' }
         since: { type: [string, 'null'], description: 'Null when it works, or when it was never started' }
     AllocationMessages:
       type: object

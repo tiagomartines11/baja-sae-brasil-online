@@ -3247,6 +3247,9 @@
     <column name="servico_id" phpName="ServicoId" type="TINYINT" primaryKey="true" required="true" description="always 1: there is one service"/>
     <column name="visto_em" phpName="VistoEm" type="TIMESTAMP" sqlType="DATETIME" required="true" description="it says every few seconds that it is there"/>
     <column name="recusando_desde" phpName="RecusandoDesde" type="TIMESTAMP" sqlType="DATETIME" description="the mail server refuses everything since then"/>
+    <column name="limite" phpName="Limite" type="VARCHAR" size="10" description="the limit of the day: servidor, cota or reserva, see EstadoServico"/>
+    <column name="limite_desde" phpName="LimiteDesde" type="TIMESTAMP" sqlType="DATETIME"/>
+    <column name="tentar_em" phpName="TentarEm" type="TIMESTAMP" sqlType="DATETIME" description="after the mail server said that it was reached"/>
   </table>
 
   <table name="voluntario_email" idMethod="native" phpName="VoluntarioEmail">
@@ -3289,6 +3292,9 @@
     <index name="voluntario_email_estado_enviar_apos_idx">
       <index-column name="estado"/>
       <index-column name="enviar_apos"/>
+    </index>
+    <index name="voluntario_email_enviado_em_idx">
+      <index-column name="enviado_em"/>
     </index>
     <index name="voluntario_email_vez_idx">
       <index-column name="estado"/>

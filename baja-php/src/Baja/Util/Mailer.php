@@ -101,19 +101,18 @@ final class Mailer
         if (!self::configurado()) {
             error_log('Mailer: SMTP is not configured (SMTP_HOST/SMTP_PORT/SMTP_FROM_EMAIL); nothing sent.');
 
-            return Entrega::RECUSADA;
+            return Entrega::NAO_ATENDE;
         }
 
         $mail = new PHPMailer(true);
+        $conversa = new ConversaSmtp();
 
         try {
             $mail->isSMTP();
+            $mail->setSMTPInstance($conversa);
             $mail->Host    = (string) Env::get('SMTP_HOST');
             $mail->Port    = (int) Env::getInt('SMTP_PORT', 587);
             $mail->Timeout = self::TIMEOUT_SECONDS;
-            // Otherwise PHPMailer hangs up on a refused recipient and forgets the
-            // SMTP code, which motivoDaFalha() needs. $mail closes it when it goes.
-            $mail->SMTPKeepAlive = true;
             $mail->CharSet = PHPMailer::CHARSET_UTF8;
 
             // A relay on a private network may legitimately take no
@@ -169,23 +168,11 @@ final class Mailer
             // entitled to the contents.
             // PHPMailer and the relay both quote the recipient in some errors,
             // so anything that looks like an address is taken out.
-            error_log('Mailer: send failed: ' . self::semEnderecos($e->getMessage()));
+            $recusa = $conversa->recusa();
+            error_log('Mailer: send failed: ' . self::semEnderecos($e->getMessage()) . ($recusa === null ? '' : ' [' . trim("{$recusa['comando']}: {$recusa['codigo']} {$recusa['detalhado']}") . ']'));
 
-            return self::motivoDaFalha($mail, $e);
+            return Entrega::daRecusa($recusa);
         }
-    }
-
-    private static function motivoDaFalha(PHPMailer $mail, \Throwable $e): Entrega
-    {
-        $codigo = (int) ($mail->getSMTPInstance()->getError()['smtp_code'] ?? 0);
-        if (str_starts_with($e->getMessage(), $mail->getTranslations()['recipients_failed'] ?? "\0")) {
-            return $codigo >= 500 && $codigo < 600 ? Entrega::ENDERECO_RECUSADO : Entrega::RECUSADA;
-        }
-        // Refused at the end of the message with a code: the relay said no.
-        // Without a code nobody answered, and the relay may have it.
-        return $codigo === 0 && str_starts_with($e->getMessage(), $mail->getTranslations()['data_not_accepted'] ?? "\0")
-            ? Entrega::INCERTA
-            : Entrega::RECUSADA;
     }
 
     private static function semEnderecos(string $texto): string

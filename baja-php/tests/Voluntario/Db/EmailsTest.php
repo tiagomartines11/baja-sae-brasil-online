@@ -108,7 +108,7 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->enviarFila();
         $this->assertSame(['falhou endereco_recusado', 'incerto sem_resposta', 'pendente recusado'], $this->filas());
 
-        // Caio's waits 5 minutes, then 30, 2 hours, 12 hours; the fifth refusal is the last.
+        // Caio's waits 5 minutes, then 30, 2 hours, 12 hours, and 12 again; the sixth refusal is the last, 27 hours after the first.
         $this->assertSame([], $this->enviarFila());
         foreach (['10:04:59' => [], '10:05:00' => ['pendente' => 1], '10:34:59' => [], '10:35:00' => ['pendente' => 1], '12:35:00' => ['pendente' => 1]] as $hora => $resultado) {
             $this->carteiro->respostas = [Entrega::RECUSADA];
@@ -117,6 +117,9 @@ final class EmailsTest extends InscricaoDbTestCase
         }
         $this->carteiro->respostas = [Entrega::RECUSADA];
         $this->clock->moveTo('2099-01-11 00:35:00');
+        $this->assertSame(['pendente' => 1], $this->enviarFila());
+        $this->carteiro->respostas = [Entrega::RECUSADA];
+        $this->clock->moveTo('2099-01-11 12:35:00');
         $this->assertSame(['falhou' => 1], $this->enviarFila());
         $this->clock->moveTo('2099-01-15 00:00:00');
         $this->assertSame([], $this->enviarFila());

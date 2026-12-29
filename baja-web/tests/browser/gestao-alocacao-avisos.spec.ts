@@ -14,6 +14,13 @@ async function open(page: Page, info: TestInfo, event: string, link: string) {
 	await page.getByRole('navigation', { name: 'Alocação' }).getByRole('link', { name: link }).click();
 	await expect(page.getByRole('navigation', { name: 'Alocação' }).getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page');
 }
+/** The next answers of the page say that the e-mail service is in this state. Everything else in them is real. */
+async function serviceIs(page: Page, state: string) {
+	await page.route('**/round/allocation/messages*', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), email_service: { state, since: '2099-03-10T14:32:00-03:00' } } });
+	});
+}
 const row = (page: Page, name: string): Locator => page.getByRole('main').getByRole('listitem').filter({ hasText: name });
 
 test.beforeEach(({ page }) => slowAnswers(page));
@@ -141,4 +148,23 @@ test('the group and the recado of an activity', async ({ page }, info) => {
 	await expect(row(page, 'Projeto').first()).toContainText('Tenda 3, às 8h.');
 	// What was written above is worth for what is below it.
 	await expect(row(page, 'Suspensão')).toContainText('usa o de Projeto');
+});
+
+/*
+ * As many e-mails left today as the mail server accepts. HR reads that they go
+ * later by themselves, and does not send them again. When that is only near,
+ * HR reads that what it sends on this page still goes at once.
+ */
+test('the limit of e-mails of the day', async ({ page }, info) => {
+	await open(page, info, 'Avisos', 'Avisos');
+	await serviceIs(page, 'day_limit');
+	await page.getByRole('button', { name: 'Atualizar' }).click();
+	await expect(page.getByText('O limite de e-mails do dia foi atingido')).toBeVisible();
+	await expect(page.getByText(/^Eles esperam na fila desde 10\/03.*, e saem sozinhos depois/)).toBeVisible();
+	await expect(page.getByText(/^Os e-mails estão parados/)).toHaveCount(0);
+
+	await serviceIs(page, 'only_urgent');
+	await page.getByRole('button', { name: 'Atualizar' }).click();
+	await expect(page.getByText('Por enquanto, só saem os e-mails urgentes')).toBeVisible();
+	await expect(page.getByText(/Avisos de atividades .* continuam saindo na hora/)).toBeVisible();
 });

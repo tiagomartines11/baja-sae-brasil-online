@@ -6,6 +6,7 @@
  *
  * Prints the port it is on. Then answers one connection: "250 OK" to
  * everything, except to the commands given, where null hangs up instead.
+ * An answer that begins with "421" also hangs up, as real servers do.
  * "FIM" is the end of the message. At the end, prints the message received.
  */
 $respostas = json_decode($argv[1], true);
@@ -28,5 +29,8 @@ while (($linha = fgets($c)) !== false) {
         break;
     }
     fwrite($c, "$resposta\r\n");
+    if (str_starts_with($resposta, '421')) {
+        break;
+    }
 }
 echo $mensagem;
