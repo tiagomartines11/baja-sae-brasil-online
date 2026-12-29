@@ -16,18 +16,21 @@
 	Nothing here moves by itself: everything follows the visitor's scrolling.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { handlePlace, hasMoreToTheRight, scrollForHandleOffset } from './sidewaysScroll.ts';
 
 	let {
 		scrolls,
 		label,
+		scrolledBy = $bindable(0),
 		children
 	}: {
 		/** True when the content is wider than the room there is. */
 		scrolls: boolean;
 		/** What this region is, for screen readers. */
 		label: string;
+		/** Pixels hidden past the left edge. Whoever keeps it ("bind:") finds the table where it was, also after it was taken off the page. */
+		scrolledBy?: number;
 		children: Snippet;
 	} = $props();
 
@@ -35,7 +38,6 @@
 	let bar = $state<HTMLElement>();
 
 	// The scroller's measurements, copied here each time they change.
-	let scrolledBy = $state(0);
 	let visibleWidth = $state(0);
 	let fullWidth = $state(0);
 	let barWidth = $state(0);
@@ -50,6 +52,12 @@
 		fullWidth = scroller.scrollWidth;
 		barWidth = bar?.clientWidth ?? 0;
 	}
+
+	// Back to where it was. Only when the table is drawn: from then on the
+	// person moves it. ("untrack" reads a value without following it.)
+	$effect(() => {
+		if (scroller && scrolls) scroller.scrollLeft = untrack(() => scrolledBy);
+	});
 
 	// Measure at the start, and again whenever the frame or the table changes
 	// size (the window is resized, or another result is chosen).

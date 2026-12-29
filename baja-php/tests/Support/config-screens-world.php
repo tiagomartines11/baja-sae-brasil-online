@@ -18,7 +18,7 @@ declare(strict_types=1);
  * starts with is below.
  *
  * The invented logins config1 to config9 manage all of these events; the password is
- * that of everybody in the development database. notas1 to notas12 are judges
+ * that of everybody in the development database. notas1 to notas16 are judges
  * and may configure nothing. Only for the tests' own stack.
  */
 
