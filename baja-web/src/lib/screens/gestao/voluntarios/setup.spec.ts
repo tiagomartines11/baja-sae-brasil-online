@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { notFoundLine } from './rounds.ts';
-import { closingLine, deadlineLine, openingLine, readReminders, solvedAt, type SetupNote } from './setup.ts';
+import { closingLine, deadlineLine, openingLine, partOf, readReminders, solvedAt, type SetupNote } from './setup.ts';
 
 const now = new Date('2027-01-05T10:00:00-03:00');
 
@@ -45,4 +45,11 @@ describe('the deadline of an item', () => {
 it('says which activities found no prova or queue in the event of the site', () => {
 	expect(notFoundLine([])).toBe('');
 	expect(notFoundLine([{ activity: 'Suspensão', kind: 'prova', name_before: 'SUSP' }, { activity: 'Freios', kind: null, name_before: null }])).toContain('Suspensão (prova SUSP); Freios.');
+});
+
+// On a phone the list of parts is narrow: the name of the event, which is written above it, would leave no room for what matters.
+it('says only what sets a sign-up apart', () => {
+	expect(partOf('Nacional 2027, comissários', 'Nacional 2027')).toBe('comissários');
+	expect(partOf('Nacional 2027', 'Nacional 2027')).toBe('Nacional 2027');
+	expect(partOf('Comissários', 'Nacional 2027')).toBe('Comissários');
 });

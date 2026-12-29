@@ -6,6 +6,7 @@ namespace Baja\Voluntario\Preparo;
 use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
+use Baja\Rbac\Clock;
 use Baja\Voluntario\Campanhas;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Formulario\Formularios;
@@ -29,7 +30,7 @@ use Baja\Voluntario\Textos;
  */
 final class TextosEvento
 {
-    public function __construct(private Banco $banco, private Grupos $grupos, private Campanhas $campanhas, private Modelos $modelos, private Textos $textos, private Formularios $formularios, private Programas $programas, private ItensRodada $itens, private Situacao $situacao)
+    public function __construct(private Banco $banco, private Grupos $grupos, private Campanhas $campanhas, private Modelos $modelos, private Textos $textos, private Formularios $formularios, private Programas $programas, private ItensRodada $itens, private Situacao $situacao, private Clock $relogio)
     {
     }
 
@@ -212,6 +213,14 @@ final class TextosEvento
     {
         $t = $this->banco->linha('SELECT programa_id, codigo, versao FROM voluntario_texto WHERE texto_id = ?', [$textoId]);
         $versoes = $this->banco->coluna('SELECT versao FROM voluntario_texto WHERE programa_id = ? AND codigo = ?', [$t['programa_id'], $t['codigo']]);
+        // Named by its date, like the privacy notice: the next one has today's.
+        if (preg_match('/^\d{4}-\d{2}-\d{2}(-\d+)?$/', $t['versao']) === 1) {
+            $hoje = $this->relogio->now()->format('Y-m-d');
+            for ($nome = $hoje, $n = 2; in_array($nome, $versoes, true); $n++) {
+                $nome = "$hoje-$n";
+            }
+            return $nome;
+        }
         [$base, $n] = preg_match('/^(|.*-)(\d{1,3})$/', $t['versao'], $p) === 1 ? [$p[1], (int) $p[2] + 1] : [mb_substr($t['versao'], 0, 16) . '-', 2];
         while (in_array("$base$n", $versoes, true)) {
             $n++;

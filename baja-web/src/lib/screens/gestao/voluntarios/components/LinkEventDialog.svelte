@@ -10,9 +10,10 @@
 	import { session } from '#lib/session/session.svelte.ts';
 	import type { components } from '#lib/api/app-api.d.ts';
 	import { linkableName, notFoundLine, type LinkableEvents } from '../rounds.ts';
+	import type { SetupOverview } from '../setup.ts';
 	import { API } from '../words.ts';
 
-	let { program, round, whole = null, onlinked, onclose }: { /** Its code. */ program: string; round: number; /** Any sign-up of the event. The list is the one of "round". */ whole?: number | null; onlinked: () => void | Promise<void>; onclose: () => void } = $props();
+	let { program, round, whole = null, onlinked, onclose }: { /** Its code. */ program: string; round: number; /** Any sign-up of the event. The list is the one of "round". */ whole?: number | null; /** Of one part. */ onlinked?: () => void | Promise<void>; /** @param now the whole event after it; null: nothing changed, or it was of one part */ onclose: (now: SetupOverview | null) => void } = $props();
 
 	const id = $props.id();
 	/** Null while they load. */
@@ -21,6 +22,7 @@
 	let chosen = $state('');
 	/** What found no match: HR reads it before the window closes. */
 	let receipt = $state('');
+	let news: SetupOverview | null = null;
 	const linked = $derived(events?.find(({ is_linked }) => is_linked));
 
 	onMount(async () => {
@@ -33,12 +35,15 @@
 
 	async function send() {
 		if (chosen === '') throw new ApiError('Escolha o evento.', 0, null);
-		const { not_found } =
-			whole === null
-				? await session.send<components['schemas']['LinkedEvent']>('POST', `${API}/round/event?prog=${program}`, { round, seen: linked?.id ?? null, event: chosen })
-				: await session.send<components['schemas']['SetupLinked']>('POST', `${API}/setup/link?prog=${program}`, { event: whole, linked_event: chosen });
+		if (whole !== null) {
+			const { overview, not_found } = await session.send<components['schemas']['SetupLinked']>('POST', `${API}/setup/link?prog=${program}`, { event: whole, linked_event: chosen });
+			receipt = notFoundLine(not_found) || 'Vinculado.';
+			news = overview;
+			return;
+		}
+		const { not_found } = await session.send<components['schemas']['LinkedEvent']>('POST', `${API}/round/event?prog=${program}`, { round, seen: linked?.id ?? null, event: chosen });
 		receipt = notFoundLine(not_found);
-		if (receipt === '') await onlinked();
+		if (receipt === '') await onlinked?.();
 	}
 </script>
 
@@ -48,8 +53,8 @@
 	confirm={send}
 	{receipt}
 	onclose={() => {
-		if (receipt !== '') void onlinked();
-		onclose();
+		if (receipt !== '') void onlinked?.();
+		onclose(news);
 	}}
 >
 	<div>

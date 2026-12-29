@@ -41,6 +41,12 @@ export function eventDays({ campaigns }: SetupEvent): string {
 /** What a sign-up says of itself in a list. */
 export const campaignLine = (campaign: SetupCampaign, now: Date) => (campaign.state === 'rascunho' ? 'Em preparação. Ninguém vê ainda' : eventState(campaign, now));
 
+/** What sets one sign-up of the event apart from the other: "comissários", of "Nacional 2027, comissários". */
+export function partOf(campaign: string, event: string): string {
+	const rest = campaign.startsWith(event) ? campaign.slice(event.length).replace(/^[\s,:–-]+/, '') : '';
+	return rest === '' ? campaign : rest;
+}
+
 /** The page of one part of the event, inside "Preparar". */
 export const setupRoundAddress = (program: string, event: number, round: number) => `${setupAddress(program, event, 'parte')}&rodada=${round}`;
 

@@ -10,6 +10,10 @@ declare(strict_types=1);
  * and one for students, each with reports and a competition. Paula and Pedro
  * signed up for the first one, and it closed. Its competition has a demand of
  * 3 lines, two activities people can choose, and items to be asked.
+ *
+ * Copied from it, two events in draft, years from now: "Abertura de celular
+ * 2099" has all it needs to open; "Montagem de celular 2099" does not, because
+ * the competition of its second sign-up has no "Confirmar presença".
  */
 
 return [
@@ -38,5 +42,15 @@ return [
             }
             $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $campaign]);
         }
+        $later = static fn(?string $when): ?string => $when === null ? null : (new DateTimeImmutable($when))->modify('+70 years')->format(strlen($when) > 10 ? 'Y-m-d H:i:s' : 'Y-m-d');
+        foreach (['Abertura', 'Montagem'] as $what) {
+            $event = "$what de $device 2099";
+            $s->copiaEvento->criar($event, array_map(static fn(array $c): array => [
+                'campanha_id' => $c['campanha_id'], 'nome' => $event . strrchr($c['nome'], ','), 'abre_em' => $later($c['abre_em']), 'fecha_em' => $later($c['fecha_em']),
+                'rodadas' => array_map(static fn(array $r): array => ['inicio' => $later($r['inicio']), 'fim' => $later($r['fim'])], array_column($c['rodadas'], null, 'rodada_id')),
+                'prazos' => array_map($later, array_column(array_merge(...array_column($c['rodadas'], 'itens')), 'prazo', 'item_id')),
+            ], $s->copiaEvento->previa($s->campanhas->id("teste-preparo-$device"), $hr)['campanhas']), true, $hr);
+        }
+        $db->executar("DELETE i FROM voluntario_item i JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id) WHERE i.tipo = 'confirmacao' AND r.conclusao = 'presenca' AND c.nome = ?", ["Montagem de $device 2099, comissários"]);
     },
 ];

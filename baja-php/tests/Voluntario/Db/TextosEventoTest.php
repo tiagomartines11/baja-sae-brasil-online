@@ -107,6 +107,18 @@ final class TextosEventoTest extends SelecaoDbTestCase
         $this->assertSame('2099-2', $termo['proxima'], '2099-1 is followed by 2099-2.');
     }
 
+    /** A version whose name is its date is followed by today's date, and not by the next number: "2099-03-02" would be the wrong day. */
+    public function testAVersionNamedByItsDate(): void
+    {
+        $aviso = current(array_filter($this->s->textosEvento->textos($this->campanha, $this->rh), static fn(array $t) => str_contains($t['titulo'], 'rivacidade')));
+        $this->banco->executar("UPDATE voluntario_texto SET versao = '2098-01-01' WHERE texto_id = ?", [$aviso['texto_id']]);
+        $hoje = substr(self::ABERTA, 0, 10);
+        $this->assertSame($hoje, $this->texto($aviso['titulo'])['proxima']);
+        // Two on the same day.
+        $this->s->textosEvento->novaVersao($this->campanha, $aviso['texto_id'], $hoje, ['titulo' => $aviso['titulo'], 'corpo' => 'Outras palavras.', 'endereco' => null], array_column($aviso['lugares'], 'chave'), $this->rh);
+        $this->assertSame("$hoje-2", $this->texto($aviso['titulo'])['proxima']);
+    }
+
     /** A version that exists already has other words: another name is asked for. */
     public function testTheNameOfAVersionIsUsedOnce(): void
     {

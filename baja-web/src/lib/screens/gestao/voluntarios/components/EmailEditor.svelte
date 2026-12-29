@@ -81,13 +81,13 @@
 	</div>
 	<section aria-labelledby="as-it-arrives">
 		<h3 id="as-it-arrives">Como chega</h3>
-		<!-- Always the same height, so that a message moves nothing. -->
-		<p class="error" role="status">{problem}</p>
 		<div class="letter" class:old={problem !== ''}>
 			<strong>{preview?.subject ?? ''}</strong>
 			<p>{preview?.body ?? ''}</p>
 		</div>
 		<p class="muted">Com uma pessoa inventada.</p>
+		<!-- Always the same height, so that a message moves nothing. -->
+		<p class="error" role="status">{problem}</p>
 	</section>
 </div>
 {#if scopes.length > 0}<button type="button" class="button primary" disabled={!isDirty || problem !== ''} onclick={() => (isAsking = true)}>Salvar</button>{/if}

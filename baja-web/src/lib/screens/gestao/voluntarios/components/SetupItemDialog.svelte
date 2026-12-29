@@ -30,6 +30,8 @@
 	/** Set when the window that is closing leads somewhere. */
 	let next: 'reading' | null = null;
 	let saved: SetupRound | null = null;
+	/** The list changes its height, so it changes only when the person closes the window. */
+	let receipt = $state('');
 
 	const hasConfirmation = $derived(round.items.some((one) => one.kind === 'confirmacao' && one.is_active));
 	function sent() {
@@ -40,6 +42,7 @@
 	async function write() {
 		if (item === null) {
 			saved = await session.send<SetupRound>('POST', `${API}/setup/items?prog=${program}`, { ...sent(), kind, form: kind === 'perguntas' ? form : null, text: kind === 'documento' ? text : null });
+			receipt = 'Adicionado.';
 			return;
 		}
 		const change = { ...sent(), item: item.id, is_active: isActive };
@@ -49,6 +52,7 @@
 	}
 	async function save() {
 		saved = await session.send<SetupRound>('POST', `${API}/setup/item?prog=${program}`, { ...sent(), item: item?.id, is_active: isActive, seen: item?.mark });
+		receipt = 'Salvo.';
 	}
 	function closed() {
 		if (step === 'writing' && next === 'reading') [step, next] = ['reading', null];
@@ -58,7 +62,7 @@
 </script>
 
 {#if step === 'writing'}
-	<ConfirmDialog title={isNew ? 'O que pedir a mais?' : (item?.name ?? '')} confirmLabel={isNew ? 'Adicionar' : 'Continuar'} errorLines={3} confirm={write} onclose={closed}>
+	<ConfirmDialog title={isNew ? 'O que pedir a mais?' : (item?.name ?? '')} confirmLabel={isNew ? 'Adicionar' : 'Continuar'} errorLines={3} confirm={write} {receipt} onclose={closed}>
 		{#if isNew}
 			<label>
 				<span>Tipo</span>
@@ -84,7 +88,7 @@
 		<label><span>Dias para quem for chamado depois</span><input class="input" type="number" min="1" max="90" disabled={deadline === ''} bind:value={called} /></label>
 	</ConfirmDialog>
 {:else}
-	<ConfirmDialog title="O que isto muda" confirmLabel="Salvar" cancelLabel="Voltar" errorLines={3} confirm={save} onclose={closed}>
+	<ConfirmDialog title="O que isto muda" confirmLabel="Salvar" cancelLabel="Voltar" errorLines={3} confirm={save} {receipt} onclose={closed}>
 		{#each effects as effect, index (index)}<p>{effect}</p>{/each}
 	</ConfirmDialog>
 {/if}

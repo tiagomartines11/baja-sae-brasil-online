@@ -31,6 +31,10 @@
 		if (news !== null) screen.data = news;
 		news = null;
 	}
+	function linked(now: SetupOverview | null) {
+		linking = null;
+		if (now !== null) screen.data = now;
+	}
 	const roundsOf = ({ campaigns }: SetupEvent) => campaigns.flatMap(({ rounds }) => rounds);
 	const linkable = (now: SetupEvent) => roundsOf(now).find(({ published_at }) => published_at === null)?.id ?? null;
 </script>
@@ -78,6 +82,9 @@
 				<div class="decide">
 					{#if its.may_close}
 						<button type="button" class="button" onclick={() => (asked = { what: 'close', campaign, status: its })}>Encerrar as inscrições agora</button>
+					{:else if campaign.state === 'aberta' && campaign.rounds.every(({ published_at }) => published_at === null)}
+						<!-- Closed by its own date. Whoever decides sees the way back; to the others there is nothing to say. -->
+						{#if may_decide}<p class="muted">Para abrir de novo, mude a data em que fecham, em <a href={setupAddress(program.id, now.id, 'datas')}>Datas e nomes</a>.</p>{/if}
 					{:else if may_decide && its.may_open}
 						<button type="button" class="button primary" onclick={() => (asked = { what: 'open', campaign, status: its })}>{campaign.state === 'encerrada' ? 'Abrir as inscrições de novo' : 'Abrir as inscrições'}</button>
 					{:else if may_decide && its.missing.length > 0}
@@ -108,7 +115,7 @@
 		{#if what === 'open' && status.check.length > 0}<p>Ainda vale conferir: {status.check.length === 1 ? 'uma coisa, que está' : `${status.check.length} coisas, que estão`} na página.</p>{/if}
 	</ConfirmDialog>
 {/if}
-{#if linking !== null}<LinkEventDialog program={program.id} round={linking} whole={event.id} onlinked={() => screen.reload()} onclose={() => (linking = null)} />{/if}
+{#if linking !== null}<LinkEventDialog program={program.id} round={linking} whole={event.id} onclose={linked} />{/if}
 
 <style>
 	.days {

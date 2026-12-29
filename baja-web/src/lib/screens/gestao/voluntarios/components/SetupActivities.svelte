@@ -40,7 +40,7 @@
 					<input type="checkbox" checked={now.is_in_round} disabled={activity.held_by !== null} onchange={(change) => editor.change(activity, { is_in_round: change.currentTarget.checked })} />
 					<span>{activity.name}{#if activity.held_by !== null}<small>Não pode sair: {activity.held_by}.</small>{/if}</span>
 				</label>
-				<!-- Always there, so that ticking moves nothing. -->
+				<!-- On a wide screen always there, so that ticking moves nothing. -->
 				<span class="more" class:off={!now.is_in_round}>
 					<label><input type="checkbox" checked={now.is_shown} disabled={!now.is_in_round} onchange={(change) => editor.change(activity, { is_shown: change.currentTarget.checked })} /> Aparece na inscrição<span class="visually-hidden">: {activity.name}</span></label>
 					<label><input type="checkbox" checked={now.judges_teams} disabled={!now.is_in_round} onchange={(change) => editor.change(activity, { judges_teams: change.currentTarget.checked })} /> Avalia equipes<span class="visually-hidden">: {activity.name}</span></label>
@@ -109,6 +109,12 @@
 	}
 	.off {
 		visibility: hidden;
+	}
+	/* On a phone it is a line of its own: 50 empty ones would be too long a page. */
+	@media (max-width: 640px) {
+		.off {
+			display: none;
+		}
 	}
 	.message {
 		min-height: 48px;

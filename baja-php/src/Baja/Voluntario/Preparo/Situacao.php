@@ -50,7 +50,7 @@ final class Situacao
             $falta = $c['estado'] === 'aberta' || self::publicada($c['rodadas']) ? [] : $this->falta($c);
             $quantas = $this->quantas((int) $c['campanha_id']);
             return $c + $quantas + [
-                'pode_mudar' => Grupos::podeMudar($c, $leitor), 'pode_abrir' => $decide && $c['estado'] !== 'aberta' && $falta === [] && !self::publicada($c['rodadas']), 'pode_encerrar' => $decide && $c['estado'] === 'aberta',
+                'pode_mudar' => Grupos::podeMudar($c, $leitor), 'pode_abrir' => $decide && $c['estado'] !== 'aberta' && $falta === [] && !self::publicada($c['rodadas']), 'pode_encerrar' => $decide && $c['estado'] === 'aberta' && ($c['fecha_em'] === null || $c['fecha_em'] >= $this->relogio->now()->format('Y-m-d H:i:s')),
                 'falta' => $falta, 'conferir' => $this->conferir($c),
             ];
         }, $grupo['campanhas']);

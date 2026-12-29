@@ -8,11 +8,11 @@
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import SetupActivities from './components/SetupActivities.svelte';
 	import SetupItems from './components/SetupItems.svelte';
-	import { setupRoundAddress, type SetupEvent, type SetupRound } from './setup.ts';
+	import { partOf, setupRoundAddress, type SetupEvent, type SetupRound } from './setup.ts';
 	import { API, type ManagedProgram } from './words.ts';
 
 	let { program, event }: { program: ManagedProgram; event: SetupEvent } = $props();
-	const parts = $derived(event.campaigns.flatMap((campaign) => campaign.rounds.map(({ id, name }) => ({ id, name: `${campaign.name}: ${name}` }))));
+	const parts = $derived(event.campaigns.flatMap((campaign) => campaign.rounds.map(({ id, name }) => ({ id, name: `${partOf(campaign.name, event.name)}: ${name}` }))));
 	const asked = $derived(browser ? page.url.searchParams.get('rodada') : null);
 	/** One of another event, or none: the first of this one. */
 	const part = $derived(parts.find(({ id }) => String(id) === asked) ?? parts[0]);
