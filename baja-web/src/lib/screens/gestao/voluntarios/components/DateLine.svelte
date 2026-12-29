@@ -7,11 +7,12 @@
 		kind = 'date',
 		before,
 		value,
+		hidesSame = false,
 		onchange
-	}: { label: string; kind?: 'date' | 'datetime-local'; /** "2027-01-19" or "2027-01-19T23:59". */ before: string | null; value: string; onchange: (typed: string) => void } = $props();
+	}: { label: string; kind?: 'date' | 'datetime-local'; /** "2027-01-19" or "2027-01-19T23:59". */ before: string | null; value: string; /** Says what it was only once it is another. */ hidesSame?: boolean; onchange: (typed: string) => void } = $props();
 
 	const day = $derived(value === '' ? '' : dayLabel(value.slice(0, 10)).split(',')[0]);
-	const was = $derived(before === null ? 'não tinha' : `era ${dayLabel(before.slice(0, 10))}${before.length > 10 && kind !== 'date' ? ` às ${before.slice(11)}` : ''}`);
+	const was = $derived(hidesSame && value === (before ?? '') ? '' : before === null ? 'não tinha' : `era ${dayLabel(before.slice(0, 10))}${before.length > 10 && kind !== 'date' ? ` às ${before.slice(11)}` : ''}`);
 </script>
 
 <label>

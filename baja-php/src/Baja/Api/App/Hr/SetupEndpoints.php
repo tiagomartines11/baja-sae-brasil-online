@@ -102,7 +102,7 @@ final class SetupEndpoints
                 $done = $area->services->rodadas->vincularEvento((int) $r['rodada_id'], $to, HrArea::user($request));
                 $connected += count($done['ligadas']);
                 foreach ($done['sem'] as $a) {
-                    $missing[] = ['round' => $r['nome'], 'activity' => $a['atividade'], 'kind' => $a['tipo'], 'name' => $a['nome_antes']];
+                    $missing[] = ['round' => $r['nome'], 'activity' => $a['atividade'], 'kind' => $a['tipo'], 'name_before' => $a['nome_antes']];
                 }
             }
         });

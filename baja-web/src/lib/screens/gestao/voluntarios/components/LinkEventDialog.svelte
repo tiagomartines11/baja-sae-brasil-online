@@ -1,19 +1,26 @@
-<!-- Links a round to an event of the site: its results, its days, its activities. Chosen from a list, whose first ones are the likely ones. -->
+<!--
+	Links a round to an event of the site: its results, its days, its activities.
+	Chosen from a list, whose first ones are the likely ones. With "whole", every
+	part of the event being set up is linked at once.
+-->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { linkableName, type LinkableEvents } from '../rounds.ts';
+	import type { components } from '#lib/api/app-api.d.ts';
+	import { linkableName, notFoundLine, type LinkableEvents } from '../rounds.ts';
 	import { API } from '../words.ts';
 
-	let { program, round, onlinked, onclose }: { /** Its code. */ program: string; round: number; onlinked: () => void | Promise<void>; onclose: () => void } = $props();
+	let { program, round, whole = null, onlinked, onclose }: { /** Its code. */ program: string; round: number; /** Any sign-up of the event. The list is the one of "round". */ whole?: number | null; onlinked: () => void | Promise<void>; onclose: () => void } = $props();
 
 	const id = $props.id();
 	/** Null while they load. */
 	let events = $state.raw<LinkableEvents['events'] | null>(null);
 	let problem = $state('');
 	let chosen = $state('');
+	/** What found no match: HR reads it before the window closes. */
+	let receipt = $state('');
 	const linked = $derived(events?.find(({ is_linked }) => is_linked));
 
 	onMount(async () => {
@@ -26,12 +33,25 @@
 
 	async function send() {
 		if (chosen === '') throw new ApiError('Escolha o evento.', 0, null);
-		await session.send<LinkableEvents>('POST', `${API}/round/event?prog=${program}`, { round, seen: linked?.id ?? null, event: chosen });
-		await onlinked();
+		const { not_found } =
+			whole === null
+				? await session.send<components['schemas']['LinkedEvent']>('POST', `${API}/round/event?prog=${program}`, { round, seen: linked?.id ?? null, event: chosen })
+				: await session.send<components['schemas']['SetupLinked']>('POST', `${API}/setup/link?prog=${program}`, { event: whole, linked_event: chosen });
+		receipt = notFoundLine(not_found);
+		if (receipt === '') await onlinked();
 	}
 </script>
 
-<ConfirmDialog title="A que evento do site esta rodada pertence?" confirmLabel="Vincular" confirm={send} {onclose}>
+<ConfirmDialog
+	title={whole === null ? 'A que evento do site esta rodada pertence?' : 'Qual é este evento no site?'}
+	confirmLabel="Vincular"
+	confirm={send}
+	{receipt}
+	onclose={() => {
+		if (receipt !== '') void onlinked();
+		onclose();
+	}}
+>
 	<div>
 		<label for="{id}-event">Evento</label>
 		<select id="{id}-event" class="input" bind:value={chosen} disabled={events === null}>
@@ -41,7 +61,7 @@
 			{/each}
 		</select>
 	</div>
-	<p>Dá para trocar até o resultado ser publicado.</p>
+	<p>Dá para trocar até o resultado ser publicado. Cada atividade é ligada à prova ou fila que tem o mesmo código lá.</p>
 </ConfirmDialog>
 
 <style>

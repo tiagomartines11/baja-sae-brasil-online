@@ -3549,9 +3549,12 @@ export interface components {
             not_found: {
                 round: string;
                 activity: string;
-                /** @enum {unknown} */
-                kind: "prova" | "fila";
-                name: string | null;
+                /**
+                 * @description null: it asks for a role, and nobody ever connected it
+                 * @enum {unknown}
+                 */
+                kind: "prova" | "fila" | null;
+                name_before: string | null;
             }[];
         };
         EventDates: {

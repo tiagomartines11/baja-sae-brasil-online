@@ -7,6 +7,7 @@
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import EventAudience from './components/EventAudience.svelte';
 	import ExceptionList from './components/ExceptionList.svelte';
+	import { setupAddress } from './setup.ts';
 	import { API, EMAIL, eventState, isQueueStuck, type EventExceptions, type EventProgress, type ManagedEvent, type ManagedProgram } from './words.ts';
 
 	let { program, event }: { program: ManagedProgram; event: ManagedEvent } = $props();
@@ -44,7 +45,7 @@
 						rows={[row('As inscrições abrem', data.opens_at === null ? null : momentLabel(data.opens_at)), row('As inscrições fecham', data.closes_at === null ? null : momentLabel(data.closes_at))]}
 					/>
 					<EventAudience {program} event={data} onchanged={() => screen.reload()} />
-					<p class="muted">Os prazos, as perguntas e os textos ainda mudam só pelo arquivo do evento. Fale com quem cuida do sistema.</p>
+					<p class="muted"><a href={setupAddress(program.id, event.id)}>Preparar este evento</a>: datas, textos, e-mails, abrir e encerrar. As perguntas ainda mudam só pelo arquivo.</p>
 				</section>
 			</div>
 

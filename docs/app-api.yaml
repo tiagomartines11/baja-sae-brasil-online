@@ -5481,7 +5481,7 @@ components:
       properties:
         overview: { $ref: '#/components/schemas/SetupOverview' }
         connected: { type: integer, description: 'How many activities found their prova or queue' }
-        not_found: { type: array, items: { type: object, additionalProperties: false, required: [round, activity, kind, name], properties: { round: { type: string }, activity: { type: string }, kind: { enum: [prova, fila] }, name: { type: [string, 'null'] } } } }
+        not_found: { type: array, items: { type: object, additionalProperties: false, required: [round, activity, kind, name_before], properties: { round: { type: string }, activity: { type: string }, kind: { enum: [prova, fila, null], description: 'null: it asks for a role, and nobody ever connected it' }, name_before: { type: [string, 'null'] } } } }
     EventDates:
       type: object
       additionalProperties: false

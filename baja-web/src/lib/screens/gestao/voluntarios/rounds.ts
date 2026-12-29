@@ -156,3 +156,10 @@ export function changeLine({ field, from, to }: RoundSettings['changes'][number]
 	const said = (value: string | null) => (value === null ? 'nada' : value.replace('-', ' às '));
 	return from === null ? `${FIELD[field]}: ${said(to)}` : `${FIELD[field]}: de ${said(from)} para ${said(to)}`;
 }
+
+/** After linking to an event of the site: the activities whose prova or queue has no equal there. */
+export function notFoundLine(missing: { activity: string; kind: 'prova' | 'fila' | null; name_before: string | null }[]): string {
+	if (missing.length === 0) return '';
+	const list = missing.map(({ activity, kind, name_before }) => (kind === null ? activity : `${activity} (${kind}${name_before === null ? '' : ` ${name_before}`})`)).join('; ');
+	return `Vinculado. Não achei lá, com o mesmo código: ${list}. Enquanto isso, quem avaliar estas atividades teria acesso ao evento inteiro. Fale com quem cuida do sistema para ligá-las.`;
+}
