@@ -335,6 +335,7 @@ jobs:
           mysql -uroot -proot < 18-voluntarios-selecao.sql
           mysql -uroot -proot < 19-voluntarios-alocacao.sql
           mysql -uroot -proot < 20-voluntarios-ajustes.sql
+          mysql -uroot -proot < 22-voluntarios-presenca.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition

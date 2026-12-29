@@ -27,7 +27,7 @@ use Baja\Registro\Registro;
  */
 final class Lideres
 {
-    private const PAPEL = 'activity_leader';
+    public const PAPEL = 'activity_leader';
 
     public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private LoginsJuizes $logins, private Registro $registro)
     {

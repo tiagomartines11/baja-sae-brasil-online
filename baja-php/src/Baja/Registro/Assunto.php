@@ -22,6 +22,7 @@ enum Assunto: string
     case LIDER = 'lider';
     case ITEM = 'item';
     case ITEM_PESSOA = 'item_pessoa';
+    case PRESENCA = 'presenca';
     case EXCECAO = 'excecao';
     case FORMULARIO = 'formulario';
     case EMAIL = 'email';
@@ -53,6 +54,7 @@ enum Assunto: string
             self::LIDER => 'voluntario_atividade_lider',
             self::ITEM => 'voluntario_item',
             self::ITEM_PESSOA => 'voluntario_item_pessoa',
+            self::PRESENCA => 'voluntario_presenca',
             self::EXCECAO => 'voluntario_campanha_excecao',
             self::FORMULARIO => 'voluntario_formulario',
             self::EMAIL => 'voluntario_email_modelo',
@@ -70,6 +72,7 @@ enum Assunto: string
             self::ATIVIDADE => ['atividade_id'],
             self::LIDER => ['atividade_id', 'pessoa_id'],
             self::ITEM_PESSOA => ['item_id', 'candidatura_id'],
+            self::PRESENCA => ['candidatura_id', 'atividade_id', 'dia'],
             self::EXCECAO => ['campanha_id', 'pessoa_id'],
             self::EMAIL => ['modelo_id'],
             self::REMETENTE, self::PROGRAMA => ['programa_id'],
@@ -93,6 +96,11 @@ enum Assunto: string
             self::ITEM_PESSOA => [
                 "(SELECT CONCAT(c.codigo, '/', r.codigo, '/', i.codigo) FROM voluntario_item i JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id) WHERE i.item_id = a.item_id)",
                 '(SELECT c.programa_id FROM voluntario_item i JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id) WHERE i.item_id = a.item_id)',
+                '(SELECT s.pessoa_id FROM voluntario_candidatura d JOIN voluntario_inscricao s USING (inscricao_id) WHERE d.candidatura_id = a.candidatura_id)',
+            ],
+            self::PRESENCA => [
+                "(SELECT CONCAT(c.codigo, '/', r.codigo, '/', k.codigo, '/', a.dia) FROM voluntario_atividade v JOIN atividade_catalogo k USING (atividade_catalogo_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id) WHERE v.atividade_id = a.atividade_id)",
+                '(SELECT c.programa_id FROM voluntario_atividade v JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id) WHERE v.atividade_id = a.atividade_id)',
                 '(SELECT s.pessoa_id FROM voluntario_candidatura d JOIN voluntario_inscricao s USING (inscricao_id) WHERE d.candidatura_id = a.candidatura_id)',
             ],
             self::EXCECAO => [self::DA_CAMPANHA, '(SELECT c.programa_id FROM voluntario_campanha c WHERE c.campanha_id = a.campanha_id)', 'a.pessoa_id'],
@@ -119,6 +127,7 @@ enum Assunto: string
             self::LIDER => [],
             self::ITEM => $iguais('nome', 'ajuda', 'tipo', 'ordem', 'prazo', 'dias_para_chamados', 'lembretes', 'ativo') + ['formulario' => self::FORMULARIO_DELE, 'texto' => $texto('texto_id')],
             self::ITEM_PESSOA => $iguais('estado', 'prazo', 'endereco', 'recebido_em'),
+            self::PRESENCA => $iguais('marca'),
             self::EXCECAO => $iguais('motivo'),
             self::FORMULARIO => $iguais('nome') + ['ultima_versao' => $versao('v.numero'), 'conteudo' => $versao('LEFT(v.conteudo_sha256, 12)'), 'versao_publicada' => $versao('v.numero', ' AND v.publicada_em IS NOT NULL')],
             self::EMAIL => $iguais('assunto', 'corpo'),
