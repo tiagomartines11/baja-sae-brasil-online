@@ -479,7 +479,7 @@ table.carros, table.historico { border-collapse: collapse; width: 100%; }
 .carros td.volta-curta-confirmada { color: var(--cor-ambar); text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .carros tr.status-atrasado .situacao { color: var(--cor-ambar); }
 .carros tr.status-parado .situacao { color: var(--cor-vermelha); font-weight: bold; }
-.carros tr.status-fora .situacao { color: var(--cor-fraca); }
+.carros tr.status-fora .situacao, .carros tr.status-finalizou .situacao { color: var(--cor-fraca); }
 .historico td:nth-child(4) { white-space: normal; }
 .historico tr.desfeita td { color: var(--cor-fraca); text-decoration: line-through; }
 /* One list: what still stands carries a badge, the system's own lines are quieter. */

@@ -141,10 +141,10 @@ final class CorridaShapeTest extends TestCase
     public function testEachCarStatusHasAnEnglishName(): void
     {
         $this->assertSame(
-            ['running', 'late', 'stopped', 'in_pit', 'fueling', 'out'],
+            ['running', 'late', 'stopped', 'in_pit', 'fueling', 'finished', 'out'],
             array_map(
                 fn(string $status) => CorridaEndpoint::rename($status, CorridaEndpoint::CAR_STATUSES),
-                ['correndo', 'atrasado', 'parado', 'no_box', 'abastecendo', 'fora']
+                ['correndo', 'atrasado', 'parado', 'no_box', 'abastecendo', 'finalizou', 'fora']
             )
         );
     }

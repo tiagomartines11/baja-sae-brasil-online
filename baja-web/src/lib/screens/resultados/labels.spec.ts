@@ -11,6 +11,15 @@ describe('carStatusLabel', () => {
 		expect(carStatusLabel('stopped').kind).toBe('danger');
 	});
 
+	it('shows a car that crossed the line after the finish with the chequered flag', () => {
+		expect(carStatusLabel('finished')).toEqual({ kind: 'done', text: 'Finalizou' });
+	});
+
+	it('says a car is waiting before the start, not out of the race', () => {
+		// "out" is what the API says of every car until the race starts.
+		expect(carStatusLabel('out').text).toBe('Aguardando');
+	});
+
 	it('shows a status word it does not know as it came, in neutral grey', () => {
 		// The API may add new words later; the page must not break on them.
 		expect(carStatusLabel('towed')).toEqual({ kind: 'neutral', text: 'towed' });

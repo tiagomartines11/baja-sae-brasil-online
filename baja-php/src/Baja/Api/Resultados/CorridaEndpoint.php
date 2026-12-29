@@ -47,6 +47,9 @@ final class CorridaEndpoint
         'parado' => 'stopped',
         'no_box' => 'in_pit',
         'abastecendo' => 'fueling',
+        // Crossed the line after the finish: this car is done.
+        'finalizou' => 'finished',
+        // The race has not started. Not "this car is out of the race".
         'fora' => 'out',
     ];
 

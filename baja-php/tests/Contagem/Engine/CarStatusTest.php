@@ -15,7 +15,8 @@ use Baja\Tests\Contagem\Engine\Support\RaceScenario;
  *   atrasado   overdue: more than 1.5 times its expected lap since its last pass
  *   parado     stopped: more than 2 times its expected lap
  *   no_box     logged in the pit lane
- *   fora       before the start or after the finish
+ *   fora       the race has not started
+ *   finalizou  crossed the line after the finish (see FinishStatusTest)
  *
  * "Expected lap" is not one number for everybody. It is the pace of the
  * whole field in the last 15 minutes, multiplied by how this particular car
@@ -210,10 +211,12 @@ final class CarStatusTest extends EngineTestCase
     }
 
     /**
-     * EXPECTED: before race control starts the race, and after it ends it,
-     * every car is "fora". Nobody is late for a race that is not running.
+     * EXPECTED: before race control starts the race every car is "fora".
+     * Nobody is late for a race that is not running. Once it has started no
+     * car is ever "fora" again, not even after the finish: that would take
+     * every team off the live stream while they come round one last time.
      */
-    public function testBeforeTheStartAndAfterTheFinishEveryCarIsFora(): void
+    public function testEveryCarIsForaBeforeTheStartAndOnlyThen(): void
     {
         $race = RaceScenario::withCounters(3);
         $race->teamsPresent([1, 2]);
@@ -224,7 +227,7 @@ final class CarStatusTest extends EngineTestCase
         $this->assertSame(CarState::CORRENDO, $race->run('06:00')->cars[1]->status);
 
         $race->ocorrencia(Ocorrencia::ENCERRAMENTO, '10:00');
-        $this->assertSame(CarState::FORA, $race->run('11:00')->cars[1]->status, 'The race is over.');
+        $this->assertSame(CarState::CORRENDO, $race->run('11:00')->cars[1]->status, 'The race is over; car 1 still has to come round.');
     }
 
     /**

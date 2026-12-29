@@ -18,7 +18,8 @@ use Baja\Model\Prova;
  * So it is done here, under four rules:
  *
  * 1. At most once every `recalculo_s` seconds.
- * 2. Only when something changed since the last time (see ChangeCounter).
+ * 2. Only when something changed since the last time (see ChangeCounter),
+ *    or when an older version of the code made the snapshot.
  * 3. One at a time. Whoever arrives while another request is calculating
  *    does NOT wait: it is handed the previous snapshot.
  * 4. Nobody is forced to wait for it, except after a decision: a reviewer
@@ -190,6 +191,9 @@ final class SnapshotService
 
     private function isStale(RaceSnapshot $snapshot): bool
     {
+        if (($snapshot->dados['formato'] ?? null) !== SnapshotBuilder::FORMATO) {
+            return true;
+        }
         $settings = $this->service->getSettings();
         $ageMs = Clock::nowMs() - $snapshot->geradoEmMs;
         if ($ageMs < $settings->recalculoS * 1000) {
