@@ -61,7 +61,8 @@ const WRONG_BEST = 99;
 const CARS = 14;
 const COUNTERS = 3;
 const RACE_SO_FAR_MS = 45 * 60 * 1000;
-const FIRST_REVIEW_FORUM_ID = 90200;
+// Each world has a hundred of its own: 90100 is the config editor's, 90200 the teams'.
+const FIRST_REVIEW_FORUM_ID = 90300;
 
 $database = WritableTestDatabase::separatePdo();
 $nowMs = (int) round(microtime(true) * 1000);
