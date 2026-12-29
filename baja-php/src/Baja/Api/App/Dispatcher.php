@@ -112,7 +112,7 @@ final class Dispatcher
         $address = (string) ($server['REMOTE_ADDR'] ?? 'unknown');
         $this->limits->countAddress($address);
 
-        $caller = ($this->findCaller)();
+        $caller = $endpoint->usesLogin ? ($this->findCaller)() : null;
         Session::useForApi($caller?->user);
         ApiLogger::setUser($caller?->user);
         $this->limits->countCaller($caller, $address, $endpoint->saves());
@@ -129,7 +129,7 @@ final class Dispatcher
 
         $body = [];
         if ($endpoint->saves()) {
-            SavingRules::check($server, rtrim(Url::subdomain('app'), '/'));
+            SavingRules::check($server, rtrim(Url::subdomain('app'), '/'), $endpoint->usesLogin);
             $body = SavingRules::body($rawBody);
         }
 

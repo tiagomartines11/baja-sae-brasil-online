@@ -8,7 +8,6 @@ use Baja\Model\LogQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\TournamentQuery;
 use Baja\Model\Tournament;
-use Baja\Site\OneSignalClient;
 use Baja\Session;
 use Baja\Site\Html;
 use Baja\Torneio\CriteriosClassificacao;

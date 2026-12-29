@@ -46,11 +46,11 @@ describe('siteLinks (the sections in the bar)', () => {
 	it('links to one page of another site, on the same domain', () => {
 		// The notifications are a page of the old results site. On staging it
 		// must open staging's.
-		const notifications = siteLinks([{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } }], {
+		const broadcast = siteLinks([{ label: 'Transmissão', address: { siblingSite: 'resultados', path: '/overlay.php' } }], {
 			protocol: 'https:',
 			hostname: 'app.example.test'
 		});
-		expect(notifications).toEqual([{ label: 'Notificações', address: 'https://resultados.example.test/notificacoes.php', isAnotherSite: true }]);
+		expect(broadcast).toEqual([{ label: 'Transmissão', address: 'https://resultados.example.test/overlay.php', isAnotherSite: true }]);
 	});
 
 	it('knows that an address starting with /ir/ leads to another site', () => {

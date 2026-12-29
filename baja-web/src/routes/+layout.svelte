@@ -28,6 +28,9 @@
 	});
 </script>
 
+<!-- What a phone needs to put the app on its Home Screen (static-baja/manifest.json). -->
+<svelte:head><link rel="manifest" href="/manifest.json" /></svelte:head>
+
 <SiteFrame {children}>
 	{#snippet account()}<AccountArea {currentAddress} />{/snippet}
 	{#snippet menuAccount()}<MenuAccount />{/snippet}

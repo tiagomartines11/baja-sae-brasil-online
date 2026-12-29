@@ -83,7 +83,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [event, events, items, can_configure]
+                required: [event, events, items, can_configure, can_notify]
                 properties:
                   event:
                     description: The one the items are about
@@ -114,6 +114,9 @@ paths:
                   can_configure:
                     type: boolean
                     description: Whether /api/app/configs has something for this person in "event"
+                  can_notify:
+                    type: boolean
+                    description: Whether they may send notifications about "event"
         default: { $ref: '#/components/responses/Error' }
   /api/app/scores:
     get:
@@ -492,7 +495,7 @@ paths:
           in: query
           required: false
           description: '"state" of the last answer. When nothing changed since, "content" is null.'
-          schema: { type: string, pattern: '^[0-9-]{1,80}$' }
+          schema: { type: string, pattern: '^[0-9a-f-]{1,80}$' }
       responses:
         '200':
           description: The queue now
@@ -847,6 +850,250 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/QueueSettingsOutcome'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications:
+    get:
+      summary: What a visitor may follow, and the key to subscribe with
+      operationId: getNotifications
+      x-access: anyone
+      parameters:
+        - { name: evt, in: query, required: false, description: 'An event to show, also one that the site does not list', schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: The events that are not over
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notifications' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/device/save:
+    post:
+      summary: Notifications were turned on, or the browser changed the address
+      operationId: saveDevice
+      x-access: anyone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address, p256dh, auth, previous, event]
+              properties:
+                address: { $ref: '#/components/schemas/DeviceAddress' }
+                p256dh: { type: string, description: "The browser's public key, base64url" }
+                auth: { type: string, description: base64url }
+                previous: { type: [string, 'null'], description: 'The address it had: the new one keeps what that one followed. Null for a device that is new' }
+                event: { type: [string, 'null'], description: 'A device that is new starts to follow this event in general. With null and an unknown previous address, nothing is stored' }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/device/read:
+    post:
+      summary: What the server has for a device
+      operationId: readDevice
+      x-access: anyone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address]
+              properties:
+                address: { $ref: '#/components/schemas/DeviceAddress' }
+      responses:
+        '200':
+          description: A POST so that the address is in no log
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/device/follow:
+    post:
+      summary: Follow a team, or the event in general, or stop
+      operationId: followWithDevice
+      x-access: anyone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address, event, team, follows]
+              properties:
+                address: { $ref: '#/components/schemas/DeviceAddress' }
+                event: { type: string }
+                team: { type: [integer, 'null'], description: 'Null: the event in general' }
+                follows: { type: boolean }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/device/remove:
+    post:
+      summary: Turn notifications off
+      operationId: removeDevice
+      x-access: anyone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address]
+              properties:
+                address: { $ref: '#/components/schemas/DeviceAddress' }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/device/send-test:
+    post:
+      summary: Send a test to this device only
+      operationId: testDevice
+      x-access: anyone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address]
+              properties:
+                address: { $ref: '#/components/schemas/DeviceAddress' }
+      responses:
+        '200':
+          description: On its way
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/device/really:
+    post:
+      summary: A test device receives also while nothing is sent for real
+      operationId: receiveForReal
+      x-access: permission:notificacao.send
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address, really]
+              properties:
+                address: { $ref: '#/components/schemas/DeviceAddress' }
+                really: { type: boolean }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/compose:
+    get:
+      summary: What is needed to write a notification
+      operationId: getCompose
+      x-access: permission:notificacao.send
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: The event and its teams
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationCompose' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/preview:
+    post:
+      summary: How it will look, and how many devices it reaches; nothing is stored
+      operationId: previewNotification
+      x-access: permission:notificacao.send
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, text, link, teams]
+              properties:
+                title: { type: string }
+                text: { type: string }
+                link: { type: string, description: 'A path of the app, or a full address of one of our sites' }
+                teams: { type: [array, 'null'], items: { type: integer }, description: 'Null: who follows the event in general' }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPreview' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/send:
+    post:
+      summary: Send it
+      operationId: sendNotification
+      x-access: permission:notificacao.send
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, text, link, teams, request]
+              properties:
+                title: { type: string }
+                text: { type: string }
+                link: { type: string, description: 'A path of the app, or a full address of one of our sites' }
+                teams: { type: [array, 'null'], items: { type: integer }, description: 'Null: who follows the event in general' }
+                request: { type: string, format: uuid, description: 'Made by the page. The same one again sends nothing more' }
+      responses:
+        '200':
+          description: It is in the queue; the worker sends it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationQueued' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/notifications/sent:
+    get:
+      summary: The event's notifications, newest first, and what became of each
+      operationId: getSentNotifications
+      x-access: permission:notificacao.send
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: kind, in: query, required: false, schema: { type: string, pattern: '^(queue|score|general)$' } }
+        - { name: before, in: query, required: false, description: Only messages older than the one with this id, schema: { type: string, pattern: '^[1-9][0-9]{0,17}$' } }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationsSent' }
         default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
@@ -1640,7 +1887,13 @@ components:
                     properties:
                       number: { type: integer }
                       kind: { enum: [coming_up, called] }
-                      state: { enum: [pending, sent, no_subscriber, failed] }
+                      state:
+                        description: >-
+                          sent: a push service took it. pending: in the queue
+                          of phone notifications. late: still there after 15 s,
+                          the worker may be stopped. captured: nothing is sent
+                          for real here.
+                        enum: [pending, late, sent, no_subscriber, failed, captured]
                       at_ms: { type: integer }
                 teams:
                   type: array
@@ -1725,6 +1978,120 @@ components:
         reason: { $ref: '#/components/schemas/QueueReason' }
         message: { type: [string, 'null'] }
         queues: { type: array, items: { $ref: '#/components/schemas/QueueSettings' } }
+    DeviceAddress:
+      type: string
+      description: >-
+        Where the device receives, as its browser gave it. A secret: whoever
+        has it may change what the device follows. It is in no answer.
+    Device:
+      type: object
+      additionalProperties: false
+      required: [needs_renewal, receives_for_real, follows]
+      properties:
+        needs_renewal: { type: boolean, description: 'The browser must subscribe again, with the current public_key' }
+        receives_for_real: { type: boolean, description: 'False where nothing is sent for real and it is not a test device' }
+        follows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [event, team]
+            properties:
+              event: { type: string }
+              team: { type: [integer, 'null'], description: 'Null: the event in general' }
+    DeviceAnswer:
+      type: object
+      additionalProperties: false
+      required: [device]
+      properties:
+        device:
+          description: As it is stored now; null when it is not
+          oneOf: [{ $ref: '#/components/schemas/Device' }, { type: 'null' }]
+    NotificationEvent:
+      type: object
+      additionalProperties: false
+      required: [id, title]
+      properties:
+        id: { type: string }
+        title: { type: string }
+    NotificationTeam:
+      type: object
+      additionalProperties: false
+      required: [number, name, school]
+      properties:
+        number: { type: integer }
+        name: { type: string }
+        school: { type: string }
+    Notifications:
+      type: object
+      additionalProperties: false
+      required: [public_key, events, event, teams]
+      properties:
+        public_key: { type: [string, 'null'], description: 'For PushManager.subscribe(). Null: notifications are not available' }
+        events: { type: array, items: { $ref: '#/components/schemas/NotificationEvent' } }
+        event:
+          description: The one the teams are of
+          oneOf: [{ $ref: '#/components/schemas/NotificationEvent' }, { type: 'null' }]
+        teams: { type: array, items: { $ref: '#/components/schemas/NotificationTeam' } }
+    NotificationCompose:
+      type: object
+      additionalProperties: false
+      required: [event, capture, teams]
+      properties:
+        event: { $ref: '#/components/schemas/NotificationEvent' }
+        capture: { type: boolean, description: 'Nothing is sent for real here, except to test devices' }
+        teams: { type: array, items: { $ref: '#/components/schemas/NotificationTeam' } }
+    NotificationPreview:
+      type: object
+      additionalProperties: false
+      required: [event, capture, title, text, link, devices]
+      properties:
+        event: { $ref: '#/components/schemas/NotificationEvent' }
+        capture: { type: boolean }
+        title: { type: string }
+        text: { type: string }
+        link: { type: string, description: The full address }
+        devices: { type: integer }
+    NotificationQueued:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { type: integer }
+    NotificationsSent:
+      type: object
+      additionalProperties: false
+      required: [event, capture, test_devices, worker_alive, messages, has_more]
+      properties:
+        event: { $ref: '#/components/schemas/NotificationEvent' }
+        capture: { type: boolean }
+        test_devices: { type: integer }
+        worker_alive: { type: boolean, description: 'False: nothing is leaving' }
+        has_more: { type: boolean }
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, at_ms, kind, title, text, link, teams, author, state, captured_mode, devices, delivered, captured, other_keys, removed, failed, dropped]
+            properties:
+              id: { type: integer }
+              at_ms: { type: integer }
+              kind: { enum: [queue, score, general, test] }
+              title: { type: string }
+              text: { type: string }
+              link: { type: string }
+              teams: { type: [array, 'null'], items: { type: integer }, description: 'Null: who followed the event in general' }
+              author: { type: [string, 'null'], description: Who wrote it; null when it was the system }
+              state: { enum: [waiting, sending, finished, cancelled] }
+              captured_mode: { type: boolean, description: It was not sent for real }
+              devices: { type: integer, description: 'Everybody it was for. The others add up to it when it is finished' }
+              delivered: { type: integer, description: Taken by the push service }
+              captured: { type: integer, description: 'Would have been sent, in real mode' }
+              other_keys: { type: integer, description: Devices of another environment }
+              removed: { type: integer, description: Devices that no longer exist }
+              failed: { type: integer }
+              dropped: { type: integer, description: Too late to be worth sending }
     Error:
       type: object
       additionalProperties: false
@@ -1754,6 +2121,7 @@ components:
         - too_large             # 413, over 1 MB (nginx answers)
         - json_required         # 415
         - invalid_fields        # 422, see "fields"
+        - refused               # 422, cannot be done; "error" says why
         - rate_limited          # 429, see Retry-After
         - internal_error        # 500
         - unavailable           # 503

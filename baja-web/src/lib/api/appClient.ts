@@ -25,6 +25,15 @@ export type QueueSettings = components['schemas']['QueueSettings'];
 export type QueueSettingsAnswer = paths['/api/app/queue/settings']['get']['responses']['200']['content']['application/json'];
 export type QueueSettingsOutcome = components['schemas']['QueueSettingsOutcome'];
 
+export type NotificationsAnswer = components['schemas']['Notifications'];
+export type NotificationTeam = components['schemas']['NotificationTeam'];
+export type NotificationDevice = components['schemas']['Device'];
+export type NotificationDeviceAnswer = components['schemas']['DeviceAnswer'];
+export type NotificationCompose = components['schemas']['NotificationCompose'];
+export type NotificationPreview = components['schemas']['NotificationPreview'];
+export type NotificationsSent = components['schemas']['NotificationsSent'];
+export type NotificationSent = NotificationsSent['messages'][number];
+
 export type SavingMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface AppRequest {

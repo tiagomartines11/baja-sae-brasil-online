@@ -8,7 +8,6 @@ use Baja\Fila\QueueService;
 use Baja\Fila\QueueView;
 use Baja\Fila\Refused;
 use Baja\Fila\Status;
-use Baja\Site\OneSignalClient;
 use Baja\Tests\Rbac\Db\RbacDbTestCase;
 use PDO;
 
@@ -31,8 +30,9 @@ use PDO;
  * after each test.
  *
  * The clock is the test's: it stands at 10:00:00 and moves only when a test
- * moves it. No phone notification leaves the machine: they are collected in
- * $sent.
+ * moves it. No phone notification leaves the machine: they stay in the queue
+ * of phone notifications (push_mensagem), where NoticesTest looks at them.
+ * tests/Push has the tests of how they are sent.
  *
  * HOW TO RUN
  *
@@ -48,9 +48,6 @@ abstract class FilaDbTestCase extends RbacDbTestCase
     protected Actor $ana;
     protected Actor $bruno;
 
-    /** @var list<array<string, mixed>> what OneSignal would have received */
-    protected array $sent = [];
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -64,16 +61,6 @@ abstract class FilaDbTestCase extends RbacDbTestCase
         // Two managers at the door.
         $this->ana = new Actor($this->user('ana'), 'zzrbac_ana');
         $this->bruno = new Actor($this->user('bruno'), 'zzrbac_bruno');
-        OneSignalClient::useTransport(function (array $body): string {
-            $this->sent[] = $body;
-            return '{"id": "made-up"}';
-        });
-    }
-
-    protected function tearDown(): void
-    {
-        OneSignalClient::useTransport(null);
-        parent::tearDown();
     }
 
     /** Changes columns of the queue directly, as the starting point of a test. */

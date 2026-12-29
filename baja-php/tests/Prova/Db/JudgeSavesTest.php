@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Prova\Db;
 
+use Baja\Tests\Support\WritableTestDatabase;
 use Baja\Tests\Prova\Db\Support\JudgeWorldTestCase;
 
 /**
@@ -23,8 +24,11 @@ final class JudgeSavesTest extends JudgeWorldTestCase
 {
     protected const EVENT = '04SE';
 
-    /** What Baja\Site\OneSignalClient writes to the server's log instead of sending, in a test. */
-    private const NOTIFIED = 'notification not sent';
+    /** How many phone notifications the saves so far put in the queue. Nothing sends them in a test. */
+    private function notifications(): int
+    {
+        return (int) WritableTestDatabase::separatePdo()->query("SELECT COUNT(*) FROM push_mensagem WHERE evento_id = '04SE'")->fetchColumn();
+    }
 
     // --- A normal prova --------------------------------------------------------
 
@@ -81,11 +85,12 @@ final class JudgeSavesTest extends JudgeWorldTestCase
     {
         $fields = self::normalFields('10.25', ['PEN' => '-1.5', 'ITENS' => ['B', 'C']]);
         $this->saveEntry('NOR', 1, $fields);
+        $before = $this->notifications();
         $again = $this->saveEntry('NOR', 1, $fields);
 
         $this->assertSame([302, 'dashboard.php?p=NOR'], [$again['status'], $again['location']]);
         $this->assertCount(1, $this->world->logLines('NOR'));
-        $this->assertStringNotContainsString(self::NOTIFIED, $again['logged']);
+        $this->assertSame($before, $this->notifications());
     }
 
     /**
@@ -95,11 +100,10 @@ final class JudgeSavesTest extends JudgeWorldTestCase
      */
     public function testANotificationIsSentOnlyWhenNoSensitiveFieldChanged(): void
     {
-        $withTime = $this->saveEntry('NOR', 1, self::normalFields('10.25'));
-        $onlyPenalty = $this->saveEntry('NOR', 1, self::normalFields('10.25', ['PEN' => '-2']));
-
-        $this->assertStringNotContainsString(self::NOTIFIED, $withTime['logged']);
-        $this->assertStringContainsString(self::NOTIFIED, $onlyPenalty['logged']);
+        $this->saveEntry('NOR', 1, self::normalFields('10.25'));
+        $this->assertSame(0, $this->notifications());
+        $this->saveEntry('NOR', 1, self::normalFields('10.25', ['PEN' => '-2']));
+        $this->assertSame(1, $this->notifications());
     }
 
     /**
@@ -113,10 +117,10 @@ final class JudgeSavesTest extends JudgeWorldTestCase
     public function testAWholeNumberCountsAsChangedWhenAnotherFieldChanges(): void
     {
         $this->saveEntry('NOR', 1, self::normalFields('10'));
-        $onlyPenalty = $this->saveEntry('NOR', 1, self::normalFields('10', ['PEN' => '-2']));
+        $this->saveEntry('NOR', 1, self::normalFields('10', ['PEN' => '-2']));
 
         $this->assertEquals(['T' => 10, 'PEN' => -2], $this->world->logLines('NOR')[1]['data']);
-        $this->assertStringNotContainsString(self::NOTIFIED, $onlyPenalty['logged']);
+        $this->assertSame(0, $this->notifications());
     }
 
     /** "Salvar e Avançar" opens the next number. */

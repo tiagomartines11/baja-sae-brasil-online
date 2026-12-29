@@ -288,8 +288,6 @@ echo
 echo "--- every public page: public without the cookie, no-store with it ---"
 # The pages that stay on this address, from docs/results-caching.md, with the parameters each reads.
 PUBLIC_PAGES=(
-    "/notificacoes.php"
-    "/29NE/notificacoes.php"
     "/overlay.php?evt=29NE&ovl=1"
     "/overlaydata.php?evt=29NE&mode=json"
 )
@@ -310,9 +308,9 @@ done
 
 echo
 echo "--- how long: finished events are cached longer ---"
-resp=$(fetch "" "$RESULTS/29NE/notificacoes.php")
+resp=$(fetch "" "$RESULTS/overlay.php?evt=29NE")
 same "29NE is not finished: the short cache" "$LIVE" "$(header_value Cache-Control "$resp")"
-resp=$(fetch "" "$RESULTS/22BR/notificacoes.php")
+resp=$(fetch "" "$RESULTS/overlay.php?evt=22BR")
 same "22BR is finished: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
 resp=$(fetch "" "$RESULTS/overlaydata.php?evt=29NE&mode=json")
 same "race data of an event not finished: seconds" "public, max-age=1, s-maxage=2" "$(header_value Cache-Control "$resp")"
@@ -320,10 +318,8 @@ resp=$(fetch "" "$RESULTS/overlaydata.php?evt=22BR&mode=json")
 same "race data of a finished event: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
 # em_andamento only marks the default event (the one a URL with no event
 # opens); it is not "running". The seed's 26BR has it and is finished.
-resp=$(fetch "" "$RESULTS/26BR/notificacoes.php")
+resp=$(fetch "" "$RESULTS/overlay.php?evt=26BR")
 same "the default event, finished: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
-resp=$(fetch "" "$RESULTS/notificacoes.php")
-same "and so for a URL with no event, which opens it" "$FINISHED" "$(header_value Cache-Control "$resp")"
 
 echo
 echo "--- clean URLs: tracking tags and junk are redirected away ---"
@@ -334,7 +330,7 @@ same "and the redirect is cacheable" "$FINISHED" "$(header_value Cache-Control "
 lacks "and sets no cookie" "Set-Cookie" "$(headers_of "$resp")"
 resp=$(fetch "" "$RESULTS/29NE/overlay.php?evt=29NE&ovl=1")
 same "the clean URL itself is not redirected" 200 "$(status_of "$resp")"
-resp=$(fetch "$JUDGE_AUT" "$RESULTS/29NE/notificacoes.php?fbclid=x")
+resp=$(fetch "$JUDGE_AUT" "$RESULTS/29NE/overlay.php?fbclid=x")
 same "with the staff cookie the redirect still happens" 301 "$(status_of "$resp")"
 same "but is not cached" "$PRIVATE" "$(header_value Cache-Control "$resp")"
 

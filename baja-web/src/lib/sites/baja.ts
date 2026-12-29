@@ -17,7 +17,7 @@ export const site: SiteSettings = {
 	menuLinks: [
 		{ label: 'Evento', address: '/evento' },
 		{ label: 'Filas', address: '/filas' },
-		{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } },
+		{ label: 'Notificações', address: '/notificacoes' },
 		{ label: 'Relógio Oficial', address: '/relogio' }
 	],
 	productionDomain: 'bajasaebrasil.net',

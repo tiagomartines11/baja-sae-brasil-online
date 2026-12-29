@@ -93,8 +93,8 @@ same() { [[ "$1" == "$2" ]] || fail "${3:-value}: got '$1', expected '$2'"; }
 # domains.
 NGINX_ENV=(
     -e BAJA_DOMAIN=baja.local -e FORMULA_DOMAIN=forum.formula.local -e FORMULA_RESULTS_DOMAIN=resultados.formula.local
-    -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef
-    -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$'
+    -e STAFF_COOKIE_VALUE=0123456789abcdef0123456789abcdef -e OLD_PUSH_WORKER=keep
+    -e NGINX_ENVSUBST_FILTER='^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|OLD_PUSH_WORKER|STAFF_COOKIE_VALUE)$'
     -e NGINX_ENTRYPOINT_QUIET_LOGS=1
 )
 
@@ -215,7 +215,7 @@ make_php_site() {
         mkdir -p "${TMP}/site/${site}"
     done
     printf '<?php\n' > "${TMP}/site/src/bootstrap.php"
-    for site in resultados/notificacoes resultados/contagem_feed juiz/index api/resultados/eventos certificado/index; do
+    for site in resultados/overlay resultados/contagem_feed juiz/index api/resultados/eventos certificado/index; do
         printf '<?php echo "%s program=", $_SERVER["SITE_PROGRAMA"] ?? "(none)", " event=", $_SERVER["REDIRECT_EVENT"] ?? "", "\\n";\n' "$site" \
             > "${TMP}/site/${site}.php"
     done
@@ -251,7 +251,7 @@ start_stack() {
     # Up to 30 seconds for both to answer.
     for which in today formula; do
         for (( i = 0; i < 30; i++ )); do
-            [[ "$(ask "$which" resultados.baja.local /notificacoes.php)" == *program=* ]] && break
+            [[ "$(ask "$which" resultados.baja.local /overlay.php)" == *program=* ]] && break
             sleep 1
         done
     done
@@ -267,7 +267,7 @@ ask() {
 }
 
 test_todays_addresses_are_bajas() {
-    same "$(ask today resultados.baja.local /notificacoes.php)" "resultados/notificacoes program=BAJA event=" "notifications"
+    same "$(ask today resultados.baja.local /overlay.php)" "resultados/overlay program=BAJA event=" "the broadcast"
     same "$(ask today juiz.baja.local /)"              "juiz/index program=BAJA event=" "judge area"
     same "$(ask today certificado.baja.local /)"       "certificado/index program=BAJA event=" "certificates"
     same "$(ask today api.baja.local /resultados/eventos.php)" "api/resultados/eventos program=BAJA event=" "API"
@@ -286,34 +286,34 @@ test_formulas_site_has_no_old_pages() {
     # reach PHP: the stand-in would answer with a line that has "program=" in it.
     local path answer
     for path in / /index.php /prova.php '/prova.php?id=26BR_GER' /26BR/ /26BR/prova.php /27FO/prova.php \
-                /26BR/notificacoes.php /contagem_feed.php /resultados/eventos.php /juiz/index.php /api/app/session /api/index.php; do
+                /26BR/overlay.php /contagem_feed.php /resultados/eventos.php /juiz/index.php /api/app/session /api/index.php; do
         answer="$(ask today resultados.formula.local "$path")"
         [[ "$answer" != *program=* ]] || fail "${path} ran a PHP page: ${answer}"
     done
     # The loop proves something only if such an answer can be told apart.
-    [[ "$(ask today resultados.baja.local /26BR/notificacoes.php)" == *program=* ]] || fail "the stand-in did not answer on Baja's address"
+    [[ "$(ask today resultados.baja.local /26BR/overlay.php)" == *program=* ]] || fail "the stand-in did not answer on Baja's address"
 }
 
 test_one_line_makes_an_address_formulas() {
     # Every way of reaching PHP on the new address: a page, one with an event
     # in the address, one with its own location, and the API.
-    same "$(ask formula resultados.outro.local /notificacoes.php)"         "resultados/notificacoes program=FORMULA event=" "a page"
-    same "$(ask formula resultados.outro.local /27FO/notificacoes.php)"    "resultados/notificacoes program=FORMULA event=27FO" "a page of an event"
+    same "$(ask formula resultados.outro.local /overlay.php)"         "resultados/overlay program=FORMULA event=" "a page"
+    same "$(ask formula resultados.outro.local /27FO/overlay.php)"    "resultados/overlay program=FORMULA event=27FO" "a page of an event"
     same "$(ask formula resultados.outro.local /contagem_feed.php)" "resultados/contagem_feed program=FORMULA event=" "the feed"
     same "$(ask formula api.outro.local /resultados/eventos.php)"   "api/resultados/eventos program=FORMULA event=" "API"
     # Baja's, served by the same blocks, stay Baja's.
-    same "$(ask formula resultados.baja.local /notificacoes.php)"            "resultados/notificacoes program=BAJA event=" "Baja's page"
+    same "$(ask formula resultados.baja.local /overlay.php)"            "resultados/overlay program=BAJA event=" "Baja's page"
     same "$(ask formula api.baja.local /resultados/eventos.php)"      "api/resultados/eventos program=BAJA event=" "Baja's API"
 }
 
 test_the_visitor_cannot_choose_the_program() {
     # Each of these is a visitor asking for Fórmula's program on Baja's
     # address, one way after another. The answer is Baja's every time.
-    local expected="resultados/notificacoes program=BAJA event="
-    same "$(ask formula resultados.baja.local '/notificacoes.php?SITE_PROGRAMA=FORMULA&site_programa=FORMULA&programa=FORMULA')" "$expected" "in the query string"
-    same "$(ask formula resultados.baja.local /notificacoes.php 'Cookie: SITE_PROGRAMA=FORMULA; site_programa=FORMULA')"        "$expected" "in a cookie"
-    same "$(ask formula resultados.baja.local /notificacoes.php 'SITE-PROGRAMA: FORMULA' 'Site-Programa: FORMULA')"              "$expected" "in a header"
-    same "$(ask formula resultados.baja.local /notificacoes.php 'X-Forwarded-Host: resultados.outro.local')"                 "$expected" "in X-Forwarded-Host"
+    local expected="resultados/overlay program=BAJA event="
+    same "$(ask formula resultados.baja.local '/overlay.php?SITE_PROGRAMA=FORMULA&site_programa=FORMULA&programa=FORMULA')" "$expected" "in the query string"
+    same "$(ask formula resultados.baja.local /overlay.php 'Cookie: SITE_PROGRAMA=FORMULA; site_programa=FORMULA')"        "$expected" "in a cookie"
+    same "$(ask formula resultados.baja.local /overlay.php 'SITE-PROGRAMA: FORMULA' 'Site-Programa: FORMULA')"              "$expected" "in a header"
+    same "$(ask formula resultados.baja.local /overlay.php 'X-Forwarded-Host: resultados.outro.local')"                 "$expected" "in X-Forwarded-Host"
 }
 
 test_event_codes_of_every_competition() {
@@ -322,7 +322,7 @@ test_event_codes_of_every_competition() {
     local code site page
     for site in resultados juiz; do
         page=index
-        [[ "$site" == resultados ]] && page=notificacoes  # its front page is in the app
+        [[ "$site" == resultados ]] && page=overlay  # its front page is in the app
         for code in 26BR 25SU 27FO 24H2; do
             same "$(ask today "${site}.baja.local" "/${code}/${page}.php")" "${site}/${page} program=BAJA event=${code}" "${site} /${code}/"
         done

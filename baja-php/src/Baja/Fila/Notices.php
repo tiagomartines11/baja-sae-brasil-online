@@ -3,22 +3,21 @@ declare(strict_types=1);
 
 namespace Baja\Fila;
 
-use Baja\Site\OneSignalClient;
-use Baja\Url;
+use Baja\Push\Audience;
+use Baja\Push\Kind;
+use Baja\Push\Notifications;
 use PDO;
-use Propel\Runtime\Connection\ConnectionInterface;
 
 /**
- * The phone notifications of a queue, in two steps.
+ * The phone notifications of a queue.
  *
- *   1. While the change is being saved, the notices it causes are written to
- *      fila_aviso, as "pendente". They exist only if the change does.
- *   2. After the answer went out and the queue is free again, send() hands
- *      them to OneSignal. When OneSignal is slow or down the queue goes on,
- *      and the manager's page shows the notice as failed.
+ * A notice is written to fila_aviso, and its message put in the queue of
+ * phone notifications (Baja\Push\Notifications), in the transaction of the
+ * change that causes it: they exist only if the change does. The worker sends
+ * the message; the queue waits for nobody. What became of a notice is what
+ * became of its message: state().
  *
- * They reach who subscribed to that car on the results site, as every other
- * notification (Baja\Site\PushAudience).
+ * They reach who follows that car in this event, as every other notification.
  */
 final class Notices
 {
@@ -26,22 +25,6 @@ final class Notices
     public const COMING_UP = 'vez';
     /** "Cadê você?". */
     public const CALLED = 'chamada';
-
-    public const PENDING = 'pendente';
-    public const SENT = 'enviado';
-    /** Nobody asked for this car's notifications. */
-    public const NO_SUBSCRIBER = 'sem_inscrito';
-    public const FAILED = 'falhou';
-    public const CANCELLED = 'cancelado';
-
-    /** The words the API uses. */
-    public const WORDS = [
-        self::PENDING => 'pending',
-        self::SENT => 'sent',
-        self::NO_SUBSCRIBER => 'no_subscriber',
-        self::FAILED => 'failed',
-        self::CANCELLED => 'cancelled',
-    ];
 
     /** How many at the head of the line are told that their turn is coming. */
     private const HEAD = 5;
@@ -53,8 +36,14 @@ final class Notices
      */
     private const MOVING_MS = 3_600_000;
 
-    /** A notice that waited longer than this is no longer true. */
-    public const STALE_MS = 120_000;
+    /** "Cadê você?" where the queue gives no deadline. */
+    private const CALLED_LASTS_MS = 300_000;
+    private const COMING_UP_LASTS_MS = 600_000;
+
+    /** A notice that has not left after this is shown as late: is the worker running? */
+    private const LATE_AFTER_MS = 15_000;
+
+    private ?Notifications $notifications = null;
 
     /** After any change: tells whoever reached the head of the line, once per number. */
     public function plan(QueueChange $change): void
@@ -96,84 +85,39 @@ final class Notices
             ? 'Apresente-se na entrada da prova.'
             : 'Você tem até as ' . (new \DateTimeImmutable('@' . intdiv($waitUntil, 1000)))
                 ->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('H:i:s') . ' para se apresentar na entrada da prova.';
-        $this->add($change, $number, $car, self::CALLED, '⚠️ Cadê você?', "Sua senha $number da fila {$change->queue->name} foi chamada. $deadline");
+        $this->add($change, $number, $car, self::CALLED, '⚠️ Cadê você?', "Sua senha $number da fila {$change->queue->name} foi chamada. $deadline",
+            // After its deadline it would only confuse. Told again after that, it counts from now.
+            $waitUntil !== null && $waitUntil > $change->nowMs ? $waitUntil : $change->nowMs + self::CALLED_LASTS_MS);
     }
 
     /** A notice still to be sent that would no longer be true. */
     public function cancelOutdated(QueueChange $change, int $number, Status $now): void
     {
-        $change->sql(
-            "UPDATE fila_aviso SET estado = 'cancelado', terminado_em = ?
-             WHERE evento_id = ? AND fila_id = ? AND senha = ? AND estado = 'pendente' AND tipo <> ?",
-            [$change->nowMs, $change->queue->eventoId, $change->queue->id, $number, match ($now) {
-                Status::WAITING => self::COMING_UP,
-                Status::AT_DOOR => self::CALLED,
-                default => '',
-            }]
-        );
+        foreach ([self::COMING_UP, self::CALLED] as $kind) {
+            $isTrue = $kind === ($now === Status::WAITING ? self::COMING_UP : ($now === Status::AT_DOOR ? self::CALLED : null));
+            if (!$isTrue) {
+                $this->cancel($change, $number, $kind);
+            }
+        }
     }
 
     /**
-     * Sends what is pending. Call it after the answer, never inside a change.
+     * What the manager's page says of a notice. Only "sent" when a push
+     * service took it: a message that waits never looks as if it had left.
      *
-     * One process at a time for each queue, so nothing goes out twice. Who
-     * finds another one sending leaves: that one looks again before it stops.
+     * @param array<string, mixed> $row of fila_aviso, with the columns of its push_mensagem
      */
-    public static function send(ConnectionInterface $con, string $eventoId, int $filaId): void
+    public static function state(array $row, int $nowMs): string
     {
-        $lock = "fila_aviso:$eventoId:$filaId";
-        $value = static function (string $sql, array $values) use ($con): mixed {
-            $statement = $con->prepare($sql);
-            $statement->execute($values);
-            return $statement->fetchAll(PDO::FETCH_NUM)[0] ?? null;
+        return match (true) {
+            // From before our own notifications.
+            $row['mensagem_id'] === null => $row['estado'] === 'enviado' ? 'sent' : ($row['estado'] === 'sem_inscrito' ? 'no_subscriber' : 'failed'),
+            (int) $row['entregues'] > 0 => 'sent',
+            in_array($row['mensagem_estado'], ['nova', 'enviando'], true) => (int) $row['criado_em'] < $nowMs - self::LATE_AFTER_MS ? 'late' : 'pending',
+            (int) $row['falharam'] + (int) $row['descartados'] > 0, $row['mensagem_estado'] === null => 'failed',
+            (int) $row['capturados'] > 0 => 'captured',
+            default => 'no_subscriber',
         };
-        // "Cadê você?" first: somebody has two minutes to arrive.
-        $next = static fn(): ?array => $value(
-            "SELECT id, equipe_id, titulo, texto, criado_em FROM fila_aviso
-             WHERE evento_id = ? AND fila_id = ? AND estado = 'pendente' ORDER BY tipo = 'chamada' DESC, id LIMIT 1",
-            [$eventoId, $filaId]
-        );
-        while ($next() !== null) {
-            if ((int) $value('SELECT GET_LOCK(?, 0)', [$lock])[0] !== 1) {
-                return;
-            }
-            try {
-                while (($notice = $next()) !== null) {
-                    [$id, $car, $title, $text, $createdAt] = $notice;
-                    $isStale = (int) $createdAt < self::nowMs() - self::STALE_MS;
-                    $state = $isStale ? self::FAILED : self::deliver($eventoId, $filaId, (string) $car, $title, $text);
-                    $con->prepare('UPDATE fila_aviso SET estado = ?, terminado_em = ? WHERE id = ?')->execute([$state, self::nowMs(), $id]);
-                }
-            } finally {
-                $value('SELECT RELEASE_LOCK(?)', [$lock]);
-            }
-        }
-    }
-
-    /** What OneSignal's answer means. */
-    public static function outcome(mixed $answer): string
-    {
-        $body = is_string($answer) ? json_decode($answer, true) : $answer;
-        if (!is_array($body)) {
-            return self::FAILED;
-        }
-        if (($body['id'] ?? '') !== '') {
-            return self::SENT;
-        }
-        $errors = json_encode($body['errors'] ?? '');
-        return str_contains((string) $errors, 'not subscribed') ? self::NO_SUBSCRIBER : self::FAILED;
-    }
-
-    /** Tapping the notice opens the queue in the app. */
-    private static function deliver(string $eventoId, int $filaId, string $car, string $title, string $text): string
-    {
-        $queue = Url::subdomain('app', '/fila?' . http_build_query(['evt' => $eventoId, 'fila' => $filaId]));
-        try {
-            return self::outcome(OneSignalClient::sendMessage($title, $text, $queue, $car, $eventoId));
-        } catch (\Throwable $error) {
-            error_log('Fila: notification not sent: ' . $error->getMessage());
-            return self::FAILED;
-        }
     }
 
     /** @return list<array<string, mixed>> */
@@ -196,29 +140,43 @@ final class Notices
     {
         $number = (int) $row['senha'];
         $this->add($change, $number, (int) $row['equipe_id'], self::COMING_UP, '🏁 Sua vez está chegando!',
-            "Sua senha $number é a {$place}ª da fila {$change->queue->name}. Dirija-se para a entrada da prova.");
+            "Sua senha $number é a {$place}ª da fila {$change->queue->name}. Dirija-se para a entrada da prova.", $change->nowMs + self::COMING_UP_LASTS_MS);
         $change->sql(
             'UPDATE senha SET aviso_vez_em = ? WHERE evento_id = ? AND fila_id = ? AND senha = ?',
             [$change->nowMs, $change->queue->eventoId, $change->queue->id, $number]
         );
     }
 
-    private function add(QueueChange $change, int $number, int $car, string $kind, string $title, string $text): void
+    private function add(QueueChange $change, int $number, int $car, string $kind, string $title, string $text, int $expiresAtMs): void
     {
         // A second press before the first was sent adds nothing.
-        $change->sql(
-            "UPDATE fila_aviso SET estado = 'cancelado', terminado_em = ?
-             WHERE evento_id = ? AND fila_id = ? AND senha = ? AND tipo = ? AND estado = 'pendente'",
-            [$change->nowMs, $change->queue->eventoId, $change->queue->id, $number, $kind]
+        $this->cancel($change, $number, $kind);
+        // Tapping it opens the queue in the app.
+        $page = '/fila?' . http_build_query(['evt' => $change->queue->eventoId, 'fila' => $change->queue->id]);
+        $this->notifications ??= new Notifications($change->con);
+        $message = $this->notifications->send(
+            Audience::teams($change->queue->eventoId, [$car]), $title, $text, $page, Kind::QUEUE, $expiresAtMs, nowMs: $change->nowMs
         );
         $change->sql(
-            'INSERT INTO fila_aviso (evento_id, fila_id, senha, equipe_id, tipo, titulo, texto, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [$change->queue->eventoId, $change->queue->id, $number, $car, $kind, $title, $text, $change->nowMs]
+            'INSERT INTO fila_aviso (evento_id, fila_id, senha, equipe_id, tipo, titulo, texto, criado_em, mensagem_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$change->queue->eventoId, $change->queue->id, $number, $car, $kind, $title, $text, $change->nowMs, $message]
         );
     }
 
-    private static function nowMs(): int
+    /** Stops the notice of this kind, if it reached nobody yet. */
+    private function cancel(QueueChange $change, int $number, string $kind): void
     {
-        return (int) floor(microtime(true) * 1000);
+        $waiting = $change->sql(
+            "SELECT id, mensagem_id FROM fila_aviso WHERE evento_id = ? AND fila_id = ? AND senha = ? AND tipo = ? AND estado = 'pendente' AND mensagem_id IS NOT NULL",
+            [$change->queue->eventoId, $change->queue->id, $number, $kind]
+        )->fetchAll(PDO::FETCH_NUM);
+        foreach ($waiting as [$id, $message]) {
+            $stopped = $change->sql(
+                "UPDATE push_mensagem SET estado = 'cancelada' WHERE id = ? AND estado IN ('nova', 'enviando') AND entregues = 0", [$message]
+            )->rowCount();
+            if ($stopped === 1) {
+                $change->sql("UPDATE fila_aviso SET estado = 'cancelado', terminado_em = ? WHERE id = ?", [$change->nowMs, $id]);
+            }
+        }
     }
 }

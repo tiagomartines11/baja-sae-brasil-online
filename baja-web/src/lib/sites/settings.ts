@@ -67,7 +67,7 @@ export interface SiteSection {
 	/**
 	 * A path of this site; or "/ir/...", which nginx sends on to another one;
 	 * or a site beside this one (app.<domain> has forum.<domain>), and maybe a
-	 * page of it ("/notificacoes.php").
+	 * page of it ("/overlay.php").
 	 */
 	address: string | { siblingSite: SiblingSite; path?: string };
 }

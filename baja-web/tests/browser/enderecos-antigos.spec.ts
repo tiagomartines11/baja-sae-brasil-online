@@ -55,17 +55,6 @@ test('an old link to something that does not exist says so', async ({ page }) =>
 	await expect(page.getByRole('alert')).toContainText('Este resultado não existe');
 });
 
-test('the notifications open from the menu, at every width', async ({ page }) => {
-	// They are still a page of the old site, and its menu is no longer there to
-	// lead to them. The bar has no room, so they are in the menu's panel only.
-	await page.goto('/resultados');
-	await expect(page.getByRole('link', { name: 'Notificações' })).toBeHidden();
-	await page.getByRole('button', { name: 'Menu', exact: true }).click();
-	await page.getByRole('link', { name: 'Notificações', exact: true }).click();
-	await expect(page).toHaveURL(`${OLD_SITE}/notificacoes.php`);
-	await expect(page.locator('body')).toContainText('Ativar Notificações Gerais');
-});
-
 test("the old clock's address opens the app's clock", async ({ page }) => {
 	for (const old of ['/clock.php', '/26BR/clock.php']) {
 		await page.goto(OLD_SITE + old);

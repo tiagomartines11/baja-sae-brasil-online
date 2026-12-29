@@ -110,16 +110,25 @@ with every change: an older answer, from a cache, never replaces a newer one.
 
 ## Notifications
 
-Two, to who subscribed to that car on `resultados.<domain>`:
+Two, to who follows that team on the page "Notificações":
 
 | | When |
 |---|---|
 | "Sua vez está chegando" | the car is among the first five, and a car was called in the last hour. Once for each number; the manager's button can repeat it |
 | "Cadê você?" | the car was called to the door |
 
-They are stored with the change (`fila_aviso`) and sent after the answer, with
-no lock held. If OneSignal is slow or down the queue goes on, and the manager
-sees "Aviso não enviado". A notice older than two minutes is not sent.
+They are stored in the transaction of the change (`fila_aviso`), and another
+program sends them ([notificacoes.md](notificacoes.md)): whatever happens to it,
+the queue goes on. The manager sees what became of each:
+
+| | |
+|---|---|
+| "Aviso saindo" | stored, less than 15 s ago |
+| "Aviso ainda não saiu" | more than that: the program that sends is stopped, or late |
+| "Avisada" | at least one device's push service took it |
+| "Sem aviso no celular" | nobody follows the team |
+| "Aviso não enviado" | there are devices, and none got it |
+| "Aviso só capturado" | nothing is sent for real here (staging) |
 
 ## Load and cache
 

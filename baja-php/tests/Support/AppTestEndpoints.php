@@ -43,6 +43,8 @@ final class AppTestEndpoints
                 'has_account' => $request->caller()->user !== null,
             ]),
             new Endpoint('POST', '/api/app/test/save', Access::forumAccount(), $save),
+            // What a visitor may save, such as their phone's notifications.
+            new Endpoint('POST', '/api/app/test/save-as-visitor', Access::anyone(), static fn(): array => ['saved' => ++self::$saved], usesLogin: false),
             new Endpoint('PUT', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('PATCH', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('DELETE', '/api/app/test/save', Access::forumAccount(), $save),
