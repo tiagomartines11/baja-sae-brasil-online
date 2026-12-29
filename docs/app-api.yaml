@@ -83,7 +83,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [event, events, items, can_configure, can_notify]
+                required: [event, events, items, can_configure, can_notify, teams_program]
                 properties:
                   event:
                     description: The one the items are about
@@ -117,6 +117,9 @@ paths:
                   can_notify:
                     type: boolean
                     description: Whether they may send notifications about "event"
+                  teams_program:
+                    type: [string, 'null']
+                    description: The program whose permanent teams they manage (/gestao/equipes?prog=...), when "event" is of it
         default: { $ref: '#/components/responses/Error' }
   /api/app/scores:
     get:
@@ -444,6 +447,262 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/EventLinksLine' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/teams:
+    get:
+      summary: The permanent teams of a program, and every school
+      operationId: getTeams
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+      responses:
+        '200':
+          description: As it is stored now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistry' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/teams/unlinked:
+    get:
+      summary: The cars of a program without a permanent team
+      operationId: getUnlinkedCars
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+      responses:
+        '200':
+          description: As it is stored now
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [cars]
+                properties:
+                  cars: { type: array, items: { $ref: '#/components/schemas/TeamCar' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/team:
+    get:
+      summary: One permanent team, its cars event by event and its history
+      operationId: getTeam
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+        - { name: id, in: query, required: true, description: The team, schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' } }
+      responses:
+        '200':
+          description: As it is stored now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamPage' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Create a team
+      operationId: createTeam
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamValues' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: Change a team
+      operationId: saveTeam
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+        - { name: id, in: query, required: true, description: The team, schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamSave' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a team that has no cars
+      operationId: deleteTeam
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+        - { name: id, in: query, required: true, description: The team, schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/team/car:
+    post:
+      summary: Link a car to a team, move it to another, or take the link away
+      description: >-
+        Only the link changes: not the car's name in the event, not its scores.
+      operationId: linkCar
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CarLink' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/school:
+    post:
+      summary: Create a school with its first campus
+      description: >-
+        What is wrong with the campus comes in "fields" as campus_name, campus_city...
+      operationId: createSchool
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SchoolCreate' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: Change a school
+      description: >-
+        403 for whoever does not manage the teams of every program that uses it.
+      operationId: saveSchool
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+        - { name: id, in: query, required: true, description: The school, schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SchoolSave' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a school without teams, and its campuses
+      operationId: deleteSchool
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+        - { name: id, in: query, required: true, description: The school, schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/campus:
+    post:
+      summary: Add a campus to a school
+      operationId: createCampus
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+        - { name: school, in: query, required: true, description: The school, schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampusValues' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: Change a campus
+      description: >-
+        403 as with a school.
+      operationId: saveCampus
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+        - { name: id, in: query, required: true, description: The campus, schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampusSave' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a campus without teams, but not the last one of a school
+      operationId: deleteCampus
+      x-access: permission:equipe_permanente.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: prog, in: query, required: true, description: 'A program at the top: BAJA, never BAJA_SU (404)', schema: { type: string, pattern: '^[A-Z0-9_]{1,16}$' } }
+        - { name: id, in: query, required: true, description: The campus, schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/queues:
     get:
@@ -2177,6 +2436,267 @@ components:
         reason: { $ref: '#/components/schemas/QueueReason' }
         message: { type: [string, 'null'] }
         queues: { type: array, items: { $ref: '#/components/schemas/QueueSettings' } }
+    TeamSocial:
+      type: object
+      description: >-
+        http or https addresses
+      additionalProperties: false
+      required: [instagram, facebook, youtube, linkedin, tiktok]
+      properties:
+        instagram: { type: [string, 'null'] }
+        facebook: { type: [string, 'null'] }
+        youtube: { type: [string, 'null'] }
+        linkedin: { type: [string, 'null'] }
+        tiktok: { type: [string, 'null'] }
+    TeamValues:
+      type: object
+      additionalProperties: false
+      required: [campus_id, name, short_name, founded, text, site, social, active]
+      properties:
+        campus_id: { type: integer }
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        founded: { type: [integer, 'null'], description: A year }
+        text: { type: [string, 'null'], description: "Plain text, up to 1000 letters" }
+        site: { type: [string, 'null'] }
+        social: { $ref: '#/components/schemas/TeamSocial' }
+        active: { type: boolean }
+    TeamSave:
+      type: object
+      additionalProperties: false
+      required: [campus_id, name, short_name, founded, text, site, social, active, version]
+      properties:
+        campus_id: { type: integer }
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        founded: { type: [integer, 'null'], description: A year }
+        text: { type: [string, 'null'], description: "Plain text, up to 1000 letters" }
+        site: { type: [string, 'null'] }
+        social: { $ref: '#/components/schemas/TeamSocial' }
+        active: { type: boolean }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+    SchoolValues:
+      type: object
+      additionalProperties: false
+      required: [name, short_name, initials, site, active]
+      properties:
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        initials: { type: [string, 'null'], description: UFX }
+        site: { type: [string, 'null'] }
+        active: { type: boolean }
+    SchoolSave:
+      type: object
+      additionalProperties: false
+      required: [name, short_name, initials, site, active, version]
+      properties:
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        initials: { type: [string, 'null'], description: UFX }
+        site: { type: [string, 'null'] }
+        active: { type: boolean }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+    SchoolCreate:
+      type: object
+      additionalProperties: false
+      required: [name, short_name, initials, site, active, campus]
+      properties:
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        initials: { type: [string, 'null'], description: UFX }
+        site: { type: [string, 'null'] }
+        active: { type: boolean }
+        campus: { $ref: '#/components/schemas/CampusValues' }
+    CampusValues:
+      type: object
+      additionalProperties: false
+      required: [name, short_name, city, state, country, active]
+      properties:
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        city: { type: [string, 'null'] }
+        state: { type: [string, 'null'], description: "The UF, only in Brazil" }
+        country: { type: string, description: 'Two letters, as BR' }
+        active: { type: boolean }
+    CampusSave:
+      type: object
+      additionalProperties: false
+      required: [name, short_name, city, state, country, active, version]
+      properties:
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        city: { type: [string, 'null'] }
+        state: { type: [string, 'null'], description: "The UF, only in Brazil" }
+        country: { type: string, description: 'Two letters, as BR' }
+        active: { type: boolean }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+    CarLink:
+      type: object
+      additionalProperties: false
+      required: [event, car, seen, team]
+      properties:
+        event: { type: string, pattern: '^[0-9A-Za-z]{4}$' }
+        car: { type: integer, description: Its number in the event }
+        seen: { type: [integer, 'null'], description: The team it had on the screen }
+        team: { type: [integer, 'null'], description: The new one; null takes the link away }
+    Campus:
+      type: object
+      additionalProperties: false
+      required: [id, version, name, short_name, city, state, country, active, teams, programs, can_change]
+      properties:
+        id: { type: integer }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        city: { type: [string, 'null'] }
+        state: { type: [string, 'null'], description: "The UF, only in Brazil" }
+        country: { type: string, description: 'Two letters, as BR' }
+        active: { type: boolean }
+        teams: { type: integer, description: In every program }
+        programs: { type: array, items: { type: string }, description: Those with a team there }
+        can_change: { type: boolean, description: Whether this person manages the teams of all of them }
+    School:
+      type: object
+      description: >-
+        Shared by every program. Show the campus of a team only when the school has more than one
+      additionalProperties: false
+      required: [id, version, name, short_name, initials, site, active, campuses, programs, can_change]
+      properties:
+        id: { type: integer }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        initials: { type: [string, 'null'], description: UFX }
+        site: { type: [string, 'null'] }
+        active: { type: boolean }
+        campuses: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Campus' } }
+        programs: { type: array, items: { type: string }, description: Those with a team there }
+        can_change: { type: boolean, description: Whether this person manages the teams of all of them }
+    TeamProgram:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    TeamSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, short_name, campus_id, active, cars, events, first_year, last_year]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        campus_id: { type: integer }
+        active: { type: boolean }
+        cars: { type: integer }
+        events: { type: integer }
+        first_year: { type: [integer, 'null'], description: Of the events of its cars }
+        last_year: { type: [integer, 'null'] }
+    TeamRegistry:
+      type: object
+      additionalProperties: false
+      required: [program, schools, teams]
+      properties:
+        program: { $ref: '#/components/schemas/TeamProgram' }
+        schools: { type: array, description: By name, items: { $ref: '#/components/schemas/School' } }
+        teams: { type: array, description: By name, items: { $ref: '#/components/schemas/TeamSummary' } }
+    Team:
+      type: object
+      additionalProperties: false
+      required: [id, version, campus_id, name, short_name, founded, text, site, social, active]
+      properties:
+        id: { type: integer }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+        campus_id: { type: integer }
+        name: { type: string }
+        short_name: { type: [string, 'null'] }
+        founded: { type: [integer, 'null'], description: A year }
+        text: { type: [string, 'null'], description: "Plain text, up to 1000 letters" }
+        site: { type: [string, 'null'] }
+        social: { $ref: '#/components/schemas/TeamSocial' }
+        active: { type: boolean }
+    TeamCar:
+      type: object
+      description: One appearance in one event, with the names it had there
+      additionalProperties: false
+      required: [event, car, name, school, city, state]
+      properties:
+        event:
+          type: object
+          additionalProperties: false
+          required: [id, title, year]
+          properties:
+            id: { type: string }
+            title: { type: string }
+            year: { type: [integer, 'null'] }
+        car: { type: integer }
+        name: { type: string }
+        school: { type: string }
+        city: { type: [string, 'null'] }
+        state: { type: [string, 'null'] }
+    TeamHistoryLine:
+      type: object
+      additionalProperties: false
+      required: [id, action, username, at, car, changes]
+      properties:
+        id: { type: integer }
+        action: { enum: [criar, salvar, apagar, vincular, desvincular, importar] }
+        username: { type: string }
+        at: { $ref: '#/components/schemas/LocalTime' }
+        car: { type: [string, 'null'], description: 'The car it is about, as 26BR/25; null for the team itself' }
+        changes:
+          type: array
+          description: With salvar, what was different
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, before, after]
+            properties:
+              field: { $ref: '#/components/schemas/TeamRegistryField' }
+              before: { type: [string, 'null'] }
+              after: { type: [string, 'null'] }
+    TeamRegistryField:
+      enum: [name, short_name, initials, site, active, school_id, city, state, country, program, campus_id, founded, text, social]
+    TeamPage:
+      type: object
+      additionalProperties: false
+      required: [program, schools, team, cars, history]
+      properties:
+        program: { $ref: '#/components/schemas/TeamProgram' }
+        schools: { type: array, items: { $ref: '#/components/schemas/School' } }
+        team: { $ref: '#/components/schemas/Team' }
+        cars: { type: array, description: The latest event first, items: { $ref: '#/components/schemas/TeamCar' } }
+        history: { type: array, description: The newest first, items: { $ref: '#/components/schemas/TeamHistoryLine' } }
+    TeamRegistryOutcome:
+      type: object
+      additionalProperties: false
+      required: [outcome, id, message, conflict]
+      properties:
+        outcome: { enum: [done, refused, conflict] }
+        id: { type: [integer, 'null'], description: Of what was created }
+        message: { type: [string, 'null'], description: 'Why not, in Portuguese' }
+        conflict:
+          description: >-
+            Somebody else saved first. To save over it, send "version" in the
+            next save. Null for a car's link: open it again.
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [version, differences]
+              properties:
+                version: { $ref: '#/components/schemas/ConfigVersionId' }
+                differences:
+                  type: array
+                  description: What is stored now where it is not what was sent
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [field, stored]
+                    properties:
+                      field: { $ref: '#/components/schemas/TeamRegistryField' }
+                      stored: { type: [string, 'null'] }
     DeviceAddress:
       type: string
       description: >-

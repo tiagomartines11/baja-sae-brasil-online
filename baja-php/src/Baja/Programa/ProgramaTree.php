@@ -26,6 +26,12 @@ final class ProgramaTree
     {
     }
 
+    /** The same tree with this program under another one, or at the top. */
+    public function withParent(string $programaId, ?string $parentId): self
+    {
+        return new self([$programaId => $parentId] + $this->parentById);
+    }
+
     public function has(string $programaId): bool
     {
         return array_key_exists($programaId, $this->parentById);
