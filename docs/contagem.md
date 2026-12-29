@@ -378,6 +378,8 @@ once. The person leaving then presses **Encerrar meu turno**.
 - **"Quase todos os carros atrasaram juntos. A pista mudou?"** on the review
   page or on Controle da corrida: answer **Mudança de pista** or **Não
   mudou**. The cars are not shown as late meanwhile, for ten minutes at most.
+  On a computer the review page asks in the bottom right corner of the
+  window, so that the question moves no button when it comes or goes.
 - **After the finish** every car crosses the line once more, and that pass
   counts; keep counting until each car has taken the flag. If a car crosses
   twice on its way in, only the first counts (`apos_encerramento`).

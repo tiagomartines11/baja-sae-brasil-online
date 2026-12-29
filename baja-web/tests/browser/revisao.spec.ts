@@ -468,6 +468,24 @@ test('all the cars late together: did the track change?', async ({ page }, info)
 		await expect.poll(() => lapsOf(page, 5), { timeout: 20000 }).toBe(laps + 1);
 	});
 
+	// It comes and goes by itself, so it must not move what the mouse is about
+	// to press. Hidden and shown here by hand: the race would need minutes.
+	if (!isPhone(info)) {
+		await flagOf(page, 8).click();
+		await expect(decisions(page).getByRole('button', { name: /Contar esta passagem/ })).toBeEnabled({ timeout: 15000 });
+		await heldStill(page, '.botoes-decisao button', () =>
+			inFull.evaluate(async (notice) => {
+				const nextFrame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				notice.classList.add('oculto');
+				await nextFrame();
+				notice.classList.remove('oculto');
+				await nextFrame();
+			})
+		);
+		await expect(inFull).toBeInViewport({ ratio: 1 });
+		await picture(page, info, 'pista-com-alerta');
+	}
+
 	// Nothing is stored before the best laps that would change were shown.
 	await inFull.getByRole('button', { name: 'Mudança de pista' }).click();
 	const question = page.locator('.contagem-pergunta');
