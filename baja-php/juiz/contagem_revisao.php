@@ -58,6 +58,8 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
 <div class="revisao-aviso oculto" id="aviso-pontuacao" role="alert"></div>
 <?php // Filled by the script when the recalculation had to correct a published count. ?>
 <div class="revisao-aviso oculto" id="aviso-reconciliacao" role="alert"></div>
+<?php // Filled by the script when an ended event's published values differ from the count. ?>
+<div class="revisao-aviso oculto" id="aviso-diferencas" role="alert"></div>
 <div class="revisao-aviso oculto" id="aviso-conexao" role="alert"></div>
 <div class="revisao-aviso oculto" id="aviso-mensagem" role="status"></div>
 

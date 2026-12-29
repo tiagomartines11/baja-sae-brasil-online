@@ -17,7 +17,8 @@ use Baja\Contagem\Review\StateSnapshot;
  *   feed        the clock-independent part of the public feed
  *   tempo_real  the numbers LiveStatus needs to work out, at read time,
  *               the race clock and each car's status
- *   melhores    each car's best lap in whole seconds, for publishing BEST
+ *   publicaveis each car's VOLTAS, LAST and BEST as they would be published,
+ *               to compare with the scores of an event that has ended
  *   formato     FORMATO, below
  */
 final class SnapshotBuilder
@@ -29,7 +30,8 @@ final class SnapshotBuilder
      * number it would be read by the new rules with the old contents for
      * ever. A snapshot of another format is stale (SnapshotService).
      *
-     * 2: after the finish, `tempo_real.carros` keeps each car's expected lap.
+     * 2: after the finish, `tempo_real.carros` keeps each car's expected
+     *    lap; `publicaveis` instead of `melhores` (which nothing read).
      */
     public const FORMATO = 2;
 
@@ -38,10 +40,10 @@ final class SnapshotBuilder
      */
     public static function build(ContagemService $service, EngineInput $input, EngineResult $result): array
     {
-        $bestSecondsByCar = [];
+        $publishableByCar = [];
         $liveCars = [];
         foreach ($result->cars as $carro => $state) {
-            $bestSecondsByCar[$carro] = PublishedValues::bestLapSeconds($state->melhorVoltaMs);
+            $publishableByCar[$carro] = PublishedValues::forCar($state, $result->timeline);
             $liveCars[$carro] = [
                 'ultima_passagem_ms' => $state->ultimaPassagemMs,
                 'volta_esperada_ms' => $state->voltaEsperadaMs,
@@ -57,7 +59,7 @@ final class SnapshotBuilder
                 'sinc_min_ms' => self::earliestSyncMark($input),
                 'carros' => $liveCars,
             ],
-            'melhores' => $bestSecondsByCar,
+            'publicaveis' => $publishableByCar,
         ];
     }
 

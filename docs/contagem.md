@@ -1661,6 +1661,17 @@ Rules that make this safe:
   only runs when the change counter says nothing moved, and without Redis
   that is unknown, so the slow path then publishes `BEST` only and corrects
   no count.
+- **In an event that has ended (`evento.finalizado`) a recalculation writes
+  nothing to the scores.** One can happen there without anybody asking: the
+  review page is opened after a new version changed the snapshot's format
+  (`SnapshotBuilder::FORMATO`), or after Redis was restarted. A new version
+  never changes a past result, so `VOLTAS`, `LAST` and `BEST` stay as they
+  are, and the review page lists what differs from the count ("não corrigido:
+  o evento já terminou") for as long as it does. What a person does on
+  purpose there still publishes: a decision, a race-control event, a setting
+  or "Republicar tudo" publishes **every** car, so it also carries the
+  listed differences along; an upload publishes `VOLTAS` and `LAST` of its
+  own cars. While the event is on, everything is as described above.
 - **A slow run can finish late, and must not undo what happened meanwhile.**
   Settings are read again once the lock is held (publishing may have been
   switched off), a snapshot is not stored over one that has seen more
