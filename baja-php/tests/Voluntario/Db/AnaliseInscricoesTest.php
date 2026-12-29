@@ -74,6 +74,29 @@ final class AnaliseInscricoesTest extends InscricaoDbTestCase
     }
 
     /**
+     * HR clicks on a header, and the whole list is sorted, not only the page
+     * on the screen. Ana is a junior judge, Bia a student, which is a lower
+     * rank, and Caio has no rank yet: he is at the end both ways. Caio signed
+     * up a day later than the two, and Bia's registration was approved.
+     */
+    public function testTheOrderOfTheList(): void
+    {
+        $this->banco->executar('UPDATE voluntario_inscricao SET enviada_em = ? WHERE pessoa_id = ?', ['2099-01-20 10:00:00', $this->ids['Caio']]);
+        $this->banco->executar("UPDATE voluntario_cadastro SET estado = 'aprovado' WHERE pessoa_id = ?", [$this->ids['Bia']]);
+        $ordem = fn(string $qual): string => implode(' ', array_map(static fn(array $i) => strtok($i['nome'], ' '), $this->s->analiseInscricoes->listar($this->campanha, [], $this->gerente, ordem: $qual)->itens));
+        foreach ([
+            '' => 'Ana Bia Caio', 'nome' => 'Ana Bia Caio', '-nome' => 'Caio Bia Ana', 'papel' => 'Bia Ana Caio', '-papel' => 'Ana Bia Caio',
+            'enviada' => 'Ana Bia Caio', '-enviada' => 'Caio Ana Bia', 'cadastro' => 'Ana Caio Bia', '-cadastro' => 'Bia Ana Caio',
+        ] as $qual => $esperada) {
+            $this->assertSame($esperada, $ordem((string) $qual), (string) $qual);
+        }
+        // What comes from the browser never gets into the query as it is.
+        foreach (['cor', '--nome', '-', 'nome DESC'] as $errada) {
+            $this->recusa(Recusado::VALOR_INVALIDO, fn() => $ordem($errada));
+        }
+    }
+
+    /**
      * Saturday has Ana and Bia (only the afternoon, but she counts), Sunday
      * has Bia and Caio. Then Caio leaves and Ana is refused.
      */
@@ -168,6 +191,11 @@ final class AnaliseInscricoesTest extends InscricaoDbTestCase
         $this->assertSame($poucas, $consultas());
         $segunda = $this->s->analiseInscricoes->listar($this->campanha, [], $this->gerente, 2);
         $this->assertSame([60, 2, 10], [$segunda->total, $segunda->paginas(), count($segunda->itens)]);
+        // Sorted the other way round, the first page has the last names of all 60, and not those that were on it.
+        $this->assertSame('Pessoa 9', $this->s->analiseInscricoes->listar($this->campanha, [], $this->gerente, ordem: '-nome')->itens[0]['nome']);
+        // 57 have no rank, so they are equal. Still nobody is on two pages.
+        $duas = array_merge(...array_map(fn(int $p) => array_column($this->s->analiseInscricoes->listar($this->campanha, [], $this->gerente, $p, 'papel')->itens, 'inscricao_id'), [1, 2]));
+        $this->assertCount(60, array_unique($duas));
     }
 
     /**

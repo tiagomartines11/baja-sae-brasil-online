@@ -58,6 +58,22 @@ export function quickChoices(demand: Pick<Demand, 'committee_name' | 'ranks'>): 
 	];
 }
 
+/** What the table of a day is sorted by: see DemandTable.svelte. Who may be there goes from anybody to the highest rank, and then the committee. */
+export function lineValue(demand: Pick<Demand, 'ranks'>, line: DemandLine, column: string): string | number | null {
+	switch (column) {
+		case 'people':
+			return line.people;
+		case 'hours':
+			return line.hours === null ? '' : line.hours.from;
+		case 'who':
+			return line.committee ? demand.ranks.length : demand.ranks.findIndex(({ id }) => id === line.rank?.id);
+		case 'note':
+			return line.note === '' ? null : line.note;
+		default:
+			return activitiesLine(line);
+	}
+}
+
 /** What is sent to write this line again. */
 export function dataOf(line: DemandLine): Required<DemandLineData> {
 	return {

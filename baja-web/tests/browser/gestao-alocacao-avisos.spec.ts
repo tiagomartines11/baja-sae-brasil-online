@@ -101,6 +101,15 @@ test('empty places are filled with a suggestion, and whoever is left gets the de
 	const quim = page.getByRole('row', { name: /Quim Livre/ });
 	await expect(quim.getByRole('button').first()).toContainText(/Projeto|Segurança/);
 	await expect(quim.getByRole('button').nth(1)).toContainText('Livre');
+	// By name is the usual order. The other way round, and back.
+	const names = () => page.locator('tbody th span').evaluateAll((cells) => cells.map((cell) => cell.firstChild?.textContent ?? ''));
+	const usual = await names();
+	const header = page.getByRole('columnheader').first();
+	for (const [sorted, expected] of [['ascending', usual], ['descending', [...usual].reverse()], ['none', usual]] as const) {
+		await header.getByRole('button').click();
+		await expect(header).toHaveAttribute('aria-sort', sorted);
+		expect(await names()).toEqual(expected);
+	}
 	await page.getByRole('searchbox', { name: 'Buscar pessoa' }).pressSequentially('rosa');
 	await expect(quim).toHaveCount(0);
 });

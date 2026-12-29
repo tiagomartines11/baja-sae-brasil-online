@@ -4,8 +4,9 @@
 	import { listAddress } from '#lib/screens/gestao/cozinha/addresses.ts';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { answerName, totalLines, type ItemTotals } from '../items.ts';
+	import { totalLines, type ItemTotals } from '../items.ts';
 	import { API } from '../words.ts';
+	import AnswerTotals from './AnswerTotals.svelte';
 
 	let { program, round, item, onclose }: { program: string; round: number; item: { id: number; name: string }; onclose: () => void } = $props();
 	const screen = loadScreen<ItemTotals>(() => `${API}/round/items/totals?prog=${program}&round=${round}&item=${item.id}`);
@@ -25,16 +26,7 @@
 				</p>
 			{/if}
 			{#each screen.data.questions as question (question.code)}
-				<table>
-					<caption>
-						{question.text}
-						{#if question.unconfirmed > 0}<small>Já inclui {question.unconfirmed} ainda não {question.unconfirmed === 1 ? 'confirmada' : 'confirmadas'}.</small>{/if}
-					</caption>
-					<thead class="visually-hidden"><tr><th scope="col">Resposta</th><th scope="col">Pessoas</th></tr></thead>
-					<tbody>
-						{#each question.answers as answer (answer.kind + answer.label)}<tr><th scope="row">{answerName(answer)}</th><td>{answer.people}</td></tr>{/each}
-					</tbody>
-				</table>
+				<AnswerTotals {question} />
 			{:else}<p>Ninguém respondeu ainda.</p>{/each}
 		{/if}
 	</div>
@@ -58,37 +50,5 @@
 	}
 	.kitchen {
 		margin-bottom: var(--space-4);
-	}
-	table {
-		width: 100%;
-		margin-bottom: var(--space-6);
-		border-collapse: collapse;
-	}
-	caption {
-		padding-bottom: var(--space-2);
-		font: 600 16px/24px var(--font-data);
-		text-align: left;
-	}
-	small {
-		display: block;
-		color: var(--ink-muted);
-		font-weight: 400;
-		font-size: 15px;
-	}
-	tbody th,
-	td {
-		padding: var(--space-2) 0;
-		border-top: 1px solid var(--line);
-		line-height: 24px;
-		overflow-wrap: anywhere;
-	}
-	tbody th {
-		font-weight: 400;
-		text-align: left;
-	}
-	td {
-		width: 64px;
-		text-align: right;
-		font-variant-numeric: tabular-nums;
 	}
 </style>

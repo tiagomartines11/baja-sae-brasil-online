@@ -40,6 +40,8 @@ final class SelectionEndpoints
     /** A page of the list has fewer. */
     private const MOST_PEOPLE = 200;
     private const FILTERS = ['result' => 'resultado', 'text' => 'texto', 'priority' => 'faixa', 'day' => 'dia', 'activity' => 'atividade', 'decided' => 'alterado', 'newcomer' => 'reservado'];
+    /** The columns of the table: Selecoes::candidatos(). */
+    private const SORT = ['name' => 'nome', 'result' => 'resultado', 'place' => 'lugar'];
 
     /** @return Endpoint[] */
     public static function all(): array
@@ -110,7 +112,7 @@ final class SelectionEndpoints
         $round = RoundArea::read($area, $request);
         $run = self::runOf($area, $request, $round);
         $page = $request->body['page'] ?? 1;
-        $page = $area->services->selecoes->candidatos($run, HrArea::filters($request, self::FILTERS), HrArea::user($request), is_int($page) ? $page : throw ApiError::invalidFields(['page' => 'Página desconhecida.']));
+        $page = $area->services->selecoes->candidatos($run, HrArea::filters($request, self::FILTERS), HrArea::user($request), is_int($page) ? $page : throw ApiError::invalidFields(['page' => 'Página desconhecida.']), HrArea::sort($request, self::SORT));
         $registrations = $area->registrationsOf(array_column($page->itens, 'pessoa_id'), $request);
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [

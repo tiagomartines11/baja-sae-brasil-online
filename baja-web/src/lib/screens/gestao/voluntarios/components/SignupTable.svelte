@@ -1,18 +1,23 @@
-<!-- Who signed up, one person per line, with each part of the event they chose. On a phone, a small card each. -->
+<!-- Who signed up, one person per line, with each part of the event they chose. On a phone, a small card each. The server sorts it, because it has pages. -->
 <script lang="ts">
 	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import type { SignupList } from '../signupList.svelte.ts';
 	import { PART_STATE, periodLine, registrationAddress, STATE } from '../words.ts';
+	import SortHeader from './SortHeader.svelte';
+	import SortSelect from './SortSelect.svelte';
+
+	const COLUMNS = [{ code: 'name', label: 'Nome' }, { code: 'role', label: 'Papel' }, { code: 'registration', label: 'Cadastro' }, { code: 'sent', label: 'Inscrição' }];
 
 	let { list }: { list: SignupList } = $props();
 	const items = $derived(list.current?.items ?? []);
 </script>
 
+<SortSelect {list} columns={COLUMNS} usual="Por nome" />
 <table class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	<thead>
-		<tr><th class="name">Nome</th><th class="role">Papel</th><th class="registration">Cadastro</th><th>Inscrição</th></tr>
+		<tr>{#each COLUMNS as { code, label } (code)}<SortHeader {list} {code} {label} />{/each}</tr>
 	</thead>
 	<tbody>
 		<!-- Another answer is another list: no line slides to a new place. -->
@@ -25,7 +30,6 @@
 							<div>
 								{#if item.registration_id !== null}<a href={registrationAddress(list.program, item.registration_id)}>{item.name}</a>{:else}<strong>{item.name}</strong>{/if}
 								{#if item.nickname !== null}<span class="muted">{item.nickname}</span>{/if}
-								<span class="muted when">{item.state === 'cancelada' ? 'Cancelada' : item.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(item.sent_at)}`}</span>
 								{#if item.is_out_of_audience}<span class="when"><StatusFlag kind="warn" text="Fora do público" /></span>{/if}
 							</div>
 						</div>
@@ -35,6 +39,8 @@
 						{#if item.registration === null}<span class="muted">Sem cadastro</span>{:else}<StatusFlag kind={STATE[item.registration].flag} text={STATE[item.registration].text} />{/if}
 					</td>
 					<td>
+						<!-- What this column is sorted by. -->
+						<div class="muted when">{item.state === 'cancelada' ? 'Cancelada' : item.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(item.sent_at)}`}</div>
 						{#each item.rounds as round (round.code)}
 							<div class="round">
 								<strong>{round.name}</strong>: {PART_STATE[round.state]}
@@ -58,13 +64,6 @@
 	.is-loading {
 		opacity: 0.6;
 	}
-	th {
-		padding: var(--space-2);
-		border-bottom: 1px solid var(--line-strong);
-		color: var(--ink-muted);
-		font: 600 14px/20px var(--font-data);
-		text-align: left;
-	}
 	td {
 		padding: var(--space-3) var(--space-2);
 		border-bottom: 1px solid var(--line);
@@ -74,13 +73,12 @@
 	tbody tr:hover {
 		background: var(--row-hover);
 	}
-	.name {
+	/* The headers are in SortHeader.svelte. */
+	thead :global(.name) {
 		width: 28%;
 	}
-	.role {
-		width: 160px;
-	}
-	.registration {
+	thead :global(.role),
+	thead :global(.registration) {
 		width: 160px;
 	}
 	/* The photo beside the name. Its place is there with or without one. */

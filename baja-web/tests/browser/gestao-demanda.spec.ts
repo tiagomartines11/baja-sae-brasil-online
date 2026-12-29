@@ -94,6 +94,47 @@ test('HR writes a day, and a colleague changes a line at the same time', async (
 	await expect(form(page).getByRole('combobox', { name: 'Cargo' }).locator('option:checked')).toHaveText('Qualquer');
 });
 
+/*
+ * Three lines, written in this order: Projeto 6, Final 3, Projeto for Juiz 4.
+ * Sorted by how many people, Final is the first. Then its 3 becomes 9, and it
+ * must stay under the finger of whoever is typing, until they sort again.
+ */
+test('the lines of a day sorted by a column, and a changed one stays where it is', async ({ page }, info) => {
+	await openStep(page, 'rh', info, 'Ordenação', 'Demanda');
+	await add(page, 'Projeto', 6);
+	await expect(outcome(page)).toHaveText('Adicionada: Projeto, 6.');
+	await add(page, 'Final', 3);
+	await expect(outcome(page)).toHaveText('Adicionada: Final, 3.');
+	await addFor(page, 'Projeto', 'Só Juiz', 4);
+	const numbers = () => page.locator('tbody td.people input').evaluateAll((fields) => fields.map((field) => Number((field as HTMLInputElement).value)));
+	expect(await numbers()).toEqual([6, 3, 4]);
+
+	/** On a phone each line is a card, and the order is chosen in a list. */
+	const sort = async (direction: 'up' | 'down' | 'usual') => {
+		if (info.project.name === 'celular') await page.getByLabel('Ordem').selectOption({ up: 'people', down: '-people', usual: '' }[direction]);
+		else await page.getByRole('columnheader', { name: 'Pessoas' }).getByRole('button').click();
+	};
+	await sort('up');
+	expect(await numbers()).toEqual([3, 4, 6]);
+	await people(page, 'Final').fill('9');
+	await people(page, 'Final').press('Tab');
+	await expect(outcome(page)).toHaveText('Salvo: Final, 9.');
+	expect(await numbers()).toEqual([9, 4, 6]);
+
+	await sort('down');
+	expect(await numbers()).toEqual([9, 6, 4]);
+	await sort('usual');
+	expect(await numbers()).toEqual([6, 9, 4]);
+
+	// All days side by side: here the lines are added up, and the total is always last.
+	await dayButton(page, -1).click();
+	const table = page.getByRole('region', { name: 'Todos os dias' });
+	const day = table.getByRole('columnheader').nth(1);
+	await expect(table.getByRole('rowheader')).toContainText(['Projeto', 'Final', 'Total do dia', 'Limite']);
+	await day.getByRole('button').click();
+	await expect(table.getByRole('rowheader')).toContainText(['Final', 'Projeto', 'Total do dia', 'Limite']);
+});
+
 test('a line with everything, closing it, and every day side by side', async ({ page }, info) => {
 	await openStep(page, 'rh', info, 'Montagem', 'Demanda');
 	// Nobody said yet when a normal day starts: the page tells what to do about it.
@@ -259,6 +300,12 @@ test('the whole event: every round together, by rank', async ({ page }, info) =>
 	await expect(row('Final')).toHaveText(['0', '4', '0', '5', '9']);
 	// 11 and not 15: the four who do both activities are the same people.
 	await expect(row('Total')).toHaveText(['2', '4', '0', '5', '11']);
+	// By the total, the largest first: the row of the totals does not move.
+	const byTotal = table.getByRole('columnheader', { name: 'Total' }).getByRole('button');
+	await byTotal.click();
+	await expect(table.getByRole('rowheader')).toHaveText(['Projeto', 'Final', 'Total']);
+	await byTotal.click();
+	await expect(table.getByRole('rowheader')).toHaveText(['Final', 'Projeto', 'Total']);
 
 	// One day: the same rows and columns, so nothing moves. The first button is the whole event.
 	await dayButton(page, 2).click();

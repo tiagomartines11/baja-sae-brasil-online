@@ -7301,6 +7301,11 @@ export interface operations {
                          */
                         out_of_audience?: "sim";
                     };
+                    /**
+                     * @description The column to sort by, "-" for the other way round. Without it: by name
+                     * @enum {unknown}
+                     */
+                    sort?: "name" | "-name" | "role" | "-role" | "registration" | "-registration" | "sent" | "-sent";
                     page: number;
                 };
             };
@@ -8617,6 +8622,11 @@ export interface operations {
                     /** @description The run the page showed. It must be the newest */
                     selection: number;
                     filters?: components["schemas"]["SelectionFilters"];
+                    /**
+                     * @description The column to sort by, "-" for the other way round. place: the day and the activity they got. Without it: as the answer says
+                     * @enum {unknown}
+                     */
+                    sort?: "name" | "-name" | "result" | "-result" | "place" | "-place";
                     /** @default 1 */
                     page?: number;
                 };

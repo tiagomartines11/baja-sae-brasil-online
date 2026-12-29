@@ -159,9 +159,12 @@ final class EventEndpoints
     /** The page's names for the filters of AnaliseInscricoes::listar(). */
     private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'role' => 'papel', 'registration' => 'cadastro', 'round' => 'rodada', 'round_state' => 'candidatura', 'day' => 'dia', 'out_of_audience' => 'fora_do_publico'];
 
+    /** The columns of the table, which are also what it can be sorted by: AnaliseInscricoes::ORDENS. */
+    private const SORT = ['name' => 'nome', 'role' => 'papel', 'registration' => 'cadastro', 'sent' => 'enviada'];
+
     private static function page(HrArea $area, Request $request, int $campaignId, int $page): Pagina
     {
-        return $area->services->analiseInscricoes->listar($campaignId, HrArea::filters($request, self::FILTERS), HrArea::user($request), $page);
+        return $area->services->analiseInscricoes->listar($campaignId, HrArea::filters($request, self::FILTERS), HrArea::user($request), $page, HrArea::sort($request, self::SORT));
     }
 
     private static function signups(HrArea $area, Request $request): array

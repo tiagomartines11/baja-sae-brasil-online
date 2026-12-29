@@ -819,6 +819,11 @@ final class SelecaoTest extends SelecaoDbTestCase
         foreach ([['resultado' => 'x'], ['faixa' => 'um'], ['dia' => '2099-02-30'], ['atividade' => '1 OR 1'], ['nada' => 'x'], ['alterado' => 'nao']] as $errado) {
             $this->recusa(Recusado::VALOR_INVALIDO, fn() => $ver($errado));
         }
+        // Bia got the Thursday, Ana the Wednesday before it, and Caio nothing: he is last both ways.
+        foreach (['nome' => [$ana, $bia, $caio], '-nome' => [$caio, $bia, $ana], 'resultado' => [$bia, $ana, $caio], '-resultado' => [$caio, $ana, $bia], 'lugar' => [$ana, $bia, $caio], '-lugar' => [$bia, $ana, $caio]] as $ordem => $quem) {
+            $this->assertSame($quem, array_column($this->s->selecoes->candidatos($selecao, [], $this->gerente, ordem: $ordem)->itens, 'candidatura_id'), $ordem);
+        }
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->selecoes->candidatos($selecao, [], $this->gerente, ordem: 'nome, 1'));
         $item = $this->s->selecoes->candidatos($selecao, ['texto' => 'bia'], $this->gerente)->itens[0];
         $this->assertSame(['Quinta', 'Assessor Técnico', 1], [$item['faixa']['nome'], $item['cargo'], count($item['lugares'])]);
     }

@@ -137,6 +137,7 @@ public).
   before the data arrives. A message goes over the page, or in a place with
   nothing after it. The browser tests fail when anything moves by itself.
 - No data is hidden on small screens: a table scrolls sideways instead.
+- Every table sorts: see [Tables](#tables).
 - Text from the API is inserted as text, never as HTML.
 - What the app hides is a convenience. PHP decides who may see or do something.
 - Design each state: loading, empty, error, no permission, offline.
@@ -146,6 +147,33 @@ public).
 - Files in `static/` and `static-<site>/` are kept by browsers for up to 30 days: give a changed one
   a new name.
 - Versions in `package.json` are exact. Dependabot proposes the updates.
+
+## Tables
+
+**Every table sorts by clicking a header:** up, down, and back to the usual order.
+
+| The rows | What to use | Example |
+|---|---|---|
+| come a page at a time | the server sorts (`sort` in the request), or only the page on the screen would be in order: `PagedList`, and in PHP `Baja\Voluntario\Ordem` | `SignupTable.svelte` |
+| are all in the browser, only to read | `Sorting` and `sortRows()` | `DemandEveryDay.svelte` |
+| are all in the browser, and are changed right there | `KeptSorting` | `DemandTable.svelte` |
+
+The three are in `src/lib/components/sorting.svelte.ts`. The headers are
+`SortHeader.svelte`.
+
+- **It sorts the whole list,** not only the page on the screen.
+- **A total is not a row.** It stays at the end: draw it apart, in `<tfoot>`.
+- **A row with nothing in that column is at the end,** up and down (`null`).
+- **On a phone,** where a table becomes cards, there is no header to press:
+  `SortSelect.svelte` is a list with the same choices. A table that slides
+  sideways on a phone keeps its headers, and needs no list.
+- **A row that was changed stays where it is** until the person sorts again, or
+  asks for the list again. A new one goes to the end.
+- **A table that does not sort says why** in the comment at the top of its file:
+  `PairScreen.svelte`, `RaceBoard.svelte`.
+
+The results (`ResultsTable.svelte`) sort in their own, older way: "Pos." is the
+way back to the official order.
 
 ## Login and session
 
