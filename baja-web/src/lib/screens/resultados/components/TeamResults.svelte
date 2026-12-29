@@ -17,6 +17,7 @@
 	import { site } from '#site';
 	import { groupsOfTeam, nameWithClass, overallResultados, type MenuGroup } from '#lib/screens/resultados/menu.ts';
 	import type { TeamScreen } from '#lib/screens/resultados/teamScreen.svelte.ts';
+	import { publicTeamAddress } from '#lib/screens/equipes-publicas/publicTeams.ts';
 	import CellValue from './CellValue.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Plate from './Plate.svelte';
@@ -87,6 +88,8 @@
 		{/if}
 	</div>
 </header>
+<!-- Always there, so the link pushes nothing down when it comes. -->
+<p class="every-event">{#if team.permanentTeamId !== null}<a href={publicTeamAddress(team.permanentTeamId)}>Todos os eventos desta equipe</a>{/if}</p>
 
 <!-- Fixed height, so the list under it stays put while the summary loads. -->
 <div class="summary">
@@ -197,11 +200,21 @@
 		line-height: 20px;
 	}
 
+	.every-event {
+		display: flex;
+		height: 44px;
+		font-size: 15px;
+		line-height: 44px;
+	}
+	.every-event a {
+		color: var(--link);
+	}
+
 	.summary {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 220px));
 		gap: var(--space-3);
-		margin-top: var(--space-4);
+		margin-top: var(--space-1);
 	}
 	.summary-item {
 		display: grid;

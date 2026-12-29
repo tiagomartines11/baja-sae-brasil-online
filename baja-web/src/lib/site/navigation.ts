@@ -33,6 +33,9 @@ export const eventPageAddress = (eventId: string) => `/evento?evt=${encodeURICom
 /** The results of one event. */
 export const eventResultsAddress = (eventId: string) => `${RESULTS_PATH}?evt=${encodeURIComponent(eventId)}`;
 
+/** Everything one car did in an event. */
+export const carResultsAddress = (eventId: string, carNumber: number) => `${eventResultsAddress(eventId)}&equipe=${carNumber}`;
+
 /** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 

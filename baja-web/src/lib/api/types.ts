@@ -73,6 +73,50 @@ export interface ProvaSummary {
 	lap_counted: boolean;
 }
 
+/** A car of an event, in equipes.php. Only what the app uses. */
+export interface EventTeamsAnswer {
+	teams: {
+		number: number;
+		/** Its permanent team, when that has a page on this site. */
+		permanent_team_id: number | null;
+	}[];
+}
+
+/** A permanent team: one that comes back year after year (docs/equipes.md). */
+export interface PublicTeam {
+	id: number;
+	name: string;
+	short_name: string | null;
+	active: boolean;
+	school: string;
+	school_short: string | null;
+	school_initials: string | null;
+	/** Only when the school has more than one. */
+	campus: string | null;
+	city: string;
+	/** Null outside Brazil. */
+	state: string | null;
+	country: string;
+}
+
+export interface PublicTeamInList extends PublicTeam {
+	/** How many it was in. */
+	events: number;
+	last_year: number;
+}
+
+export interface PublicTeamEvents {
+	event: { id: string; title: string; year: number; type: string; location: string | null; dates: string | null };
+	/** With the names they had there. */
+	cars: { number: number; name: string }[];
+}
+
+export interface PublicTeamAnswer {
+	team: PublicTeam & { founded: number | null; text: string | null; links: { kind: string; address: string }[] };
+	/** The latest first. */
+	events: PublicTeamEvents[];
+}
+
 export interface TeamInTable {
 	number: number;
 	name: string;

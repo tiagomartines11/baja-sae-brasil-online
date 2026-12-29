@@ -331,11 +331,40 @@ const EVENTS = {
 	}
 };
 
+/** Every car number of the site's events is one permanent team, numbered the same. */
+function permanentTeam(id) {
+	const events = Object.entries(EVENTS)
+		.filter(([eventId]) => (eventId === '97FO') === (process.env.SITE === 'formula'))
+		.map(([eventId, { teams }]) => ({ event: eventList().events.find(({ event }) => event.id === eventId).event, car: teams.find(({ number }) => number === id) }))
+		.filter(({ car }) => car);
+	if (events.length === 0) return null;
+	const { name, school, state } = events[0].car;
+	const isAbroad = id % 17 === 0;
+	return {
+		team: {
+			id, name, short_name: null, active: id % 9 !== 0, school, school_short: null, school_initials: null, campus: id % 5 === 0 ? 'Norte' : null,
+			city: 'Cidade Inventada', state: isAbroad ? null : state, country: isAbroad ? 'AR' : 'BR', founded: 1990 + (id % 30),
+			text: 'Uma equipe inventada.', links: [{ kind: 'site', address: 'https://example.org' }, { kind: 'instagram', address: 'https://example.org/instagram' }]
+		},
+		events: events.map(({ event, car }) => ({ event, cars: [{ number: id, name: car.name }] }))
+	};
+}
+
+function permanentTeams() {
+	return Array.from({ length: 120 }, (_, index) => permanentTeam(index + 1))
+		.filter((answer) => answer !== null)
+		.map(({ team: { founded: _founded, text: _text, links: _links, ...team }, events }) => ({ ...team, events: events.length, last_year: events[0].event.year }))
+		.sort((one, other) => one.name.localeCompare(other.name, 'pt-BR'));
+}
+
 function answerFor(endpoint, query) {
 	if (endpoint === 'eventos') return eventList();
+	if (endpoint === 'equipespermanentes') return { teams: permanentTeams() };
+	if (endpoint === 'equipepermanente') return permanentTeam(Number(query.get('id')));
 	const eventId = query.get('evt');
 	const event = EVENTS[eventId];
 	if (!event) return null;
+	if (endpoint === 'equipes') return { event_id: eventId, teams: event.teams.map((team) => ({ ...team, permanent_team_id: team.number })) };
 	const id = query.get('id');
 	if (eventId === '97FO') {
 		if (endpoint === 'evento') return formulaEventAnswer(eventId);

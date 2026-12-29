@@ -8,6 +8,7 @@ team coming back. The rules are in
 - [The words](#the-words)
 - [The rules](#the-rules)
 - [The cars of an event](#the-cars-of-an-event)
+- [The public pages](#the-public-pages)
 - [Who may change what](#who-may-change-what)
 - [The screens](#the-screens)
 - [The tables](#the-tables)
@@ -75,6 +76,34 @@ new car starts with in [`EventCars.php`](../baja-php/src/Baja/Equipes/EventCars.
   its cars.
 - **An old value that would be refused today** may stay, until somebody changes
   that field.
+
+## The public pages
+
+Anybody can open them, on `app.<domain>` and on Fórmula's site:
+
+| Address | What |
+|---|---|
+| `/equipes` | the teams of this site's program, with a search and filters by state and school |
+| `/equipe?id=12` | one team, and every event it was in, the latest first, with a link from each car to its results |
+
+On Baja's app, "Equipes" is the last link of the menu button's panel. Fórmula's
+site gets it (`menuLinks` in `baja-web/src/lib/sites/formula.ts`) when its teams
+are registered. In the results, the page of a car has "Todos os eventos desta
+equipe". The rules are in [`PublicTeams.php`](../baja-php/src/Baja/Equipes/PublicTeams.php):
+
+- **Only the site's own teams.** Another program's team doesn't exist there.
+- **Only events everybody sees**: those of the results' menu. A hidden event, or
+  one of the type "Outro", is not shown nor counted.
+- **A car marked as absent was not there**: not shown nor counted.
+- **A team without any such car has no page**, so a team registered for an event
+  that is still hidden doesn't give it away. An inactive team keeps its page.
+- **A car has the name it had in the event**, never the registry's.
+- **No placings.** They will come with the official results (BAJAAPP-160).
+
+The pages ask once, and don't ask again by themselves. Cloudflare keeps the
+answers for five minutes ([results-api.md](results-api.md#the-permanent-teams)),
+so a change in the registry takes up to that long to show, and as long again in a
+browser that has just asked.
 
 ## Who may change what
 
@@ -167,10 +196,32 @@ and never goes into the repository.** The tests use invented schools.
 |---|---|
 | Fields, names that are the same, what an import would do; no database | `baja-php/tests/Unit/Equipes/` |
 | The rules, who may do what, the API, the import twice, every result before and after, the migrations there and back | `baja-php/tests/Equipes/Db/`, `--testsuite equipes-db` |
-| What the screens decide | `registry.spec.ts` and `cars.spec.ts`, in `baja-web/src/lib/screens/equipes/` and `carros/` |
-| The screens, on a phone and a computer | `equipes.spec.ts` and `carros.spec.ts`, in `baja-web/tests/browser/` |
+| What the screens decide | `registry.spec.ts`, `cars.spec.ts` and `publicTeams.spec.ts`, in `baja-web/src/lib/screens/equipes/`, `carros/` and `equipes-publicas/` |
+| The screens, on a phone and a computer | `equipes.spec.ts`, `carros.spec.ts` and, on both sites, `equipes-publicas.spec.ts`, in `baja-web/tests/browser/` |
 
 ## Runbook
+
+### The public pages
+
+No migration, and nothing to change at Cloudflare: only new code, after the one
+[below](#the-registry-and-the-import). Note the version to go back to, and keep
+the image, as in its step 1. Then do its step 3 without the `rm`. Check, without
+a login:
+
+1. This prints how many teams there are, and with `FORMULA_RESULTS_DOMAIN` in
+   place of `app.<domain>`, Fórmula's:
+   ```
+   curl -s https://app.<domain>/api/resultados/equipespermanentes.php | grep -o '"last_year"' | wc -l
+   ```
+   Expected: the program's teams with a car in a public event. `0` before the
+   list is imported.
+2. `https://app.<domain>/equipes` lists them. One opens, and a car of it leads to
+   its results.
+3. From there, "Todos os eventos desta equipe" leads back.
+4. The results of the last event are as before.
+
+Going back is the code only, as in [Going back](#going-back). It loses nothing:
+these pages write nothing.
 
 ### The cars of an event
 
