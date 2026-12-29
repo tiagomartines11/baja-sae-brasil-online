@@ -11,7 +11,9 @@ use Baja\Configuracao\ConfigSaver;
 use Baja\Configuracao\ConfigStore;
 use Baja\Configuracao\ConfigValidator;
 use Baja\Configuracao\Draft;
+use Baja\Configuracao\Mark;
 use Baja\Configuracao\Problem;
+use Baja\Configuracao\ProvaPreview;
 use Baja\Configuracao\SaveResult;
 use Baja\Configuracao\StoredConfig;
 use Baja\Configuracao\WhatChanges;
@@ -157,6 +159,7 @@ final class ConfigEndpoints
             'event' => self::event($config->eventId),
             'event_provas' => $config->kind === ConfigKind::Resultado ? self::provas($config->eventId) : [],
             'problems' => self::problems(ConfigValidator::problems($shown, $config)),
+            'preview' => $config->kind === ConfigKind::Prova ? ProvaPreview::of($shown, null, null) : null,
             'backups' => Backups::read($stored->backups)->all(),
             'history' => ConfigHistory::lines($config->kind, $config->eventId, $config->id),
             'changed_elsewhere' => ConfigHistory::changedElsewhere($stored),
@@ -195,7 +198,7 @@ final class ConfigEndpoints
             // Said now rather than after the admin has read what would change.
             return $body['version'] !== null && $body['version'] !== $stored->version
                 ? self::answer(SaveResult::CONFLICT, [], $stored)
-                : self::check($draft, $stored->config, $body['changes'], $request);
+                : self::check($draft, $stored->config, $body, $request);
         }
         if ($body['action'] !== 'save') {
             return self::backup($stored, $draft, $body);
@@ -212,13 +215,19 @@ final class ConfigEndpoints
     {
         $body = self::checked($request->body, ['check', 'create']);
         $eventId = $request->query['evt'];
-        if (!is_string($body['id']) || preg_match(self::NEW_ID, $body['id']) !== 1) {
+        // The editor checks while somebody types, also before the code was chosen.
+        $isUnnamed = $body['action'] === 'check' && $body['id'] === null;
+        if (!$isUnnamed && (!is_string($body['id']) || preg_match(self::NEW_ID, $body['id']) !== 1)) {
             throw ApiError::invalidFields(['id' => 'Use de 1 a 3 letras maiúsculas ou números, sem acento.']);
         }
         $source = $body['copied_from'] === null ? null : self::source($kind, $body['copied_from'], $request);
-        $draft = self::typed($kind, $eventId, $kind === ConfigKind::Resultado ? $eventId . '_' . $body['id'] : $body['id'], $body);
+        $draft = self::typed($kind, $eventId, match (true) {
+            $isUnnamed => '',
+            $kind === ConfigKind::Resultado => $eventId . '_' . $body['id'],
+            default => $body['id'],
+        }, $body);
         if ($body['action'] === 'check') {
-            return self::check($draft, $source?->config, false, $request);
+            return self::check($draft, $source?->config, $body, $request);
         }
         return self::result(self::saver($request, $body)->create($draft, $source));
     }
@@ -239,17 +248,22 @@ final class ConfigEndpoints
         return ConfigStore::read($kind, $eventId, $id) ?? throw ApiError::forbidden();
     }
 
-    /** @return array<string, mixed> schema ConfigAnswer */
-    private static function check(Draft $draft, ?Draft $baseline, bool $withChanges, Request $request): array
+    /**
+     * @param array<string, mixed> $body checked()
+     * @return array<string, mixed> schema ConfigAnswer
+     */
+    private static function check(Draft $draft, ?Draft $baseline, array $body, Request $request): array
     {
         $problems = ConfigValidator::problems($draft, $baseline);
         $changes = null;
-        if ($withChanges && $draft->kind !== ConfigKind::Menu && self::canBeWorkedOut($problems)) {
+        if ($body['changes'] && $draft->kind !== ConfigKind::Menu && self::canBeWorkedOut($problems)) {
             $user = $request->caller()->user;
             $changes = WhatChanges::of($draft, (string) $user->getUsername(), static fn(string $provaId): bool => $provaId === $draft->id
                 || Authorization::can($user, Permission::PROVA_CONFIGURE, ScopeNode::prova($draft->eventId, $provaId)));
         }
-        return self::answer('checked', $problems, changes: $changes);
+        $preview = $body['preview'] === null || $draft->kind !== ConfigKind::Prova ? null
+            : ProvaPreview::of($draft, $body['preview']['car'] ?? null, $body['preview']['values'] ?? null);
+        return self::answer('checked', $problems, changes: $changes, preview: $preview);
     }
 
     /**
@@ -310,7 +324,7 @@ final class ConfigEndpoints
      * @param ?StoredConfig $stored what is stored now, when the app has to show it
      * @return array<string, mixed> schema ConfigAnswer
      */
-    private static function answer(string $result, array $problems, ?StoredConfig $stored = null, ?array $changes = null, bool $recalculated = true): array
+    private static function answer(string $result, array $problems, ?StoredConfig $stored = null, ?array $changes = null, bool $recalculated = true, ?array $preview = null): array
     {
         $conflict = null;
         if ($result === SaveResult::CONFLICT) {
@@ -321,6 +335,7 @@ final class ConfigEndpoints
             'result' => $result,
             'problems' => self::problems($problems),
             'changes' => $changes,
+            'preview' => $preview,
             'conflict' => $conflict,
             'page' => in_array($result, [SaveResult::SAVED, SaveResult::UNCHANGED], true) ? self::page($stored) : null,
             'recalculated' => $recalculated,
@@ -337,7 +352,7 @@ final class ConfigEndpoints
     {
         $name = trim((string) $body['name']);
         $wrong = [];
-        if ($kind !== ConfigKind::Menu && in_array($body['action'], ['check', 'save', 'create'], true) && $name !== $storedName) {
+        if ($id !== '' && $kind !== ConfigKind::Menu && in_array($body['action'], ['check', 'save', 'create'], true) && $name !== $storedName) {
             if ($name === '' || mb_strlen($name) > 45) {
                 $wrong['name'] = 'Dê um nome com até 45 letras.';
             } elseif (mb_convert_encoding((string) mb_convert_encoding($name, 'Windows-1252', 'UTF-8'), 'UTF-8', 'Windows-1252') !== $name) {
@@ -358,7 +373,7 @@ final class ConfigEndpoints
      */
     private static function checked(array $body, array $actions): array
     {
-        $body += ['id' => null, 'name' => '', 'provas' => [], 'text' => '', 'version' => null, 'changes' => false, 'reason' => null, 'restored' => null, 'backup' => null, 'copied_from' => null];
+        $body += ['id' => null, 'name' => '', 'provas' => [], 'text' => '', 'version' => null, 'changes' => false, 'reason' => null, 'restored' => null, 'backup' => null, 'copied_from' => null, 'preview' => null];
         $isText = static fn(mixed $value, int $most): bool => is_string($value) && mb_check_encoding($value, 'UTF-8') && mb_strlen($value) <= $most;
         $right = [
             'action' => in_array($body['action'] ?? null, $actions, true),
@@ -373,6 +388,7 @@ final class ConfigEndpoints
             'restored' => $body['restored'] === null || $isText($body['restored'], Backups::LONGEST_NAME),
             'backup' => $body['backup'] === null || $isText($body['backup'], 200),
             'copied_from' => $body['copied_from'] === null || is_array($body['copied_from']),
+            'preview' => $body['preview'] === null || self::isPreview($body['preview']),
         ];
         $wrong = array_diff_key($body, $right) + array_filter($right, static fn(bool $isRight): bool => !$isRight);
         if ($wrong !== []) {
@@ -380,6 +396,18 @@ final class ConfigEndpoints
         }
         $body['reason'] = trim((string) $body['reason']) === '' ? null : trim($body['reason']);
         return $body;
+    }
+
+    /** The car to work out, and the numbers to try, as the judge's form would send them. */
+    private static function isPreview(mixed $sent): bool
+    {
+        if (!is_array($sent) || array_diff_key($sent, ['car' => 0, 'values' => 0]) !== []) {
+            return false;
+        }
+        ['car' => $car, 'values' => $values] = $sent + ['car' => null, 'values' => null];
+        return ($car === null || (is_int($car) && $car >= 0 && $car <= 999999))
+            && ($values === null || (is_array($values) && array_filter($values, static fn(mixed $value): bool => !is_string($value)
+                && !(is_array($value) && array_is_list($value) && array_filter($value, static fn(mixed $item): bool => !is_string($item)) === [])) === []));
     }
 
     /**
@@ -394,6 +422,9 @@ final class ConfigEndpoints
             'where' => $problem->where,
             'message' => $problem->message,
             'line' => $problem->line,
+            'paths' => $problem->paths,
+            'marks' => array_map(static fn(Mark $mark): array => ['start' => $mark->start, 'length' => $mark->length], $problem->marks),
+            'suggestion' => $problem->suggestion,
             'blocks' => $problem->blocks(),
             'is_new' => $problem->isNew,
         ], $problems);

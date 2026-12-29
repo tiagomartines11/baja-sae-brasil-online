@@ -7,22 +7,32 @@
 	import { browser } from '$app/env';
 	import { siblingSite } from '#lib/site/siblingSites.ts';
 	import type { Kind, Problem } from './configApi.ts';
+	import type { Ask } from './liveCheck.svelte.ts';
+	import ProvaEditor from './ProvaEditor.svelte';
+	import type { Preview } from './provaModel.ts';
 	import JsonEditor from './JsonEditor.svelte';
 	import Problems from './Problems.svelte';
 
 	let {
 		event,
 		kind,
+		id: code,
 		name = $bindable(),
 		provas = $bindable(),
 		text = $bindable(),
 		eventProvas,
 		problems,
+		checkedText,
 		note,
-		nameError
+		nameError,
+		preview,
+		ask,
+		onlive
 	}: {
 		event: string;
 		kind: Kind;
+		/** Null for a new one. */
+		id: string | null;
 		name: string;
 		provas: string[];
 		text: string;
@@ -30,13 +40,21 @@
 		eventProvas: { id: string; name: string }[];
 		/** Null before the first check. */
 		problems: Problem[] | null;
+		/** The text they are about. */
+		checkedText: string | null;
 		note: string;
 		nameError: string;
+		/** For a prova: what the editor shows next to it, and how it asks while somebody types. */
+		preview: Preview | null;
+		ask: Ask;
+		onlive: (problems: Problem[], text: string) => void;
 	} = $props();
 
 	let editor = $state<JsonEditor>();
+	let provaEditor = $state<ProvaEditor>();
+	const oldPages = $derived(`${siblingSite('juiz', browser ? window.location : null)}/${event}`);
 	/** The help on what each config may have, which the old pages use too. */
-	const help = $derived(`${siblingSite('juiz', browser ? window.location : null)}/${event}/ajuda_${kind}.php`);
+	const help = $derived(`${oldPages}/ajuda_${kind}.php`);
 	const id = $props.id();
 
 	/** Kept in the list after being unticked, so that no choice disappears under the pointer. */
@@ -55,11 +73,14 @@
 		provas = isOn ? [...provas, prova] : provas.filter((one) => one !== prova);
 	}
 
-	export function goToLine(line: number) {
-		editor?.goToLine(line);
+	const goToLine = (line: number) => editor?.goToLine(line);
+	export function goToProblem(problem: Problem) {
+		if (provaEditor) provaEditor.goToProblem(problem);
+		else if (problem.line !== null) goToLine(problem.line);
 	}
 	export function focusText() {
-		editor?.focus();
+		if (provaEditor) void provaEditor.focusText();
+		else editor?.focus();
 	}
 </script>
 
@@ -82,10 +103,25 @@
 		{/if}
 	</div>
 {/if}
-<div class="work">
-	<div class="text"><JsonEditor bind:this={editor} bind:text problems={problems ?? []} describedBy="{id}-summary" /></div>
-	<div class="found"><Problems {problems} {note} summaryId="{id}-summary" online={goToLine} /></div>
-</div>
+{#if kind === 'prova'}
+	<ProvaEditor
+		bind:this={provaEditor}
+		bind:text
+		{problems}
+		{checkedText}
+		{note}
+		{preview}
+		{ask}
+		{onlive}
+		summaryId="{id}-summary"
+		countingPage={code === null ? null : `${oldPages}/contagem.php?p=${code}`}
+	/>
+{:else}
+	<div class="work">
+		<div class="text"><JsonEditor bind:this={editor} bind:text problems={problems ?? []} describedBy="{id}-summary" /></div>
+		<div class="found"><Problems {problems} {note} summaryId="{id}-summary" online={goToLine} /></div>
+	</div>
+{/if}
 <p class="hint"><a href={help} target="_blank" rel="noopener">Ajuda: o que pode ter no texto</a> (abre em outra aba)</p>
 <p class="hint">O banco de dados guarda os itens de cada {'{ }'} em uma ordem dele, então ao reabrir eles podem estar em outra ordem. O resultado é o mesmo.</p>
 

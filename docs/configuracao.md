@@ -9,7 +9,8 @@ An event has three kinds of config, each one a JSON text in the database:
 | menu | `evento.menu` | the menu of the results site |
 
 The app's editor (`https://app.<domain>/configurar?evt=26BR`) shows the text
-with numbered lines. The old pages (`prova.php`, `resultado.php`, `evento.php`)
+with numbered lines, and a prova also as fields and formulas
+([below](#the-prova-editor)). The old pages (`prova.php`, `resultado.php`, `evento.php`)
 still work and stay as they were: they check less, and know nothing of versions
 or of the history. They will be retired one by one.
 
@@ -19,6 +20,74 @@ their own: [evento.md](evento.md).
 What may be written in each config is explained on the help pages
 (`ajuda_prova.php`, `ajuda_resultado.php`, `ajuda_menu.php`), which the editor
 links to.
+
+## The prova editor
+
+Three views of ONE text (`baja-web/src/lib/screens/configurar/ProvaEditor.svelte`):
+
+| View | For |
+|---|---|
+| Campos | what the judge fills in: fields, options, repeated groups, their order |
+| Fórmulas | "1. Contas de cada carro" (`vars`), "2. Comparar os carros" (`min_max`), "3. Pontos" (`pontos`) |
+| JSON | everything |
+
+The text is the only thing that is kept. "Campos" and "Fórmulas" are drawn from
+it, and each change there replaces its own piece of it (`provaModel.ts`), never
+the whole. So what these two do not show stays as it was, and they say what that
+is, with a link to its line: `type`, `posicoes`, the brackets, a name the
+software does not know. A bracket opens in the JSON. While the JSON has a
+mistake, or the same name twice, the other two are locked and say which line.
+"Desfazer" works for all three.
+
+### What is next to it
+
+While somebody types, the app asks the server half a second after the last
+letter (`check` with `preview`, [app-api.yaml](app-api.yaml)). One answer has:
+
+- **Tela do juiz**: the form of the score screens themselves, with one car's
+  score. Other numbers can be typed to try. Nothing there is saved.
+- **Conta**: that car's formulas in the order they are worked out, with the
+  numbers in the place of the names. It is the calculation of a judge's save,
+  listened to (`Baja\Configuracao\CarSteps`), not a second one.
+- **Problemas**: what a save would say.
+
+With the largest prova of the seed (22BR_APD) an answer takes about 0.15 s.
+What is being typed always runs in the safe engine, whichever the site uses
+([formula-engine.md](formula-engine.md)).
+
+### Help for writing a formula
+
+- **Where it is wrong** is marked in the formula: the mistake in the writing, a
+  name that does not exist (everywhere it is written), or the part that failed
+  while it ran, such as a divisor that was zero. That last one is found by
+  working the pieces of the formula out again, one by one, only after it failed
+  (`Baja\Formula\FailedPart`).
+- For a name that does not exist, the closest one is offered. With two just as
+  close (`$T_7`, where there are `$T_1` to `$T_6`) none is.
+- **What it gives**: for the chosen car, and over all of them, "38 carros: de 0
+  a 30 · 2 sem valor · 1 com erro". Pressing "sem valor" or "com erro" shows one
+  of those cars in "Conta"; pressing again, the next one.
+- Two results get a note there, and stop nothing: **points below zero**, right
+  for a penalty and wrong for the rest; and **points for a car without a value**.
+  The second means that every value of "2. Comparar os carros" the formula reads
+  is empty. To PHP an empty value is smaller than any time, so
+  `$T <= $Tmin ? 100 : 0` gives 100 to a car that did not run; ask first, as in
+  `$T > 0 && ...`.
+- **`$`** opens the names that can be used there, with what each is and its
+  value for the chosen car. Arrows, Enter or Tab to choose, Esc to close.
+- **Fórmulas prontas**: nine common calculations. The person answers a few
+  questions and gets a formula like any other; nothing remembers where it came
+  from. In all of them, a car without a value, or with 9999, gets no points, and
+  nothing is divided by zero.
+
+### Changing a code or a name
+
+Formulas, resultados and scores know a field by its code. So before one changes,
+is removed or repeats fewer times, a window says which formulas and resultados
+use it, and how many cars have a score in it (`Baja\Configuracao\NameUses`). The
+formulas of the same prova can be changed together. **Resultados, brackets and
+scores never are**: a score stays under the old code, and is seen again if the
+code comes back.
 
 ## What a save does
 
@@ -130,6 +199,9 @@ and could be saved again as it is, and lists the errors already stored.
 
 ## What is only on the old pages
 
+In the app a prova's `type`, its `posicoes` and a bracket are changed in the JSON
+view. These are not in the app at all:
+
 Deleting a prova or a resultado; cloning an event; creating and deleting
 events; the event's own data (title, dates, status, spoilers...); "Refresh
 Pontos" without a save; the settings of the lap counting; the brackets.
@@ -142,9 +214,13 @@ Pontos" without a save; the settings of the lap counting; the brackets.
 | opening, saving, conflicts, history, permissions | `tests/Prova/Db/ConfigApiTest.php` |
 | the preview is what the save does | `tests/Prova/Db/ConfigChangesTest.php` |
 | every config of the seed is saved as it was | `tests/Prova/Db/ConfigSeedTest.php` |
-| the screens, on a phone and a computer | `baja-web/tests/browser/configurar.spec.ts` |
+| the screens, on a phone and a computer | `baja-web/tests/browser/configurar.spec.ts` and `configurar-prova.spec.ts` |
+| "Conta" is what a judge's save gives; who may see it | `tests/Prova/Db/ProvaPreviewTest.php` |
+| the part of a formula that failed | `tests/Unit/Formula/FailedPartTest.php` |
+| what the ready-made formulas are worth | `tests/fixtures/ready-formulas.json`, read by `ReadyFormulasTest.php` and `readyFormulas.spec.ts` |
+| every prova of the seed opens, and each change touches only its own piece | `baja-web/src/lib/screens/configurar/provaSeed.spec.ts` |
 
-## Runbook
+## Runbook 1: the editor
 
 It needs both runbooks of [notas.md](notas.md) done, and works the same way:
 the same `dc` and `BRANCH`, all commands from `baja-infra/`, and **the migration
@@ -210,3 +286,56 @@ dc build baja-web && dc up -d baja-web
 
 Leave the table: the old code does not use it. `migration:down`, as in runbook
 1, erases the history for good; the configs themselves are not touched.
+
+## Runbook 2: fields and formulas
+
+It needs runbook 1 done. It has **no migration of its own** and changes nothing
+in the database, nor any old page. The same `dc` and `BRANCH`, all commands from
+`baja-infra/`. First on staging, then in production.
+
+If the same `git pull` brings other work with migrations
+(`git diff --stat HEAD "origin/$BRANCH" -- ../baja-php/generated-migrations`),
+the runbooks of that work come first.
+
+**1. Back up**, and note the version to go back to, as in runbook 1, step 1.
+
+**2. The new code, and the app built from it.** PHP first: the app of before
+works with the new PHP, but not the other way round.
+
+```
+git pull
+dc build baja-web && dc up -d baja-web
+dc exec -T baja-app php scripts/config-open-check.php; echo "exit $?"
+```
+
+Expected: the same list of old errors as in runbook 1, `N configs checked, 0
+would not be saved as they are.` and `exit 0`.
+
+**3. Try it**, in an event that is not running, as somebody who manages it.
+Nothing is stored until the last window:
+
+| Do | Expected |
+|---|---|
+| Open a prova with scores | "Campos", the list of fields, and "Tela do juiz" with one car's score. Above, "Tipo: ..." |
+| "Fórmulas", and a formula of "3. Pontos" | "Escrita certa", the car's points and "N carros: de ... a ..." |
+| Compare the car's points with the published ones | The same |
+| Type ` + $` at the end | A list of names, each with a value |
+| Esc, then type `X` | "$X não existe...", and `$X` marked in the formula |
+| "Desfazer" until it is grey | "Escrita certa", and no "Há mudanças que ainda não foram salvas." |
+| "Campos", change a field's code and press Enter | A window with who uses it. Enter again: nothing changed |
+| Change a field's name, "Conferir e salvar" | The old and the new text, and "Nenhum ponto e nenhum resultado muda." |
+| "Salvar", then open the prova on the old page | The new name. Put it back the same way |
+
+If the car's points are not the published ones, the prova was last worked out by
+an older version of the software; "Conferir e salvar" would list them. Do not
+save it in an event that has already ended.
+
+**Going back.** What was saved is an ordinary config, for the old pages and for
+the editor of before:
+
+```
+git checkout THE_VERSION_OF_STEP_1
+dc build baja-web && dc up -d baja-web
+```
+
+Expected: "Configurar" opens a prova as text only. Nothing else has to be undone.

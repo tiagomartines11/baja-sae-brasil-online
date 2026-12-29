@@ -12,7 +12,7 @@ namespace Baja\Formula\Syntax;
  *   text    as written in the formula
  *   value   NUMBER: the int or float; STRING: the text, escapes worked
  *           out; TEMPLATE: the parts of a "..." with variables in it
- *           (strings, and ['variable' => NAME]); VARIABLE: the name,
+ *           (strings, and ['variable' => NAME, 'offset' => its own]); VARIABLE: the name,
  *           without "$"; NAME: as written, without a leading "\"
  *   offset  where it starts, in bytes from 0
  */

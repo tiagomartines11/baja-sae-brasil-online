@@ -178,11 +178,16 @@ class Input extends BaseInput
 
     /**
      * Sets the engine (or, with null, goes back to the configured one).
-     * For the corpus comparison and the tests; the pages never call it.
+     * For the corpus comparison, the config editors and the tests; the pages
+     * never call it.
+     *
+     * @return ?FormulaEngine the one it had, for whoever has to put it back
      */
-    public static function setFormulaEngine(?FormulaEngine $engine): void
+    public static function setFormulaEngine(?FormulaEngine $engine): ?FormulaEngine
     {
+        $before = self::$formulaEngine;
         self::$formulaEngine = $engine;
+        return $before;
     }
 
     public static function solveFormula($vars, $formula) {

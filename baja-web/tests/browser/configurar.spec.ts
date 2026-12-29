@@ -6,6 +6,10 @@
  * test changes provas no other test touches. In every prova cars 1 to 4 have
  * 100, 50, 33.33 and 25 points.
  *
+ * What is the same for the three kinds of config is here, with the text itself:
+ * of a prova, that is the view "JSON". Its "Campos" and "Fórmulas" are tested in
+ * configurar-prova.spec.ts.
+ *
  * What is an error, and what a save does to the points, is tested with the
  * database (baja-php/tests/Prova/Db/Config*Test.php). fixtures.ts makes
  * every test here fail when something on the page moves by itself.
@@ -26,6 +30,13 @@ const status = (page: Page) => page.locator('.save p[role=status]');
 const check = (page: Page) => page.getByRole('button', { name: 'Conferir e salvar' });
 const dialog = (page: Page) => page.getByRole('dialog');
 
+/** Opens a prova at its text. */
+async function openText(page: Page, where: string) {
+	await page.goto(where);
+	await showText(page);
+}
+const showText = (page: Page) => page.getByRole('button', { name: 'JSON', exact: true }).click();
+
 /** Changes a part of the text as somebody who types would. */
 async function replaceInText(page: Page, from: string, to: string) {
 	const before = await text(page).inputValue();
@@ -45,6 +56,7 @@ test('from Início to a saved formula, seeing first what it changes', async ({ p
 	await page.getByRole('link', { name: 'Configurar provas, resultados e menu' }).click();
 	await page.getByRole('link', { name: `Prova ${prova}` }).click();
 	await expect(page.getByRole('heading', { name: `Prova ${prova}` })).toBeVisible();
+	await showText(page);
 	await expect(page.getByRole('heading', { name: 'Nenhum problema' })).toBeVisible();
 	const place = await placeOf(check(page));
 
@@ -74,6 +86,7 @@ test('from Início to a saved formula, seeing first what it changes', async ({ p
 
 	// Opened again, it is what was saved.
 	await page.reload();
+	await showText(page);
 	await expect(text(page)).toHaveValue(/PTS_A\d\d": "\$T"/);
 	await expect(page.getByRole('heading', { name: '1 aviso' })).toBeVisible();
 	expect(await marked()).toContain('$NADA');
@@ -81,7 +94,7 @@ test('from Início to a saved formula, seeing first what it changes', async ({ p
 
 test('a mistake is shown on its line, and nothing is saved', async ({ page }, info) => {
 	await logIn(page, admin(info, 1));
-	await page.goto(address('prova', provaFor(info, 2)));
+	await openText(page, address('prova', provaFor(info, 2)));
 	const lines = (await text(page).inputValue()).split('\n');
 	const formula = lines.findIndex((line) => line.includes('ROUND(')) + 1;
 	const place = await placeOf(text(page));
@@ -102,7 +115,8 @@ test('a mistake is shown on its line, and nothing is saved', async ({ page }, in
 	expect(await placeOf(text(page))).toEqual(place);
 
 	await replaceInText(page, '/ / $T', '/ $T');
-	await expect(list).toContainText('O texto mudou depois desta conferência.');
+	// It is checked while the person types, too.
+	await expect(page.getByRole('heading', { name: 'Nenhum problema' })).toBeVisible();
 	await check(page).click();
 	await expect(dialog(page)).toContainText('Você não mudou nada.');
 	await expect(dialog(page).getByRole('button', { name: 'Salvar' })).toHaveCount(0);
@@ -112,7 +126,7 @@ test('a mistake is shown on its line, and nothing is saved', async ({ page }, in
 
 test('two formulas that need each other are refused by name', async ({ page }, info) => {
 	await logIn(page, admin(info, 1));
-	await page.goto(address('prova', provaFor(info, 3)));
+	await openText(page, address('prova', provaFor(info, 3)));
 	await replaceInText(page, '"pontos": {', '"pontos": {\n"IDA": "$VOLTA + 1",\n"VOLTA": "$IDA + 1",');
 	await check(page).click();
 	await expect(status(page)).toContainText('Nada foi salvo');
@@ -124,10 +138,10 @@ test('two admins on the same config: the second sees both texts before anything 
 	const other = await (await browser.newContext({ baseURL: 'http://app.baja.local' })).newPage();
 	await logIn(other, admin(info, 3));
 	await logIn(page, admin(info, 2));
-	await page.goto(address('prova', prova));
+	await openText(page, address('prova', prova));
 	await replaceInText(page, 'Tempo [s]', 'Tempo em segundos');
 
-	await other.goto(address('prova', prova));
+	await openText(other, address('prova', prova));
 	await other.getByLabel('Nome', { exact: true }).fill('Nome do outro');
 	await check(other).click();
 	await saveInReview(other);
@@ -146,6 +160,7 @@ test('two admins on the same config: the second sees both texts before anything 
 	await check(page).click();
 	await saveInReview(page);
 	await other.reload();
+	await showText(other);
 	await expect(text(other)).toHaveValue(/Tempo em segundos/);
 	await expect(other.getByLabel('Nome', { exact: true })).toHaveValue('Nome do outro');
 	await other.context().close();
@@ -154,7 +169,7 @@ test('two admins on the same config: the second sees both texts before anything 
 test('a save on the old page is noticed', async ({ page }, info) => {
 	const prova = provaFor(info, 5);
 	await logIn(page, admin(info, 2));
-	await page.goto(address('prova', prova));
+	await openText(page, address('prova', prova));
 	await page.getByLabel('Nome', { exact: true }).fill('Pelo editor');
 
 	const old = await page.context().newPage();
@@ -193,7 +208,7 @@ test('a finished event asks why, each time', async ({ page }, info) => {
 test('backups: one with a name, and going back to a version', async ({ page }, info) => {
 	const prova = provaFor(info, 6);
 	await logIn(page, admin(info, 3));
-	await page.goto(address('prova', prova));
+	await openText(page, address('prova', prova));
 	const first = await text(page).inputValue();
 	await page.getByRole('button', { name: 'Backups' }).click();
 	await expect(dialog(page)).toContainText('Nenhum backup ainda');
@@ -223,9 +238,10 @@ test('a copy of a prova, and a new resultado that reads it', async ({ page }, in
 	const own = info.project.name === 'celular' ? 'C1' : 'C2';
 	const prova = provaFor(info, 7);
 	await logIn(page, admin(info, 3));
-	await page.goto(address('prova', prova));
+	await openText(page, address('prova', prova));
 	await page.getByRole('link', { name: 'Fazer uma cópia' }).click();
 	await expect(page.getByRole('heading', { name: 'Nova prova' })).toBeVisible();
+	await showText(page);
 	await expect(text(page)).toHaveValue(new RegExp(`PTS_${prova}`));
 
 	// A code that is taken.
@@ -255,7 +271,7 @@ test('a copy of a prova, and a new resultado that reads it', async ({ page }, in
 
 test('leaving with something typed asks first', async ({ page }, info) => {
 	await logIn(page, admin(info, 1));
-	await page.goto(address('prova', provaFor(info, 8)));
+	await openText(page, address('prova', provaFor(info, 8)));
 	await page.getByLabel('Nome', { exact: true }).fill('Ainda não salvo');
 	const questions: string[] = [];
 	page.once('dialog', (question) => (questions.push(question.message()), void question.dismiss()));
@@ -271,28 +287,31 @@ test('leaving with something typed asks first', async ({ page }, info) => {
 test('the keyboard alone: change, find the mistake, correct it, save', async ({ page }, info) => {
 	await logIn(page, admin(info, 2));
 	await page.goto(address('prova', provaFor(info, 9)));
-	await expect(text(page)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'JSON', exact: true })).toBeVisible();
 	const focused = page.locator(':focus');
-	const goTo = async (name: string | RegExp) => {
-		for (let press = 0; press < 30; press++) {
-			await page.keyboard.press('Tab');
-			if ((await focused.count()) > 0 && name === (await focused.evaluate((element) => element.id && element.tagName === 'TEXTAREA' ? 'text' : element.textContent?.trim()))) return;
+	const goTo = async (name: string, key: 'Tab' | 'Shift+Tab' = 'Tab') => {
+		for (let press = 0; press < 40; press++) {
+			await page.keyboard.press(key);
+			const at = (await focused.count()) > 0 && (await focused.evaluate((element) => (element.tagName === 'TEXTAREA' ? 'text' : element.tagName === 'INPUT' ? 'name' : element.textContent?.trim())));
+			if (name === at) return;
 		}
-		throw new Error(`Tab never reached ${name}`);
+		throw new Error(`${key} never reached ${name}`);
 	};
+	await goTo('JSON');
+	await page.keyboard.press('Enter');
 	await goTo('text');
 	await page.keyboard.press('Control+Home');
 	await page.keyboard.type('x');
-	await goTo('Conferir e salvar');
+	await goTo('Conferir e salvar', 'Shift+Tab');
 	await page.keyboard.press('Enter');
 	await expect(status(page)).toContainText('Nada foi salvo');
 	await expect(text(page)).toBeFocused(); // on the line with the mistake
 	await page.keyboard.press('Control+Home');
 	await page.keyboard.press('Delete');
-	await page.keyboard.press('Shift+Tab');
+	await goTo('name', 'Shift+Tab');
 	await page.keyboard.press('Control+A');
 	await page.keyboard.type('Pelo teclado');
-	await goTo('Conferir e salvar');
+	await goTo('Conferir e salvar', 'Shift+Tab');
 	await page.keyboard.press('Enter');
 	await expect(dialog(page)).toContainText('Pelo teclado');
 	await goTo('Salvar');
@@ -303,7 +322,7 @@ test('the keyboard alone: change, find the mistake, correct it, save', async ({ 
 
 test('typing on while the check is on its way, and losing the connection in a save', async ({ page }, info) => {
 	await logIn(page, admin(info, 3));
-	await page.goto(address('prova', provaFor(info, 10)));
+	await openText(page, address('prova', provaFor(info, 10)));
 	const name = page.getByLabel('Nome', { exact: true });
 	await name.fill('Primeiro');
 	let answerNow = () => {};

@@ -70,6 +70,46 @@ final class ParserTest extends TestCase
         $this->assertSame([Node::BINARY, '*'], [$plus->children[1]->kind, $plus->children[1]->value]);
     }
 
+    /**
+     * The editor marks the wrong part of a formula, so each piece knows where
+     * it is written. Here every place is turned back into its text.
+     */
+    public function testItKnowsWhereEachNameIsWritten(): void
+    {
+        $formula = '$Segurança + ROUND($B) . "x $B" . isset($B)';
+
+        $written = array_map(fn(array $places) => array_map(fn(int $at) => substr($formula, $at, 3), $places), Parser::parse($formula)->places);
+
+        $this->assertSame(['Segurança' => ['$Se'], 'B' => ['$B)', '$B"', '$B)']], $written);
+    }
+
+    /** With the brackets around it, when it has them. */
+    public function testItKnowsWhereEachPieceBeginsAndEnds(): void
+    {
+        $formula = '($A + 1) / max($B , 2)[0] ';
+        $text = fn(Node $piece): string => substr($formula, $piece->from, $piece->to - $piece->from);
+
+        $divided = Parser::parse($formula)->root;
+
+        $this->assertSame('($A + 1) / max($B , 2)[0]', $text($divided));
+        $this->assertSame(['($A + 1)', 'max($B , 2)[0]'], array_map($text, $divided->children));
+        $this->assertSame(['$A', '1'], array_map($text, $divided->children[0]->children));
+        $this->assertSame(['max($B , 2)', '0'], array_map($text, $divided->children[1]->children));
+    }
+
+    /** What is wrong, to be marked. Nothing when something is missing at the end. */
+    public function testAMistakeSaysHowLongItIs(): void
+    {
+        foreach (['ROUND($X,, 2)' => ',', '$X + system(1)' => 'system', '08 + 1' => '08', '$X & 1' => '&', '$X ' => null, '"a {$b}"' => '{$', "1 + 'aberto" => "'", 'ROUND($X' => ''] as $formula => $wrong) {
+            try {
+                Parser::parse($formula);
+                $this->assertNull($wrong, $formula);
+            } catch (FormulaSyntaxError $error) {
+                $this->assertSame($wrong, substr($formula, $error->offset, $error->length), $formula);
+            }
+        }
+    }
+
     /** A mistake says what and where, counting characters (not bytes) from 1. */
     public function testMistakesSayWhere(): void
     {
