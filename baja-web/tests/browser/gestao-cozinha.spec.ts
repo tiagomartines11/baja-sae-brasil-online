@@ -13,7 +13,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, slowAnswers } from './volunteers';
+import { accountOf, openAs, slowAnswers, told } from './volunteers';
 
 const KITCHEN = '/gestao/cozinha';
 const eventPicker = (page: Page) => page.getByRole('combobox', { name: 'Evento', exact: true });
@@ -107,7 +107,9 @@ test('the list as a text for WhatsApp, for whoever cooks and does not log in', a
 	const chat = page.locator('#chat');
 	await chat.focus();
 	await page.keyboard.press('Control+V');
-	await expect(chat).toHaveValue(/Copiado em \d\d\/\d\d às \d\d:\d\d\n\nsex\., 26\/02: 3 pessoas\n- Vegana: 1\n/);
+	// The made-up event is always as many days ahead of today: its date is another one tomorrow.
+	const [, month, day] = told.firstDay.split('-');
+	await expect(chat).toHaveValue(new RegExp(`Copiado em \\d\\d/\\d\\d às \\d\\d:\\d\\d\\n\\n\\S+, ${day}/${month}: 3 pessoas\\n- Vegana: 1\\n`));
 	await expect(chat).toHaveValue(/Ainda sem dia definido: 1 pessoa\n- Não respondeu: 1\n/);
 	await expect(chat).not.toHaveValue(/Nara|Otto|Pilar|Quico/);
 });
