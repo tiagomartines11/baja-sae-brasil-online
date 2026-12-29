@@ -537,7 +537,7 @@
 		<div class="views panels" role="group" aria-label="Ao lado da configuração">
 			<button type="button" aria-pressed={panel === 'juiz'} onclick={() => (panels[view] = 'juiz')}>Tela do juiz</button>
 			<button type="button" aria-pressed={panel === 'conta'} onclick={() => (panels[view] = 'conta')}>Conta</button>
-			<button type="button" aria-pressed={panel === 'problemas'} onclick={() => (panels[view] = 'problemas')}>Problemas{problems === null ? '' : ` (${problems.length})`}</button>
+			<button type="button" aria-pressed={panel === 'problemas'} onclick={() => (panels[view] = 'problemas')}>Problemas <span class="count">{problems === null ? '' : `(${problems.length})`}</span></button>
 		</div>
 		{#if panel === 'problemas'}
 			<div class="fill"><Problems {problems} {note} {summaryId} online={goToLine} onmark={goToMark} /></div>
@@ -550,22 +550,28 @@
 				<button type="button" class="button" disabled={!isTrying} onclick={stopTrying}>Notas do carro</button>
 			</div>
 			<p class="nothing">Nada daqui é salvo.{isTrying ? ' A conta usa os números que você digitou.' : ''}</p>
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="fill scrolls" tabindex="0" role="group" aria-label={panel === 'juiz' ? 'Tela do juiz' : 'Conta'}>
-				{#if live.preview === null}
-					<p>{lock === '' ? 'Ainda não há o que mostrar.' : lock}</p>
-				{:else if live.preview.form === null}
-					<p>A tela do juiz aparece quando cada campo tiver código, nome e tipo, e os de escolha tiverem opções.</p>
-				{:else if panel === 'juiz'}
-					{#if form.kind === 'rolling'}
-						<p>{car === null || car.entries.length === 0 ? 'Este carro não tem lançamentos.' : `Este carro tem ${count(car.entries.length, 'lançamento', 'lançamentos')}.`} O que você digitar aqui conta como mais um.</p>
+			<div class="fill panel" role="group" aria-label={panel === 'juiz' ? 'Tela do juiz' : 'Conta'}>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div class="scrolls" tabindex="0">
+					{#if live.preview === null}
+						<p>{lock === '' ? 'Ainda não há o que mostrar.' : lock}</p>
+					{:else if live.preview.form === null}
+						<p>A tela do juiz aparece quando cada campo tiver código, nome e tipo, e os de escolha tiverem opções.</p>
+					{:else if panel === 'juiz'}
+						{#if form.fields.length === 0}<p>Esta prova ainda não tem campos.</p>{/if}
+						<FormFields state={judge} counted={countedValues} />
+					{:else if car === null}
+						<p>Nenhum carro está presente neste evento.</p>
+					{:else}
+						<CarSteps {car} selected={view === 'formulas' ? formulaKey : ''} />
 					{/if}
-					{#if form.fields.length === 0}<p>Esta prova ainda não tem campos.</p>{/if}
-					<FormFields state={judge} counted={countedValues} />
-				{:else if car === null}
-					<p>Nenhum carro está presente neste evento.</p>
-				{:else}
-					<CarSteps {car} selected={view === 'formulas' ? formulaKey : ''} />
+				</div>
+				<!-- Below the fields: it comes with the server's answer, after the person stopped, and must not push them. -->
+				{#if panel === 'juiz' && form.kind === 'rolling'}
+					<div class="entries">
+						<p>{car === null || car.entries.length === 0 ? 'Este carro não tem lançamentos.' : `Este carro tem ${count(car.entries.length, 'lançamento', 'lançamentos')}.`}</p>
+						<p>O que você digitar aqui conta como mais um.</p>
+					</div>
 				{/if}
 			</div>
 		{/if}
@@ -629,12 +635,18 @@
 	/* Equal parts: a new count of problems moves none of them. */
 	.panels {
 		display: grid;
-		grid-template-columns: 1fr 1fr 1.2fr;
+		grid-template-columns: 1fr 1fr 1.35fr;
 		margin-bottom: var(--space-2);
 	}
 	.panels button {
 		padding: var(--space-1);
 		font-size: 15px;
+	}
+	/* Its place is there before the number is, and fits two digits. */
+	.count {
+		display: inline-block;
+		min-width: 4ch;
+		text-align: left;
 	}
 	.type {
 		min-height: 24px;
@@ -673,11 +685,22 @@
 		flex: 1;
 		min-height: 0;
 	}
-	.fill.scrolls {
-		position: relative;
-		padding: var(--space-3);
+	.panel {
+		display: flex;
+		flex-direction: column;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-control);
+	}
+	.panel .scrolls {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		padding: var(--space-3);
+	}
+	.entries {
+		flex: none;
+		padding: var(--space-2) var(--space-3);
+		border-top: 1px solid var(--line);
 	}
 	.car {
 		display: flex;

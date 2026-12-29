@@ -366,6 +366,34 @@ test('a prova where each car has a list: what is typed counts as one more', asyn
 	await expect(steps(page)).toContainText('PTS = -10');
 });
 
+/*
+ * On a slow connection the server's answer comes when the person has stopped
+ * and may be about to press something: it must push nothing. fixtures.ts
+ * notices any movement; here the answers are late enough for it to count as
+ * one nobody asked for.
+ */
+test('a late answer of the server moves nothing', async ({ page, context }, info) => {
+	await context.route('**/api/app/config/**', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 700));
+		await route.continue();
+	});
+	await openProva(page, info, 14);
+	const now = JSON.parse(await textNow(page));
+	await text(page).fill(JSON.stringify({ ...now, type: 'rolling' }));
+	await see(page, 'Tela do juiz');
+	const before = await placeOf(judge(page).getByLabel('Tempo [s]'));
+	await expect(judge(page)).toContainText('Este carro tem 1 lançamento. O que você digitar aqui conta como mais um.');
+	expect(await placeOf(judge(page).getByLabel('Tempo [s]'))).toEqual(before);
+
+	// A new prova has no count of problems until the first answer.
+	await page.goto(`/configurar?evt=${EVENT}&tipo=prova&novo=1`);
+	await expect(page.getByRole('button', { name: 'Problemas', exact: true })).toBeVisible();
+	await page.getByLabel('Código', { exact: true }).fill('E3');
+	await page.getByLabel('Nome', { exact: true }).fill('Prova que não é criada');
+	await press(page, 'Novo campo');
+	await expect(page.getByRole('button', { name: /^Problemas \(\d+\)$/ })).toBeVisible();
+});
+
 test('somebody who configures one event opens no prova of another', async ({ page }, info) => {
 	await logIn(page, admin(info));
 	for (const where of ['/configurar?evt=26BR&tipo=prova&id=AVF', '/configurar?evt=26BR&tipo=prova&novo=1']) {

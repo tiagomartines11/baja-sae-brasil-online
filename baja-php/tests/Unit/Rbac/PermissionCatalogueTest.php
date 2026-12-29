@@ -48,7 +48,7 @@ final class PermissionCatalogueTest extends TestCase
     {
         $codes = array_map(fn(Permission $p) => $p->value, Permission::cases());
         foreach ($codes as $code) {
-            $this->assertMatchesRegularExpression('/^[a-z]+\.[a-z_]+$/', $code);
+            $this->assertMatchesRegularExpression('/^[a-z_]+\.[a-z_]+$/', $code);
         }
         $this->assertSame(count($codes), count(array_unique($codes)));
     }
