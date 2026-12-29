@@ -73,7 +73,7 @@ final class CleanUrlTest extends TestCase
     /** A page that reads nothing loses the whole query string. */
     public function testAPageWithNoParametersLosesThemAll(): void
     {
-        $this->assertSame('/clock.php', CleanUrl::target('/clock.php', 'fbclid=abc', []));
+        $this->assertSame('/overlay.php', CleanUrl::target('/overlay.php', 'fbclid=abc', []));
     }
 
     /** The index is reached as "/" (or "/26BR/"); the redirect keeps that. */

@@ -11,7 +11,6 @@ use Baja\Posicoes\EventGraph;
 use Baja\Posicoes\PosicoesRules;
 use Baja\Posicoes\Recalculation;
 use Baja\Repeat\InputGroups;
-use Baja\Site\OneSignalClient;
 use Baja\Session;
 use Baja\Site\Html;
 use DateTimeZone;

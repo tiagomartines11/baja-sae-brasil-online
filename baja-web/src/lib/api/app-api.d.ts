@@ -250,6 +250,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/event/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The links of an event's page, the hidden ones too */
+        get: operations["getEventLinks"];
+        put?: never;
+        /**
+         * Store the whole list over the one that is there
+         * @description A refused save is a normal answer: see "result". Links copied from another event count as checked after any save, also one that changes nothing in them.
+         */
+        post: operations["saveEventLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/event/links/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getEventLinksLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/queues": {
         parameters: {
             query?: never;
@@ -455,6 +493,193 @@ export interface paths {
         post: operations["createQueue"];
         /** Delete a queue that never gave a number */
         delete: operations["deleteQueue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a visitor may follow, and the key to subscribe with */
+        get: operations["getNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notifications were turned on, or the browser changed the address */
+        post: operations["saveDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the server has for a device */
+        post: operations["readDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow a team, or the event in general, or stop */
+        post: operations["followWithDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn notifications off */
+        post: operations["removeDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/send-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test to this device only */
+        post: operations["testDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/really": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A test device receives also while nothing is sent for real */
+        post: operations["receiveForReal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is needed to write a notification */
+        get: operations["getCompose"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** How it will look, and how many devices it reaches; nothing is stored */
+        post: operations["previewNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send it */
+        post: operations["sendNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The event's notifications, newest first, and what became of each */
+        get: operations["getSentNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -894,6 +1119,78 @@ export interface components {
             before: string | null;
             after: string | null;
         };
+        EventLink: {
+            /** @enum {unknown} */
+            section: "regulation" | "bulletins" | "almanac" | "maps" | "other";
+            /** @description Plain text, never HTML. Up to 80 characters */
+            name: string;
+            /** @description https:// only. Up to 2000 characters */
+            address: string;
+            /** @description Whether the public sees it */
+            visible: boolean;
+        };
+        /** @description By section, and in each one in the order of the page */
+        EventLinks: components["schemas"]["EventLink"][];
+        /** @description The event they were cloned from, until somebody saves. The public does not see them before that */
+        EventLinksCopiedFrom: string | null;
+        EventLinksPage: {
+            event: {
+                id: string;
+                title: string;
+            };
+            links: components["schemas"]["EventLinks"];
+            copied_from: components["schemas"]["EventLinksCopiedFrom"];
+            version: components["schemas"]["ConfigVersionId"];
+            /** @description The newest first */
+            history: {
+                id: number;
+                /** @enum {unknown} */
+                action: "salvar" | "conferir" | "copiar" | "importar";
+                username: string;
+                at: components["schemas"]["LocalTime"];
+                /** @description The event they were copied from, or "menu" */
+                origin: string | null;
+            }[];
+        };
+        EventLinksSave: {
+            links: components["schemas"]["EventLinks"];
+            version: components["schemas"]["ConfigVersionId"];
+        };
+        EventLinksContent: {
+            links: components["schemas"]["EventLinks"];
+            copied_from: components["schemas"]["EventLinksCopiedFrom"];
+        };
+        EventLinksLine: {
+            /** @description Null in the first line */
+            before: components["schemas"]["EventLinksContent"] | null;
+            after: components["schemas"]["EventLinksContent"];
+        };
+        EventLinksAnswer: {
+            /**
+             * @description conflict, somebody saved since they were opened; refused, a name or an address is wrong
+             * @enum {unknown}
+             */
+            result: "saved" | "unchanged" | "conflict" | "refused";
+            problems: {
+                /** @description Which of those sent, from 0 */
+                link: number;
+                /** @enum {unknown} */
+                field: "name" | "address";
+                /** @description In Portuguese */
+                message: string;
+            }[];
+            conflict: {
+                by: string | null;
+                at: components["schemas"]["LocalTime"] | null;
+                stored: {
+                    links: components["schemas"]["EventLinks"];
+                    copied_from: components["schemas"]["EventLinksCopiedFrom"];
+                    version: components["schemas"]["ConfigVersionId"];
+                };
+            } | null;
+            /** @description After saved and unchanged, the links as they are now */
+            page: components["schemas"]["EventLinksPage"] | null;
+        };
         Session: components["schemas"]["LoggedIn"] | components["schemas"]["LoggedOut"];
         LoggedIn: {
             /** @constant */
@@ -1006,8 +1303,11 @@ export interface components {
                     number: number;
                     /** @enum {unknown} */
                     kind: "coming_up" | "called";
-                    /** @enum {unknown} */
-                    state: "pending" | "sent" | "no_subscriber" | "failed";
+                    /**
+                     * @description sent: a push service took it. pending: in the queue of phone notifications. late: still there after 15 s, the worker may be stopped. captured: nothing is sent for real here.
+                     * @enum {unknown}
+                     */
+                    state: "pending" | "late" | "sent" | "no_subscriber" | "failed" | "captured";
                     at_ms: number;
                 }[];
                 teams: {
@@ -1074,6 +1374,96 @@ export interface components {
             message: string | null;
             queues: components["schemas"]["QueueSettings"][];
         };
+        /** @description Where the device receives, as its browser gave it. A secret: whoever has it may change what the device follows. It is in no answer. */
+        DeviceAddress: string;
+        Device: {
+            /** @description The browser must subscribe again, with the current public_key */
+            needs_renewal: boolean;
+            /** @description False where nothing is sent for real and it is not a test device */
+            receives_for_real: boolean;
+            follows: {
+                event: string;
+                /** @description Null: the event in general */
+                team: number | null;
+            }[];
+        };
+        DeviceAnswer: {
+            /** @description As it is stored now; null when it is not */
+            device: components["schemas"]["Device"] | null;
+        };
+        NotificationEvent: {
+            id: string;
+            title: string;
+        };
+        NotificationTeam: {
+            number: number;
+            name: string;
+            school: string;
+        };
+        Notifications: {
+            /** @description For PushManager.subscribe(). Null: notifications are not available */
+            public_key: string | null;
+            events: components["schemas"]["NotificationEvent"][];
+            /** @description The one the teams are of */
+            event: components["schemas"]["NotificationEvent"] | null;
+            teams: components["schemas"]["NotificationTeam"][];
+        };
+        NotificationCompose: {
+            event: components["schemas"]["NotificationEvent"];
+            /** @description Nothing is sent for real here, except to test devices */
+            capture: boolean;
+            teams: components["schemas"]["NotificationTeam"][];
+        };
+        NotificationPreview: {
+            event: components["schemas"]["NotificationEvent"];
+            capture: boolean;
+            title: string;
+            text: string;
+            /** @description The full address */
+            link: string;
+            devices: number;
+        };
+        NotificationQueued: {
+            id: number;
+        };
+        NotificationsSent: {
+            event: components["schemas"]["NotificationEvent"];
+            capture: boolean;
+            test_devices: number;
+            /** @description False: nothing is leaving */
+            worker_alive: boolean;
+            has_more: boolean;
+            messages: {
+                id: number;
+                at_ms: number;
+                /** @enum {unknown} */
+                kind: "queue" | "score" | "general" | "test";
+                title: string;
+                text: string;
+                link: string;
+                /** @description Null: who followed the event in general */
+                teams: number[] | null;
+                /** @description Who wrote it; null when it was the system */
+                author: string | null;
+                /** @enum {unknown} */
+                state: "waiting" | "sending" | "finished" | "cancelled";
+                /** @description It was not sent for real */
+                captured_mode: boolean;
+                /** @description Everybody it was for. The others add up to it when it is finished */
+                devices: number;
+                /** @description Taken by the push service */
+                delivered: number;
+                /** @description Would have been sent, in real mode */
+                captured: number;
+                /** @description Devices of another environment */
+                other_keys: number;
+                /** @description Devices that no longer exist */
+                removed: number;
+                failed: number;
+                /** @description Too late to be worth sending */
+                dropped: number;
+            }[];
+        };
         Error: {
             /** @constant */
             success: false;
@@ -1086,7 +1476,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "invalid_fields" | "rate_limited" | "internal_error" | "unavailable";
+        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "invalid_fields" | "refused" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
         /** @description Any failure */
@@ -1199,6 +1589,8 @@ export interface operations {
                         }[];
                         /** @description Whether /api/app/configs has something for this person in "event" */
                         can_configure: boolean;
+                        /** @description Whether they may send notifications about "event" */
+                        can_notify: boolean;
                     };
                 };
             };
@@ -1592,6 +1984,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventLinks: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The links as they are stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveEventLinks: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventLinksSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventLinksLine: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The links before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksLine"];
                 };
             };
             default: components["responses"]["Error"];
@@ -2086,6 +2556,338 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueSettingsOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getNotifications: {
+        parameters: {
+            query?: {
+                /** @description An event to show, also one that the site does not list */
+                evt?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events that are not over */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notifications"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                    /** @description The browser's public key, base64url */
+                    p256dh: string;
+                    /** @description base64url */
+                    auth: string;
+                    /** @description The address it had: the new one keeps what that one followed. Null for a device that is new */
+                    previous: string | null;
+                    /** @description A device that is new starts to follow this event in general. With null and an unknown previous address, nothing is stored */
+                    event: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                };
+            };
+        };
+        responses: {
+            /** @description A POST so that the address is in no log */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    followWithDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                    event: string;
+                    /** @description Null: the event in general */
+                    team: number | null;
+                    follows: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    testDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                };
+            };
+        };
+        responses: {
+            /** @description On its way */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    receiveForReal: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                    really: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCompose: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event and its teams */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationCompose"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    previewNotification: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    text: string;
+                    /** @description A path of the app, or a full address of one of our sites */
+                    link: string;
+                    /** @description Null: who follows the event in general */
+                    teams: number[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendNotification: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    text: string;
+                    /** @description A path of the app, or a full address of one of our sites */
+                    link: string;
+                    /** @description Null: who follows the event in general */
+                    teams: number[] | null;
+                    /**
+                     * Format: uuid
+                     * @description Made by the page. The same one again sends nothing more
+                     */
+                    request: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It is in the queue; the worker sends it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationQueued"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSentNotifications: {
+        parameters: {
+            query: {
+                evt: string;
+                kind?: string;
+                /** @description Only messages older than the one with this id */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsSent"];
                 };
             };
             default: components["responses"]["Error"];

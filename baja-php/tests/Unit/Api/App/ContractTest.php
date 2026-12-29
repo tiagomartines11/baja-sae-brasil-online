@@ -65,7 +65,8 @@ final class ContractTest extends TestCase
     {
         foreach (Endpoints::all() as $endpoint) {
             $asks = in_array(['$ref' => '#/components/parameters/CsrfToken'], $this->operation($endpoint)['parameters'] ?? [], true);
-            $this->assertSame($endpoint->saves(), $asks, "$endpoint->method $endpoint->path");
+            // What a visitor may save (usesLogin: false) has no login, so no token either.
+            $this->assertSame($endpoint->saves() && $endpoint->usesLogin, $asks, "$endpoint->method $endpoint->path");
         }
     }
 

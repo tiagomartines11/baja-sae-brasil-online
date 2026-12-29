@@ -81,10 +81,8 @@ test('the links to the other sites stay on this domain', async ({ page, site }) 
 	const certificates = page.locator('a', { hasText: 'Certificados' });
 	if (site.certificates === null) await expect(certificates).toHaveCount(0);
 	else await expect(certificates.first()).toHaveAttribute('href', site.certificates);
-	// So are the notifications and the official clock, in the menu's panel.
-	for (const label of ['Notificações', 'Relógio Oficial']) {
-		await expect(page.locator('a', { hasText: label })).toHaveCount(site.program === 'BAJA' ? 1 : 0);
-	}
+	// So are the notifications, in the menu's panel.
+	await expect(page.locator('a', { hasText: 'Notificações' })).toHaveCount(site.program === 'BAJA' ? 1 : 0);
 });
 
 test('the bar fits in every window, also the narrowest', async ({ page, site, isMobile }) => {
@@ -148,4 +146,62 @@ test('an event of another competition is not shown, and the page says where it i
 	await expect(message).toContainText(site.foreign.message);
 	await expect(page.getByRole('link', { name: site.foreign.link, exact: true })).toHaveAttribute('href', site.foreign.address);
 	await expect(page.getByRole('table')).toHaveCount(0);
+});
+
+test('the tab says which result is open', async ({ page, site }) => {
+	// The situation: somebody follows three results in three tabs. With only
+	// "Resultados" on each, finding the right one means opening them all.
+	for (const id of [site.overall, site.ofOneProva]) {
+		await page.goto(`${site.results}?evt=${site.event}&r=${id}`);
+		const name = page.getByRole('heading', { level: 2 }).first();
+		await expect(name).not.toBeEmpty();
+		await expect(page).toHaveTitle(new RegExp(`^${await name.textContent()} - Resultados - `));
+	}
+});
+
+test('a closed prova says so, and when it last changed', async ({ page, site }) => {
+	await page.goto(`${site.results}?evt=${site.event}&r=${site.ofOneProva}`);
+	const heading = page.locator('.heading');
+	await expect(heading).toContainText('Prova finalizada');
+	await expect(heading).toContainText(/Última alteração: \d\d\/\d\d\/\d{4} às \d\d:\d\d/);
+	// The event is over: these numbers are final.
+	await expect(heading).not.toContainText('Sujeito a alterações');
+
+	// The overall standings are made of many provas, so no state is theirs.
+	await page.goto(tableAddress(site));
+	await expect(page.getByRole('table').first()).toBeVisible();
+	await expect(heading).not.toContainText('Prova finalizada');
+	await expect(heading).not.toContainText('Última alteração');
+});
+
+test('a prova going on shows its time, and that it may still change', async ({ page, site, isMobile }) => {
+	// The situation: the middle of an event, with everything on at once: the
+	// prova's time, hidden scores, and the warning. The test database has no
+	// such moment, so the server's answers are changed on their way. They are
+	// also slow, to see that the text finds its place free when it arrives.
+	await page.route('**/api/resultados/evento.php?*', async (route) => {
+		const answer = await (await route.fetch()).json();
+		Object.assign(answer.status, { finished: false, spoilers_active: true });
+		await route.fulfill({ json: answer });
+	});
+	await page.route('**/api/resultados/resultado.php?*', async (route) => {
+		const answer = await (await route.fetch()).json();
+		answer.spoilers_active = true;
+		Object.assign(answer.prova_state, { status: 'partial', elapsed_ms: 85 * 60_000 });
+		await new Promise((done) => setTimeout(done, 400));
+		await route.fulfill({ json: answer });
+	});
+	if (isMobile) await resizeWindow(page, 320);
+	await page.goto(`${site.results}?evt=${site.event}&r=${site.ofOneProva}`);
+	const heading = page.locator('.heading');
+	for (const text of ['Prova em andamento: 01:25', 'Pontuações ocultas até a premiação', /^Última alteração/, 'Sujeito a alterações']) {
+		await expect(heading.getByText(text)).toBeVisible();
+	}
+
+	// Nothing hangs out of the block, over the line that comes after it.
+	const hangsOut = await heading.evaluate((block) => {
+		const end = block.getBoundingClientRect().bottom;
+		return [...block.querySelectorAll('span')].filter((span) => span.getBoundingClientRect().bottom > end + 0.5).map((span) => span.textContent);
+	});
+	expect(hangsOut).toEqual([]);
 });

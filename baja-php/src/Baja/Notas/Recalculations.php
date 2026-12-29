@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Notas;
 
 use Baja\Contagem\Service\ProvaLock;
+use Baja\Fila\QueueChange;
 use Baja\Model\InputQuery;
 use Baja\Model\Map\EquipeTableMap;
 use Baja\Model\Map\InputTableMap;
@@ -12,7 +13,10 @@ use Baja\Model\Map\ResultadoTableMap;
 use Baja\Model\Prova;
 use Baja\Model\ProvaQuery;
 use Baja\Posicoes\EventGraph;
-use Baja\Site\OneSignalClient;
+use Baja\Push\Audience;
+use Baja\Push\Kind;
+use Baja\Push\Notifications;
+use Baja\Push\Transaction;
 use Baja\Site\ResultsInTheApp;
 use Propel\Runtime\Propel;
 use Throwable;
@@ -346,8 +350,7 @@ final class Recalculations
             return [self::NOTHING, []];
         }
 
-        $notices = [];
-        $work = function () use (&$prova, $eventId, $provaId, $first, $by, &$notices): array {
+        $work = function () use (&$prova, $eventId, $provaId, $first, $by): array {
             // Read before the scores: a save that arrives from here on raises
             // "pedido" again, and gets a round of its own.
             $mark = self::mark($eventId, $provaId);
@@ -364,7 +367,7 @@ final class Recalculations
             }
             $prova->workOutPoints();
 
-            $marked = self::inTransaction(function () use ($eventId, $provaId, $first, $mark): array {
+            $marked = Transaction::run(Propel::getWriteConnection('resultados'), function () use ($prova, $eventId, $provaId, $first, $mark): array {
                 // Only the notices read above: later ones wait for their own round.
                 $current = self::mark($eventId, $provaId, ' FOR UPDATE');
                 $left = array_slice($current['avisos'], count($mark['avisos']));
@@ -372,6 +375,9 @@ final class Recalculations
                     'UPDATE recalculo SET feito = ?, pendente_desde = IF(pedido > ?, NOW(), NULL), avisos = ? WHERE evento_id = ? AND prova_id = ?',
                     [$mark['pedido'], $mark['pedido'], $left === [] ? null : json_encode($left), $eventId, $provaId]
                 );
+                foreach (array_unique($mark['avisos']) as $car) {
+                    self::notify($prova, (int) $car);
+                }
                 return self::requestDependents($eventId, $provaId, $first);
             });
             if ($mark['segundos'] >= self::INTERRUPTED_AFTER_SECONDS) {
@@ -381,7 +387,6 @@ final class Recalculations
                     'terminado_por' => $by,
                 ]);
             }
-            $notices = array_values(array_unique($mark['avisos']));
             return [self::DONE, $marked];
         };
 
@@ -390,34 +395,35 @@ final class Recalculations
         } catch (\Baja\Contagem\Service\LockBusy) {
             return [self::BUSY, []];
         }
-        // After the lock: a slow notification service holds nobody up.
-        foreach ($notices as $car) {
-            if (self::notify($prova, (int) $car) === false) {
-                break;  // the service does not answer: do not wait for it once per car
-            }
-        }
+        Notifications::tellWorker();
         return $outcome;
     }
 
     /**
-     * Tells the team its new points. A failure here never undoes a save.
-     *
-     * @return mixed OneSignal's answer; false when it could not be reached
+     * Tells the team its new points. It is only put in the queue of phone
+     * notifications. A failure here never undoes the recalculation.
      */
-    private static function notify(Prova $prova, int $car): mixed
+    private static function notify(Prova $prova, int $car): void
     {
-        $score = InputQuery::create()->filterByEventoId($prova->getEventoId())->filterByProvaId($prova->getProvaId())->findOneByEquipeId($car);
-        if ($score === null) {
-            return null;  // deleted meanwhile
+        try {
+            $score = InputQuery::create()->filterByEventoId($prova->getEventoId())->filterByProvaId($prova->getProvaId())->findOneByEquipeId($car);
+            if ($score === null) {
+                return;  // deleted meanwhile
+            }
+            $points = array_values((array) $score->getPontos());
+            Notifications::forRequest()->send(
+                Audience::teams((string) $prova->getEventoId(), [$car]),
+                'Pontuação Publicada',
+                '#' . $car . ' - ' . $prova->getNome() . ($points === [] ? '' : ': ' . $points[0]),
+                ResultsInTheApp::teamAddress((string) $prova->getEventoId(), $car),
+                Kind::SCORE,
+            );
+        } catch (Throwable $error) {
+            if (QueueChange::isPassing($error)) {
+                throw $error;  // MySQL undid the whole transaction: it is done again
+            }
+            error_log("Notas\Recalculations: {$prova->getEventoId()}/{$prova->getProvaId()}: car $car not notified: " . $error->getMessage());
         }
-        $points = array_values((array) $score->getPontos());
-        return OneSignalClient::sendMessage(
-            'Pontuação Publicada',
-            '#' . $car . ' - ' . $prova->getNome() . ($points === [] ? '' : ': ' . $points[0]),
-            ResultsInTheApp::teamAddress((string) $prova->getEventoId(), $car),
-            $car,
-            (string) $prova->getEventoId(),
-        );
     }
 
     /** @return array{pedido: int, feito: int, avisos: list<int>, pendente_desde: ?string, segundos: int} the prova's mark */
@@ -464,11 +470,6 @@ final class Recalculations
     {
         ScoreLog::write(self::LOG_USER, $eventId, $provaId, null, $data);
         error_log("Notas\Recalculations: $eventId/$provaId: " . json_encode($data, JSON_UNESCAPED_UNICODE));
-    }
-
-    private static function inTransaction(callable $work): mixed
-    {
-        return Propel::getWriteConnection('resultados')->transaction($work);
     }
 
     /** @param list<mixed> $params */

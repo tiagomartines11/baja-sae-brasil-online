@@ -13,6 +13,7 @@ app (BAJAAPP-146).
 | `/26BR/torneio.php?id=26BR_SPR` | `/resultados?evt=26BR&r=26BR_SPR` |
 | `/26BR/prova.php?id=ACE` (no event in front of the code) | `/resultados?evt=26BR` |
 | `/prova.php?id=ACE` | `/resultados` |
+| `/clock.php`, `/26BR/clock.php` | `/relogio`, the official clock ([`relogio.md`](relogio.md)) |
 | any other page, `/26BR/mapa.php` | the event, or `/resultados` |
 
 - **The event comes from the resultado's code** when it has one, else from the
@@ -27,16 +28,12 @@ app (BAJAAPP-146).
 | Page | Why |
 |---|---|
 | `overlay.php`, `overlaydata.php`, `contagem_feed.php` | The broadcast uses these addresses. |
-| `notificacoes.php`, `OneSignalSDKWorker.js`, `manifest.json` | A phone's subscription belongs to the address it was made on. |
-| `clock.php` | The official clock. |
+| `OneSignalSDKWorker.js` | Browsers still ask for it: [notificacoes.md](notificacoes.md#the-old-service-worker). |
 | `prova.php`, `index.php`, `index_juiz.php`, `prova_juiz.php` | Only for a judge who sees past the spoilers; see below. |
 
-The app's menu links to the notifications and to the clock
-(`menuLinks` in `baja-web/src/lib/sites/baja.ts`).
-
-The icon on a phone's Home Screen opens `start_url` of `manifest.json`. It is
-`/notificacoes.php` because an iPhone only allows notifications inside the icon,
-and `/` leaves for the app, which is another address.
+`notificacoes.php` leads to the app's `/notificacoes`, which says that the old
+notifications must be turned on again. Icons that people put on their Home
+Screen before open it too.
 
 ## Judges and the spoilers
 

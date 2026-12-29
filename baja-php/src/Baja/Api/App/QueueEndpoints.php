@@ -31,7 +31,7 @@ final class QueueEndpoints
             => new Endpoint('POST', "/api/app/queue/$path", $manage, $handler, Place::fila());
         return [
             new Endpoint('GET', '/api/app/queues', Access::forumAccount(), self::mine(...)),
-            new Endpoint('GET', '/api/app/queue', $manage, self::manager(...), Place::fila(), ['state' => ['/^[0-9-]{1,80}$/', false]]),
+            new Endpoint('GET', '/api/app/queue', $manage, self::manager(...), Place::fila(), ['state' => ['/^[0-9a-f-]{1,80}$/', false]]),
             $act('status', self::status(...)),
             $act('undo', self::undo(...)),
             $act('take', self::take(...)),

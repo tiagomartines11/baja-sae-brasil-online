@@ -3,9 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Api\App;
 
-use Baja\Fila\Notices;
 use Baja\Fila\Refused;
-use Propel\Runtime\Propel;
+use Baja\Push\Notifications;
 
 /** What the queues' endpoints share: reading what was sent, and answering an action. */
 final class QueueBody
@@ -48,8 +47,8 @@ final class QueueBody
         $refused = null;
         try {
             $action();
-            $place = $request->query;
-            $request->afterAnswer(static fn() => self::sendNotices($place['evt'], (int) $place['id']));
+            // Its notices are in the queue of phone notifications already.
+            $request->afterAnswer(Notifications::tellWorker(...));
         } catch (Refused $refused) {
             if ($refused->reason === Refused::NO_SUCH_QUEUE) {
                 throw ApiError::notFound($refused->getMessage());
@@ -60,20 +59,5 @@ final class QueueBody
             'reason' => $refused?->reason,
             'message' => $refused?->getMessage(),
         ] + $now($refused);
-    }
-
-    /** The person has their answer and the queue is free: now OneSignal may take its time. */
-    private static function sendNotices(string $eventoId, int $filaId): void
-    {
-        ignore_user_abort(true);
-        if (function_exists('fastcgi_finish_request')) {
-            fastcgi_finish_request();
-        }
-        try {
-            Notices::send(Propel::getWriteConnection('resultados'), $eventoId, $filaId);
-        } catch (\Throwable $error) {
-            // They stay pending, and the manager's page shows them as failed.
-            error_log("Fila $eventoId/$filaId: notices not sent: " . $error->getMessage());
-        }
     }
 }

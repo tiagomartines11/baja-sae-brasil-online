@@ -31,6 +31,8 @@ export interface SiteSettings {
 	pages: 'app' | 'results';
 	/** The path of its results page. */
 	resultsPath: string;
+	/** The page of a queue, without what comes after "?". The queues are in Baja's app, for every program. */
+	queuePath: string;
 	/** The links in the bar, in order. */
 	sections: SiteSection[];
 	/** The links that are only in the menu's panel, at every width, in order. */
@@ -65,7 +67,7 @@ export interface SiteSection {
 	/**
 	 * A path of this site; or "/ir/...", which nginx sends on to another one;
 	 * or a site beside this one (app.<domain> has forum.<domain>), and maybe a
-	 * page of it ("/clock.php").
+	 * page of it ("/overlay.php").
 	 */
 	address: string | { siblingSite: SiblingSite; path?: string };
 }

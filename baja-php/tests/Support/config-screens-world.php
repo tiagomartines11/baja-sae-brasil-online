@@ -13,11 +13,18 @@ declare(strict_types=1);
  * 100 points; the resultado of the same name ranks them. 14SU is a finished
  * event with the provas A01 and A02.
  *
- * The invented logins config1 to config9 manage both events; the password is
+ * 14L1 to 14L8 are for the links of an event's page (evento-links.spec.ts): the
+ * first four for the phone's run, the others for the computer's. What each one
+ * starts with is below.
+ *
+ * The invented logins config1 to config9 manage all of these events; the password is
  * that of everybody in the development database. notas1 to notas12 are judges
  * and may configure nothing. Only for the tests' own stack.
  */
 
+use Baja\EventLinks\Link;
+use Baja\EventLinks\LinkStore;
+use Baja\EventLinks\Section;
 use Baja\Model\ProvaQuery;
 use Baja\Tests\Prova\Db\Support\JudgeWorld;
 use Baja\Tests\Support\WritableTestDatabase;
@@ -56,6 +63,26 @@ foreach (['14NE' => 50, '14SU' => 2] as $event => $provas) {
 $database->exec("UPDATE evento SET titulo = 'Evento de teste (configurar)' WHERE evento_id = '14NE'");
 $database->exec("UPDATE evento SET titulo = 'Evento de teste (finalizado)', finalizado = 1 WHERE evento_id = '14SU'");
 
+$links = [
+    new Link(Section::Regulation, 'Regulamento', 'https://www.example.org/regulamento.pdf'),
+    new Link(Section::Bulletins, 'Informativo 1', 'https://example.org/1.pdf'),
+    new Link(Section::Bulletins, 'Informativo 2', 'https://example.org/2.pdf'),
+    new Link(Section::Maps, 'Mapa que ainda muda', 'https://example.org/rascunho.pdf', visible: false),
+    new Link(Section::Other, '<b>Hotéis</b> & "camping"', 'https://hoteis.example.com/lista?a=1&b=2'),
+];
+$database->exec("DELETE FROM evento WHERE evento_id LIKE '14L_'");
+for ($number = 1; $number <= 8; $number++) {
+    $event = "14L$number";
+    $database->exec("INSERT INTO evento (evento_id, titulo, nome, tipo, ano, ativo, finalizado, spoilers, programa_id, data, local) VALUES ('$event', 'Evento de teste ($event)', 'Evento de teste ($event)', 0, 2004, 0, 0, 0, 'BAJA', '3 a 6 de junho', 'Cidade de teste')");
+    match (($number - 1) % 4) {
+        0 => null,  // none yet
+        1, 3 => LinkStore::import($event, $links, 'teste'),
+        2 => LinkStore::copy($number === 3 ? '14L2' : '14L6', $event, 'teste'),
+    };
+}
+// On Fórmula's site too. Its event is made by baja-infra/tests/app-stack/formula-event.sql.
+LinkStore::import('98FO', [$links[0]], 'teste');
+
 // The forum logins: copies of the judge notas1, which score-screens-world.php just made.
 const FIRST_CONFIG_FORUM_ID = 90100;
 $model = 90001;
@@ -73,6 +100,6 @@ $database->exec("INSERT INTO user (username, permissions) VALUES ('config1', '')
 $database->exec(
     "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
      SELECT u.user_id, r.role_id, 'evento', e.evento_id, NOW()
-     FROM user u JOIN role r ON r.code = 'event_manager' JOIN evento e ON e.evento_id IN ('14NE', '14SU') WHERE u.username LIKE 'config_'"
+     FROM user u JOIN role r ON r.code = 'event_manager' JOIN evento e ON (e.evento_id IN ('14NE', '14SU') OR e.evento_id LIKE '14L_') WHERE u.username LIKE 'config_'"
 );
-echo "made events 14NE and 14SU, for config1 to config9\n";
+echo "made events 14NE, 14SU and 14L1 to 14L8, for config1 to config9\n";

@@ -23,6 +23,27 @@ services:
     volumes:
       # The API's contract, which the PHP tests compare every answer with.
       - ../docs:/var/www/docs:ro
+      # The database's files, which some tests compare with the migrations.
+      - ./mysql/init:/var/www/baja-infra/mysql/init:ro
+    environment:
+      PUSH_FAKE_SERVICE: http://push-teste:8099
+  push-worker:
+    container_name: !reset null
+    image: ${COMPOSE_PROJECT_NAME}-app
+    environment:
+      PUSH_MODO: real
+      PUSH_FAKE_SERVICE: http://push-teste:8099
+  # Plays the part of Google's, Mozilla's and Apple's push services: receives
+  # the worker's messages, checks and decrypts them (the file explains).
+  push-teste:
+    image: ${COMPOSE_PROJECT_NAME}-app
+    entrypoint: ["php", "-S", "0.0.0.0:8099", "/var/www/html/tests/Push/Support/fake-push-service.php"]
+    environment:
+      PHP_CLI_SERVER_WORKERS: "8"
+    volumes:
+      - ../baja-php:/var/www/html:ro
+    networks:
+      - baja
   baja-web:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-web
@@ -65,5 +86,6 @@ services:
     working_dir: /repo/baja-web
     volumes:
       - ../baja-web:/repo/baja-web
+      - ../baja-php/resultados:/repo/baja-php/resultados:ro
     networks:
       - baja

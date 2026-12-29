@@ -73,13 +73,21 @@ final class QueueView
         return $this->reading($eventoId, $filaId, function (Queue $queue, DateTimeImmutable $now) use ($state): array {
             $nowMs = QueueChange::milliseconds($now);
             $place = [$queue->eventoId, $queue->id];
-            $stale = $nowMs - Notices::STALE_MS;
-            // Sending a notice does not change the queue, so it has marks of its own.
-            [$finished, $pending, $overdue] = $this->select(
-                'SELECT COALESCE(MAX(terminado_em), 0), COALESCE(SUM(estado = \'pendente\'), 0), COALESCE(SUM(estado = \'pendente\' AND criado_em < ?), 0) FROM fila_aviso WHERE evento_id = ? AND fila_id = ?',
-                [$stale, ...$place], PDO::FETCH_NUM
-            )[0];
-            $current = implode('-', [$queue->version, (int) $queue->isOpenAt($now), $finished, $pending, $overdue]);
+            // The last notice of each number and kind. Sending one does not
+            // change the queue, so they are a mark of their own.
+            $notices = array_map(static fn(array $row): array => [
+                'number' => (int) $row['senha'],
+                'kind' => $row['tipo'] === Notices::CALLED ? 'called' : 'coming_up',
+                'state' => Notices::state($row, $nowMs),
+                'at_ms' => (int) $row['criado_em'],
+            ], $this->select(
+                'SELECT a.*, m.estado AS mensagem_estado, m.entregues, m.capturados, m.falharam, m.descartados FROM fila_aviso a
+                   JOIN (SELECT MAX(id) AS id FROM fila_aviso WHERE evento_id = ? AND fila_id = ? AND estado <> \'cancelado\' GROUP BY senha, tipo) last USING (id)
+                   JOIN senha s ON s.evento_id = a.evento_id AND s.fila_id = a.fila_id AND s.senha = a.senha AND s.status IN (0, 2)
+                   LEFT JOIN push_mensagem m ON m.id = a.mensagem_id
+                  ORDER BY a.senha, a.id', $place
+            ));
+            $current = implode('-', [$queue->version, (int) $queue->isOpenAt($now), substr(md5(json_encode($notices)), 0, 12)]);
             $heading = $this->heading($queue, $now) + ['state' => $current];
             if ($state === $current) {
                 return $heading + ['content' => null];
@@ -98,19 +106,6 @@ final class QueueView
 
             $history = array_map(self::historyLine(...), $this->select(
                 'SELECT * FROM fila_historico WHERE evento_id = ? AND fila_id = ? ORDER BY id DESC LIMIT ' . self::HISTORY_LINES, $place
-            ));
-
-            // The last notice of each number and kind.
-            $notices = array_map(static fn(array $row): array => [
-                'number' => (int) $row['senha'],
-                'kind' => $row['tipo'] === Notices::CALLED ? 'called' : 'coming_up',
-                'state' => Notices::WORDS[$row['estado'] === Notices::PENDING && (int) $row['criado_em'] < $stale ? Notices::FAILED : $row['estado']],
-                'at_ms' => (int) $row['criado_em'],
-            ], $this->select(
-                'SELECT a.* FROM fila_aviso a
-                   JOIN (SELECT MAX(id) AS id FROM fila_aviso WHERE evento_id = ? AND fila_id = ? AND estado <> \'cancelado\' GROUP BY senha, tipo) last USING (id)
-                   JOIN senha s ON s.evento_id = a.evento_id AND s.fila_id = a.fila_id AND s.senha = a.senha AND s.status IN (0, 2)
-                  ORDER BY a.senha, a.id', $place
             ));
 
             $teams = array_map(static fn(array $row): array => ['car' => (int) $row['equipe_id'], 'team' => $row['equipe']],
@@ -173,6 +168,24 @@ final class QueueView
             }
         }
         return $list;
+    }
+
+    /**
+     * How many cars each queue of an event has in line and at the door, for
+     * the event's page. A queue without any is not in the answer.
+     *
+     * @return array<int, array{waiting: int, at_door: int}> by the queue's id
+     */
+    public function counts(string $eventoId): array
+    {
+        $counts = [];
+        foreach ($this->select(
+            'SELECT fila_id, SUM(status = ?) AS waiting, SUM(status = ?) AS at_door FROM senha WHERE evento_id = ? AND status IN (?, ?) GROUP BY fila_id',
+            [Status::WAITING->value, Status::AT_DOOR->value, $eventoId, Status::WAITING->value, Status::AT_DOOR->value]
+        ) as $row) {
+            $counts[(int) $row['fila_id']] = ['waiting' => (int) $row['waiting'], 'at_door' => (int) $row['at_door']];
+        }
+        return $counts;
     }
 
     /** Who changed this number last, to say so to whom was refused. @return ?array<string, mixed> */

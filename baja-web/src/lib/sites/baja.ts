@@ -7,6 +7,7 @@ export const site: SiteSettings = {
 	program: 'BAJA',
 	pages: 'app',
 	resultsPath: '/resultados',
+	queuePath: '/fila',
 	sections: [
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
@@ -14,9 +15,10 @@ export const site: SiteSettings = {
 		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
 	],
 	menuLinks: [
+		{ label: 'Evento', address: '/evento' },
 		{ label: 'Filas', address: '/filas' },
-		{ label: 'Notificações', address: { siblingSite: 'resultados', path: '/notificacoes.php' } },
-		{ label: 'Relógio Oficial', address: { siblingSite: 'resultados', path: '/clock.php' } }
+		{ label: 'Notificações', address: '/notificacoes' },
+		{ label: 'Relógio Oficial', address: '/relogio' }
 	],
 	productionDomain: 'bajasaebrasil.net',
 

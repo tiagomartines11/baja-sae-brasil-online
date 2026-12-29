@@ -181,7 +181,10 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       SESSION_CACHE_TTL_SECONDS: ${SESSION_CACHE_TTL_SECONDS}
-      ONESIGNAL_AUTH: ${ONESIGNAL_AUTH}
+      # Phone notifications (docs/notificacoes.md). Only the public key: the
+      # private one is for push-worker alone, below.
+      PUSH_MODO: ${PUSH_MODO:-}
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
       REMOTE_KEY: ${REMOTE_KEY}
       RECAPTCHA_KEY: ${RECAPTCHA_KEY}
       SYSADMIN_1_EMAIL: ${SYSADMIN_1_EMAIL}
@@ -198,6 +201,46 @@ services:
       TTS_URL: http://tts:5000
     volumes:
       - ${BAJA_APP_PATH:-../baja-php}:/var/www/html
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - baja
+
+  # Sends the phone notifications that the site puts in a queue in MySQL
+  # (docs/notificacoes.md). The baja-app image and code, another program. Its
+  # share of the server is fixed: a message to thousands of phones takes a
+  # little longer, and the pages are as fast as ever.
+  push-worker:
+    image: baja-app:latest
+    container_name: baja-push-worker
+    restart: unless-stopped
+    working_dir: /var/www/html
+    # Not the image's entrypoint, which writes into the tree.
+    entrypoint: ["php", "scripts/push-worker.php"]
+    user: www-data
+    cpus: 0.25
+    mem_limit: 128m
+    # Time to finish what is on its way.
+    stop_grace_period: 20s
+    environment:
+      TZ: America/Sao_Paulo
+      ENV: ${ENV}
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_USER: resultados
+      PHPBB_DB_PASS: ${MYSQL_RESULTADOS_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      # With PUSH_MODO unset it is "captura": nothing is sent.
+      PUSH_MODO: ${PUSH_MODO:-}
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
+      PUSH_CONTACT: ${PUSH_CONTACT:-}
+      KUMA_PUSH_URL_PUSH: ${KUMA_PUSH_URL_PUSH:-}
+    volumes:
+      - ${BAJA_APP_PATH:-../baja-php}:/var/www/html:ro
     depends_on:
       mysql:
         condition: service_healthy
@@ -380,13 +423,16 @@ services:
       # map in baja-app-resultados.conf.template match visitors with no
       # cookie at all.
       STAFF_COOKIE_VALUE: ${STAFF_COOKIE_VALUE:?set STAFF_COOKIE_VALUE in .env, see .env.example}
+      # "remove" makes browsers drop the service worker of the notifications
+      # we had before ours. When to set it: docs/notificacoes.md.
+      OLD_PUSH_WORKER: ${OLD_PUSH_WORKER:-keep}
       # The image's 20-envsubst-on-templates.sh substitutes EVERY $VAR it
       # finds unless filtered — which would blank $host, $remote_addr,
       # $request_uri and the rest of nginx's own runtime variables, silently
       # breaking the Cloudflare real-IP restoration and every proxy header
       # while still starting cleanly. Restrict it to exactly ours.
       # The $$ is Compose escaping for a literal $.
-      NGINX_ENVSUBST_FILTER: "^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|STAFF_COOKIE_VALUE)$$"
+      NGINX_ENVSUBST_FILTER: "^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|OLD_PUSH_WORKER|STAFF_COOKIE_VALUE)$$"
     ports:
       - "80:80"
     volumes:

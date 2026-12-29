@@ -17,9 +17,10 @@ final class SavingRules
     /**
      * @param array<string, mixed> $server $_SERVER
      * @param string $ownOrigin the app's own address, e.g. https://app.example.test
+     * @param bool $usesLogin false: there is no login's token to check (Endpoint)
      * @throws ApiError
      */
-    public static function check(array $server, string $ownOrigin): void
+    public static function check(array $server, string $ownOrigin, bool $usesLogin = true): void
     {
         // Browsers write these two headers themselves; a page cannot forge
         // them. Either may be missing (an old browser, plain http), and then
@@ -32,7 +33,7 @@ final class SavingRules
 
         // The header only, never a field of the body: another site cannot
         // make a browser send a header of its own invention.
-        if (!SessionToken::isCurrent($server)) {
+        if ($usesLogin && !SessionToken::isCurrent($server)) {
             throw new ApiError(403, ApiError::CSRF, 'Nada foi salvo: a sessão mudou desde que a página abriu. Tente de novo.');
         }
 

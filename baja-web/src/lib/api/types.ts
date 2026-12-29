@@ -42,6 +42,17 @@ export interface EventAnswer {
 	status: { default_event: boolean; finished: boolean; spoilers_active: boolean };
 	resultados: ResultadoSummary[];
 	provas: ProvaSummary[];
+	/** What the organisers put on the event's page, in its order. Missing in answers from before BAJAAPP-148. */
+	links?: EventLink[];
+}
+
+export interface EventLink {
+	/** Its title on the page: src/lib/eventLinks/sections.ts. */
+	section: 'regulation' | 'bulletins' | 'almanac' | 'maps' | 'other' | string;
+	/** Plain text, never HTML. */
+	name: string;
+	/** Always https:// */
+	address: string;
 }
 
 /** One entry of the event's results menu. */
@@ -102,11 +113,22 @@ export interface TableRow {
 	cells: TableCell[];
 }
 
+/** Where the judges are with the prova a table is made of. */
+export interface ProvaState {
+	prova_id: string;
+	status: 'partial' | 'final' | string | null;
+	/** Time since the prova's start when the answer was made. Null when unknown, or once it is over. */
+	elapsed_ms: number | null;
+	updated_at_ms: number | null;
+}
+
 export interface ResultTableAnswer {
 	event_id: string;
 	resultado_id: string;
 	name: string;
 	spoilers_active: boolean;
+	/** Null for a table of several provas. Missing in answers from before BAJAAPP-147. */
+	prova_state?: ProvaState | null;
 	ranking: { by: string; order: 'asc' | 'desc' } | null;
 	columns: TableColumn[];
 	rows: TableRow[];
@@ -179,8 +201,16 @@ export interface Queue {
 	wait_seconds: number | null;
 }
 
+/** An entry of filas.php. The counts are only there when the list is of one event. */
+export interface ListedQueue extends Queue {
+	/** Cars in line. */
+	waiting_count?: number;
+	/** Cars called to the door and awaited. */
+	at_door_count?: number;
+}
+
 export interface QueueListAnswer {
-	queues: Queue[];
+	queues: ListedQueue[];
 }
 
 export interface QueuedCar {

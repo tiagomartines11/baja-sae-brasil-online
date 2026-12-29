@@ -127,7 +127,7 @@ about:
 | premiacao.manage | evento | `admin` on the prize pages, and seeing unpublished prizes |
 | premiacao.view | evento | `<EVT>_PREMIACAO` (added in phase 3) |
 | equipe.manage | evento | `admin` on the team pages |
-| notificacao.send | evento | `admin` on `admin_push.php` |
+| notificacao.send | evento | `admin` on `admin_push.php`, whose place is now `/notificacoes/enviar` in the app |
 | contagem.count | prova | `<EVT>_<PROVA>_CONT` |
 | contagem.pit_log | prova | `<EVT>_<PROVA>_BOX` |
 | contagem.control | prova | `<EVT>_<PROVA>` as race controller, `admin` |
@@ -469,7 +469,7 @@ the prova to be in the request's event, as before.
 | `prova.php?id=P`, `prova_log.php`, `torneio.php` | `permissionCheck('admin')` | `admin` | prova.configure @ prova EVT/P |
 | BAJAAPP-102/103's prova settings (positions, repeated input groups) on `prova.php`, and their help on `ajuda_prova.php` / `ajuda_resultado.php` | (develop, after the switch-over began) | | the page's own check above |
 | `admin_resultados.php`, `resultado.php`, `ajuda_resultado.php` | `permissionCheck('admin')` | `admin` | resultado.edit @ evento EVT |
-| `admin_push.php` | `permissionCheck('admin')` | `admin` | notificacao.send @ evento EVT; sends only to EVT's own teams, by tags naming EVT (`Site\PushAudience`, BAJAAPP-115) |
+| `admin_push.php` | `permissionCheck('admin')` | `admin` | notificacao.send @ evento EVT; now leads to the app (`NotificationSendingEndpoints`), which sends only to EVT's own teams (BAJAAPP-153) |
 | `admin_usuarios.php`, `admin_usuario.php` | `permissionCheck('admin')` | `admin` | role.grant somewhere; shown and counted: only grants on places the viewer covers (`GrantableNodes::covers`, BAJAAPP-115) |
 | `admin_users.php`, `user.php` | `permissionCheck('admin')` | `admin` | role.grant @ evento EVT (read only now); `user.php`'s log: EVT's provas only, and during spoilers only provas the viewer may configure or score (`Juiz\RegistroDoUsuario`, BAJAAPP-115) |
 | `admin_programas.php` (BAJAAPP-90), and its link on `admin.php` | (new page) | | programa.manage @ platform |
@@ -728,11 +728,10 @@ docker compose exec -e BAJA_TEST_DB=1 baja-app vendor/bin/phpunit --testsuite db
 ```
 
 The page tests of BAJAAPP-115 (`EventoPageTest`, `ProvaPageTest`,
-`PushPagesTest`, `UserPagesTest`, `ProgramaMovePageTest`,
+`UserPagesTest`, `ProgramaMovePageTest`,
 and BAJAAPP-116's `RolePickerPageTest`, on `RbacPageTestCase`) run the real `juiz/` page files in a PHP
 process each, without a web server or forum, so they are in the rbac group
-and CI runs them. They never send a phone notification: the runner blanks
-the OneSignal key.
+and CI runs them.
 
 The last command needs the whole dev stack (it logs in at the forum and
 asks nginx for the pages); CI doesn't run it. Neither does CI run the HTTP

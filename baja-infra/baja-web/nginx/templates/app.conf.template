@@ -83,6 +83,13 @@ server {
         try_files $service_worker_file =404;
     }
 
+    # The script that receives the notifications (docs/notificacoes.md). Never
+    # kept either, and not part of APP_OFFLINE: it has nothing to do with it.
+    location = /avisos-worker.js {
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
     # The front page is the file index.html.
     location = / {
         include /etc/nginx/conf.d/snippets/security-headers.conf;

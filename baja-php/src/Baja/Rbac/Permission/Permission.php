@@ -56,7 +56,7 @@ enum Permission: string
     /** An event's teams. Legacy: 'admin' on admin_equipes.php, equipe.php. */
     case EQUIPE_MANAGE = 'equipe.manage';
 
-    /** Send push notifications about an event. Legacy: 'admin' on admin_push.php. */
+    /** Send an event's phone notifications, and see the ones sent (docs/notificacoes.md). Legacy: 'admin' on admin_push.php. */
     case NOTIFICACAO_SEND = 'notificacao.send';
 
     /** Count laps of a lap-counted prova. Legacy: <EVENT>_<PROVA>_CONT. */

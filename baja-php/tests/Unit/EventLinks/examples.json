@@ -1,0 +1,45 @@
+{
+    "about": "Names and addresses of links, and whether they are accepted. Read by LinkTest.php and by baja-web/src/lib/eventLinks/rules.spec.ts: the server and the app must agree on every one.",
+    "addresses": [
+        ["https://saebrasil.org.br/regulamento.pdf", true],
+        ["https://www.saebrasil.org.br", true],
+        ["https://drive.google.com/file/d/1abc_DEF/view?usp=sharing#p=2", true],
+        ["https://arquivos.example.org:8443/2027/Informativo%20n%C2%BA%201.pdf", true],
+        ["https://arquivos.example.org/2027/Informativo-nº-1-revisão.pdf", true],
+        ["HTTPS://EXAMPLE.ORG/A", true],
+        ["https://xn--exmplo-qta.example.org/", true],
+
+        ["", false],
+        ["http://saebrasil.org.br/regulamento.pdf", false],
+        ["saebrasil.org.br/regulamento.pdf", false],
+        ["//saebrasil.org.br/regulamento.pdf", false],
+        ["/regulamento.pdf", false],
+        ["javascript:alert(1)", false],
+        ["JavaScript:alert(1)//https://example.org", false],
+        ["data:text/html,<script>alert(1)</script>", false],
+        ["ftp://example.org/a", false],
+        ["https:example.org", false],
+        ["https:///example.org", false],
+        ["https://", false],
+        ["https://localhost/a", false],
+        ["https://192.168.0.1/a", false],
+        ["https://saebrasil.org.br@example.com/a", false],
+        ["https://sae:senha@example.com/a", false],
+        ["https://example.org\\@example.com", false],
+        ["https://example.org/a b", false],
+        ["https://example.org/a\nb", false],
+        ["https://example.org/\"onclick=\"alert(1)", false],
+        ["https://example.org/<script>", false],
+        ["https://example.org/\u0000", false]
+    ],
+    "names": [
+        ["Regulamento 2027", true],
+        ["Informativo nº 3: prova de tração", true],
+        ["<b>Mapa</b> & \"box\" 🏁", true],
+        ["", false],
+        ["duas\nlinhas", false],
+        ["\u202egpj.exe", false],
+        ["12345678901234567890123456789012345678901234567890123456789012345678901234567890", true],
+        ["123456789012345678901234567890123456789012345678901234567890123456789012345678901", false]
+    ]
+}

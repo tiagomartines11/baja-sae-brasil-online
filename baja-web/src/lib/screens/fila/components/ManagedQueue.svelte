@@ -83,7 +83,12 @@
 	const deed = $derived(lastDeed(content?.history ?? [], me));
 	/** A car at the door stops the next call in a queue that is set so. */
 	const doorBlocks = $derived(queue !== null && !queue.calls_while_waiting && atDoor.length > 0);
-	const failed = $derived((content?.notices ?? []).filter(({ state }) => state === 'failed').map(({ number }) => number));
+	/** Notices that did not reach the team: nobody should wait for it because of them. */
+	const noticeTrouble = $derived.by(() => {
+		const numbersOf = (wanted: string) => (content?.notices ?? []).filter(({ state }) => state === wanted).map(({ number }) => `senha ${number}`).join(', ');
+		const [failed, late] = [numbersOf('failed'), numbersOf('late')];
+		return [failed && `Aviso no celular não enviado: ${failed}.`, late && `Aviso no celular parado, ainda não saiu: ${late}.`].filter(Boolean).join(' ');
+	});
 
 	const why = $derived.by(() => {
 		if (panel.shown === null || panel.isNext || content === null) return null;
@@ -246,7 +251,7 @@
 					<ActionButton isOff={isOff || next === null} onpress={() => send('notify', { number: null }, { done: 'Aviso pedido para as 5 próximas.' })}>Avisar 5</ActionButton>
 					<ActionButton {isOff} onpress={() => open('access')}>Acesso</ActionButton>
 				</div>
-				<p class="failed" role="status">{failed.length === 0 ? '' : `Aviso no celular não enviado: ${failed.map((number) => `senha ${number}`).join(', ')}.`}</p>
+				<p class="failed" role="status">{noticeTrouble}</p>
 			</div>
 
 			<div class="list-side">
