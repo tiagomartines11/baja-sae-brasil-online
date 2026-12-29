@@ -129,7 +129,7 @@ case "${1:-}" in
     emails)
         # In production a service sends them, slowly. Here nothing leaves the
         # stack, so there is no reason to wait between two.
-        compose exec -T baja-app php scripts/voluntarios-emails.php --enviar --sem-espera --maximo=1000 --por-minuto=60000 < /dev/null || sent=$?
+        compose exec -T baja-app php scripts/voluntarios-emails.php --enviar --sem-espera --maximo=1000 --por-minuto=60000 --por-dia=99999 < /dev/null || sent=$?
         compose exec -T baja-app php /var/www/app-stack/show-emails.php < /dev/null
         exit "${sent:-0}"
         ;;

@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class AjustesServicoTest extends TestCase
 {
-    private const NOMES = ['VOLUNTARIO_EMAIL_POR_MINUTO', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_FROM_EMAIL'];
+    private const NOMES = ['VOLUNTARIO_EMAIL_POR_MINUTO', 'VOLUNTARIO_EMAIL_POR_DIA', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_FROM_EMAIL'];
     /** @var array<string, string|false> */
     private array $antes = [];
 
@@ -24,7 +24,7 @@ final class AjustesServicoTest extends TestCase
         foreach (self::NOMES as $nome) {
             $this->antes[$nome] = getenv($nome);
         }
-        $this->com(['VOLUNTARIO_EMAIL_POR_MINUTO' => '60', 'SMTP_HOST' => 'nenhum.invalid', 'SMTP_PORT' => '25', 'SMTP_FROM_EMAIL' => 'teste@exemplo.invalid']);
+        $this->com(['VOLUNTARIO_EMAIL_POR_MINUTO' => '60', 'VOLUNTARIO_EMAIL_POR_DIA' => false, 'SMTP_HOST' => 'nenhum.invalid', 'SMTP_PORT' => '25', 'SMTP_FROM_EMAIL' => 'teste@exemplo.invalid']);
     }
 
     protected function tearDown(): void
@@ -56,6 +56,20 @@ final class AjustesServicoTest extends TestCase
             'an ordinary number' => ['20', 20], 'the most' => ['600', 600], 'the least' => ['1', 1], 'with spaces around' => [' 60 ', 60],
             'missing' => ['', 0], 'zero' => ['0', 0], 'too many' => ['601', 0], 'words' => ['vinte', 0], 'a fraction' => ['20.5', 0], 'negative' => ['-5', 0],
         ];
+    }
+
+    /** How many a day may be missing: then it is 1500, below the 2000 that Google accepts. Misspelled, nothing is sent, as above. */
+    public function testHowManyADay(): void
+    {
+        $this->assertSame([1500, []], [AjustesServico::doAmbiente()->porDia, AjustesServico::doAmbiente()->problemas]);
+        foreach (['' => 1500, '1' => 1, ' 900 ' => 900, '10000' => 10000] as $escrito => $vale) {
+            $this->com(['VOLUNTARIO_EMAIL_POR_DIA' => (string) $escrito]);
+            $this->assertSame([$vale, []], [AjustesServico::doAmbiente()->porDia, AjustesServico::doAmbiente()->problemas], (string) $escrito);
+        }
+        foreach (['0', '10001', 'mil', '1.500', '-1'] as $escrito) {
+            $this->com(['VOLUNTARIO_EMAIL_POR_DIA' => $escrito]);
+            $this->assertStringContainsString('VOLUNTARIO_EMAIL_POR_DIA', AjustesServico::doAmbiente()->problemas[0] ?? 'nothing is wrong', $escrito);
+        }
     }
 
     /** Without a mail server each message would be refused, and use up its attempts. */

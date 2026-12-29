@@ -29,7 +29,7 @@ use Baja\Rbac\Clock;
  *     becomes "incerto" and is not tried again by itself (Despacho).
  *
  *     pendente -> enviando -> enviado
- *                          -> pendente, later (the relay refused it: see Despacho)
+ *                          -> pendente, later (the relay refused it, or the day's limit was reached: see Despacho)
  *                          -> falhou      (refused too many times, or no such address)
  *                          -> incerto     (may have gone)
  *                          -> bloqueado   (address not on this server's list)

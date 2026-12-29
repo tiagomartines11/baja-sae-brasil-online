@@ -129,6 +129,12 @@ final class AllocationMessagesTest extends AllocationApiTestCase
         $this->s->estadoEmails->estouAqui(recusando: true);
         $this->assertSame('refused', $service()['state']);
         $this->assertNotNull($service()['since']);
+        // As many as may leave in a day have left: the mail server said so, or we counted them. Then, only the urgent ones go.
+        foreach (['servidor' => 'day_limit', 'cota' => 'day_limit', 'reserva' => 'only_urgent'] as $limit => $state) {
+            $this->s->estadoEmails->estouAqui(recusando: false, limite: $limit);
+            $this->assertSame($state, $service()['state'], $limit);
+            $this->assertNotNull($service()['since']);
+        }
     }
 
     /** The manager reads the list, and tells nobody. */

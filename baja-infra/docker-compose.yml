@@ -255,6 +255,8 @@ services:
       VOLUNTARIO_EMAIL_PERMITIDOS: ${VOLUNTARIO_EMAIL_PERMITIDOS:-}
       # Unset: nothing is sent.
       VOLUNTARIO_EMAIL_POR_MINUTO: ${VOLUNTARIO_EMAIL_POR_MINUTO:-}
+      # Unset: 1500.
+      VOLUNTARIO_EMAIL_POR_DIA: ${VOLUNTARIO_EMAIL_POR_DIA:-}
       KUMA_PUSH_URL_EMAIL: ${KUMA_PUSH_URL_EMAIL:-}
     volumes:
       - ${BAJA_APP_PATH:-../baja-php}:/var/www/html:ro

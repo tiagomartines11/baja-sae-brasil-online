@@ -30,6 +30,7 @@ use Baja\Rbac\SystemClock;
 use Baja\Registro\Registro;
 use Baja\Voluntario\Alocacao\Retratos;
 use Baja\Voluntario\Alocacao\Versoes;
+use Baja\Voluntario\Email\CotaDiaria;
 use Baja\Voluntario\Email\Despacho;
 use Baja\Voluntario\Email\EstadoServico;
 use Baja\Voluntario\Email\Fila;
@@ -150,7 +151,7 @@ final class Servicos
         $this->cozinha = new Cozinha($banco, $relogio, $this->acesso, $this->envios, $nomesCozinha, $this->itens, $this->registro);
         $marcas = new MarcasInclusao($banco, $this->programas);
         $this->fila = new Fila($banco, $relogio, $this->modelos);
-        $this->despacho = new Despacho($banco, $relogio, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas));
+        $this->despacho = new Despacho($banco, $relogio, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas), new CotaDiaria($banco, $relogio));
         $this->estadoEmails = new EstadoServico($banco, $relogio);
         $this->registroCadastro = new RegistroCadastro($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas, $this->registro);
         $this->campanhas = new Campanhas($banco, $relogio, $this->cadastros, $this->textos, $this->formularios, $this->modelos, $this->programas, $this->pessoas, $publicos, $this->registro);
