@@ -32,7 +32,7 @@ because its row says so.
 | Where | Which program | What it changes |
 |---|---|---|
 | Old results site, `resultados.<domain>` | the address's | on the pages that stayed there: the archive menu, and the event opened when the address names none |
-| Results API | the address's | the events in `eventos.php` and the queues in `filas.php`. On an address that is not Baja's, another program's event is a `404` |
+| Results API | the address's | the events in `eventos.php`, the queues in `filas.php` and the [permanent teams](equipes.md#the-public-pages). On an address that is not Baja's, another program's event is a `404` |
 | Judge area | the event's in the address (`/27FO/`); the address's only when it names none | titles, the event opened when none is named |
 
 On Baja's addresses an event of any program opens at its own address
@@ -61,7 +61,8 @@ nginx tells the container which program the address is about, and the
 container serves that program's files. A program without a site gets a
 "not found", never another program's page.
 
-Besides the results it has the event's page ([evento.md](evento.md)) and the
+Besides the results it has the event's page ([evento.md](evento.md)), the teams
+([equipes.md](equipes.md#the-public-pages)) and the
 official clock ([relogio.md](relogio.md)).
 
 What such a site answers is in `results-sites.conf.template`: the public

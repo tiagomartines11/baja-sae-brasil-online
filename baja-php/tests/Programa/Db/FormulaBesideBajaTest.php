@@ -6,6 +6,7 @@ namespace Baja\Tests\Programa\Db;
 use Baja\Api\Resultados\CorridaEndpoint;
 use Baja\Api\Resultados\Endpoint;
 use Baja\Api\Resultados\EquipesEndpoint;
+use Baja\Api\Resultados\EquipesPermanentesEndpoint;
 use Baja\Api\Resultados\EventoEndpoint;
 use Baja\Api\Resultados\EventosEndpoint;
 use Baja\Api\Resultados\FilaEndpoint;
@@ -144,6 +145,7 @@ final class FormulaBesideBajaTest extends TestCase
             'api events' => self::api(EventosEndpoint::class, '', 'BAJA'),
             'api event' => self::api(EventoEndpoint::class, 'evt=26BR', 'BAJA'),
             'api teams' => self::api(EquipesEndpoint::class, 'evt=26BR', 'BAJA'),
+            'api permanent teams' => self::api(EquipesPermanentesEndpoint::class, '', 'BAJA'),
             'api tournament' => self::api(TorneioEndpoint::class, 'evt=24SU&id=24SU_SPR', 'BAJA'),
             'api table' => self::api(ResultadoEndpoint::class, 'evt=26BR&id=26BR_GER', 'BAJA'),
         ];
