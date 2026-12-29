@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Programa;
 
+use Baja\Equipes\TopProgram;
 use Baja\Rbac\Audit\AuditLog;
 use Baja\Rbac\Audit\DatabaseAuditLog;
 use Baja\Rbac\Clock;
@@ -151,6 +152,13 @@ final class ProgramaAdmin
                 throw new ProgramaRecusado(ProgramaRecusado::CYCLE, $parentId === $code
                     ? 'Um programa não pode ficar abaixo de si mesmo.'
                     : "$parentId está abaixo de $code: $code não pode ficar abaixo dele.");
+            }
+
+            if ($parentId !== $before['parent_id']) {
+                $problem = TopProgram::problemOfMovingProgram($code, $tree->withParent($code, $parentId));
+                if ($problem !== null) {
+                    throw new ProgramaRecusado(ProgramaRecusado::PERMANENT_TEAMS, $problem);
+                }
             }
 
             $old = ['nome' => $before['nome'], 'parent_id' => $before['parent_id'], 'ordem' => $before['ordem'], 'ativo' => $before['ativo']];

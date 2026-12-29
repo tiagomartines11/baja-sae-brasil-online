@@ -23,6 +23,9 @@ final class ProgramaRecusado extends RuntimeException
     /** The new parent is the program itself or one of the programs under it. */
     public const CYCLE = 'cycle';
 
+    /** A permanent team, or a car linked to one, would be in the wrong program (Baja\Equipes\TopProgram). */
+    public const PERMANENT_TEAMS = 'permanent_teams';
+
     public function __construct(public readonly string $reason, string $message)
     {
         parent::__construct($message);

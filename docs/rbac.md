@@ -127,6 +127,7 @@ about:
 | premiacao.manage | evento | `admin` on the prize pages, and seeing unpublished prizes |
 | premiacao.view | evento | `<EVT>_PREMIACAO` (added in phase 3) |
 | equipe.manage | evento | `admin` on the team pages |
+| equipe_permanente.manage | programa, one at the top | (new, BAJAAPP-13) the schools and permanent teams ([equipes.md](equipes.md)) |
 | notificacao.send | evento | `admin` on `admin_push.php`, whose place is now `/notificacoes/enviar` in the app |
 | contagem.count | prova | `<EVT>_<PROVA>_CONT` |
 | contagem.pit_log | prova | `<EVT>_<PROVA>_BOX` |
@@ -173,7 +174,8 @@ Phase 3 also added `premiacao.view` to platform_admin, program_manager and
 event_manager, which carried `premiacao.manage`, so they still see what
 they saw. `PropelMigration_1793120000` (BAJAAPP-90) added `programa.manage`
 to platform_admin only: moving a program moves whose grants reach it, so it
-stays with the platform.
+stays with the platform. `PropelMigration_1799600100` (BAJAAPP-13) added
+`equipe_permanente.manage` to platform_admin and program_manager.
 
 Only `platform_admin` is a system role. If the others were system roles,
 nobody below the platform could hand them on, and a head judge couldn't add a
