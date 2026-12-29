@@ -6,6 +6,7 @@
  * says when there is nothing to show.
  */
 import { expect, expectLoggedInAs, logIn, test } from './fixtures';
+import { accountOf } from './volunteers';
 
 test('a visitor is invited to log in and sees no error', async ({ page }) => {
 	await page.goto('/');
@@ -49,6 +50,20 @@ test('somebody without roles reads that there is nothing yet, not that something
 	await expect(page.locator('main')).toContainText('Por enquanto não há nada aqui para você');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+/*
+ * The caterer has one permission, and who leads an activity has another. Both
+ * read "não há nada aqui para você" here, although each has a page.
+ */
+for (const [who, name, heading] of [['bufe', 'Lista da cozinha', 'Lista da cozinha'], ['lider', 'Atividades que lidero', 'Atividades que lidero']]) {
+	test(`somebody with a small role finds their page: ${name}`, async ({ page }, info) => {
+		await logIn(page, accountOf(who, info));
+		const main = page.locator('main');
+		await expect(main).not.toContainText('não há nada aqui para você');
+		await main.getByRole('link', { name, exact: true }).click();
+		await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+	});
+}
 
 test('an event without permission says so and offers the way back', async ({ page }) => {
 	await logIn(page, 'juiz1');

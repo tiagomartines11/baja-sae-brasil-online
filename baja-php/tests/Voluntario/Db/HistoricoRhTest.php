@@ -59,6 +59,30 @@ final class HistoricoRhTest extends InscricaoDbTestCase
         return $this->s->analiseCadastros->ler((int) $this->cadastroDe($this->ana)['cadastro_id'], $this->rh)['historico'];
     }
 
+    /**
+     * HR reads what Ana wrote under "Qual?". When HR says that a line of ours
+     * was "Outra atividade", they have to say which too. A line of ours that
+     * came from a spreadsheet has no such text, and its day can be corrected
+     * all the same.
+     */
+    public function testOutraAtividadeSaysWhich(): void
+    {
+        $outra = $this->atividades['outra'];
+        $this->s->historicoProprio->adicionar($this->ana, 'ZZEXEMPLO', ['evento' => '96ZX', 'atividade' => $outra, 'quais' => [$outra => 'Montagem']]);
+        $this->assertSame('Montagem', array_column($this->naFicha(), 'atividade_texto', 'atividade')['Outra atividade']);
+
+        $this->assertSame(["qual_$outra"], array_keys($this->errosDe(fn() => $this->corrigir(['atividade' => $outra]))));
+        $segunda = $this->corrigir(['atividade' => $outra, 'quais' => [$outra => 'Rádio']]);
+        $this->assertSame('Rádio', array_column($this->naFicha(), 'atividade_texto', 'historico_id')[$segunda]);
+        $terceira = $this->corrigir(['dia' => '2097-03-05'], $segunda);
+        $this->assertSame('Rádio', array_column($this->naFicha(), 'atividade_texto', 'historico_id')[$terceira], 'Only the day changed.');
+        $quarta = $this->corrigir(['atividade' => $this->atividades['final']], $terceira);
+        $this->assertNull(array_column($this->naFicha(), 'atividade_texto', 'historico_id')[$quarta]);
+
+        $daPlanilha = $this->nossa(['atividade_catalogo_id' => $outra, 'ano' => 2096]);
+        $this->assertIsInt($this->corrigir(['dia' => '2096-03-05'], $daPlanilha));
+    }
+
     /** One field, and the rest stays. Then every field at once. The first line is still in the database. */
     public function testCorrecting(): void
     {

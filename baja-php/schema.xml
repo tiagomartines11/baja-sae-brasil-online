@@ -1897,6 +1897,7 @@
     <column name="parent_id" phpName="ParentId" type="INTEGER"/>
     <column name="codigo" phpName="Codigo" type="VARCHAR" size="40" required="true" description="short and stable, unique in the program"/>
     <column name="nome" phpName="Nome" type="VARCHAR" size="120" required="true"/>
+    <column name="pede_qual" phpName="PedeQual" type="BOOLEAN" required="true" defaultValue="false" description="whoever says they did it also writes what it was: for &quot;Outra atividade&quot;"/>
     <column name="ordem" phpName="Ordem" type="INTEGER" required="true" defaultValue="0"/>
     <column name="ativo" phpName="Ativo" type="BOOLEAN" required="true" defaultValue="true"/>
     <foreign-key foreignTable="programa" name="atividade_catalogo_programa_id" phpName="ProgramaIdRef" refPhpName="AtividadeCatalogoProgramaId" onDelete="RESTRICT">
@@ -2258,6 +2259,7 @@
     <column name="historico_id" phpName="HistoricoId" type="BIGINT" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
     <column name="atividade_catalogo_id" phpName="AtividadeCatalogoId" type="INTEGER" required="true"/>
+    <column name="atividade_texto" phpName="AtividadeTexto" type="VARCHAR" size="100" description="what it was, for an activity with pede_qual. Written by the person"/>
     <column name="tipo" phpName="Tipo" type="VARCHAR" size="10" required="true" defaultValue="fato" description="fato, or anulacao: the row it replaces was wrong and nothing takes its place"/>
     <column name="certeza" phpName="Certeza" type="VARCHAR" size="10" required="true" description="declarado, alocado or confirmado"/>
     <column name="evento_id" phpName="EventoId" type="CHAR" size="4" description="empty when the event is not in the system"/>

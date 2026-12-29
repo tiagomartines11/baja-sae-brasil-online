@@ -7,6 +7,7 @@ use Baja\Api\App\Access;
 use Baja\Api\App\ApiError;
 use Baja\Api\App\Endpoint;
 use Baja\Api\App\Place;
+use Baja\Api\App\Profile\HistoryEndpoints as OwnHistory;
 use Baja\Api\App\Request;
 use Baja\Rbac\Permission\Permission;
 use Baja\Voluntario\Formulario\RespostasInvalidas;
@@ -26,7 +27,7 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
 final class HistoryEndpoints
 {
     /** The page's names for the fields of HistoricoRh::corrigir(). */
-    private const FIELDS = ['event' => 'evento', 'event_text' => 'evento_texto', 'year' => 'ano', 'activity' => 'atividade', 'day' => 'dia', 'certainty' => 'certeza', 'result' => 'resultado'];
+    private const FIELDS = ['event' => 'evento', 'event_text' => 'evento_texto', 'year' => 'ano', 'activity' => 'atividade', 'details' => 'quais', 'day' => 'dia', 'certainty' => 'certeza', 'result' => 'resultado'];
 
     /** @return Endpoint[] */
     public static function all(): array
@@ -47,7 +48,7 @@ final class HistoryEndpoints
         $labels = static fn(array $words): array => array_map(static fn(string $code, string $label): array => ['code' => $code, 'label' => $label], array_keys($words), array_values($words));
         return [
             'events' => array_map(static fn(array $e): array => ['code' => $e['codigo'], 'name' => $e['nome'], 'year' => $e['ano']], $options['eventos']),
-            'activities' => array_map(static fn(array $a): array => ['id' => (int) $a['atividade_catalogo_id'], 'name' => $a['nome'], 'level' => (int) $a['nivel']], $options['atividades']),
+            'activities' => array_map(static fn(array $a): array => ['id' => (int) $a['atividade_catalogo_id'], 'name' => $a['nome'], 'level' => (int) $a['nivel'], 'asks_which' => $a['pede_qual']], $options['atividades']),
             'certainties' => $labels($options['certezas']), 'results' => $labels($options['resultados']),
         ];
     }
@@ -90,7 +91,7 @@ final class HistoryEndpoints
             $change($fact, $reason);
         } catch (RespostasInvalidas $invalid) {
             $names = array_flip(self::FIELDS) + ['motivo' => 'reason'];
-            throw ApiError::invalidFields(array_combine(array_map(static fn(string $f): string => $names[$f] ?? $f, array_keys($invalid->erros)), $invalid->erros));
+            throw ApiError::invalidFields(array_combine(array_map(static fn(string $f): string => $names[$f] ?? OwnHistory::detail($f), array_keys($invalid->erros)), $invalid->erros));
         }
         return ['changed' => true];
     }

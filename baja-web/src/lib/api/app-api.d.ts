@@ -2442,6 +2442,8 @@ export interface components {
                 has_account: boolean;
                 /** @description Whether they have any role, in any event */
                 has_roles: boolean;
+                /** @description Whether they lead an activity of the volunteers. HR may write the demand of all of them, and leads none */
+                leads_activity: boolean;
             };
             /** @description What the person may do somewhere (docs/rbac.md). Only a hint for menus; every endpoint checks for itself. */
             permissions: string[];
@@ -2907,7 +2909,13 @@ export interface components {
                 name: string;
                 /** @description How deep in the tree; 0 is the top */
                 level: number;
+                /** @description Such as "Outra atividade": say in details what it was */
+                asks_which: boolean;
             }[];
+        };
+        /** @description What it was, for each activity with asks_which: its id, and up to 100 letters. An error comes back as detail_12, for activity 12 */
+        HistoryDetails: {
+            [key: string]: string;
         };
         ManagedHistoryOptions: {
             events: components["schemas"]["HistoryOptions"]["events"];
@@ -2923,6 +2931,7 @@ export interface components {
             year: number | null;
             /** @description The id of each thing they did there */
             activities: number[];
+            details?: components["schemas"]["HistoryDetails"];
         };
         /** @description One activity they added, corrected. The event is one of the list, or the name and the year of one that is not there */
         HistoryEntry: {
@@ -2933,6 +2942,7 @@ export interface components {
             year: number | null;
             /** @description The id */
             activity: number | null;
+            details?: components["schemas"]["HistoryDetails"];
         };
         OwnHistoryFact: {
             id: number;
@@ -2941,6 +2951,8 @@ export interface components {
             event: string;
             year: number;
             activity: string;
+            /** @description What it was, in their words, when the activity asks for it */
+            detail: string | null;
             activity_id: number;
             /** @description How sure we are, in words */
             certainty: string;
@@ -3991,6 +4003,9 @@ export interface components {
                 read: {
                     whatsapp: string | null;
                     note: string | null;
+                    /** @description The name of the activity above it comes from. Null: its own, or none */
+                    whatsapp_from: string | null;
+                    note_from: string | null;
                 };
             }[];
         };
@@ -4734,6 +4749,8 @@ export interface components {
             }[];
             areas: string[];
             history: {
+                /** @description What it was, when the activity asks for it */
+                detail: string | null;
                 id: number;
                 /** @description Null: an event that is not in our list */
                 event_code: string | null;
@@ -6838,6 +6855,7 @@ export interface operations {
                         event_text?: string | null;
                         year?: number | null;
                         activity?: number;
+                        details?: components["schemas"]["HistoryDetails"];
                         day?: string | null;
                         certainty?: string;
                         result?: string | null;

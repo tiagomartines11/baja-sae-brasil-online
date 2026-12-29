@@ -31,7 +31,7 @@ final class HistoricoRh
     /** As HR reads them. */
     public const CERTEZAS = [Historico::DECLARADO => 'A pessoa informou', Historico::ALOCADO => 'Nos nossos registros', Historico::CONFIRMADO => 'Registrado no evento'];
     public const RESULTADOS = ['entregue' => 'Entregue', 'entregue_atrasado' => 'Entregue com atraso', 'nao_entregue' => 'Não entregue', 'presente' => 'Presente', 'ausente' => 'Ausente'];
-    private const CAMPOS = ['evento', 'evento_texto', 'ano', 'atividade', 'dia', 'certeza', 'resultado'];
+    private const CAMPOS = ['evento', 'evento_texto', 'ano', 'atividade', 'quais', 'dia', 'certeza', 'resultado'];
     private const MOTIVO = 500;
 
     public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Historico $historico, private HistoricoProprio $proprio)
@@ -41,7 +41,7 @@ final class HistoricoRh
     /**
      * What to choose from.
      *
-     * @return array{eventos: list<array{codigo: string, nome: string, ano: int}>, atividades: list<array{atividade_catalogo_id: int, nome: string, nivel: int}>, certezas: array<string, string>, resultados: array<string, string>}
+     * @return array{eventos: list<array{codigo: string, nome: string, ano: int}>, atividades: list<array{atividade_catalogo_id: int, nome: string, nivel: int, pede_qual: bool}>, certezas: array<string, string>, resultados: array<string, string>}
      *         the first two as in HistoricoProprio::opcoes(); the others: code => words
      */
     public function opcoes(string $programaId, User $leitor): array
@@ -51,12 +51,12 @@ final class HistoricoRh
     }
 
     /**
-     * @param array{evento?: ?string, evento_texto?: ?string, ano?: int|string|null, atividade?: int, dia?: ?string, certeza?: string, resultado?: ?string} $dados
+     * @param array{evento?: ?string, evento_texto?: ?string, ano?: int|string|null, atividade?: int, quais?: array<int, string>, dia?: ?string, certeza?: string, resultado?: ?string} $dados
      *        what is not here stays as it is. evento: a code of opcoes(), and then evento_texto and ano are not read;
-     *        or evento_texto and ano. dia: AAAA-MM-DD; dia and resultado: null or "" when nobody knows
+     *        or evento_texto and ano. quais: as in HistoricoProprio::adicionar(), when the activity becomes one with pede_qual. dia: AAAA-MM-DD; dia and resultado: null or "" when nobody knows
      * @param string $motivo for HR only, up to 500 characters
      * @return int the new historico_id
-     * @throws RespostasInvalidas the key is the field, or "motivo"
+     * @throws RespostasInvalidas the key is the field, qual_12 (what to write about activity 12), or "motivo"
      * @throws Recusado SEM_PERMISSAO, also when it does not exist; ESTADO when the person wrote it; DESATUALIZADO when somebody corrected it meanwhile; VALOR_INVALIDO when nothing would change
      */
     public function corrigir(int $historicoId, #[\SensitiveParameter] array $dados, string $motivo, User $autor): int
@@ -117,7 +117,7 @@ final class HistoricoRh
             'evento' => fn(): array => array_intersect_key($dados, ['evento' => 0, 'evento_texto' => 0, 'ano' => 0]) === []
                 ? ['evento_id' => $linha['evento_id'], 'evento_texto' => $linha['evento_texto'], 'ano' => (int) $linha['ano']]
                 : $this->proprio->lerEvento($programa, $dados + ['evento_texto' => $linha['evento_texto'], 'ano' => (int) $linha['ano']], $linha['evento_id']),
-            'atividade' => fn(): int => $this->atividade($programa, (int) $linha['atividade_catalogo_id'], $dados, $autor),
+            'atividade' => fn(): array => $this->atividade($programa, $linha, $dados, $autor),
             'dia' => function () use ($campo, $linha): ?string {
                 $dia = $campo('dia', $linha['dia']);
                 return $dia === '' ? null : (Datas::valida($dia) && $dia <= $this->relogio->now()->format('Y-m-d') ? $dia : throw Entrada::erro('dia', 'Escolha um dia que já passou.'));
@@ -131,7 +131,7 @@ final class HistoricoRh
                 return $resultado === '' ? null : (isset(self::RESULTADOS[$resultado]) ? $resultado : throw Entrada::erro('resultado', 'Escolha uma opção da lista.'));
             },
         ]);
-        $novo = $v['evento'] + ['atividade_catalogo_id' => $v['atividade'], 'dia' => $v['dia'], 'certeza' => $v['certeza'], 'resultado' => $v['resultado']];
+        $novo = $v['evento'] + $v['atividade'] + ['dia' => $v['dia'], 'certeza' => $v['certeza'], 'resultado' => $v['resultado']];
         // Reports are written some months before their event, so the year before is right too.
         if ($novo['dia'] !== null && !in_array($novo['ano'] - (int) substr($novo['dia'], 0, 4), [0, 1], true)) {
             throw Entrada::erro('dia', "Este dia não combina com um evento de {$novo['ano']}.");
@@ -144,18 +144,26 @@ final class HistoricoRh
         return $novo;
     }
 
-    /** One of the catalogue in use, and of a program where this user may do this too; or the one that is there, even if it is no longer in use. */
-    private function atividade(string $programaId, int $atual, array $dados, User $autor): int
+    /**
+     * One of the catalogue in use, and of a program where this user may do this too; or the one that is there, even if it is no longer in use.
+     *
+     * @return array{atividade_catalogo_id: int, atividade_texto: ?string}
+     */
+    private function atividade(string $programaId, array $linha, #[\SensitiveParameter] array $dados, User $autor): array
     {
+        $atual = (int) $linha['atividade_catalogo_id'];
         $id = array_key_exists('atividade', $dados) ? $dados['atividade'] : $atual;
-        if ($id === $atual) {
-            return $atual;
-        }
-        if (!is_int($id) || !in_array($id, array_column($this->cadastros->catalogoEmOrdem($programaId), 'atividade_catalogo_id'), true)) {
+        $pede = array_column($this->cadastros->catalogoEmOrdem($programaId), 'pede_qual', 'atividade_catalogo_id');
+        if (!is_int($id) || ($id !== $atual && !isset($pede[$id]))) {
             throw Entrada::erro('atividade', 'Escolha a atividade.');
         }
+        if ($id === $atual) {
+            // Our records came from spreadsheets, with no text. HR corrects a day without having to find out what it was.
+            $texto = isset($dados['quais'][$id]) && ($pede[$id] ?? false) ? HistoricoProprio::lerQual($dados['quais'], $id) : $linha['atividade_texto'];
+            return ['atividade_catalogo_id' => $atual, 'atividade_texto' => $texto];
+        }
         $this->exigir($autor, (string) $this->banco->valor('SELECT programa_id FROM atividade_catalogo WHERE atividade_catalogo_id = ?', [$id]));
-        return $id;
+        return ['atividade_catalogo_id' => $id, 'atividade_texto' => $pede[$id] ? HistoricoProprio::lerQual($dados['quais'] ?? null, $id) : null];
     }
 
     /** The same words when it does not exist. */

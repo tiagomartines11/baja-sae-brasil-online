@@ -74,7 +74,7 @@ final class ExportacaoPessoa
         'Credenciais' => 'SELECT t.nome AS "Credencial", p.inicio AS "Desde", p.fim AS "Até", p.criado_em AS "Guardado em" FROM pessoa_credencial p JOIN tipo_credencial t USING (tipo_credencial_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.inicio, p.credencial_id',
         'Comitês' => 'SELECT c.nome AS "Comitê", f.nome AS "Função", p.inicio AS "Desde", p.fim AS "Até", p.criado_em AS "Guardado em"
             FROM pessoa_comite p JOIN comite c USING (comite_id) JOIN comite_funcao f USING (comite_funcao_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.inicio, p.pessoa_comite_id',
-        'Histórico de atividades' => 'SELECT h.historico_id AS "Registro", h.tipo AS "#Tipo", h.substitui_id AS "Corrige o registro", a.nome AS "Atividade", h.ano AS "Ano", COALESCE(h.evento_id, h.evento_texto) AS "Evento", h.dia AS "Dia", r.nome AS "Etapa",
+        'Histórico de atividades' => 'SELECT h.historico_id AS "Registro", h.tipo AS "#Tipo", h.substitui_id AS "Corrige o registro", a.nome AS "Atividade", h.atividade_texto AS "Qual", h.ano AS "Ano", COALESCE(h.evento_id, h.evento_texto) AS "Evento", h.dia AS "Dia", r.nome AS "Etapa",
             h.certeza AS "#Certeza", h.da_pessoa AS "?Escrito por você", h.resultado AS "#Resultado", h.motivo AS "!Motivo da correção", h.criado_em AS "Guardado em"
             FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id) LEFT JOIN voluntario_rodada r USING (rodada_id) WHERE h.pessoa_id IN ({em}) ORDER BY h.historico_id',
         'Histórico: o que você disse que está errado' => 'SELECT p.historico_id AS "Registro", p.texto AS "O que você escreveu", p.criado_em AS "Quando", p.respondido_em AS "Conferido pelo RH em", p.corrigido AS "?Foi corrigido"

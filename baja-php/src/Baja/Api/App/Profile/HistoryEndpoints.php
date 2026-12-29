@@ -53,7 +53,7 @@ final class HistoryEndpoints
             try {
                 $change($area, $personId, $request);
             } catch (RespostasInvalidas $invalid) {
-                throw new RespostasInvalidas(array_combine(array_map(static fn(string $f): string => self::FIELDS[$f] ?? $f, array_keys($invalid->erros)), $invalid->erros));
+                throw new RespostasInvalidas(array_combine(array_map(static fn(string $f): string => self::FIELDS[$f] ?? self::detail($f), array_keys($invalid->erros)), $invalid->erros));
             }
             return ['card' => CardView::card($card())];
         }));
@@ -65,14 +65,20 @@ final class HistoryEndpoints
         $options = $area->services->historicoProprio->opcoes($area->program);
         return [
             'events' => array_map(static fn(array $e): array => ['code' => $e['codigo'], 'name' => $e['nome'], 'year' => $e['ano']], $options['eventos']),
-            'activities' => array_map(static fn(array $a): array => ['id' => (int) $a['atividade_catalogo_id'], 'name' => $a['nome'], 'level' => (int) $a['nivel']], $options['atividades']),
+            'activities' => array_map(static fn(array $a): array => ['id' => (int) $a['atividade_catalogo_id'], 'name' => $a['nome'], 'level' => (int) $a['nivel'], 'asks_which' => $a['pede_qual']], $options['atividades']),
         ];
     }
 
     /** @return array<string, mixed> the services check the values */
     private static function event(Request $request): array
     {
-        return ['evento' => $request->body['event'] ?? null, 'evento_texto' => $request->body['event_text'] ?? null, 'ano' => $request->body['year'] ?? null];
+        return ['evento' => $request->body['event'] ?? null, 'evento_texto' => $request->body['event_text'] ?? null, 'ano' => $request->body['year'] ?? null, 'quais' => $request->body['details'] ?? null];
+    }
+
+    /** "qual_12", what is wrong with the text about activity 12, is "detail_12" for the page. */
+    public static function detail(string $field): string
+    {
+        return (string) preg_replace('/^qual_(?=\d+$)/', 'detail_', $field);
     }
 
     private static function text(Request $request): string
