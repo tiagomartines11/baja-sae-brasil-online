@@ -100,7 +100,15 @@ export class Phone {
 		return ours()!;
 	}
 
-	/** Hands a message to the browser, as the push service does. */
+	/**
+	 * Hands a message to the browser, as the push service does, and waits until
+	 * our worker has finished with it.
+	 *
+	 * The wait matters. A notification still being shown is already in the
+	 * browser's list and not yet on the screen, and when somebody asks for the
+	 * list just then (shown()), Chrome takes it for an old one and removes it:
+	 * it never appears. Only the tests ask; the app and its worker never do.
+	 */
 	async deliver(page: Page, message: Message | string): Promise<void> {
 		const chrome = await this.context.newCDPSession(page);
 		const found = new Promise<string>((resolve) =>
@@ -109,12 +117,24 @@ export class Phone {
 				if (ours) resolve(ours.registrationId);
 			})
 		);
+		// How it ended for the worker: the browser's own record, the one the
+		// developer tools show in Application > Push messaging.
+		let ended: string | undefined;
+		chrome.on('BackgroundService.backgroundServiceEventReceived', ({ backgroundServiceEvent: { eventName, eventMetadata } }) => {
+			if (eventName === 'Push event completed') ended = eventMetadata.find(({ key }) => key === 'Status')?.value;
+		});
+		const service = 'pushMessaging';
+		await chrome.send('BackgroundService.clearEvents', { service }); // those of the messages before this one
+		await chrome.send('BackgroundService.startObserving', { service });
+		await chrome.send('BackgroundService.setRecording', { service, shouldRecord: true });
+
 		await chrome.send('ServiceWorker.enable');
 		await chrome.send('ServiceWorker.deliverPushMessage', {
 			origin: APP,
 			registrationId: await found,
 			data: typeof message === 'string' ? message : JSON.stringify(message)
 		});
+		await expect.poll(() => ended, 'the worker finished with the message').toBe('Success');
 		await chrome.detach();
 	}
 
