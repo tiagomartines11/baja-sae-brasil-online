@@ -26,6 +26,8 @@ const JUDGE_AREA = 'http://juiz.baja.local';
 const raceFor = (info: TestInfo, number: 1 | 2 | 3) => (isPhone(info) ? number : number + 3);
 /** The race of an event that has ended. */
 const endedRace = (info: TestInfo) => (isPhone(info) ? 7 : 8);
+/** A race that has only been started: its test types every pass. */
+const startedRace = (info: TestInfo) => (isPhone(info) ? 9 : 10);
 
 test.beforeEach(async ({ page }, info) => {
 	if (isPhone(info)) await page.setViewportSize({ width: 360, height: 740 });
@@ -40,7 +42,7 @@ class Race {
 		private readonly page: Page,
 		readonly number: number
 	) {
-		this.event = `15R${number}`;
+		this.event = `15R${number.toString(16).toUpperCase()}`;
 		this.tokens = JSON.parse(process.env.LAP_COUNTING_TOKENS ?? '{}')[this.event] ?? [];
 		if (this.tokens.length !== 3) throw new Error('LAP_COUNTING_TOKENS is missing: run the tests with stack.sh browser');
 	}
@@ -415,4 +417,66 @@ test('an ended event says what differs from the count', async ({ page }, info) =
 	await page.locator('#tira').click();
 	await expect(inFull).toBeHidden();
 	expect(await placeOnScreen(page.locator('#abas'))).toEqual(tabs);
+});
+
+/*
+ * Nearly all the cars became late together: the page asks whether the track
+ * changed. The question waits ten minutes at most, so on a phone it must be
+ * in the line of notices, and its answers one tap away, under a finger that
+ * finds them where they were.
+ */
+test('all the cars late together: did the track change?', async ({ page }, info) => {
+	const race = new Race(page, startedRace(info));
+	// Laps of 220 s until 400 s ago, and nothing since: everybody is late.
+	// One pass that only one counter saw, for the queue to have a flag.
+	const cars = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14];
+	for (let lap = 9; lap >= 0; lap--) {
+		const secondsAgo = 400 + 220 * lap;
+		await race.pass(lap === 4 ? cars.filter((car) => car !== 8) : cars, [0, 1, 2], secondsAgo);
+		if (lap === 4) await race.pass([8], [0], secondsAgo);
+	}
+	await openReview(page, race);
+
+	const inFull = page.locator('#aviso-pista');
+	const line = page.locator('#recado .recado-texto');
+	const wholeLineFits = () => line.evaluate((text) => text.scrollHeight <= text.clientHeight + 1);
+	await expect(inFull).toContainText('A pista mudou?', { timeout: 20000 });
+	await expect(page.locator('#tabela-carros tr[data-carro="14"]'), 'held while nobody answers').toHaveClass(/status-correndo/);
+
+	if (isPhone(info)) {
+		await expect(line).toContainText('A pista mudou? Toque para responder.');
+		expect(await wholeLineFits(), 'the whole question fits').toBe(true);
+		await expect(inFull).toBeHidden();
+		await expectNoSidewaysScroll(page);
+		await picture(page, info, 'pista-pergunta');
+		await line.click();
+		expect(await smallButtons(page, '#aviso-pista')).toEqual([]);
+	}
+	await expect(inFull).toBeInViewport({ ratio: 1 });
+	await picture(page, info, 'pista-respostas');
+	const laps = await lapsOf(page, 5);
+	await heldStill(page, '#aviso-pista button', async () => {
+		await race.pass([5]);
+		await expect.poll(() => lapsOf(page, 5), { timeout: 20000 }).toBe(laps + 1);
+	});
+
+	// Nothing is stored before the best laps that would change were shown.
+	await inFull.getByRole('button', { name: 'Mudança de pista' }).click();
+	const question = page.locator('.contagem-pergunta');
+	await expect(question).toContainText('Nada foi alterado ainda');
+	await expect(question).toContainText('O número de voltas não muda para nenhum carro');
+	await expectNoSidewaysScroll(page);
+	if (isPhone(info)) expect(await smallButtons(page, '.contagem-pergunta')).toEqual([]);
+	await picture(page, info, 'pista-confirmar');
+	await question.getByRole('button', { name: 'Confirmar' }).click();
+
+	// Back on this page, which now says why nobody shows as late.
+	await expect(page).toHaveURL(/contagem_revisao/);
+	await expect(inFull).toContainText('aprendendo o ritmo novo', { timeout: 20000 });
+	await expect(inFull.getByRole('button', { name: 'Não mudou', includeHidden: true })).toBeHidden();
+	if (isPhone(info)) {
+		await expect(line).toContainText('aprendendo o ritmo novo');
+		expect(await wholeLineFits(), 'the whole notice fits').toBe(true);
+	}
+	await picture(page, info, 'pista-aprendendo');
 });

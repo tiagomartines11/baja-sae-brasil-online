@@ -6,7 +6,10 @@
 //   - race control recorded a track change and the new pace is still being
 //     learned: a line that says why nobody shows as late.
 //
-// The first function is pure and tested with `node --test`.
+// On a phone both are also in the one line of notices, and the answers are
+// behind it (recadoDaPista).
+//
+// The first two functions are pure and tested with `node --test`.
 
 import { relogio } from './revisao-formato.js';
 
@@ -27,6 +30,18 @@ export function avisoDaPista(corrida) {
     };
   }
   return null;
+}
+
+// The same for the phone's line of notices (escolherRecado): the question
+// and the other notice apart, because the question is urgent and the other
+// is not. The one that does not apply has no text.
+export function recadoDaPista(corrida) {
+  const aviso = avisoDaPista(corrida);
+  const classe = 'informacao';
+  return {
+    pergunta: { texto: aviso?.perguntar ? `${aviso.texto} Toque para responder.` : null, classe },
+    aprendendo: { texto: aviso && !aviso.perguntar ? aviso.texto : null, classe },
+  };
 }
 
 // Shows the notice. The answers are forms already in the page

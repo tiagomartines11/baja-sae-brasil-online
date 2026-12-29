@@ -22,7 +22,11 @@ declare(strict_types=1);
  * 15R7 (phone) and 15R8 (computer) are the same race, but over: the event has
  * ended, and car 1's published BEST is not the one the count finds.
  *
- * The invented logins revisao1 to revisao8 review one event each; the
+ * 15R9 (phone) and 15RA (computer) have only been started: their test types
+ * every pass itself, because what it needs, all the cars late for a minute
+ * or two, depends on the moment the test runs.
+ *
+ * The invented logins revisao1 to revisao10 review one event each; the
  * password is that of everybody in the development database.
  *
  * Prints one line of JSON: event => the tokens of its three counters' phones.
@@ -53,9 +57,11 @@ foreach (['Pos', 'EquipeNum', 'Equipe'] as $constant) {
 }
 
 const PROVA = 'LAP';
-const EVENTS = 8;
-/** From this number on, the event has ended. */
-const FIRST_ENDED_EVENT = 7;
+const EVENTS = 10;
+/** These have ended. */
+const ENDED_EVENTS = [7, 8];
+/** These have no pass yet. */
+const EMPTY_EVENTS = [9, 10];
 /** Seconds; nobody drives a lap this fast in the invented races. */
 const WRONG_BEST = 99;
 const CARS = 14;
@@ -124,8 +130,11 @@ function removeRace(PDO $database, string $event): void
     (new SnapshotStore((new \Baja\Model\Prova())->setEventoId($event)->setProvaId(PROVA)))->clear();
 }
 
-/** @return list<string> the tokens of the counters' phones */
-function makeRace(PDO $database, string $event, int $startMs, int $nowMs): array
+/**
+ * @param list<array{int, ?int, int}> $entries what the counters typed so far (see entriesOfTheRace)
+ * @return list<string> the tokens of the counters' phones
+ */
+function makeRace(PDO $database, string $event, array $entries, int $startMs, int $nowMs): array
 {
     $tokens = [];
     $devices = [];
@@ -144,7 +153,7 @@ function makeRace(PDO $database, string $event, int $startMs, int $nowMs): array
         "INSERT INTO contagem_passagem (fonte_id, dispositivo_id, uuid_cliente, equipe_numero, ts_dispositivo_ms, ts_ms, qualidade_tempo, modo_entrada, recebido_em_ms)
          VALUES (?, ?, UUID(), ?, ?, ?, 'exato', 'teclado', ?)"
     );
-    foreach (entriesOfTheRace($startMs, $nowMs) as [$counter, $car, $tsMs]) {
+    foreach ($entries as [$counter, $car, $tsMs]) {
         $insert->execute([...$devices[$counter], $car, $tsMs, $tsMs, $tsMs]);
     }
     // "I have sent everything": without it the engine would wait for the entries that are missing.
@@ -204,11 +213,12 @@ function makeReviewer(PDO $database, int $number, string $event): void
 
 $tokensByEvent = [];
 for ($number = 1; $number <= EVENTS; $number++) {
-    $event = "15R$number";
+    // An event's id has four characters: the tenth is 15RA.
+    $event = '15R' . strtoupper(dechex($number));
     removeRace($database, $event);
     (new JudgeWorld($database, $event, "zz_browser_revisao$number"))->create();
-    $tokensByEvent[$event] = makeRace($database, $event, $startMs, $nowMs);
-    if ($number >= FIRST_ENDED_EVENT) {
+    $tokensByEvent[$event] = makeRace($database, $event, in_array($number, EMPTY_EVENTS, true) ? [] : entriesOfTheRace($startMs, $nowMs), $startMs, $nowMs);
+    if (in_array($number, ENDED_EVENTS, true)) {
         endEvent($database, $event, $nowMs);
     }
     makeReviewer($database, $number, $event);

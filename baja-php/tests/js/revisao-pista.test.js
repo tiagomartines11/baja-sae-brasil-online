@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { avisoDaPista, desenharAvisoDaPista } from '../../default/js/contagem/revisao-pista.js';
+import { avisoDaPista, desenharAvisoDaPista, recadoDaPista } from '../../default/js/contagem/revisao-pista.js';
 import { aplicarResposta } from '../../default/js/contagem/revisao-conexao.js';
 
 const LARGADA = 1760000000000;
@@ -91,4 +91,24 @@ test('the notice shows, changes and goes away', () => {
 
   desenharAvisoDaPista(pagina, corridaCom({ atraso_em_massa_desde_ms: null, aprendendo_desde_ms: null }));
   assert.equal(pagina.avisoPista.escondido(), true);
+});
+
+// SITUATION: the phone has one line for all the notices. The question must
+// come before the ones that can stay there all day; the other notice, after
+// them.
+//
+// EXPECTED: they come apart, only one of them with a text, and the question
+// says that a tap answers it.
+test('the phone gets the question and the other notice apart', () => {
+  const perguntando = recadoDaPista(corridaCom({ atraso_em_massa_desde_ms: LARGADA + 1200000, aprendendo_desde_ms: null }));
+  assert.equal(perguntando.pergunta.texto, 'Quase todos os carros atrasaram juntos. A pista mudou? Toque para responder.');
+  assert.equal(perguntando.aprendendo.texto, null);
+
+  const aprendendo = recadoDaPista(corridaCom({ atraso_em_massa_desde_ms: null, aprendendo_desde_ms: LARGADA + 1200000 }));
+  assert.equal(aprendendo.pergunta.texto, null);
+  assert.match(aprendendo.aprendendo.texto, /aprendendo o ritmo novo/);
+
+  for (const nada of [recadoDaPista(undefined), recadoDaPista(corridaCom({}))]) {
+    assert.deepEqual([nada.pergunta.texto, nada.aprendendo.texto], [null, null]);
+  }
 });

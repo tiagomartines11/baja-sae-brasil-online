@@ -551,10 +551,17 @@ made for 360 px and never slides sideways. From top to bottom:
   pages.
 - **The notice**: one line, always there. Connection first, then the answer to
   the last action, an ended event whose published values differ from the
-  count (said shorter here, with what a decision would change), publishing
-  and points, corrected counts. "+2" means two more behind the ⓘ.
+  count (said shorter here, with what a decision would change), "A pista
+  mudou?", publishing and points, corrected counts, a new pace being
+  learned. "+2" means two more behind the ⓘ.
 
   ![An ended event: the notice in two lines, and in full after a tap](img/contagem-revisao-evento-terminado.jpg)
+
+  "A pista mudou?" waits ten minutes at most, so it comes before the notices
+  that can stay all day. A tap on it opens the two answers
+  (see [When the track changes](#when-the-track-changes)).
+
+  ![The question in the notice line, its answers after a tap, and the notice while the new pace is learned](img/contagem-revisao-pista-mudou.jpg)
 
 - **Four tabs**: *Alertas*, *Detalhe* (the timeline, the open flag, car or
   entry), *Carros* (car table, sources, history) and *Corrida*, which opens

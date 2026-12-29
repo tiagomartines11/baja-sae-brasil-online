@@ -847,6 +847,11 @@ body:has(> .contagem-pagina), body:has(.contagem-pagina) { min-width: 0; }
   .revisao-situacao { display: none; }
   .situacao-aberta .revisao-situacao { display: block; position: fixed; inset: 48px 0 0; z-index: 20; overflow-y: auto; background: var(--cor-fundo); }
   .revisao-situacao .contagem-nav { gap: 0 16px; }
+  .aviso-pista .respostas-pista { flex: 1 1 100%; }
+  .resposta-pista { flex: 1 1 50%; }
+  .resposta-pista button { width: 100%; min-height: 44px; }
+  .contagem-pergunta button { min-height: 44px; }
+  .contagem-pergunta a { display: inline-block; padding: 12px 0; }
   .revisao-situacao .contagem-nav a { padding: 12px 0; }
   .revisao-barra { position: static; }
   .barra-linha { flex-wrap: wrap; gap: 6px 12px; height: auto; min-height: 30px; white-space: normal; }
