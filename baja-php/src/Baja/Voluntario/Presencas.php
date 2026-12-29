@@ -182,10 +182,10 @@ final class Presencas
         });
     }
 
-    /** May this user mark somewhere now? For the menu: what they may do is asked again everywhere. */
-    public function marcaAlgo(User $usuario): bool
+    /** Does this user mark somewhere because they lead, or led until a day or two ago? For the menu: what they may do is asked again everywhere. */
+    public function lideraAlgo(User $usuario): bool
     {
-        return $this->rodadas($usuario) !== [];
+        return array_filter($this->rodadas($usuario), static fn(array $r): bool => $r['ate'] !== null) !== [];
     }
 
     /** The last day on which who led an activity of this round may mark. */

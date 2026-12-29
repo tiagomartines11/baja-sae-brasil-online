@@ -65,7 +65,7 @@ final class HistoricoAlocacaoTest extends AlocacaoDbTestCase
         $this->clock->moveTo(self::SAB . ' 23:00:00');
         $this->assertSame(
             ['novos' => 3, 'mudam' => 0, 'iguais' => 0, 'sobram' => 0, 'presentes' => 0, 'ausentes' => 0, 'sem_marca' => 3, 'impede' => 'A rodada ainda não terminou: até lá a alocação pode mudar.', 'lideres_ate' => '2099-03-23'],
-            $this->s->historicoAlocacao->previa($this->rodada, $this->gerente)
+            array_diff_key($this->s->historicoAlocacao->previa($this->rodada, $this->gerente), ['impressao' => 0])
         );
         $this->recusa(Recusado::ESTADO, fn() => $this->s->historicoAlocacao->gravar($this->rodada, $this->rh));
 

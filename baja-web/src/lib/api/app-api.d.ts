@@ -1453,6 +1453,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events where I may mark who came, for HR and for who leads an activity */
+        get: operations["listAttendanceRounds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/attendance/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who works on a day, by activity, and who came
+         * @description With voluntario.demand on the program, or on an activity: then only that one and the ones below. Who led an activity until the event ended still may, for two more days
+         */
+        get: operations["getAttendanceDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/attendance/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marks who came. Each mark is saved, or not, by itself
+         * @description Sending the same marks again is safe. A mark that somebody else changed meanwhile is not written over: the answer has theirs
+         */
+        post: operations["markAttendance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/demand": {
         parameters: {
             query?: never;
@@ -2438,11 +2495,13 @@ export interface components {
             logged_in: true;
             user: {
                 username: string;
+                /** @description Tells apart the marks that two people left on one phone. Null without an account here */
+                code: string | null;
                 /** @description Whether this system knows the person, besides the forum. False is normal (volunteers). */
                 has_account: boolean;
                 /** @description Whether they have any role, in any event */
                 has_roles: boolean;
-                /** @description Whether they lead an activity of the volunteers. HR may write the demand of all of them, and leads none */
+                /** @description Whether they lead an activity of the volunteers, or led one until the event ended, up to two days ago. HR may write the demand of all of them, and leads none */
                 leads_activity: boolean;
             };
             /** @description What the person may do somewhere (docs/rbac.md). Only a hint for menus; every endpoint checks for itself. */
@@ -3961,25 +4020,130 @@ export interface components {
         AllocationHistory: {
             /** @description Facts to write: one for each person, activity and day */
             new: number;
+            /** @description Facts written before that a mark now corrects or cancels */
+            changed: number;
             /** @description Already there */
             same: number;
-            /** @description There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself */
+            /** @description There, and the allocation does not say so any more. Somebody has to look: only a mark corrects the history by itself */
             extra: number;
+            /** @description Marked as having come, for the day or for part of it */
+            present: number;
+            /** @description Marked as not having come: nothing is written */
+            absent: number;
+            /** @description Nobody marked: written as allocated, and not as present */
+            unmarked: number;
+            /** @description Who led an activity may still mark, until this day. Null: no longer */
+            leaders_until: string | null;
+            /** @description Of what it would do now. Send it back as "seen" */
+            mark: string;
             /** @description Why not yet, in words */
             cannot: string | null;
             may_write: boolean;
         };
         AllocationHistoryWritten: {
             written: number;
+            corrected: number;
             /** @description Facts to write: one for each person, activity and day */
             new: number;
+            /** @description Facts written before that a mark now corrects or cancels */
+            changed: number;
             /** @description Already there */
             same: number;
-            /** @description There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself */
+            /** @description There, and the allocation does not say so any more. Somebody has to look: only a mark corrects the history by itself */
             extra: number;
+            /** @description Marked as having come, for the day or for part of it */
+            present: number;
+            /** @description Marked as not having come: nothing is written */
+            absent: number;
+            /** @description Nobody marked: written as allocated, and not as present */
+            unmarked: number;
+            /** @description Who led an activity may still mark, until this day. Null: no longer */
+            leaders_until: string | null;
+            /** @description Of what it would do now. Send it back as "seen" */
+            mark: string;
             /** @description Why not yet, in words */
             cannot: string | null;
             may_write: boolean;
+        };
+        /**
+         * @description part: they came for part of the day. No mark at all means that nobody checked, and never that they were absent
+         * @enum {string}
+         */
+        AttendanceMark: "came" | "part" | "absent";
+        AttendanceRounds: {
+            rounds: {
+                id: number;
+                name: string;
+                event_name: string;
+                from: string;
+                to: string;
+                /** @description The last day on which I may mark. Null: no end, for HR */
+                until: string | null;
+            }[];
+        };
+        AttendanceDay: {
+            round: number;
+            name: string;
+            event_name: string;
+            from: string;
+            to: string;
+            today: string;
+            /** @description As in AttendanceRounds */
+            until: string | null;
+            day: string;
+            /** @description Every day of the event. The numbers count each person once for each activity: that is how many marks there are to make */
+            days: {
+                day: string;
+                /** @description It cannot be marked yet */
+                is_future: boolean;
+                /** @description With somebody working */
+                activities: number;
+                /** @description Activities with nobody left to mark */
+                checked: number;
+                places: number;
+                came: number;
+                part: number;
+                absent: number;
+                unmarked: number;
+            }[];
+            activities: {
+                id: number;
+                name: string;
+                people: {
+                    id: number;
+                    name: string;
+                    /** @description As in the allocation, "HH:MM". Two when they left and came back; none when the hours are not set */
+                    hours: {
+                        from: string;
+                        to: string;
+                    }[];
+                    /** @description Marked, and the allocation no longer has them there */
+                    has_left: boolean;
+                    mark: components["schemas"]["AttendanceMark"] | null;
+                    /** @description The username of who marked it last */
+                    by: string | null;
+                    /** Format: date-time */
+                    at: string | null;
+                }[];
+            }[];
+        };
+        AttendanceResult: {
+            person: number;
+            activity: number;
+            /**
+             * @description other: somebody marked something else meanwhile, and nothing was written. refused: it can never be saved
+             * @enum {string}
+             */
+            result: "saved" | "other" | "refused";
+            /** @description What is there now */
+            mark: components["schemas"]["AttendanceMark"] | null;
+            by: string | null;
+            /** @description I marked what is there now */
+            is_mine: boolean;
+            /** Format: date-time */
+            at: string | null;
+            /** @description For refused, in words */
+            reason: string | null;
         };
         /** @description Whoever has the link of a group can enter it. Never in a log or an e-mail */
         Guidance: {
@@ -8059,6 +8223,94 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listAttendanceRounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description From their first day until two days after the last, the latest first. Empty for who marks nobody */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRounds"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAttendanceDay: {
+        parameters: {
+            query: {
+                round: string;
+                /** @description Without it, today, or the nearest day of the event */
+                day?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The day, and how the other days are */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceDay"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    markAttendance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description Today, or before */
+                    day: string;
+                    marks: {
+                        person: number;
+                        activity: number;
+                        /** @description Null takes the mark away */
+                        mark: components["schemas"]["AttendanceMark"] | null;
+                        /** @description What was marked when they decided. Null: nothing */
+                        seen: components["schemas"]["AttendanceMark"] | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description What became of each one, in the same order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: components["schemas"]["AttendanceResult"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getDemand: {
         parameters: {
             query: {
@@ -9619,8 +9871,8 @@ export interface operations {
             content: {
                 "application/json": {
                     round: number;
-                    /** @description How many new ones the page said */
-                    seen: number;
+                    /** @description The "mark" of what the page said it would do */
+                    seen: string;
                 };
             };
         };

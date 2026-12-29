@@ -232,7 +232,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null));
         $this->newRequest();
         Authorization::useServices($this->rbac);
-        $uri = rtrim(preg_match('#^(profile|photo|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
+        $uri = rtrim(preg_match('#^(profile|photo|session$|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');
         [$path, $query] = explode('?', $uri, 2) + [1 => ''];
         $dispatcher = new Dispatcher(Endpoints::all(), static fn(): ?Caller => $caller, new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
         $lastChange = (int) $this->banco->valor('SELECT COALESCE(MAX(registro_id), 0) FROM voluntario_registro');

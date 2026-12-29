@@ -250,7 +250,7 @@ final class PresencasTest extends AlocacaoDbTestCase
         $this->assertSame($resto, Authorization::can($this->leo, Permission::VOLUNTARIO_DEMAND, ScopeNode::atividade($this->local('projeto'))));
         $this->assertSame($resto ? 1 : 0, count($this->s->demandas->minhas($this->leo)));
         $this->assertSame($marca ? [['2099-03-23']] : [], array_map(static fn(array $r) => [$r['ate']], $this->s->presencas->rodadas($this->leo)));
-        $this->assertSame($marca, $this->s->presencas->marcaAlgo($this->leo));
+        $this->assertSame([$marca, false], [$this->s->presencas->lideraAlgo($this->leo), $this->s->presencas->lideraAlgo($this->rh)], 'HR marks, and leads nothing');
         if ($marca) {
             $this->assertSame('salva', $this->marcar($this->leo, 'Ana', 'veio')['resultado']);
             $this->assertSame('recusada', $this->marcar($this->leo, 'Caio', 'veio', null, 'final')['resultado']);

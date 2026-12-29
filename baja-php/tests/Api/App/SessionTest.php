@@ -40,7 +40,8 @@ final class SessionTest extends AppHttpTestCase
         $this->logInToTheApp($this->browser, 'juiz1');
         $session = $this->session($this->browser);
         $this->assertTrue($session['logged_in']);
-        $this->assertSame(['username' => 'juiz1', 'has_account' => true, 'has_roles' => true, 'leads_activity' => false], $session['user']);
+        $this->assertMatchesRegularExpression('/^\d+$/', $session['user']['code'], 'a number, and nothing about who it is');
+        $this->assertSame(['username' => 'juiz1', 'has_account' => true, 'has_roles' => true, 'leads_activity' => false], array_diff_key($session['user'], ['code' => 0]));
         $this->assertContains('prova.enter_scores', $session['permissions']);
         $this->assertNotContains('role.manage', $session['permissions'], 'a judge does not manage roles');
     }
@@ -58,7 +59,7 @@ final class SessionTest extends AppHttpTestCase
         $this->logInToTheApp($this->browser, self::VOLUNTEER);
         $session = $this->session($this->browser);
         $this->assertTrue($session['logged_in']);
-        $this->assertSame(['username' => self::VOLUNTEER, 'has_account' => false, 'has_roles' => false, 'leads_activity' => false], $session['user']);
+        $this->assertSame(['username' => self::VOLUNTEER, 'code' => null, 'has_account' => false, 'has_roles' => false, 'leads_activity' => false], $session['user']);
         $this->assertSame([], $session['permissions']);
         $this->assertNotSame('', $session['csrf_token']);
 

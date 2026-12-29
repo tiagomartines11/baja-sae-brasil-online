@@ -45,6 +45,12 @@ final class HrArea
         self::$forTests = $area;
     }
 
+    /** The services of the application, or the ones of a test. */
+    public static function services(): Servicos
+    {
+        return self::$forTests?->services ?? Servicos::daAplicacao();
+    }
+
     /**
      * Turns a function of this area into an endpoint's handler, as
      * VolunteerArea::handler() does for the volunteer's.

@@ -43,16 +43,17 @@ final class HistoricoAlocacao
     /**
      * What gravar() would do.
      *
-     * @return array{novos: int, mudam: int, iguais: int, sobram: int, presentes: int, ausentes: int, sem_marca: int, impede: ?string, lideres_ate: ?string}
+     * @return array{novos: int, mudam: int, iguais: int, sobram: int, presentes: int, ausentes: int, sem_marca: int, impede: ?string, lideres_ate: ?string, impressao: string}
      *         novos: facts to write. mudam: facts there that a mark now corrects or cancels. iguais: facts already there. sobram: facts there that the allocation no longer says
      *         presentes, ausentes and sem_marca: what was marked, one for each person, activity and day. impede: in words, why it cannot yet
-     *         lideres_ate: who led an activity may still mark, until this day; null: no longer
+     *         lideres_ate: who led an activity may still mark, until this day; null: no longer. impressao: the same while gravar() would do the same
      */
     public function previa(int $rodadaId, User $leitor): array
     {
         $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
         $ate = Presencas::ate($r);
-        return self::numeros($this->comparar($r)) + ['impede' => $this->impede($r), 'lideres_ate' => $r['conclusao'] === 'presenca' && $this->relogio->now()->format('Y-m-d') <= $ate ? $ate : null];
+        $c = $this->comparar($r);
+        return self::numeros($c) + ['impede' => $this->impede($r), 'lideres_ate' => $r['conclusao'] === 'presenca' && $this->relogio->now()->format('Y-m-d') <= $ate ? $ate : null, 'impressao' => hash('sha256', json_encode($c, JSON_THROW_ON_ERROR))];
     }
 
     /** @return array{novos: int, mudam: int, iguais: int, sobram: int, presentes: int, ausentes: int, sem_marca: int} see previa() @throws Recusado ESTADO: the round is not over. Needs voluntario.approve */

@@ -27,7 +27,7 @@ final class WhoMayTest extends HrApiTestCase
      * permissions of its own, also on one event only, which ?prog= cannot say.
      * KitchenTest goes through who may do what there.
      */
-    private const OWN = ['/programs', '/demand/mine', '/kitchen', '/kitchen/list', '/kitchen/people', '/kitchen/name'];
+    private const OWN = ['/programs', '/demand/mine', '/kitchen', '/kitchen/list', '/kitchen/people', '/kitchen/name', '/attendance', '/attendance/day', '/attendance/mark'];
 
     /**
      * A complete request for each endpoint, so that nothing but the permission
@@ -133,7 +133,7 @@ final class WhoMayTest extends HrApiTestCase
             '/round/roles/give' => ['round' => $round, 'people' => [['person' => 1, 'activity' => 1]]],
             '/round/roles/take' => ['round' => $round, 'grants' => [1]],
             '/round/history' => "&round=$round",
-            '/round/history/write' => ['round' => $round, 'seen' => 0],
+            '/round/history/write' => ['round' => $round, 'seen' => ''],
             '/round/people' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
             '/round/people/decide' => ['round' => $round, 'person' => 1, 'seen' => 'inscrito', 'to' => 'recusado', 'reason' => 'Texto'],
             '/round/people/changes' => "&round=$round&person=1",
