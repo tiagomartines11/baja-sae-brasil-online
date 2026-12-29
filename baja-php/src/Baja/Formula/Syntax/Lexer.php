@@ -134,14 +134,14 @@ final class Lexer
     {
         $length = strlen($this->source);
         if ($length > self::MOST_BYTES) {
-            $this->fail('the formula is too long (' . $length . ' bytes; at most ' . self::MOST_BYTES . ')', 0);
+            $this->fail('the formula is too long (' . $length . ' bytes; at most ' . self::MOST_BYTES . ')', 0, $length);
         }
         self::$pieces ??= self::pieces();
         // A regular expression can give up (PCRE's backtrack limit); then
         // the pieces found so far are not the whole formula, and reading
         // only those would silently work out a shorter formula.
         if (preg_match_all(self::$pieces, $this->source, $pieces, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === false) {
-            $this->fail('the formula could not be read (' . preg_last_error_msg() . ')', 0);
+            $this->fail('the formula could not be read (' . preg_last_error_msg() . ')', 0, $length);
         }
         foreach ($pieces as $piece) {
             [$text, $offset] = $piece[0];
@@ -187,7 +187,7 @@ final class Lexer
                 '\\' => 'unexpected "\\"',
                 default => 'unexpected "' . $text . '"',
             },
-        }, $offset);
+        }, $offset, strlen($text));
     }
 
     /**
@@ -198,10 +198,10 @@ final class Lexer
     private function lineComment(string $text, int $offset, int $length): ?Token
     {
         if ($offset + strlen($text) >= $length) {
-            $this->fail('a comment runs to the end of the formula', $offset);
+            $this->fail('a comment runs to the end of the formula', $offset, strlen($text));
         }
         if (str_contains($text, '?>')) {
-            $this->fail(self::REFUSED['?>'], $offset);
+            $this->fail(self::REFUSED['?>'], $offset, strlen($text));
         }
         return null;
     }
@@ -210,7 +210,7 @@ final class Lexer
     {
         $name = ltrim($text, '\\');
         if (str_contains($name, '\\')) {
-            $this->fail('namespaced names (' . $text . ') are not allowed in a formula', $offset);
+            $this->fail('namespaced names (' . $text . ') are not allowed in a formula', $offset, strlen($text));
         }
         return new Token(Token::NAME, $text, $name, $offset);
     }
@@ -248,7 +248,7 @@ final class Lexer
     {
         if (strlen($digits) > 1 && $digits[0] === '0') {
             if (strspn($digits, '01234567') !== strlen($digits)) {
-                $this->fail('invalid number ' . $digits . ' (a leading 0 means octal, which has no 8 or 9)', $start);
+                $this->fail('invalid number ' . $digits . ' (a leading 0 means octal, which has no 8 or 9)', $start, strlen($digits));
             }
             return self::based($digits, 8);
         }
@@ -286,26 +286,26 @@ final class Lexer
                 continue;
             }
             if ($char === '{' && ($this->source[$i + 1] ?? '') === '$') {
-                $this->fail('"{$" inside "..." is not allowed in a formula: write the variable outside the quotes', $i);
+                $this->fail('"{$" inside "..." is not allowed in a formula: write the variable outside the quotes', $i, 2);
             }
             if ($char === '$') {
                 $next = $this->source[$i + 1] ?? '';
                 if ($next === '{') {
-                    $this->fail(self::REFUSED['${'], $i);
+                    $this->fail(self::REFUSED['${'], $i, 2);
                 }
                 if (preg_match('/\G' . self::NAME . '/', $this->source, $match, 0, $i + 1) === 1) {
                     $after = $i + 1 + strlen($match[0]);
                     if (($this->source[$after] ?? '') === '[' || substr($this->source, $after, 2) === '->' || substr($this->source, $after, 3) === '?->') {
-                        $this->fail('only a plain $NAME can be inside "...": write $' . $match[0] . '[...] or ->... outside the quotes', $i);
+                        $this->fail('only a plain $NAME can be inside "...": write $' . $match[0] . '[...] or ->... outside the quotes', $i, $after - $i);
                     }
                     if (in_array($match[0], Parser::SUPERGLOBALS, true)) {
-                        $this->fail('$' . $match[0] . ' is not allowed in a formula', $i);
+                        $this->fail('$' . $match[0] . ' is not allowed in a formula', $i, $after - $i);
                     }
                     if ($text !== '') {
                         $parts[] = $text;
                         $text = '';
                     }
-                    $parts[] = ['variable' => $match[0]];
+                    $parts[] = ['variable' => $match[0], 'offset' => $i];
                     $i = $after;
                     continue;
                 }
@@ -313,7 +313,7 @@ final class Lexer
             $text .= $char;
             $i++;
         }
-        $this->fail('a text started with " is never closed', $start);
+        $this->fail('a text started with " is never closed', $start, 1);
     }
 
     /**
@@ -337,11 +337,11 @@ final class Lexer
         }
         if ($next === 'u' && ($this->source[$i + 2] ?? '') === '{') {
             if (preg_match('/\Gu\{([0-9A-Fa-f]+)\}/', $this->source, $match, 0, $i + 1) !== 1) {
-                $this->fail('invalid "\u{...}" in a text', $i);
+                $this->fail('invalid "\u{...}" in a text', $i, 2);
             }
             $codepoint = hexdec($match[1]);
             if ($codepoint > 0x10FFFF) {
-                $this->fail('invalid "\u{...}" in a text: there is no character ' . $match[1], $i);
+                $this->fail('invalid "\u{...}" in a text: there is no character ' . $match[1], $i, 1 + strlen($match[0]));
             }
             return [self::utf8((int)$codepoint), 1 + strlen($match[0])];
         }
@@ -360,8 +360,9 @@ final class Lexer
         };
     }
 
-    private function fail(string $problem, int $offset): never
+    /** @param int $length how many bytes are wrong */
+    private function fail(string $problem, int $offset, int $length): never
     {
-        throw new FormulaSyntaxError($problem, self::position($this->source, $offset));
+        throw new FormulaSyntaxError($problem, self::position($this->source, $offset), $offset, $length);
     }
 }

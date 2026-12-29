@@ -110,8 +110,7 @@ final class ScoreSaver
             // as it always was: 10 stored and 10.0 typed count as different
             // (JudgeSavesTest::testAWholeNumberCountsAsChanged...).
             $changed = array_filter($typed, fn($value, $code) => $value !== ($read->values[$code] ?? null), ARRAY_FILTER_USE_BOTH);
-            $isLaps = ManualScoreFields::isLapsProva($this->prova);
-            ScoreRows::write($read, $isLaps ? array_merge($read->values, $typed) : $typed);
+            ScoreRows::write($read, self::after($this->prova, $read->values, $typed));
             ScoreLog::write($this->user, $this->eventId, $this->provaId, $car, $changed);
             Recalculations::request($this->eventId, $this->provaId, self::anySensitive($fields, $changed) ? null : $car);
             return [SaveOutcome::saved($read->version + 1), $changed];
@@ -371,6 +370,20 @@ final class ScoreSaver
     }
 
     /**
+     * What a car's row holds after a form is saved over it: only the form's
+     * values, so a field the prova no longer has goes. In a lap counting
+     * prova, the rest of the row stays.
+     *
+     * @param array<string, mixed> $stored
+     * @param array<string, mixed> $typed values()
+     * @return array<string, mixed>
+     */
+    public static function after(Prova $prova, array $stored, array $typed): array
+    {
+        return ManualScoreFields::isLapsProva($prova) ? array_merge($stored, $typed) : $typed;
+    }
+
+    /**
      * The posted form as it is stored: numbers as numbers, lists joined with
      * commas, an empty or missing field as null.
      *
@@ -378,7 +391,7 @@ final class ScoreSaver
      * @param string[] $leaveOut
      * @return array<string, mixed>
      */
-    private static function values(array $fields, array $post, array $leaveOut): array
+    public static function values(array $fields, array $post, array $leaveOut): array
     {
         $values = [];
         foreach ($fields as $field) {

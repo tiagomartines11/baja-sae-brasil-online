@@ -100,7 +100,7 @@ final class Parser
     /** The index of the END token, the last one. */
     private readonly int $last;
 
-    /** @var array<string, true> */
+    /** @var array<string, list<int>> where each is written */
     private array $variables = [];
 
     /** @var array<string, true> */
@@ -126,7 +126,7 @@ final class Parser
             $token = $parser->peek();
             $parser->fail($semicolon ? 'only one formula is allowed, nothing after ";"' : 'unexpected ' . $token->describe(), $token);
         }
-        return new ParsedFormula($root, array_keys($parser->variables), array_keys($parser->functions));
+        return new ParsedFormula($root, array_keys($parser->variables), array_keys($parser->functions), $parser->variables);
     }
 
     /**
@@ -175,7 +175,7 @@ final class Parser
             }
             $this->at++;
             $right = $this->expression($associativity === 'right' ? $level - 1 : $level);
-            $left = new Node(Node::BINARY, $token->type, [$left, $right], $left->offset);
+            $left = $this->node(Node::BINARY, $token->type, [$left, $right], $left->offset, $left->from);
             $lastNonAssociative = $associativity === 'none' ? $level : null;
             $lastTernary = null;
         }
@@ -206,7 +206,7 @@ final class Parser
         // Left to right: the else stops at the next "?", which comes back to
         // expression()'s loop as a ternary next to this one.
         $else = $this->expression(self::TERNARY);
-        return new Node(Node::TERNARY, null, [$if, $then, $else], $if->offset);
+        return $this->node(Node::TERNARY, null, [$if, $then, $else], $if->offset, $if->from);
     }
 
     /** PHP 8's message for two unbracketed ternaries side by side. */
@@ -226,18 +226,18 @@ final class Parser
         switch ($token->type) {
             case '!':
                 $this->at++;
-                return new Node(Node::UNARY, '!', [$this->expression(self::NOT)], $token->offset);
+                return $this->node(Node::UNARY, '!', [$this->expression(self::NOT)], $token->offset);
             case '-':
             case '+':
                 $this->at++;
-                return new Node(Node::UNARY, $token->type, [$this->expression(self::SIGN)], $token->offset);
+                return $this->node(Node::UNARY, $token->type, [$this->expression(self::SIGN)], $token->offset);
             case Token::NUMBER:
                 $this->at++;
                 // A number cannot be followed by [...] in PHP: 1[0] is refused.
-                return new Node(Node::LITERAL, $token->value, [], $token->offset);
+                return $this->node(Node::LITERAL, $token->value, [], $token->offset);
             case Token::STRING:
                 $this->at++;
-                return $this->postfix(new Node(Node::LITERAL, $token->value, [], $token->offset));
+                return $this->postfix($this->node(Node::LITERAL, $token->value, [], $token->offset));
             case Token::TEMPLATE:
                 $this->at++;
                 return $this->postfix($this->template($token));
@@ -255,6 +255,8 @@ final class Parser
                 $inner = $this->expression(0);
                 $this->expect(')');
                 $inner->parenthesized = true;
+                $inner->from = $token->offset;
+                $inner->to = $this->end();
                 return $this->postfix($inner);
             case Token::NAME:
                 $node = $this->name($token);
@@ -276,7 +278,7 @@ final class Parser
                 }
                 $key = $this->expression(0);
                 $this->expect(']');
-                $node = new Node(Node::INDEX, null, [$node, $key], $node->offset);
+                $node = $this->node(Node::INDEX, null, [$node, $key], $node->offset, $node->from);
             } elseif ($token->type === '->') {
                 $this->fail('objects ("->") are not allowed in a formula', $token);
             } elseif ($token->type === '(') {
@@ -293,8 +295,8 @@ final class Parser
         if (in_array($name, self::SUPERGLOBALS, true)) {
             $this->fail('$' . $name . ' is not allowed in a formula', $token);
         }
-        $this->variables[$name] = true;
-        return new Node(Node::VARIABLE, $name, [], $token->offset);
+        $this->variables[$name][] = $token->offset;
+        return $this->node(Node::VARIABLE, $name, [], $token->offset);
     }
 
     private function template(Token $token): Node
@@ -302,13 +304,13 @@ final class Parser
         $parts = [];
         foreach ($token->value as $part) {
             if (is_array($part)) {
-                $this->variables[$part['variable']] = true;
-                $parts[] = new Node(Node::VARIABLE, $part['variable'], [], $token->offset);
+                $this->variables[$part['variable']][] = $part['offset'];
+                $parts[] = $this->node(Node::VARIABLE, $part['variable'], [], $token->offset);
             } else {
                 $parts[] = $part;
             }
         }
-        return new Node(Node::TEMPLATE, null, $parts, $token->offset);
+        return $this->node(Node::TEMPLATE, null, $parts, $token->offset);
     }
 
     /** A name: null/true/false, a keyword, a function call, or a constant. */
@@ -335,11 +337,11 @@ final class Parser
             };
         }
         return match ($lower) {
-            'null' => new Node(Node::LITERAL, null, [], $token->offset),
-            'true' => new Node(Node::LITERAL, true, [], $token->offset),
-            'false' => new Node(Node::LITERAL, false, [], $token->offset),
+            'null' => $this->node(Node::LITERAL, null, [], $token->offset),
+            'true' => $this->node(Node::LITERAL, true, [], $token->offset),
+            'false' => $this->node(Node::LITERAL, false, [], $token->offset),
             'isset', 'array' => $this->fail('"' . $token->value . '" must be followed by "("', $this->peek()),
-            default => new Node(Node::CONSTANT, $token->value, [], $token->offset),
+            default => $this->node(Node::CONSTANT, $token->value, [], $token->offset),
         };
     }
 
@@ -354,7 +356,7 @@ final class Parser
         if ($most !== null && count($arguments) > $most) {
             $this->fail($name->value . '() takes only ' . $most . ' argument' . ($most === 1 ? '' : 's') . ' in a formula', $name);
         }
-        return new Node(Node::CALL, $lower, $arguments, $name->offset);
+        return $this->node(Node::CALL, $lower, $arguments, $name->offset);
     }
 
     /**
@@ -390,7 +392,7 @@ final class Parser
                 $this->fail('isset() only takes variables, such as isset($A) or isset($A[0])', $name);
             }
         }
-        return new Node(Node::ISSET, null, $arguments, $name->offset);
+        return $this->node(Node::ISSET, null, $arguments, $name->offset);
     }
 
     /** The items of [...] or array(...), up to $close, the opening one already read. */
@@ -415,7 +417,7 @@ final class Parser
             $this->commaOr($close);
         }
         $this->at++;
-        return new Node(Node::ARRAY, null, $items, $open->offset);
+        return $this->node(Node::ARRAY, null, $items, $open->offset);
     }
 
     /**
@@ -454,7 +456,7 @@ final class Parser
         if ($this->peek()->is('->')) {
             $this->fail('nothing is allowed after ->format(...)', $this->peek());
         }
-        return new Node(Node::DATETIME, null, [$arguments[0], $arguments[1], $timestamp, $format], $start->offset);
+        return $this->node(Node::DATETIME, null, [$arguments[0], $arguments[1], $timestamp, $format], $start->offset);
     }
 
     /**
@@ -536,6 +538,22 @@ final class Parser
 
     private function fail(string $problem, Token $token): never
     {
-        throw new FormulaSyntaxError($problem, Lexer::position($this->source, $token->offset));
+        throw new FormulaSyntaxError($problem, Lexer::position($this->source, $token->offset), $token->offset, strlen($token->text));
+    }
+
+    /** @param ?int $from where it is written from, when that is not $offset: at the bracket before it */
+    private function node(string $kind, mixed $value, array $children, int $offset, ?int $from = null): Node
+    {
+        $node = new Node($kind, $value, $children, $offset);
+        $node->from = $from ?? $offset;
+        $node->to = $this->end();
+        return $node;
+    }
+
+    /** Where the last token that was read ends. */
+    private function end(): int
+    {
+        $token = $this->tokens[$this->at - 1];
+        return $token->offset + strlen($token->text);
     }
 }

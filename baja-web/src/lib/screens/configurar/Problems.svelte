@@ -10,7 +10,8 @@
 		problems,
 		note,
 		summaryId,
-		online
+		online,
+		onmark
 	}: {
 		/** Null before the first check. */
 		problems: Problem[] | null;
@@ -19,6 +20,8 @@
 		summaryId: string;
 		/** Goes to a line of the text. */
 		online: (line: number) => void;
+		/** Goes to what is marked inside a formula, where the screen can show it. */
+		onmark?: (problem: Problem) => void;
 	} = $props();
 </script>
 
@@ -28,7 +31,8 @@
 	<!-- tabindex: with the keyboard alone, the list must scroll too. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div class="list" tabindex="0" role="group" aria-label="Lista de problemas">
-		<ul>
+		<!-- Another answer, another list: nothing in it slides. -->
+		{#key problems}<ul>
 			{#each inOrder(problems ?? []) as problem, index (index)}
 				<li class={problem.severity} class:blocks={problem.blocks}>
 					<p class="head">
@@ -37,12 +41,13 @@
 							{@const line = problem.line}
 							<button type="button" onclick={() => online(line)}>Linha {line}</button>
 						{/if}
+						{#if onmark && problem.marks.length > 0}<button type="button" onclick={() => onmark(problem)}>Ir para o erro</button>{/if}
 						<span>{problem.where}</span>
 					</p>
 					<p>{problem.message}</p>
 				</li>
 			{/each}
-		</ul>
+		</ul>{/key}
 	</div>
 </section>
 

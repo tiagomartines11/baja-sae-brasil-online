@@ -3,12 +3,12 @@ declare(strict_types=1);
 
 /**
  * Makes the invented events 14NE and 14SU for the browser tests of the config
- * editor (baja-web/tests/browser/configurar.spec.ts), from scratch at each run.
+ * editor (baja-web/tests/browser/configurar*.spec.ts), from scratch at each run.
  *
  *     baja-infra/tests/app-stack/stack.sh browser    calls it, after score-screens-world.php
  *
  * Tests run at the same time, and two saves of the same prova would get in
- * each other's way. So 14NE has many equal provas, A01 to A20, and each test
+ * each other's way. So 14NE has many equal provas, A01 to A50, and each test
  * takes its own. In each, cars 1 to 4 have a time, and the lowest time gets
  * 100 points; the resultado of the same name ranks them. 14SU is a finished
  * event with the provas A01 and A02.
@@ -17,7 +17,7 @@ declare(strict_types=1);
  * first four for the phone's run, the others for the computer's. What each one
  * starts with is below.
  *
- * The invented logins config1 to config6 manage all of these events; the password is
+ * The invented logins config1 to config9 manage all of these events; the password is
  * that of everybody in the development database. notas1 to notas12 are judges
  * and may configure nothing. Only for the tests' own stack.
  */
@@ -37,7 +37,7 @@ if ($problem !== null) {
     exit(2);
 }
 $database = WritableTestDatabase::separatePdo();
-foreach (['14NE' => 20, '14SU' => 2] as $event => $provas) {
+foreach (['14NE' => 50, '14SU' => 2] as $event => $provas) {
     $world = new JudgeWorld($database, (string)$event, 'zz_browser_' . strtolower((string)$event));
     $world->create();
     $database->beginTransaction();
@@ -86,7 +86,7 @@ LinkStore::import('98FO', [$links[0]], 'teste');
 // The forum logins: copies of the judge notas1, which score-screens-world.php just made.
 const FIRST_CONFIG_FORUM_ID = 90100;
 $model = 90001;
-for ($number = 1; $number <= 6; $number++) {
+for ($number = 1; $number <= 9; $number++) {
     foreach (['phpbb_users', 'phpbb_user_group'] as $table) {
         $change = ['user_id' => (string)(FIRST_CONFIG_FORUM_ID + $number), 'username' => "'config$number'", 'username_clean' => "'config$number'", 'user_email' => "'config$number@example.org'"];
         $columns = $database->query("SHOW COLUMNS FROM phpbb_baja.$table")->fetchAll(PDO::FETCH_COLUMN);
@@ -96,10 +96,10 @@ for ($number = 1; $number <= 6; $number++) {
 }
 $database->exec("DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username LIKE 'config_'");
 $database->exec("DELETE FROM user WHERE username LIKE 'config_'");
-$database->exec("INSERT INTO user (username, permissions) VALUES ('config1', ''), ('config2', ''), ('config3', ''), ('config4', ''), ('config5', ''), ('config6', '')");
+$database->exec("INSERT INTO user (username, permissions) VALUES ('config1', ''), ('config2', ''), ('config3', ''), ('config4', ''), ('config5', ''), ('config6', ''), ('config7', ''), ('config8', ''), ('config9', '')");
 $database->exec(
     "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
      SELECT u.user_id, r.role_id, 'evento', e.evento_id, NOW()
      FROM user u JOIN role r ON r.code = 'event_manager' JOIN evento e ON (e.evento_id IN ('14NE', '14SU') OR e.evento_id LIKE '14L_') WHERE u.username LIKE 'config_'"
 );
-echo "made events 14NE, 14SU and 14L1 to 14L8, for config1 to config6\n";
+echo "made events 14NE, 14SU and 14L1 to 14L8, for config1 to config9\n";
