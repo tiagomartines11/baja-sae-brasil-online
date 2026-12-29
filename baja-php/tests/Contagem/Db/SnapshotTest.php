@@ -5,7 +5,10 @@ namespace Baja\Tests\Contagem\Db;
 
 use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Service\PublicFeed;
+use Baja\Contagem\Service\RaceSnapshot;
 use Baja\Contagem\Service\RedisClient;
+use Baja\Contagem\Service\SnapshotBuilder;
+use Baja\Contagem\Service\SnapshotStore;
 
 /**
  * The slow path: the whole-race recalculation and the "snapshot" it leaves.
@@ -250,5 +253,29 @@ final class SnapshotTest extends DbTestCase
         if ($redis !== null) {
             $redis->del('contagem:' . self::EVENTO_ID . ':' . self::PROVA_ID . ':feed');
         }
+    }
+
+    /**
+     * SITUATION: a race that ended months ago. Its snapshot was made by an
+     * older version of the code and lacks something the new one reads.
+     * Nothing in that race will ever change again, and change is what
+     * normally makes a snapshot stale.
+     *
+     * EXPECTED: the next time somebody opens the review page the snapshot
+     * is made again, once, and from then on it is served as it is.
+     */
+    public function testASnapshotOfAnOlderFormatIsMadeAgain(): void
+    {
+        $this->oneMorePassOfCarA(60);
+        $current = $this->snapshotAt(610);
+        $old = $current->dados;
+        unset($old['formato']);
+        (new SnapshotStore($this->prova))->put(new RaceSnapshot('made-by-old-code', $current->geradoEmMs, $current->mudancas, $old), 5000);
+
+        $remade = $this->snapshotAt(700);
+        $this->assertSame(SnapshotBuilder::FORMATO, $remade->dados['formato']);
+        $this->assertSame($this->at(700), $remade->geradoEmMs);
+
+        $this->assertSame($this->at(700), $this->snapshotAt(800)->geradoEmMs, 'Not again: nothing changed.');
     }
 }

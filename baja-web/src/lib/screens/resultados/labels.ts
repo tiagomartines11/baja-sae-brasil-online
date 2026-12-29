@@ -17,7 +17,9 @@ const CAR_STATUS: Record<string, FlagLabel> = {
 	stopped: { kind: 'danger', text: 'Parado' },
 	in_pit: { kind: 'warn', text: 'Nos boxes' },
 	fueling: { kind: 'info', text: 'Abastecendo' },
-	out: { kind: 'neutral', text: 'Fora da prova' }
+	finished: { kind: 'done', text: 'Finalizou' },
+	// The API says "out" of every car before the start, and only then.
+	out: { kind: 'neutral', text: 'Aguardando' }
 };
 
 const RACE_STATE: Record<string, FlagLabel> = {

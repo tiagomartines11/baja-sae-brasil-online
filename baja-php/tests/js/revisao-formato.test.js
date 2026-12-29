@@ -146,6 +146,8 @@ test('the flags and the car status added in round 3 have names too', () => {
     assert.ok(NOMES_DE_ALERTA[tipo], `${tipo} has a name`);
   }
   assert.equal(NOMES_DE_STATUS.abastecendo, 'abastecendo');
+  assert.equal(NOMES_DE_STATUS.finalizou, 'finalizou');
+  assert.equal(NOMES_DE_STATUS.fora, 'aguardando', '"fora" is every car before the start, never a car that is out');
   // The accepted difference between a lap time and its two pass times is explained where lap times are shown.
   assert.match(AVISO_TEMPO_DE_VOLTA, /não é exatamente a diferença/);
 });
