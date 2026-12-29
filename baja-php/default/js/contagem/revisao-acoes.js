@@ -57,6 +57,7 @@ export function criarAcoes(ganchos) {
       if (status === 200) {
         ganchos.receberEstado(corpo.estado, numero);
         tela.motivo = '';
+        tela.decidiu = true;
         mostrarMensagem('Decisão registrada.', 'sucesso');
       } else if (status === 409) {
         // Refused: somebody decided first or the entries changed. The

@@ -266,9 +266,9 @@ Pagina::printHeader($prova, 'Controle de corrida');
                 ?>
                 <tr<?= $isOut ? ' class="linha-substituida"' : '' ?>>
                     <td><?= $h($typeText) ?></td>
-                    <td><?= $h(Pagina::formatClock((int) $event->getTsMs())) ?></td>
-                    <td><?= $h($event->getUsuario()) ?></td>
-                    <td><?= $h(Pagina::formatClock((int) $event->getCriadoEmMs())) ?></td>
+                    <td data-rotulo="Horário"><?= $h(Pagina::formatClock((int) $event->getTsMs())) ?></td>
+                    <td data-rotulo="Por"><?= $h($event->getUsuario()) ?></td>
+                    <td data-rotulo="Registrada em"><?= $h(Pagina::formatClock((int) $event->getCriadoEmMs())) ?></td>
                     <td class="sem-risco">
                         <?= $situation === RaceEvents::EM_VIGOR ? $eventForm('corrigir', $eventId, 'Corrigir', null, $time) : '' ?>
                     </td>
@@ -290,12 +290,12 @@ Pagina::printHeader($prova, 'Controle de corrida');
         <?php if ($eventsInForce === []) { ?>
             <p class="contagem-aviso">Nenhuma ocorrência em vigor: a corrida está sem largada.</p>
         <?php } else { ?>
-            <table class="tablesorter contagem-tabela"><?= $tableHead ?><tbody><?php $eventRows($eventsInForce) ?></tbody></table>
+            <table class="tablesorter contagem-tabela contagem-cartoes"><?= $tableHead ?><tbody><?php $eventRows($eventsInForce) ?></tbody></table>
         <?php } ?>
         <?php if ($eventsOfHistory !== []) { ?>
             <h3>Histórico: corrigidas, canceladas e cancelamentos</h3>
             <p class="contagem-dica">Estas linhas NÃO valem para a corrida. Uma ocorrência cancelada pode ser restaurada.</p>
-            <table class="tablesorter contagem-tabela"><?= $tableHead ?><tbody><?php $eventRows($eventsOfHistory) ?></tbody></table>
+            <table class="tablesorter contagem-tabela contagem-cartoes"><?= $tableHead ?><tbody><?php $eventRows($eventsOfHistory) ?></tbody></table>
         <?php } ?>
     <?php } ?>
 </section>
@@ -311,15 +311,15 @@ Pagina::printHeader($prova, 'Controle de corrida');
     <?php if ($assumedExits === []) { ?>
         <p>Nenhuma saída presumida.</p>
     <?php } else { ?>
-        <table class="tablesorter contagem-tabela">
+        <table class="tablesorter contagem-tabela contagem-cartoes">
             <thead><tr><th>Carro</th><th>Área</th><th>Entrada registrada</th><th>Saída presumida</th><th class="sorter-false">Confirmar</th></tr></thead>
             <tbody>
             <?php foreach ($assumedExits as $assumed) { ?>
                 <tr>
-                    <td><?= (int) $assumed['carro'] ?></td>
+                    <td data-rotulo="Carro"><?= (int) $assumed['carro'] ?></td>
                     <td><?= $h(InferredExits::AREA_LABELS[$assumed['area']] ?? $assumed['area']) ?> <span class="contagem-etiqueta">saída presumida</span></td>
-                    <td><?= $h(Pagina::formatClock((int) $assumed['entrada_ms'])) ?></td>
-                    <td><?= $h(Pagina::formatClock((int) $assumed['ts_ms'])) ?></td>
+                    <td data-rotulo="Entrada registrada"><?= $h(Pagina::formatClock((int) $assumed['entrada_ms'])) ?></td>
+                    <td data-rotulo="Saída presumida"><?= $h(Pagina::formatClock((int) $assumed['ts_ms'])) ?></td>
                     <td class="sem-risco">
                         <?php // No question: it changes no count, and "cancelar" in the list below takes it back. ?>
                         <form method="POST" action="<?= $h($action) ?>">
@@ -348,17 +348,17 @@ Pagina::printHeader($prova, 'Controle de corrida');
     <?php if ($inferredExits === []) { ?>
         <p>Nenhuma saída marcada pela revisão.</p>
     <?php } else { ?>
-        <table class="tablesorter contagem-tabela">
+        <table class="tablesorter contagem-tabela contagem-cartoes">
             <thead><tr><th>Carro</th><th>Área</th><th>Horário da saída</th><th>Por</th><th>Marcada em</th>
                 <th class="sorter-false">Corrigir horário</th><th class="sorter-false">Cancelar</th></tr></thead>
             <tbody>
             <?php foreach ($inferredExits as $exit) { ?>
                 <tr>
-                    <td><?= (int) $exit['carro'] ?></td>
+                    <td data-rotulo="Carro"><?= (int) $exit['carro'] ?></td>
                     <td><?= $h(InferredExits::AREA_LABELS[$exit['area']]) ?> <span class="contagem-etiqueta">inferida</span></td>
-                    <td><?= $h(Pagina::formatClock($exit['ts_ms'])) ?></td>
-                    <td><?= $h($exit['usuario'] ?? '—') ?></td>
-                    <td><?= $h(Pagina::formatClock($exit['criado_em_ms'])) ?></td>
+                    <td data-rotulo="Horário da saída"><?= $h(Pagina::formatClock($exit['ts_ms'])) ?></td>
+                    <td data-rotulo="Por"><?= $h($exit['usuario'] ?? '—') ?></td>
+                    <td data-rotulo="Marcada em"><?= $h(Pagina::formatClock($exit['criado_em_ms'])) ?></td>
                     <td class="sem-risco">
                         <form method="POST" action="<?= $h($action) ?>">
                             <?= $csrf ?>

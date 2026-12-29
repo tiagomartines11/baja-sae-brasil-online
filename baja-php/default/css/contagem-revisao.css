@@ -157,6 +157,8 @@ body.revisao {
 .revisao-barra .idade { display: inline-block; min-width: 9ch; font-variant-numeric: tabular-nums; }
 
 .revisao-barra .relogio { padding: 2px 10px; border-radius: 4px; background: var(--cor-fundo); }
+/* Its letters are white: the line above would leave them on light grey. */
+.revisao-barra .estado-encerrada { background: #2b2f36; }
 .revisao-barra .relogio strong { display: inline-block; min-width: 7ch; text-align: right; font-size: 20px; font-variant-numeric: tabular-nums; }
 .revisao-barra .fontes { display: flex; flex: 0 1 auto; gap: 6px; min-width: 0; overflow: hidden; }
 .revisao-barra .fontes > .chip-fonte { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -192,6 +194,12 @@ body.revisao {
 .aviso-pista .respostas-pista.oculto { display: none; }
 
 .revisao-abas { display: none; }
+/* Only on a phone (the last section but one of this file). The wrapper of the
+   status bar and the notices has no box here, so they are laid out as
+   children of the page. */
+.revisao-situacao { display: contents; }
+.revisao-tira, .revisao-recado, .revisao-rodape, .linha-parada, .dica-toque { display: none; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The timeline spans the full width above the queue and the detail: lanes
    need width far more than height, and above both it stays put whatever
@@ -461,21 +469,25 @@ table.carros, table.historico { border-collapse: collapse; width: 100%; }
 .carros tbody tr:hover, .carros tbody tr:focus { background: #eef4fa; outline: none; }
 .carros tr.selecionado { background: #dcebf9; }
 .carros .num, .historico .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Every value under the middle of its header, except the two columns of words. */
+.carros th, .carros td, .carros .num { text-align: center; }
+.carros .equipe, .carros .avisos { text-align: left; }
 .carros .voltas, .carros .carro { font-weight: bold; }
 /* Every header sorts. The arrow has its own fixed slot, so sorting moves no column. */
 .carros thead th { padding: 0; }
 .carros th button.ordenar {
   display: block;
   width: 100%;
-  padding: 4px 4px 4px 8px;
+  padding: 4px 0 4px 1.4em; /* as wide as the arrow's slot on the other side: the name stays in the middle */
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   font-weight: bold;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
 }
+.carros th.equipe button.ordenar, .carros th.avisos button.ordenar { padding-left: 8px; text-align: left; }
 .carros th button.ordenar:hover { background: #e6edf4; }
 .carros th button.ordenar:focus-visible { outline: 2px solid var(--cor-azul); outline-offset: -2px; }
 .carros th .seta { display: inline-block; width: 1.4em; text-align: center; color: var(--cor-azul); }
@@ -515,43 +527,6 @@ table.carros, table.historico { border-collapse: collapse; width: 100%; }
 .bloco-fonte dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 0; }
 .bloco-fonte dt { color: var(--cor-fraca); }
 .bloco-fonte dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-
-/* ---- phone: the three zones become tabs -------------------------------- */
-
-@media (max-width: 900px) {
-  .revisao-abas { display: flex; position: sticky; top: 0; z-index: 6; background: var(--cor-painel); border-bottom: 1px solid var(--cor-borda); }
-  .revisao-abas button { flex: 1; padding: 12px 4px; border: 0; border-bottom: 3px solid transparent; background: none; font-weight: bold; }
-  .revisao-abas button.ativa { border-bottom-color: var(--cor-azul); color: var(--cor-azul); }
-  .revisao-barra { position: static; font-size: 13px; }
-  .barra-linha { flex-wrap: wrap; gap: 4px 12px; height: auto; min-height: 30px; white-space: normal; }
-  .revisao-barra .fontes { flex-wrap: wrap; }
-  .revisao-zonas { display: block; padding: 6px; }
-  .revisao-zona { display: none; }
-  .revisao-zonas[data-aba-ativa="fila"] .zona-fila,
-  .revisao-zonas[data-aba-ativa="alerta"] .zona-alerta,
-  .revisao-zonas[data-aba-ativa="tabela"] .zona-tabela { display: block; }
-  /* The timeline is on every tab, above it. */
-  .revisao-zonas .zona-linha { display: block; margin-bottom: 6px; padding: 4px 6px; }
-  .linha-cabecalho { gap: 4px 8px; }
-  .linha-cabecalho h2 { font-size: 14px; }
-  .linha-corpo { height: clamp(170px, 30vh, 260px); }
-  .zona-fila { max-height: none; }
-  .botoes button { flex: 1 1 45%; padding: 12px 8px; }
-  kbd { display: none; }
-  .chip { height: 28px; }
-  .contagem-acao, .contagem-fonte { flex-direction: column; align-items: stretch; }
-  .botao-grande { width: 100%; }
-  .historico-filtros label { flex: 1 1 40%; }
-  .historico-filtros select, .historico-filtros input[type="number"] { flex: 1; min-width: 0; max-width: none; }
-  .historico-filtros button { flex: 1 1 40%; padding: 8px; }
-  /* Each history line becomes a small card: who and when, then what, then the buttons. */
-  table.historico, .historico tbody { display: block; }
-  .historico thead { display: none; }
-  .historico tr { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 6px 2px; border-bottom: 1px solid var(--cor-borda); }
-  .historico th, .historico td { padding: 0; border: 0; }
-  .historico td:nth-child(4), .historico td.acoes { flex-basis: 100%; white-space: normal; }
-  .historico td.acoes button { padding: 8px 14px; }
-}
 
 /* ---- round 2: publishing off, devices, pass zero, open-ended exclusions ---- */
 
@@ -791,11 +766,6 @@ tr.aviso-tabela td { background: var(--fundo-ambar); color: var(--cor-ambar); wh
 .candidatos .anular-ilegivel { padding: 6px 12px; border: 1px solid var(--cor-borda); border-radius: 4px; background: var(--cor-painel); }
 .ilegivel-onde { margin: 4px 0; }
 
-@media (max-width: 900px) {
-  .lista-candidatos button.candidato { padding: 12px; }
-  .candidatos .anular-ilegivel { width: 100%; padding: 12px; }
-}
-
 /* ---- Fontes page: what each source does ---- */
 
 /* "O que esta fonte faz": right under the source's form, which it describes. */
@@ -816,4 +786,222 @@ body:has(> .contagem-pagina), body:has(.contagem-pagina) { min-width: 0; }
   .contagem-pagina .contagem-tabela { display: block; overflow-x: auto; }
   .contagem-configuracoes label, .contagem-configuracoes select { max-width: 100%; min-width: 0; }
   .contagem-pagina { overflow-wrap: anywhere; }
+}
+
+/* ---- phone --------------------------------------------------------------------
+
+   The review screen on a narrow window. The rule behind all of it: nothing
+   moves under the finger while the race runs. So the page itself does not
+   scroll; it is a column of boxes of fixed height,
+
+     .revisao-tira      the clock and whether all is well; opens #situacao
+     .revisao-recado    the most important notice
+     .revisao-abas      the tabs
+     .revisao-zonas     the open tab, the only part that scrolls
+     .revisao-rodape    on "Detalhe": what is open, and its decision buttons
+
+   and whatever may come and go inside a tab has its space reserved. The
+   order of the lists is held by the script (revisao-parada.js).
+
+   At the end of the file: the rules it changes are all above it. */
+
+@media (max-width: 900px) {
+  /* Fields under 16 px make an iPhone zoom in when they are touched. */
+  .revisao input, .revisao select, .contagem-pagina input, .contagem-pagina select { font-size: 16px; }
+  .contagem-acao, .contagem-fonte { flex-direction: column; align-items: stretch; }
+  .botao-grande { width: 100%; }
+  kbd { display: none; }
+
+  body.revisao { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+  .revisao-tira, .revisao-recado, .revisao-abas { flex: 0 0 auto; }
+
+  .revisao-tira {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 0 0 10px;
+    border: 0;
+    background: var(--cor-azul);
+    color: #fff;
+    text-align: left;
+  }
+  .revisao-tira.simulacao { background: repeating-linear-gradient(45deg, #5b21b6, #5b21b6 14px, #6d28d9 14px, #6d28d9 28px); }
+  .revisao-tira.predefinicao { background: var(--cor-ambar); }
+  .tira-texto { display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: 1 1 auto; column-gap: 8px; min-width: 0; line-height: 1.25; white-space: nowrap; }
+  .tira-corrida, .tira-detalhe { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tira-relogio { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .tira-ensaio { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+  .tira-detalhe { font-size: 12px; }
+  .tira-detalhe.com-problema { font-weight: bold; }
+  .tira-detalhe.com-problema::before { content: "⚠ "; }
+  .tira-info { flex: 0 0 48px; font-size: 22px; text-align: center; }
+
+  .revisao-recado { display: flex; align-items: center; height: 44px; padding: 0 10px; box-sizing: border-box; background: var(--cor-painel); color: var(--cor-fraca); font-size: 13px; }
+  .revisao-recado button { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+  .recado-texto { display: -webkit-box; flex: 1; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; }
+  .revisao-recado.informacao { background: var(--fundo-ambar); color: var(--cor-ambar); }
+  .revisao-recado.sucesso { background: var(--fundo-verde); color: var(--cor-verde); }
+  .revisao-recado.erro { background: var(--fundo-vermelho); color: var(--cor-vermelha); font-weight: bold; }
+
+  /* What ⓘ opens: over the tabs, which keep their place behind it. */
+  .revisao-situacao { display: none; }
+  .situacao-aberta .revisao-situacao { display: block; position: fixed; inset: 48px 0 0; z-index: 20; overflow-y: auto; background: var(--cor-fundo); }
+  .revisao-situacao .contagem-nav { gap: 0 16px; }
+  .revisao-situacao .contagem-nav a { padding: 12px 0; }
+  .revisao-barra { position: static; }
+  .barra-linha { flex-wrap: wrap; gap: 6px 12px; height: auto; min-height: 30px; white-space: normal; }
+  .revisao-barra .fontes { flex-wrap: wrap; }
+
+  .revisao-abas { display: flex; background: var(--cor-painel); border-bottom: 1px solid var(--cor-borda); }
+  .revisao-abas button, .revisao-abas a {
+    flex: 1 1 0;
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--cor-texto);
+    font: inherit;
+    font-weight: bold;
+    line-height: 45px;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .revisao-abas button.ativa { border-bottom-color: var(--cor-azul); color: var(--cor-azul); }
+
+  .revisao-zonas { display: block; flex: 1 1 auto; min-height: 0; overflow: hidden auto; padding: 6px; }
+  .revisao-zona { display: none; }
+  .revisao-zonas[data-aba-ativa="fila"] .zona-fila,
+  .revisao-zonas[data-aba-ativa="alerta"] .zona-alerta,
+  .revisao-zonas[data-aba-ativa="tabela"] .zona-tabela { display: block; }
+  .zona-fila { max-height: none; overflow: visible; }
+  .zona-fila > h2 { display: none; } /* the tab says it */
+
+  /* The timeline is on "Detalhe". On the other tabs it is only flattened, not
+     taken away: it measures itself to scroll to the race's moment. */
+  .revisao-zonas .zona-linha { display: block; margin-bottom: 6px; padding: 4px 6px; }
+  .revisao-zonas:not([data-aba-ativa="alerta"]) .zona-linha { visibility: hidden; height: 0; margin: 0; padding-block: 0; border-block: 0; overflow: hidden; }
+  .linha-cabecalho { gap: 4px 6px; min-height: 44px; }
+  .linha-cabecalho h2 { display: none; }
+  .linha-situacao { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 1.25; white-space: normal; }
+  .linha-aviso button, .linha-botao { height: 44px; padding: 0 10px; }
+  .linha-corpo { height: clamp(150px, 27dvh, 260px); margin-top: 4px; }
+  .linha-legenda summary { padding: 12px 0; }
+  .chip { height: 28px; }
+
+  /* A list that waits for a tap: always this line, whatever it says. */
+  .linha-parada, .rodape-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; margin-bottom: 6px; color: var(--cor-fraca); font-size: 13px; }
+  .linha-parada.ha-novidade, .rodape-linha.ha-novidade { color: var(--cor-ambar); font-weight: bold; }
+  .linha-parada button, .rodape-linha button { flex: 0 0 auto; height: 44px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--cor-azul); color: #fff; font-weight: bold; }
+
+  /* Every flag of the queue has the same height, whatever is known about it.
+     The whole text is on "Detalhe". */
+  .item-fila { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: 20px 20px 17px 34px; align-content: start; height: 116px; margin-bottom: 8px; overflow: hidden; }
+  .item-fila > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-fila .tipo { grid-area: 1 / 1; }
+  .item-fila .quando { grid-area: 1 / 2; }
+  .item-fila .posicao { grid-area: 1 / 3; }
+  .item-fila .carros { grid-area: 2 / 1; }
+  .item-fila .olhando { grid-area: 2 / 2 / 2 / 4; max-width: 45vw; }
+  .item-fila .duvida { grid-area: 3 / 1 / 3 / 4; }
+  .item-fila .motivo { display: -webkit-box; grid-area: 4 / 1 / 4 / 4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 17px; white-space: normal; }
+  .revisao .item-fila:disabled { opacity: 0.6; }
+  #resolvidos summary { padding: 12px 0; }
+
+  .zona-alerta { min-height: 0; }
+  .zona-alerta > [inert] { opacity: 0.55; }
+  /* The button beside the title, not under it: the reason must fit on the first screen. */
+  .detalhe-titulo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
+  .detalhe-titulo h2 { font-size: 16px; }
+  .detalhe-titulo .quando { grid-row: 2; }
+  .detalhe-titulo .fechar { grid-area: 1 / 2 / 3 / 2; height: 44px; padding: 0 14px; }
+  #painel-detalhe .olhando { height: 17px; margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #painel-detalhe .motivo { margin: 4px 0; }
+  /* A car's numbers change with every pass: room for their longest form. */
+  .numeros-do-carro { min-height: 4.2em; }
+  .botoes button, .acao-manual button, .em-linha button { min-height: 44px; }
+  .botoes button { flex: 1 1 45%; }
+  .em-linha { flex-wrap: wrap; }
+  .revisao input:not([type="checkbox"]), .revisao select { box-sizing: border-box; min-height: 44px; max-width: 100%; }
+  .campo-motivo input { width: 100%; }
+  .lista-candidatos button.candidato { padding: 12px; }
+  .candidatos .anular-ilegivel { width: 100%; padding: 12px; }
+
+  /* The decisions, always at the bottom. Many of them scroll in their box,
+     with a row cut in half to show that there are more. */
+  body[data-aba="alerta"] .revisao-rodape { display: block; flex: 0 0 auto; padding: 0 8px; background: var(--cor-painel); border-top: 1px solid var(--cor-borda); }
+  .rodape-linha { margin: 0; }
+  .rodape-linha > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  #barra-decisao { max-height: 176px; overflow-y: auto; }
+  #barra-decisao[inert] { opacity: 0.45; }
+  #barra-decisao .botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding-bottom: 8px; }
+  #barra-decisao .botoes button { padding: 4px 6px; line-height: 1.2; }
+
+  /* The table slides sideways in its own frame, under the car's number. */
+  .carros td, .carros th button.ordenar { height: 44px; box-sizing: border-box; }
+  .carros td.carro, .carros th.carro { position: sticky; left: -1px; z-index: 1; background: var(--cor-painel); border-right: 1px solid var(--cor-borda); }
+  .carros th.carro { background: var(--cor-fundo); }
+  .carros tr.selecionado td.carro { background: #dcebf9; }
+  .carros tr.nao-classificado td.carro { background: var(--cor-fundo); }
+  .carros td.avisos { min-width: 11em; }
+
+  .historico-filtros label { flex: 1 1 40%; }
+  .historico-filtros select, .historico-filtros input[type="number"] { flex: 1; min-width: 0; max-width: none; }
+  .historico-filtros button { flex: 1 1 40%; min-height: 44px; }
+  .historico-rolagem { max-height: none; }
+  /* Each history line becomes a small card: who and when, then what, then the buttons. */
+  table.historico, .historico tbody { display: block; }
+  .historico thead { display: none; }
+  .historico tr { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 6px 2px; border-bottom: 1px solid var(--cor-borda); }
+  .historico th, .historico td { padding: 0; border: 0; }
+  .historico td:nth-child(4), .historico td.acoes { flex-basis: 100%; white-space: normal; }
+  .historico td.acoes button { min-height: 44px; padding: 0 14px; }
+
+  .dica-toque:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: auto 8px 8px;
+    z-index: 30;
+    max-height: 60dvh;
+    padding: 4px 12px;
+    overflow-y: auto;
+    background: #2b2f36;
+    border-radius: 6px;
+    color: #fff;
+  }
+  .dica-toque p { white-space: pre-line; }
+  .dica-toque button { border: 0; background: #fff; color: var(--cor-texto); }
+}
+
+/* The same phone held sideways: hardly any height, plenty of width. */
+@media (max-width: 900px) and (max-height: 500px) {
+  .revisao-recado { height: 24px; }
+  .recado-texto { -webkit-line-clamp: 1; }
+  .revisao-abas button, .revisao-abas a { height: 44px; line-height: 41px; }
+  .linha-corpo { height: 110px; }
+  body[data-aba="alerta"] .revisao-rodape { display: flex; gap: 8px; }
+  .rodape-linha { flex: 0 0 34%; height: 52px; }
+  #barra-decisao { flex: 1; max-height: 72px; padding-top: 4px; }
+  #barra-decisao .botoes { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* The other pages of the area, race control above all, held in one hand. */
+@media (max-width: 600px) {
+  .contagem-nav { gap: 0 16px; }
+  .contagem-nav a { padding: 12px 0; }
+  .contagem-bloco { padding: 10px; }
+  .contagem-bloco button, .contagem-bloco input:not([type="checkbox"]):not([type="radio"]), .contagem-bloco select { box-sizing: border-box; min-height: 44px; max-width: 100%; }
+  .contagem-bloco input[type="datetime-local"] { display: block; width: 100%; margin-top: 4px; }
+  .contagem-exportar { display: inline-block; padding: 12px 0; }
+  /* A line of these tables becomes a card, each value after its column's name:
+     a button beyond the right edge is a button nobody finds. */
+  .contagem-pagina .contagem-cartoes, .contagem-cartoes tbody { display: block; }
+  .contagem-cartoes thead { display: none; }
+  .contagem-cartoes tr { display: block; margin-bottom: 10px; padding: 8px; border: 1px solid var(--cor-borda); border-radius: 4px; }
+  /* !important: over the site's own theme for sortable tables. */
+  .contagem-cartoes td { display: block; padding: 2px 0 !important; border: 0; background: none !important; text-align: left !important; }
+  .contagem-cartoes td[data-rotulo]::before { content: attr(data-rotulo) ": "; color: var(--cor-fraca); }
+  .contagem-cartoes td button { width: 100%; margin-top: 6px; }
 }

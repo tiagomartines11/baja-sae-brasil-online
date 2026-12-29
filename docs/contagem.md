@@ -384,8 +384,9 @@ once. The person leaving then presses **Encerrar meu turno**.
 - **Revisão**: the review screen. Flags are listed with the ones affecting
   the top of the standings first. The **timeline** (a lane per counter,
   plus race control, the pit lane and the fueling station) is always on
-  screen, full width above the flags and the decision panel, and on a
-  phone above every tab; see [The timeline](#the-timeline). Select a flag
+  screen, full width above the flags and the decision panel; on a phone it
+  is on the tab "Detalhe" (see [On a phone](#the-review-screen-on-a-phone)
+  and [The timeline](#the-timeline)). Select a flag
   to see its suggestion and reason, and the timeline scrolls and zooms to
   it. Shortcuts: **A** accept the suggestion, **V**
   void the entry, and **K** "confirm". What A and K do depends on the flag
@@ -463,7 +464,7 @@ once. The person leaving then presses **Encerrar meu turno**.
   slot of fixed width, with the exact age in the tooltip. While the official
   clock (re)synchronises, the official time and the race clock show dashes
   of their own width ("--:--:--"), "sincronizando…" in the tooltip, so the
-  line does not shift. On a phone the bar
+  line does not shift. On a phone the bar is behind the strip's ⓘ, where it
   wraps as needed. First line: official time, race clock, open flags,
   "publicado agora / há 30 s", "calculado agora / há 30 s", other reviewers.
   "calculado" is how old the flags and lap times on screen are; it turns
@@ -537,11 +538,58 @@ once. The person leaving then presses **Encerrar meu turno**.
   (link on the hub). Saving them never touches the lap count, with one
   exception: changing a car's classification field recounts the race.
 
+### The review screen on a phone
+
+![Alertas, Detalhe, a pass without a number and Carros on a 360 px phone, in an invented race](img/contagem-revisao-celular.jpg)
+
+On a window up to 900 px wide the same page is laid out for one hand. It is
+made for 360 px and never slides sideways. From top to bottom:
+
+- **The strip**: race clock, state of the race, and whether the sources are
+  in order. It turns purple while the prova accepts simulated entries. A tap
+  opens (ⓘ) the status bar, every notice in full and the links to the other
+  pages.
+- **The notice**: one line, always there. Connection first, then the answer to
+  the last action, an ended event whose published values differ from the
+  count (said shorter here, with what a decision would change), publishing
+  and points, corrected counts. "+2" means two more behind the ⓘ.
+
+  ![An ended event: the notice in two lines, and in full after a tap](img/contagem-revisao-evento-terminado.jpg)
+
+- **Four tabs**: *Alertas*, *Detalhe* (the timeline, the open flag, car or
+  entry), *Carros* (car table, sources, history) and *Corrida*, which opens
+  race control. Race control is one page, made to fit a phone too; nothing of
+  it is repeated on the review screen.
+- On *Detalhe*, **the decision buttons are always at the bottom of the
+  screen**. The cars offered for a "??" stay in the panel, which scrolls.
+
+**Nothing changes place under the finger while the race runs**
+(`revisao-parada.js`):
+
+| | What happens during the race | How to get the new version |
+|---|---|---|
+| Queue | Keeps its order. A flag that is gone stays, in grey, "Resolvido" | "3 alertas novos: Mostrar", or open the tab again |
+| Open flag | If it changes or is resolved, its buttons are switched off where they are | "Atualizar", just above them |
+| Car table | The numbers change, the order of the rows does not | "Reordenar", a tap on a header, or open the tab again |
+| History | New lines wait | "Mostrar", a filter, or open the tab again |
+
+A decision of one's own is shown at once. The line with those buttons is
+always there, also when there is nothing new, and every flag of the queue has
+the same height. Between the touch and the release nothing is redrawn at all,
+so that a tap is never lost. In *Fontes* a new warning can still push the
+forms below it down; each of them asks before it does anything.
+
+What a computer shows in a tooltip opens with a tap. In the car table a tap on
+the car's number or team opens the car; on a cell with an explanation it shows
+that, with a button for the car. Every shortcut (A, K, V, 1 to 6) has its
+button.
+
 ### The timeline
 
 At 26SE the timeline only appeared after a flag or a car was picked,
 "Fechar" threw it away, and it sat under the flag's title and buttons, so
-those moved from flag to flag. Now it is a panel of its own, always there:
+those moved from flag to flag. Now it is a panel of its own, always there
+(on a phone, on the tab "Detalhe"):
 
 - **Nothing selected**: it follows the race, the last five minutes at a
   readable scale with "now" near the right edge (a blue line). Scrolling

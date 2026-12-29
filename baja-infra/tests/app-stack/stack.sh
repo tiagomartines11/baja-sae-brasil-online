@@ -94,9 +94,11 @@ case "${1:-}" in
         run_php php tests/Support/score-screens-world.php
         run_php php tests/Support/config-screens-world.php
         run_php php tests/Support/teams-screens-world.php
+        # Races under way, and the keys with which their test goes on with them.
+        lap_counting_tokens="$(run_php php tests/Support/lap-counting-world.php)"
         # 26BR's Almanaque, from its menu, as will be done once in production.
         run_php php scripts/importar-links-dos-menus.php --apply
-        compose run --rm browser npx playwright test "$@"
+        compose run --rm -e LAP_COUNTING_TOKENS="$lap_counting_tokens" -e REVIEW_SCREENSHOTS browser npx playwright test "$@"
         ;;
     php)
         shift
