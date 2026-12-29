@@ -10,8 +10,9 @@
 	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import NewcomerSteps from '#lib/screens/voluntarios/components/NewcomerSteps.svelte';
 	import LoginForm from '#lib/session/LoginForm.svelte';
-	import { rememberTrip, tripFromAddress, type LoginTrip } from '#lib/session/loginTrip.ts';
+	import { isForVolunteers, rememberTrip, tripFromAddress, type LoginTrip } from '#lib/session/loginTrip.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 
 	let trip = $state.raw<LoginTrip | null>(null);
@@ -40,4 +41,4 @@
 
 <svelte:head><title>Entrar - {site.name}</title></svelte:head>
 
-<LoginForm message={null} {intro} />
+<LoginForm message={null} {intro}>{#if isForVolunteers(trip)}<NewcomerSteps />{/if}</LoginForm>

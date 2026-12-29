@@ -3,12 +3,15 @@ declare(strict_types=1);
 
 namespace Baja\Api\App;
 
+use Baja\Api\App\Hr\HrArea;
 use Baja\Api\Resultados\Query;
 use Baja\Auth\ForumResume;
 use Baja\Auth\LoginCsrf;
 use Baja\Auth\StaffCookie;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 use Baja\Url;
 
 /**
@@ -64,8 +67,14 @@ final class SessionEndpoint
             'logged_in' => true,
             'user' => [
                 'username' => $request->caller->username,
+                // Whose marks are waiting on this phone (attendance): it says nothing about who it is, and stays the same when they change their name.
+                'code' => $user === null ? null : (string) $user->getUserId(),
                 'has_account' => $user !== null,
                 'has_roles' => Authorization::isStaff($user),
+                // A link too: who has the permission on a whole program is HR, and leads nothing by that.
+                // Who led an activity marks who came for two more days, when the permission has already ended.
+                'leads_activity' => array_filter(Authorization::nodesGiving($user, Permission::VOLUNTARIO_DEMAND), static fn(ScopeNode $node): bool => $node->type === ScopeType::ATIVIDADE) !== []
+                    || ($user !== null && HrArea::services()->presencas->lideraAlgo($user)),
             ],
             // Only hints, to draw menus. Every endpoint checks for itself.
             'permissions' => array_values(array_map(

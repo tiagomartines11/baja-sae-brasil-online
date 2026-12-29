@@ -29,8 +29,8 @@
 		children: Snippet;
 		/** The right end of the bar. */
 		account?: Snippet;
-		/** The end of the menu's panel. */
-		menuAccount?: Snippet;
+		/** The end of the menu's panel. Receives what closes the menu, for its links. */
+		menuAccount?: Snippet<[closeMenu: () => void]>;
 	} = $props();
 
 	const currentPath = $derived(page.url.pathname);
@@ -57,7 +57,7 @@
 			<span class="logo" style={logoStyle}></span>
 		</a>
 
-		<nav class="sections" aria-label="Seções">
+		<nav class="sections" class:beside-account={account !== undefined} aria-label="Seções">
 			{#each links as link (link.label)}
 				<a
 					href={link.address}
@@ -116,15 +116,21 @@
 		background-image: var(--logo-light);
 	}
 
-	/* The sections. Hidden on a narrow screen, where the menu lists them. */
+	/* The sections. Hidden on a narrow screen, where the menu lists them. The
+	   account takes room too, so beside it they need a wider one. */
 	.sections {
 		display: none;
+		align-self: stretch;
+		gap: var(--space-1);
 	}
 	@media (min-width: 720px) {
+		.sections:not(.beside-account) {
+			display: flex;
+		}
+	}
+	@media (min-width: 840px) {
 		.sections {
 			display: flex;
-			align-self: stretch;
-			gap: var(--space-1);
 		}
 	}
 	.sections a {
@@ -161,13 +167,13 @@
 		--account-width: 104px;
 		width: calc(44px + var(--space-2) + var(--account-width));
 	}
-	/* 240px, or what the sections leave on a window under 788px: 172px on the
+	/* 240px, or what the sections leave on a window under 904px: 176px on the
 	   narrowest one. It follows the window and never the name, so nothing moves
 	   when the name arrives. A longer list of sections needs another number;
 	   the browser tests measure whether the bar fits. */
-	@media (min-width: 720px) {
+	@media (min-width: 840px) {
 		.with-account {
-			--account-width: min(240px, 100vw - 548px);
+			--account-width: min(240px, 100vw - 664px);
 		}
 	}
 
@@ -212,6 +218,13 @@
 		}
 		main {
 			padding-top: var(--space-6);
+		}
+	}
+	/* On paper, the page without the site around it. */
+	@media print {
+		.bar,
+		.demonstration {
+			display: none;
 		}
 	}
 </style>

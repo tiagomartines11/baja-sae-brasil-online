@@ -4,8 +4,9 @@
 	The panel holds what does not fit in the bar itself:
 	 - on a narrow screen, the site's sections and, on a site with login,
 	   "Sair" (the bar has no room for them);
-	 - at every width, the links that are never in the bar and the choice of
-	   colour theme.
+	 - at every width, the links that are never in the bar, the choice of
+	   colour theme and, on a site with login, that person's own pages
+	   (MenuAccount.svelte).
 
 	The panel floats over the page: opening it moves nothing. It closes with
 	a press outside it, with Esc, or when a section is chosen.
@@ -28,7 +29,7 @@
 		/** The path of the page being shown, to mark its section. */
 		currentPath: string;
 		/** Who is logged in, on a site with login (MenuAccount.svelte). */
-		account?: Snippet;
+		account?: Snippet<[closeMenu: () => void]>;
 	} = $props();
 
 	let isOpen = $state(false);
@@ -68,7 +69,7 @@
 
 	<div id="site-menu-panel" class="panel" hidden={!isOpen}>
 		<!-- Only shown on a narrow screen (see the styles): wider ones have these links in the bar. -->
-		<nav class="links sections" aria-label="Seções">
+		<nav class="links sections" class:beside-account={account !== undefined} aria-label="Seções">
 			{#each links as link (link.label)}
 				<a
 					href={link.address}
@@ -101,7 +102,7 @@
 			<ThemeSwitch />
 		</div>
 
-		{@render account?.()}
+		{@render account?.(() => (isOpen = false))}
 	</div>
 </div>
 
@@ -167,6 +168,11 @@
 	}
 	/* From this width up the bar itself shows them (see SiteFrame.svelte). */
 	@media (min-width: 720px) {
+		.sections:not(.beside-account) {
+			display: none;
+		}
+	}
+	@media (min-width: 840px) {
 		.sections {
 			display: none;
 		}

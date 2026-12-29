@@ -26,7 +26,7 @@ const LOGIN = {
 function loggedIn(username: string, token = `token of ${username}`): SessionAnswer {
 	return {
 		logged_in: true,
-		user: { username, has_account: true, has_roles: true },
+		user: { username, code: `code of ${username}`, has_account: true, has_roles: true, leads_activity: false },
 		permissions: [],
 		csrf_token: token,
 		login: LOGIN,

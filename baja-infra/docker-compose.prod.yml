@@ -80,6 +80,12 @@ services:
       - baja
     entrypoint: ["/usr/local/bin/cron-loop.sh"]
 
+  baja-app:
+    volumes:
+      # Replaces the named baja_arquivos volume: people's photos, which must
+      # survive "down -v". Never give this folder to nginx.
+      - /srv/baja/arquivos:/var/lib/baja-arquivos
+
   # The same forum uploads the forum containers bind above, read-only and
   # nested at the paths the backup reads in dev (see the backup service in
   # docker-compose.yml). Without these the production backup would archive
@@ -90,6 +96,7 @@ services:
       - /srv/baja/phpbb-baja/avatars:/state/phpbb-baja/images/avatars/upload:ro
       - /srv/baja/phpbb-formula/files:/state/phpbb-formula/files:ro
       - /srv/baja/phpbb-formula/avatars:/state/phpbb-formula/images/avatars/upload:ro
+      - /srv/baja/arquivos:/state/baja-arquivos:ro
 
   nginx:
     ports:

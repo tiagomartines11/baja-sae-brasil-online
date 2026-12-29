@@ -52,6 +52,10 @@ final class ContractTest extends TestCase
             }
             $written = [];
             foreach ($this->operation($endpoint)['parameters'] ?? [] as $parameter) {
+                // One used by many addresses is written once, under components.
+                if (isset($parameter['$ref'])) {
+                    $parameter = AppContract::document()['components']['parameters'][basename($parameter['$ref'])];
+                }
                 if (($parameter['in'] ?? '') === 'query') {
                     $written[$parameter['name']] = [$parameter['schema']['pattern'] ?? '', $parameter['required'] ?? false];
                 }
@@ -65,9 +69,34 @@ final class ContractTest extends TestCase
     {
         foreach (Endpoints::all() as $endpoint) {
             $asks = in_array(['$ref' => '#/components/parameters/CsrfToken'], $this->operation($endpoint)['parameters'] ?? [], true);
-            // What a visitor may save (usesLogin: false) has no login, so no token either.
-            $this->assertSame($endpoint->saves() && $endpoint->usesLogin, $asks, "$endpoint->method $endpoint->path");
+            // An endpoint without login has no login's token to ask for.
+            $this->assertSame($endpoint->saves() && !$endpoint->withoutLogin, $asks, "$endpoint->method $endpoint->path");
         }
+    }
+
+    /**
+     * An endpoint that never looks at the login is the exception. Adding one
+     * must be noticed: this list, and the contract, have to be changed by hand.
+     */
+    public function testOnlyTheseEndpointsWorkWithoutLogin(): void
+    {
+        $code = $contract = [];
+        foreach (Endpoints::all() as $endpoint) {
+            $endpoint->withoutLogin && $code[] = "$endpoint->method $endpoint->path";
+            ($this->operation($endpoint)['x-without-login'] ?? false) && $contract[] = "$endpoint->method $endpoint->path";
+        }
+        $this->assertEqualsCanonicalizing([
+            // The link "stop inviting me" of an e-mail.
+            'POST /api/app/volunteer/stop',
+            // A visitor's phone and its notifications.
+            'GET /api/app/notifications',
+            'POST /api/app/notifications/device/save',
+            'POST /api/app/notifications/device/read',
+            'POST /api/app/notifications/device/follow',
+            'POST /api/app/notifications/device/remove',
+            'POST /api/app/notifications/device/send-test',
+        ], $code);
+        $this->assertSame($code, $contract);
     }
 
     /** Every error code PHP can send is in the contract; "too_large" is nginx's own. */

@@ -4,6 +4,7 @@ import type { SiteSettings } from './settings.ts';
 export const site: SiteSettings = {
 	id: 'baja',
 	name: 'Baja SAE BRASIL',
+	shortName: 'Baja',
 	program: 'BAJA',
 	pages: 'app',
 	resultsPath: '/resultados',
@@ -11,6 +12,7 @@ export const site: SiteSettings = {
 	sections: [
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
+		{ label: 'Voluntários', address: '/voluntarios' },
 		{ label: 'Fórum', address: { siblingSite: 'forum' } },
 		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
 	],

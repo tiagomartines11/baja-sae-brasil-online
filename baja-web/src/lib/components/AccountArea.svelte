@@ -10,10 +10,13 @@
 	import { session } from '#lib/session/session.svelte.ts';
 
 	let {
-		currentAddress
+		currentAddress,
+		logOut
 	}: {
 		/** Path and "?..." of the page being shown, to come back to after the login. */
 		currentAddress: string;
+		/** The layout's: it warns first when something was not sent yet. */
+		logOut: () => void;
 	} = $props();
 </script>
 
@@ -22,8 +25,8 @@
 		<!-- Not a link: leaving this page would lose what was typed in it. -->
 		<button type="button" class="entry" onclick={() => (session.isDialogOpen = true)}>Entrar</button>
 	{:else if session.status === 'loggedIn'}
-		<span class="name" title={session.user?.username}>{session.user?.username}</span>
-		<button type="button" class="entry log-out" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>
+		<a class="name" href="/perfil" title="Meu perfil">{session.user?.username}</a>
+		<button type="button" class="entry log-out" disabled={session.isLoggingOut} onclick={logOut}>Sair</button>
 	{:else if session.status !== 'loading'}
 		<a class="entry" href={loginAddress(currentAddress)}>Entrar</a>
 	{/if}
@@ -44,7 +47,14 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		/* As tall as the button beside it, to touch. */
+		padding: 10px 0;
+		color: var(--ink);
 		font: 600 15px/20px var(--font-data);
+		text-decoration: none;
+	}
+	.name:hover {
+		text-decoration: underline;
 	}
 	.entry {
 		display: flex;
@@ -68,7 +78,7 @@
 	.log-out {
 		display: none;
 	}
-	@media (min-width: 720px) {
+	@media (min-width: 840px) {
 		.log-out {
 			display: flex;
 		}
