@@ -1,0 +1,26 @@
+{
+"about": "Shared by JsonTextCasesTest.php and jsonEdit.spec.ts: the server and the browser must read the same texts and find a mistake on the same line. line: where the mistake is, null when there is none. twice: the keys written twice in the same object.",
+"cases": [
+{"why": "um objeto vazio", "text": "{}", "line": null, "twice": []},
+{"why": "nada escrito não é um erro de escrita", "text": "  \n ", "line": null, "twice": []},
+{"why": "números como 2.0 e 1e2, e sinais", "text": "{\"a\": 2.0, \"b\": 1e2, \"c\": -0.5}", "line": null, "twice": []},
+{"why": "acentos e textos com \\n e \\u00e9 dentro", "text": "{\"é\": \"a\\nb \\u00e9 \\\" fim\"}", "line": null, "twice": []},
+{"why": "uma vírgula sobrando no fim da linha 2", "text": "{\n\"a\": 1,\n}", "line": 3, "twice": []},
+{"why": "falta uma vírgula entre dois itens", "text": "{\n\"a\": 1\n\"b\": 2\n}", "line": 3, "twice": []},
+{"why": "vírgula sobrando em uma lista", "text": "[1,\n2,\n]", "line": 3, "twice": []},
+{"why": "aspas que não fecham", "text": "{\n\"a\": \"x\n}", "line": 2, "twice": []},
+{"why": "aspas simples", "text": "{\n'a': 1}", "line": 2, "twice": []},
+{"why": "nome sem aspas", "text": "{a: 1}", "line": 1, "twice": []},
+{"why": "texto sem aspas", "text": "{\"a\":\n $T}", "line": 2, "twice": []},
+{"why": "número com zero na frente", "text": "{\"a\": 012}", "line": 1, "twice": []},
+{"why": "número terminado em ponto", "text": "{\"a\": 1.}", "line": 1, "twice": []},
+{"why": "barra seguida de letra que não existe", "text": "{\"a\": \"\\x\"}", "line": 1, "twice": []},
+{"why": "falta fechar a chave", "text": "{\n\"a\": 1\n", "line": 3, "twice": []},
+{"why": "sobrou texto depois do fim", "text": "{}\n}", "line": 2, "twice": []},
+{"why": "faltam os dois-pontos", "text": "{\"a\"\n1}", "line": 2, "twice": []},
+{"why": "tabulação dentro das aspas", "text": "{\"a\": \"x\ty\"}", "line": 1, "twice": []},
+{"why": "a mesma chave duas vezes no mesmo objeto", "text": "{\"a\": 1, \"b\": {\"a\": 1},\n\"a\": 2}", "line": null, "twice": ["a"]},
+{"why": "a mesma chave em objetos diferentes não é repetida", "text": "[{\"a\": 1}, {\"a\": 2}]", "line": null, "twice": []},
+{"why": "a mesma chave escrita de dois jeitos", "text": "{\"a\": 1, \"\\u0061\": 2}", "line": null, "twice": ["a"]}
+]
+}

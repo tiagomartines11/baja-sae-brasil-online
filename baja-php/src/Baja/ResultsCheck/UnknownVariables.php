@@ -119,6 +119,60 @@ final class UnknownVariables
      */
     public static function ofProva(Prova $prova, iterable $inputs): array
     {
+        $findings = [];
+        foreach (self::placesOfProva($prova, $inputs) as [$slot, $known, $later]) {
+            array_push($findings, ...self::findings($slot, $known, $later));
+        }
+        return $findings;
+    }
+
+    /**
+     * The names each formula of a prova can use, for whoever is writing it:
+     * the same this check calls known.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{path: list<string|int>, names: list<string>}> in the order of the config
+     */
+    public static function namesInProva(Prova $prova, iterable $inputs): array
+    {
+        return array_map(
+            static fn(array $place): array => ['path' => $place[0]->path, 'names' => array_map('strval', array_keys($place[1]))],
+            self::placesOfProva($prova, $inputs),
+        );
+    }
+
+    /**
+     * What each formula of a prova reads, and who gives it there: ['inputs']
+     * for a field, or the formula, as ['min_max', 'ACE'] for $ACE and for
+     * $ACEmax. The same name can be one thing in one formula and another in
+     * the next. What nothing gives is left out, and so is a formula that
+     * cannot be read.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{path: list<string|int>, reads: array<string, list<string>>}>
+     */
+    public static function readsInProva(Prova $prova, iterable $inputs): array
+    {
+        $formulas = [];
+        foreach (self::placesOfProva($prova, $inputs) as [$slot, , , $givers]) {
+            try {
+                $formulas[] = ['path' => $slot->path, 'reads' => array_intersect_key($givers, array_flip(SafeEngine::read($slot->formula)->variables))];
+            } catch (Throwable) {
+                continue;
+            }
+        }
+        return $formulas;
+    }
+
+    /**
+     * Every formula of a prova, with what is known where it is, what is
+     * still empty there, with the reason, and who gives what is known.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{FormulaSlot, array<string, true>, array<string, string>, array<string, list<string>>}>
+     */
+    private static function placesOfProva(Prova $prova, iterable $inputs): array
+    {
         $params = $prova->getParams();
         if (!is_object($params)) {
             return [];
@@ -130,9 +184,11 @@ final class UnknownVariables
         $vars = self::keys($params->vars ?? null);
         $minMax = self::keys($params->min_max ?? null);
         $totals = self::keys($prova->getTotals());
+        $totalOf = [];
         foreach (array_keys($minMax) as $variable) {
             foreach (['max', 'min', 'com', 'count', 'sum', 'avg'] as $total) {
                 $totals[$variable . $total] = true;
+                $totalOf[$variable . $total] = ['min_max', (string)$variable];
             }
         }
         $positions = self::keys($params->posicoes ?? null);
@@ -143,7 +199,15 @@ final class UnknownVariables
             'pontos' => FormulaOrder::ofPontos((array)($params->pontos ?? [])),
         ];
 
-        $findings = [];
+        // With the same name twice, the later stage is the one a formula reads:
+        // Input merges them in this order.
+        $givenBy = static fn(string $stage, array $names): array => array_combine(array_keys($names), array_map(static fn(string|int $name): array => [$stage, (string)$name], array_keys($names)));
+        $givers = ['vars' => array_fill_keys(array_keys($fields), ['inputs'])];
+        $givers['min_max'] = array_replace($givers['vars'], $givenBy('vars', $vars));
+        $givers['posicoes'] = array_replace($givers['min_max'], $givenBy('min_max', $minMax));
+        $givers['pontos'] = array_replace($givers['posicoes'], $givenBy('posicoes', $positions), $totalOf);
+
+        $places = [];
         foreach (FormulaSlot::ofProva($params) as $slot) {
             [$group, $name] = $slot->path;
             $known = match ($group) {
@@ -152,6 +216,7 @@ final class UnknownVariables
                 'posicoes' => $fields + $vars + $minMax,
                 default => $fields + $vars + $minMax + $totals + $positions,
             };
+            $ready = [];
             if ($group === 'posicoes') {
                 $later = array_fill_keys(array_keys($totals + $positions), ['reason' => 'total']);
             } else {
@@ -161,9 +226,9 @@ final class UnknownVariables
                     $later += array_fill_keys(array_keys($minMax), ['reason' => 'min_max']);
                 }
             }
-            array_push($findings, ...self::findings($slot, $known, $later));
+            $places[] = [$slot, $known, $later, array_replace($givers[$group], $givenBy($group, $ready))];
         }
-        return $findings;
+        return $places;
     }
 
     /**
@@ -208,7 +273,7 @@ final class UnknownVariables
             if (isset($known[$variable])) {
                 continue;
             }
-            $facts = ['variable' => $variable] + ($later[$variable] ?? ['reason' => 'unknown', 'similar' => self::similar($variable, $known)]);
+            $facts = ['variable' => $variable] + ($later[$variable] ?? ['reason' => 'unknown', 'similar' => self::similar($variable, $known), 'closest' => self::closest($variable, $known)]);
             $findings[] = new Finding(Finding::UNKNOWN_VARIABLE, $slot->where, '$' . $variable . ' ' . self::whyEmpty($facts), $slot->formula, slot: $slot, facts: $facts);
         }
         return $findings;
@@ -234,6 +299,26 @@ final class UnknownVariables
     private static function similar(string $variable, array $known): array
     {
         return array_values(array_filter(array_map('strval', array_keys($known)), static fn(string $name): bool => strcasecmp($name, $variable) === 0));
+    }
+
+    /**
+     * The known name that was probably meant: the only one with the fewest
+     * letters to change, which must be few. $VELL is $VEL; but $T_7, with $T_1
+     * to $T_6, could be any of them, and so is none.
+     */
+    private static function closest(string $variable, array $known): ?string
+    {
+        $closest = null;
+        $fewest = min(max(1, intdiv(strlen($variable), 3)), strlen($variable) - 1) + 1;
+        foreach (array_map('strval', array_keys($known)) as $name) {
+            $changes = levenshtein(strtolower($variable), strtolower($name));
+            if ($changes < $fewest) {
+                [$closest, $fewest] = [$name, $changes];
+            } elseif ($changes === $fewest) {
+                $closest = null;
+            }
+        }
+        return $closest;
     }
 
     /**

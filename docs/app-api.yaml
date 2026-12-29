@@ -5261,7 +5261,7 @@ components:
     ConfigPage:
       type: object
       additionalProperties: false
-      required: [kind, id, event, name, provas, text, version, event_provas, problems, backups, history, changed_elsewhere]
+      required: [kind, id, event, name, provas, text, version, event_provas, problems, preview, backups, history, changed_elsewhere]
       properties:
         kind: { enum: [prova, resultado, menu] }
         id: { type: string, description: '"" for the menu' }
@@ -5278,6 +5278,11 @@ components:
           type: array
           description: Those of the stored config; none of them blocks a save
           items: { $ref: '#/components/schemas/ConfigProblem' }
+        preview:
+          description: Of the stored config. Null for a resultado and the menu
+          oneOf:
+            - $ref: '#/components/schemas/ConfigPreview'
+            - { type: 'null' }
         backups:
           type: array
           description: The last five versions, the newest first, and then those somebody named
@@ -5319,13 +5324,31 @@ components:
     ConfigProblem:
       type: object
       additionalProperties: false
-      required: [severity, code, where, message, line, blocks, is_new]
+      required: [severity, code, where, message, line, paths, marks, suggestion, blocks, is_new]
       properties:
         severity: { enum: [error, warning] }
         code: { type: string, description: 'What kind of problem: json, formula, circle...' }
         where: { type: string, description: 'The part of the config, in words. "" for the whole' }
         message: { type: string, minLength: 1, description: In Portuguese }
         line: { type: [integer, 'null'], description: 'In the text that was sent, from 1' }
+        paths:
+          type: array
+          description: 'The parts it is about: [["pontos", "ACEPTS"]]. Several for formulas that need each other; none for the whole'
+          items: { type: array, items: { type: string } }
+        marks:
+          type: array
+          description: >-
+            What is wrong inside the formula at the first of "paths", counted as
+            JavaScript counts a text. A name that does not exist has one mark for
+            each time it is written. Length 0 at the end, when something is missing there
+          items:
+            type: object
+            additionalProperties: false
+            required: [start, length]
+            properties:
+              start: { type: integer }
+              length: { type: integer }
+        suggestion: { type: [string, 'null'], description: 'For a name that does not exist, the one probably meant, without the "$"' }
         blocks: { type: boolean, description: An error the stored config does not have }
         is_new: { type: boolean }
     ConfigSave:
@@ -5340,6 +5363,7 @@ components:
         provas: { type: array, items: { type: string } }
         text: { type: string, description: 'The JSON as typed, or "" for none. Up to 300 KB' }
         changes: { type: boolean, description: 'With check: also work out what changes in the results' }
+        preview: { $ref: '#/components/schemas/ConfigPreviewAsked' }
         version:
           description: 'The one the editor was opened with. Required with save; with check, another one is answered with "conflict"'
           type: [string, 'null']
@@ -5353,11 +5377,15 @@ components:
       required: [action, id, name, provas, text]
       properties:
         action: { enum: [check, create] }
-        id: { type: string, pattern: '^[0-9A-Z]{1,3}$', description: 'Of a resultado, only what follows "<event>_"' }
+        id:
+          type: [string, 'null']
+          pattern: '^[0-9A-Z]{1,3}$'
+          description: 'Of a resultado, only what follows "<event>_". With check, null while none was chosen: then the name is not checked either'
         name: { type: string, maxLength: 200 }
         provas: { type: array, items: { type: string } }
         text: { type: string }
         reason: { type: [string, 'null'], maxLength: 500 }
+        preview: { $ref: '#/components/schemas/ConfigPreviewAsked' }
         copied_from:
           description: Its own errors do not stop the copy
           oneOf:
@@ -5371,7 +5399,7 @@ components:
     ConfigAnswer:
       type: object
       additionalProperties: false
-      required: [result, problems, changes, conflict, page, recalculated]
+      required: [result, problems, changes, preview, conflict, page, recalculated]
       properties:
         result:
           enum: [checked, saved, unchanged, conflict, refused, reason_needed, exists]
@@ -5384,6 +5412,11 @@ components:
           description: 'With check, when asked for, and when nothing is so wrong that it cannot be worked out'
           oneOf:
             - $ref: '#/components/schemas/ConfigChanges'
+            - { type: 'null' }
+        preview:
+          description: 'With check, when asked for. Null while the text cannot be read'
+          oneOf:
+            - $ref: '#/components/schemas/ConfigPreview'
             - { type: 'null' }
         conflict:
           oneOf:
@@ -5408,6 +5441,172 @@ components:
             - $ref: '#/components/schemas/ConfigPage'
             - { type: 'null' }
         recalculated: { type: boolean, description: False when it is saved and the points are still being worked out }
+    ConfigPreviewAsked:
+      description: 'With check, of a prova: also answer "preview"'
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            car: { type: [integer, 'null'], description: Null for the first one with a score }
+            values:
+              description: >-
+                Numbers to try, as in ScoreSave; nothing is stored. In a rolling
+                prova, one more entry. Null for what the car has
+              type: [object, 'null']
+              additionalProperties:
+                oneOf:
+                  - { type: string }
+                  - { type: array, items: { type: string } }
+        - { type: 'null' }
+    ConfigPreview:
+      type: object
+      additionalProperties: false
+      description: A prova's config at work, with nothing stored
+      required: [form, formulas, uses, cars, car]
+      properties:
+        form:
+          description: What the judge would see, as in ScoreSheet. Null while a field lacks something
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [kind, fields, passes]
+              properties:
+                kind: { enum: [normal, rolling, laps] }
+                fields: { type: array, items: { $ref: '#/components/schemas/ScoreField' } }
+                passes: { type: array, items: { type: string } }
+            - { type: 'null' }
+        formulas:
+          type: array
+          description: The names each formula can use, without the "$", and what it gives
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, names, results]
+            properties:
+              path: { type: array, items: { type: string }, description: 'Where it is: ["vars", "MELHOR"]' }
+              names: { type: array, items: { type: string } }
+              results:
+                description: 'Over all cars. Null when nothing was worked out, and for "posicoes"'
+                oneOf:
+                  - $ref: '#/components/schemas/ConfigFormulaResults'
+                  - { type: 'null' }
+        uses:
+          type: array
+          description: 'Who uses the names of each field, repeated group and formula'
+          items: { $ref: '#/components/schemas/ConfigUse' }
+        cars:
+          type: array
+          description: Those present, and any other with a score
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, team, has_score]
+            properties:
+              number: { type: integer }
+              team: { type: string }
+              has_score: { type: boolean }
+        car:
+          description: Null when there is no car, or no form
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [number, has_score, disqualified, values, entries, given, steps]
+              properties:
+                number: { type: integer }
+                has_score: { type: boolean, description: Whether it has one stored }
+                disqualified: { type: boolean, description: 'It gets no points, so no "pontos" steps' }
+                values: { $ref: '#/components/schemas/ScoreValues' }
+                entries: { type: array, items: { $ref: '#/components/schemas/ScoreEntry' } }
+                given:
+                  type: array
+                  description: 'Every value there was before the formulas of each group ran'
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [group, values]
+                    properties:
+                      group: { enum: [vars, min_max, pontos] }
+                      values: { type: array, items: { $ref: '#/components/schemas/ConfigNamedValue' } }
+                steps:
+                  type: array
+                  description: Its formulas in the order they are worked out. Empty without a score and without numbers to try
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [group, name, formula, values, result, failed]
+                    properties:
+                      group: { enum: [vars, min_max, pontos] }
+                      name: { type: string }
+                      formula: { type: string }
+                      values:
+                        type: array
+                        description: What it read. A list is one of a repeated group
+                        items: { $ref: '#/components/schemas/ConfigNamedValue' }
+                      result: { type: [string, number, 'null'] }
+                      failed: { type: boolean, description: 'The formula broke, as in a division by zero' }
+            - { type: 'null' }
+    ConfigNamedValue:
+      type: object
+      additionalProperties: false
+      required: [name, value]
+      properties:
+        name: { type: string }
+        value: { type: [string, number, array, object, boolean, 'null'] }
+    ConfigFormulaResults:
+      type: object
+      additionalProperties: false
+      description: 'What a formula gives, over the cars it is worked out for. The lists have the numbers of the cars'
+      required: [cars, lowest, highest, texts, empty, failed, unearned, negative]
+      properties:
+        cars: { type: integer }
+        lowest: { type: [number, 'null'], description: Null when no car has a number }
+        highest: { type: [number, 'null'] }
+        texts: { type: array, maxItems: 4, items: { type: string }, description: 'The different texts, such as APROVADO. With four, there may be more' }
+        empty: { type: array, items: { type: integer }, description: Without a value }
+        failed: { type: array, items: { type: integer }, description: 'The formula broke, as in a division by zero' }
+        unearned: { type: array, items: { type: integer }, description: 'Points for a car with nothing in what is compared. Only of "pontos"' }
+        negative: { type: array, items: { type: integer }, description: 'Only of "pontos"' }
+    ConfigUse:
+      type: object
+      additionalProperties: false
+      required: [path, formulas, elsewhere, cars, scores]
+      properties:
+        path: { type: array, items: { type: string }, description: '["inputs", "0"], ["inputs", "1", "inputs", "0"] in a repeated group, or ["min_max", "ACE"]' }
+        formulas:
+          type: array
+          description: The formulas of this prova that read it
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, names]
+            properties:
+              path: { type: array, items: { type: string } }
+              names: { type: array, items: { type: string }, description: 'As they are read, without the "$": T_1, T_lista, ACEmax' }
+        elsewhere:
+          type: array
+          description: 'What else reads it: a resultado, a bracket (kind "prova") or the settings of the lap counting. They keep the old name when it changes'
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, id, name, places]
+            properties:
+              kind: { enum: [resultado, prova, contagem] }
+              id: { type: string }
+              name: { type: string }
+              places:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [where, names]
+                  properties:
+                    where: { type: string, description: In Portuguese }
+                    names: { type: array, items: { type: string } }
+        cars: { type: integer, description: Cars with a score in it. 0 for a formula }
+        scores:
+          type: object
+          description: 'The same for each name: in a repeated group, T_1, T_2...'
+          additionalProperties: { type: integer }
     ConfigChanges:
       type: object
       additionalProperties: false

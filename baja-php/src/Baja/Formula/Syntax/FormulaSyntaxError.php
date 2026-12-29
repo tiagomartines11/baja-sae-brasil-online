@@ -21,9 +21,15 @@ final class FormulaSyntaxError extends ParseError
     /**
      * @param string $problem  what is wrong, without the position
      * @param int    $position where, counting characters from 1
+     * @param int    $offset   the same, in bytes from 0
+     * @param int    $length   how many bytes are wrong; 0 at the end of the formula, when something is missing
      */
-    public function __construct(public readonly string $problem, public readonly int $position)
-    {
+    public function __construct(
+        public readonly string $problem,
+        public readonly int $position,
+        public readonly int $offset = 0,
+        public readonly int $length = 0,
+    ) {
         parent::__construct($problem . ', at character ' . $position);
     }
 }

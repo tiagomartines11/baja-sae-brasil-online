@@ -110,6 +110,27 @@ final class UnknownVariablesTest extends TestCase
     }
 
     /**
+     * The name that was probably meant, for the editor to offer: a few letters
+     * apart, and only one of them. $T_7 could be $T_1 or $T_2; it gets none.
+     */
+    public function testTheClosestName(): void
+    {
+        $prova = new Prova();
+        $prova->setParams(json_decode(json_encode([
+            'inputs' => array_map(static fn(string $code): array => ['code' => $code, 'name' => $code, 'type' => 'number'], ['VEL', 'T_1', 'T_2', 'D']),
+            'min_max' => ['VEL_MIN' => '$VEL'],
+            'pontos' => ['P' => '$VELL + $vel + $T_7 + $E + $VEL_MNmax + $NADA'],
+        ])));
+
+        $closest = [];
+        foreach (UnknownVariables::ofProva($prova, []) as $finding) {
+            $closest[$finding->facts['variable']] = $finding->facts['closest'];
+        }
+
+        $this->assertSame(['VELL' => 'VEL', 'vel' => 'VEL', 'T_7' => null, 'E' => null, 'VEL_MNmax' => 'VEL_MINmax', 'NADA' => null], $closest);
+    }
+
+    /**
      * Formulas that need each other cannot both be first. In pontos, A is
      * worked out before B, as always, so only A finds the other one empty.
      * In vars neither sees the other. The message names the whole circle.
@@ -184,6 +205,24 @@ final class UnknownVariablesTest extends TestCase
         $prova->setParams(json_decode('{"posicoes": {"P_TRA": {"resultado": "26SU_TRA"}}}'));
 
         $this->assertArrayHasKey('P_TRA', UnknownVariables::declaredBy($prova));
+    }
+
+    /**
+     * The same knowledge the other way round: the names each formula CAN use.
+     * The prova editor offers them to whoever is writing the formula. X comes
+     * after A, which it uses; A does not get X.
+     */
+    public function testTheNamesEachFormulaCanUse(): void
+    {
+        $prova = new Prova();
+        $prova->setParams(json_decode('{"inputs": [{"code": "T", "name": "T", "type": "time"}], "vars": {"X": "$A", "A": "$T"}, "min_max": {"M": "$X"}, "pontos": {"P": "$Mmin"}}'));
+
+        $formulas = UnknownVariables::namesInProva($prova, []);
+        $paths = array_map(static fn(array $path): string => implode('.', $path), array_column($formulas, 'path'));
+        $names = array_column($formulas, 'names');
+
+        $this->assertSame(['vars.X', 'vars.A', 'min_max.M', 'pontos.P'], $paths);
+        $this->assertSame([['T', 'A'], ['T'], ['T', 'X', 'A'], ['T', 'X', 'A', 'M', 'Mmax', 'Mmin', 'Mcom', 'Mcount', 'Msum', 'Mavg']], $names);
     }
 
     /** @return list<string> */
