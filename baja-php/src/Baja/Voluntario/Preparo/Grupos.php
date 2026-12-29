@@ -83,6 +83,17 @@ final class Grupos
         throw self::recusar();
     }
 
+    /** @param int|null $exceto a campaign of the event that is being renamed @throws Recusado EM_USO: two events with one name would be shown as one */
+    public function exigirNomeLivre(string $nome, string $programaId, User $leitor, ?int $exceto = null): void
+    {
+        foreach ($this->todos($programaId, $leitor) as $outro) {
+            $este = in_array($exceto, array_map('intval', array_column($outro['campanhas'], 'campanha_id')), true);
+            if (!$este && $outro['programa_id'] === $programaId && mb_strtolower($outro['nome']) === mb_strtolower($nome)) {
+                throw new Recusado(Recusado::EM_USO, "Já existe o evento \"{$outro['nome']}\". Escolha outro nome.");
+            }
+        }
+    }
+
     /**
      * The campaign, locked, for whoever may change it now.
      *

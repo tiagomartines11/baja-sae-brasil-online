@@ -76,6 +76,22 @@ final class WhoMayTest extends HrApiTestCase
             '/setup/events' => '',
             '/setup/copy' => "&event=$event",
             'POST /setup/copy' => ['event' => $event, 'name' => 'Outro', 'with_demand' => false, 'campaigns' => [['id' => $event, 'name' => 'Outro', 'opens_at' => null, 'closes_at' => null, 'rounds' => [['id' => $round, 'from' => '2100-03-17', 'to' => '2100-03-20']], 'items' => []]]],
+            '/setup/event' => "&event=$event",
+            '/setup/open' => ['event' => $event],
+            '/setup/close' => ['event' => $event],
+            '/setup/link' => ['event' => $event, 'linked_event' => '96ZX'],
+            '/setup/dates' => "&event=$event",
+            'POST /setup/dates' => ['event' => $event, 'change' => ['name' => 'Outro'], 'seen' => 'x'],
+            '/setup/dates/review' => ['event' => $event, 'change' => ['name' => 'Outro']],
+            '/setup/round' => "&round=$round",
+            '/setup/activities' => ['round' => $round, 'seen' => 'x', 'activities' => []],
+            '/setup/items' => ['round' => $round, 'name' => 'Hotel', 'help' => null, 'kind' => 'equipe', 'deadline' => null, 'reminders' => null, 'days_for_called' => null, 'form' => null, 'text' => null],
+            '/setup/item' => ['round' => $round, 'item' => 1, 'seen' => 'x', 'name' => 'Hotel', 'help' => null, 'deadline' => null, 'reminders' => null, 'days_for_called' => null, 'is_active' => false],
+            '/setup/item/review' => ['round' => $round, 'item' => 1, 'name' => 'Hotel', 'help' => null, 'deadline' => null, 'reminders' => null, 'days_for_called' => null, 'is_active' => false],
+            '/setup/texts' => "&event=$event",
+            '/setup/email/preview' => ['event' => $event, 'email' => 'convite', 'subject' => 'Oi', 'body' => 'Texto'],
+            '/setup/email' => ['event' => $event, 'email' => 'convite', 'subject' => 'Oi', 'body' => 'Texto', 'campaigns' => [], 'seen' => 'x'],
+            '/setup/text' => ['event' => $event, 'text' => 1, 'version' => '9', 'title' => 'Texto', 'body' => 'Texto', 'url' => null, 'places' => ['programa:regras']],
             '/duplicates' => '',
             '/duplicate' => "&pair=$pair",
             '/duplicate/decide' => ['pair' => $pair, 'decision' => 'different', 'stays' => null],
@@ -240,7 +256,7 @@ final class WhoMayTest extends HrApiTestCase
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
         // They prepare the selection. How many must approve it, and publishing its rules, is HR's.
-        foreach (['/round/approvals', '/round/rules/publish', '/round/leaders/find', '/round/leaders/appoint', '/round/leaders/remove'] as $path) {
+        foreach (['/setup/open', '/setup/close', '/setup/text', '/round/approvals', '/round/rules/publish', '/round/leaders/find', '/round/leaders/appoint', '/round/leaders/remove'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0, $this->rodada)[$path]));
         }
         $this->assertSame(200, $this->manage($manager, 'round/limit', $this->requests($ana, 0, 0, $this->rodada)['/round/limit'])->status);

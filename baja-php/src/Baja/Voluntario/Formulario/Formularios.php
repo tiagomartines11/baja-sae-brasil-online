@@ -113,6 +113,52 @@ final class Formularios
         $this->publicar($this->salvar($programaId, $codigo, $nome, $this->definicao($this->versaoAtual($formularioId)), $autorId), $autorId);
     }
 
+    /**
+     * The code of the campaign's own copy of a form, which is made when there
+     * is none. "inscricao" is "inscricao-nacional-2028" in nacional-2028. One
+     * that is already the campaign's is not copied again.
+     *
+     * @param array<string, mixed> $campanha its row
+     */
+    public function paraCampanha(int $formularioId, array $campanha, ?int $autorId): string
+    {
+        [$programa, $sufixo] = [(string) $campanha['programa_id'], "-{$campanha['codigo']}"];
+        $antigo = (string) $this->banco->valor('SELECT codigo FROM voluntario_formulario WHERE formulario_id = ?', [$formularioId]);
+        // Which campaign's copy is it? The longest code it ends with. Its part of the name is taken off.
+        $de = $this->banco->valor("SELECT codigo FROM voluntario_campanha WHERE programa_id = ? AND ? LIKE CONCAT('%-', codigo) ORDER BY LENGTH(codigo) DESC LIMIT 1", [$programa, $antigo]);
+        $base = $de !== null && str_ends_with($antigo, "-$de") ? substr($antigo, 0, -strlen("-$de")) : $antigo;
+        $codigo = strlen("$base$sufixo") <= 40 ? "$base$sufixo" : rtrim(substr($base, 0, 12), '-') . '-' . substr(hash('sha256', "$base$sufixo"), 0, 8) . substr($sufixo, 0, 19);
+        if ($this->banco->valor('SELECT 1 FROM voluntario_formulario WHERE programa_id = ? AND codigo = ?', [$programa, $codigo]) === null) {
+            $this->copiar($formularioId, $programa, $codigo, $autorId);
+        }
+        return $codigo;
+    }
+
+    /**
+     * The same questions, with another version of a text to accept. It is a
+     * new version of the form: who already answered stays with the one they saw.
+     *
+     * @param string $texto "codigo@versao"
+     * @throws Recusado ESTADO: somebody left a draft of this form, which would be published with it
+     */
+    public function trocarTexto(int $formularioId, int $deTextoId, string $texto, ?int $autorId): void
+    {
+        $f = $this->banco->linha('SELECT programa_id, codigo, nome FROM voluntario_formulario WHERE formulario_id = ? FOR UPDATE', [$formularioId]) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Formulário não encontrado.');
+        if ($this->banco->valor('SELECT 1 FROM voluntario_formulario_versao WHERE formulario_id = ? AND publicada_em IS NULL', [$formularioId]) !== null) {
+            throw new Recusado(Recusado::ESTADO, "O formulário \"{$f['nome']}\" tem mudanças que ainda não foram publicadas. Publique-as antes, pelo arquivo do evento.");
+        }
+        $velho = $this->textos->ler($deTextoId);
+        $secoes = $this->definicao($this->versaoAtual($formularioId));
+        foreach ($secoes as &$secao) {
+            foreach ($secao['perguntas'] as &$p) {
+                $p['texto'] = $p['texto'] === "{$velho['codigo']}@{$velho['versao']}" ? $texto : $p['texto'];
+            }
+            unset($p);
+        }
+        unset($secao);
+        $this->publicar($this->salvar((string) $f['programa_id'], $f['codigo'], $f['nome'], $secoes, $autorId), $autorId);
+    }
+
     /** From now on the version never changes, and the form is shown with it. */
     public function publicar(int $versaoId, ?int $autorId): void
     {

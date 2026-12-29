@@ -2051,6 +2051,387 @@ paths:
                   event: { type: integer, description: The new one }
                   warnings: { type: array, items: { type: string }, description: What could not come along }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/event:
+    get:
+      summary: 'How far an event is from opening'
+      operationId: getSetupEvent
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' }, description: 'Any of its campaigns' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupOverview'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/open:
+    post:
+      summary: 'Opens a sign-up. Before its opening date it waits, and starts by itself'
+      operationId: openSignUp
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event]
+              properties:
+                event: { type: integer }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupOverview'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/close:
+    post:
+      summary: 'Closes a sign-up now, whatever its date'
+      operationId: closeSignUp
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event]
+              properties:
+                event: { type: integer }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupOverview'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/link:
+    post:
+      summary: 'Links every part of an event to one of the site, and each activity to the prova or queue with the same code'
+      operationId: linkSetupEvent
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, linked_event]
+              properties:
+                event: { type: integer }
+                linked_event: { type: string }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupLinked'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/dates:
+    get:
+      summary: 'The names, dates and deadlines of an event'
+      operationId: getEventDates
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' }, description: 'Any of its campaigns' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDates'
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 'Saves them, if nothing changed since the review'
+      operationId: saveEventDates
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveEventDates'
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDates'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/dates/review:
+    post:
+      summary: 'What saving would do. Changes nothing'
+      operationId: reviewEventDates
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewEventDates'
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDatesReview'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/round:
+    get:
+      summary: 'The activities of a round, and what it asks after the selection'
+      operationId: getSetupRound
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' }, description: 'The round' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupRound'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/activities:
+    post:
+      summary: 'Leaves the round with exactly these activities'
+      operationId: saveRoundActivities
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, seen, activities]
+              properties:
+                round: { type: integer }
+                seen: { type: string }
+                activities: { type: array, items: { type: object, additionalProperties: false, required: [id, is_shown, judges_teams], properties: { id: { type: integer, description: 'Of the catalogue' }, is_shown: { type: boolean }, judges_teams: { type: boolean } } } }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupRound'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/items:
+    post:
+      summary: 'One more item'
+      operationId: addRoundItem
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRoundItem'
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupRound'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/item/review:
+    post:
+      summary: 'What changing an item would do. Changes nothing'
+      operationId: reviewRoundItem
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRoundItem'
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [effects]
+                properties:
+                  effects: { type: array, items: { type: string } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/item:
+    post:
+      summary: 'Changes an item, or switches it off'
+      operationId: saveRoundItem
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRoundItem'
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupRound'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/texts:
+    get:
+      summary: 'The e-mails of an event, and the texts people accept in it'
+      operationId: getEventTexts
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' }, description: 'Any of its campaigns' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventTexts'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/email/preview:
+    post:
+      summary: 'An e-mail as it would arrive, with invented people. Changes nothing'
+      operationId: previewEmail
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, email, subject, body]
+              properties:
+                event: { type: integer }
+                email: { type: string }
+                subject: { type: string }
+                body: { type: string }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [subject, body]
+                properties:
+                  subject: { type: string }
+                  body: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/email:
+    post:
+      summary: 'Writes an e-mail for some sign-ups of an event or, with none, for the whole program'
+      operationId: saveEventEmail
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, email, subject, body, campaigns, seen]
+              properties:
+                event: { type: integer }
+                email: { type: string }
+                subject: { type: string }
+                body: { type: string }
+                campaigns: { type: array, items: { type: integer }, description: 'None: every event of the program, for who decides' }
+                seen: { type: string, description: 'The mark of the e-mail' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventTexts'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/text:
+    post:
+      summary: 'A new version of a text people accept. The one they accepted never changes'
+      operationId: saveTextVersion
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, text, version, title, body, url, places]
+              properties:
+                event: { type: integer }
+                text: { type: integer }
+                version: { type: string }
+                title: { type: string }
+                body: { type: [string, 'null'] }
+                url: { type: [string, 'null'] }
+                places: { type: array, items: { type: string }, minItems: 1, description: 'Where it applies from now on' }
+      responses:
+        '200':
+          description: 'Done'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventTexts'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/duplicates:
     get:
       summary: 'The pairs of records that may be the same person'
@@ -5061,6 +5442,214 @@ components:
                     from: { type: string }
                     to: { type: string }
                     published_at: { type: [string, 'null'] }
+    SetupOverview:
+      type: object
+      additionalProperties: false
+      required: [event, may_decide, status]
+      properties:
+        event: { $ref: '#/components/schemas/SetupEvent' }
+        may_decide: { type: boolean, description: 'May open, close, and change what people accept' }
+        status:
+          type: array
+          description: 'One for each campaign, in the same order'
+          items:
+            type: object
+            additionalProperties: false
+            required: [campaign, signed_up, started, may_change, may_open, may_close, is_waiting, missing, check]
+            properties:
+              campaign: { type: integer }
+              signed_up: { type: integer }
+              started: { type: integer, description: 'Began to answer and did not send' }
+              may_change: { type: boolean }
+              may_open: { type: boolean }
+              may_close: { type: boolean }
+              is_waiting: { type: boolean, description: 'Not started yet: when opened, it waits for opens_at' }
+              missing: { type: array, description: 'Without it, sign-up does not open', items: { $ref: '#/components/schemas/SetupNote' } }
+              check: { type: array, description: 'It opens anyway, and HR should look', items: { $ref: '#/components/schemas/SetupNote' } }
+    SetupNote:
+      type: object
+      additionalProperties: false
+      required: [about, text, round]
+      properties:
+        about: { enum: [dates, privacy, rounds, form, emails, program, confirmation, linked_event, items, texts, notes] }
+        text: { type: string }
+        round: { type: [integer, 'null'] }
+    SetupLinked:
+      type: object
+      additionalProperties: false
+      required: [overview, connected, not_found]
+      properties:
+        overview: { $ref: '#/components/schemas/SetupOverview' }
+        connected: { type: integer, description: 'How many activities found their prova or queue' }
+        not_found: { type: array, items: { type: object, additionalProperties: false, required: [round, activity, kind, name], properties: { round: { type: string }, activity: { type: string }, kind: { enum: [prova, fila] }, name: { type: [string, 'null'] } } } }
+    EventDates:
+      type: object
+      additionalProperties: false
+      required: [id, name, may_rename, campaigns]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        may_rename: { type: boolean }
+        campaigns:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, state, may_change, opens_at, closes_at, rounds]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              state: { enum: [rascunho, aberta, encerrada] }
+              may_change: { type: boolean }
+              opens_at: { $ref: '#/components/schemas/LocalTime' }
+              closes_at: { $ref: '#/components/schemas/LocalTime' }
+              rounds: { type: array, items: { type: object, additionalProperties: false, required: [id, name, kind, from, to, items], properties: { id: { type: integer }, name: { type: string }, kind: { enum: [presenca, entrega] }, from: { type: string }, to: { type: string }, items: { type: array, items: { type: object, additionalProperties: false, required: [id, name, kind, deadline], properties: { id: { type: integer }, name: { type: string }, kind: { type: string }, deadline: { $ref: '#/components/schemas/LocalTime' } } } } } } }
+    EventDatesChange:
+      type: object
+      description: 'What is not here stays as it is'
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        campaigns: { type: array, items: { type: object, additionalProperties: false, required: [id, name, opens_at, closes_at], properties: { id: { type: integer }, name: { type: string }, opens_at: { $ref: '#/components/schemas/LocalTime' }, closes_at: { $ref: '#/components/schemas/LocalTime' } } } }
+        rounds: { type: array, items: { type: object, additionalProperties: false, required: [id, name, from, to], properties: { id: { type: integer }, name: { type: string }, from: { type: string }, to: { type: string } } } }
+        items: { type: array, items: { type: object, additionalProperties: false, required: [id, deadline], properties: { id: { type: integer }, deadline: { $ref: '#/components/schemas/LocalTime' } } } }
+    ReviewEventDates:
+      type: object
+      additionalProperties: false
+      required: [event, change]
+      properties:
+        event: { type: integer }
+        change: { $ref: '#/components/schemas/EventDatesChange' }
+    SaveEventDates:
+      type: object
+      additionalProperties: false
+      required: [event, change, seen]
+      properties:
+        event: { type: integer }
+        change: { $ref: '#/components/schemas/EventDatesChange' }
+        seen: { type: string, description: 'The mark of the review' }
+    EventDatesReview:
+      type: object
+      additionalProperties: false
+      required: [effects, is_refused, mark]
+      properties:
+        effects: { type: array, items: { type: object, additionalProperties: false, required: [where, text, refuses], properties: { where: { type: [string, 'null'] }, text: { type: string }, refuses: { type: boolean } } } }
+        is_refused: { type: boolean }
+        mark: { type: string }
+    SetupRound:
+      type: object
+      additionalProperties: false
+      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, may_change, mark, activities, items, forms, texts]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        event: { type: integer }
+        event_name: { type: string }
+        is_draft: { type: boolean }
+        kind: { enum: [presenca, entrega] }
+        from: { type: string }
+        to: { type: string }
+        linked_event: { type: [string, 'null'] }
+        published_at: { type: [string, 'null'] }
+        may_change: { type: boolean }
+        mark: { type: string, description: 'Of the activities, to save them' }
+        activities:
+          type: array
+          description: 'The whole catalogue, each one followed by those under it'
+          items: { type: object, additionalProperties: false, required: [id, name, level, is_in_round, is_shown, judges_teams, held_by], properties: { id: { type: integer }, name: { type: string }, level: { type: integer }, is_in_round: { type: boolean }, is_shown: { type: boolean, description: 'Volunteers see it' }, judges_teams: { type: boolean }, held_by: { type: [string, 'null'], description: 'Why it cannot be taken away' } } }
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, help, kind, deadline, reminders, days_for_called, is_active, form, text, done, to_do, own_deadline, mark]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              help: { type: [string, 'null'] }
+              kind: { $ref: '#/components/schemas/RoundItemKind' }
+              deadline: { $ref: '#/components/schemas/LocalTime' }
+              reminders: { type: [string, 'null'], description: 'Days before the deadline: "7,3,1"' }
+              days_for_called: { type: [integer, 'null'], description: 'For who is called after the deadline, or shortly before' }
+              is_active: { type: boolean }
+              form: { type: [string, 'null'] }
+              text: { type: [string, 'null'] }
+              done: { type: integer }
+              to_do: { type: integer }
+              own_deadline: { type: integer, description: 'Of those still to do it, how many have a deadline of their own' }
+              mark: { type: string }
+        forms: { type: array, items: { type: object, additionalProperties: false, required: [id, name, used_in], properties: { id: { type: integer }, name: { type: string }, used_in: { type: string } } } }
+        texts: { type: array, items: { type: object, additionalProperties: false, required: [id, title, version], properties: { id: { type: integer }, title: { type: string }, version: { type: string } } } }
+    RoundItemKind:
+      enum: [perguntas, confirmacao, alocacao, documento, equipe]
+    NewRoundItem:
+      type: object
+      additionalProperties: false
+      required: [round, name, help, kind, deadline, reminders, days_for_called, form, text]
+      properties:
+        round: { type: integer }
+        name: { type: string }
+        help: { type: [string, 'null'] }
+        kind: { $ref: '#/components/schemas/RoundItemKind' }
+        deadline: { $ref: '#/components/schemas/LocalTime' }
+        reminders: { type: [string, 'null'] }
+        days_for_called: { type: [integer, 'null'] }
+        form: { type: [integer, 'null'], description: 'For the kind perguntas' }
+        text: { type: [integer, 'null'], description: 'For the kind documento' }
+    ChangeRoundItem:
+      type: object
+      additionalProperties: false
+      required: [round, item, name, help, deadline, reminders, days_for_called, is_active]
+      properties:
+        round: { type: integer }
+        item: { type: integer }
+        name: { type: string }
+        help: { type: [string, 'null'] }
+        deadline: { $ref: '#/components/schemas/LocalTime' }
+        reminders: { type: [string, 'null'] }
+        days_for_called: { type: [integer, 'null'] }
+        is_active: { type: boolean }
+        seen: { type: string, description: 'The mark of the item. Only to save' }
+    EventTexts:
+      type: object
+      additionalProperties: false
+      required: [id, name, may_decide, campaigns, emails, texts]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        may_decide: { type: boolean }
+        campaigns: { type: array, items: { type: object, additionalProperties: false, required: [id, name, may_change], properties: { id: { type: integer }, name: { type: string }, may_change: { type: boolean } } } }
+        emails:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, fields, only_program, program, own, mark]
+            properties:
+              code: { type: string }
+              name: { type: string }
+              fields: { type: array, items: { type: object, additionalProperties: false, required: [name, example, is_required], properties: { name: { type: string }, example: { type: string }, is_required: { type: boolean } } } }
+              only_program: { type: boolean, description: 'An event cannot have its own' }
+              program:
+                description: 'What every event without its own sends. Null: nobody wrote it'
+                oneOf: [{ type: object, additionalProperties: false, required: [subject, body], properties: { subject: { type: string }, body: { type: string } } }, { type: 'null' }]
+              own: { type: array, items: { type: object, additionalProperties: false, required: [campaign, subject, body], properties: { campaign: { type: integer }, subject: { type: string }, body: { type: string } } } }
+              mark: { type: string }
+        texts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, version, title, body, url, accepted_by, next_version, places]
+            properties:
+              id: { type: integer }
+              version: { type: string }
+              title: { type: string }
+              body: { type: [string, 'null'] }
+              url: { type: [string, 'null'] }
+              accepted_by: { type: integer, description: 'How many people accepted this version, or were shown it' }
+              next_version: { type: string }
+              places: { type: array, items: { type: object, additionalProperties: false, required: [key, name, effect, everybody, also_in], properties: { key: { type: string }, name: { type: string }, effect: { type: string }, everybody: { type: boolean, description: 'It counts for every event' }, also_in: { type: array, items: { type: string }, description: 'Other events that use the same questions' } } } }
     CopyEvent:
       type: object
       additionalProperties: false
@@ -5446,13 +6035,14 @@ components:
     Allocation:
       type: object
       additionalProperties: false
-      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, untold, told, may_tell, including, now, days, hours, activities, lines, people]
+      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, untold, told, may_tell, including, now, days, hours, activities, lines, people]
       description: 'Before the result is published there are no lines and no people'
       properties:
         id: { type: integer }
         name: { type: string }
         event: { type: integer }
         event_name: { type: string }
+        is_draft: { type: boolean }
         kind: { enum: [presenca, entrega] }
         from: { type: [string, 'null'] }
         to: { type: [string, 'null'] }
@@ -5685,12 +6275,13 @@ components:
     AllocationMessages:
       type: object
       additionalProperties: false
-      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, may_tell, untold, told, people]
+      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, may_tell, untold, told, people]
       properties:
         id: { type: integer }
         name: { type: string }
         event: { type: integer }
         event_name: { type: string }
+        is_draft: { type: boolean }
         kind: { enum: [presenca, entrega] }
         from: { type: [string, 'null'] }
         to: { type: [string, 'null'] }
@@ -5703,13 +6294,14 @@ components:
     AllocationTold:
       type: object
       additionalProperties: false
-      required: [sent, id, name, event, event_name, kind, from, to, linked_event, published_at, may_tell, untold, told, people]
+      required: [sent, id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, may_tell, untold, told, people]
       properties:
         sent: { type: integer }
         id: { type: integer }
         name: { type: string }
         event: { type: integer }
         event_name: { type: string }
+        is_draft: { type: boolean }
         kind: { enum: [presenca, entrega] }
         from: { type: [string, 'null'] }
         to: { type: [string, 'null'] }
@@ -5845,13 +6437,14 @@ components:
     Guidance:
       type: object
       additionalProperties: false
-      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, activities]
+      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, activities]
       description: 'Whoever has the link of a group can enter it. Never in a log or an e-mail'
       properties:
         id: { type: integer }
         name: { type: string }
         event: { type: integer }
         event_name: { type: string }
+        is_draft: { type: boolean }
         kind: { enum: [presenca, entrega] }
         from: { type: [string, 'null'] }
         to: { type: [string, 'null'] }
@@ -5861,12 +6454,13 @@ components:
     RoundItems:
       type: object
       additionalProperties: false
-      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, people, items]
+      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, people, items]
       properties:
         id: { type: integer }
         name: { type: string }
         event: { type: integer }
         event_name: { type: string }
+        is_draft: { type: boolean }
         kind: { enum: [presenca, entrega] }
         from: { type: [string, 'null'] }
         to: { type: [string, 'null'] }

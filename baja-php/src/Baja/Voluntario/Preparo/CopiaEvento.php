@@ -114,11 +114,7 @@ final class CopiaEvento
         return $this->banco->transacao(function () use ($nome, $campanhas, $comDemanda, $autor): array {
             $grupo = $this->grupos->de((int) $campanhas[0]['campanha_id'], $autor);
             Grupos::exigir($grupo['programa_id'], $autor, Permission::VOLUNTARIO_MANAGE);
-            foreach ($this->grupos->todos($grupo['programa_id'], $autor) as $outro) {
-                if ($outro['programa_id'] === $grupo['programa_id'] && mb_strtolower($outro['nome']) === mb_strtolower($nome)) {
-                    throw new Recusado(Recusado::EM_USO, "Já existe o evento \"{$outro['nome']}\". Escolha outro nome.");
-                }
-            }
+            $this->grupos->exigirNomeLivre($nome, $grupo['programa_id'], $autor);
             $daqui = array_column($grupo['campanhas'], null, 'campanha_id');
             $novas = $novasRodadas = $codigos = $avisos = [];
             foreach ($campanhas as $c) {
@@ -194,6 +190,7 @@ final class CopiaEvento
     /** The round with its activities. @return array<string, mixed> its row */
     private function rodada(int $campanhaId, array $de, array $datas, ?int $quem): array
     {
+        DatasEvento::exigirDias($de['nome'], $datas['inicio'], $datas['fim']);
         $id = $this->rodadas->salvarRodada($campanhaId, $de['codigo'], ['inicio' => $datas['inicio'], 'fim' => $datas['fim']] + $de, $quem);
         $this->rodadas->clonarAtividades((int) $de['rodada_id'], $id, $quem);
         // Offered as soon as sign-up opens. One that was never open stays closed.
@@ -261,11 +258,7 @@ final class CopiaEvento
                 $fora++;
                 continue;
             }
-            $this->demandas->salvar((int) $para['rodada_id'], null, [
-                'atividades' => array_map(static fn(array $a) => $atividades[$a['atividade_id']], $l['atividades']), 'quantidade' => $l['quantidade'], 'dia' => $dia,
-                'inicio' => $l['horas_proprias'] ? substr($l['inicio'], 11, 5) : null, 'fim' => $l['horas_proprias'] ? substr($l['fim'], 11, 5) : null,
-                'comite' => $l['comite'], 'cargo_id' => $l['cargo']['cargo_id'] ?? null, 'cargo_exato' => $l['cargo']['exato'] ?? true, 'tipo_credencial_id' => $l['credencial']['tipo_credencial_id'] ?? null, 'nota' => $l['nota'],
-            ], $autor);
+            $this->demandas->salvar((int) $para['rodada_id'], null, LinhasDemanda::comoDados($l, $dia, $atividades), $autor);
         }
         return $fora === 0 ? [] : ["{$para['nome']}: $fora linha(s) da demanda não vieram, porque eram de dias que a rodada nova não tem."];
     }

@@ -38,8 +38,13 @@ use Baja\Voluntario\Formulario\NomesCozinha;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
+use Baja\Voluntario\Preparo\AtividadesRodada;
 use Baja\Voluntario\Preparo\CopiaEvento;
+use Baja\Voluntario\Preparo\DatasEvento;
 use Baja\Voluntario\Preparo\Grupos;
+use Baja\Voluntario\Preparo\ItensRodada;
+use Baja\Voluntario\Preparo\Situacao;
+use Baja\Voluntario\Preparo\TextosEvento;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Regras;
 use Baja\Voluntario\Selecao\Selecoes;
@@ -112,6 +117,11 @@ final class Servicos
     public readonly Registro $registro;
     public readonly Grupos $grupos;
     public readonly CopiaEvento $copiaEvento;
+    public readonly Situacao $situacao;
+    public readonly DatasEvento $datasEvento;
+    public readonly ItensRodada $itensRodada;
+    public readonly AtividadesRodada $atividadesRodada;
+    public readonly TextosEvento $textosEvento;
 
     public function __construct(public readonly Banco $banco, public readonly Clock $relogio, public readonly ContasForum $forum = new PhpbbContas())
     {
@@ -195,6 +205,11 @@ final class Servicos
         $this->minhaAlocacao = new MinhaAlocacao($banco, $relogio, $this->inscricoes, $this->candidaturas, $versoes, $retratos, $this->orientacoes);
         $this->grupos = new Grupos($banco, $this->cadastros);
         $this->copiaEvento = new CopiaEvento($banco, $this->grupos, $this->campanhas, $this->rodadas, $this->formularios, $this->textos, $this->itens, $this->modelos, $this->regras, $this->ajustes, $this->lugaresPadrao, $this->demandas);
+        $this->situacao = new Situacao($banco, $relogio, $this->grupos, $this->campanhas, $this->modelos);
+        $this->itensRodada = new ItensRodada($banco, $relogio, $this->grupos, $this->itens, $this->formularios, $this->situacao);
+        $this->datasEvento = new DatasEvento($banco, $relogio, $this->grupos, $this->campanhas, $this->rodadas, $this->regras, $this->itensRodada, $this->situacao);
+        $this->atividadesRodada = new AtividadesRodada($banco, $this->grupos, $this->cadastros, $this->rodadas, $this->situacao, $this->registro);
+        $this->textosEvento = new TextosEvento($banco, $this->grupos, $this->campanhas, $this->modelos, $this->textos, $this->formularios, $this->programas, $this->itensRodada, $this->situacao);
         $this->analiseCadastros = new AnaliseCadastros(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->fila, $this->relacoes, $this->perfil, $voluntarios, $this->registro
         );

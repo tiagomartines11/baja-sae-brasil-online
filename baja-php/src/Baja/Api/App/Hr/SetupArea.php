@@ -41,6 +41,26 @@ final class SetupArea
         throw ApiError::forbidden();
     }
 
+    /** One sign-up of an event: here "event" is its own number, and not that of another campaign. */
+    public static function campaign(HrArea $area, Request $request): int
+    {
+        self::event($area, $request);
+        return (int) $request->body['event'];
+    }
+
+    /** What was on the screen, in one short text, to know later whether it changed. */
+    public static function mark(mixed $shown): string
+    {
+        return hash('sha256', json_encode($shown, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    /** A text of the body that may be blank, and is null then. */
+    public static function optionalText(Request $request, string $field): ?string
+    {
+        $value = HrArea::text($request, $field);
+        return $value === '' ? null : $value;
+    }
+
     /** An event in a list, or at the top of a page. */
     public static function head(array $event): array
     {
