@@ -103,6 +103,11 @@ test('many cars are added from another event', async ({ page }, info) => {
 	await page.getByRole('link', { name: 'Adicionar vários' }).click();
 	await page.getByLabel('Evento anterior').selectOption('13B0');
 	const add = page.getByRole('button', { name: /^Adicionar \d+ carro/ });
+	/** With the keyboard, as a person does. fill() presses no key, so the digits, aligned to the right, would count as something that moved by itself (fixtures.ts). */
+	const typeNumber = async (number: string) => {
+		await page.getByLabel('Número de Volta Um').press('ControlOrMeta+a');
+		await page.keyboard.type(number);
+	};
 
 	// The team that is here already starts out of it. Number 1 is somebody's.
 	await expect(page.getByLabel('Adicionar Sozinha')).not.toBeChecked();
@@ -112,9 +117,9 @@ test('many cars are added from another event', async ({ page }, info) => {
 	await expect(add).toBeDisabled();
 	await expectNoWiderThanTheScreen(page);
 
-	await page.getByLabel('Número de Volta Um').fill('2');
+	await typeNumber('2');
 	await expect(row(page, 'Volta Dois')).toContainText('Repetido nesta lista');
-	await page.getByLabel('Número de Volta Um').fill('31');
+	await typeNumber('31');
 	await add.click();
 	await expect(page.getByText('3 carros adicionados')).toBeVisible();
 	await page.getByRole('link', { name: 'Ver os carros do evento' }).click();
