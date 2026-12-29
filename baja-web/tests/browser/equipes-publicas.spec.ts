@@ -57,6 +57,24 @@ test('from the list to a team, to its car in an event, and back to the team', as
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(site.teams.known);
 });
 
+test("the menu leads to the teams on Baja's site only, and the page of an event does not", async ({ page, site }) => {
+	await page.goto(`/evento?evt=${site.event}`);
+	// Fórmula has no teams registered yet. Its page works, but nothing leads there.
+	const expected = site.program === 'BAJA' ? 1 : 0;
+	await expect(page.getByRole('navigation', { name: 'Durante o evento' })).toBeVisible();
+	await expect(page.getByRole('navigation', { name: 'Durante o evento' }).getByRole('link', { name: 'Equipes' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Menu', exact: true }).click();
+	const more = page.getByRole('navigation', { name: 'Mais' });
+	await expect(more.getByRole('link', { name: 'Relógio Oficial' })).toBeVisible();
+	const link = more.getByRole('link', { name: 'Equipes', exact: true });
+	await expect(link).toHaveCount(expected);
+	if (expected === 0) return;
+	await expect(more.getByRole('link').last()).toHaveText('Equipes');
+	await link.click();
+	await expect(page).toHaveURL('/equipes');
+	await expect(page.getByRole('link', { name: site.teams.known, exact: true })).toBeVisible();
+});
+
 test('a car without a permanent team has its results as always, and no link', async ({ page, site }) => {
 	await inventTables(page);
 	await page.goto(`${site.results}?evt=${site.event}&equipe=3`);

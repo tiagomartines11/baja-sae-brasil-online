@@ -86,8 +86,10 @@ Anybody can open them, on `app.<domain>` and on Fórmula's site:
 | `/equipes` | the teams of this site's program, with a search and filters by state and school |
 | `/equipe?id=12` | one team, and every event it was in, the latest first, with a link from each car to its results |
 
-In the results, the page of a car has "Todos os eventos desta equipe". The rules
-are in [`PublicTeams.php`](../baja-php/src/Baja/Equipes/PublicTeams.php):
+On Baja's app, "Equipes" is the last link of the menu button's panel. Fórmula's
+site gets it (`menuLinks` in `baja-web/src/lib/sites/formula.ts`) when its teams
+are registered. In the results, the page of a car has "Todos os eventos desta
+equipe". The rules are in [`PublicTeams.php`](../baja-php/src/Baja/Equipes/PublicTeams.php):
 
 - **Only the site's own teams.** Another program's team doesn't exist there.
 - **Only events everybody sees**: those of the results' menu. A hidden event, or
