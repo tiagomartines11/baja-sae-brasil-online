@@ -182,6 +182,7 @@ the CPFs are lost**: people have to give them again.
    | `1798600000` to `1798600200` | registration and approval | |
    | `1798650000` to `1798650200` | the profile | |
    | `1798700000` to `1798700300` | the selection | |
+   | `1798750000` and `1798750100` | the allocation | |
    | `1798770000` and `1798770100` | the fixes after the first test | |
    | `1798770200` | the record of every change | yes |
    | `1798770300` | the default activity of a day | |
@@ -2836,7 +2837,7 @@ which keeps them from stopping each other. `BancoTest` and
 
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
-`17987500*`, `17987700*`, `1798772000` and `1798773000`, and `baja-infra/mysql/init/15-*.sql` to `22-*.sql`.
+`17987500*`, `17987700*`, `1798771000`, `1798772000` and `17987730*`, and `baja-infra/mysql/init/15-*.sql` to `23-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

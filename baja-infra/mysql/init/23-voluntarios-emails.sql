@@ -17,3 +17,7 @@ CREATE TABLE IF NOT EXISTS `voluntario_email_servico` (
     PRIMARY KEY (`servico_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Whether the volunteer e-mails are leaving.';
+
+-- Written down as applied, or `propel migration:migrate` would add the column again and stop.
+INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
+  (NULL, 1798773001);
