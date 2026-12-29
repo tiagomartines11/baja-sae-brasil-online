@@ -312,6 +312,8 @@
 					cars={screen.shownOrder.flatMap((key: string) => carsByKey.get(key) ?? [])}
 					isSimulation={screen.view.isSimulation}
 					availableWidth={sectionWidth}
+					sort={screen.raceSort}
+					onsort={(sort) => screen.setRaceSort(sort)}
 					teamAddressFor={addressForTeam}
 				/>
 			{:else}

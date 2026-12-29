@@ -29,7 +29,7 @@ import {
   pedidoParaAlerta, pedidosDaSugestao, repeticoesEmAberto, sugestaoPedeConfirmacao,
 } from '../../default/js/contagem/revisao-decisoes.js';
 import { ordenarFila, situacaoDoCarroFora } from '../../default/js/contagem/revisao-fila.js';
-import { avisoDeReconciliacao } from '../../default/js/contagem/revisao-frases.js';
+import { avisoDeDiferencas, avisoDeReconciliacao } from '../../default/js/contagem/revisao-frases.js';
 import {
   classesDoChip, descreverParada, descricaoDoPapel, rotuloDaMarca,
 } from '../../default/js/contagem/revisao-raias-logica.js';
@@ -470,6 +470,28 @@ test('a correction made by the recalculation is shown to the reviewers', () => {
   const depois = aplicarResposta(estado, { inalterado: true, versao: 'v1', correcoes_da_reconciliacao: correcoes, predefinicao_de_teste: true });
   assert.deepEqual(depois.correcoes_da_reconciliacao, correcoes);
   assert.equal(depois.predefinicao_de_teste, true, 'the test-preset banner follows the server too');
+});
+
+// SITUATION: the event is over and its results are official. Opening the
+// review page finds that car 12's published best lap is not the count's.
+//
+// EXPECTED: the reviewer is told, that it was NOT corrected and why, and that
+// a decision about any car would publish this one too. It also arrives with
+// the small "inalterado" answer.
+test('in an ended event the differences are shown as not corrected', () => {
+  const diferencas = [{ carro: 12, campo: 'BEST', publicado: 180, calculado: 175 }];
+
+  const aviso = avisoDeDiferencas(diferencas);
+  assert.match(aviso, /1 valor publicado é diferente da contagem, não corrigido: o evento já terminou/);
+  assert.match(aviso, /carro 12: BEST publicado 180, calculado 175\./);
+  assert.match(aviso, /publica a contagem de todos os carros/);
+  assert.match(avisoDeDiferencas(Array(7).fill(diferencas[0])), /; e mais 2\./);
+  assert.equal(avisoDeDiferencas([]), null);
+  assert.equal(avisoDeDiferencas(undefined), null, 'an older server does not send it');
+
+  const estado = { versao: 'v1', alertas_abertos: [], alertas_resolvidos: [], diferencas_nao_corrigidas: [] };
+  const depois = aplicarResposta(estado, { inalterado: true, versao: 'v1', diferencas_nao_corrigidas: diferencas });
+  assert.deepEqual(depois.diferencas_nao_corrigidas, diferencas);
 });
 
 // ---- 5.5: no team marked present ----------------------------------------------

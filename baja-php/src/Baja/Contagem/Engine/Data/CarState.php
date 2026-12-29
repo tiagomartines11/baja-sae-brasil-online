@@ -15,6 +15,9 @@ final class CarState
     public const NO_BOX = 'no_box';
     /** Logged as inside the fueling station. When a car is in both areas, the one it entered last is shown. */
     public const ABASTECENDO = 'abastecendo';
+    /** The race is over for this car: it crossed the line after the finish (see CarStatus::statusAt). */
+    public const FINALIZOU = 'finalizou';
+    /** The race has not started. It never means that one car is out of the race: nothing records that. */
     public const FORA = 'fora';
 
     public int $carro;
@@ -31,12 +34,16 @@ final class CarState
     /** Best lap among those eligible for best lap. */
     public ?int $melhorVoltaMs = null;
 
-    /** What the pace model expects this car's lap to take right now. Null when unknown. */
+    /**
+     * What the pace model expects this car's lap to take right now; after
+     * the finish, what it expected at the finish. Null when unknown and
+     * before the start.
+     */
     public ?int $voltaEsperadaMs = null;
 
     public string $status = self::FORA;
 
-    /** Since when the car is atrasado / parado / no_box / abastecendo. Null for the other statuses. */
+    /** Since when the car is atrasado / parado / no_box / abastecendo / finalizou. Null for the other statuses. */
     public ?int $statusDesdeMs = null;
 
     /**

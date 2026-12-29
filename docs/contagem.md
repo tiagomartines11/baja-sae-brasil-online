@@ -843,10 +843,32 @@ left, and the cars that never come round again.
 
 Shown on the review screen and in the overlay feed: `correndo`, `atrasado`
 (more than 1.5 expected laps since its last pass or pit exit), `parado`
-(more than 2), `no_box`, `abastecendo`, `fora`. A car logged in both areas
+(more than 2), `no_box`, `abastecendo`, `finalizou`, `fora` (the race has not
+started; the screens say "aguardando"). There is no status for a car that
+retired: nothing records it. A car logged in both areas
 shows the one it entered last. "Expected lap" follows the pace of the field
 in the last 15 minutes and the car's own speed. The clock behind it stops
-during a red flag. A long gap is never treated as proof of a missed pass.
+during a red flag; in a red flag longer than those 15 minutes the pace itself
+becomes unknown, and until it is known again nobody is `atrasado` or
+`parado`. A long gap is never treated as proof of a missed pass.
+
+**After the finish** every car still has to come round once more, so a car
+keeps the status it had at the finish, with its "desde", until its pass
+after the finish counts; then it is `finalizou`, since that pass. The clock
+behind the statuses stops with the race: nobody becomes late or stopped after
+it, and a car that broke down long before stays `parado`. A phone that
+uploads late can still settle how a car stood at the finish. With
+`apos_encerramento` = `nenhuma` no other pass is expected, so a car that was
+`correndo` is `finalizou` at the finish itself; the others keep their status.
+Cancelling or correcting the finish needs nothing else: statuses are worked
+out on every read.
+
+| Phase | Race state | Car status | Expected lap in the feed |
+|---|---|---|---|
+| Before the start | `aguardando` | `fora` | null |
+| Running, red flag | `correndo`, `bandeira_vermelha` | by the rule above | the model's (null while the pace is unknown) |
+| After the finish, not crossed yet | `encerrada` | as at the finish | as at the finish |
+| After the finish, its pass counted | `encerrada` | `finalizou` | null |
 
 **Two yardsticks, not one.** The *field pace* is the median of the clean
 laps the whole field finished in the last `janela_ritmo_s` (unknown under
@@ -1683,6 +1705,17 @@ Rules that make this safe:
   only runs when the change counter says nothing moved, and without Redis
   that is unknown, so the slow path then publishes `BEST` only and corrects
   no count.
+- **In an event that has ended (`evento.finalizado`) a recalculation writes
+  nothing to the scores.** One can happen there without anybody asking: the
+  review page is opened after a new version changed the snapshot's format
+  (`SnapshotBuilder::FORMATO`), or after Redis was restarted. A new version
+  never changes a past result, so `VOLTAS`, `LAST` and `BEST` stay as they
+  are, and the review page lists what differs from the count ("não corrigido:
+  o evento já terminou") for as long as it does. What a person does on
+  purpose there still publishes: a decision, a race-control event, a setting
+  or "Republicar tudo" publishes **every** car, so it also carries the
+  listed differences along; an upload publishes `VOLTAS` and `LAST` of its
+  own cars. While the event is on, everything is as described above.
 - **A slow run can finish late, and must not undo what happened meanwhile.**
   Settings are read again once the lock is held (publishing may have been
   switched off), a snapshot is not stored over one that has seen more
@@ -2108,10 +2141,13 @@ not a stay. The same numbers per car are in the CSV export "paradas" on Controle
 da corrida.
 
 And the pace (see [Car status](#car-status)). Per car, `volta_esperada_ms`:
-what the pace model expects of it, null while the field pace is unknown and
-whenever the race is not running (before the start, red flag, after the
-finish). And `ritmo`, `{volta_mediana_ms, voltas_na_janela, janela_s}`: the
-field pace (null under eight laps), how many laps of the window it is taken
+what the pace model expects of it; during a red flag it is still given, and
+after the finish it stays as it was at the finish until the car is
+`finalizou`. Null while the field pace is unknown, before the start, and for
+a car that is `finalizou`. After the finish a car in the pits keeps the
+status `no_box`, while its `box.dentro` is false: the stay itself is closed
+at the finish, so that its time stops growing. And `ritmo`,
+`{volta_mediana_ms, voltas_na_janela, janela_s}`: the field pace (null under eight laps), how many laps of the window it is taken
 from, and the window. After the finish it stays as it was at the finish.
 Both are as of `calculado_em_ms`, like the laps.
 

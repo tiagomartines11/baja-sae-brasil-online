@@ -1,17 +1,22 @@
 <!--
 	Every present car of the prova, with every column. The car's number stays
 	in view while the table slides sideways. Every column and row has a fixed
-	size, so a value saved by another judge changes only its own cell.
+	size, so a value saved by another judge changes only its own cell. No row
+	changes place either, whatever column the list is sorted by (carList.svelte.ts).
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { sortRows, type ColumnSort } from '#lib/components/columnSort.ts';
+	import ColumnSortHeader from '#lib/components/ColumnSortHeader.svelte';
 	import SidewaysScroller from '#lib/components/SidewaysScroller.svelte';
+	import type { CarList } from './carList.svelte.ts';
+	import { carSortValue, fieldColumn } from './carSorting.ts';
 	import { carStatus } from './carStatus.ts';
 	import type { ProvaModel } from './prova.svelte.ts';
 	import { displayValue, type ScoreField } from './scoreForm.ts';
 	import { count } from './texts.ts';
 
-	let { model, address, lastCar }: { model: ProvaModel; address: string; /** The car the person has just come from. */ lastCar: number | null } = $props();
+	let { model, list, address, lastCar }: { model: ProvaModel; list: CarList; address: string; /** The car the person has just come from. */ lastCar: number | null } = $props();
 
 	const layout = $derived(model.layout!);
 	const isRolling = $derived(layout.kind === 'rolling');
@@ -20,10 +25,11 @@
 	const CAR_WIDTH = 92;
 	const TEAM_WIDTH = 210;
 	const STATUS_WIDTH = 150;
-	const widthOf = (field: ScoreField) => (field.multiple ? 200 : field.type === 'enum' ? 150 : 104);
+	const widthOf = (field: ScoreField) => (field.multiple ? 200 : field.type === 'enum' ? 150 : 120);
 	const width = $derived(CAR_WIDTH + TEAM_WIDTH + STATUS_WIDTH + fields.reduce((sum, field) => sum + widthOf(field), 0));
 	let room = $state(0);
 
+	/** In the list's own order: by number. */
 	const rows = $derived(
 		layout.numbers.map((number) => {
 			const car = model.car(number);
@@ -31,9 +37,21 @@
 			// What this person saved is shown at once, marked as not sent.
 			const own: Record<string, string> = pending ? Object.fromEntries(Object.entries(pending.action === 'clear' ? {} : pending.values).map(([code, value]) => [code, String(value)])) : {};
 			const values = pending ? { ...Object.fromEntries(fields.filter((field) => field.counted).map((field) => [field.code, car?.values[field.code] ?? ''])), ...own } : (car?.values ?? {});
-			return { number, team: car?.team ?? '', values, entries: car?.entries.length ?? 0, isGone: !model.isPresent(number), status: carStatus(layout, values, pending, model.isStuck(number), number in model.drafts) };
+			const isGone = !model.isPresent(number);
+			const status = carStatus(layout, values, pending, model.isStuck(number), number in model.drafts);
+			return { number, team: car?.team ?? '', values, entries: car?.entries.length ?? 0, isGone, status, statusText: isGone ? 'não está mais presente' : status.text };
 		})
 	);
+	const shown = $derived.by(() => {
+		const byNumber = new Map(rows.map((row) => [row.number, row]));
+		// Sorted by a field that an update of the form took away: no header would say so.
+		const isColumnGone = list.sort !== null && list.sort.column.startsWith('field:') && !fields.some((field) => fieldColumn(field.code) === list.sort?.column);
+		return (isColumnGone ? layout.numbers : list.arrange(layout.numbers)).map((number) => byNumber.get(number)!);
+	});
+
+	function sortBy(sort: ColumnSort) {
+		list.choose(sort, sort === null ? [] : sortRows(rows, (row) => carSortValue(row, sort.column, fields), sort.direction).map(({ number }) => number));
+	}
 
 	function open(event: MouseEvent, number: number) {
 		// The number is a real link; the rest of the row is only a bigger target.
@@ -48,7 +66,7 @@
 </script>
 
 <div bind:clientWidth={room}>
-	<SidewaysScroller scrolls={room > 0 && width > room} label="Carros e notas">
+	<SidewaysScroller scrolls={room > 0 && width > room} label="Carros e notas" bind:scrolledBy={list.scrolledBy}>
 		<table style:width="{width}px">
 			<colgroup>
 				<col style:width="{CAR_WIDTH}px" />
@@ -58,23 +76,23 @@
 			</colgroup>
 			<thead>
 				<tr>
-					<th scope="col" class="car">Carro</th>
-					<th scope="col">Equipe</th>
-					<th scope="col">{isRolling ? 'Lançamentos' : 'Situação'}</th>
+					<ColumnSortHeader column="car" label="Carro" class="car" sort={list.sort} onsort={sortBy} />
+					<ColumnSortHeader column="team" label="Equipe" sort={list.sort} onsort={sortBy} />
+					<ColumnSortHeader column={isRolling ? 'entries' : 'status'} label={isRolling ? 'Lançamentos' : 'Situação'} sort={list.sort} onsort={sortBy} />
 					{#each fields as field (field.code)}
-						<th scope="col">{field.name}</th>
+						<ColumnSortHeader column={fieldColumn(field.code)} label={field.name} sort={list.sort} onsort={sortBy} />
 					{/each}
 				</tr>
 			</thead>
 			<tbody>
-				{#each rows as row (row.number)}
+				{#each shown as row (row.number)}
 					<tr class:gone={row.isGone} onclick={(event) => open(event, row.number)} {@attach (element) => showRow(element, row.number === lastCar)}>
 						<th scope="row" class="car"><a href="{address}&carro={row.number}">{row.number}</a></th>
 						<td title={row.team}>{row.team}</td>
 						{#if isRolling}
-							<td>{row.isGone ? 'não está mais presente' : row.entries === 0 ? '–' : count(row.entries, 'lançamento', 'lançamentos')}</td>
+							<td>{row.isGone ? row.statusText : row.entries === 0 ? '–' : count(row.entries, 'lançamento', 'lançamentos')}</td>
 						{:else}
-							<td class="state {row.status.kind}">{row.isGone ? 'não está mais presente' : row.status.text}</td>
+							<td class="state {row.status.kind}">{row.statusText}</td>
 							{#each fields as field (field.code)}
 								{@const value = displayValue(field, row.values[field.code])}
 								<td class:missing={value === ''} title={value}>{value === '' ? '–' : value}</td>
@@ -93,20 +111,16 @@
 		border-spacing: 0;
 		table-layout: fixed;
 	}
-	th,
 	td {
 		padding: 0 var(--space-3);
 		text-align: left;
 	}
-	thead th {
-		padding-top: var(--space-2);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--line-strong);
+	/* The headers are another component's: ":global" reaches them there. */
+	thead {
+		--header-side: var(--space-3);
+	}
+	thead :global(th) {
 		background: var(--surface);
-		color: var(--ink-muted);
-		font: 600 15px/18px var(--font-data);
-		overflow-wrap: anywhere;
-		vertical-align: bottom;
 	}
 	tbody tr {
 		--row: var(--surface);
@@ -126,7 +140,8 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.car {
+	th.car,
+	thead :global(th.car) {
 		position: sticky;
 		left: 0;
 		z-index: 2;

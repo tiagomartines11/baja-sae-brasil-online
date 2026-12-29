@@ -2,6 +2,10 @@
 	The live endurance race: the race clock and every car's laps and status.
 	Like ResultsTable, every column always shows; when they do not fit, the
 	table scrolls sideways and position and car number stay in place.
+
+	A press on a header sorts by it. This component only reports the choice
+	(onsort): ResultsScreen puts the cars in order, and keeps them in place while
+	the numbers change.
 -->
 <script lang="ts">
 	import type { RaceCar } from '#lib/api/types.ts';
@@ -10,6 +14,8 @@
 	import { teamColumnMinWidth } from '#lib/screens/resultados/columnWidths.ts';
 	import { currentRaceTimeMs, type ClockReading } from '#lib/screens/resultados/raceClock.ts';
 	import Plate from './Plate.svelte';
+	import type { ColumnSort } from '#lib/components/columnSort.ts';
+	import ColumnSortHeader from '#lib/components/ColumnSortHeader.svelte';
 	import SidewaysScroller from '#lib/components/SidewaysScroller.svelte';
 	import TableHints from './TableHints.svelte';
 	import TeamCell from './TeamCell.svelte';
@@ -20,6 +26,8 @@
 		cars,
 		isSimulation,
 		availableWidth,
+		sort,
+		onsort,
 		teamAddressFor
 	}: {
 		clockReading: ClockReading;
@@ -28,12 +36,14 @@
 		isSimulation: boolean;
 		/** Width in pixels of the space the board sits in, measured by the page. */
 		availableWidth: number;
+		sort: ColumnSort;
+		onsort: (next: ColumnSort) => void;
 		/** Address of the page with all the results of a team. */
 		teamAddressFor: (carNumber: number) => string;
 	} = $props();
 
 	// Column widths in pixels. They must match the <col> elements below.
-	const FIXED_COLUMNS_WIDTH = 52 + 66 + 84 + 116 + 116 + 160;
+	const FIXED_COLUMNS_WIDTH = 64 + 66 + 88 + 128 + 128 + 160;
 	const requiredWidth = $derived(FIXED_COLUMNS_WIDTH + teamColumnMinWidth(availableWidth));
 	/** True when the columns do not fit: the table then scrolls sideways. */
 	/** The frame around the table has a 1px border on each side, which the table cannot use. */
@@ -73,23 +83,23 @@
 	{:else}
 		<table style:width="{scrollsSideways ? requiredWidth : Math.min(usableWidth, MOST_WIDTH)}px">
 			<colgroup>
-				<col style="width: 52px" />
+				<col style="width: 64px" />
 				<col style="width: 66px" />
 				<col />
-				<col style="width: 84px" />
-				<col style="width: 116px" />
-				<col style="width: 116px" />
+				<col style="width: 88px" />
+				<col style="width: 128px" />
+				<col style="width: 128px" />
 				<col style="width: 160px" />
 			</colgroup>
 			<thead>
 				<tr>
-					<th class="position stays-put">Pos.</th>
-					<th class="plate stays-put">Nº</th>
-					<th>Equipe</th>
-					<th class="numeric">Voltas</th>
-					<th class="numeric">Última volta</th>
-					<th class="numeric">Melhor volta</th>
-					<th>Situação</th>
+					<ColumnSortHeader column="position" label="Pos." class="position stays-put" {sort} {onsort} />
+					<ColumnSortHeader column="number" label="Nº" class="plate stays-put" {sort} {onsort} />
+					<ColumnSortHeader column="team" label="Equipe" {sort} {onsort} />
+					<ColumnSortHeader column="laps" label="Voltas" numeric {sort} {onsort} />
+					<ColumnSortHeader column="last" label="Última volta" numeric {sort} {onsort} />
+					<ColumnSortHeader column="best" label="Melhor volta" numeric {sort} {onsort} />
+					<ColumnSortHeader column="status" label="Situação" {sort} {onsort} />
 				</tr>
 			</thead>
 			<tbody>
@@ -151,17 +161,19 @@
 		font: 500 15px/20px var(--font-data);
 		font-variant-numeric: tabular-nums;
 	}
-	th {
+	/* The headers are another component's: ":global" reaches them there. */
+	thead {
+		--header-side: var(--space-3);
+	}
+	thead :global(th) {
 		position: sticky;
 		top: 0;
 		z-index: 1;
-		padding: 10px var(--space-3);
 		background: var(--surface-sunken);
 		border-bottom: 1px solid var(--line);
-		color: var(--ink-muted);
-		font: 600 13px/16px var(--font-data);
-		text-align: left;
-		white-space: nowrap;
+	}
+	thead :global(th.plate) {
+		--header-side: 0px;
 	}
 	td {
 		height: 56px;
@@ -186,7 +198,7 @@
 		color: var(--ink-muted);
 		font: 700 20px/24px var(--font-display);
 	}
-	.plate {
+	td.plate {
 		padding-left: 0;
 		padding-right: var(--space-2);
 	}
@@ -196,18 +208,18 @@
 	}
 
 	/* While the table scrolls sideways, position and car number stay put. */
-	:global(.scrolls) .stays-put {
+	:global(.scrolls) tr :global(.stays-put) {
 		position: sticky;
 		z-index: 2;
 	}
-	:global(.scrolls) .position.stays-put {
+	:global(.scrolls) tr :global(.position.stays-put) {
 		left: 0;
 	}
-	:global(.scrolls) .plate.stays-put {
-		left: 52px;
+	:global(.scrolls) tr :global(.plate.stays-put) {
+		left: 64px;
 		box-shadow: 1px 0 0 var(--line-strong);
 	}
-	:global(.scrolls) th.stays-put {
+	:global(.scrolls) tr :global(th.stays-put) {
 		z-index: 3;
 	}
 </style>
