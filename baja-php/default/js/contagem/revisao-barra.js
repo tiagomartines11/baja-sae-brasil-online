@@ -218,30 +218,56 @@ export function desenharBarra(container, estado, agoraServidorMs, oficialMs = ag
       }, recalculo)));
 }
 
-function itemDaFila(alerta, estado, selecionadoId, aoEscolher) {
+// `item`: {resolvido, podeAbrir} of a flag on a phone's list, which keeps
+// the ones that are gone (see acompanharFila in revisao-parada.js).
+function itemDaFila(alerta, estado, selecionadoId, aoEscolher, item = { resolvido: false, podeAbrir: true }) {
   const classes = ['item-fila'];
   if (alerta.id === selecionadoId) {
     classes.push('selecionado');
   }
-  if (alerta.auto_resolvido) {
+  if (alerta.auto_resolvido || item.resolvido) {
     classes.push('resolvido');
   }
-  if (contagemEmDuvida(alerta)) {
+  const emDuvida = contagemEmDuvida(alerta) && !item.resolvido;
+  if (emDuvida) {
     classes.push('em-duvida');
   }
   const olhando = alerta.olhando ?? [];
 
   return el('li', {},
-    el('button', { type: 'button', class: classes.join(' '), onclick: () => aoEscolher(alerta.id) },
+    el('button', { type: 'button', class: classes.join(' '), 'data-alerta': alerta.id, disabled: !item.podeAbrir, onclick: () => aoEscolher(alerta.id) },
       el('span', { class: 'tipo' }, nomeDoAlertaIlegivel(alerta, estado) ?? NOMES_DE_ALERTA[alerta.tipo] ?? alerta.tipo),
       el('span', { class: 'carros' }, carrosDoAlertaIlegivel(alerta) ?? `carro ${listaDeCarros(alerta.carros)}`),
       el('span', { class: 'quando' }, quandoDoAlerta(alerta, estado.corrida.largada_ms)),
       alerta.prioridade !== null && alerta.prioridade !== undefined
         ? el('span', { class: 'posicao', title: 'melhor posição entre os carros envolvidos' }, `P${alerta.prioridade}`)
         : null,
-      contagemEmDuvida(alerta) ? el('span', { class: 'duvida' }, fraseDeDuvida(alerta)) : null,
+      emDuvida ? el('span', { class: 'duvida' }, fraseDeDuvida(alerta)) : null,
+      item.resolvido ? el('span', { class: 'duvida' }, 'Resolvido') : null,
       el('span', { class: 'motivo' }, alerta.motivo),
       olhando.length > 0 ? el('span', { class: 'olhando' }, `${olhando.join(', ')} está olhando`) : null));
+}
+
+// The line beside a list that waits for a tap before it changes. Its height
+// is fixed; without a button it only says that all is well.
+export function desenharLinhaParada(container, { texto, botao }, aoTocar) {
+  const chave = JSON.stringify([texto, botao]);
+  if (container.dataset.chave === chave) {
+    return;
+  }
+  container.dataset.chave = chave;
+  container.classList.toggle('ha-novidade', botao !== null);
+  substituir(container, el('span', {}, texto), botao === null ? null : el('button', { type: 'button', onclick: aoTocar }, botao));
+}
+
+// The queue on a phone: `fila` is what acompanharFila() gave.
+export function desenharFilaParada(elementos, estado, fila, selecionadoId, aoEscolher) {
+  substituir(elementos.abertos, fila.itens.length === 0
+    ? el('li', { class: 'vazio' }, 'Nenhum alerta aberto.')
+    : fila.itens.map((item) => itemDaFila(item.alerta, estado, selecionadoId, aoEscolher, item)));
+  substituir(elementos.resolvidos, fila.mostrada.resolvidos.map((alerta) => itemDaFila(alerta, estado, selecionadoId, aoEscolher)));
+  elementos.contagemAbertos.textContent = `(${(estado.alertas_abertos ?? []).length})`;
+  elementos.contagemResolvidos.textContent = `(${fila.mostrada.resolvidos.length})`;
 }
 
 export function desenharFila(elementos, estado, selecionadoId, aoEscolher) {

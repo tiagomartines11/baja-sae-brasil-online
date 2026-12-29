@@ -13,6 +13,7 @@ import {
   textoDeAcima, textoDeCurtas, textoDosAlertas,
 } from './revisao-carros.js';
 import { descreverParada } from './revisao-raias-logica.js';
+import { manterOrdem } from './revisao-parada.js';
 import { exclusoesAbertas } from './revisao-decisoes.js';
 import {
   FILTROS_VAZIOS, avisoDeHistoricoIncompleto, filtrarHistorico, historicoVazio, idadeDaLinha, linhasDoHistorico, opcoesDosFiltros,
@@ -37,8 +38,10 @@ function cabecalhoOrdenavel(coluna, rotulo, ordem, aoOrdenar, atributos = {}) {
 }
 
 // `ordem`: {coluna, direcao} or null for the standings; `aoOrdenar(coluna)`
-// is called by a click on a header (see revisao-carros.js).
-export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscolherCarro, ordemEscolhida = null, aoOrdenar = null) {
+// is called by a click on a header (see revisao-carros.js). `numeros`: the
+// car numbers whose order must be kept (a phone), or null.
+// Returns {numeros, mudaram}: the order drawn, and whether it is behind.
+export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscolherCarro, ordemEscolhida = null, aoOrdenar = null, numeros = null) {
   const colunas = colunasDeFontes(estado);
   const largada = estado.corrida.largada_ms;
   const ordem = ordemEmVigor(ordemEscolhida, colunas);
@@ -48,10 +51,11 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
 
   const cabecalho = el('thead', {}, el('tr', {},
     cabecalhoOrdenavel('posicao', 'Pos', ordem, aoOrdenar),
-    cabecalhoOrdenavel('carro', 'Carro', ordem, aoOrdenar),
-    cabecalhoOrdenavel('equipe', 'Equipe', ordem, aoOrdenar),
+    cabecalhoOrdenavel('carro', 'Carro', ordem, aoOrdenar, { class: 'carro' }),
+    cabecalhoOrdenavel('equipe', 'Equipe', ordem, aoOrdenar, { class: 'equipe' }),
     cabecalhoOrdenavel('voltas', 'Voltas', ordem, aoOrdenar, { title: 'voltas oficiais (a passagem zero não é volta)' }),
     cabecalhoOrdenavel('avisos', 'Avisos', ordem, aoOrdenar, {
+      class: 'avisos',
       title: 'alertas abertos do carro, contagem acima de todos os contadores e voltas curtas confirmadas',
     }),
     colunas.map((coluna) => cabecalhoOrdenavel(colunaDaFonte(coluna.fonte), coluna.fonte.nome, ordem, aoOrdenar, {
@@ -69,7 +73,7 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
   // Standings order as the server sent them, or the column chosen. A car
   // that is not classified (or not at the event at all) is only in the list
   // because somebody typed its number; it stays at the end, marked.
-  const emOrdem = ordenarCarros(estado.carros ?? [], ordem, { estado, colunas });
+  const { carros: emOrdem, mudaram } = manterOrdem(ordenarCarros(estado.carros ?? [], ordem, { estado, colunas }), numeros);
 
   const linhas = emOrdem.map((carro) => {
     const celulasDasFontes = colunas.map((coluna) => {
@@ -87,6 +91,7 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
     return el('tr', {
       class: [carro.carro === carroSelecionado ? 'selecionado' : '', `status-${carro.status}`, foraDaProva ? 'nao-classificado' : '']
         .filter(Boolean).join(' '),
+      'data-carro': carro.carro,
       tabindex: 0,
       onclick: () => aoEscolherCarro(carro.carro),
       onkeydown: (evento) => {
@@ -97,7 +102,7 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
     },
     el('td', { class: 'num' }, carro.posicao ?? SEM_VALOR),
     el('td', { class: 'num carro' }, carro.carro),
-    el('td', { title: carro.escola ?? '' }, carro.equipe ?? '',
+    el('td', { class: 'equipe', title: carro.escola ?? '' }, carro.equipe ?? '',
       // With nobody marked present the warning above the table says it once.
       foraDaProva && !(estado.sem_equipes_presentes && carro.inscrito)
         ? el('span', { class: 'etiqueta-fora' }, ` ${situacaoDoCarroFora(carro).etiqueta}`) : null),
@@ -133,6 +138,7 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
   if (colunaEmFoco !== null) {
     tabela.querySelector(`button.ordenar[data-coluna="${CSS.escape(colunaEmFoco)}"]`)?.focus({ preventScroll: true });
   }
+  return { numeros: emOrdem.map((carro) => carro.carro), mudaram };
 }
 
 function numero(valor) {
