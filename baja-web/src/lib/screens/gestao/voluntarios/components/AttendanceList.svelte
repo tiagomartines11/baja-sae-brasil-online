@@ -34,7 +34,7 @@
 			<h2>{longDayLabel(board.day)}</h2>
 			<p class="which" role="status">
 				{#if board.isFuture}A presença é marcada no próprio dia, ou depois.
-				{:else if board.isOld}Sem conexão: esta é a lista das {clockLabel(board.current.time)}.{#if mayMark}&nbsp;Você pode marcar.{/if}
+				{:else if board.isOld}Sem conexão: esta é a lista das {clockLabel(board.current.time)}.{mayMark ? ' Você pode marcar.' : ''}
 				{:else}Alguém trabalhou aqui e não está na lista? Avise o RH.{/if}
 			</p>
 			{#each shown as activity (activity.id)}
