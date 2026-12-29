@@ -53,6 +53,36 @@ test('nothing moves while the data is on its way, however slow the connection', 
 	await expect(page.getByRole('table').first()).toBeVisible();
 });
 
+test('nothing moves when the event arrives, however long its name and its place', async ({ page, site, isMobile }) => {
+	const words = 'Competição de Nome Muito Comprido, ';
+	// The situations: the event as it is; one with texts longer than any so far; one with almost none.
+	const events = [{}, { name: words.repeat(5), dates: '28 de setembro a 2 de outubro de 2026', location: words.repeat(5) }, { name: 'Curta', dates: null, location: null }];
+	let changes = {};
+	// Each answer is asked for once and then repeated: the API takes 120 requests
+	// a minute from one address, and the other tests need them.
+	const answers = new Map<string, string>();
+	await page.route('**/api/resultados/**', async (route) => {
+		const address = route.request().url();
+		if (!answers.has(address)) answers.set(address, await (await route.fetch()).text());
+		const json = JSON.parse(answers.get(address)!);
+		if (address.includes('/evento.php')) {
+			Object.assign(json.event, changes);
+			// Longer than 500 ms: for that long after a window changes size, the
+			// browser does not report what moves.
+			await new Promise((done) => setTimeout(done, 700));
+		}
+		await route.fulfill({ json });
+	});
+	for (const width of isMobile ? [320, 412] : [600, 768, 960, 1366]) {
+		for (changes of events) {
+			await resizeWindow(page, width);
+			await page.goto(`${site.results}?evt=${site.event}`);
+			await expect(page.getByRole('link', { name: 'Página do evento' })).toBeVisible();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+		}
+	}
+});
+
 test('without the results server, the page says so and does not stay blank', async ({ page, site }) => {
 	await page.route('**/api/resultados/**', (route) => route.abort());
 	await page.goto(tableAddress(site));
