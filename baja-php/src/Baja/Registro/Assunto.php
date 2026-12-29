@@ -139,7 +139,7 @@ enum Assunto: string
             self::COMITE_FUNCAO => $iguais('nome', 'ordem', 'ativo'),
             self::CURSO => $iguais('nome', 'siglas', 'ordem', 'ativo'),
             self::COMITE => $iguais('nome', 'abrangencia', 'ativo') + ['acima' => '(SELECT s.codigo FROM comite s WHERE s.comite_id = a.parent_id)'],
-            self::ATIVIDADE_CATALOGO => $iguais('nome', 'ordem', 'ativo') + ['acima' => '(SELECT s.codigo FROM atividade_catalogo s WHERE s.atividade_catalogo_id = a.parent_id)'],
+            self::ATIVIDADE_CATALOGO => $iguais('nome', 'pede_qual', 'ordem', 'ativo') + ['acima' => '(SELECT s.codigo FROM atividade_catalogo s WHERE s.atividade_catalogo_id = a.parent_id)'],
         };
     }
 

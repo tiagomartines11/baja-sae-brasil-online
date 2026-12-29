@@ -257,6 +257,11 @@ To link a round to its event once it exists, HR chooses it on the page of the
 selection. It can also be in the file: add `"evento": "27BR"` to the round and
 load it again. Once the result is published, only the file can change it.
 
+An activity with `"pede_qual": true`, such as "Outra atividade", asks "Qual?" when
+somebody puts it in their experience: a text of up to 100 letters, which they
+have to write and HR reads. Take the key out and it asks no more; what was
+written stays.
+
 `cursos` are the courses suggested to whoever writes their education. Each has
 `codigo` and `nome`, and may have `siglas`, short names nobody could guess from the
 name: `["ADS"]`. The initials and the beginnings of the words are found without
@@ -923,16 +928,17 @@ version: "Leve sapato fechado".
   With no message, the line disappears.
 - It is deleted together with what people wrote in their answers (`logistica`).
 
-### The WhatsApp group and a note
+### The WhatsApp group and the "recado"
 
 Each activity of a round may have the link of its WhatsApp group and a short
-note, such as "Organizar com o chefe de prova" (`orientacoes`).
+note, such as "Organizar com o chefe de prova" (`orientacoes`). On screen the note
+is "Recado": "nota" sounds like a score.
 
 - **Whoever has the link can enter the group** and see everybody's phone. So only
   the people who work there, or below, read it, on their own page, and only after
   HR sent them their allocation. It is not in the e-mails.
 - **An activity without its own uses the one above.** The link and the note do
-  so each by itself.
+  so each by itself. HR's page says from where: "usa o de Segurança" (`vem_de`).
 - **HR and who leads the activity write them,** the leader also for the activities
   below. Only a link that starts with `https://chat.whatsapp.com/` is accepted.
 - **They are read as they are now.** A corrected link reaches everybody at once,
@@ -1258,9 +1264,10 @@ ticked beforehand. The copy is encrypted, apart from the event's answers, and
 only the person's own page shows it. It is replaced when they answer again,
 and deleted when they answer without ticking, when they delete it or take the
 consent back, or after the period of `sigilosas_guardadas`. **Until that period
-is set, the choice is not offered and nothing is kept.** The text the person
-consents to must say all this: see `consentimento-alimentar` in
-`inscricao.json`.
+is set, the choice is not offered and nothing is kept.** What ticking it means is
+said beside it (`ItemForm.svelte`), and not in the text the person consents to:
+the sign-up shows the same text, and has no such choice. Whoever changes how the
+copy is kept changes those words too.
 
 **Neither is in the nightly backup.** After a restore they
 are gone, and everybody shows as "not answered", so they are asked again. See
@@ -1734,7 +1741,9 @@ and sends it **in the body** of a POST. Do not put it in an address.
    never for HR's. When `sigilosas_de` is `inscricao`, say that they come from
    their sign-up; when it is `guardadas`, from the last time. In both cases ask
    them to check. They are confirmed only after the person sends them, and the
-   consent box always starts unticked.
+   consent box always starts unticked. Sensitive questions in a row with the same
+   `texto` have one text and one box, after the last of them. Each answer is still
+   sent with its own `consentimento`, and taking it back removes them all.
 8. When `pode_guardar` is true, show "Guardar para o próximo evento". It must
    **start unticked every time**, and goes in the last argument of
    `itens->responder(...)`. Sent unticked, it deletes what was kept. Say that
@@ -1889,13 +1898,15 @@ responder($apontamentoId, $corrigido, $user): void     // HR
 
 With `atividades`, everything they did at one event is saved at once, or
 nothing is: when one of them is already there, the message under `atividades`
-says which.
+says which. For each activity with `pede_qual` (in `opcoes`), `quais` has what it
+was: `[12 => 'Montagem das tendas']`. What is wrong with it comes under `qual_12`.
 
 The name of an event is its `titulo` ("Baja SAE BRASIL - 2026"), with no HTML in
 it (`NomeEvento`). Somebody who types that name, or the long one, gets the event
 of the list.
 
-Each fact has `historico_id`, `evento`, `evento_codigo`, `atividade_catalogo_id`, `ano`, `dia`, `atividade`, `certeza`,
+Each fact has `historico_id`, `evento`, `evento_codigo`, `atividade_catalogo_id`, `ano`, `dia`, `atividade`,
+`atividade_texto` (what they answered to "Qual?", or null: show it beside the activity), `certeza`,
 `certeza_rotulo`, `resultado`, `minha` (they wrote it, so they may correct or
 remove it), `apontada` (they said it is wrong, and HR did not answer yet) and
 `conferida` (HR answered that it is right).

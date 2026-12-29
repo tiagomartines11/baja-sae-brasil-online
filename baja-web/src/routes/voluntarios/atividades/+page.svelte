@@ -139,7 +139,7 @@
 
 				{#if guidance.length > 0}
 					<section>
-						<h3>Grupos e orientações</h3>
+						<h3>Grupos de WhatsApp e recados</h3>
 						<GuidanceList {guidance} />
 					</section>
 				{/if}

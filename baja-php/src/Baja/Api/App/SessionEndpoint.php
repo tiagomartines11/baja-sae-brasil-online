@@ -9,6 +9,8 @@ use Baja\Auth\LoginCsrf;
 use Baja\Auth\StaffCookie;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 use Baja\Url;
 
 /**
@@ -66,6 +68,8 @@ final class SessionEndpoint
                 'username' => $request->caller->username,
                 'has_account' => $user !== null,
                 'has_roles' => Authorization::isStaff($user),
+                // A link too: who has the permission on a whole program is HR, and leads nothing by that.
+                'leads_activity' => array_filter(Authorization::nodesGiving($user, Permission::VOLUNTARIO_DEMAND), static fn(ScopeNode $node): bool => $node->type === ScopeType::ATIVIDADE) !== [],
             ],
             // Only hints, to draw menus. Every endpoint checks for itself.
             'permissions' => array_values(array_map(

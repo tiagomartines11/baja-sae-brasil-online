@@ -120,13 +120,13 @@ final class Cadastros
      * The activities in use of the program, of those above it and of those
      * under it, as a tree already in order.
      *
-     * @return list<array{atividade_catalogo_id: int, nome: string, nivel: int}> nivel: 0 for one with nothing above it
+     * @return list<array{atividade_catalogo_id: int, nome: string, nivel: int, pede_qual: bool}> nivel: 0 for one with nothing above it; pede_qual: whoever says they did it also writes what it was
      */
     public function catalogoEmOrdem(string $programaId): array
     {
         $programas = array_values(array_unique([...$this->programaEAcima($programaId), ...$this->programasAbaixo($programaId)]));
         $abaixo = $linhas = [];
-        foreach ($this->banco->linhas('SELECT atividade_catalogo_id, parent_id, nome FROM atividade_catalogo WHERE ativo = 1 AND programa_id IN (' . Banco::marcas($programas) . ') ORDER BY ordem, nome, atividade_catalogo_id', $programas) as $a) {
+        foreach ($this->banco->linhas('SELECT atividade_catalogo_id, parent_id, nome, pede_qual FROM atividade_catalogo WHERE ativo = 1 AND programa_id IN (' . Banco::marcas($programas) . ') ORDER BY ordem, nome, atividade_catalogo_id', $programas) as $a) {
             $linhas[$a['atividade_catalogo_id']] = $a;
         }
         foreach ($linhas as $id => $a) {
@@ -136,7 +136,7 @@ final class Cadastros
         $lista = [];
         $descer = static function (int $acima, int $nivel) use (&$descer, &$lista, $abaixo, $linhas): void {
             foreach ($abaixo[$acima] ?? [] as $id) {
-                $lista[] = ['atividade_catalogo_id' => $id, 'nome' => $linhas[$id]['nome'], 'nivel' => $nivel];
+                $lista[] = ['atividade_catalogo_id' => $id, 'nome' => $linhas[$id]['nome'], 'nivel' => $nivel, 'pede_qual' => (bool) $linhas[$id]['pede_qual']];
                 $descer($id, $nivel + 1);
             }
         };

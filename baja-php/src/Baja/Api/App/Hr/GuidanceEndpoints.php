@@ -65,7 +65,7 @@ final class GuidanceEndpoints
         return array_map(static fn(array $a): array => [
             'id' => $a['atividade_id'], 'name' => $a['nome'], 'level' => $a['nivel'], 'whatsapp' => $a['whatsapp'], 'note' => $a['nota'],
             // What the people there read. It may come from an activity above.
-            'read' => ['whatsapp' => $a['vale']['whatsapp'], 'note' => $a['vale']['nota']],
+            'read' => ['whatsapp' => $a['vale']['whatsapp'], 'note' => $a['vale']['nota'], 'whatsapp_from' => $a['vem_de']['whatsapp'], 'note_from' => $a['vem_de']['nota']],
         ], $area->services->orientacoes->listar((int) $round['rodada_id'], HrArea::user($request)));
     }
 

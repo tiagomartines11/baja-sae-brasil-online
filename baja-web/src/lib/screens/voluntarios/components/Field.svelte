@@ -1,12 +1,13 @@
 <!--
-	One question of a form, whatever its type.
+	One question of a form, whatever its type. The consent of a sensitive one is
+	not here: it may be for several questions (Questions.svelte, Consent.svelte).
 
 	What is wrong is said when somebody leaves the field, and after "Enviar".
 	Its room is always there, so nothing moves when it comes or goes.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { daysOf, type Question } from '../answers.ts';
+	import { daysOf, lacksConsent, type Question } from '../answers.ts';
 	import type { DayPlan } from '../availability.ts';
 	import { dayLabel } from '../dates.ts';
 	import type { FormDraft } from '../formDraft.svelte.ts';
@@ -18,7 +19,8 @@
 
 	const id = $derived(`q-${question.code}`);
 	const field = $derived(draft.states[question.code]);
-	const error = $derived(draft.errors[question.code] ?? '');
+	/** What is only missing the consent is said beside its box, once. */
+	const error = $derived(lacksConsent(question, field) ? '' : (draft.errors[question.code] ?? ''));
 	const isWrong = $derived(error !== '');
 	const describedBy = $derived(`${id}-help ${id}-error`);
 
@@ -165,13 +167,6 @@
 	{#if isReplacing && (wasKept || (question.is_cpf && draft.cpf !== null))}
 		<button type="button" class="as-link" onclick={keepAgain}>Manter o que já informei</button>
 	{/if}
-	{#if question.sensitive && !field.keepsSaved}
-		{#if question.agreement}<div class="consent"><AgreementText agreement={question.agreement} /></div>{/if}
-		<label class="choice agree">
-			<input type="checkbox" checked={field.consent} onchange={(event) => draft.setConsent(question, event.currentTarget.checked)} />
-			Concordo com este uso da minha resposta
-		</label>
-	{/if}
 	<p id="{id}-error" class="error" role="status">{error}</p>
 {/snippet}
 
@@ -224,8 +219,7 @@
 		color: var(--ink-faint);
 		cursor: default;
 	}
-	.agree,
-	.consent {
+	.agree {
 		margin-top: var(--space-2);
 	}
 	.on-file {

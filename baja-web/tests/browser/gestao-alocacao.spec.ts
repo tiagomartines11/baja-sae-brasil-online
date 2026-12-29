@@ -259,28 +259,28 @@ test('one of the two cannot be told', async ({ page }, info) => {
 
 /*
  * Livia leads Projeto, and has no role of HR. On her own page she writes the
- * WhatsApp group and the note of Projeto and of Suspensão, which is part of it,
+ * WhatsApp group and the "recado" of Projeto and of Suspensão, which is part of it,
  * and of nothing else. What she writes for Projeto is worth for Suspensão too.
  * A link that is not of a WhatsApp group is refused.
  */
-test('who leads an activity writes its group and its note', async ({ page }, info) => {
+test('who leads an activity writes its group and its recado', async ({ page }, info) => {
 	await openAs(page, accountOf('lider', info), '/voluntarios/lideranca');
-	await button(page, 'Grupo e nota').click();
-	const change = button(page, /^Mudar o grupo e a nota de/);
+	await button(page, 'Grupo e recado').click();
+	const change = button(page, /^Mudar o grupo e o recado de/);
 	await expect(change).toHaveText([/Projeto$/, /Suspensão$/]);
 	await change.first().click();
 	const dialog = page.getByRole('dialog', { name: 'Projeto' });
 	await dialog.getByLabel('Link do grupo de WhatsApp').fill('https://exemplo.invalid/grupo');
-	await dialog.getByLabel(/^Nota que/).fill('Encontro às 7h40 na tenda.');
+	await dialog.getByLabel('Recado para quem trabalha lá').fill('Encontro às 7h40 na tenda.');
 	await button(dialog, 'Salvar').click();
 	await expect(dialog.getByRole('alert')).toContainText('WhatsApp');
 	await dialog.getByLabel('Link do grupo de WhatsApp').fill('https://chat.whatsapp.com/InventadoParaOTeste01');
 	await button(dialog, 'Salvar').click();
 	await button(dialog, 'Pronto').click();
 	const row = (name: string) => page.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
-	await expect(row('Projeto')).toContainText('Com grupo de WhatsApp');
+	await expect(row('Projeto')).toContainText('Grupo de WhatsApp próprio');
 	await expect(row('Projeto')).toContainText('“Encontro às 7h40 na tenda.”');
-	await expect(row('Suspensão')).toContainText('(vem da atividade acima)');
+	await expect(row('Suspensão')).toContainText('Grupo de WhatsApp: usa o de Projeto');
 	await expect(page.getByRole('main')).not.toContainText('InventadoParaOTeste01');
 });
 

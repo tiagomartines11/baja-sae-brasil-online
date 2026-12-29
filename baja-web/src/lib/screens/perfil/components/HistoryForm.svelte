@@ -39,6 +39,8 @@
 	let year = $state(start?.year?.toString() ?? '');
 	let activity = $state<number | null>(start?.activity_id ?? null);
 	let ticked = $state<number[]>([]);
+	/** What it was, for the activities that ask for it. */
+	let details = $state<Record<number, string>>(start === null || start.detail === null ? {} : { [start.activity_id]: start.detail });
 	let errors = $state<Record<string, string>>({});
 	let failure = $state('');
 	let isSaving = $state(false);
@@ -46,6 +48,9 @@
 	const isOther = $derived(event === OTHER);
 	const already = $derived(facts.filter(({ event_code }) => event_code !== null && event_code === event).map(({ activity_id }) => activity_id));
 	const toAdd = $derived(ticked.filter((id) => !already.includes(id)));
+
+	const asking = $derived((options?.activities ?? []).filter(({ id, asks_which }) => asks_which && (fact === null ? toAdd.includes(id) : activity === id)).map(({ id }) => id));
+	const detailsToSend = $derived(Object.fromEntries(asking.map((id) => [id, (details[id] ?? '').trim()])));
 
 	function check(): Record<string, string> {
 		const wrong: Record<string, string> = {};
@@ -55,6 +60,7 @@
 		if (yearError !== null) wrong.year = yearError;
 		if (fact !== null && activity === null) wrong.activity = 'Escolha o que você fez.';
 		if (fact === null && toAdd.length === 0) wrong.activities = 'Marque pelo menos uma atividade.';
+		for (const id of asking) if (detailsToSend[id] === '') wrong[`detail_${id}`] = 'Escreva qual foi a atividade.';
 		return wrong;
 	}
 
@@ -75,8 +81,8 @@
 		const where = { event: isOther ? null : event, event_text: isOther ? eventText.trim() : null, year: isOther ? Number(year) : null };
 		try {
 			const answer = await (fact === null
-				? session.send<{ card: CardOf<'history'> }>('POST', '/profile/history', { ...where, activities: toAdd } satisfies Schemas['HistoryAddition'])
-				: session.send<{ card: CardOf<'history'> }>('PUT', '/profile/history', { ...where, id: fact.id, activity } satisfies Schemas['HistoryEntry']));
+				? session.send<{ card: CardOf<'history'> }>('POST', '/profile/history', { ...where, activities: toAdd, details: detailsToSend } satisfies Schemas['HistoryAddition'])
+				: session.send<{ card: CardOf<'history'> }>('PUT', '/profile/history', { ...where, id: fact.id, activity, details: detailsToSend } satisfies Schemas['HistoryEntry']));
 			onsaved(answer.card);
 		} catch (cause) {
 			if (cause instanceof ApiError && Object.keys(cause.fields).length > 0) errors = cause.fields;
@@ -88,6 +94,14 @@
 </script>
 
 {#snippet message(field: string)}<p id="history-{field}-message" class="message" role="status">{errors[field] ?? ''}</p>{/snippet}
+
+{#snippet which(id: number)}
+	<div class="which">
+		<label for="history-detail-{id}">Qual?</label>
+		<input id="history-detail-{id}" class="input" type="text" maxlength="100" autocomplete="off" aria-describedby="history-detail_{id}-message" aria-invalid={`detail_${id}` in errors} bind:value={details[id]} />
+		{@render message(`detail_${id}`)}
+	</div>
+{/snippet}
 
 <form novalidate onsubmit={save}>
 	<label for="history-event">Evento</label>
@@ -118,6 +132,7 @@
 					{#if isThere}<input type="checkbox" checked disabled />{:else}<input type="checkbox" value={id} bind:group={ticked} />{/if}
 					<span>{name}{#if isThere}<small>Já está no seu histórico</small>{/if}</span>
 				</label>
+				{#if asking.includes(id)}{@render which(id)}{/if}
 			{:else}
 				<p>Carregando…</p>
 			{/each}
@@ -130,6 +145,7 @@
 			{#each options?.activities ?? [] as { id, name, level } (id)}<option value={id}>{'\u00a0\u00a0\u00a0'.repeat(level)}{name}</option>{/each}
 		</select>
 		{@render message('activity')}
+		{#if activity !== null && asking.includes(activity)}{@render which(activity)}{/if}
 	{/if}
 
 	<p class="message" role="alert">{failure}</p>
@@ -159,6 +175,9 @@
 		margin: 0;
 		padding: 0;
 		border: 0;
+	}
+	.which {
+		display: grid;
 	}
 	small {
 		display: block;

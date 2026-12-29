@@ -79,7 +79,7 @@ final class CardView
             'history' => [
                 'facts' => array_map(static fn(array $f): array => [
                     'id' => $f['historico_id'], 'event' => $f['evento'], 'event_code' => $f['evento_codigo'], 'year' => $f['ano'],
-                    'activity' => $f['atividade'], 'activity_id' => $f['atividade_catalogo_id'], 'certainty' => $f['certeza_rotulo'], 'result' => $f['resultado'],
+                    'activity' => $f['atividade'], 'detail' => $f['atividade_texto'], 'activity_id' => $f['atividade_catalogo_id'], 'certainty' => $f['certeza_rotulo'], 'result' => $f['resultado'],
                     'is_own' => $f['minha'], 'is_disputed' => $f['apontada'], 'is_settled' => $f['conferida'],
                 ], $d['fatos']),
                 'never_took_part' => $d['nunca_participou'],

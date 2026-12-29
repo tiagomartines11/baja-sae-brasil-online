@@ -16,8 +16,9 @@ use SimpleXMLElement;
  * says they are), in the migration (what production runs) and in
  * baja-infra/mysql/init/15-voluntarios.sql, 16-voluntarios-inscricao.sql,
  * 17-voluntarios-cadastro.sql, 17-z-perfil.sql, 18-voluntarios-selecao.sql and
- * 19-voluntarios-alocacao.sql, 20-voluntarios-ajustes.sql and
- * 22-voluntarios-presenca.sql (what a new dev database and CI run). Nothing keeps the three equal by itself. This test
+ * 19-voluntarios-alocacao.sql, 20-voluntarios-ajustes.sql,
+ * 21-voluntarios-qual.sql and 22-voluntarios-presenca.sql (what a new dev database
+ * and CI run). Nothing keeps the three equal by itself. This test
  * compares the database it runs on with schema.xml. On a migrated database it
  * checks the migration; in CI it checks the init file.
  */

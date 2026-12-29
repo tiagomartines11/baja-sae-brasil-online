@@ -49,9 +49,21 @@ test('what is asked of who has a place, on both sides', async ({ page, browser }
 	await expect(her.getByRole('heading', { name: 'Restrições alimentares' })).toBeVisible();
 	await expect(her.getByText('Preenchemos com o que você disse na inscrição')).toBeVisible();
 	await expect(her.getByLabel('Vegana')).toBeChecked();
+	// "Outra" opens "Qual?" right under the options. The text about the use, its box and its error are there once, for both.
+	await her.getByLabel('Outra').check();
+	await her.getByLabel('Qual?').fill('Pimenta');
+	const consent = her.getByLabel('Concordo com este uso das minhas respostas');
+	await expect(her.getByText('Uso das suas restrições alimentares')).toHaveCount(1);
+	await expect(consent).toHaveCount(1);
 	await her.getByRole('button', { name: 'Enviar' }).click();
-	await expect(her.getByText('Para guardar esta resposta, marque que você concorda.')).toBeVisible();
-	await her.getByLabel('Concordo com este uso da minha resposta').check();
+	await expect(her.getByText('Para guardar o que você respondeu, marque que concorda.')).toHaveCount(1);
+	expect((await her.getByLabel('Qual?').boundingBox())!.y).toBeLessThan((await her.getByText('Uso das suas restrições alimentares').boundingBox())!.y);
+	await consent.check();
+	await expect(her.getByText('Para guardar o que você respondeu, marque que concorda.')).toHaveCount(0);
+	await her.getByLabel('Outra').uncheck();
+	await expect(consent).toBeChecked();
+	// What it means to keep it is said beside the choice.
+	await expect(her.getByText('Fica uma cópia em sigilo, que só você vê')).toBeVisible();
 	await her.getByLabel('Guardar para o próximo evento').check();
 	await her.getByRole('button', { name: 'Enviar' }).click();
 	await expect(part(her)).toContainText('Respondido.');
@@ -59,9 +71,9 @@ test('what is asked of who has a place, on both sides', async ({ page, browser }
 	// She sees her own answer again. The consent and "Guardar" start blank each time.
 	await part(her).getByRole('link', { name: /^Mudar.*Restrições alimentares/ }).click();
 	await expect(her.getByLabel('Vegana')).toBeChecked();
-	await expect(her.getByLabel('Concordo com este uso da minha resposta')).not.toBeChecked();
+	await expect(consent).not.toBeChecked();
 	await expect(her.getByLabel('Guardar para o próximo evento')).not.toBeChecked();
-	await expect(her.getByText('Se não marcar, apagamos o que está guardado.')).toBeVisible();
+	await expect(her.getByText('Se não marcar, apagamos a cópia que está guardada.')).toBeVisible();
 	await her.getByRole('link', { name: 'Voltar para a minha inscrição' }).click();
 
 	// HR sends the document out, and gives her more time for the shirt.

@@ -12,7 +12,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import { FormDraft } from '../formDraft.svelte.ts';
 	import { signupPath } from '../nextStep.ts';
-	import Field from './Field.svelte';
+	import Questions from './Questions.svelte';
 
 	let { data, query, onsent }: { data: components['schemas']['VolunteerItem']; query: string; onsent: () => void } = $props();
 	// svelte-ignore state_referenced_locally (another item makes another form: see the page)
@@ -52,12 +52,16 @@
 			<!-- One section with the name of the page itself says nothing new. -->
 			{#if data.form.sections.length > 1}<h3>{section.title}</h3>{/if}
 			{#if section.help}<p class="help">{section.help}</p>{/if}
-			{#each section.questions as question (question.code)}<Field {question} {draft} />{/each}
+			<Questions questions={section.questions} {draft} />
 		</section>
 	{/each}
 	{#if data.may_keep}
 		<label class="choice"><input type="checkbox" bind:checked={keeps} /> Guardar para o próximo evento</label>
-		<p class="help">{data.has_kept ? 'Se não marcar, apagamos o que está guardado.' : 'Se não marcar, apagamos depois deste evento.'} Você também pode apagar no seu perfil.</p>
+		<!-- This is what they agree to when they tick it, so it is here and not in the consent: that one is also shown where there is no such choice. -->
+		<p class="help">
+			Fica uma cópia em sigilo, que só você vê e pode apagar no seu perfil quando quiser. Na próxima vez ela já vem preenchida, para você conferir. Depois de algum tempo sem uso, ela é apagada.
+			{data.has_kept ? 'Se não marcar, apagamos a cópia que está guardada.' : 'Se não marcar, não fica cópia nenhuma.'}
+		</p>
 	{/if}
 	<!-- Always as tall, whatever it says. -->
 	<p class="status" class:bad={draft.status.kind === 'failed'} role="status">{draft.statusText}</p>
