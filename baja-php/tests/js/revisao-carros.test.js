@@ -356,3 +356,13 @@ test('a stay that began before the start reads "desde antes da largada"', () => 
   assert.equal(desdeDoStatus({ status: 'box', status_desde_ms: LARGADA + 3_725_000 }, LARGADA), ' desde 1:02:05');
   assert.equal(desdeDoStatus({ status: 'normal', status_desde_ms: null }, LARGADA), '');
 });
+
+// After the finish: a car that is done finished AT a moment, not "since" it,
+// and the cars somebody may still have to look for come before it.
+test('a car that finished reads "em 1:02:05" and sorts after those still coming', () => {
+  assert.equal(desdeDoStatus({ status: 'finalizou', status_desde_ms: LARGADA + 3_725_000 }, LARGADA), ' em 1:02:05');
+
+  const carros = ['finalizou', 'correndo', 'fora', 'parado'].map((status, indice) => ({ carro: indice + 1, status }));
+  const emOrdem = ordenarCarros(carros, { coluna: 'situacao', direcao: 'asc' }, { estado: {}, colunas: [] });
+  assert.deepEqual(emOrdem.map((carro) => carro.status), ['parado', 'correndo', 'finalizou', 'fora']);
+});

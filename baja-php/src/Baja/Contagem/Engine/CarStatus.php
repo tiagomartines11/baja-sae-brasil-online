@@ -13,7 +13,9 @@ use Baja\Contagem\Engine\Data\Source;
  * it still seems to be running.
  *
  * Status is a statement about the present, so it is computed from "now" on
- * every read and never stored.
+ * every read and never stored. That is also why undoing the finish needs no
+ * code of its own: with the finish gone, the next read simply finds a race
+ * that is running.
  */
 final class CarStatus
 {
@@ -94,9 +96,18 @@ final class CarStatus
 
     private function fillStatus(CarState $state, int $nowMs): void
     {
-        $state->voltaEsperadaMs = $this->timeline->isRunningAt($nowMs)
-            ? $this->pace->expectedLapMs($state->carro, $nowMs)
-            : null;
+        switch ($this->timeline->stateAt($nowMs)) {
+            case RaceTimeline::AGUARDANDO:
+                $state->voltaEsperadaMs = null;
+                break;
+            case RaceTimeline::ENCERRADA:
+                // The status rule below still needs it: it asks how the car
+                // stood at the finish.
+                $state->voltaEsperadaMs = $this->pace->expectedLapAtFinishMs($state->carro, (int) $this->timeline->encerramentoMs);
+                break;
+            default:
+                $state->voltaEsperadaMs = $this->pace->expectedLapMs($state->carro, $nowMs);
+        }
 
         [$state->status, $state->statusDesdeMs] = self::statusAt(
             $nowMs,
@@ -115,8 +126,12 @@ final class CarStatus
      * shows a stored snapshot later can ask again "and now?" without
      * rebuilding the pace model.
      *
+     *   before the start   "fora", every car
+     *   while it runs      see statusWhileRunning()
+     *   after the finish   see statusAfterTheFinish()
+     *
      * @param int|null $ultimaPassagemMs the car's last official pass, null when it has none
-     * @param int|null $voltaEsperadaMs what the pace model expects of this car, null when unknown
+     * @param int|null $voltaEsperadaMs what the pace model expects of this car (after the finish: expected of it at the finish), null when unknown
      * @param callable(int): bool $allSyncedThrough tells whether every counting source has uploaded up to the given moment
      * @return array{0: string, 1: ?int} [status (CarState::*), since when (ms) or null]
      */
@@ -129,11 +144,74 @@ final class CarStatus
         Settings $settings,
         callable $allSyncedThrough
     ): array {
-        if (!$timeline->isRunningAt($nowMs)) {
-            // Before the start and after the finish nobody is late.
+        $raceState = $timeline->stateAt($nowMs);
+        if ($raceState === RaceTimeline::AGUARDANDO) {
             return [CarState::FORA, null];
         }
+        if ($raceState === RaceTimeline::ENCERRADA) {
+            return self::statusAfterTheFinish($carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough);
+        }
+        return self::statusWhileRunning($nowMs, $carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough);
+    }
 
+    /**
+     * When the flag falls the cars are all over the track, and most of them
+     * still have to come round once more.
+     *
+     * - A car whose pass after the finish has counted is done: "finalizou",
+     *   since that pass.
+     * - Until then it keeps the status it had at the finish. The clock
+     *   behind "atrasado" and "parado" stops with the race, so nobody
+     *   becomes late after it, and a car that broke down long before is
+     *   still shown as "parado".
+     * - With `apos_encerramento` = "nenhuma" no other pass is expected of
+     *   anybody, so a car that was "correndo" is done at the finish itself.
+     *   The others keep their status, as above.
+     *
+     * @param callable(int): bool $allSyncedThrough
+     * @return array{0: string, 1: ?int}
+     */
+    private static function statusAfterTheFinish(
+        int $carro,
+        ?int $ultimaPassagemMs,
+        ?int $voltaEsperadaMs,
+        RaceTimeline $timeline,
+        Settings $settings,
+        callable $allSyncedThrough
+    ): array {
+        $finishMs = (int) $timeline->encerramentoMs;
+        // Strictly after, as PassRoles has it: a pass at the very moment of
+        // the finish belongs to the race, and the car still has one to come.
+        if ($ultimaPassagemMs !== null && $ultimaPassagemMs > $finishMs) {
+            return [CarState::FINALIZOU, $ultimaPassagemMs];
+        }
+
+        // The last millisecond of the race, not the finish itself: a stay in
+        // the pit lane still open at the finish is closed AT it (StopLog),
+        // so at the finish a car in the pits would no longer be there.
+        [$status, $sinceMs] = self::statusWhileRunning($finishMs - 1, $carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough);
+
+        if ($status === CarState::CORRENDO && $settings->aposEncerramento === Settings::APOS_NENHUMA) {
+            return [CarState::FINALIZOU, $finishMs];
+        }
+        return [$status, $sinceMs];
+    }
+
+    /**
+     * The status at a moment of the race, red flags included.
+     *
+     * @param callable(int): bool $allSyncedThrough
+     * @return array{0: string, 1: ?int}
+     */
+    private static function statusWhileRunning(
+        int $nowMs,
+        int $carro,
+        ?int $ultimaPassagemMs,
+        ?int $voltaEsperadaMs,
+        RaceTimeline $timeline,
+        Settings $settings,
+        callable $allSyncedThrough
+    ): array {
         // The pit lane and the fueling station are separate areas and a
         // car can be logged in both. The one it entered last is where it
         // was last seen going, so that is the one shown.

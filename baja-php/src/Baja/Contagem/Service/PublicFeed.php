@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Contagem\Service;
 
+use Baja\Contagem\Engine\Data\CarState;
 use Baja\Contagem\Engine\Data\EngineResult;
 use Baja\Contagem\Engine\Data\Lap;
 use Baja\Contagem\Engine\Settings;
@@ -141,9 +142,11 @@ final class PublicFeed
             $carro = (int) $car['numero'];
             $status = $statusByCar[$carro] ?? ['status' => 'fora', 'status_desde_ms' => null];
             // What the pace model expected of the car at the last
-            // recalculation; null while the pace is unknown and whenever
-            // the race is not running.
-            $expected = ['volta_esperada_ms' => $live['carros'][$carro]['volta_esperada_ms'] ?? null];
+            // recalculation, or at the finish; null while the pace is
+            // unknown, before the start, and for a car that is done, of
+            // which no other lap is expected.
+            $isDone = $status['status'] === CarState::FINALIZOU;
+            $expected = ['volta_esperada_ms' => $isDone ? null : $live['carros'][$carro]['volta_esperada_ms'] ?? null];
             $cars[] = array_merge($car, $expected, $status, StopReport::forFeed($timeline, $carro, $settings->abastecimento, $nowMs));
         }
 

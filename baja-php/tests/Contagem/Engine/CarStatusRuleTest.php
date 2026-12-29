@@ -182,8 +182,8 @@ final class CarStatusRuleTest extends EngineTestCase
      * stored snapshot holds: the car's last pass and expected lap.
      *
      * EXPECTED: the same status and the same "since when", for every car at
-     * every look. And the races are varied enough that all six statuses
-     * were seen.
+     * every look. And the races are varied enough that every status a
+     * started race can give was seen.
      */
     public function testTheRuleAgreesWithTheEngineForEveryCarAtEveryMoment(): void
     {
@@ -215,7 +215,7 @@ final class CarStatusRuleTest extends EngineTestCase
 
         ksort($statusesSeen);
         $this->assertSame(
-            [CarState::ABASTECENDO, CarState::ATRASADO, CarState::CORRENDO, CarState::FORA, CarState::NO_BOX, CarState::PARADO],
+            [CarState::ABASTECENDO, CarState::ATRASADO, CarState::CORRENDO, CarState::FINALIZOU, CarState::NO_BOX, CarState::PARADO],
             array_keys($statusesSeen)
         );
     }

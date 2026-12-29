@@ -7,7 +7,7 @@ import { chaveAoVivo, chaveDoDetalhe as chaveDoPainel } from './revisao-conexao.
 import { podeDecidirSobreAlerta } from './revisao-decisoes.js';
 import { desenharDetalheDeAlerta, desenharDetalheDeCarro, desenharDetalheDeEntrada } from './revisao-detalhe.js';
 import { el, estaDigitandoEm, substituir } from './revisao-dom.js';
-import { avisoDeReconciliacao } from './revisao-frases.js';
+import { avisoDeDiferencas, avisoDeReconciliacao } from './revisao-frases.js';
 import { encontrarAlerta } from './revisao-fila.js';
 import { chaveDoHistorico as chaveDasLinhasDoHistorico } from './revisao-historico.js';
 import { criarLegenda } from './revisao-legenda.js';
@@ -157,6 +157,12 @@ export function criarDesenho(ganchos) {
     if (pagina.avisoReconciliacao) {
       pagina.avisoReconciliacao.textContent = reconciliacao ?? '';
       pagina.avisoReconciliacao.className = reconciliacao ? 'revisao-aviso erro' : 'revisao-aviso oculto';
+    }
+    // An ended event keeps its results: what differs from the count is only shown.
+    const diferencas = avisoDeDiferencas(tela.estado.diferencas_nao_corrigidas);
+    if (pagina.avisoDiferencas) {
+      pagina.avisoDiferencas.textContent = diferencas ?? '';
+      pagina.avisoDiferencas.className = diferencas ? 'revisao-aviso erro' : 'revisao-aviso oculto';
     }
     // Publishing off, points that look wrong: the bar has a short pill, this says it all.
     desenharAvisoDosResultados(pagina.avisoPontuacao, tela.estado);

@@ -158,11 +158,7 @@ final class ScorePublisher
             foreach ([PublishedValues::VOLTAS, PublishedValues::LAST] as $field) {
                 $published = $dados[$field] ?? null;
                 $computed = $valuesByCar[$carro][$field];
-                // A row a judge created by saving another field (the
-                // classification, say) has no lap count yet. "Nothing" and
-                // a computed zero are the same statement, not a divergence.
-                $differs = $published === null ? $computed !== 0 : $published != $computed;
-                if ($differs) {
+                if (self::isDivergence($published, $computed)) {
                     $outcome->corrections[] = ['carro' => (int) $carro, 'campo' => $field, 'publicado' => $published, 'calculado' => $computed];
                     error_log(sprintf(
                         'Contagem\ScorePublisher: %s/%s carro %d: %s publicado era %s, o cálculo completo dá %d. Corrigido.',
@@ -179,6 +175,43 @@ final class ScorePublisher
         }
         $outcome->correctedCars = array_values(array_unique($outcome->correctedCars));
         return $this->write($valuesByCar, true, false, $outcome);
+    }
+
+    /**
+     * What reconcile() would change, BEST included, without changing it.
+     * For an event that has ended (see FullRunSettlement): there the
+     * published values stay, and a person is only told that they differ.
+     *
+     * @param array<int, array<string, int>> $computedByCar car => VOLTAS, LAST and BEST by the count
+     * @return array<int, array{carro: int, campo: string, publicado: mixed, calculado: int}>
+     */
+    public function differences(array $computedByCar, RaceTimeline $timeline): array
+    {
+        if (!$this->mayPublish($timeline, new PublishOutcome())) {
+            return [];
+        }
+        $cars = $this->teamNumbers();
+        $existing = $this->existingData($cars);
+        $differences = [];
+        foreach ($cars as $carro) {
+            foreach ($computedByCar[$carro] ?? self::zeros() as $field => $computed) {
+                $published = $existing[$carro][$field] ?? null;
+                if (self::isDivergence($published, $computed)) {
+                    $differences[] = ['carro' => $carro, 'campo' => $field, 'publicado' => $published, 'calculado' => $computed];
+                }
+            }
+        }
+        return $differences;
+    }
+
+    /**
+     * A row a judge created by saving another field (the classification,
+     * say) has no lap count yet. "Nothing" and a computed zero are the same
+     * statement, not a divergence.
+     */
+    private static function isDivergence(mixed $published, int $computed): bool
+    {
+        return $published === null ? $computed !== 0 : $published != $computed;
     }
 
     /**

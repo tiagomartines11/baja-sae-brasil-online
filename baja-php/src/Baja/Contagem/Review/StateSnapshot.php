@@ -160,6 +160,7 @@ final class StateSnapshot
     private const LIVE_STATE_KEYS = [
         'versao', 'calculado_em_ms', 'mudancas_pendentes', 'servidor_agora_ms', 'corrida', 'revisores', 'publicado_em_ms', 'pontuacao',
         'publicacao_desligada', 'simulacao', 'predefinicao_de_teste', 'correcoes_da_reconciliacao',
+        'diferencas_nao_corrigidas',
     ];
 
     /**
@@ -220,6 +221,9 @@ final class StateSnapshot
             // during the last day. It should never happen; when it does the
             // reviewers are the ones who must know, not only the error log.
             'correcoes_da_reconciliacao' => $service->lastReconcileCorrections(),
+            // In an event that has ended nothing is put right by itself:
+            // what differs is only shown.
+            'diferencas_nao_corrigidas' => $service->differencesLeftAlone($snapshot),
         ];
     }
 
