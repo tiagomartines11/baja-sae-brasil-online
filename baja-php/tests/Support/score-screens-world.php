@@ -8,7 +8,7 @@ declare(strict_types=1);
  *     baja-infra/tests/app-stack/stack.sh browser    calls it first
  *
  * It is the event of the PHP tests (JudgeWorld), plus a prova with attempts.
- * Whoever enters its scores are invented forum logins, notas1 to notas12,
+ * Whoever enters its scores are invented forum logins, notas1 to notas16,
  * copies of the development database's juiz1 with the same password: several,
  * because the API limits what one login may ask in a minute, and all the
  * tests together ask more. Only for the tests' own stack.
@@ -40,10 +40,25 @@ $world->addProva('TEN', 'Provas com tentativas', [
     ]],
 ]);
 
+// For ordenar-tabelas.spec.ts. OR1 and OR2 are for the list of cars, on a phone
+// and on a computer: no other test may save in them, or the order would be
+// another. OR3 is for its other tests.
+foreach (['OR1', 'OR2', 'OR3'] as $prova) {
+    $world->addProva($prova, 'Prova para ordenar', ['inputs' => [
+        ['code' => 'T', 'name' => 'Tempo [s]', 'type' => 'number', 'precision' => 2, 'pass' => 1],
+        ['code' => 'NOTA', 'name' => 'Nota', 'type' => 'enum', 'options' => ['Bom', 'Ótimo', 'Ruim'], 'pass' => 2],
+        ['code' => 'ITENS', 'name' => 'Itens', 'type' => 'enum', 'options' => ['A', 'B', 'C'], 'multiple' => true, 'pass' => 2],
+        ['code' => 'PEN', 'name' => 'Penalidade', 'type' => 'number', 'precision' => 1, 'negative' => true, 'pass' => 2],
+    ]]);
+    foreach ([2 => ['T' => '100', 'NOTA' => 'Ruim'], 3 => ['T' => '9.5', 'NOTA' => 'Ótimo'], 5 => ['T' => '21.25', 'NOTA' => 'Bom'], 8 => ['T' => '9.5']] as $car => $score) {
+        $world->putScore($prova, $car, $score);
+    }
+}
+
 const FIRST_FORUM_ID = 90000;
 // With config-screens-world.php's. The volunteers' accounts start at 900000 and must stay.
 const LAST_FORUM_ID = 90999;
-const LOGINS = 12;
+const LOGINS = 16;
 $copy = static function (string $table, array $change, string $where) use ($database): void {
     $columns = $database->query("SHOW COLUMNS FROM phpbb_baja.$table")->fetchAll(PDO::FETCH_COLUMN);
     $values = array_map(static fn(string $column): string => $change[$column] ?? "`$column`", $columns);

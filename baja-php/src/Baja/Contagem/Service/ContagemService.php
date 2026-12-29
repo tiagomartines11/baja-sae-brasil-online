@@ -10,6 +10,7 @@ use Baja\Contagem\Engine\Data\EngineResult;
 use Baja\Contagem\Engine\Engine;
 use Baja\Contagem\Engine\Settings;
 use Baja\Model\Prova;
+use Propel\Runtime\Propel;
 
 /**
  * The lap counting of one prova, as the pages and endpoints see it.
@@ -228,6 +229,37 @@ final class ContagemService
     public function lastReconcileCorrections(): array
     {
         return $this->reconcileLog->recent();
+    }
+
+    /**
+     * Whether the event is over and its results are official. Read from the
+     * database every time: a request may have loaded the event long ago.
+     */
+    public function eventHasEnded(): bool
+    {
+        $statement = Propel::getWriteConnection('resultados')->prepare('SELECT finalizado FROM evento WHERE evento_id = ?');
+        $statement->execute([$this->prova->getEventoId()]);
+        return (bool) $statement->fetchColumn();
+    }
+
+    /**
+     * In an event that has ended: the published VOLTAS, LAST and BEST that
+     * differ from the count, which no recalculation corrects there
+     * (FullRunSettlement). Always empty while the event is on.
+     *
+     * Compared on every read instead of remembered from the recalculation,
+     * so the notice stays for as long as the difference does.
+     *
+     * @return array<int, array{carro: int, campo: string, publicado: mixed, calculado: int}>
+     */
+    public function differencesLeftAlone(RaceSnapshot $snapshot): array
+    {
+        $computed = $snapshot->dados['publicaveis'] ?? null;
+        if (!is_array($computed) || !$this->eventHasEnded()) {
+            return [];
+        }
+        $timeline = RaceContext::timelineOf($snapshot->dados['tempo_real']['corrida'] ?? []);
+        return (new ScorePublisher($this->prova, $this->getSettings()))->differences($computed, $timeline);
     }
 
     // ------------------------------------------------------------------

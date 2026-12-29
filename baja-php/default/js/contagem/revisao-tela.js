@@ -24,6 +24,7 @@ export const pagina = {
   faixaSimulacao: document.getElementById('faixa-simulacao'),
   faixaPredefinicao: document.getElementById('faixa-predefinicao'),
   avisoReconciliacao: document.getElementById('aviso-reconciliacao'),
+  avisoDiferencas: document.getElementById('aviso-diferencas'),
   avisoPontuacao: document.getElementById('aviso-pontuacao'),
   avisoConexao: document.getElementById('aviso-conexao'),
   avisoMensagem: document.getElementById('aviso-mensagem'),

@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import Notice from '#lib/components/Notice.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
+	import { CarList } from './carList.svelte.ts';
 	import CarTable from './CarTable.svelte';
 	import CarView from './CarView.svelte';
 	import Phones from './Phones.svelte';
@@ -35,6 +36,8 @@
 	});
 
 	let news = $state('');
+	/** Here, so that it stays while a car is open. */
+	const list = new CarList();
 	let lastCar = $state<number | null>(null);
 	$effect(() => {
 		if (car !== null) lastCar = car;
@@ -105,7 +108,7 @@
 			<!-- Always in its place: it only becomes visible. -->
 			<button type="button" class="button" class:hidden={!model.isOutdated} disabled={!model.isOutdated} onclick={() => model.adopt()}>A lista mudou: atualizar</button>
 		</div>
-		<CarTable {model} {address} {lastCar} />
+		<CarTable {model} {list} {address} {lastCar} />
 	{/if}
 {/if}
 

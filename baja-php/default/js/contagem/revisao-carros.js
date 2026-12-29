@@ -138,7 +138,8 @@ export function sinaisDoCarro(carro, estado, colunas) {
 
 // " desde 1:23:45" after a car's status, or " desde antes da largada" for a
 // stay that began before the start (a car parked in the box overnight read
-// "no box desde -9:39:47"); empty when the moment is unknown.
+// "no box desde -9:39:47"); empty when the moment is unknown. A car that
+// finished did so AT a moment: "finalizou em 4:01:10".
 export function desdeDoStatus(carro, largadaMs) {
   const desde = carro?.status_desde_ms;
   if (!desde) {
@@ -147,7 +148,7 @@ export function desdeDoStatus(carro, largadaMs) {
   if (largadaMs !== null && largadaMs !== undefined && desde < largadaMs) {
     return ' desde antes da largada';
   }
-  return ` desde ${tempoDeProva(desde, largadaMs)}`;
+  return ` ${carro.status === 'finalizou' ? 'em' : 'desde'} ${tempoDeProva(desde, largadaMs)}`;
 }
 
 export function textoDeAcima(acima) {
@@ -189,8 +190,9 @@ export const DIRECAO_NATURAL = {
   situacao: 'asc',
 };
 
-// A stopped car first, a car that is simply out last.
-const GRAVIDADE_DA_SITUACAO = { parado: 0, atrasado: 1, no_box: 2, abastecendo: 3, correndo: 4, fora: 5 };
+// A stopped car first; after the finish, a car still on its way in before
+// one that is done.
+const GRAVIDADE_DA_SITUACAO = { parado: 0, atrasado: 1, no_box: 2, abastecendo: 3, correndo: 4, finalizou: 5, fora: 6 };
 
 export const ehColunaDeFonte = (coluna) => typeof coluna === 'string' && coluna.startsWith('fonte:');
 export const colunaDaFonte = (fonte) => `fonte:${fonte.id}`;

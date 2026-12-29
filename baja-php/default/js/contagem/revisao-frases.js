@@ -292,6 +292,25 @@ export function avisoDeReconciliacao(correcoes, agoraServidorMs, mostrar = 5) {
     + `Correções: ${lista.slice(0, mostrar).map((correcao) => descreverCorrecao(correcao, agoraServidorMs)).join('; ')}${resto}.`;
 }
 
+// The warning for an event that has ended whose published values differ from
+// the count. Its results are official, so the system leaves them alone. A
+// decision publishes every car, not only its own, so the reviewer must know
+// what else it would change before making one. Null when there is none.
+export function avisoDeDiferencas(diferencas, mostrar = 5) {
+  const lista = diferencas ?? [];
+  if (lista.length === 0) {
+    return null;
+  }
+  const quantas = lista.length === 1
+    ? '1 valor publicado é diferente da contagem'
+    : `${lista.length} valores publicados são diferentes da contagem`;
+  const resto = lista.length > mostrar ? `; e mais ${lista.length - mostrar}` : '';
+  return `${quantas}, não corrigido: o evento já terminou. `
+    + `${lista.slice(0, mostrar).map((diferenca) => descreverCorrecao(diferenca, null)).join('; ')}${resto}. `
+    + 'Atenção: qualquer decisão aqui, evento no controle da corrida, mudança de configuração ou "Republicar tudo" '
+    + 'publica a contagem de todos os carros e muda também estes valores.';
+}
+
 // What is wrong with the points, from the state's `pontuacao`: a
 // classification field the scoring formula reads (the 26SE case, DESCLAS),
 // and a race with laps where every published points value is 0. Empty when

@@ -15,11 +15,13 @@ import {
 	fetchTournament
 } from '#lib/api/client.ts';
 import type { ProvaState, RaceCar } from '#lib/api/types.ts';
+import { sortRows, type ColumnSort } from '#lib/components/columnSort.ts';
+import { isOrderOutOfDate, keepShownOrder } from '#lib/components/heldOrder.ts';
 import { buildBracket, type Bracket } from './bracket';
 import { EventScreen, isCancelled, messageOf } from './eventScreen.svelte';
-import { isOrderOutOfDate, keepShownOrder } from './heldOrder';
 import type { Selection } from './menu';
 import type { ClockReading } from './raceClock';
+import { raceSortValue } from './raceSorting';
 import { OFFICIAL_ORDER, sortRowKeys, type SortChoice } from './sorting';
 import { buildDisplayTable, type DisplayRow, type ValueColumn } from './tableModel';
 
@@ -52,6 +54,8 @@ export class ResultsScreen extends EventScreen {
 	private rankingOrder: string[] = [];
 	/** The column the visitor sorted a table by. */
 	sortChoice = $state<SortChoice>(OFFICIAL_ORDER);
+	/** The column a race is sorted by. Null: the race's own order. */
+	raceSort = $state.raw<ColumnSort>(null);
 	/** The visitor ticked "Reordenar sozinho": rows follow the ranking at once. */
 	reordersByItself = $state(false);
 
@@ -79,7 +83,19 @@ export class ResultsScreen extends EventScreen {
 		this.shownOrder = this.trueOrder;
 	}
 
+	/** The same, for a race. */
+	setRaceSort(sort: ColumnSort): void {
+		this.raceSort = sort;
+		this.trueOrder = this.sortedOrder();
+		this.reorderNow();
+	}
+
 	private sortedOrder(): string[] {
+		if (this.view?.kind === 'race' && this.raceSort !== null) {
+			const { carsByKey } = this.view;
+			const { column, direction } = this.raceSort;
+			return sortRows(this.rankingOrder, (key) => raceSortValue(carsByKey.get(key)!, column), direction);
+		}
 		if (this.view?.kind !== 'table') return this.rankingOrder;
 		return sortRowKeys(this.view.rowsByKey, this.rankingOrder, this.sortChoice);
 	}
@@ -99,6 +115,7 @@ export class ResultsScreen extends EventScreen {
 		this.trueOrder = [];
 		this.rankingOrder = [];
 		this.sortChoice = OFFICIAL_ORDER;
+		this.raceSort = null;
 	}
 
 	/**

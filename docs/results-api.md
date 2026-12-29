@@ -381,11 +381,34 @@ never counted:
 | `pace` | the field's median lap over the last `window_s` seconds; `median_lap_ms` is null under eight laps |
 | `cars` | in standings order. `position` is null for a car with no lap yet |
 | `cars[].last_pass_ms`, `last_lap_ms`, `best_lap_ms` | the last official pass, the duration of the last lap, the best lap that counts for best lap |
-| `cars[].expected_lap_ms` | what the pace model expects of the car; null while the pace is unknown or the race is not running |
-| `cars[].status` | `running`, `late`, `stopped`, `in_pit`, `fueling`, `out`; `status_since_ms` for the four that have a start |
+| `cars[].expected_lap_ms` | what the pace model expects of the car; null while the pace is unknown, before the start, and once the car is `finished`. After the finish it stays as it was at the finish |
+| `cars[].status` | `running`, `late`, `stopped`, `in_pit`, `fueling`, `finished`, `out`; see [below](#car-status-through-a-race). `status_since_ms` for all but `running` and `out`, which have none |
 | `cars[].pit`, `fueling` | `inside` now and `since_ms`; `stops` completed, `total_ms` inside (a stay under way included), `last_ms` the last completed stay. `fueling` is null when the prova does not log the fueling station |
 | `best_lap`, `best_lap_history` | the race's best lap, and the last ten times it was beaten, oldest first |
 | `recent_stops` | the last ten entries and exits of the pit lane and fueling station, newest first: `area` (`pit`/`fueling`), `event` (`enter`/`exit`), `number`, `at_ms`; `inferred`, an exit a reviewer marked; `assumed`, an exit nobody logged that the count assumed |
+
+#### Car status through a race
+
+| Phase | `clock.state` | `cars[].status` |
+|---|---|---|
+| Before the start | `waiting` | `out`, every car |
+| Running or red flag | `running`, `red_flag` | `running`, `late`, `stopped`, `in_pit`, `fueling` |
+| After the finish, the car has not crossed yet | `finished` | the status it had at the finish. Nobody becomes late or stopped after it |
+| After the finish, the car's last pass counted | `finished` | `finished`, since that pass |
+
+`out` means **the race has not started**, never "this car is out of the
+race": nothing records a retirement, and a car that broke down is `stopped`,
+to the end and after it. Until December 2026 every car also became `out` at
+the finish; a consumer that hides `out` cars lost them all there.
+
+In a race set to count nothing after the finish, no other pass is expected:
+a car that was `running` is `finished` at the finish itself.
+
+If race control undoes the finish, statuses go back to what they would be
+without it, so `finished` is not final while the event is on.
+
+A car can be `in_pit` after the finish while `pit.inside` is false: the stay
+is closed at the finish so that its time stops growing.
 
 The field-pace history (`contagem_feed.php?…&ritmo=historico`) is not part
 of this API yet.

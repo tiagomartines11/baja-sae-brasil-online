@@ -5,6 +5,7 @@ namespace Baja\Tests\Contagem\Db;
 
 use Baja\Api\Resultados\CorridaEndpoint;
 use Baja\Api\Resultados\Endpoint;
+use Baja\Contagem\Engine\Data\Ocorrencia;
 use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Service\PublicFeed;
 use Baja\Contagem\Service\RedisClient;
@@ -101,5 +102,77 @@ final class PublicResultsApiRaceTest extends DbTestCase
 
         $this->assertSame('running', $api['clock']['state']);
         $this->assertSame(600000, $api['clock']['elapsed_ms']);
+    }
+
+    /** Race control ends the race, or with $cancels undoes an earlier event. */
+    private function raceControl(string $tipo, int $tsMs, ?int $cancels = null): int
+    {
+        $this->newRequest();
+        $this->service->withLock(fn() => $this->service->recordOcorrencia($tipo, $tsMs, null, self::USER_PREFIX . 'controle', $cancels));
+        return (int) $this->fetchValue('SELECT MAX(ocorrencia_id) FROM contagem_ocorrencia WHERE evento_id = ? AND prova_id = ?', [self::EVENTO_ID, self::PROVA_ID]);
+    }
+
+    /** @return array<int, array{0: string, 1: ?int, 2: ?int}> car => [status, status_since_ms, expected_lap_ms], as the API says now */
+    private function statusesInTheApi(): array
+    {
+        $statuses = [];
+        foreach ($this->apiAndFeed()[0]['cars'] as $car) {
+            $statuses[$car['number']] = [$car['status'], $car['status_since_ms'], $car['expected_lap_ms']];
+        }
+        return $statuses;
+    }
+
+    /**
+     * SITUATION: a whole race, phase by phase. The three cars lap in 100 s.
+     * Car C enters the pit lane at 0:08:40 and stays there. Race control
+     * ends the race at 0:09:00; car A crosses the line at 0:10:10; car B
+     * never does. At the end race control cancels the finish.
+     *
+     * WHAT WENT WRONG in a real race: at the finish every car became "out",
+     * and the live stream, which hides those, showed no team at all.
+     *
+     * EXPECTED: "out" only before the start. After the finish A and B are
+     * still "running" and C "in_pit"; A becomes "finished" when it crosses,
+     * and no lap is expected of it any more. An hour later nobody has
+     * become late. With the finish undone the API again says what it would
+     * have said without it.
+     */
+    public function testTheStatusesThroughTheFinishAndItsUndoing(): void
+    {
+        foreach ([self::CAR_A, self::CAR_B, self::CAR_C] as $position => $car) {
+            for ($crossing = 0; $crossing < 5; $crossing++) {
+                $this->recordCountedPass($car, $this->at(100 + $position * 10 + $crossing * 100));
+            }
+        }
+        $this->syncAll($this->at(20000));
+        $this->newRequest();
+        $this->service->withLock(fn() => $this->service->recordOcorrencia(Ocorrencia::BOX_ENTRADA, $this->at(520 + 10), self::CAR_C, self::USER_PREFIX . 'box'));
+
+        Clock::freezeAt($this->at(-60));
+        $this->recompute();
+        $out = ['out', null, null];
+        $this->assertEquals([self::CAR_A => $out, self::CAR_B => $out, self::CAR_C => $out], $this->statusesInTheApi(), 'Before the start.');
+
+        Clock::freezeAt($this->at(540));
+        $finish = $this->raceControl(Ocorrencia::ENCERRAMENTO, $this->at(540));
+        $onTrack = ['running', null, 100000];
+        $inPit = ['in_pit', $this->at(530), 100000];
+        $this->assertEquals([self::CAR_A => $onTrack, self::CAR_B => $onTrack, self::CAR_C => $inPit], $this->statusesInTheApi(), 'At the finish.');
+        $this->assertSame('finished', $this->apiAndFeed()[0]['clock']['state']);
+
+        $this->recordCountedPass(self::CAR_A, $this->at(610));
+        $this->recompute();
+        Clock::freezeAt($this->at(4200));
+        $finished = ['finished', $this->at(610), null];
+        $this->assertEquals([self::CAR_A => $finished, self::CAR_B => $onTrack, self::CAR_C => $inPit], $this->statusesInTheApi(), 'An hour later.');
+
+        Clock::freezeAt($this->at(700));
+        $this->raceControl(Ocorrencia::CANCELAMENTO, $this->at(700), $finish);
+        $undone = $this->statusesInTheApi();
+        $this->assertSame('running', $this->apiAndFeed()[0]['clock']['state']);
+        $this->assertSame('running', $undone[self::CAR_A][0]);
+        // Last seen at 510 s and expected to take 100 s: late since 660 s.
+        $this->assertSame(['late', $this->at(660)], array_slice($undone[self::CAR_B], 0, 2));
+        $this->assertSame('in_pit', $undone[self::CAR_C][0]);
     }
 }

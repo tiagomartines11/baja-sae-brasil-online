@@ -4,8 +4,8 @@
  * Rule of this interface: nothing changes place unless the visitor asks.
  * During a live event the table is fetched again every few seconds and teams
  * overtake each other. We update the numbers inside each row at once, but keep
- * the rows in the order the visitor is looking at, and offer a "Reordenar"
- * button when that order is out of date.
+ * the rows in the order the visitor is looking at. The results page also offers
+ * a "Reordenar" button when that order is out of date.
  */
 
 /**
@@ -16,7 +16,7 @@
  * @returns rows still present keep their on-screen order; rows that are new go
  *          to the end, where adding them moves nothing that was already there
  */
-export function keepShownOrder(shownKeys: readonly string[], freshKeys: readonly string[]): string[] {
+export function keepShownOrder<Key>(shownKeys: readonly Key[], freshKeys: readonly Key[]): Key[] {
 	const stillPresent = new Set(freshKeys);
 	const alreadyShown = new Set(shownKeys);
 	const keptRows = shownKeys.filter((key) => stillPresent.has(key));

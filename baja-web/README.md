@@ -154,14 +154,19 @@ public).
 
 **Every table sorts by clicking a header:** up, down, and back to the usual order.
 
-| The rows | What to use | Example |
-|---|---|---|
-| come a page at a time | the server sorts (`sort` in the request), or only the page on the screen would be in order: `PagedList`, and in PHP `Baja\Voluntario\Ordem` | `SignupTable.svelte` |
-| are all in the browser, only to read | `Sorting` and `sortRows()` | `DemandEveryDay.svelte` |
-| are all in the browser, and are changed right there | `KeptSorting` | `DemandTable.svelte` |
+The first press goes up, the second down, and the third back. There are two
+headers, which look and act the same. They differ in who keeps the choice:
 
-The three are in `src/lib/components/sorting.svelte.ts`. The headers are
-`SortHeader.svelte`.
+| The table | The header | Who puts the rows in order | Example |
+|---|---|---|---|
+| comes a page at a time | `SortHeader.svelte` | the server (`sort` in the request), or only the page on the screen would be in order: `PagedList`, and in PHP `Baja\Voluntario\Ordem` | `SignupTable.svelte` |
+| of the volunteers, all in the browser, only to read | `SortHeader.svelte` | `Sorting` and `sortRows()`, of `sorting.svelte.ts` | `DemandEveryDay.svelte` |
+| of the volunteers, all in the browser, and changed right there | `SortHeader.svelte` | `KeptSorting`, of `sorting.svelte.ts` | `DemandTable.svelte` |
+| of the scores, the results and the configuration | `ColumnSortHeader.svelte` | `sortRows()`, of `columnSort.ts` | `ChangesTable.svelte` |
+| of those, with values that change by themselves | `ColumnSortHeader.svelte` | the rows keep the order of the last press: `heldOrder.ts` | `notas/carList.svelte.ts` |
+
+The `.ts` files and `ColumnSortHeader.svelte` are in `src/lib/components/`, and
+`SortHeader.svelte` with the volunteers' pages.
 
 - **It sorts the whole list,** not only the page on the screen.
 - **A total is not a row.** It stays at the end: draw it apart, in `<tfoot>`.
@@ -171,8 +176,10 @@ The three are in `src/lib/components/sorting.svelte.ts`. The headers are
   sideways on a phone keeps its headers, and needs no list.
 - **A row that was changed stays where it is** until the person sorts again, or
   asks for the list again. A new one goes to the end.
-- **A table that does not sort says why** in the comment at the top of its file:
-  `PairScreen.svelte`, `RaceBoard.svelte`.
+- **A table that does not sort needs a very good reason,** and says it in the
+  comment at the top of its file. There are two: `PairScreen.svelte`, and the list of
+  fields in the prova editor (`FieldList.svelte`, BAJAAPP-35), whose order is the
+  judge's form and is changed with the arrows.
 
 The results (`ResultsTable.svelte`) sort in their own, older way: "Pos." is the
 way back to the official order.
@@ -370,6 +377,7 @@ explains how a save travels; the pieces are:
 | `outbox.svelte.ts` | Sends them, one at a time, on any page of the app |
 | `prova.svelte.ts` | One open prova: its cars, and what others save |
 | `formState.svelte.ts` | One form being filled in |
+| `carList.svelte.ts`, `carSorting.ts` | The order the person left the list of cars in, and what each column sorts by |
 | `ProvaPage`, `CarTable`, `CarView`, `RollingView` | The screens |
 | `StatusBar`, `WaitingSaves`, `Phones` | What is on the server and what is not |
 
@@ -384,8 +392,10 @@ an https site, so on `http://app.baja.local` start Chrome also with
   `?evt=26BR`, `&r=26BR_END` (a table), `&live=END` (a race),
   `&equipe=28` (a team), `&destaque=28` (a team's row marked).
 - During an event the data refreshes every 5 s (2 s for a race). Numbers change
-  in place; rows only change order when the visitor presses "Reordenar" or
-  ticks "Reordenar sozinho".
+  in place; rows only change order when the visitor presses a header or
+  "Reordenar", or ticks "Reordenar sozinho".
+- `ResultsTable` has headers of its own (`sorting.ts`): scores start from the
+  highest, and "Pos." goes back to the official order.
 - A tournament has its last rounds as a tree and the ones before as boards, one
   line per match. `lib/screens/resultados/bracket.ts` decides what to show;
   `bracketTree.ts`, where the tree draws it. `&destaque=28` marks a car's way.
