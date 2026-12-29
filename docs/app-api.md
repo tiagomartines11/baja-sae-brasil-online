@@ -125,6 +125,16 @@ the events to choose from. The list comes from `Baja\Juiz\Inicio`, which
 An item with `scores_prova` is a prova whose scores the person may type in the
 app: `/notas?evt=...&p=...`.
 
+`teams_program` is the program whose permanent teams the person may manage, or
+null.
+
+## Permanent teams
+
+**`/api/app/teams`, `/team`, `/school` and `/campus`** are the registry, always
+with `?prog=BAJA`. A refused save is a normal answer (200, `outcome`) when
+somebody else saved first or a rule says no, and 422 with `fields` when what was
+typed is wrong. [equipes.md](equipes.md) has the rules.
+
 ## Scores
 
 **`GET` and `POST /api/app/scores`** are the score screens' two calls. A refused

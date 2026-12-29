@@ -12,8 +12,9 @@ use Baja\Api\App\Endpoints;
 final class AddressesTest extends AppHttpTestCase
 {
     /**
-     * Every endpoint with every method, logged in or not: refused or not, it is
-     * JSON. New endpoints are included by themselves.
+     * Every address with every method, logged in or not: refused or not, it is
+     * JSON. New endpoints are included by themselves. Each address only once,
+     * though several endpoints may share it.
      *
      * "Too many requests" (429) is not accepted: it would say nothing about the
      * endpoint itself.
@@ -22,11 +23,11 @@ final class AddressesTest extends AppHttpTestCase
     {
         $visitor = new \Baja\Tests\Auth\Http\Browser();
         $this->logInToTheApp($this->browser, 'juiz1');
-        foreach (Endpoints::all() as $endpoint) {
+        foreach (array_unique(array_column(Endpoints::all(), 'path')) as $path) {
             self::forgetRequestCounts(); // or the last ones would only answer "too many requests"
             foreach (['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
                 foreach ([$visitor, $this->browser] as $browser) {
-                    foreach ([$endpoint->path, "$endpoint->path?nada=1"] as $address) {
+                    foreach ([$path, "$path?nada=1"] as $address) {
                         $this->assertNotSame(429, $this->api($browser, $method, $address)['status'], "$method $address");
                     }
                 }

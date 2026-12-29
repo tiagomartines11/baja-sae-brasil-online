@@ -168,7 +168,7 @@ the CPFs are lost**: people have to give them again.
    end: `Migration complete. No further migration to execute.`
 
    **With the app's own, in one release.** The app's migrations (`1798800000` to
-   `1799400000`) run in the same command, after these. So everything their
+   `1799600100`) run in the same command, after these. So everything their
    runbooks ask for comes before step 2, above all that no queue is open and
    its two questions ([filas.md](filas.md#runbook)). The new code goes right
    after step 5. Where those runbooks expect only their own migration in the

@@ -114,9 +114,10 @@ case "${1:-}" in
         # New made-up volunteers each time: a test that signs somebody up
         # needs somebody who is not signed up yet.
         as_db_root php /var/www/app-stack/seed-volunteers.php > "${REPO}/baja-web/tests/browser/.volunteers.json"
-        # The invented events the score screens and the config editor are tested in.
+        # The invented events the score screens, the config editor and the teams' registry are tested in.
         as_db_root php tests/Support/score-screens-world.php
         as_db_root php tests/Support/config-screens-world.php
+        as_db_root php tests/Support/teams-screens-world.php
         # 26BR's Almanaque, from its menu, as will be done once in production.
         as_db_root php scripts/importar-links-dos-menus.php --apply
         compose run --rm browser npx playwright test "$@"

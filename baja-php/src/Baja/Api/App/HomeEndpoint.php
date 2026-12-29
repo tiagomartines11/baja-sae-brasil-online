@@ -7,6 +7,7 @@ use Baja\Api\Resultados\Query;
 use Baja\Juiz\Inicio;
 use Baja\Model\Evento;
 use Baja\Model\User;
+use Baja\Programa\ProgramaResolver;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -73,7 +74,15 @@ final class HomeEndpoint
             'can_configure' => $evento !== null && ConfigEndpoints::mayConfigure($user, (string) $evento->getEventoId()),
             // The same for /notificacoes/enviar and /notificacoes/enviadas.
             'can_notify' => $evento !== null && Authorization::can($user, Permission::NOTIFICACAO_SEND, ScopeNode::evento((string) $evento->getEventoId())),
+            'teams_program' => $evento === null ? null : self::teamsProgram($user, (string) $evento->getProgramaId()),
         ];
+    }
+
+    /** @return ?string the program whose permanent teams this person manages (/gestao/equipes), when the event is of it */
+    private static function teamsProgram(?User $user, string $eventProgram): ?string
+    {
+        $top = ProgramaResolver::forApp()->tree()->topOf($eventProgram);
+        return Authorization::can($user, Permission::EQUIPE_PERMANENTE_MANAGE, ScopeNode::programa($top)) ? $top : null;
     }
 
     /** @return list<array<string, mixed>> the events this person has a role in, newest first */

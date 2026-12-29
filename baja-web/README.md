@@ -364,6 +364,17 @@ addresses; the pieces are:
 | `managing.ts`, `teamView.ts`, `settingsForm.ts` | What each screen shows and allows |
 | `place.ts`, `texts.ts` | The addresses and the words |
 
+## Schools and permanent teams, `/gestao/equipes` and `/gestao/equipe`
+
+`src/lib/screens/equipes/`. [docs/equipes.md](../docs/equipes.md) has the words
+and the rules; the pieces are:
+
+| File | What |
+|---|---|
+| `registry.ts`, `forms.ts`, `place.ts` | What the lists and the forms show and send, and the addresses |
+| `loaded.svelte.ts`, `saving.svelte.ts` | An answer to show, and one save with what the server said of it |
+| `RegistryTable.svelte` | Every table here: sorts by its headers, slides sideways on a phone |
+
 ## Entering scores, `/notas`
 
 `src/lib/screens/notas/`. [docs/notas.md](../docs/notas.md#the-app-notas)

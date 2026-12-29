@@ -34,6 +34,19 @@ export type NotificationPreview = components['schemas']['NotificationPreview'];
 export type NotificationsSent = components['schemas']['NotificationsSent'];
 export type NotificationSent = NotificationsSent['messages'][number];
 
+export type TeamRegistry = components['schemas']['TeamRegistry'];
+export type TeamPageAnswer = components['schemas']['TeamPage'];
+export type TeamSummary = components['schemas']['TeamSummary'];
+export type TeamCar = components['schemas']['TeamCar'];
+export type TeamHistoryLine = components['schemas']['TeamHistoryLine'];
+export type Team = components['schemas']['Team'];
+export type TeamValues = components['schemas']['TeamValues'];
+export type School = components['schemas']['School'];
+export type SchoolValues = components['schemas']['SchoolValues'];
+export type Campus = components['schemas']['Campus'];
+export type CampusValues = components['schemas']['CampusValues'];
+export type TeamRegistryOutcome = components['schemas']['TeamRegistryOutcome'];
+
 export type SavingMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface AppRequest {
