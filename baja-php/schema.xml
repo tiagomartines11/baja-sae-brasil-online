@@ -11,6 +11,17 @@
     <column name="estado" phpName="Estado" type="CHAR" size="2"/>
     <column name="presente" phpName="Presente" type="BOOLEAN" required="true" default="true"/>
     <column name="desclassificado" phpName="Desclassificado" type="BOOLEAN" required="true" default="false"/>
+    <!-- The permanent team that brought this car (BAJAAPP-13); empty when
+         nobody has said. A team may bring several cars to one event. Read and
+         written only by Baja\Equipes, with plain SQL: the generated classes
+         don't have it. -->
+    <column name="equipe_permanente_id" phpName="EquipePermanenteId" type="INTEGER" sqlType="int unsigned"/>
+    <foreign-key foreignTable="equipe_permanente" name="equipe_da_permanente" onDelete="RESTRICT">
+      <reference local="equipe_permanente_id" foreign="equipe_permanente_id"/>
+    </foreign-key>
+    <index name="equipe_permanente_idx">
+      <index-column name="equipe_permanente_id"/>
+    </index>
     <foreign-key foreignTable="evento" name="equipe_evento_id" onDelete="CASCADE" onUpdate="CASCADE">
       <reference local="evento_id" foreign="evento_id"/>
     </foreign-key>
@@ -1052,6 +1063,129 @@
     <column name="visto_em" phpName="VistoEm" type="BIGINT" required="true"/>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
+    </vendor>
+  </table>
+
+  <!-- Schools, campuses and permanent teams (BAJAAPP-13, docs/equipes.md).
+       These four tables are read and written with plain SQL by Baja\Equipes,
+       never through Propel's classes: leave those out after a "propel
+       model:build".
+
+       WORDS. The table "equipe" above is older than this and keeps its name,
+       but each of its rows is a CAR: one appearance in one event. The team
+       that comes back year after year is equipe_permanente.
+
+       ativo = 0: it is over, and the screens mark it so. What has cars or
+       teams is never deleted. The three names compare without accents and capitals
+       (utf8mb4_0900_ai_ci): "Itajuba" and "Itajubá" cannot both exist. -->
+  <!-- A school, shared by every program. -->
+  <table name="instituicao" idMethod="native" phpName="Instituicao">
+    <column name="instituicao_id" phpName="InstituicaoId" type="INTEGER" sqlType="int unsigned" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="nome" phpName="Nome" type="VARCHAR" size="100" required="true"/>
+    <column name="nome_curto" phpName="NomeCurto" type="VARCHAR" size="100"/>
+    <column name="sigla" phpName="Sigla" type="VARCHAR" size="20"/>
+    <column name="site" phpName="Site" type="VARCHAR" size="500"/>
+    <column name="ativo" phpName="Ativo" type="BOOLEAN" required="true" default="true"/>
+    <unique name="instituicao_nome">
+      <unique-column name="nome"/>
+    </unique>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <!-- Where a school teaches: always at least one. When nobody named it, its
+       name is the city's. estado: the UF, only in Brazil (the CHECK
+       campus_estado, which a schema can't describe). pais: two letters. -->
+  <table name="campus" idMethod="native" phpName="Campus">
+    <column name="campus_id" phpName="CampusId" type="INTEGER" sqlType="int unsigned" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="instituicao_id" phpName="InstituicaoId" type="INTEGER" sqlType="int unsigned" required="true"/>
+    <column name="nome" phpName="Nome" type="VARCHAR" size="150" required="true"/>
+    <column name="nome_curto" phpName="NomeCurto" type="VARCHAR" size="100"/>
+    <column name="cidade" phpName="Cidade" type="VARCHAR" size="100"/>
+    <column name="estado" phpName="Estado" type="CHAR" size="2"/>
+    <column name="pais" phpName="Pais" type="CHAR" size="2" required="true" default="BR"/>
+    <column name="ativo" phpName="Ativo" type="BOOLEAN" required="true" default="true"/>
+    <foreign-key foreignTable="instituicao" name="campus_instituicao" onDelete="RESTRICT">
+      <reference local="instituicao_id" foreign="instituicao_id"/>
+    </foreign-key>
+    <unique name="campus_nome">
+      <unique-column name="instituicao_id"/>
+      <unique-column name="nome"/>
+    </unique>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <!-- A team that comes back year after year, of one campus and one program: a
+       program at the top (BAJA, never BAJA_SU), which the code checks. Its id
+       means nothing. texto: plain text for its page. redes: addresses by
+       network, {"instagram": "https://..."}. -->
+  <table name="equipe_permanente" idMethod="native" phpName="EquipePermanente">
+    <column name="equipe_permanente_id" phpName="EquipePermanenteId" type="INTEGER" sqlType="int unsigned" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="programa_id" phpName="ProgramaId" type="VARCHAR" size="16" required="true"/>
+    <column name="campus_id" phpName="CampusId" type="INTEGER" sqlType="int unsigned" required="true"/>
+    <column name="nome" phpName="Nome" type="VARCHAR" size="100" required="true"/>
+    <column name="nome_curto" phpName="NomeCurto" type="VARCHAR" size="100"/>
+    <column name="ano_fundacao" phpName="AnoFundacao" type="SMALLINT" sqlType="smallint unsigned"/>
+    <column name="texto" phpName="Texto" type="VARCHAR" size="1000"/>
+    <column name="site" phpName="Site" type="VARCHAR" size="500"/>
+    <column name="redes" phpName="Redes" type="LONGVARCHAR" sqlType="json"/>
+    <column name="ativo" phpName="Ativo" type="BOOLEAN" required="true" default="true"/>
+    <foreign-key foreignTable="programa" name="equipe_permanente_programa" onDelete="RESTRICT" onUpdate="CASCADE">
+      <reference local="programa_id" foreign="programa_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="campus" name="equipe_permanente_campus_id" onDelete="RESTRICT">
+      <reference local="campus_id" foreign="campus_id"/>
+    </foreign-key>
+    <unique name="equipe_permanente_nome">
+      <unique-column name="programa_id"/>
+      <unique-column name="campus_id"/>
+      <unique-column name="nome"/>
+    </unique>
+    <index name="equipe_permanente_campus">
+      <index-column name="campus_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <!-- Who changed what in the three tables above and in the cars' links. Rows
+       are only added. tipo: instituicao, campus, equipe (a permanent team),
+       carro. registro_id: its id; a car's is "26BR/25". equipe_permanente_id:
+       the team the line is about, so that a team's page finds it. acao: criar,
+       salvar, vincular, desvincular, importar, apagar. antes and depois: the
+       whole record, without what did not exist. No foreign keys: a line
+       outlives what it talks about. -->
+  <table name="equipe_historico" idMethod="native" phpName="EquipeHistorico">
+    <column name="historico_id" phpName="HistoricoId" type="INTEGER" sqlType="int unsigned" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="tipo" phpName="Tipo" type="VARCHAR" size="12" required="true"/>
+    <column name="registro_id" phpName="RegistroId" type="VARCHAR" size="12" required="true"/>
+    <column name="equipe_permanente_id" phpName="EquipePermanenteId" type="INTEGER" sqlType="int unsigned"/>
+    <column name="acao" phpName="Acao" type="VARCHAR" size="12" required="true"/>
+    <column name="user" phpName="User" type="VARCHAR" size="255" required="true"/>
+    <column name="quando" phpName="Quando" type="TIMESTAMP" sqlType="DATETIME" required="true" defaultExpr="CURRENT_TIMESTAMP"/>
+    <column name="motivo" phpName="Motivo" type="VARCHAR" size="500"/>
+    <column name="antes" phpName="Antes" type="LONGVARCHAR" sqlType="json"/>
+    <column name="depois" phpName="Depois" type="LONGVARCHAR" sqlType="json"/>
+    <index name="equipe_historico_registro">
+      <index-column name="tipo"/>
+      <index-column name="registro_id"/>
+      <index-column name="historico_id"/>
+    </index>
+    <index name="equipe_historico_equipe">
+      <index-column name="equipe_permanente_id"/>
+      <index-column name="historico_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
     </vendor>
   </table>
 

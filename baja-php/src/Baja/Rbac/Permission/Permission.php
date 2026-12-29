@@ -82,6 +82,9 @@ enum Permission: string
      */
     case PROGRAMA_MANAGE = 'programa.manage';
 
+    /** The permanent teams of a program, the link of each car to its team, and the schools and campuses they are of (docs/equipes.md). No legacy code; added by PropelMigration_1799600100. */
+    case EQUIPE_PERMANENTE_MANAGE = 'equipe_permanente.manage';
+
     /** @return ScopeType[] the node types this permission can be asked about */
     public function appliesTo(): array
     {
@@ -94,6 +97,7 @@ enum Permission: string
             self::PREMIACAO_VIEW, self::EQUIPE_MANAGE, self::NOTIFICACAO_SEND => [ScopeType::EVENTO],
             self::ROLE_GRANT => ScopeType::cases(),
             self::ROLE_MANAGE, self::PROGRAMA_MANAGE => [ScopeType::PLATFORM],
+            self::EQUIPE_PERMANENTE_MANAGE => [ScopeType::PROGRAMA],
         };
     }
 

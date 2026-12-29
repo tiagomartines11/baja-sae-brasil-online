@@ -190,7 +190,7 @@ final class HomeTest extends RbacPageTestCase
     public function testARevokedRoleShowsNothing(): void
     {
         $this->giveDirectly($this->user('ana'), 'judge', ScopeNode::prova('96BR', 'ZZN'), revokedAt: '2099-01-02 00:00:00');
-        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false], $this->home('ana')->body);
+        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false, 'teams_program' => null], $this->home('ana')->body);
     }
 
     /** A volunteer: a forum account and no row in `user`. Empty, and not an error. */
@@ -198,7 +198,7 @@ final class HomeTest extends RbacPageTestCase
     {
         $answer = $this->ask(new Caller(9002, 'voluntaria', null), null);
         $this->assertSame(200, $answer->status);
-        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false], $answer->body);
+        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false, 'teams_program' => null], $answer->body);
         $this->assertSame(403, $this->ask(new Caller(9002, 'voluntaria', null), '96BR')->status);
     }
 

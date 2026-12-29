@@ -26,6 +26,7 @@ final class Endpoints
             ...NotificationEndpoints::all(),
             ...NotificationSendingEndpoints::all(),
             ...EventLinksEndpoints::all(),
+            ...TeamRegistryEndpoints::all(),
         ];
     }
 }

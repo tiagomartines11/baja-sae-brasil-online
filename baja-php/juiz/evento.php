@@ -2,6 +2,7 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\Equipes\TopProgram;
 use Baja\Evento\EventCode;
 use Baja\Model\EventoQuery;
 use Baja\Model\Evento;
@@ -42,6 +43,9 @@ $novo = false;
 // Set when the submitted menu is not valid JSON: nothing is saved and the
 // form is shown again with the text as typed and this message.
 $erroJson = null;
+
+// Set when the event can't change program because of its cars' permanent teams.
+$erroEquipes = null;
 
 // Every event belongs to a program (BAJAAPP-11), chosen on this form and
 // never worked out from the event code. A save without a known, active
@@ -251,6 +255,9 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             // the event alone could take it out of reach of the program's
             // own managers (BAJAAPP-115).
             die(Authorization::REFUSAL);
+        } elseif (($erroEquipes = TopProgram::problemOfMovingEvent((string) $evento->getEventoId(), (string) $programaEscolhido->getProgramaId())) !== null) {
+            // Its cars are linked to permanent teams of the program it would
+            // leave (BAJAAPP-13): said on the form, nothing is saved.
         } elseif (!$datas->valido()) {
             $erroDatas = $datas->erro;
         } elseif ($programaEscolhido->getProgramaId() !== $evento->getProgramaId()
@@ -342,6 +349,11 @@ Template::printHeader("Detalhes do Evento", false);
                 <?php if ($erroPrograma) { ?>
                 <tr>
                     <td colspan="2" style="color: red; font-weight: bold;">Evento não salvo: escolha o programa do evento e salve de novo.</td>
+                </tr>
+                <?php } ?>
+                <?php if ($erroEquipes !== null) { ?>
+                <tr>
+                    <td colspan="2" id="equipes-ligadas" style="color: red; font-weight: bold;">Evento não salvo: <?= Html::e($erroEquipes) ?>.</td>
                 </tr>
                 <?php } ?>
                 <?php if ($erroDatas !== null) { ?>

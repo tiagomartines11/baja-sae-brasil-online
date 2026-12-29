@@ -11,16 +11,21 @@ use Baja\Api\App\Endpoints;
  */
 final class AddressesTest extends AppHttpTestCase
 {
-    /** Every endpoint with every method, logged in or not: refused or not, it is JSON. New endpoints are included by themselves. */
+    /**
+     * Every address with every method, logged in or not: refused or not, it is
+     * JSON. New endpoints are included by themselves. Each address only once,
+     * though several endpoints may share it: juiz1 may only save 120 times a
+     * minute (Limits), and the tests after this one need some of them.
+     */
     public function testNoEndpointEverAnswersHtml(): void
     {
         $visitor = new \Baja\Tests\Auth\Http\Browser();
         $this->logInToTheApp($this->browser, 'juiz1');
-        foreach (Endpoints::all() as $endpoint) {
+        foreach (array_unique(array_column(Endpoints::all(), 'path')) as $address) {
             foreach (['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
                 foreach ([$visitor, $this->browser] as $browser) {
-                    $this->api($browser, $method, $endpoint->path);
-                    $this->api($browser, $method, $endpoint->path . '?nada=1');
+                    $this->api($browser, $method, $address);
+                    $this->api($browser, $method, $address . '?nada=1');
                 }
             }
         }

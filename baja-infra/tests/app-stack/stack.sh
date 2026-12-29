@@ -90,9 +90,10 @@ case "${1:-}" in
         ;;
     browser)
         shift
-        # The invented events the score screens and the config editor are tested in.
+        # The invented events the score screens, the config editor and the teams' registry are tested in.
         run_php php tests/Support/score-screens-world.php
         run_php php tests/Support/config-screens-world.php
+        run_php php tests/Support/teams-screens-world.php
         # 26BR's Almanaque, from its menu, as will be done once in production.
         run_php php scripts/importar-links-dos-menus.php --apply
         compose run --rm browser npx playwright test "$@"
