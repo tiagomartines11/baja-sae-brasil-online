@@ -7,6 +7,7 @@
 	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 	import SortHeader from './SortHeader.svelte';
+	import SortSelect from './SortSelect.svelte';
 	import { canApproveWithOthers, type RegistrationList } from '../registrationList.svelte.ts';
 	import { registrationAddress, STATE, TO_CHECK } from '../words.ts';
 
@@ -14,23 +15,12 @@
 		{ code: 'name', label: 'Nome' }, { code: 'sent', label: 'Enviado em' }, { code: 'state', label: 'Situação' }, { code: 'rank', label: 'Cargo' }, { code: 'check', label: 'Para conferir' }
 	];
 
-	const id = $props.id();
 	let { list, mayApprove }: { list: RegistrationList; mayApprove: boolean } = $props();
 	const items = $derived(list.current?.items ?? []);
 	const areAllMarked = $derived(list.canBeMarked.length > 0 && list.markedItems.length === list.canBeMarked.length);
 </script>
 
-<!-- On a phone the lines are cards, and there is no header to press. -->
-<div class="order">
-	<label for="{id}-order">Ordem</label>
-	<select id="{id}-order" class="input" value={list.sort} onchange={(event) => list.sortBy(event.currentTarget.value)}>
-		<option value="">Quem espera há mais tempo</option>
-		{#each COLUMNS as { code, label } (code)}
-			<option value={code}>{label}</option>
-			<option value="-{code}">{label}, ao contrário</option>
-		{/each}
-	</select>
-</div>
+<SortSelect {list} columns={COLUMNS} usual="Quem espera há mais tempo" />
 <table class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	<thead>
 		<tr>
@@ -115,9 +105,6 @@
 	tbody tr:hover {
 		background: var(--row-hover);
 	}
-	.order {
-		display: none;
-	}
 	.mark {
 		width: 52px;
 	}
@@ -177,12 +164,6 @@
 	}
 
 	@media (max-width: 899px) {
-		.order {
-			display: grid;
-			gap: var(--space-1);
-			margin-bottom: var(--space-3);
-			font: 600 14px/20px var(--font-data);
-		}
 		table,
 		thead,
 		tbody {

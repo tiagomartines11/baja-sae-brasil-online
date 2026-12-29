@@ -2,7 +2,9 @@
 	The people of a selection, one per line. On a phone, a small card each.
 
 	A row keeps its height when a decision changes what it says: the texts take
-	the lines there were, and the rest is there after "Atualizar a lista".
+	the lines there were, and the rest is there after "Atualizar a lista". It also
+	keeps its place, whatever the list is sorted by: the server sorts it, because it
+	has pages, and only when HR asks.
 -->
 <script lang="ts">
 	import PersonPhoto from '#lib/components/PersonPhoto.svelte';
@@ -10,6 +12,10 @@
 	import { DECISION, placeLine, RESULT, standingOf, wayOut, whyLine, type Candidate } from '../selection.ts';
 	import type { SelectionList } from '../selectionList.svelte.ts';
 	import { registrationAddress } from '../words.ts';
+	import SortHeader from './SortHeader.svelte';
+	import SortSelect from './SortSelect.svelte';
+
+	const COLUMNS = [{ code: 'name', label: 'Nome' }, { code: 'result', label: 'Resultado' }, { code: 'place', label: 'Lugar e motivo' }];
 
 	let { list, mayDecide, isOpen, onundo }: { list: SelectionList; mayDecide: boolean; /** False once it is approved: then nothing about it changes. */ isOpen: boolean; onundo: (person: Candidate) => void } = $props();
 	const items = $derived(list.current?.items ?? []);
@@ -24,6 +30,7 @@
 	const isChanged = (person: Candidate) => list.before[person.id] !== undefined;
 </script>
 
+<SortSelect {list} columns={COLUMNS} usual="A ordem da seleção" />
 <table class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	<thead>
 		<tr>
@@ -36,9 +43,7 @@
 					</label>
 				</th>
 			{/if}
-			<th class="name">Nome</th>
-			<th class="result">Resultado</th>
-			<th class="why">Lugar e motivo</th>
+			{#each COLUMNS as { code, label } (code)}<SortHeader {list} {code} {label} />{/each}
 			<th class="action"><span class="visually-hidden">Ação</span></th>
 		</tr>
 	</thead>
@@ -122,10 +127,11 @@
 	.mark {
 		width: 52px;
 	}
-	.name {
+	/* The headers are in SortHeader.svelte. */
+	thead :global(.name) {
 		width: 28%;
 	}
-	.result {
+	thead :global(.result) {
 		width: 190px;
 	}
 	.action {
@@ -202,7 +208,7 @@
 		thead tr {
 			display: block;
 		}
-		thead th:not(.mark) {
+		thead :global(th:not(.mark)) {
 			display: none;
 		}
 		thead .mark {

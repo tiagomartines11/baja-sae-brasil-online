@@ -1,6 +1,6 @@
 /** The numbers HR decides with: how many people each day takes, and what a copy or a change did. */
 import { describe, expect, it } from 'vitest';
-import { askedFor, changeLines, copyOutcome, dataOf, dataOfRole, dayTotal, everyDay, lineName, placesOn, quickChoices, roleChoices, roleOf, type DemandLine } from './demand.ts';
+import { askedFor, changeLines, copyOutcome, dataOf, dataOfRole, dayTotal, everyDay, lineName, lineValue, placesOn, quickChoices, roleChoices, roleOf, type DemandLine } from './demand.ts';
 
 const [PROJETO, FINAL] = [{ id: 1, name: 'Projeto' }, { id: 2, name: 'Final' }];
 const line = (day: string, people: number, activities = [PROJETO], change: Partial<DemandLine> = {}): DemandLine => ({
@@ -86,4 +86,28 @@ it('the history says only what changed', () => {
 	expect(said(then, { people: 8, hours: { from: '06:00', to: '19:00' } })).toEqual(['Pessoas: de 6 para 8', 'Horas: de dia normal para das 06:00 às 19:00']);
 	expect(said(then, { committee: true })).toEqual(['Cargo: de qualquer para Comitê']);
 	expect(said(then, { is_closed: true })).toEqual(['Fechada']);
+});
+
+describe('what the table of a day is sorted by', () => {
+	const ranks = [{ id: 1, name: 'Assessor' }, { id: 2, name: 'Juiz' }];
+	const value = (change: Partial<DemandLine>, column: string) => lineValue({ ranks }, line(FRI, 6, [PROJETO], change), column);
+
+	it('who may be there goes from anybody to the highest rank, and then the committee', () => {
+		// By the letters it would be Assessor, Comitê, Juiz, Qualquer.
+		const anybody = value({}, 'who');
+		const assessor = value({ rank: { id: 1, name: 'Assessor', only: true } }, 'who');
+		const judge = value({ rank: { id: 2, name: 'Juiz', only: true } }, 'who');
+		const committee = value({ committee: true }, 'who');
+		const inOrder = [anybody, assessor, judge, committee];
+		expect([...inOrder].sort((one, other) => Number(one) - Number(other))).toEqual(inOrder);
+		expect(new Set(inOrder).size).toBe(4);
+	});
+
+	it('a normal day comes before the lines with hours of their own, and no note is nothing', () => {
+		expect(value({}, 'hours')).toBe('');
+		expect(value({ hours: { from: '07:00', to: '12:00' } }, 'hours')).toBe('07:00');
+		expect(value({}, 'note')).toBeNull();
+		expect(value({ note: 'Levar trena' }, 'note')).toBe('Levar trena');
+		expect(value({}, 'people')).toBe(6);
+	});
 });

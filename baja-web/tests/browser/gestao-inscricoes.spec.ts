@@ -33,6 +33,47 @@ test('who signed up: per day, with filters, and one press away from the record',
 	await expect(page.getByRole('heading', { level: 1, name: eva })).toBeVisible();
 });
 
+/*
+ * A header sorts the whole list, on the server. Eva can only work on the last
+ * day and Fabi only on the first, but here only their names matter. The totals
+ * above the list sort in the browser, and "Todos" is always their last row.
+ */
+test('the sign-ups and the totals sorted by a header', async ({ page }, info) => {
+	await openAs(page, accountOf('gerente', info), SIGNUPS);
+	const totals = page.getByRole('region', { name: 'Competição, por dia' });
+	const roles = () => totals.locator('tbody th').allTextContents();
+	await expect(totals.getByRole('row').last()).toContainText('Todos');
+	const usual = await roles();
+	const header = totals.getByRole('columnheader', { name: 'Papel' });
+	const inOrder = [...usual].sort((one, other) => one.localeCompare(other, 'pt-BR'));
+	for (const [sorted, expected] of [['ascending', inOrder], ['descending', [...inOrder].reverse()], ['none', usual]] as const) {
+		await header.getByRole('button').click();
+		await expect(header).toHaveAttribute('aria-sort', sorted);
+		expect(await roles()).toEqual(expected);
+		await expect(totals.getByRole('row').last()).toContainText('Todos');
+	}
+
+	await page.getByLabel('Nome, apelido ou e-mail').fill(`de ${info.project.name}`);
+	await page.getByRole('button', { name: 'Buscar' }).click();
+	const list = page.locator('table[aria-busy]');
+	const names = async () => (await list.locator('tbody .name a, tbody .name strong').allTextContents()).map((name) => name.trim());
+	await expect.poll(async () => (await names()).every((name) => name.endsWith(`de ${info.project.name}`))).toBe(true);
+	const before = await names();
+	expect(before.length).toBeGreaterThan(2);
+	if (info.project.name === 'celular') {
+		// Each person is a card, so the order is chosen in a list.
+		await page.getByLabel('Ordem').selectOption('Nome, ao contrário');
+	} else {
+		// By name is the usual order already, so the first press changes nothing.
+		const byName = list.getByRole('columnheader', { name: 'Nome' });
+		await byName.getByRole('button').click();
+		await expect(byName).toHaveAttribute('aria-sort', 'ascending');
+		await byName.getByRole('button').click();
+		await expect(byName).toHaveAttribute('aria-sort', 'descending');
+	}
+	await expect.poll(names).toEqual([...before].reverse());
+});
+
 test('at the event, a seat in its committee is shown in the place of a rank', async ({ page }, info) => {
 	const heitor = `Heitor Historiado de ${info.project.name}`;
 	await openAs(page, accountOf('gerente', info), SIGNUPS);

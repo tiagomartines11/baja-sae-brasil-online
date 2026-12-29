@@ -1935,6 +1935,7 @@ paths:
                     round_state: { $ref: '#/components/schemas/InternalState' }
                     day: { type: string, format: date, description: 'Who can work at some time of this day' }
                     out_of_audience: { const: sim, description: 'By their education today, the event is not for them' }
+                sort: { enum: [name, -name, role, -role, registration, -registration, sent, -sent], description: 'The column to sort by, "-" for the other way round. Without it: by name' }
                 page: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -2985,6 +2986,7 @@ paths:
                 round: { type: integer }
                 selection: { type: integer, description: 'The run the page showed. It must be the newest' }
                 filters: { $ref: '#/components/schemas/SelectionFilters' }
+                sort: { enum: [name, -name, result, -result, place, -place], description: 'The column to sort by, "-" for the other way round. place: the day and the activity they got. Without it: as the answer says' }
                 page: { type: integer, minimum: 1, default: 1 }
       responses:
         '200':

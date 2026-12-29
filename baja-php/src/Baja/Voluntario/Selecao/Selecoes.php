@@ -14,6 +14,7 @@ use Baja\Voluntario\Candidaturas;
 use Baja\Voluntario\Datas;
 use Baja\Voluntario\EstadoCadastro;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Ordem;
 use Baja\Voluntario\Pagina;
 use Baja\Voluntario\Papel;
 use Baja\Voluntario\Publicacao;
@@ -49,6 +50,7 @@ final class Selecoes
     public const DECISOES = ['selecionar', 'concorrer', 'espera', 'nao_elegivel'];
     /** How many people of the waitlist ler() names for an empty place. */
     private const CABEM = 20;
+    private const POR_RESULTADO = "FIELD(resultado, 'selecionado', 'lista_de_espera', 'decidir', 'nao_elegivel')";
     private const RESULTADOS = ['selecionado' => EstadoCandidatura::SELECIONADO, 'lista_de_espera' => EstadoCandidatura::LISTA_DE_ESPERA, 'nao_elegivel' => EstadoCandidatura::NAO_ELEGIVEL];
 
     public function __construct(private Banco $banco, private Clock $relogio, private Entrada $entrada, private Regras $regras, private Rodadas $rodadas, private Candidaturas $candidaturas)
@@ -170,15 +172,16 @@ final class Selecoes
     }
 
     /**
-     * The people of a run: the selected, then the waitlist in order, then the others.
+     * The people of a run: the selected, then the waitlist in order, then the others. Or as they chose.
      *
      * @param array{resultado?: string, texto?: string, faixa?: string, dia?: string, atividade?: string, alterado?: string, reservado?: string} $filtros
      *        resultado: selecionado, lista_de_espera, nao_elegivel or decidir; texto: part of a name, nickname or e-mail; faixa: number of the priority, or "sem";
      *        dia: AAAA-MM-DD, counted on a line of that day; atividade: atividade_id, counted there or below; alterado, reservado: "sim"
+     * @param string $ordem nome; resultado, and inside it the waitlist's order; or lugar: the day and the activity they got, and who got none by the reason, at the end both ways. "-" before it: the other way round
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, bloqueios (what is in the way of a place, as codes: see Motor::bloqueios), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
      *         equipes_vedadas (names: HR keeps them away from these teams, and no line says which team it is about), lugares (demanda_id, dia, atividades, padrao: it is the default activity of the day), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
      */
-    public function candidatos(int $selecaoId, array $filtros, User $leitor, int $pagina = 1): Pagina
+    public function candidatos(int $selecaoId, array $filtros, User $leitor, int $pagina = 1, string $ordem = ''): Pagina
     {
         $s = $this->selecao($selecaoId);
         AcessoRodada::exigir($this->banco, (int) $s['rodada_id'], $leitor);
@@ -228,9 +231,14 @@ final class Selecoes
             )";
         $onde = implode(' AND ', $onde);
         $pagina = max(1, $pagina);
+        $semLugar = 'COALESCE(JSON_LENGTH(lugares), 0) = 0';
+        $porOrdem = Ordem::sql([
+            'nome' => 'nome {sentido}', 'resultado' => self::POR_RESULTADO . ' {sentido}, ordem {sentido}',
+            'lugar' => "$semLugar, FIELD(CAST(JSON_EXTRACT(lugares, '$[0]') AS UNSIGNED), " . self::linhasEmOrdem($s['configuracao']['demanda']) . ") {sentido}, IF($semLugar, motivo, '') {sentido}",
+        ], $ordem, self::POR_RESULTADO . ', ordem');
         $total = (int) $this->banco->valor("$com SELECT COUNT(*) FROM lista WHERE $onde", [$selecaoId, ...$valores]);
         $linhas = $this->banco->linhas(
-            "$com SELECT * FROM lista WHERE $onde ORDER BY FIELD(resultado, 'selecionado', 'lista_de_espera', 'decidir', 'nao_elegivel'), ordem, nome, candidatura_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA,
+            "$com SELECT * FROM lista WHERE $onde ORDER BY $porOrdem, nome, candidatura_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA,
             [$selecaoId, ...$valores]
         );
         $demanda = array_column($s['configuracao']['demanda'], null, 'demanda_id');
@@ -251,6 +259,13 @@ final class Selecoes
                 'alteracao' => $l['alteracao_id'] === null ? null : ['alteracao_id' => (int) $l['alteracao_id'], 'decisao' => $l['decisao'], 'motivo' => $l['porque'], 'quem' => $l['quem'], 'quando' => $l['quando']],
             ];
         }, $linhas), $total, $pagina);
+    }
+
+    /** The lines of the demand by day and activity, as numbers for FIELD(): the database has only their numbers. */
+    private static function linhasEmOrdem(array $demanda): string
+    {
+        usort($demanda, static fn(array $a, array $b): int => [$a['dia'], $a['atividades'][0]['nome'] ?? ''] <=> [$b['dia'], $b['atividades'][0]['nome'] ?? '']);
+        return implode(', ', array_map(static fn(array $l): int => (int) $l['demanda_id'], $demanda)) ?: '0';
     }
 
     /** @return array<string, mixed> resultado, ordem, motivo, bloqueios (as in candidatos()), explicacao (what the person will read), cadastro, relacao (what HR decided about their answer on teams when it ran: resultado, equipes, atividades (atividade_id); null: never asked), and "fatos": what the rules read about the person (codigo, nome, valor; null: not known) */

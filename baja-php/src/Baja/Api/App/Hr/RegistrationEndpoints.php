@@ -77,22 +77,12 @@ final class RegistrationEndpoints
             $filters[$filter] = $value;
         }
         $program = HrArea::program($request);
-        $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)), self::order($request->body['sort'] ?? ''));
+        $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)), HrArea::sort($request, self::SORT));
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
             'items' => array_map(static fn(array $i): array => RegistrationView::item($i) + ['photo' => $photos[$i['pessoa_id']] ?? null], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
-    }
-
-    /** "-name" to "-nome". */
-    private static function order(mixed $sort): string
-    {
-        if ($sort === '') {
-            return '';
-        }
-        [$minus, $column] = is_string($sort) && str_starts_with($sort, '-') ? ['-', substr($sort, 1)] : ['', $sort];
-        return $minus . (self::SORT[is_string($column) ? $column : ''] ?? throw ApiError::invalidFields(['sort' => 'Ordem desconhecida.']));
     }
 
     private static function read(HrArea $area, Request $request): array

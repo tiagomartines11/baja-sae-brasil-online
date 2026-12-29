@@ -176,10 +176,7 @@ final class AnaliseCadastros
     {
         $programaId = $this->programas->doCadastro($programaId);
         $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
-        $porOrdem = $ordem === '' ? 'enviado_em IS NULL, enviado_em' : strtr(
-            self::ORDENS[str_starts_with($ordem, '-') ? substr($ordem, 1) : $ordem] ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'Ordem desconhecida.'),
-            ['{sentido}' => str_starts_with($ordem, '-') ? 'DESC' : 'ASC']
-        );
+        $porOrdem = Ordem::sql(self::ORDENS, $ordem, 'enviado_em IS NULL, enviado_em');
         $onde = ['1 = 1'];
         $valores = [];
         foreach ($filtros as $filtro => $valor) {
