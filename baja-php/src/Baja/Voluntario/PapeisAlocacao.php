@@ -72,7 +72,7 @@ final class PapeisAlocacao
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $escolhido = $papel === null ? null : Authorization::services()->roles->byCode($papel);
             if ($papel !== null && ($escolhido === null || $escolhido->isSystem || self::onde($this->atividades($rodadaId)[$atividadeId], $escolhido) === null)) {
-                throw new Recusado(Recusado::VALOR_INVALIDO, 'Este papel não serve para esta atividade. Confira se a rodada está ligada ao evento, e a atividade à prova ou à fila.');
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'Este acesso não serve para esta atividade. Confira se a rodada está ligada ao evento, e a atividade à prova ou à fila.');
             }
             $this->registro->mudanca(Assunto::ATIVIDADE, $atividadeId, Quem::usuario($autor->getUserId()), fn() => $this->banco->executar('UPDATE voluntario_atividade SET papel_id = ? WHERE atividade_id = ?', [$escolhido?->id, $atividadeId]));
         });
@@ -126,7 +126,7 @@ final class PapeisAlocacao
         $this->banco->transacao(function () use ($rodadaId, $candidaturaId, $atividadeId, $autor): void {
             $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true);
             $destes = array_filter($this->precisam($r)[$candidaturaId] ?? [], static fn(array $p) => (int) $p[0]['atividade_id'] === $atividadeId);
-            [, $papel, $no] = reset($destes) ?: throw new Recusado(Recusado::ESTADO, 'Esta pessoa não precisa mais deste papel. Veja a lista de novo.');
+            [, $papel, $no] = reset($destes) ?: throw new Recusado(Recusado::ESTADO, 'Esta pessoa não precisa mais deste acesso. Veja a lista de novo.');
             [$ate, $impede] = $this->ate((int) $autor->getUserId(), $papel, $no);
             if ($impede !== null) { // Before making them a login.
                 throw new Recusado($ate === null ? Recusado::SEM_PERMISSAO : Recusado::ESTADO, $impede);
@@ -149,7 +149,7 @@ final class PapeisAlocacao
             $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true);
             $dado = array_column($this->dados($rodadaId), null, 'grant_id')[$grantId] ?? null;
             if ($dado === null || isset($this->precisam($r)[$candidaturaId][$dado['chave']])) {
-                throw new Recusado(Recusado::ESTADO, 'Este papel já terminou, ou a pessoa voltou a precisar dele. Veja a lista de novo.');
+                throw new Recusado(Recusado::ESTADO, 'Este acesso já terminou, ou a pessoa voltou a precisar dele. Veja a lista de novo.');
             }
             $this->pelasRegras(static fn() => Authorization::services()->granting->revoke((int) $autor->getUserId(), $grantId));
         });
@@ -259,7 +259,7 @@ final class PapeisAlocacao
         $fim = $this->banco->valor('SELECT data_fim FROM evento WHERE evento_id = ?', [$no->eventoId()]);
         $doEvento = $fim === null ? null : GrantExpiry::endAfterEvent(new DateTimeImmutable($fim, $this->relogio->now()->getTimezone()), 0);
         if ($doEvento === null) {
-            return [$this->relogio->now(), 'O evento não tem a data em que termina: preencha-a antes, porque o papel termina com ele.'];
+            return [$this->relogio->now(), 'O evento não tem a data em que termina: preencha-a antes, porque o acesso termina com ele.'];
         }
         if ($doEvento <= $this->relogio->now()) {
             return [$doEvento, 'O evento já terminou.'];
@@ -268,7 +268,7 @@ final class PapeisAlocacao
             // Asked without a date, it answers with the latest one this user may give.
             return [min($doEvento, Authorization::services()->granting->previewEnd($userId, $papel->code, $no) ?? $doEvento), null];
         } catch (GrantRefused) {
-            return [null, 'Você não pode dar este papel aqui. Peça a quem administra o evento.'];
+            return [null, 'Você não pode dar este acesso aqui. Peça a quem administra o evento.'];
         }
     }
 
@@ -282,7 +282,7 @@ final class PapeisAlocacao
         try {
             return $acao();
         } catch (GrantRefused) {
-            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não pode dar ou tirar este papel aqui. Peça a quem administra o evento.');
+            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não pode dar ou tirar este acesso aqui. Peça a quem administra o evento.');
         }
     }
 

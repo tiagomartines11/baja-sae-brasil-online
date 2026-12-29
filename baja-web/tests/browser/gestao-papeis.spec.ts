@@ -26,16 +26,16 @@ const dialog = (page: Page) => page.getByRole('dialog');
 test.beforeEach(({ page }) => slowAnswers(page));
 
 test('from what an activity needs to the role, and away again', async ({ page }, info) => {
-	await open(page, info, 'chefe', 'Papéis', 'Papéis dos juízes');
-	const [need, noMore, activities] = [section(page, 'Quem precisa de um papel'), section(page, 'Quem não precisa mais'), section(page, 'O papel de cada atividade')];
+	await open(page, info, 'chefe', 'Papéis', 'Acesso à área dos juízes');
+	const [need, noMore, activities] = [section(page, 'Quem precisa de acesso'), section(page, 'Quem não precisa mais'), section(page, 'O acesso de cada atividade')];
 	await expect(need).toContainText('Ninguém agora.');
-	const change = activities.getByRole('button', { name: /^Mudar o papel de Suspensão/ });
+	const change = activities.getByRole('button', { name: /^Mudar o acesso de Suspensão/ });
 
 	// Saying what an activity needs makes the list, and gives nothing.
 	await change.click();
-	await dialog(page).getByLabel('Papel de que precisa quem trabalha aqui').selectOption({ label: 'Juiz' });
+	await dialog(page).getByLabel('Acesso de que precisa quem trabalha aqui').selectOption({ label: 'Juiz' });
 	await dialog(page).getByRole('button', { name: 'Salvar' }).click();
-	await expect(dialog(page).getByRole('status')).toContainText('Ninguém ganhou nem perdeu um papel');
+	await expect(dialog(page).getByRole('status')).toContainText('Ninguém ganhou nem perdeu acesso');
 	await dialog(page).getByRole('button', { name: 'Pronto' }).click();
 	await expect(activities).toContainText('Juiz em Suspensão e tração');
 	await expect(need.getByRole('listitem')).toHaveCount(2);
@@ -47,7 +47,7 @@ test('from what an activity needs to the role, and away again', async ({ page },
 	await giving.click();
 	await expect(dialog(page)).toContainText(`Yara Ypê ${info.project.name}: Juiz em Suspensão e tração`);
 	await dialog(page).getByRole('button', { name: 'Dar', exact: true }).click();
-	await expect(dialog(page).getByRole('status')).toHaveText('1 papel dado.');
+	await expect(dialog(page).getByRole('status')).toHaveText('1 acesso dado.');
 	await dialog(page).getByRole('button', { name: 'Pronto' }).click();
 	await expect(need.getByRole('listitem')).toHaveCount(1);
 	await expect(need).toContainText('Zeca Zebra');
@@ -55,14 +55,14 @@ test('from what an activity needs to the role, and away again', async ({ page },
 
 	// The activity needs no role after all. Yara keeps hers until somebody takes it away.
 	await change.click();
-	await dialog(page).getByLabel('Papel de que precisa quem trabalha aqui').selectOption({ label: 'Nenhum' });
+	await dialog(page).getByLabel('Acesso de que precisa quem trabalha aqui').selectOption({ label: 'Nenhum' });
 	await dialog(page).getByRole('button', { name: 'Salvar' }).click();
 	await dialog(page).getByRole('button', { name: 'Pronto' }).click();
 	await expect(noMore.getByRole('listitem')).toContainText('Yara Ypê');
 	await noMore.getByRole('checkbox', { name: /^Marcar todos/ }).check();
-	await noMore.getByRole('button', { name: 'Tirar 1 papel' }).click();
+	await noMore.getByRole('button', { name: 'Tirar 1 acesso' }).click();
 	await dialog(page).getByRole('button', { name: 'Tirar', exact: true }).click();
-	await expect(dialog(page).getByRole('status')).toHaveText('1 papel tirado.');
+	await expect(dialog(page).getByRole('status')).toHaveText('1 acesso tirado.');
 	await dialog(page).getByRole('button', { name: 'Pronto' }).click();
 	await expect(noMore).toContainText('Ninguém agora.');
 });

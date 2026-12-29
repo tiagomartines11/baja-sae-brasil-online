@@ -969,7 +969,7 @@ A role given here **ends with the last day of the event** (`evento.data_fim`),
 and cannot be given while that is empty. If that date changes later, the roles
 already given keep the old one. Roles given in any other way are never touched.
 
-On the site: "Papéis dos juízes", in the allocation. It shows both lists, and gives
+On the site: "Acesso à área dos juízes", in the allocation. It shows both lists, and gives
 or takes away only for the people somebody marked.
 
 ### After the event
@@ -1129,8 +1129,11 @@ yet is under "ainda sem dia".
 | marcou "Outra" e não escreveu | somebody has to ask them |
 | não respondeu | the same |
 
-On the site: `/gestao/cozinha`, for whoever has the role below. It prints as one
-table. "Ver totais" of an item is not this list: it hides what few people
+**The caterer does not log in.** HR or SAE's staff open the list and send it, so no
+account is made for them. On the site: `/gestao/cozinha`, for whoever has the role
+below. "Copiar para o WhatsApp" makes a text with the event, the time it was
+copied, and for each day how many people eat and how many have each restriction,
+also those whose answer has no name yet or is missing. It also prints as one table. "Ver totais" of an item is not this list: it hides what few people
 answered, and leads here when the item is about food.
 
 ### The kitchen's names

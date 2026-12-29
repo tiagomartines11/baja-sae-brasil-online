@@ -252,12 +252,12 @@ wait in the queue and shows them, with their links.
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
 | `…/selecao/alocacao`, `…/alocacao/pessoas` | once the result is out: who works where on each day, by place and by person; changing it, and including somebody who never signed up |
 | `…/alocacao/avisos`, `…/preencher`, `…/grupos` | telling people, and their answers; filling several places at once; the WhatsApp group and the note of each activity |
-| `…/selecao/alocacao/papeis`, `…/alocacao/historico` | roles of the judge area to give or to take away; after the event, what each person did goes into their history |
+| `…/selecao/alocacao/papeis`, `…/alocacao/historico` | who gets into the judge area because of where they work, and who no longer needs to; after the event, what each person did goes into their history |
 | `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
-| `/gestao/cozinha?rodada=…`, `/gestao/cozinha/nomes?rodada=…` | what the caterer cooks, by restriction and day, with nobody's name; and who wrote what, to give it a name |
+| `/gestao/cozinha?rodada=…`, `/gestao/cozinha/nomes?rodada=…` | what the kitchen cooks, by restriction and day, with nobody's name, to print or to copy as a text for WhatsApp; and who wrote what, to give it a name |
 
-- **The kitchen is not one of HR's pages** (`KitchenPage.svelte`): the caterer has
-  one permission, often on one event, and none of HR's. So it asks the server
+- **The kitchen is not one of HR's pages** (`KitchenPage.svelte`): SAE's staff may
+  have only its permission, often on one event, and none of HR's. So it asks the server
   which lists the person may read, and has no `?prog=`. A suggested name is shown
   as a question, never as done.
 - `ManagedPage.svelte` is the frame of each: it finds out which programs the
