@@ -7,11 +7,10 @@
 #
 #  - A delete case needs something to delete. The fixture's own event, 28SU,
 #    and its two teams are shared with the other case files, so the deletes
-#    here work on rows made for them: team 9, event 28NE (made by the create
-#    case just before), queue 7 (same).
-#  - The shared 28SU rows that are changed (its title, prova ZZA's status,
-#    team 1's name) are put back at the end, so the next file sees the
-#    fixture as it was loaded.
+#    here work on rows made for them: event 28NE (made by the create case
+#    just before), queue 7 (same).
+#  - The shared 28SU rows that are changed (its title, prova ZZA's status) are
+#    put back at the end, so the next file sees the fixture as it was loaded.
 
 # Rows made here that the 28SU cleanup does not cover: the event made by the
 # create case and the one made by the clone case. Removed at the end of the
@@ -21,11 +20,6 @@ EXTRA_CLEANUP="$EXTRA_CLEANUP"'
 '
 php_in_app '
     \Propel\Runtime\Propel::getConnection()->exec("DELETE FROM evento WHERE evento_id IN (\"28NE\", \"28SE\")");
-    // Team 9, only for the delete case below.
-    $e = new \Baja\Model\Equipe();
-    $e->setEventoId("28SU"); $e->setEquipeId(9);
-    $e->setEquipe("EQUIPE PARA APAGAR"); $e->setEscola("ESCOLA"); $e->setEstado("SP");
-    $e->save();
 ' >/dev/null
 
 # --- evento.php ---------------------------------------------------------------
@@ -72,29 +66,6 @@ form_case "admin_provas.php: status toggle" "$SID_ADM" \
     'echo ProvaQuery::create()->filterByEventoId("28SU")->findOneByProvaId("ZZA")->getStatus();' \
     "act=chstatus" "prova=ZZA"
 
-# --- equipe.php ------------------------------------------------------------------
-
-# Creating team 3. The state is whether it exists: 0, then 1.
-form_case "equipe.php: Salvar (new team)" "$SID_ADM" \
-    "/$EVT/equipe.php?nova=true" "/$EVT/equipe.php?nova=true" \
-    'echo EquipeQuery::create()->filterByEventoId("28SU")->findOneByEquipeId(3) ? 1 : 0;' \
-    "act=Salvar" "equipe_id=3" "equipe=ZZ NOVA" "equipe_curto=ZZ" "escola=ESCOLA" \
-    "escola_curto=ESC" "cidade=CIDADE" "estado=SP" "presente=1"
-
-# Editing team 1. The state is its name: "EQUIPE TESTE 1", then "ZZ MUDOU".
-form_case "equipe.php: Atualizar" "$SID_ADM" \
-    "/$EVT/equipe.php?id=1" "/$EVT/equipe.php?id=1" \
-    'echo EquipeQuery::create()->filterByEventoId("28SU")->findOneByEquipeId(1)->getEquipe();' \
-    "act=Atualizar" "equipe=ZZ MUDOU" "equipe_curto=ZZ" "escola=ESCOLA DE TESTE UM" \
-    "escola_curto=ESC" "cidade=CIDADE" "estado=SP" "presente=1"
-
-# Deleting team 9, made at the top of this file. The state is whether it
-# exists: 1, then 0.
-form_case "equipe.php: Deletar Equipe" "$SID_ADM" \
-    "/$EVT/equipe.php?id=9" "/$EVT/equipe.php?id=9" \
-    'echo EquipeQuery::create()->filterByEventoId("28SU")->findOneByEquipeId(9) ? 1 : 0;' \
-    "act=Deletar Equipe"
-
 # --- clonar_evento.php -------------------------------------------------------------
 
 # Cloning 28SU, with its provas, into a new event 28SE. The state is whether
@@ -109,7 +80,4 @@ php_in_app '
     $e = EventoQuery::create()->findPk("28SU");
     $e->setTitulo("Fixture BAJAAPP-41"); $e->setSpoilers(false); $e->setDataInicio(null); $e->setDataFim("2099-12-31"); $e->save();
     \Propel\Runtime\Propel::getConnection()->exec("UPDATE prova SET status = 1 WHERE evento_id = \"28SU\" AND prova_id = \"ZZA\"");
-    $q = EquipeQuery::create()->filterByEventoId("28SU")->findOneByEquipeId(1);
-    $q->setEquipe("EQUIPE TESTE 1"); $q->save();
-    EquipeQuery::create()->filterByEventoId("28SU")->filterByEquipeId(3)->delete();
 ' >/dev/null

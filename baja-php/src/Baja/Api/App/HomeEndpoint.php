@@ -74,6 +74,8 @@ final class HomeEndpoint
             'can_configure' => $evento !== null && ConfigEndpoints::mayConfigure($user, (string) $evento->getEventoId()),
             // The same for /notificacoes/enviar and /notificacoes/enviadas.
             'can_notify' => $evento !== null && Authorization::can($user, Permission::NOTIFICACAO_SEND, ScopeNode::evento((string) $evento->getEventoId())),
+            // The same for /gestao/carros.
+            'can_manage_cars' => $evento !== null && EventCarEndpoints::mayManage($user, (string) $evento->getEventoId()),
             'teams_program' => $evento === null ? null : self::teamsProgram($user, (string) $evento->getProgramaId()),
         ];
     }

@@ -4,7 +4,7 @@ import { ApiError } from '#lib/api/client.ts';
 import { eventGroups, homeView } from './homeView';
 
 const EVENT = { id: '26BR', title: 'Baja 2026', year: 2026 };
-const NO_ROLES = { event: null, events: [], items: [], can_configure: false, can_notify: false, teams_program: null };
+const NO_ROLES = { event: null, events: [], items: [], can_configure: false, can_notify: false, can_manage_cars: false, teams_program: null };
 
 describe('homeView', () => {
 	it('waits while it does not know who is there, even if the list came first', () => {
@@ -32,7 +32,7 @@ describe('homeView', () => {
 	});
 
 	it('shows the event, also when it has no links for this person', () => {
-		expect(homeView('loggedIn', { event: EVENT, events: [EVENT], items: [], can_configure: false, can_notify: false, teams_program: null }, null).kind).toBe('event');
+		expect(homeView('loggedIn', { event: EVENT, events: [EVENT], items: [], can_configure: false, can_notify: false, can_manage_cars: false, teams_program: null }, null).kind).toBe('event');
 	});
 });
 

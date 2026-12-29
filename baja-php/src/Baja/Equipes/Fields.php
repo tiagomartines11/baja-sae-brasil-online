@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Baja\Equipes;
 
 /**
- * The rules for what is typed about a school, a campus or a team, on the
+ * The rules for what is typed about a school, a campus, a team or a car, on the
  * screens and in the import's list. Nothing typed is ever changed silently,
  * apart from spaces at the ends and repeated ones.
  */
@@ -14,6 +14,9 @@ final class Fields
     public const NETWORKS = ['instagram', 'facebook', 'youtube', 'linkedin', 'tiktok'];
 
     public const STATES = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+
+    /** What a car from abroad has in place of a state. */
+    public const ABROAD = 'EX';
 
     private const LONGEST_ADDRESS = 500;
     private const LONGEST_TEXT = 1000;
@@ -27,10 +30,13 @@ final class Fields
     /**
      * @param array<string, mixed> $typed every field of the kind, but for a
      *        campus's school_id and a team's program, which are not typed
+     * @param array<string, mixed> $stored what is there now. A field sent as it
+     *        is stored is accepted whatever it is: old cars have states such as
+     *        "S" or "T1", and marking one as present must not ask to correct them
      * @return array<string, mixed> the same, clean: null where nothing was typed
      * @throws Refused with what is wrong in each field
      */
-    public static function check(Kind $kind, array $typed): array
+    public static function check(Kind $kind, array $typed, array $stored = []): array
     {
         $rules = match ($kind) {
             Kind::SCHOOL => [
@@ -59,11 +65,26 @@ final class Fields
                 'social' => self::social(...),
                 'active' => self::yesOrNo(...),
             ],
+            Kind::CAR => [
+                'name' => self::name(100, required: true),
+                'short_name' => self::name(100),
+                'school' => self::name(100),
+                'short_school' => self::name(100),
+                'city' => self::name(100),
+                'state' => static fn(mixed $state): ?string => $state === self::ABROAD ? $state : self::state($state),
+                'team_id' => static fn(mixed $team): ?int => $team === null || (is_int($team) && $team > 0) ? $team : throw self::no('Valor inválido.'),
+                'present' => self::yesOrNo(...),
+                'disqualified' => self::yesOrNo(...),
+            ],
         };
         $clean = [];
         // A field that does not exist, or was not sent, is a mistake of the program that sent it.
         $wrong = array_fill_keys(array_merge(array_keys(array_diff_key($typed, $rules)), array_keys(array_diff_key($rules, $typed))), 'Valor inválido.');
         foreach (array_intersect_key($rules, $typed) as $field => $rule) {
+            if (array_key_exists($field, $stored) && $typed[$field] === $stored[$field]) {
+                $clean[$field] = $stored[$field];
+                continue;
+            }
             try {
                 $clean[$field] = $rule($typed[$field]);
             } catch (Refused $problem) {

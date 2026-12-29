@@ -224,6 +224,10 @@ and the rules; the pieces are:
 | `loaded.svelte.ts`, `saving.svelte.ts` | An answer to show, and one save with what the server said of it |
 | `RegistryTable.svelte` | Every table here: sorts by its headers, slides sideways on a phone |
 
+`src/lib/screens/carros/`, the cars of an event at `/gestao/carros`, is made of
+the same pieces. `cars.ts` has what it works out: what a new car starts with, and
+which numbers are in conflict.
+
 ## Entering scores, `/notas`
 
 `src/lib/screens/notas/`. [docs/notas.md](../docs/notas.md#the-app-notas)

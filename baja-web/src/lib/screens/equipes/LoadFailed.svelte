@@ -4,12 +4,25 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import { OTHER_PERSON } from '#lib/session/session.svelte.ts';
 
-	let { title, error, onretry }: { title: string; error: ApiError; onretry: () => void } = $props();
+	let {
+		title,
+		error,
+		refused = 'Você não cuida das equipes deste programa',
+		help = 'Se deveria, fale com quem organiza o programa.',
+		onretry
+	}: {
+		title: string;
+		error: ApiError;
+		/** Said to who may not open it. */
+		refused?: string;
+		help?: string;
+		onretry: () => void;
+	} = $props();
 </script>
 
 <h1>{title}</h1>
 {#if error.httpStatus === 403 && error.code !== OTHER_PERSON}
-	<Notice kind="warn" title="Você não cuida das equipes deste programa">Se deveria, fale com quem organiza o programa.</Notice>
+	<Notice kind="warn" title={refused}>{help}</Notice>
 {:else if error.httpStatus === 404}
 	<Notice kind="warn" title="Não encontrado">{error.message}</Notice>
 {:else}

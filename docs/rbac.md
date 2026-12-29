@@ -126,7 +126,7 @@ about:
 | certificado.manage | programa, evento | `certificados` (global before) |
 | premiacao.manage | evento | `admin` on the prize pages, and seeing unpublished prizes |
 | premiacao.view | evento | `<EVT>_PREMIACAO` (added in phase 3) |
-| equipe.manage | evento | `admin` on the team pages |
+| equipe.manage | evento | `admin` on the team pages. Now the event's cars in the app ([equipes.md](equipes.md)) |
 | equipe_permanente.manage | programa, one at the top | (new, BAJAAPP-13) the schools and permanent teams ([equipes.md](equipes.md)) |
 | notificacao.send | evento | `admin` on `admin_push.php`, whose place is now `/notificacoes/enviar` in the app |
 | contagem.count | prova | `<EVT>_<PROVA>_CONT` |
@@ -466,7 +466,7 @@ the prova to be in the request's event, as before.
 | `evento.php`, "Evento padrão site?" | `permissionCheck('admin')` | `admin` | programa.manage @ platform (BAJAAPP-115); otherwise ignored |
 | `clonar_evento.php` | `permissionCheck('admin')` | `admin` | evento.manage somewhere; cloning: evento.manage @ the reference event's program |
 | `ajuda_menu.php` | `permissionCheck('admin')` | `admin` | evento.manage somewhere |
-| `admin_equipes.php`, `equipe.php` | `permissionCheck('admin')` | `admin` | equipe.manage @ evento EVT |
+| the event's cars (`/api/app/cars`, `/api/app/car`); was `admin_equipes.php`, `equipe.php` | `permissionCheck('admin')` | `admin` | equipe.manage @ evento EVT |
 | `admin_provas.php`, `ajuda_prova.php`, `prova.php?nova` | `permissionCheck('admin')` | `admin` | prova.configure @ evento EVT (`prova.php?nova=true` even when `id` is sent too, BAJAAPP-115) |
 | `prova.php?id=P`, `prova_log.php`, `torneio.php` | `permissionCheck('admin')` | `admin` | prova.configure @ prova EVT/P |
 | BAJAAPP-102/103's prova settings (positions, repeated input groups) on `prova.php`, and their help on `ajuda_prova.php` / `ajuda_resultado.php` | (develop, after the switch-over began) | | the page's own check above |

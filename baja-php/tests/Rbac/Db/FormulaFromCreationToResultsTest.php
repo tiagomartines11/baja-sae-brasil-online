@@ -7,12 +7,13 @@ use Baja\Api\Resultados\Endpoint;
 use Baja\Api\Resultados\EventoEndpoint;
 use Baja\Api\Resultados\EventosEndpoint;
 use Baja\Api\Resultados\ResultadoEndpoint;
+use Baja\Equipes\Cars;
 use Baja\Rbac\Scope\ScopeNode;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
  * A Fórmula event from its creation to its published results, through the
- * same pages the organisers use (BAJAAPP-96).
+ * same pages and code the organisers use (BAJAAPP-96).
  *
  * WHY
  *
@@ -23,7 +24,7 @@ use PHPUnit\Framework\Attributes\Group;
  *
  *   1. the platform administrator creates the event 96FO in the program
  *      Fórmula SAE, and lists it;
- *   2. they add two teams, a judged event ("prova") and its results table;
+ *   2. they add two cars (as the app's screen does), a judged event ("prova") and its results table;
  *   3. a judge with a role on that prova opens the event's judge area and
  *      enters the scores;
  *   4. the public sees the table: on the results site and through the API,
@@ -93,12 +94,10 @@ final class FormulaFromCreationToResultsTest extends RbacPageTestCase
         $this->assertSame('admin_eventos.php', $created['location'], strip_tags($created['body']));
 
         // 2. What is in it.
-        foreach ([[7, 'EQUIPE INVENTADA A'], [107, 'EQUIPE INVENTADA B']] as [$number, $team]) {
-            $this->save('equipe.php', 'nova', [
-                'equipe_id' => (string) $number, 'equipe' => $team, 'equipe_curto' => 'INVENTADA', 'escola' => 'ESCOLA INVENTADA',
-                'escola_curto' => 'EI', 'cidade' => 'Cidade', 'estado' => 'SP', 'presente' => '1',
-            ]);
-        }
+        Cars::add(self::EVENT, array_map(static fn(array $car): array => [
+            'number' => $car[0], 'name' => $car[1], 'short_name' => 'INVENTADA', 'school' => 'ESCOLA INVENTADA', 'short_school' => 'EI',
+            'city' => 'Cidade', 'state' => 'SP', 'team_id' => null, 'present' => true,
+        ], [[7, 'EQUIPE INVENTADA A'], [107, 'EQUIPE INVENTADA B']]), null, 'admin');
         $this->save('prova.php', 'nova', [
             'prova_id' => 'CST', 'nome' => 'Custos',
             'params' => '{"inputs": [{"code": "NOTA", "name": "Nota", "type": "number", "precision": 2}], "pontos": {"CSTPTS": "$NOTA"}}',

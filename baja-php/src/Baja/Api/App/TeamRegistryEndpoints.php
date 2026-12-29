@@ -9,8 +9,6 @@ use Baja\Equipes\History;
 use Baja\Equipes\Kind;
 use Baja\Equipes\Lists;
 use Baja\Equipes\Manager;
-use Baja\Equipes\Records;
-use Baja\Equipes\Refused;
 use Baja\Equipes\Schools;
 use Baja\Equipes\Teams;
 use Baja\Equipes\TopProgram;
@@ -96,7 +94,7 @@ final class TeamRegistryEndpoints
     private static function saveTeam(Request $request): array
     {
         $program = self::program($request);
-        [$typed, $opened] = self::opened($request);
+        [$typed, $opened] = RegistryOutcome::opened($request);
         return self::outcome(Kind::TEAM, $request, static fn(Manager $by) => Teams::save($program, (int) $request->query['id'], $typed, $opened, $by));
     }
 
@@ -140,7 +138,7 @@ final class TeamRegistryEndpoints
     private static function saveSchool(Request $request): array
     {
         self::program($request);
-        [$typed, $opened] = self::opened($request);
+        [$typed, $opened] = RegistryOutcome::opened($request);
         return self::outcome(Kind::SCHOOL, $request, static fn(Manager $by) => Schools::save((int) $request->query['id'], $typed, $opened, $by));
     }
 
@@ -162,7 +160,7 @@ final class TeamRegistryEndpoints
     private static function saveCampus(Request $request): array
     {
         self::program($request);
-        [$typed, $opened] = self::opened($request);
+        [$typed, $opened] = RegistryOutcome::opened($request);
         return self::outcome(Kind::CAMPUS, $request, static fn(Manager $by) => Schools::saveCampus((int) $request->query['id'], $typed, $opened, $by));
     }
 
@@ -191,46 +189,12 @@ final class TeamRegistryEndpoints
         );
     }
 
-    /** @return array{0: array<string, mixed>, 1: string} the fields sent, and the version of the record on the person's screen */
-    private static function opened(Request $request): array
-    {
-        $version = $request->body['version'] ?? null;
-        if (!is_string($version) || preg_match('/^[0-9a-f]{16}$/D', $version) !== 1) {
-            throw ApiError::invalidFields(['version' => 'Valor inválido.']);
-        }
-        return [array_diff_key($request->body, ['version' => 0]), $version];
-    }
-
     /**
-     * @param callable(Manager): (int|string|null) $change the id of what it created, or the new version of what it saved
+     * @param callable(Manager): (int|string|null) $change
      * @return array<string, mixed> schema TeamRegistryOutcome
      */
     private static function outcome(Kind $kind, Request $request, callable $change): array
     {
-        try {
-            $result = $change(self::manager($request));
-            return self::answer('done', id: is_int($result) ? $result : null, version: is_string($result) ? $result : null);
-        } catch (Refused $refused) {
-            return match ($refused->reason) {
-                Refused::INVALID => throw ApiError::invalidFields($refused->fields),
-                Refused::NOT_FOUND => throw ApiError::notFound($refused->getMessage()),
-                Refused::NOT_ALLOWED => throw new ApiError(403, ApiError::FORBIDDEN, $refused->getMessage()),
-                Refused::RULE => self::answer('refused', message: $refused->getMessage()),
-                Refused::CONFLICT => self::answer('conflict', message: $refused->getMessage(), conflict: $refused->stored === null ? null : [
-                    // Sent back with the next save, which then goes over it on purpose.
-                    'version' => Records::version($refused->stored),
-                    'differences' => array_map(
-                        static fn(array $change): array => ['field' => $change['field'], 'stored' => $change['before']],
-                        History::changes($kind, $refused->stored, array_merge($refused->stored, array_intersect_key($request->body, $refused->stored)))
-                    ),
-                ]),
-            };
-        }
-    }
-
-    /** @return array<string, mixed> schema TeamRegistryOutcome */
-    private static function answer(string $outcome, ?int $id = null, ?string $version = null, ?string $message = null, ?array $conflict = null): array
-    {
-        return ['outcome' => $outcome, 'id' => $id, 'version' => $version, 'message' => $message, 'conflict' => $conflict];
+        return RegistryOutcome::of($kind, $request->body, static fn(): int|string|null => $change(self::manager($request)));
     }
 }

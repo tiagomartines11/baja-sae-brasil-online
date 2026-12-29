@@ -362,6 +362,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/cars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cars of an event, and what a new one can start from */
+        get: operations["getEventCars"];
+        put?: never;
+        /**
+         * Add one or many cars, all or none
+         * @description What is wrong comes in "fields" with the place of the car in the list, from 0: "3.number" is the number of the fourth.
+         */
+        post: operations["addCars"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/cars/repeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cars of another event, ready to be added to this one */
+        get: operations["getCarsToRepeat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/car": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One car of an event and its history */
+        get: operations["getCar"];
+        /**
+         * Change a car, or its team
+         * @description In a finished event it takes a reason (422 in "fields" without one), unless only the team changes.
+         */
+        put: operations["saveCar"];
+        post?: never;
+        /**
+         * Delete a car that has nothing in the event
+         * @description "refused", saying what it has, for a car with scores, bracket matches, queue numbers or laps. There is no way around it: mark it as absent.
+         */
+        delete: operations["deleteCar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/school": {
         parameters: {
             query?: never;
@@ -1716,8 +1779,11 @@ export interface components {
                 after: string | null;
             }[];
         };
-        /** @enum {unknown} */
-        TeamRegistryField: "name" | "short_name" | "initials" | "site" | "active" | "school_id" | "city" | "state" | "country" | "program" | "campus_id" | "founded" | "text" | "social";
+        /**
+         * @description school, short_school, team_id, present and disqualified are of a car
+         * @enum {unknown}
+         */
+        TeamRegistryField: "name" | "short_name" | "initials" | "site" | "active" | "school_id" | "city" | "state" | "country" | "program" | "campus_id" | "founded" | "text" | "social" | "school" | "short_school" | "team_id" | "present" | "disqualified";
         TeamPage: {
             program: components["schemas"]["TeamProgram"];
             schools: components["schemas"]["School"][];
@@ -1726,6 +1792,142 @@ export interface components {
             cars: components["schemas"]["TeamCar"][];
             /** @description The newest first */
             history: components["schemas"]["TeamHistoryLine"][];
+        };
+        /** @description A car as it is in the event */
+        EventCar: {
+            number: number;
+            version: components["schemas"]["ConfigVersionId"];
+            name: string | null;
+            /** @description For the live broadcast */
+            short_name: string | null;
+            school: string | null;
+            /** @description For the live broadcast */
+            short_school: string | null;
+            city: string | null;
+            /** @description The UF, or EX for one from abroad. Old cars may have something else */
+            state: string | null;
+            /** @description Its permanent team */
+            team_id: number | null;
+            present: boolean;
+            disqualified: boolean;
+        };
+        NewCar: {
+            /** @description From 1 to 999 and free in the event */
+            number: number;
+            name: string;
+            /** @description For the live broadcast */
+            short_name: string | null;
+            school: string | null;
+            /** @description For the live broadcast */
+            short_school: string | null;
+            city: string | null;
+            /** @description The UF, or EX for one from abroad. Old cars may have something else */
+            state: string | null;
+            /** @description Its permanent team */
+            team_id: number | null;
+            present: boolean;
+        };
+        CarsToAdd: {
+            cars: components["schemas"]["NewCar"][];
+            /** @description Why, which a finished event asks for */
+            reason: string | null;
+        };
+        CarSave: {
+            name: string | null;
+            /** @description For the live broadcast */
+            short_name: string | null;
+            school: string | null;
+            /** @description For the live broadcast */
+            short_school: string | null;
+            city: string | null;
+            /** @description The UF, or EX for one from abroad. Old cars may have something else */
+            state: string | null;
+            /** @description Its permanent team */
+            team_id: number | null;
+            present: boolean;
+            disqualified: boolean;
+            version: components["schemas"]["ConfigVersionId"];
+            /** @description Why, which a finished event asks for */
+            reason: string | null;
+        };
+        CarDelete: {
+            /** @description Why, which a finished event asks for */
+            reason: string | null;
+        };
+        /** @description What a new car can start from. The state is the campus's, when the car has a team */
+        FilledCar: {
+            /** @description Where it was so; null when made from the registry */
+            event: string | null;
+            number: number | null;
+            name: string | null;
+            /** @description For the live broadcast */
+            short_name: string | null;
+            school: string | null;
+            /** @description For the live broadcast */
+            short_school: string | null;
+            city: string | null;
+            /** @description The UF, or EX for one from abroad. Old cars may have something else */
+            state: string | null;
+            /** @description Its permanent team */
+            team_id: number | null;
+        };
+        /** @description A permanent team, to add a car of */
+        CarTeam: {
+            id: number;
+            name: string;
+            active: boolean;
+            school: string;
+            /** @description Null when the school has only one */
+            campus: string | null;
+            city: string | null;
+            /** @description Those of its last event, never this one */
+            last_cars: components["schemas"]["FilledCar"][];
+        };
+        EventCars: {
+            event: {
+                id: string;
+                title: string;
+                year: number | null;
+                /** @description A change then asks for a reason */
+                finished: boolean;
+            };
+            program: components["schemas"]["TeamProgram"];
+            /** @description By number */
+            cars: components["schemas"]["EventCar"][];
+            /** @description By name */
+            teams: components["schemas"]["CarTeam"][];
+            /** @description The events whose cars can be repeated here, the latest first */
+            sources: {
+                id: string;
+                title: string;
+                year: number | null;
+                cars: number;
+            }[];
+            /** @description Whether they manage the program's permanent teams */
+            can_create_teams: boolean;
+        };
+        EventCarPage: {
+            car: components["schemas"]["EventCar"];
+            /** @description What it has in the event, in Portuguese. Empty: it can be deleted */
+            kept_by: string[];
+            /** @description The newest first */
+            history: components["schemas"]["CarHistoryLine"][];
+        };
+        CarHistoryLine: {
+            id: number;
+            /** @enum {unknown} */
+            action: "criar" | "salvar" | "apagar" | "vincular" | "desvincular" | "importar";
+            username: string;
+            at: components["schemas"]["LocalTime"];
+            reason: string | null;
+            /** @description With vincular, desvincular and importar, the team, as it was called then */
+            team: string | null;
+            /** @description With salvar, what was different */
+            changes: {
+                field: components["schemas"]["TeamRegistryField"];
+                before: string | null;
+                after: string | null;
+            }[];
         };
         TeamRegistryOutcome: {
             /** @enum {unknown} */
@@ -1963,6 +2165,8 @@ export interface operations {
                         can_configure: boolean;
                         /** @description Whether they may send notifications about "event" */
                         can_notify: boolean;
+                        /** @description Whether they manage the cars of "event" (/gestao/carros?evt=...) */
+                        can_manage_cars: boolean;
                         /** @description The program whose permanent teams they manage (/gestao/equipes?prog=...), when "event" is of it */
                         teams_program: string | null;
                     };
@@ -2630,6 +2834,175 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CarLink"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventCars: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventCars"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addCars: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CarsToAdd"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCarsToRepeat: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description One of "sources"; 404 for any other */
+                from: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cars, by number */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cars: components["schemas"]["FilledCar"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCar: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description Its number in the event */
+                car: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The car */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventCarPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveCar: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description Its number in the event */
+                car: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CarSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteCar: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description Its number in the event */
+                car: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CarDelete"];
             };
         };
         responses: {
