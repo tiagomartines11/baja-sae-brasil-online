@@ -11,17 +11,28 @@ declare(strict_types=1);
  * signed up for the first one, and it closed. Its competition has a demand of
  * 3 lines, two activities people can choose, and items to be asked.
  *
- * Copied from it, two events in draft, years from now: "Abertura de celular
- * 2099" has all it needs to open; "Montagem de celular 2099" does not, because
- * the competition of its second sign-up has no "Confirmar presença".
+ * And two events in draft. "Abertura de celular 2026" has all it needs to open,
+ * 20 days from now. "Montagem de celular 2099" is copied from the first one,
+ * years from now, and the competition of its second sign-up has no "Confirmar
+ * presença".
+ *
+ * A test opens "Abertura". HR's other pages open on the newest event that is
+ * not a draft, so it has to be older than the event of the other tests: it is
+ * loaded with them, and not copied.
  */
 
 return [
     /** What the loader needs to know, made from the model of the others. @param list<array<string, mixed>> $rounds the competition and the reports @param array<string, mixed> $like @return list<array<string, mixed>> */
-    'campaigns' => static fn(string $device, array $rounds, array $like): array => array_map(
-        static fn(string $code, string $name, string $audience): array => ['codigo' => "teste-preparo-$device$code", 'nome' => "Preparo de $device 2026, $name", 'evento_nome' => "Preparo de $device 2026", 'publico' => $audience, 'rodadas' => $rounds] + $like,
-        ['', '-comissarios'], ['graduados', 'comissários'], ['formados', 'nao_formados']
-    ),
+    'campaigns' => static function (string $device, array $rounds, array $like) use ($day): array {
+        $signUps = static fn(string $event, string $code, array $more): array => array_map(
+            static fn(string $end, string $name, string $audience): array => ['codigo' => "teste-$code-$device$end", 'nome' => "$event, $name", 'evento_nome' => $event, 'publico' => $audience, 'rodadas' => $rounds] + $more + $like,
+            ['', '-comissarios'], ['graduados', 'comissários'], ['formados', 'nao_formados']
+        );
+        return [
+            ...$signUps("Preparo de $device 2026", 'preparo', []),
+            ...$signUps("Abertura de $device 2026", 'abertura', ['estado' => 'rascunho', 'abre_em' => $day('+20 days') . ' 09:00:00', 'fecha_em' => $day('+30 days') . ' 23:59:59']),
+        ];
+    },
 
     /** @param array<string, mixed> $helpers what seed-volunteers.php makes people with */
     'people' => static function (string $device, array $helpers) use ($s, $db, $day, $firstDay, $lastDay): void {
@@ -43,14 +54,12 @@ return [
             $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $campaign]);
         }
         $later = static fn(?string $when): ?string => $when === null ? null : (new DateTimeImmutable($when))->modify('+70 years')->format(strlen($when) > 10 ? 'Y-m-d H:i:s' : 'Y-m-d');
-        foreach (['Abertura', 'Montagem'] as $what) {
-            $event = "$what de $device 2099";
-            $s->copiaEvento->criar($event, array_map(static fn(array $c): array => [
-                'campanha_id' => $c['campanha_id'], 'nome' => $event . strrchr($c['nome'], ','), 'abre_em' => $later($c['abre_em']), 'fecha_em' => $later($c['fecha_em']),
-                'rodadas' => array_map(static fn(array $r): array => ['inicio' => $later($r['inicio']), 'fim' => $later($r['fim'])], array_column($c['rodadas'], null, 'rodada_id')),
-                'prazos' => array_map($later, array_column(array_merge(...array_column($c['rodadas'], 'itens')), 'prazo', 'item_id')),
-            ], $s->copiaEvento->previa($s->campanhas->id("teste-preparo-$device"), $hr)['campanhas']), true, $hr);
-        }
-        $db->executar("DELETE i FROM voluntario_item i JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id) WHERE i.tipo = 'confirmacao' AND r.conclusao = 'presenca' AND c.nome = ?", ["Montagem de $device 2099, comissários"]);
+        $event = "Montagem de $device 2099";
+        $s->copiaEvento->criar($event, array_map(static fn(array $c): array => [
+            'campanha_id' => $c['campanha_id'], 'nome' => $event . strrchr($c['nome'], ','), 'abre_em' => $later($c['abre_em']), 'fecha_em' => $later($c['fecha_em']),
+            'rodadas' => array_map(static fn(array $r): array => ['inicio' => $later($r['inicio']), 'fim' => $later($r['fim'])], array_column($c['rodadas'], null, 'rodada_id')),
+            'prazos' => array_map($later, array_column(array_merge(...array_column($c['rodadas'], 'itens')), 'prazo', 'item_id')),
+        ], $s->copiaEvento->previa($s->campanhas->id("teste-preparo-$device"), $hr)['campanhas']), true, $hr);
+        $db->executar("DELETE i FROM voluntario_item i JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id) WHERE i.tipo = 'confirmacao' AND r.conclusao = 'presenca' AND c.nome = ?", ["$event, comissários"]);
     },
 ];

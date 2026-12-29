@@ -7,7 +7,7 @@
  *
  * WHERE. Each device has an event of its own (seed-setup.php): "Preparo de
  * celular 2026", with two sign-ups, for graduates and for students, where two
- * people signed up; and two in draft, "Abertura de celular 2099" and "Montagem
+ * people signed up; and two in draft, "Abertura de celular 2026" and "Montagem
  * de celular 2099". The first test copies the one of 2026, so the others only
  * look at it, and save nothing there.
  */
@@ -70,12 +70,12 @@ test('a new event from the one before, without a file', async ({ page }, info) =
 });
 
 test('opening before the date says when it opens, and closing says who is left out', async ({ page }, info) => {
-	const event = `Abertura de ${info.project.name} 2099`;
+	const event = `Abertura de ${info.project.name} 2026`;
 	await openEvent(page, accountOf('rh', info), event);
 	const graduates = signUp(page, `${event}, graduados`);
 	await graduates.getByRole('button', { name: 'Abrir as inscrições' }).click();
 	const dialog = page.getByRole('dialog');
-	// Its date is years away. Without this, HR would think that people can sign up already.
+	// Its date is weeks away. Without this, HR would think that people can sign up already.
 	await expect(dialog).toContainText(/Abrem sozinhas em .* às .* Até lá ninguém consegue se inscrever/);
 	await dialog.getByRole('button', { name: 'Abrir' }).click();
 	await expect(dialog).toContainText('Pronto. As inscrições foram abertas.');
