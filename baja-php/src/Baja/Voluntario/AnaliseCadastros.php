@@ -248,7 +248,7 @@ final class AnaliseCadastros
      * One registration, for the page where HR decides.
      *
      * @return array<string, mixed> what listar() gives, and: cpf_mascarado, dados (Pessoas::dados), emails, formacoes, vinculos, areas,
-     *         historico (historico_id, da_pessoa: they wrote it, else HistoricoRh corrects it; evento, evento_codigo: null for one that is not in the system, ano, dia, atividade, atividade_catalogo_id, certeza, resultado; apontamento: what they say is wrong, waiting for HistoricoProprio::responder(), or null: apontamento_id, texto, quando),
+     *         historico (historico_id, da_pessoa: they wrote it, else HistoricoRh corrects it; evento, evento_codigo: null for one that is not in the system, ano, dia, atividade, atividade_texto: what they wrote it was, atividade_catalogo_id, certeza, resultado; apontamento: what they say is wrong, waiting for HistoricoProprio::responder(), or null: apontamento_id, texto, quando),
      *         faltas (as in Voluntariado::situacao), corrigir ("card.field" => what is wrong on file), motivacao, nome_mudou (antes, depois, quando; or null),
      *         identidade (meio, em, por; null when it was not checked), respostas (always null: there is no registration form any more),
      *         comites (the seats they have today: comite, funcao, programa_id, abrangencia, inicio, fim),
@@ -276,7 +276,7 @@ final class AnaliseCadastros
                 'historico_id' => (int) $h['historico_id'], 'da_pessoa' => (bool) $h['da_pessoa'], 'evento' => NomeEvento::de($h, $h['evento_texto'] ?? $h['evento_codigo']),
                 'apontamento' => $h['apontamento_id'] === null ? null : ['apontamento_id' => (int) $h['apontamento_id'], 'texto' => $h['texto'], 'quando' => $h['quando']],
             ] + array_diff_key($h, ['apontamento_id' => 0, 'texto' => 0, 'quando' => 0, 'titulo' => 0, 'nome' => 0, 'evento_texto' => 0]), $this->banco->linhas(
-                "SELECT h.historico_id, h.da_pessoa, h.ano, h.dia, h.evento_id AS evento_codigo, e.titulo, e.nome, h.evento_texto, a.atividade_catalogo_id, a.nome AS atividade, h.certeza, h.resultado, p.apontamento_id, p.texto, p.criado_em AS quando FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id)
+                "SELECT h.historico_id, h.da_pessoa, h.ano, h.dia, h.evento_id AS evento_codigo, e.titulo, e.nome, h.evento_texto, a.atividade_catalogo_id, a.nome AS atividade, h.atividade_texto, h.certeza, h.resultado, p.apontamento_id, p.texto, p.criado_em AS quando FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id)
                  LEFT JOIN evento e ON e.evento_id = h.evento_id LEFT JOIN voluntario_historico c ON c.substitui_id = h.historico_id
                  LEFT JOIN voluntario_historico_apontamento p ON p.historico_id = h.historico_id AND p.respondido_em IS NULL
                  WHERE c.historico_id IS NULL AND h.tipo = 'fato' AND h.pessoa_id IN ($em) ORDER BY h.ano DESC, h.dia, h.historico_id",

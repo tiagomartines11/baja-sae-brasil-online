@@ -35,14 +35,17 @@ final class Historico
     public const CERTEZAS = [self::DECLARADO, self::ALOCADO, self::CONFIRMADO];
     public const RESULTADOS = ['entregue', 'entregue_atrasado', 'nao_entregue', 'presente', 'ausente'];
 
-    private const CAMPOS = ['atividade_catalogo_id', 'certeza', 'evento_id', 'evento_texto', 'ano', 'dia', 'rodada_id', 'resultado'];
+    /** How long the answer to "Qual?" may be (atividade_texto). */
+    public const QUAL_ATE = 100;
+
+    private const CAMPOS = ['atividade_catalogo_id', 'atividade_texto', 'certeza', 'evento_id', 'evento_texto', 'ano', 'dia', 'rodada_id', 'resultado'];
 
     public function __construct(private Banco $banco, private Clock $relogio, private Cadastros $cadastros)
     {
     }
 
     /**
-     * @param array<string, mixed> $fato atividade_catalogo_id, certeza and ano (of the event); evento_id or evento_texto; dia, rodada_id, resultado if known
+     * @param array<string, mixed> $fato atividade_catalogo_id, certeza and ano (of the event); evento_id or evento_texto; dia, rodada_id, resultado if known; atividade_texto: what it was, for an activity of the catalogue with pede_qual
      * @param bool $daPessoa they wrote it on their own page (HistoricoProprio)
      */
     public function registrar(int $pessoaId, array $fato, ?int $autorId, bool $daPessoa = false): int
@@ -58,9 +61,10 @@ final class Historico
     public function importar(int $pessoaId, array $fato, int $importacaoId, ?int $autorId): Gravacao
     {
         $fato = self::validar($fato);
+        // No import writes atividade_texto. With it in the fingerprint, what was imported before it existed would come in again.
         // It may have been imported on another record of the same person, before the two were joined.
         $chaves = array_map(
-            static fn(int $id) => hash('sha256', json_encode([$id, array_diff_key($fato, ['resultado' => 0])], JSON_THROW_ON_ERROR)),
+            static fn(int $id) => hash('sha256', json_encode([$id, array_diff_key($fato, ['resultado' => 0, 'atividade_texto' => 0])], JSON_THROW_ON_ERROR)),
             array_unique([$pessoaId, ...(new Pessoas($this->banco, $this->relogio))->registros($pessoaId)])
         );
         $atuais = $this->banco->linhas(
@@ -84,7 +88,8 @@ final class Historico
     /** It did not happen, and nothing takes its place. */
     public function anular(int $historicoId, string $motivo, ?int $autorId, bool $daPessoa = false): int
     {
-        return $this->substituir($historicoId, [], 'anulacao', $motivo, $autorId, $daPessoa);
+        // What the person wrote is not needed to say that it did not happen.
+        return $this->substituir($historicoId, ['atividade_texto' => null], 'anulacao', $motivo, $autorId, $daPessoa);
     }
 
     /**
@@ -220,6 +225,7 @@ final class Historico
         $erro = match (true) {
             count($fato) !== count(self::CAMPOS) => 'Campo desconhecido no histórico.',
             !is_int($fato['atividade_catalogo_id']) => 'Falta a atividade.',
+            $fato['atividade_texto'] !== null && (!is_string($fato['atividade_texto']) || trim($fato['atividade_texto']) === '' || mb_strlen($fato['atividade_texto']) > self::QUAL_ATE) => 'Escreva qual foi a atividade, com até ' . self::QUAL_ATE . ' letras.',
             !in_array($fato['certeza'], self::CERTEZAS, true) => 'Nível de certeza desconhecido.',
             $fato['resultado'] !== null && !in_array($fato['resultado'], self::RESULTADOS, true) => 'Resultado desconhecido.',
             ($fato['evento_id'] === null) === (trim((string) $fato['evento_texto']) === '') => 'Diga em qual evento, pelo código ou pelo nome.',

@@ -105,6 +105,24 @@ final class HistoryTest extends VolunteerApiTestCase
         $this->assertSame([], $this->facts($this->ana));
     }
 
+    /**
+     * "Outra atividade" asks "Qual?". The options say which activities ask, and
+     * what is wrong with the text has the number of the activity, because two
+     * of them may ask at once.
+     */
+    public function testOutraAtividadeAsksWhich(): void
+    {
+        [$other] = array_values(array_filter($this->get($this->ana, self::HISTORY . '/options')->body['activities'], static fn(array $a): bool => $a['asks_which']));
+        $refused = $this->add($this->ana, ['activities' => [$other['id']]]);
+        $this->assertRefused(422, 'invalid_fields', $refused);
+        $this->assertSame(["detail_{$other['id']}" => 'Escreva qual foi a atividade.'], $refused->body['fields']);
+
+        [$fact] = $this->add($this->ana, ['activities' => [$other['id']], 'details' => [(string) $other['id'] => 'Montagem']])->body['card']['data']['facts'];
+        $this->assertSame(['Outra atividade', 'Montagem'], [$fact['activity'], $fact['detail']]);
+        [$fact] = $this->ask('PUT', $this->ana, self::HISTORY, ['id' => $fact['id'], 'event' => '96ZX', 'event_text' => null, 'year' => null, 'activity' => $this->final])->body['card']['data']['facts'];
+        $this->assertNull($fact['detail']);
+    }
+
     /** Somebody else's, one of ours and one that does not exist: the same answer for the three, and nothing changes. */
     public function testOnlyWhatTheyWroteThemselves(): void
     {

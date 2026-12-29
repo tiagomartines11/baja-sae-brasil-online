@@ -146,7 +146,7 @@ final class RascunhosTest extends InscricaoDbTestCase
     {
         $this->inscrever($this->ana, ['saude' => self::SAUDE]);
         foreach ($this->arquivo['textos'] as &$texto) {
-            $texto['versao'] = $texto['codigo'] === 'consentimento-alimentar' ? '3' : $texto['versao'];
+            $texto['versao'] = $texto['codigo'] === 'consentimento-alimentar' ? '4' : $texto['versao'];
         }
         $this->carregar($this->arquivo);
         $this->assertSame([], $this->tela()['guardadas']);

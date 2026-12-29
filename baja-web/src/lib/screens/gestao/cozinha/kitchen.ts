@@ -6,6 +6,8 @@
  * browser: closing the page is enough to forget it.
  */
 import type { components } from '#lib/api/app-api.d.ts';
+import { sortRows } from '#lib/components/sorting.svelte.ts';
+import { dayLabel } from '#lib/screens/voluntarios/dates.ts';
 
 type Schemas = components['schemas'];
 export type Kitchens = Schemas['Kitchens'];
@@ -18,6 +20,16 @@ export type KitchenText = KitchenPerson['texts'][number];
 
 export const API = '/manage/volunteers/kitchen';
 
+/** The columns: the name, and then the same as in Row's cells. */
+export function kitchenColumns({ days, everybody }: KitchenList): { code: string; label: string }[] {
+	return [
+		{ code: 'name', label: 'Restrição' },
+		{ code: 'people', label: 'Pessoas' },
+		...days.map((day) => ({ code: `day-${day}`, label: dayLabel(day) })),
+		...(everybody.no_day > 0 ? [{ code: 'no-day', label: 'Ainda sem dia' }] : [])
+	];
+}
+
 export interface Row {
 	key: string;
 	name: string;
@@ -26,21 +38,27 @@ export interface Row {
 }
 
 /**
- * The caterer's table. People nobody knows how to feed yet are rows like the
+ * The kitchen's table. People nobody knows how to feed yet are rows like the
  * others, also with zero: a zero says that nobody was forgotten.
+ *
+ * @param sort the chosen column, by its code in kitchenColumns(). Each of the two
+ *   groups is sorted by itself: whom we do not know about never gets lost among
+ *   the restrictions. "everybody" is the total, and stays at the end
  */
-export function kitchenTable(list: KitchenList): { hasNoDay: boolean; everybody: Row; restrictions: Row[]; unknown: Row[] } {
+export function kitchenTable(list: KitchenList, sort = ''): { hasNoDay: boolean; everybody: Row; restrictions: Row[]; unknown: Row[] } {
 	const hasNoDay = list.everybody.no_day > 0;
 	const row = (key: string, name: string, { people, days, no_day }: KitchenCount): Row => ({ key, name, cells: [people, ...days, ...(hasNoDay ? [no_day] : [])] });
+	const codes = kitchenColumns(list).map(({ code }) => code);
+	const inOrder = (rows: Row[]) => sortRows(rows, sort, ({ name, cells }, column) => (column === 'name' ? name : cells[codes.indexOf(column) - 1]));
 	return {
 		hasNoDay,
 		everybody: row('everybody', 'Todas as pessoas', list.everybody),
-		restrictions: list.restrictions.map(({ name, count }) => row(name, name, count)),
-		unknown: [
+		restrictions: inOrder(list.restrictions.map(({ name, count }) => row(name, name, count))),
+		unknown: inOrder([
 			row('unnamed', 'Escreveu algo que a organização ainda vai conferir', list.unnamed),
 			row('untold', 'Marcou “Outra” e não escreveu qual', list.untold),
 			row('silent', 'Não respondeu', list.silent)
-		]
+		])
 	};
 }
 

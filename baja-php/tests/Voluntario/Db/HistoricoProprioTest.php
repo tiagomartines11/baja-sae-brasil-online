@@ -99,6 +99,63 @@ final class HistoricoProprioTest extends InscricaoDbTestCase
         $this->assertCount(2, $this->ler()['fatos']);
     }
 
+    /**
+     * "Outra atividade" says nothing by itself, so it asks "Qual?". Ana ticks it
+     * together with Projeto: without the answer nothing is saved, and Projeto
+     * asks for nothing.
+     *
+     * Then the catalogue is changed, as if somebody had taken the setting out of
+     * the JSON file: the same activity asks no more. So it is the setting that
+     * counts, and not the name of the activity.
+     */
+    public function testOutraAtividadeAsksWhich(): void
+    {
+        $outra = (int) $this->banco->valor("SELECT atividade_catalogo_id FROM atividade_catalogo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'outra'");
+        $this->assertSame([$outra], array_values(array_column(array_filter($this->s->historicoProprio->opcoes('ZZEXEMPLO')['atividades'], static fn(array $a) => $a['pede_qual']), 'atividade_catalogo_id')));
+        $duas = fn(mixed $quais) => $this->s->historicoProprio->adicionar($this->ana, 'ZZEXEMPLO', ['evento' => '96ZX', 'atividades' => [$this->projeto, $outra], 'quais' => $quais]);
+        // Nothing, only spaces, too long, something that is not a text, and a text about another activity.
+        foreach ([null, [$outra => '   '], [$outra => str_repeat('á', 101)], [$outra => ['x']], 'texto', [$this->projeto => 'Montagem']] as $ruim) {
+            $this->assertSame(["qual_$outra"], array_keys($this->errosDe(fn() => $duas($ruim))), (string) json_encode($ruim));
+        }
+        $this->assertSame([], $this->ler()['fatos'], 'All or nothing.');
+
+        $duas([$outra => ' Montagem  das tendas ', $this->projeto => 'ninguém pediu']);
+        $this->assertEqualsCanonicalizing([['Projeto', null], ['Outra atividade', 'Montagem das tendas']], array_map(static fn(array $f) => [$f['atividade'], $f['atividade_texto']], $this->ler()['fatos']));
+
+        // She corrects the line: first the text, and then it was Final, which has no text.
+        $linha = array_column($this->ler()['fatos'], 'historico_id', 'atividade')['Outra atividade'];
+        $corrigir = fn(int $linha, int $atividade, array $quais) => $this->s->historicoProprio->corrigir($this->ana, 'ZZEXEMPLO', $linha, ['evento' => '96ZX', 'atividade' => $atividade, 'quais' => $quais]);
+        $this->assertSame(["qual_$outra"], array_keys($this->errosDe(fn() => $corrigir($linha, $outra, []))));
+        $linha = $corrigir($linha, $outra, [$outra => 'Rádio']);
+        $this->assertSame('Rádio', array_column($this->ler()['fatos'], 'atividade_texto', 'atividade')['Outra atividade']);
+        $corrigir($linha, $this->final, []);
+        $this->assertNull(array_column($this->ler()['fatos'], 'atividade_texto', 'atividade')['Final']);
+
+        $this->s->cadastros->salvar('atividade_catalogo', 'ZZEXEMPLO', 'outra', ['nome' => 'Outra atividade', 'pede_qual' => false], null);
+        $duasOutra = $this->s->historicoProprio->adicionar($this->ana, 'ZZEXEMPLO', ['evento_texto' => 'Regional Sul', 'ano' => 2001, 'atividades' => [$outra]]);
+        $this->assertCount(1, $duasOutra);
+    }
+
+    /**
+     * What she wrote is about her: it is in the copy of her data, and it is
+     * gone when she is erased.
+     *
+     * When she only takes the line out, the row that cancels it does not repeat
+     * her words.
+     */
+    public function testWhatSheWroteIsHerData(): void
+    {
+        $outra = (int) $this->banco->valor("SELECT atividade_catalogo_id FROM atividade_catalogo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'outra'");
+        $linha = $this->adicionar(['evento' => '96ZX', 'atividade' => $outra, 'quais' => [$outra => 'Montagem inventada']]);
+        $this->s->historicoProprio->remover($this->ana, $linha);
+        $this->assertSame(['Montagem inventada', null], $this->banco->coluna('SELECT atividade_texto FROM voluntario_historico WHERE pessoa_id = ? ORDER BY historico_id', [$this->ana]));
+
+        $codigo = (string) $this->banco->valor('SELECT codigo FROM pessoa WHERE pessoa_id = ?', [$this->ana]);
+        $this->assertSame('Montagem inventada', $this->s->exportacao->montar($this->ana, $this->usuarioCom('admin', 'platform_admin', ScopeNode::platform()), 'PEDIDO-1')['Histórico de atividades'][0]['Qual']);
+        $this->s->exclusao->excluir($codigo, 'PEDIDO-2', null);
+        $this->assertSame(0, $this->quantas('voluntario_historico', "atividade_texto = 'Montagem inventada'"));
+    }
+
     /** The list offers past events only, and the activities as a tree. */
     public function testWhatSheMayChooseFrom(): void
     {

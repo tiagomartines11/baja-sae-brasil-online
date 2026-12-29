@@ -6,19 +6,17 @@
 -->
 <script lang="ts">
 	import { session } from '#lib/session/session.svelte.ts';
-	import { KITCHEN_PATH, LEADING_PATH, MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
+	import { ownPages } from '#lib/site/ownPages.ts';
 
-	let { closeMenu }: { closeMenu: () => void } = $props();
+	let { closeMenu, logOut }: { closeMenu: () => void; /** The layout's: it warns first when something was not sent yet. */ logOut: () => void } = $props();
 </script>
 
 {#if session.status === 'loggedIn' && session.problem === null}
 	<a class="own-page" href="/perfil" onclick={closeMenu}>Meu perfil</a>
-	{#if session.mayDo('voluntario.manage')}<a class="own-page" href={MANAGE_VOLUNTEERS_PATH} onclick={closeMenu}>Gestão de voluntários</a>
-	{:else if session.mayDo('voluntario.demand')}<a class="own-page" href={LEADING_PATH} onclick={closeMenu}>Atividades que lidero</a>{/if}
-	{#if session.mayDo('voluntario.read_kitchen') || session.mayDo('voluntario.read_sensitive')}<a class="own-page" href={KITCHEN_PATH} onclick={closeMenu}>Lista da cozinha</a>{/if}
+	{#each ownPages(session) as { label, path } (path)}<a class="own-page" href={path} onclick={closeMenu}>{label}</a>{/each}
 	<div class="account">
 		<span class="account-name">{session.user?.username}</span>
-		<button type="button" class="button" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>
+		<button type="button" class="button" disabled={session.isLoggingOut} onclick={logOut}>Sair</button>
 	</div>
 {/if}
 

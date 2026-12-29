@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { HeldHeight } from '#lib/screens/perfil/heldHeight.svelte.ts';
-	import { byEvent } from '#lib/screens/perfil/history.ts';
+	import { activityName, byEvent } from '#lib/screens/perfil/history.ts';
 	import { factLine, type Registration } from '../words.ts';
 
 	type Fact = Registration['history'][number];
@@ -28,7 +28,7 @@
 					{#each block.facts as fact (fact.id)}
 						<li>
 							<span>{factLine(fact)}</span>
-							{#if !fact.is_own}<button type="button" class="as-link" onclick={() => oncorrect(fact)}>Corrigir<span class="visually-hidden"> {fact.activity}, em {block.name}</span></button>{/if}
+							{#if !fact.is_own}<button type="button" class="as-link" onclick={() => oncorrect(fact)}>Corrigir<span class="visually-hidden"> {activityName(fact)}, em {block.name}</span></button>{/if}
 						</li>
 					{/each}
 				</ul>

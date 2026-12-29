@@ -9,7 +9,7 @@ import type { components } from '#lib/api/app-api.d.ts';
 import { ApiError } from '#lib/api/client.ts';
 import { session } from '#lib/session/session.svelte.ts';
 import {
-	answersToSend, fieldStates, plainAnswer, problemWith, shownSections,
+	answersToSend, fieldStates, lacksConsent, plainAnswer, problemWith, sharesConsent, shownSections,
 	type Agreement, type FieldStates, type FieldValue, type Form, type Question, type ShownSection
 } from './answers.ts';
 import { clockLabel } from './dates.ts';
@@ -110,9 +110,12 @@ export class FormDraft {
 		this.changed(question);
 	}
 
+	/** One box may be for several questions in a row (sharesConsent). */
 	setConsent(question: Question, consent: boolean): void {
-		this.states[question.code].consent = consent;
-		this.changed(question);
+		for (const each of sharesConsent(this.form, question)) {
+			this.states[each.code].consent = consent;
+			this.changed(each);
+		}
 	}
 
 	/** Uses the saved answer the page cannot see, or gives a new one in its place. */
@@ -134,6 +137,8 @@ export class FormDraft {
 
 	/** They are done with this field, for now. A blank one waits for "Enviar". */
 	leave(question: Question): void {
+		// The box is below this field: they are on their way to it.
+		if (lacksConsent(question, this.states[question.code])) return;
 		const problem = problemWith(question, this.states[question.code], true);
 		if (problem !== null) this.errors = { ...this.errors, [question.code]: problem };
 	}

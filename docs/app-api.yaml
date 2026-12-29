@@ -1570,6 +1570,7 @@ paths:
                     event_text: { type: [string, 'null'] }
                     year: { type: [integer, 'null'] }
                     activity: { type: integer }
+                    details: { $ref: '#/components/schemas/HistoryDetails' }
                     day: { type: [string, 'null'] }
                     certainty: { type: string }
                     result: { type: [string, 'null'] }
@@ -2482,6 +2483,79 @@ paths:
                 additionalProperties: false
                 required: [names]
                 properties: { names: { type: array, items: { type: string } } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/attendance:
+    get:
+      summary: 'The events where I may mark who came, for HR and for who leads an activity'
+      operationId: listAttendanceRounds
+      x-access: forum_account
+      responses:
+        '200':
+          description: 'From their first day until two days after the last, the latest first. Empty for who marks nobody'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceRounds'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/attendance/day:
+    get:
+      summary: 'Who works on a day, by activity, and who came'
+      description: 'With voluntario.demand on the program, or on an activity: then only that one and the ones below. Who led an activity until the event ended still may, for two more days'
+      operationId: getAttendanceDay
+      x-access: forum_account
+      parameters:
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+        - { name: day, in: query, required: false, schema: { type: string, pattern: '^\d{4}-\d\d-\d\d$' }, description: 'Without it, today, or the nearest day of the event' }
+      responses:
+        '200':
+          description: 'The day, and how the other days are'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceDay'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/attendance/mark:
+    post:
+      summary: 'Marks who came. Each mark is saved, or not, by itself'
+      description: 'Sending the same marks again is safe. A mark that somebody else changed meanwhile is not written over: the answer has theirs'
+      operationId: markAttendance
+      x-access: forum_account
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, day, marks]
+              properties:
+                round: { type: integer }
+                day: { type: string, pattern: '^\d{4}-\d\d-\d\d$', description: 'Today, or before' }
+                marks:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [person, activity, mark, seen]
+                    properties:
+                      person: { type: integer }
+                      activity: { type: integer }
+                      mark: { oneOf: [{ $ref: '#/components/schemas/AttendanceMark' }, { type: 'null' }], description: 'Null takes the mark away' }
+                      seen: { oneOf: [{ $ref: '#/components/schemas/AttendanceMark' }, { type: 'null' }], description: 'What was marked when they decided. Null: nothing' }
+      responses:
+        '200':
+          description: 'What became of each one, in the same order'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [results]
+                properties: { results: { type: array, items: { $ref: '#/components/schemas/AttendanceResult' } } }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/demand:
     get:
@@ -3620,7 +3694,7 @@ paths:
               required: [round, seen]
               properties:
                 round: { type: integer }
-                seen: { type: integer, description: 'How many new ones the page said' }
+                seen: { type: string, description: 'The "mark" of what the page said it would do' }
       responses:
         '200':
           description: 'Done'
@@ -4021,15 +4095,19 @@ components:
         user:
           type: object
           additionalProperties: false
-          required: [username, has_account, has_roles]
+          required: [username, code, has_account, has_roles, leads_activity]
           properties:
             username: { type: string, minLength: 1 }
+            code: { type: [string, 'null'], description: 'Tells apart the marks that two people left on one phone. Null without an account here' }
             has_account:
               type: boolean
               description: Whether this system knows the person, besides the forum. False is normal (volunteers).
             has_roles:
               type: boolean
               description: Whether they have any role, in any event
+            leads_activity:
+              type: boolean
+              description: 'Whether they lead an activity of the volunteers, or led one until the event ended, up to two days ago. HR may write the demand of all of them, and leads none'
         permissions:
           type: array
           description: >-
@@ -4598,11 +4676,16 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, name, level]
+            required: [id, name, level, asks_which]
             properties:
               id: { type: integer }
               name: { type: string }
               level: { type: integer, minimum: 0, description: 'How deep in the tree; 0 is the top' }
+              asks_which: { type: boolean, description: 'Such as "Outra atividade": say in details what it was' }
+    HistoryDetails:
+      type: object
+      description: 'What it was, for each activity with asks_which: its id, and up to 100 letters. An error comes back as detail_12, for activity 12'
+      additionalProperties: { type: string, maxLength: 100 }
     ManagedHistoryOptions:
       type: object
       additionalProperties: false
@@ -4622,6 +4705,7 @@ components:
         event_text: { type: [string, 'null'] }
         year: { type: [integer, 'null'] }
         activities: { type: array, items: { type: integer }, description: 'The id of each thing they did there' }
+        details: { $ref: '#/components/schemas/HistoryDetails' }
     HistoryEntry:
       type: object
       description: 'One activity they added, corrected. The event is one of the list, or the name and the year of one that is not there'
@@ -4633,16 +4717,18 @@ components:
         event_text: { type: [string, 'null'] }
         year: { type: [integer, 'null'] }
         activity: { type: [integer, 'null'], description: The id }
+        details: { $ref: '#/components/schemas/HistoryDetails' }
     OwnHistoryFact:
       type: object
       additionalProperties: false
-      required: [id, event, event_code, year, activity, activity_id, certainty, result, is_own, is_disputed, is_settled]
+      required: [id, event, event_code, year, activity, detail, activity_id, certainty, result, is_own, is_disputed, is_settled]
       properties:
         id: { type: integer }
         event_code: { type: [string, 'null'], description: 'Null: an event that is not in our list' }
         event: { type: string }
         year: { type: integer }
         activity: { type: string }
+        detail: { type: [string, 'null'], description: 'What it was, in their words, when the activity asks for it' }
         activity_id: { type: integer }
         certainty: { type: string, description: 'How sure we are, in words' }
         result: { enum: [entregue, entregue_atrasado, nao_entregue, presente, ausente, null] }
@@ -5646,24 +5732,128 @@ components:
     AllocationHistory:
       type: object
       additionalProperties: false
-      required: [new, same, extra, cannot, may_write]
+      required: [new, changed, same, extra, present, absent, unmarked, leaders_until, mark, cannot, may_write]
       properties:
         new: { type: integer, description: 'Facts to write: one for each person, activity and day' }
+        changed: { type: integer, description: 'Facts written before that a mark now corrects or cancels' }
         same: { type: integer, description: 'Already there' }
-        extra: { type: integer, description: 'There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself' }
+        extra: { type: integer, description: 'There, and the allocation does not say so any more. Somebody has to look: only a mark corrects the history by itself' }
+        present: { type: integer, description: 'Marked as having come, for the day or for part of it' }
+        absent: { type: integer, description: 'Marked as not having come: nothing is written' }
+        unmarked: { type: integer, description: 'Nobody marked: written as allocated, and not as present' }
+        leaders_until: { type: [string, 'null'], description: 'Who led an activity may still mark, until this day. Null: no longer' }
+        mark: { type: string, description: 'Of what it would do now. Send it back as "seen"' }
         cannot: { type: [string, 'null'], description: 'Why not yet, in words' }
         may_write: { type: boolean }
     AllocationHistoryWritten:
       type: object
       additionalProperties: false
-      required: [written, new, same, extra, cannot, may_write]
+      required: [written, corrected, new, changed, same, extra, present, absent, unmarked, leaders_until, mark, cannot, may_write]
       properties:
         written: { type: integer }
+        corrected: { type: integer }
         new: { type: integer, description: 'Facts to write: one for each person, activity and day' }
+        changed: { type: integer, description: 'Facts written before that a mark now corrects or cancels' }
         same: { type: integer, description: 'Already there' }
-        extra: { type: integer, description: 'There, and the allocation does not say so any more. Somebody has to look: history is never undone by itself' }
+        extra: { type: integer, description: 'There, and the allocation does not say so any more. Somebody has to look: only a mark corrects the history by itself' }
+        present: { type: integer, description: 'Marked as having come, for the day or for part of it' }
+        absent: { type: integer, description: 'Marked as not having come: nothing is written' }
+        unmarked: { type: integer, description: 'Nobody marked: written as allocated, and not as present' }
+        leaders_until: { type: [string, 'null'], description: 'Who led an activity may still mark, until this day. Null: no longer' }
+        mark: { type: string, description: 'Of what it would do now. Send it back as "seen"' }
         cannot: { type: [string, 'null'], description: 'Why not yet, in words' }
         may_write: { type: boolean }
+    AttendanceMark:
+      type: string
+      enum: [came, part, absent]
+      description: 'part: they came for part of the day. No mark at all means that nobody checked, and never that they were absent'
+    AttendanceRounds:
+      type: object
+      additionalProperties: false
+      required: [rounds]
+      properties:
+        rounds:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, event_name, from, to, until]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              event_name: { type: string }
+              from: { type: string }
+              to: { type: string }
+              until: { type: [string, 'null'], description: 'The last day on which I may mark. Null: no end, for HR' }
+    AttendanceDay:
+      type: object
+      additionalProperties: false
+      required: [round, name, event_name, from, to, today, until, day, days, activities]
+      properties:
+        round: { type: integer }
+        name: { type: string }
+        event_name: { type: string }
+        from: { type: string }
+        to: { type: string }
+        today: { type: string }
+        until: { type: [string, 'null'], description: 'As in AttendanceRounds' }
+        day: { type: string }
+        days:
+          type: array
+          description: 'Every day of the event. The numbers count each person once for each activity: that is how many marks there are to make'
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, is_future, activities, checked, places, came, part, absent, unmarked]
+            properties:
+              day: { type: string }
+              is_future: { type: boolean, description: 'It cannot be marked yet' }
+              activities: { type: integer, description: 'With somebody working' }
+              checked: { type: integer, description: 'Activities with nobody left to mark' }
+              places: { type: integer }
+              came: { type: integer }
+              part: { type: integer }
+              absent: { type: integer }
+              unmarked: { type: integer }
+        activities:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, people]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              people:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, name, hours, has_left, mark, by, at]
+                  properties:
+                    id: { type: integer }
+                    name: { type: string }
+                    hours:
+                      type: array
+                      description: 'As in the allocation, "HH:MM". Two when they left and came back; none when the hours are not set'
+                      items: { type: object, additionalProperties: false, required: [from, to], properties: { from: { type: string }, to: { type: string } } }
+                    has_left: { type: boolean, description: 'Marked, and the allocation no longer has them there' }
+                    mark: { oneOf: [{ $ref: '#/components/schemas/AttendanceMark' }, { type: 'null' }] }
+                    by: { type: [string, 'null'], description: 'The username of who marked it last' }
+                    at: { type: [string, 'null'], format: date-time }
+    AttendanceResult:
+      type: object
+      additionalProperties: false
+      required: [person, activity, result, mark, by, is_mine, at, reason]
+      properties:
+        person: { type: integer }
+        activity: { type: integer }
+        result: { type: string, enum: [saved, other, refused], description: 'other: somebody marked something else meanwhile, and nothing was written. refused: it can never be saved' }
+        mark: { oneOf: [{ $ref: '#/components/schemas/AttendanceMark' }, { type: 'null' }], description: 'What is there now' }
+        by: { type: [string, 'null'] }
+        is_mine: { type: boolean, description: 'I marked what is there now' }
+        at: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'], description: 'For refused, in words' }
     Guidance:
       type: object
       additionalProperties: false
@@ -5679,7 +5869,7 @@ components:
         to: { type: [string, 'null'] }
         linked_event: { type: [string, 'null'] }
         published_at: { type: [string, 'null'] }
-        activities: { type: array, items: { type: object, additionalProperties: false, required: [id, name, level, whatsapp, note, read], properties: { id: { type: integer }, name: { type: string }, level: { type: integer }, whatsapp: { type: [string, 'null'] }, note: { type: [string, 'null'] }, read: { type: object, additionalProperties: false, required: [whatsapp, note], properties: { whatsapp: { type: [string, 'null'] }, note: { type: [string, 'null'] } }, description: 'What the people there read. It may come from an activity above' } } } }
+        activities: { type: array, items: { type: object, additionalProperties: false, required: [id, name, level, whatsapp, note, read], properties: { id: { type: integer }, name: { type: string }, level: { type: integer }, whatsapp: { type: [string, 'null'] }, note: { type: [string, 'null'] }, read: { type: object, additionalProperties: false, required: [whatsapp, note, whatsapp_from, note_from], properties: { whatsapp: { type: [string, 'null'] }, note: { type: [string, 'null'] }, whatsapp_from: { type: [string, 'null'], description: 'The name of the activity above it comes from. Null: its own, or none' }, note_from: { type: [string, 'null'] } }, description: 'What the people there read. It may come from an activity above' } } } }
     RoundItems:
       type: object
       additionalProperties: false
@@ -6689,8 +6879,9 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, is_own, mistake, year, day, event, event_code, activity, activity_id, certainty, result]
+            required: [id, is_own, mistake, year, day, event, event_code, activity, detail, activity_id, certainty, result]
             properties:
+              detail: { type: [string, 'null'], description: 'What it was, when the activity asks for it' }
               id: { type: integer }
               event_code: { type: [string, 'null'], description: 'Null: an event that is not in our list' }
               activity_id: { type: integer }

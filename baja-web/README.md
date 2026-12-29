@@ -63,6 +63,7 @@ browser tests: they test the image, not your folder.
 | `src/routes/` | One folder per address: `routes/resultados/+page.svelte` is `/resultados`. `+layout.svelte` is the frame around every page; `+error.svelte` is the "page not found". |
 | `src/lib/screens/<screen>/` | What only that screen uses: its logic (`.ts`, each with its tests beside it in `.spec.ts`) and its pieces (`components/`). |
 | `src/lib/components/` | Pieces shared by the screens: messages, menus, the scrolling table frame. |
+| `src/lib/attendance/` | Marks of who came to work that wait for a signal: the only thing people enter that is kept in the browser. |
 | `src/lib/api/` | **The only place that calls the API**, and the shape of its answers. `app-api.d.ts` is generated from [`docs/app-api.yaml`](../docs/app-api.yaml) by `npm run api-types`, never edited by hand. |
 | `src/lib/session/` | Who is logged in: the `session` object, the login form and the message shown when a session ends. |
 | `src/lib/sites/` | What differs between the sites: one settings file each, and their colours in `looks/`. |
@@ -219,6 +220,9 @@ volunteer: the server says which cards and which fields somebody has.
   `SignupForm.svelte` shows any of them in one page, with what does not come from
   the form: the history (asked once, then one line that can be opened) and the answer about teams. `Field.svelte`
   shows any type of question. A new type needs a case there and in `answers.ts`.
+- **Sensitive questions in a row share one consent** (`Questions.svelte`): the text,
+  the box and its error come once, after the last of them. What is sent still has
+  a consent for each answer.
 - **What the profile needs comes first** (`MissingFirst.svelte`), and is saved in
   the profile. Most people have nothing missing, and see only the form.
 - **Which questions are shown** is decided here (`conditions.ts`) and again by the
@@ -251,7 +255,8 @@ wait in the queue and shows them, with their links.
 | `…/selecao/ajustes`, `…/pedidos`, `…/regras` | its steps: hours and limits; the people head judges asked for; the rules, with the draft and the version that applies |
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
 | `…/selecao/alocacao`, `…/alocacao/pessoas` | once the result is out: who works where on each day, by place and by person; changing it, and including somebody who never signed up |
-| `…/alocacao/avisos`, `…/preencher`, `…/grupos` | telling people, and their answers; filling several places at once; the WhatsApp group and the note of each activity |
+| `…/alocacao/avisos`, `…/preencher`, `…/grupos` | telling people, and their answers; filling several places at once; the WhatsApp group and the "recado" of each activity |
+| `…/alocacao/presenca` | who came, day by day: which activities nobody checked yet, who did not come, and marking any of them |
 | `…/selecao/alocacao/papeis`, `…/alocacao/historico` | who gets into the judge area because of where they work, and who no longer needs to; after the event, what each person did goes into their history |
 | `/gestao/voluntarios/repetidos?prog=BAJA`, `…/par?par=…` | records that may be one person, and two of them side by side |
 | `/gestao/cozinha?rodada=…`, `/gestao/cozinha/nomes?rodada=…` | what the kitchen cooks, by restriction and day, with nobody's name, to print or to copy as a text for WhatsApp; and who wrote what, to give it a name |
@@ -278,6 +283,10 @@ wait in the queue and shows them, with their links.
   (`allocationChange.svelte.ts`, `components/StepDialog.svelte`). What only HR reads
   and what the person will read are two boxes that look different on purpose.
   `inclusion.ts` makes the same steps work for somebody who never signed up.
+- **Marks of who came never get lost, and never write over somebody else's**
+  (`src/lib/attendance/`). `pendingMarks.ts` has the rules, `outbox.svelte.ts`
+  stores and sends, and the layout starts it, so marks go out from any page. Only
+  codes are stored, never a name.
 - **Beside a phone goes `WhatsAppButton.svelte`.** It shows nothing when the phone
   is missing or does not work. The number goes only to WhatsApp's address.
 
@@ -285,6 +294,7 @@ In the test stack, log in as `vol-rh-computador` (decides and reads everything)
 or `vol-gerente-computador` (sees, does not decide), password `123456`.
 `vol-balcao-computador` may also include somebody who never signed up.
 `vol-lider-computador` leads an activity whose result is out.
+`vol-lidermarca-computador` leads one at an event that is happening today.
 
 ## Início, the front page
 
@@ -292,6 +302,10 @@ The pages each person's roles open, in one event (`?evt=26BR`; without it, the
 server chooses). The links lead to the judge area. The list comes from
 `Baja\Juiz\Inicio`, which the judge area's own start page uses too, so the two
 cannot differ.
+
+The pages about the volunteers are of no event, so they come from
+`src/lib/site/ownPages.ts`, for Início and for the menu. A new page that needs a
+role goes there. "Não há nada aqui para você" is only for who has none of either.
 
 ## The results page
 

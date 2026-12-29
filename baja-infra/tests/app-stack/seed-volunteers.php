@@ -176,6 +176,12 @@ foreach (['celular', 'computador'] as $device) {
     array_splice($base['campanhas'], 1, 0, $judges['campaigns']($device, $models[0][0], $base['campanhas'][1]));
     array_push($signup['campanhas'], ...$judges['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
 }
+// And the ones where somebody marks who came: see seed-attendance.php.
+$attendance = require __DIR__ . '/seed-attendance.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, $attendance['campaigns']($device, $models[0][0], $base['campanhas'][1]));
+    array_push($signup['campanhas'], ...$attendance['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
+}
 // Not active, and of an old year: no page opens on it by itself.
 $db->executar("INSERT INTO evento (evento_id, titulo, nome, ano, ativo, programa_id, data_fim) VALUES ('99ZT', 'Evento Inventado', 'Evento Inventado', 1999, 0, ?, ?)", [PROGRAM, $lastDay]);
 $db->executar("INSERT INTO prova (evento_id, prova_id, nome, params) VALUES ('99ZT', 'SUS', 'Suspensão e tração', '{}')");
@@ -556,6 +562,7 @@ foreach (['celular', 'computador'] as $device) {
     $allocation['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
     $kitchen['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
     $judges['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
+    $attendance['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');

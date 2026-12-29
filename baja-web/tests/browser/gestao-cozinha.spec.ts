@@ -13,7 +13,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, slowAnswers } from './volunteers';
+import { accountOf, openAs, slowAnswers, told } from './volunteers';
 
 const KITCHEN = '/gestao/cozinha';
 const eventPicker = (page: Page) => page.getByRole('combobox', { name: 'Evento', exact: true });
@@ -47,6 +47,29 @@ test('the caterer reads how many, never who, and has nothing of HR', async ({ pa
 	await page.getByRole('button', { name: 'Menu' }).click();
 	await expect(page.getByRole('link', { name: 'Lista da cozinha' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Gestão de voluntários' })).toHaveCount(0);
+});
+
+test('a header sorts the list: up, down, and back, with the total always last', async ({ page }, info) => {
+	await openList(page, 'bufe', info);
+	const header = page.getByRole('columnheader', { name: 'Pessoas' });
+	const names = () => page.locator('tbody th[scope=row]').allTextContents();
+	const usual = await names();
+	expect(usual.at(-1)).toBe('Todas as pessoas');
+	const widths = () => page.locator('thead th').evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+	const before = await widths();
+
+	const orders: string[][] = [];
+	for (const sorted of ['ascending', 'descending', 'none']) {
+		await header.getByRole('button').click();
+		await expect(header).toHaveAttribute('aria-sort', sorted);
+		// The arrow has its room from the start: no column changes its width.
+		expect(await widths()).toEqual(before);
+		orders.push(await names());
+	}
+	// Only one restriction here (Vegana), so what moves is the group below it: 3 wrote something, nobody ticked without writing, 1 said nothing.
+	expect(orders[0]).toEqual(['Vegana', 'Marcou “Outra” e não escreveu qual', 'Não respondeu', 'Escreveu algo que a organização ainda vai conferir', 'Todas as pessoas']);
+	expect(orders[1]).toEqual(['Vegana', 'Escreveu algo que a organização ainda vai conferir', 'Não respondeu', 'Marcou “Outra” e não escreveu qual', 'Todas as pessoas']);
+	expect(orders[2]).toEqual(usual);
 });
 
 test('on paper there is only the list', async ({ page }, info) => {
@@ -84,7 +107,9 @@ test('the list as a text for WhatsApp, for whoever cooks and does not log in', a
 	const chat = page.locator('#chat');
 	await chat.focus();
 	await page.keyboard.press('Control+V');
-	await expect(chat).toHaveValue(/Copiado em \d\d\/\d\d às \d\d:\d\d\n\nsex\., 26\/02: 3 pessoas\n- Vegana: 1\n/);
+	// The made-up event is always as many days ahead of today: its date is another one tomorrow.
+	const [, month, day] = told.firstDay.split('-');
+	await expect(chat).toHaveValue(new RegExp(`Copiado em \\d\\d/\\d\\d às \\d\\d:\\d\\d\\n\\n\\S+, ${day}/${month}: 3 pessoas\\n- Vegana: 1\\n`));
 	await expect(chat).toHaveValue(/Ainda sem dia definido: 1 pessoa\n- Não respondeu: 1\n/);
 	await expect(chat).not.toHaveValue(/Nara|Otto|Pilar|Quico/);
 });

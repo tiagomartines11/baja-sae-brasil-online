@@ -40,9 +40,9 @@ final class HistoricoProprio
 
     /**
      * @return array{
-     *     fatos: list<array{historico_id: int, evento: string, evento_codigo: ?string, ano: int, dia: ?string, atividade: string, atividade_catalogo_id: int, certeza: string, certeza_rotulo: string, resultado: ?string, minha: bool, apontada: bool, conferida: bool}>,
+     *     fatos: list<array{historico_id: int, evento: string, evento_codigo: ?string, ano: int, dia: ?string, atividade: string, atividade_texto: ?string, atividade_catalogo_id: int, certeza: string, certeza_rotulo: string, resultado: ?string, minha: bool, apontada: bool, conferida: bool}>,
      *     eventos: int, novato: bool, nunca_participou: bool
-     * } the newest first; evento_codigo: null for one that is not in the system; minha: they wrote it, and may change or remove it; apontada: they said it is wrong and HR has not answered; conferida: HR answered that it is right;
+     * } the newest first; evento_codigo: null for one that is not in the system; atividade_texto: what they answered to "Qual?"; minha: they wrote it, and may change or remove it; apontada: they said it is wrong and HR has not answered; conferida: HR answered that it is right;
      *   eventos: in how many they took part: the larger of the number they declared before and the events here;
      *   novato: nothing here, no number declared before, and "Nunca participei" ticked; nunca_participou: that box
      */
@@ -64,7 +64,7 @@ final class HistoricoProprio
         return [
             'fatos' => array_map(static fn(array $h) => [
                 'historico_id' => (int) $h['historico_id'], 'evento' => NomeEvento::de($h, $h['evento_texto'] ?? $h['evento_id']), 'evento_codigo' => $h['evento_id'], 'ano' => (int) $h['ano'], 'dia' => $h['dia'],
-                'atividade' => $h['atividade'], 'atividade_catalogo_id' => (int) $h['atividade_catalogo_id'], 'certeza' => $h['certeza'], 'certeza_rotulo' => self::ROTULOS[$h['certeza']], 'resultado' => $h['resultado'],
+                'atividade' => $h['atividade'], 'atividade_texto' => $h['atividade_texto'], 'atividade_catalogo_id' => (int) $h['atividade_catalogo_id'], 'certeza' => $h['certeza'], 'certeza_rotulo' => self::ROTULOS[$h['certeza']], 'resultado' => $h['resultado'],
                 'minha' => (bool) $h['da_pessoa'], 'apontada' => (bool) $h['aberto'], 'conferida' => $h['aberto'] !== null && !$h['aberto'],
             ], $linhas),
             'eventos' => max($declarados, count(array_unique(array_map(Historico::evento(...), $trabalhou)))),
@@ -75,8 +75,8 @@ final class HistoricoProprio
     /**
      * What to choose from.
      *
-     * @return array{eventos: list<array{codigo: string, nome: string, ano: int}>, atividades: list<array{atividade_catalogo_id: int, nome: string, nivel: int}>}
-     *         eventos: past ones, the newest first; atividades: a tree in order, nivel 0 for one with nothing above it
+     * @return array{eventos: list<array{codigo: string, nome: string, ano: int}>, atividades: list<array{atividade_catalogo_id: int, nome: string, nivel: int, pede_qual: bool}>}
+     *         eventos: past ones, the newest first; atividades: a tree in order, nivel 0 for one with nothing above it; pede_qual: the answer has to say what it was
      */
     public function opcoes(string $programaId): array
     {
@@ -101,11 +101,12 @@ final class HistoricoProprio
     /**
      * One event, with everything they did there: all of it is saved, or nothing.
      *
-     * @param array{evento?: ?string, evento_texto?: ?string, ano?: int|string|null, atividades?: int[], atividade?: int} $fato
+     * @param array{evento?: ?string, evento_texto?: ?string, ano?: int|string|null, atividades?: int[], atividade?: int, quais?: array<int, string>} $fato
      *        evento: a code of opcoes(); or evento_texto and ano, for one that is not there;
-     *        atividades: one or more; or atividade, for only one
+     *        atividades: one or more; or atividade, for only one;
+     *        quais: atividade_catalogo_id => what it was, for each of them with pede_qual
      * @return int[] historico_id of each, in the same order
-     * @throws RespostasInvalidas evento, evento_texto, ano, and atividades (or atividade, when that was sent). The same event, year and activity only once
+     * @throws RespostasInvalidas evento, evento_texto, ano, and atividades (or atividade, when that was sent); qual_12 for what to write about activity 12. The same event, year and activity only once
      */
     public function adicionar(int $pessoaId, string $programaId, #[\SensitiveParameter] array $fato): array
     {
@@ -203,7 +204,8 @@ final class HistoricoProprio
     /** @return non-empty-list<array<string, mixed>> for Historico, one for each activity */
     private function conferir(int $pessoaId, string $programaId, #[\SensitiveParameter] array $fato, ?int $menos): array
     {
-        $nomes = array_column($this->cadastros->catalogoEmOrdem($programaId), 'nome', 'atividade_catalogo_id');
+        $catalogo = $this->cadastros->catalogoEmOrdem($programaId);
+        $nomes = array_column($catalogo, 'nome', 'atividade_catalogo_id');
         $campo = array_key_exists('atividades', $fato) ? 'atividades' : 'atividade';
         $leituras = ['atividades' => static function () use ($fato, $campo, $nomes): array {
             $ids = $campo === 'atividade' ? [$fato['atividade'] ?? null] : Entrada::lista($fato['atividades'], $campo, count($nomes));
@@ -215,6 +217,12 @@ final class HistoricoProprio
             return $ids === [] ? throw Entrada::erro($campo, 'Escolha pelo menos uma atividade.') : array_values(array_unique($ids));
         }];
         $leituras['evento'] = fn(): array => $this->lerEvento($programaId, $fato);
+        $marcadas = $campo === 'atividade' ? [$fato['atividade'] ?? null] : (array) $fato['atividades'];
+        foreach ($catalogo as ['atividade_catalogo_id' => $id, 'pede_qual' => $pede]) {
+            if ($pede && in_array($id, $marcadas, true)) {
+                $leituras["qual_$id"] = static fn(): string => self::lerQual($fato['quais'] ?? null, $id);
+            }
+        }
         $v = Entrada::todas($leituras);
         $novo = $v['evento'] + ['certeza' => Historico::DECLARADO, 'dia' => null, 'rodada_id' => null, 'resultado' => null];
         $atuais = $this->historico->vigentes($pessoaId, Historico::CERTEZAS);
@@ -227,7 +235,19 @@ final class HistoricoProprio
         if ($menos === null && count($atuais) + count($v['atividades']) > self::MAXIMO) {
             throw Entrada::erro('evento', 'O seu histórico está cheio.' . $this->modelos->escrevaPara($programaId, 'Para incluir mais'));
         }
-        return array_map(static fn(int $id) => ['atividade_catalogo_id' => $id] + $novo, $v['atividades']);
+        return array_map(static fn(int $id) => ['atividade_catalogo_id' => $id, 'atividade_texto' => $v["qual_$id"] ?? null] + $novo, $v['atividades']);
+    }
+
+    /**
+     * What "Outra atividade" was. Which activities ask for it is a setting of the catalogue (pede_qual).
+     *
+     * @param mixed $quais atividade_catalogo_id => text, as the page sent it
+     * @throws RespostasInvalidas qual_12, for activity 12
+     */
+    public static function lerQual(#[\SensitiveParameter] mixed $quais, int $atividadeId): string
+    {
+        $campo = "qual_$atividadeId";
+        return Entrada::linha(is_array($quais) ? $quais[$atividadeId] ?? null : null, $campo, Historico::QUAL_ATE) ?? throw Entrada::erro($campo, 'Escreva qual foi a atividade.');
     }
 
     /**

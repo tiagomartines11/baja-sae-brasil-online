@@ -142,7 +142,45 @@ export function shownSections(form: Form, states: FieldStates, errors: Record<st
 	return shown;
 }
 
+// ---- One consent for questions in a row ------------------------------------
+
+/**
+ * The sensitive questions that share a consent with this one: those beside it,
+ * in the same section, with the same text. "Você tem restrição alimentar?" and
+ * "Qual?" show the text and the box once, after the last of them.
+ *
+ * Also the ones that are hidden now: whoever agreed and then ticks "Outra" has
+ * agreed about "Qual?" too, because it is the same text. Each answer still goes
+ * to the server with its own consent.
+ */
+export function sharesConsent(form: Form, question: Question): Question[] {
+	const beside = form.sections.find((section) => section.questions.some(({ code }) => code === question.code))?.questions ?? [question];
+	const isSame = (other: Question | undefined) => other !== undefined && other.sensitive && other.agreement?.id === question.agreement?.id;
+	let first = beside.findIndex(({ code }) => code === question.code);
+	let last = first;
+	while (isSame(beside[first - 1])) first--;
+	while (isSame(beside[last + 1])) last++;
+	return beside.slice(first, last + 1);
+}
+
+/** Where the consent is asked for: after which of the questions on the screen, and for which of them. */
+export function consentsAfter(form: Form, states: FieldStates, shown: Question[]): Map<string, Question[]> {
+	const asked = new Map<string, Question[]>();
+	for (const question of shown.filter(({ sensitive }) => sensitive)) {
+		const codes = sharesConsent(form, question).map(({ code }) => code);
+		const together = shown.filter(({ code }) => codes.includes(code));
+		// An answer we have already came with its consent.
+		if (together.some(({ code }) => !states[code].keepsSaved)) asked.set(together[together.length - 1].code, together);
+	}
+	return asked;
+}
+
+/** Answered, and they did not agree yet that we keep it. */
+export const lacksConsent = (question: Question, state: FieldState): boolean => question.sensitive && !state.keepsSaved && !state.consent && plainAnswer(question, state) !== null;
+
 // ---- What is wrong ---------------------------------------------------------
+
+const CONSENT_FIRST = 'Para guardar o que você respondeu, marque que concorda. Ou deixe em branco.';
 
 /**
  * What the page itself can say about an answer, or null. Everything else is
@@ -157,9 +195,8 @@ export function problemWith(question: Question, state: FieldState, isKnown: bool
 		if (problem !== null) return problem;
 	}
 	if (question.type === 'numero' && (state.value as string).trim() !== '' && plainAnswer(question, state) === null) return 'Escreva só o número.';
-	if (plainAnswer(question, state) !== null) {
-		return question.sensitive && !state.consent ? 'Para guardar esta resposta, marque que você concorda. Ou deixe em branco.' : null;
-	}
+	if (lacksConsent(question, state)) return CONSENT_FIRST;
+	if (plainAnswer(question, state) !== null) return null;
 	if (!question.required || isKnown) return null;
 	return question.type === 'aceite' ? 'É preciso aceitar para continuar.' : 'Responda esta pergunta.';
 }

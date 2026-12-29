@@ -3,7 +3,7 @@
  * and what the list looks like after a text gets its name.
  */
 import { describe, expect, it } from 'vitest';
-import { afterNaming, kitchenTable, listed, unconfirmedLine, waitingTexts, type KitchenList, type KitchenPeople, type KitchenText } from './kitchen.ts';
+import { afterNaming, kitchenColumns, kitchenTable, listed, unconfirmedLine, waitingTexts, type KitchenList, type KitchenPeople, type KitchenText } from './kitchen.ts';
 
 const count = (people: number, days: number[], no_day = 0) => ({ people, days, no_day });
 /** Two days. Ten people, one of them with no day yet. */
@@ -23,6 +23,22 @@ describe('the caterer’s table', () => {
 		const table = kitchenTable(list());
 		expect(table.everybody.cells).toEqual([10, 8, 5, 1]);
 		expect(table.restrictions).toEqual([{ key: 'Amendoim', name: 'Amendoim', cells: [1, 1, 0, 0] }]);
+	});
+
+	it('sorts by any column, and whom we do not know about stays a group of its own', () => {
+		const long = list({ restrictions: [{ name: 'Vegana', count: count(5, [1, 4]) }, { name: 'Água de coco', count: count(2, [2, 0]) }] });
+		const names = (sort: string) => kitchenTable(long, sort).restrictions.map(({ name }) => name);
+		expect([names('name'), names('-name'), names('')]).toEqual([['Água de coco', 'Vegana'], ['Vegana', 'Água de coco'], ['Vegana', 'Água de coco']]);
+		// One day only: on the 18th there are more people with "Água de coco", and in the whole event fewer.
+		expect([names('-day-2027-03-18')[0], names('-people')[0]]).toEqual(['Água de coco', 'Vegana']);
+		expect(kitchenTable(long, 'people').unknown.map(({ key }) => key)).toEqual(['untold', 'silent', 'unnamed']);
+	});
+
+	it('has one header for each number, in the same order', () => {
+		// If they came apart, a column would sort by its neighbour's numbers.
+		const columns = kitchenColumns(list());
+		expect(columns.map(({ label }) => label)).toEqual(['Restrição', 'Pessoas', 'qui., 18/03', 'sex., 19/03', 'Ainda sem dia']);
+		expect(columns).toHaveLength(1 + kitchenTable(list()).everybody.cells.length);
 	});
 
 	it('has no column for "no day yet" when everybody has one', () => {

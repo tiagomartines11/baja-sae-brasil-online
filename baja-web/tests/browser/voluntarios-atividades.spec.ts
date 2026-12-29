@@ -26,7 +26,7 @@ test('from the first page to "Confirmar", which also confirms the place', async 
 	const main = page.getByRole('main');
 	await expect(main.getByText('Leve sapato fechado e garrafa de água.')).toBeVisible();
 	await expect(main.getByText('Das 08:00 às 18:00')).toHaveCount(2);
-	await expect(main.getByText('Encontro na porta 3, às 07:45.')).toBeVisible();
+	await expect(main.getByText('Recado: Encontro na porta 3, às 07:45.')).toBeVisible();
 	// The group of Projeto only, and it opens apart, without saying where they came from.
 	const group = main.getByRole('link', { name: /^Entrar no grupo de WhatsApp/ });
 	await expect(group).toHaveCount(1);

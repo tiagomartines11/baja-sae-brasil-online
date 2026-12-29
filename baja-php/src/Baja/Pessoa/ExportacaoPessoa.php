@@ -74,7 +74,7 @@ final class ExportacaoPessoa
         'Credenciais' => 'SELECT t.nome AS "Credencial", p.inicio AS "Desde", p.fim AS "Até", p.criado_em AS "Guardado em" FROM pessoa_credencial p JOIN tipo_credencial t USING (tipo_credencial_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.inicio, p.credencial_id',
         'Comitês' => 'SELECT c.nome AS "Comitê", f.nome AS "Função", p.inicio AS "Desde", p.fim AS "Até", p.criado_em AS "Guardado em"
             FROM pessoa_comite p JOIN comite c USING (comite_id) JOIN comite_funcao f USING (comite_funcao_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.inicio, p.pessoa_comite_id',
-        'Histórico de atividades' => 'SELECT h.historico_id AS "Registro", h.tipo AS "#Tipo", h.substitui_id AS "Corrige o registro", a.nome AS "Atividade", h.ano AS "Ano", COALESCE(h.evento_id, h.evento_texto) AS "Evento", h.dia AS "Dia", r.nome AS "Etapa",
+        'Histórico de atividades' => 'SELECT h.historico_id AS "Registro", h.tipo AS "#Tipo", h.substitui_id AS "Corrige o registro", a.nome AS "Atividade", h.atividade_texto AS "Qual", h.ano AS "Ano", COALESCE(h.evento_id, h.evento_texto) AS "Evento", h.dia AS "Dia", r.nome AS "Etapa",
             h.certeza AS "#Certeza", h.da_pessoa AS "?Escrito por você", h.resultado AS "#Resultado", h.motivo AS "!Motivo da correção", h.criado_em AS "Guardado em"
             FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id) LEFT JOIN voluntario_rodada r USING (rodada_id) WHERE h.pessoa_id IN ({em}) ORDER BY h.historico_id',
         'Histórico: o que você disse que está errado' => 'SELECT p.historico_id AS "Registro", p.texto AS "O que você escreveu", p.criado_em AS "Quando", p.respondido_em AS "Conferido pelo RH em", p.corrigido AS "?Foi corrigido"
@@ -129,6 +129,9 @@ final class ExportacaoPessoa
             WHERE i.pessoa_id IN ({em}) AND r.resultado_publicado_em IS NOT NULL AND (a.motivo IS NOT NULL OR a.encerrada_motivo IS NOT NULL) ORDER BY a.alocacao_id',
         'Acessos que as atividades lhe deram' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", o.name AS "Papel na área de juízes", x.criado_em AS "Desde", g.valid_until AS "Até", g.revoked_at AS "Retirado em"
             FROM voluntario_papel_dado x JOIN user_role g USING (grant_id) JOIN role o USING (role_id) JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_campanha k USING (campanha_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) ORDER BY x.grant_id',
+        'Sua presença nas atividades' => 'SELECT k.nome AS "Evento", r.nome AS "Etapa", m.dia AS "Dia", COALESCE(a.nome, t.nome) AS "Atividade", m.marca AS "#Presença", m.marcado_em AS "Marcada em"
+            FROM voluntario_presenca m JOIN voluntario_atividade a USING (atividade_id) JOIN atividade_catalogo t USING (atividade_catalogo_id) JOIN voluntario_rodada r ON r.rodada_id = a.rodada_id JOIN voluntario_campanha k USING (campanha_id)
+            JOIN voluntario_candidatura c ON c.candidatura_id = m.candidatura_id JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) ORDER BY m.dia, a.ordem, m.atividade_id',
         'Disponibilidade' => 'SELECT r.nome AS "Etapa", d.inicio AS "De", d.fim AS "Até", d.nota AS "Observação"
             FROM voluntario_disponibilidade d JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id IN ({em}) ORDER BY d.inicio',
         'Preferências' => 'SELECT r.nome AS "Etapa", p.ordem AS "Ordem", COALESCE(a.nome, k.nome) AS "Atividade" FROM voluntario_preferencia p JOIN voluntario_candidatura c USING (candidatura_id) JOIN voluntario_rodada r USING (rodada_id)
@@ -146,6 +149,8 @@ final class ExportacaoPessoa
         'Mudanças no seu cadastro' => 'SELECT r.criado_em AS "Quando", r.acao AS "#O quê", r.quem AS "#Por",
             (SELECT c.nome FROM voluntario_campanha c WHERE c.programa_id = r.programa_id AND c.codigo = SUBSTRING_INDEX(r.alvo, "/", 1)) AS "Evento",
             IF(r.acao LIKE "lider.%", (SELECT k.nome FROM atividade_catalogo k WHERE k.programa_id = r.programa_id AND k.codigo = SUBSTRING_INDEX(r.alvo, "/", -1)), NULL) AS "Atividade",
+            IF(r.acao LIKE "presenca.%", (SELECT CONCAT(k.nome, " em ", DATE_FORMAT(SUBSTRING_INDEX(r.alvo, "/", -1), "%d/%m/%Y")) FROM atividade_catalogo k
+                WHERE k.programa_id = r.programa_id AND k.codigo = SUBSTRING_INDEX(SUBSTRING_INDEX(r.alvo, "/", -2), "/", 1)), NULL) AS "Presença",
             IF(r.acao LIKE "item_pessoa.%", (SELECT i.nome FROM voluntario_item i JOIN voluntario_rodada o USING (rodada_id) JOIN voluntario_campanha c USING (campanha_id)
                 WHERE c.programa_id = r.programa_id AND CONCAT(c.codigo, "/", o.codigo, "/", i.codigo) = r.alvo), NULL) AS "Item",
             IF(JSON_LENGTH(r.campos) = 0, NULL, JSON_OBJECT("campos", r.campos, "antes", r.antes, "depois", r.depois)) AS "%O que mudou"
@@ -165,6 +170,7 @@ final class ExportacaoPessoa
         'lider.criar' => 'Você virou líder de uma atividade', 'lider.apagar' => 'Você deixou de ser líder de uma atividade', 'item_pessoa.criar' => 'Item da seleção marcado', 'item_pessoa.mudar' => 'Item da seleção mudado', 'item_pessoa.apagar' => 'Item da seleção desmarcado',
         'inclusao' => 'Completar o cadastro', 'manual' => 'Escrito pela equipe', 'inclusao.incluir' => 'A equipe incluiu você em um evento, sem inscrição', 'inclusao.reenviar' => 'Mandamos outro link para você completar o cadastro',
         'cozinha.nomear' => 'A equipe deu um nome, para a cozinha, ao que você escreveu sobre comida', 'cozinha.tirar_nome' => 'A equipe tirou o nome que tinha dado para a cozinha',
+        'veio' => 'Veio', 'parte' => 'Veio em parte do dia', 'faltou' => 'Não veio', 'presenca.criar' => 'Presença marcada', 'presenca.mudar' => 'Presença corrigida', 'presenca.apagar' => 'Marca de presença retirada',
         'excecao.criar' => 'Evento aberto para você', 'excecao.mudar' => 'Evento aberto para você: motivo mudado', 'excecao.apagar' => 'Evento deixou de estar aberto para você',
     ];
 
@@ -174,7 +180,7 @@ final class ExportacaoPessoa
         'sae_associado' => 'Associação à SAE BRASIL', 'sem_convites' => 'Não receber convites', 'identidade' => 'Conferência da identidade', 'cpf' => 'CPF', 'emails' => 'E-mails', 'formacao' => 'Formação', 'areas' => 'Áreas de atuação',
         'vinculos' => 'Vínculos com equipes', 'participacoes' => 'Participações que você informou', 'foto' => 'Foto', 'guardadas' => 'Resposta guardada para o próximo evento', 'inscricoes' => 'Inscrições', 'itens' => 'Respostas enviadas depois da inscrição', 'dias' => 'Dias em que você pode ajudar', 'preferencias' => 'Atividades preferidas', 'pedido' => 'Pedido para ser voluntário',
         'motivacao' => 'Por que quer participar', 'nunca_participou' => 'Nunca participou', 'cargo_sugerido' => 'Cargo que a planilha sugeriu',
-        'estado' => 'Situação', 'prazo' => 'Prazo', 'endereco' => 'Documento', 'recebido_em' => 'Recebido em', 'motivo' => 'Motivo',
+        'estado' => 'Situação', 'prazo' => 'Prazo', 'endereco' => 'Documento', 'recebido_em' => 'Recebido em', 'motivo' => 'Motivo', 'marca' => 'Presença',
     ];
 
     /** How a picture is written inside a page: this, and its bytes in letters. */
