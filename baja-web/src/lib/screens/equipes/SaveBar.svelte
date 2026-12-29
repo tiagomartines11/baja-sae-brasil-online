@@ -7,13 +7,13 @@
 
 	let {
 		saving,
-		schools,
+		schools = [],
 		canSave = true,
 		children
 	}: {
 		saving: Saving;
 		/** To name a campus that somebody else chose. */
-		schools: School[];
+		schools?: School[];
 		canSave?: boolean;
 		/** Other buttons. */
 		children?: Snippet;

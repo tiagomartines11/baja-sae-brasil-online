@@ -83,7 +83,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [event, events, items, can_configure, can_notify, teams_program]
+                required: [event, events, items, can_configure, can_notify, can_manage_cars, teams_program]
                 properties:
                   event:
                     description: The one the items are about
@@ -117,6 +117,9 @@ paths:
                   can_notify:
                     type: boolean
                     description: Whether they may send notifications about "event"
+                  can_manage_cars:
+                    type: boolean
+                    description: Whether they manage the cars of "event" (/gestao/carros?evt=...)
                   teams_program:
                     type: [string, 'null']
                     description: The program whose permanent teams they manage (/gestao/equipes?prog=...), when "event" is of it
@@ -570,6 +573,123 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CarLink' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/cars:
+    get:
+      summary: The cars of an event, and what a new one can start from
+      operationId: getEventCars
+      x-access: permission:equipe.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: The cars
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventCars' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: Add one or many cars, all or none
+      description: >-
+        What is wrong comes in "fields" with the place of the car in the list, from
+        0: "3.number" is the number of the fourth.
+      operationId: addCars
+      x-access: permission:equipe.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CarsToAdd' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/cars/repeat:
+    get:
+      summary: The cars of another event, ready to be added to this one
+      operationId: getCarsToRepeat
+      x-access: permission:equipe.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: from, in: query, required: true, description: 'One of "sources"; 404 for any other', schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: The cars, by number
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [cars]
+                properties:
+                  cars: { type: array, items: { $ref: '#/components/schemas/FilledCar' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/car:
+    get:
+      summary: One car of an event and its history
+      operationId: getCar
+      x-access: permission:equipe.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: car, in: query, required: true, description: Its number in the event, schema: { type: string, pattern: '^(0|[1-9][0-9]{0,5})$' } }
+      responses:
+        '200':
+          description: The car
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventCarPage' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      summary: Change a car, or its team
+      description: >-
+        In a finished event it takes a reason (422 in "fields" without one),
+        unless only the team changes.
+      operationId: saveCar
+      x-access: permission:equipe.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: car, in: query, required: true, description: Its number in the event, schema: { type: string, pattern: '^(0|[1-9][0-9]{0,5})$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CarSave' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRegistryOutcome' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Delete a car that has nothing in the event
+      description: >-
+        "refused", saying what it has, for a car with scores, bracket matches,
+        queue numbers or laps. There is no way around it: mark it as absent.
+      operationId: deleteCar
+      x-access: permission:equipe.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+        - { name: car, in: query, required: true, description: Its number in the event, schema: { type: string, pattern: '^(0|[1-9][0-9]{0,5})$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CarDelete' }
       responses:
         '200':
           description: What became of it
@@ -2657,7 +2777,9 @@ components:
               before: { type: [string, 'null'] }
               after: { type: [string, 'null'] }
     TeamRegistryField:
-      enum: [name, short_name, initials, site, active, school_id, city, state, country, program, campus_id, founded, text, social]
+      description: >-
+        school, short_school, team_id, present and disqualified are of a car
+      enum: [name, short_name, initials, site, active, school_id, city, state, country, program, campus_id, founded, text, social, school, short_school, team_id, present, disqualified]
     TeamPage:
       type: object
       additionalProperties: false
@@ -2668,6 +2790,157 @@ components:
         team: { $ref: '#/components/schemas/Team' }
         cars: { type: array, description: The latest event first, items: { $ref: '#/components/schemas/TeamCar' } }
         history: { type: array, description: The newest first, items: { $ref: '#/components/schemas/TeamHistoryLine' } }
+    EventCar:
+      type: object
+      description: >-
+        A car as it is in the event
+      additionalProperties: false
+      required: [number, version, name, short_name, school, short_school, city, state, team_id, present, disqualified]
+      properties:
+        number: { type: integer }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+        name: { type: [string, 'null'] }
+        short_name: { type: [string, 'null'], description: For the live broadcast }
+        school: { type: [string, 'null'] }
+        short_school: { type: [string, 'null'], description: For the live broadcast }
+        city: { type: [string, 'null'] }
+        state: { type: [string, 'null'], description: 'The UF, or EX for one from abroad. Old cars may have something else' }
+        team_id: { type: [integer, 'null'], description: Its permanent team }
+        present: { type: boolean }
+        disqualified: { type: boolean }
+    NewCar:
+      type: object
+      additionalProperties: false
+      required: [number, name, short_name, school, short_school, city, state, team_id, present]
+      properties:
+        number: { type: integer, description: From 1 to 999 and free in the event }
+        name: { type: string }
+        short_name: { type: [string, 'null'], description: For the live broadcast }
+        school: { type: [string, 'null'] }
+        short_school: { type: [string, 'null'], description: For the live broadcast }
+        city: { type: [string, 'null'] }
+        state: { type: [string, 'null'], description: 'The UF, or EX for one from abroad. Old cars may have something else' }
+        team_id: { type: [integer, 'null'], description: Its permanent team }
+        present: { type: boolean }
+    CarsToAdd:
+      type: object
+      additionalProperties: false
+      required: [cars, reason]
+      properties:
+        cars: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/NewCar' } }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Why, which a finished event asks for' }
+    CarSave:
+      type: object
+      additionalProperties: false
+      required: [name, short_name, school, short_school, city, state, team_id, present, disqualified, version, reason]
+      properties:
+        name: { type: [string, 'null'] }
+        short_name: { type: [string, 'null'], description: For the live broadcast }
+        school: { type: [string, 'null'] }
+        short_school: { type: [string, 'null'], description: For the live broadcast }
+        city: { type: [string, 'null'] }
+        state: { type: [string, 'null'], description: 'The UF, or EX for one from abroad. Old cars may have something else' }
+        team_id: { type: [integer, 'null'], description: Its permanent team }
+        present: { type: boolean }
+        disqualified: { type: boolean }
+        version: { $ref: '#/components/schemas/ConfigVersionId' }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Why, which a finished event asks for' }
+    CarDelete:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Why, which a finished event asks for' }
+    FilledCar:
+      type: object
+      description: >-
+        What a new car can start from. The state is the campus's, when the car has a team
+      additionalProperties: false
+      required: [event, number, name, short_name, school, short_school, city, state, team_id]
+      properties:
+        event: { type: [string, 'null'], description: 'Where it was so; null when made from the registry' }
+        number: { type: [integer, 'null'] }
+        name: { type: [string, 'null'] }
+        short_name: { type: [string, 'null'], description: For the live broadcast }
+        school: { type: [string, 'null'] }
+        short_school: { type: [string, 'null'], description: For the live broadcast }
+        city: { type: [string, 'null'] }
+        state: { type: [string, 'null'], description: 'The UF, or EX for one from abroad. Old cars may have something else' }
+        team_id: { type: [integer, 'null'], description: Its permanent team }
+    CarTeam:
+      type: object
+      description: >-
+        A permanent team, to add a car of
+      additionalProperties: false
+      required: [id, name, active, school, campus, city, last_cars]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        active: { type: boolean }
+        school: { type: string }
+        campus: { type: [string, 'null'], description: Null when the school has only one }
+        city: { type: [string, 'null'] }
+        last_cars: { type: array, minItems: 1, description: 'Those of its last event, never this one', items: { $ref: '#/components/schemas/FilledCar' } }
+    EventCars:
+      type: object
+      additionalProperties: false
+      required: [event, program, cars, teams, sources, can_create_teams]
+      properties:
+        event:
+          type: object
+          additionalProperties: false
+          required: [id, title, year, finished]
+          properties:
+            id: { type: string }
+            title: { type: string }
+            year: { type: [integer, 'null'] }
+            finished: { type: boolean, description: A change then asks for a reason }
+        program: { $ref: '#/components/schemas/TeamProgram' }
+        cars: { type: array, description: By number, items: { $ref: '#/components/schemas/EventCar' } }
+        teams: { type: array, description: By name, items: { $ref: '#/components/schemas/CarTeam' } }
+        sources:
+          type: array
+          description: The events whose cars can be repeated here, the latest first
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, year, cars]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              year: { type: [integer, 'null'] }
+              cars: { type: integer }
+        can_create_teams: { type: boolean, description: Whether they manage the program's permanent teams }
+    EventCarPage:
+      type: object
+      additionalProperties: false
+      required: [car, kept_by, history]
+      properties:
+        car: { $ref: '#/components/schemas/EventCar' }
+        kept_by: { type: array, items: { type: string }, description: 'What it has in the event, in Portuguese. Empty: it can be deleted' }
+        history: { type: array, description: The newest first, items: { $ref: '#/components/schemas/CarHistoryLine' } }
+    CarHistoryLine:
+      type: object
+      additionalProperties: false
+      required: [id, action, username, at, reason, team, changes]
+      properties:
+        id: { type: integer }
+        action: { enum: [criar, salvar, apagar, vincular, desvincular, importar] }
+        username: { type: string }
+        at: { $ref: '#/components/schemas/LocalTime' }
+        reason: { type: [string, 'null'] }
+        team: { type: [string, 'null'], description: 'With vincular, desvincular and importar, the team, as it was called then' }
+        changes:
+          type: array
+          description: With salvar, what was different
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, before, after]
+            properties:
+              field: { $ref: '#/components/schemas/TeamRegistryField' }
+              before: { type: [string, 'null'] }
+              after: { type: [string, 'null'] }
     TeamRegistryOutcome:
       type: object
       additionalProperties: false

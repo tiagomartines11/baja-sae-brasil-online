@@ -36,6 +36,16 @@ export function search<Row>(rows: Row[], typed: string, textOf: (row: Row) => st
 	});
 }
 
+/** What the choice of a team needs of each. */
+export interface TeamChoice {
+	id: number;
+	name: string;
+	active: boolean;
+	school: string;
+	/** Everything it can be found by. */
+	text: string;
+}
+
 /** A team with its place, as the tables and the choice of a team show it. */
 export interface TeamRow extends TeamSummary {
 	school: string;
@@ -80,7 +90,12 @@ export const FIELD_NAMES: Record<TeamHistoryLine['changes'][number]['field'], st
 	campus_id: 'Campus',
 	founded: 'Ano de fundação',
 	text: 'Texto',
-	social: 'Redes sociais'
+	social: 'Redes sociais',
+	school: 'Escola',
+	short_school: 'Nome curto da escola',
+	team_id: 'Equipe permanente',
+	present: 'Presente',
+	disqualified: 'Desclassificado'
 };
 
 /** A stored value for a person: a campus comes as its number. */

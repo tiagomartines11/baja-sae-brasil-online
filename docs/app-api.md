@@ -126,6 +126,11 @@ with `?prog=BAJA`. A refused save is a normal answer (200, `outcome`) when
 somebody else saved first or a rule says no, and 422 with `fields` when what was
 typed is wrong. [equipes.md](equipes.md) has the rules.
 
+**`/api/app/cars` and `/car`** are the cars of one event, always with `?evt=26BR`,
+and answer a save in the same way. `POST cars` adds one or many, all or none; the
+problem of the fourth comes in `fields` as `3.number`. `can_manage_cars`, in
+`home`, says whether to show the way there.
+
 ## Scores
 
 **`GET` and `POST /api/app/scores`** are the score screens' two calls. A refused

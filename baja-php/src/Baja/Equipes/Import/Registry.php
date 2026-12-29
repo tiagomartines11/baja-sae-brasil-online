@@ -53,6 +53,14 @@ final class Registry
             ];
         }
         foreach (Records::rows('SELECT registro_id, acao, equipe_permanente_id FROM equipe_historico WHERE tipo = ? ORDER BY historico_id', [Kind::CAR->value]) as $row) {
+            if (in_array($row['acao'], [History::CREATED, History::SAVED], true)) {
+                continue; // about the car's data, not about its team
+            }
+            if ($row['acao'] === History::DELETED) {
+                // Another car may have its number now.
+                unset($lastActions[$row['registro_id']], $imported[$row['registro_id']]);
+                continue;
+            }
             $lastActions[$row['registro_id']] = $row['acao'];
             if ($row['acao'] === History::IMPORTED) {
                 $imported[$row['registro_id']] = (int) $row['equipe_permanente_id'];
