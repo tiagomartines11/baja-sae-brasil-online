@@ -11,6 +11,7 @@ use Baja\Configuracao\ConfigSaver;
 use Baja\Configuracao\ConfigStore;
 use Baja\Configuracao\ConfigValidator;
 use Baja\Configuracao\Draft;
+use Baja\Configuracao\Mark;
 use Baja\Configuracao\Problem;
 use Baja\Configuracao\ProvaPreview;
 use Baja\Configuracao\SaveResult;
@@ -422,6 +423,8 @@ final class ConfigEndpoints
             'message' => $problem->message,
             'line' => $problem->line,
             'paths' => $problem->paths,
+            'marks' => array_map(static fn(Mark $mark): array => ['start' => $mark->start, 'length' => $mark->length], $problem->marks),
+            'suggestion' => $problem->suggestion,
             'blocks' => $problem->blocks(),
             'is_new' => $problem->isNew,
         ], $problems);

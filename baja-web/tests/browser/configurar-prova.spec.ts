@@ -34,6 +34,17 @@ const judge = (page: Page) => page.getByRole('group', { name: 'Tela do juiz' });
 const steps = (page: Page) => page.getByRole('group', { name: 'Conta', exact: true });
 const formula = (page: Page) => page.getByLabel('Fórmula', { exact: true });
 const formulaStatus = (page: Page) => page.getByRole('region', { name: 'Ajustes da fórmula' }).getByRole('status');
+/** The button of a name also says what it is, and what the car has in it. */
+const insert = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^\\${name} `) }).click();
+const results = (page: Page) => page.getByRole('group', { name: 'Resultado da fórmula' });
+const offered = (page: Page) => page.getByRole('listbox', { name: 'Nomes que pode usar' });
+const selected = (page: Page) => formula(page).evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd));
+async function openPoints(page: Page, info: TestInfo, number: number) {
+	await openProva(page, info, number);
+	await see(page, 'Fórmulas');
+	await page.getByRole('region', { name: 'Lista de fórmulas' }).getByRole('button', { name: /^PTS_/ }).click();
+	await expect(formulaStatus(page)).toHaveText('Escrita certa');
+}
 const text = (page: Page) => page.getByLabel('Texto da configuração (JSON)');
 const dialog = (page: Page) => page.getByRole('dialog');
 
@@ -117,16 +128,16 @@ test('a formula: the mistake while typing, a name inserted, and the car that is 
 	await openProva(page, info, 4);
 	await see(page, 'Fórmulas');
 	await page.getByRole('region', { name: 'Lista de fórmulas' }).getByRole('button', { name: /^PTS_/ }).click();
-	await expect(formulaStatus(page)).toHaveText('Sem erros');
+	await expect(formulaStatus(page)).toHaveText('Escrita certa');
 	await formula(page).fill('100 * (');
 	await expect(formulaStatus(page)).toContainText('A fórmula não pode ser lida');
 	// Pressed, a name goes in where the cursor is.
 	await formula(page).fill('100 * ');
-	await press(page, '$Tmin');
+	await insert(page, '$Tmin');
 	await formula(page).pressSequentially(' / ');
-	await press(page, '$T');
+	await insert(page, '$T');
 	await expect(formula(page)).toHaveValue('100 * $Tmin / $T');
-	await expect(formulaStatus(page)).toHaveText('Sem erros');
+	await expect(formulaStatus(page)).toHaveText('Escrita certa');
 	await expect(steps(page).locator('[aria-current]')).toContainText('100 * 10 / 10');
 
 	// Car 4 with other numbers: only here.
@@ -178,7 +189,7 @@ test('a ready-made formula, which is undone in one go', async ({ page }, info) =
 	await expect(dialog(page)).toContainText('$T > 0 ? ($T <= $Tmin ? 60');
 	await dialog(page).getByRole('button', { name: 'Usar esta fórmula' }).click();
 	await expect(page.getByLabel('Nome da fórmula')).toHaveValue('PTS');
-	await expect(formulaStatus(page)).toHaveText('Sem erros');
+	await expect(formulaStatus(page)).toHaveText('Escrita certa');
 	await expect(steps(page).locator('[aria-current]')).toContainText('PTS = 60');
 	await press(page, 'Desfazer');
 	expect(await textNow(page)).toBe(before);
@@ -203,7 +214,7 @@ test('a new prova, without writing any JSON', async ({ page }, info) => {
 	await dialog(page).getByLabel('Valor comparado').selectOption('MELHOR');
 	await dialog(page).getByLabel('Pontos do melhor').fill('100');
 	await dialog(page).getByRole('button', { name: 'Usar esta fórmula' }).click();
-	await expect(formulaStatus(page)).toHaveText('Sem erros');
+	await expect(formulaStatus(page)).toHaveText('Escrita certa');
 	await page.getByRole('button', { name: 'Conferir e criar' }).click();
 	await dialog(page).getByRole('button', { name: 'Criar' }).click();
 	await expect(page.getByRole('heading', { name: `Prova ${own}` })).toBeVisible();
@@ -233,4 +244,106 @@ test('the keyboard alone: choose a field, move it, and change it', async ({ page
 	await page.keyboard.type('Pelo teclado');
 	await expect(judge(page).getByLabel('Pelo teclado')).toHaveValue('10');
 	expect(await textNow(page)).toContain('"name": "Pelo teclado"');
+});
+
+test('the mistake is marked in the formula, and the right name takes its place', async ({ page }, info) => {
+	await openPoints(page, info, 9);
+	const marks = page.locator('.behind mark');
+	await formula(page).fill('$TT + 100 * $Tmin / $TT + $NADA');
+	await expect(formulaStatus(page)).toHaveText('$TT não existe. Você quis dizer $T?');
+	expect(await marks.allTextContents()).toEqual(['$TT', '$TT', '$NADA']);
+	await press(page, 'Ir para o erro');
+	await expect(formula(page)).toBeFocused();
+	expect(await selected(page)).toBe('$TT');
+	await press(page, 'Trocar por $T');
+	await expect(formula(page)).toHaveValue('$T + 100 * $Tmin / $T + $NADA');
+	await expect(formulaStatus(page)).toHaveText('$NADA não existe aqui, e fica vazia para todos os carros.');
+	await expect(marks).toHaveText('$NADA');
+	await formula(page).fill('$T + 100 * $Tmin / $T');
+	await expect(formulaStatus(page)).toHaveText('Escrita certa');
+	await expect(marks).toHaveCount(0);
+
+	// What stops a save: the cursor goes to it, inside the formula.
+	await formula(page).fill('100 * * 2');
+	await page.getByRole('button', { name: 'Conferir e salvar' }).click();
+	await expect(formula(page)).toBeFocused();
+	expect(await selected(page)).toBe('*');
+	await expect(marks).toHaveText('*');
+});
+
+test('what the formula gives: one car, all cars, and those that need a look', async ({ page }, info) => {
+	await openPoints(page, info, 10);
+	await expect(results(page)).toContainText('Carro 1: 100');
+	await expect(results(page)).toContainText('4 carros: de 25 a 100');
+
+	await formula(page).fill('$T > 25 ? 10 / ($T - 30) : ($T == 10 ? null : 0 - $T)');
+	await expect(results(page)).toContainText('4 carros: de -20 a 1');
+	await expect(page.locator('.behind mark')).toHaveText('($T - 30)');
+	await press(page, '1 com erro');
+	await expect(page.getByRole('button', { name: '1 com erro' })).toBeFocused();
+	await expect(results(page)).toContainText('Carro 3: deu erro, fica vazio');
+	await expect(steps(page).locator('[aria-current]')).toContainText('deu erro');
+	await press(page, '1 carro fica com pontos negativos');
+	await expect(results(page)).toContainText('Carro 2: -20');
+	await press(page, '1 sem valor');
+	await expect(results(page)).toContainText('Carro 1: vazio');
+});
+
+test('"$" opens the names, and the keyboard chooses one', async ({ page }, info) => {
+	await openPoints(page, info, 11);
+	await formula(page).fill('');
+	const status = await placeOf(formulaStatus(page));
+	await formula(page).pressSequentially('2 * $');
+	const names = offered(page).getByRole('option');
+	await expect(names.filter({ hasText: '$Tmin' })).toContainText('O menor valor de todos os carros');
+	await expect(names.first()).toContainText('10');
+	expect(await placeOf(formulaStatus(page)), 'the list lies over the page').toEqual(status);
+	await formula(page).pressSequentially('tm');
+	await expect(names).toHaveText([/^\$Tm/, /^\$Tm/]);
+	const second = (await names.nth(1).locator('strong').textContent())!;
+	await page.keyboard.press('ArrowDown');
+	await expect(names.nth(1)).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('Enter');
+	await expect(offered(page)).toHaveCount(0);
+	await expect(formula(page)).toHaveValue(`2 * ${second}`);
+
+	await formula(page).pressSequentially(' + $Tav');
+	await expect(names).toHaveCount(1);
+	await page.keyboard.press('Tab');
+	await expect(formula(page)).toHaveValue(`2 * ${second} + $Tavg`);
+	await expect(formula(page)).toBeFocused();
+
+	await formula(page).pressSequentially(' + $');
+	await expect(offered(page)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(offered(page)).toHaveCount(0);
+	await formula(page).pressSequentially('T');
+	await names.filter({ hasText: '$Tcount' }).click();
+	await expect(formula(page)).toHaveValue(`2 * ${second} + $Tavg + $Tcount`);
+	await expect(formulaStatus(page)).toHaveText('Escrita certa');
+});
+
+test('the painted copy behind the formula has every letter in the same place', async ({ page }, info) => {
+	await openPoints(page, info, 12);
+	const long = Array.from({ length: 14 }, (_, index) => `ROUND(MAX($T - ${index}, 0), 2)`).join(' + ');
+	await formula(page).fill(`${long}\n+ (1`);
+	await formula(page).press('Control+End');
+	const [box, behind] = await Promise.all([formula(page), page.locator('.behind')].map((one) => one.evaluate((element) => [element.clientWidth, element.clientHeight, element.scrollHeight, element.scrollTop])));
+	expect(behind).toEqual(box);
+	// The bracket next to the cursor, and its pair.
+	await formula(page).press('End');
+	await formula(page).pressSequentially(')');
+	await expect(page.locator('.behind .bracket')).toHaveText(['(', ')']);
+});
+
+test('the type of the prova, with a way to its line', async ({ page }, info) => {
+	await openProva(page, info, 13);
+	await expect(page.getByText('Tipo: normal, uma nota por carro')).toBeVisible();
+	const now = await textNow(page);
+	await text(page).fill(now.replace('{', '{\n  "type": "rolling",'));
+	await see(page, 'Campos');
+	await expect(page.getByText('Tipo: lançamentos, uma lista por carro')).toBeVisible();
+	await press(page, 'Ver o tipo no JSON');
+	await expect(text(page)).toBeFocused();
+	expect(await text(page).evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd))).toContain('"type": "rolling"');
 });

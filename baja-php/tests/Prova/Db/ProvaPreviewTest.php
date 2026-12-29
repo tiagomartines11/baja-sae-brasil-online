@@ -188,6 +188,84 @@ final class ProvaPreviewTest extends ConfigWorldTestCase
         $this->assertNull($this->press('check', $page, ['preview' => ['car' => 1]])['preview']);
     }
 
+    // --- Help for whoever writes a formula by hand -------------------------------------------
+
+    /** Checks NOR with another formula for its points. @return array{array, array} the problems of that formula, and its results */
+    private function points(string $formula, ?array $values = null, string $name = 'NORPTS'): array
+    {
+        $answer = $this->press('check', $this->open('prova', 'NOR'), [
+            'text' => json_encode(['inputs' => [['code' => 'T', 'name' => 'Tempo', 'type' => 'number'], ['code' => 'PEN', 'name' => 'Pena', 'type' => 'number']], 'min_max' => ['VEL' => '$T'], 'pontos' => [$name => $formula]]),
+            'preview' => ['car' => 1, 'values' => $values],
+        ]);
+        return [
+            array_values(array_filter($answer['problems'], static fn(array $problem): bool => $problem['paths'] === [['pontos', $name]])),
+            array_column($answer['preview']['formulas'], 'results')[1],
+        ];
+    }
+
+    /** The marked parts, as a person would see them. JavaScript counts like this. */
+    private static function marked(string $formula, array $problem): array
+    {
+        $units = mb_convert_encoding($formula, 'UTF-16LE', 'UTF-8');
+        return array_map(static fn(array $mark): string => mb_convert_encoding(substr($units, 2 * $mark['start'], 2 * $mark['length']), 'UTF-8', 'UTF-16LE'), $problem['marks']);
+    }
+
+    /** The place of a mistake goes along with it, also after letters that take more room (é, an emoji). */
+    public function testWhereAMistakeIs(): void
+    {
+        $formula = "'é 🏁' . ROUND(\$T,, 2)";
+        $problem = $this->points($formula)[0][0];
+        $this->assertSame(['formula', [',']], [$problem['code'], self::marked($formula, $problem)]);
+
+        $this->assertSame([['start' => 6, 'length' => 0]], $this->points('$T * (')[0][0]['marks'], 'something is missing at the end');
+    }
+
+    /** A name that does not exist is marked everywhere, and the right one is offered. */
+    public function testANameThatDoesNotExist(): void
+    {
+        $formula = '$VELL > 0 ? 10 * $VELmin / $VELL : 0';
+
+        $problem = $this->points($formula)[0][0];
+
+        $this->assertSame('$VELL não existe. Você quis dizer $VEL?', $problem['message']);
+        $this->assertSame(['VEL', ['$VELL', '$VELL']], [$problem['suggestion'], self::marked($formula, $problem)]);
+    }
+
+    /** Written right, but it breaks for the cars whose penalty is zero: what was zero is marked. */
+    public function testThePartThatFailsForSomeCars(): void
+    {
+        $formula = '10 + $T / ($PEN * 2)';
+
+        [$problems, $results] = $this->points($formula);
+
+        $this->assertSame(['running', ['($PEN * 2)']], [$problems[0]['code'], self::marked($formula, $problems[0])]);
+        $this->assertNotSame([], $results['failed']);
+    }
+
+    /** "4 carros: de 25 a 100": what the formula gives over all cars, with the numbers being tried. */
+    public function testWhatAFormulaGivesOverAllCars(): void
+    {
+        $times = array_filter(array_map(fn(int $car): mixed => $this->world->stored('NOR', $car)['T'] ?? null, [1 => 1, 2 => 2, 3 => 3, 4 => 4]));
+        $results = $this->points('$T')[1];
+        $this->assertEquals([count($times), min($times), max($times)], [$results['cars'], $results['lowest'], $results['highest']]);
+
+        $this->assertEquals(1, $this->points('$T', ['T' => '1'])[1]['lowest'], 'car 1, with another time');
+        $this->assertSame(['SIM'], $this->points("\$T > 0 ? 'SIM' : 'NÃO'")[1]['texts']);
+    }
+
+    /** An empty time is smaller than any other: without asking about it first, who did not run gets all the points. */
+    public function testPointsNobodyEarned(): void
+    {
+        $this->world->putScore('NOR', 6, ['T' => null, 'PEN' => 3]);
+
+        $results = $this->points('$VEL <= $VELmin ? 100 : 0')[1];
+        $this->assertSame([6], $results['unearned']);
+        $this->assertSame([], $this->points('$VEL > 0 && $VEL <= $VELmin ? 100 : 0')[1]['unearned']);
+        $this->assertSame([], $this->points('10 - $PEN')[1]['unearned'], 'nothing is compared here');
+        $this->assertSame([6], $this->points('0 - $PEN')[1]['negative']);
+        $this->assertSame([6], $this->points('$VEL')[1]['empty']);
+    }
+
     // --- Who uses a name ----------------------------------------------------------------
 
     /** What the preview says of one part of the config: ['inputs', '1'], ['min_max', 'T']. */

@@ -933,6 +933,13 @@ export interface components {
             line: number | null;
             /** @description The parts it is about: [["pontos", "ACEPTS"]]. Several for formulas that need each other; none for the whole */
             paths: string[][];
+            /** @description What is wrong inside the formula at the first of "paths", counted as JavaScript counts a text. A name that does not exist has one mark for each time it is written. Length 0 at the end, when something is missing there */
+            marks: {
+                start: number;
+                length: number;
+            }[];
+            /** @description For a name that does not exist, the one probably meant, without the "$" */
+            suggestion: string | null;
             /** @description An error the stored config does not have */
             blocks: boolean;
             is_new: boolean;
@@ -1016,11 +1023,13 @@ export interface components {
                 fields: components["schemas"]["ScoreField"][];
                 passes: string[];
             } | null;
-            /** @description The names each formula can use, without the "$" */
+            /** @description The names each formula can use, without the "$", and what it gives */
             formulas: {
                 /** @description Where it is: ["vars", "MELHOR"] */
                 path: string[];
                 names: string[];
+                /** @description Over all cars. Null when nothing was worked out, and for "posicoes" */
+                results: components["schemas"]["ConfigFormulaResults"] | null;
             }[];
             /** @description Who uses the names of each field, repeated group and formula */
             uses: components["schemas"]["ConfigUse"][];
@@ -1039,6 +1048,12 @@ export interface components {
                 disqualified: boolean;
                 values: components["schemas"]["ScoreValues"];
                 entries: components["schemas"]["ScoreEntry"][];
+                /** @description Every value there was before the formulas of each group ran */
+                given: {
+                    /** @enum {unknown} */
+                    group: "vars" | "min_max" | "pontos";
+                    values: components["schemas"]["ConfigNamedValue"][];
+                }[];
                 /** @description Its formulas in the order they are worked out. Empty without a score and without numbers to try */
                 steps: {
                     /** @enum {unknown} */
@@ -1046,15 +1061,33 @@ export interface components {
                     name: string;
                     formula: string;
                     /** @description What it read. A list is one of a repeated group */
-                    values: {
-                        name: string;
-                        value: string | number | unknown[] | Record<string, never> | boolean | null;
-                    }[];
+                    values: components["schemas"]["ConfigNamedValue"][];
                     result: string | number | null;
                     /** @description The formula broke, as in a division by zero */
                     failed: boolean;
                 }[];
             } | null;
+        };
+        ConfigNamedValue: {
+            name: string;
+            value: string | number | unknown[] | Record<string, never> | boolean | null;
+        };
+        /** @description What a formula gives, over the cars it is worked out for. The lists have the numbers of the cars */
+        ConfigFormulaResults: {
+            cars: number;
+            /** @description Null when no car has a number */
+            lowest: number | null;
+            highest: number | null;
+            /** @description The different texts, such as APROVADO. With four, there may be more */
+            texts: string[];
+            /** @description Without a value */
+            empty: number[];
+            /** @description The formula broke, as in a division by zero */
+            failed: number[];
+            /** @description Points for a car with nothing in what is compared. Only of "pontos" */
+            unearned: number[];
+            /** @description Only of "pontos" */
+            negative: number[];
         };
         ConfigUse: {
             /** @description ["inputs", "0"], ["inputs", "1", "inputs", "0"] in a repeated group, or ["min_max", "ACE"] */

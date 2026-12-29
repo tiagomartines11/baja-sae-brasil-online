@@ -9,7 +9,27 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readJson } from './jsonEdit.ts';
-import { addFormula, addOption, canBeDrawn, duplicate, fieldItems, formulaItems, insertAfter, moveItem, newField, nextName, rename, replaceNames, setFormula, setType, valueJson, type Use } from './provaModel.ts';
+import {
+	addFormula,
+	addOption,
+	canBeDrawn,
+	duplicate,
+	fieldItems,
+	formulaItems,
+	insertAfter,
+	moveItem,
+	newField,
+	nextName,
+	rename,
+	replaceNames,
+	setFormula,
+	setType,
+	valueJson,
+	type Use,
+	provaType,
+	usableNames,
+	valuesFor
+} from './provaModel.ts';
 import { UndoStack } from './undo.ts';
 
 /** A field T outside, and a group that gives A_1, A_2 and the list A_lista. */
@@ -133,4 +153,27 @@ describe('"Desfazer"', () => {
 
 		expect([stack.undo(), stack.undo(), stack.undo()]).toEqual(['Tem', '', null]);
 	});
+});
+
+/*
+ * In this prova the field T and a formula called T are two things. For the
+ * points, $T is the formula; for the formula T itself, it is the field.
+ */
+it('each name comes with what the chosen car has in it, there', () => {
+	const step = (group: 'min_max' | 'pontos', name: string, result: number | null) => ({ group, name, formula: '', values: [], result, failed: false });
+	const car = {
+		number: 12, has_score: true, disqualified: false, values: {}, entries: [],
+		given: [{ group: 'min_max' as const, values: [{ name: 'T', value: 10.5 }] }, { group: 'pontos' as const, values: [{ name: 'T', value: 21 }, { name: 'Tmin', value: null }] }],
+		steps: [step('min_max', 'T', 21), step('pontos', 'A', 3), step('pontos', 'B', 4)]
+	};
+
+	expect(valuesFor(car, { group: 'min_max', name: 'T' }).get('T')).toBe(10.5);
+	expect(Object.fromEntries(valuesFor(car, { group: 'pontos', name: 'B' }))).toEqual({ T: 21, Tmin: null, A: 3 });
+	expect(usableNames(['T', 'X'], [], [], valuesFor(car, { group: 'min_max', name: 'T' }))[0].names).toMatchObject([{ name: 'T', value: '10,5' }, { name: 'X', value: '' }]);
+});
+
+it('the type of a prova, in words', () => {
+	expect(provaType(readJson('{}'))).toBe('normal, uma nota por carro');
+	expect(provaType(readJson('{"type": "laps"}'))).toBe('contagem de voltas');
+	expect(provaType(readJson('{"type": "lap"}'))).toContain('não existe');
 });

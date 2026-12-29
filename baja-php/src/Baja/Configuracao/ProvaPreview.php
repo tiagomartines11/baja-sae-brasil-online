@@ -62,16 +62,19 @@ final class ProvaPreview
             }
             $chosen = $teams[$car ?? array_key_first($entries) ?? array_key_first($teams)] ?? null;
             $form = self::form($prova);
+            $formulas = self::formulas($prova, $entries);
+            $uses = NameUses::of($prova, $entries);
+            [$shown, $results] = $chosen === null || $form === null ? [null, []] : self::car($prova, $form['kind'], $entries, $chosen, $typed);
             return [
                 'form' => $form,
-                'formulas' => self::formulas($prova, $entries),
-                'uses' => NameUses::of($prova, $entries),
+                'formulas' => array_map(static fn(array $formula): array => $formula + ['results' => $results[implode('/', $formula['path'])] ?? null], $formulas),
+                'uses' => $uses,
                 'cars' => array_values(array_map(static fn(Equipe $team): array => [
                     'number' => (int) $team->getEquipeId(),
                     'team' => (string) $team->getEquipe(),
                     'has_score' => isset($entries[(int) $team->getEquipeId()]),
                 ], $teams)),
-                'car' => $chosen === null || $form === null ? null : self::car($prova, $form['kind'], $entries, $chosen, $typed),
+                'car' => $shown,
             ];
         });
     }
@@ -121,7 +124,7 @@ final class ProvaPreview
     /**
      * @param array<int, Input> $entries by car
      * @param ?array<string, string|list<string>> $typed
-     * @return array<string, mixed>
+     * @return array{array<string, mixed>, array<string, array<string, mixed>>} the car, and what each formula gives (FormulaResults)
      */
     private static function car(Prova $prova, string $kind, array $entries, Equipe $team, ?array $typed): array
     {
@@ -138,14 +141,24 @@ final class ProvaPreview
         }
         $entry = $entries[$number] ?? null;
         $shown = ScoreSheet::stored($kind, $fields, ['dados' => $entry === null ? null : json_encode($entry->getDados()), 'versao' => 0]);
-        return [
+        $steps = self::steps($prova, $entries, $number);
+        $own = $steps[$number] ?? [];
+        return [[
             'number' => $number,
             'has_score' => $hasScore,
             'disqualified' => (bool) $team->getDesclassificado(),
             'values' => $shown['values'],
             'entries' => $shown['entries'],
-            'steps' => $entry === null ? [] : self::steps($prova, $entries, $entry),
-        ];
+            'given' => self::given($own),
+            'steps' => array_map(static fn(array $step): array => [
+                'group' => $step['group'],
+                'name' => $step['name'],
+                'formula' => is_scalar($step['formula']) ? (string) $step['formula'] : '',
+                'values' => self::pairs($step['values']),
+                'result' => $step['result'],
+                'failed' => $step['failed'],
+            ], $own),
+        ], FormulaResults::of($prova, $entries, $steps)];
     }
 
     private static function newEntry(Prova $prova, Equipe $team): Input
@@ -157,26 +170,45 @@ final class ProvaPreview
         return $entry;
     }
 
-    /** Prova::workOutPoints(), in memory, listening to one car. */
-    private static function steps(Prova $prova, array $entries, Input $chosen): array
+    /**
+     * Prova::workOutPoints(), in memory, listening to every car.
+     *
+     * @param array<int, Input> $entries by car
+     * @return array<int, list<array<string, mixed>>> CarSteps' of each car; the numbers read, only for the chosen one
+     */
+    private static function steps(Prova $prova, array $entries, int $chosen): array
     {
         $steps = [];
-        foreach ($entries as $entry) {
-            if ($entry === $chosen) {
-                $steps = CarSteps::vars($entry);
-            } else {
-                $entry->updateVars();
-            }
+        foreach ($entries as $number => $entry) {
+            $steps[$number] = CarSteps::vars($entry, $number === $chosen);
         }
         $prova->setTotals($prova->totalsOf($entries));
         PositionStage::apply($prova, $entries);
-        return array_map(static fn(array $step): array => [
-            'group' => $step['group'],
-            'name' => $step['name'],
-            'formula' => is_scalar($step['formula']) ? (string) $step['formula'] : '',
-            'values' => array_map(static fn(string|int $name, mixed $value): array => ['name' => (string) $name, 'value' => $value], array_keys($step['values']), $step['values']),
-            'result' => $step['result'],
-            'failed' => $step['failed'],
-        ], [...$steps, ...CarSteps::points($chosen)]);
+        foreach ($entries as $number => $entry) {
+            $steps[$number] = [...$steps[$number], ...CarSteps::points($entry, $number === $chosen)];
+        }
+        return $steps;
+    }
+
+    /**
+     * What there was before the first formula of each group ran.
+     *
+     * @param list<array<string, mixed>> $steps
+     * @return list<array{group: string, values: list<array{name: string, value: mixed}>}>
+     */
+    private static function given(array $steps): array
+    {
+        $given = [];
+        foreach ($steps as $step) {
+            // A rolling prova's own list of entries is no value to show.
+            $given[$step['group']] ??= ['group' => $step['group'], 'values' => self::pairs(array_diff_key($step['given'], ['entries' => true]))];
+        }
+        return array_values($given);
+    }
+
+    /** @param array<string, mixed> $values @return list<array{name: string, value: mixed}> */
+    private static function pairs(array $values): array
+    {
+        return array_map(static fn(string|int $name, mixed $value): array => ['name' => (string) $name, 'value' => $value], array_keys($values), $values);
     }
 }

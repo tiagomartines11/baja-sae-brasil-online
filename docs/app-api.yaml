@@ -1438,7 +1438,7 @@ components:
     ConfigProblem:
       type: object
       additionalProperties: false
-      required: [severity, code, where, message, line, paths, blocks, is_new]
+      required: [severity, code, where, message, line, paths, marks, suggestion, blocks, is_new]
       properties:
         severity: { enum: [error, warning] }
         code: { type: string, description: 'What kind of problem: json, formula, circle...' }
@@ -1449,6 +1449,20 @@ components:
           type: array
           description: 'The parts it is about: [["pontos", "ACEPTS"]]. Several for formulas that need each other; none for the whole'
           items: { type: array, items: { type: string } }
+        marks:
+          type: array
+          description: >-
+            What is wrong inside the formula at the first of "paths", counted as
+            JavaScript counts a text. A name that does not exist has one mark for
+            each time it is written. Length 0 at the end, when something is missing there
+          items:
+            type: object
+            additionalProperties: false
+            required: [start, length]
+            properties:
+              start: { type: integer }
+              length: { type: integer }
+        suggestion: { type: [string, 'null'], description: 'For a name that does not exist, the one probably meant, without the "$"' }
         blocks: { type: boolean, description: An error the stored config does not have }
         is_new: { type: boolean }
     ConfigSave:
@@ -1577,14 +1591,19 @@ components:
             - { type: 'null' }
         formulas:
           type: array
-          description: The names each formula can use, without the "$"
+          description: The names each formula can use, without the "$", and what it gives
           items:
             type: object
             additionalProperties: false
-            required: [path, names]
+            required: [path, names, results]
             properties:
               path: { type: array, items: { type: string }, description: 'Where it is: ["vars", "MELHOR"]' }
               names: { type: array, items: { type: string } }
+              results:
+                description: 'Over all cars. Null when nothing was worked out, and for "posicoes"'
+                oneOf:
+                  - $ref: '#/components/schemas/ConfigFormulaResults'
+                  - { type: 'null' }
         uses:
           type: array
           description: 'Who uses the names of each field, repeated group and formula'
@@ -1605,13 +1624,23 @@ components:
           oneOf:
             - type: object
               additionalProperties: false
-              required: [number, has_score, disqualified, values, entries, steps]
+              required: [number, has_score, disqualified, values, entries, given, steps]
               properties:
                 number: { type: integer }
                 has_score: { type: boolean, description: Whether it has one stored }
                 disqualified: { type: boolean, description: 'It gets no points, so no "pontos" steps' }
                 values: { $ref: '#/components/schemas/ScoreValues' }
                 entries: { type: array, items: { $ref: '#/components/schemas/ScoreEntry' } }
+                given:
+                  type: array
+                  description: 'Every value there was before the formulas of each group ran'
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [group, values]
+                    properties:
+                      group: { enum: [vars, min_max, pontos] }
+                      values: { type: array, items: { $ref: '#/components/schemas/ConfigNamedValue' } }
                 steps:
                   type: array
                   description: Its formulas in the order they are worked out. Empty without a score and without numbers to try
@@ -1626,16 +1655,31 @@ components:
                       values:
                         type: array
                         description: What it read. A list is one of a repeated group
-                        items:
-                          type: object
-                          additionalProperties: false
-                          required: [name, value]
-                          properties:
-                            name: { type: string }
-                            value: { type: [string, number, array, object, boolean, 'null'] }
+                        items: { $ref: '#/components/schemas/ConfigNamedValue' }
                       result: { type: [string, number, 'null'] }
                       failed: { type: boolean, description: 'The formula broke, as in a division by zero' }
             - { type: 'null' }
+    ConfigNamedValue:
+      type: object
+      additionalProperties: false
+      required: [name, value]
+      properties:
+        name: { type: string }
+        value: { type: [string, number, array, object, boolean, 'null'] }
+    ConfigFormulaResults:
+      type: object
+      additionalProperties: false
+      description: 'What a formula gives, over the cars it is worked out for. The lists have the numbers of the cars'
+      required: [cars, lowest, highest, texts, empty, failed, unearned, negative]
+      properties:
+        cars: { type: integer }
+        lowest: { type: [number, 'null'], description: Null when no car has a number }
+        highest: { type: [number, 'null'] }
+        texts: { type: array, maxItems: 4, items: { type: string }, description: 'The different texts, such as APROVADO. With four, there may be more' }
+        empty: { type: array, items: { type: integer }, description: Without a value }
+        failed: { type: array, items: { type: integer }, description: 'The formula broke, as in a division by zero' }
+        unearned: { type: array, items: { type: integer }, description: 'Points for a car with nothing in what is compared. Only of "pontos"' }
+        negative: { type: array, items: { type: integer }, description: 'Only of "pontos"' }
     ConfigUse:
       type: object
       additionalProperties: false

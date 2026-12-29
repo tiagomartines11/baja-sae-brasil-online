@@ -18,6 +18,8 @@ final class Problem
      * @param ?int   $line    its line in the text, counting from 1
      * @param bool   $isNew   false when the stored config has the same problem
      * @param list<list<string>> $paths the parts it is about, as keys: [['pontos', 'ACEPTS']]. A circle has several
+     * @param list<Mark> $marks   what is wrong inside the formula, when it is about one
+     * @param ?string $suggestion for a name nothing gives, the one that was probably meant, without the "$"
      */
     public function __construct(
         public readonly string $severity,
@@ -27,6 +29,8 @@ final class Problem
         public readonly ?int $line = null,
         public readonly bool $isNew = true,
         public readonly array $paths = [],
+        public readonly array $marks = [],
+        public readonly ?string $suggestion = null,
     ) {
     }
 
@@ -43,6 +47,6 @@ final class Problem
 
     public function known(): self
     {
-        return new self($this->severity, $this->code, $this->where, $this->message, $this->line, false, $this->paths);
+        return new self($this->severity, $this->code, $this->where, $this->message, $this->line, false, $this->paths, $this->marks, $this->suggestion);
     }
 }

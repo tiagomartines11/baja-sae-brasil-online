@@ -273,7 +273,7 @@ final class UnknownVariables
             if (isset($known[$variable])) {
                 continue;
             }
-            $facts = ['variable' => $variable] + ($later[$variable] ?? ['reason' => 'unknown', 'similar' => self::similar($variable, $known)]);
+            $facts = ['variable' => $variable] + ($later[$variable] ?? ['reason' => 'unknown', 'similar' => self::similar($variable, $known), 'closest' => self::closest($variable, $known)]);
             $findings[] = new Finding(Finding::UNKNOWN_VARIABLE, $slot->where, '$' . $variable . ' ' . self::whyEmpty($facts), $slot->formula, slot: $slot, facts: $facts);
         }
         return $findings;
@@ -299,6 +299,26 @@ final class UnknownVariables
     private static function similar(string $variable, array $known): array
     {
         return array_values(array_filter(array_map('strval', array_keys($known)), static fn(string $name): bool => strcasecmp($name, $variable) === 0));
+    }
+
+    /**
+     * The known name that was probably meant: the only one with the fewest
+     * letters to change, which must be few. $VELL is $VEL; but $T_7, with $T_1
+     * to $T_6, could be any of them, and so is none.
+     */
+    private static function closest(string $variable, array $known): ?string
+    {
+        $closest = null;
+        $fewest = min(max(1, intdiv(strlen($variable), 3)), strlen($variable) - 1) + 1;
+        foreach (array_map('strval', array_keys($known)) as $name) {
+            $changes = levenshtein(strtolower($variable), strtolower($name));
+            if ($changes < $fewest) {
+                [$closest, $fewest] = [$name, $changes];
+            } elseif ($changes === $fewest) {
+                $closest = null;
+            }
+        }
+        return $closest;
     }
 
     /**

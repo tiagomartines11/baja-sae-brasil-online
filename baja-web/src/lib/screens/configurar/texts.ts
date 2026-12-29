@@ -1,6 +1,6 @@
 /** What the config editor says, in Portuguese, where it takes more than a fixed sentence. */
 import type { ConfigAnswer, ConfigPage, HistoryLine, Problem } from './configApi.ts';
-import type { Use } from './provaModel.ts';
+import { valueText, type FormulaGroup, type Preview, type Use } from './provaModel.ts';
 
 /** "2026-03-08 14:02:11", São Paulo's time as the server sends it => "08/03/2026 14:02". */
 export function when(time: string): string {
@@ -86,4 +86,26 @@ export function useText(use: Use, isField: boolean): string {
 	const used = places.length === 0 ? 'Nada usa ainda.' : `Usad${isField ? 'o' : 'a'} em ${places.join(' e em ')}.`;
 	if (!isField) return used;
 	return `${used} ${use.cars === 0 ? 'Nenhum carro tem nota nele.' : `${count(use.cars, 'carro tem', 'carros têm')} nota nele.`}`;
+}
+
+export type FormulaResults = NonNullable<Preview['formulas'][number]['results']>;
+
+/** "Carro 12: 24,3" */
+export function carResult(car: Preview['car'], group: FormulaGroup, name: string): string {
+	if (car === null) return 'Nenhum carro para calcular.';
+	const step = car.steps.find((one) => one.group === group && one.name === name);
+	const said = () => {
+		if (step !== undefined) return step.failed ? 'deu erro, fica vazio' : valueText(step.result);
+		if (car.disqualified && group === 'pontos') return 'desclassificado, não recebe pontos';
+		return car.steps.length === 0 ? 'não tem nota' : 'ainda não calculado';
+	};
+	return `Carro ${car.number}: ${said()}`;
+}
+
+/** "38 carros: de 0 a 30". Who has no value, or an error, comes after it as buttons. */
+export function allResults({ cars, lowest, highest, texts }: FormulaResults): string {
+	const numbers = lowest === null || highest === null ? '' : lowest === highest ? `sempre ${valueText(lowest)}` : `de ${valueText(lowest)} a ${valueText(highest)}`;
+	const words = texts.length > 3 ? 'textos diferentes' : new Intl.ListFormat('pt-BR', { type: 'disjunction' }).format(texts);
+	const said = [numbers, words].filter((part) => part !== '').join(', ou ');
+	return `${count(cars, 'carro', 'carros')}${said === '' ? '' : `: ${said}`}`;
 }

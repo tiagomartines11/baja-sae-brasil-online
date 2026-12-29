@@ -283,13 +283,27 @@ const TOTALS: Record<string, string> = {
 	com: 'Metade da fração de carros com 9999'
 };
 
+export interface UsableName {
+	name: string;
+	/** What it is. */
+	help: string;
+	/** What the chosen car has in it; "" when nothing was worked out. */
+	value: string;
+}
 export interface UsableNames {
 	title: string;
-	names: { name: string; help: string }[];
+	names: UsableName[];
+}
+
+/** What each name is worth in a formula, for the chosen car: what came before its group, and then the others of it. */
+export function valuesFor(car: Preview['car'], { group, name }: Pick<FormulaItem, 'group' | 'name'>): Map<string, unknown> {
+	const given = car?.given.find((one) => one.group === group)?.values ?? [];
+	const others = (car?.steps ?? []).filter((step) => step.group === group && step.name !== name);
+	return new Map<string, unknown>([...given.map((one) => [one.name, one.value] as const), ...others.map((step) => [step.name, step.result] as const)]);
 }
 
 /** The names the server says a formula can read, each under what it is. */
-export function usableNames(names: string[], fields: FieldItem[], formulas: FormulaItem[]): UsableNames[] {
+export function usableNames(names: string[], fields: FieldItem[], formulas: FormulaItem[], values = new Map<string, unknown>()): UsableNames[] {
 	const help = new Map<string, string>();
 	const totals = new Map<string, string>();
 	for (const field of fields) for (const code of codesOf(field, fields)) help.set(code, code.endsWith('_lista') && field.isInner ? `Todos os valores de: ${field.name}` : field.name);
@@ -298,9 +312,10 @@ export function usableNames(names: string[], fields: FieldItem[], formulas: Form
 		if (group === 'min_max') for (const [total, what] of Object.entries(TOTALS)) totals.set(name + total, `${what}: ${name}`);
 	}
 	const isTotal = (name: string) => totals.has(name) && !help.has(name);
+	const value = (name: string) => (values.has(name) ? valueText(values.get(name)) : '');
 	return [
-		{ title: 'Deste carro', names: names.filter((name) => !isTotal(name)).map((name) => ({ name, help: help.get(name) ?? '' })) },
-		{ title: 'De todos os carros', names: names.filter(isTotal).map((name) => ({ name, help: totals.get(name)! })) }
+		{ title: 'Deste carro', names: names.filter((name) => !isTotal(name)).map((name) => ({ name, help: help.get(name) ?? '', value: value(name) })) },
+		{ title: 'De todos os carros', names: names.filter(isTotal).map((name) => ({ name, help: totals.get(name)!, value: value(name) })) }
 	];
 }
 
@@ -313,6 +328,21 @@ export function hiddenParts(json: JsonDocument): { path: Path; what: string }[] 
 	};
 	const SHOWN = ['type', 'inputs', 'contagem', 'contagem_salvo', ...GROUP_KEYS];
 	return json.names([]).filter((key) => !SHOWN.includes(key)).map((key) => ({ path: [key], what: SAID[key] ?? `"${key}" só aparece no JSON.` }));
+}
+
+/** "24,3": a value for people, not inside a formula. */
+export function valueText(value: unknown): string {
+	if (typeof value === 'number') return shownValue(value).replace('.', ',');
+	if (Array.isArray(value)) return value.map(valueText).join('; ');
+	return typeof value === 'string' && value !== '' ? value : shownValue(value === '' ? null : value);
+}
+
+/** The settings of a prova's type, in words. The server takes any other for "rolling" (Prova::isRolling()). */
+export function provaType(json: JsonDocument): string {
+	const TYPES: Record<string, string> = { normal: 'normal, uma nota por carro', rolling: 'lançamentos, uma lista por carro', laps: 'contagem de voltas', tournament: 'chaveamento' };
+	const type = valueAt(json, ['type']);
+	if (!isOn(type)) return TYPES.normal;
+	return TYPES[String(type)] ?? `"${String(type)}" não existe, e funciona como lançamentos`;
 }
 
 /** A value as it is shown in the place of its name in "Conta". */

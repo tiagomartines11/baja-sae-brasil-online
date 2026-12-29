@@ -30,6 +30,10 @@ namespace Baja\Formula\Syntax;
  *                                                                             t's (list) or null, f's (list)]
  *
  * offset: where the piece starts in the formula, in bytes from 0.
+ * from, to: where it is written, in bytes: from its first one to the one after
+ * its last. With its own brackets, unlike "offset": in "($A + 1) / $B" the "+"
+ * goes from 0 to 8, and the "/" to the end. Only for showing a piece to whoever
+ * wrote it; the calculation never reads them.
  * parenthesized: it was written in brackets, "($A ? 1 : 2)"; PHP 8 needs
  * that to tell nested "? :" apart (Parser::ternary()).
  */
@@ -49,6 +53,10 @@ final class Node
     public const DATETIME = 'datetime';
 
     public bool $parenthesized = false;
+
+    public int $from = 0;
+
+    public int $to = 0;
 
     /** @param list<mixed> $children */
     public function __construct(

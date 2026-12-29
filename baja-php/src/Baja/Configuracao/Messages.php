@@ -128,8 +128,11 @@ final class Messages
         $names = static fn(array $list): string => implode(', ', array_map(static fn(string $name): string => '$' . $name, $list));
         $variable = '$' . $facts['variable'];
         return match ($facts['reason']) {
-            'unknown' => "$variable não existe aqui, e fica vazia para todos os carros."
-                . ($facts['similar'] === [] ? '' : ' Existe ' . $names($facts['similar']) . ': maiúsculas e minúsculas contam.'),
+            'unknown' => match (true) {
+                $facts['similar'] !== [] => "$variable não existe. Existe " . $names($facts['similar']) . ': maiúsculas e minúsculas contam.',
+                $facts['closest'] !== null => "$variable não existe. Você quis dizer \${$facts['closest']}?",
+                default => "$variable não existe aqui, e fica vazia para todos os carros.",
+            },
             'column' => "$variable é esta coluna ou uma mais à direita. As colunas são calculadas da esquerda para a direita, então aqui ela está vazia.",
             'total' => "$variable é um Total ou uma posição, e ainda não existe quando as posições são calculadas. Aqui ela está vazia.",
             'min_max' => "$variable é de min_max, que é calculado depois de vars. Aqui ela está vazia.",

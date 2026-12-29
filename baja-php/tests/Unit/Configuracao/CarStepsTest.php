@@ -54,14 +54,29 @@ final class CarStepsTest extends TestCase
             ['group' => 'vars', 'name' => 'MELHOR', 'formula' => 'MIN($T1, $T2)', 'values' => ['T1' => 12, 'T2' => 10], 'result' => 10, 'failed' => false],
             ['group' => 'vars', 'name' => 'FINAL', 'formula' => '$MELHOR + $PEN', 'values' => ['MELHOR' => 10, 'PEN' => 6], 'result' => 16, 'failed' => false],
             ['group' => 'min_max', 'name' => 'F', 'formula' => '$FINAL', 'values' => ['FINAL' => 16], 'result' => 16, 'failed' => false],
-        ], CarSteps::vars($car));
+        ], self::without('given', CarSteps::vars($car)));
 
         // The best car of the event took 8.
         $car->getProva()->setTotals((object) ['Fmin' => 8]);
 
         $this->assertSame([
             ['group' => 'pontos', 'name' => 'PTS', 'formula' => '100 * $Fmin / $F', 'values' => ['Fmin' => 8, 'F' => 16], 'result' => 50, 'failed' => false],
-        ], CarSteps::points($car));
+        ], self::without('given', $points = CarSteps::points($car)));
+        $this->assertSame(['T1' => 12, 'T2' => 10, 'PEN' => 6, 'FINAL' => 16, 'MELHOR' => 10, 'F' => 16, 'Fmin' => 8], $points[0]['given'], 'everything it could have read');
+    }
+
+    /** For the other cars only what came out matters. */
+    public function testWithoutTheValues(): void
+    {
+        [$full, $short] = [CarSteps::vars(self::car(['T1' => 12, 'T2' => 10, 'PEN' => 6])), CarSteps::vars(self::car(['T1' => 12, 'T2' => 10, 'PEN' => 6]), withValues: false)];
+
+        $this->assertSame(array_column($full, 'result', 'name'), array_column($short, 'result', 'name'));
+        $this->assertSame([[], [], []], array_column($short, 'values'));
+    }
+
+    private static function without(string $key, array $steps): array
+    {
+        return array_map(static fn(array $step): array => array_diff_key($step, [$key => true]), $steps);
     }
 
     /** The steps are the real calculation: the car ends with the same values as after a save. */

@@ -202,16 +202,35 @@
       ]
     },
     {
-      "why": "approved only with everything right",
+      "why": "approved with everything right, refused with one thing wrong, and nothing yet in between",
       "id": "aprovado",
       "answers": {"when": {"FREIO": "OK", "OBSTAC": "D'ÁGUA"}},
-      "formula": "$FREIO === null && $OBSTAC === null ? null : ($FREIO == 'OK' && $OBSTAC == 'D\\'ÁGUA' ? 'APROVADO' : 'REPROVADO')",
+      "formula": "($FREIO != '' && $FREIO != 'OK') || ($OBSTAC != '' && $OBSTAC != 'D\\'ÁGUA') ? 'REPROVADO' : ($FREIO == 'OK' && $OBSTAC == 'D\\'ÁGUA' ? 'APROVADO' : null)",
       "compare": null,
       "cars": [
         {"values": {"FREIO": "OK", "OBSTAC": "D'ÁGUA"}, "result": "APROVADO"},
-        {"values": {"FREIO": "OK", "OBSTAC": null}, "result": "REPROVADO"},
+        {"values": {"FREIO": "OK", "OBSTAC": null}, "result": null},
+        {"values": {"FREIO": "OK", "OBSTAC": ""}, "result": null},
+        {"values": {"FREIO": null, "OBSTAC": "D'ÁGUA"}, "result": null},
         {"values": {"FREIO": "NOK", "OBSTAC": "D'ÁGUA"}, "result": "REPROVADO"},
-        {"values": {"FREIO": null, "OBSTAC": null}, "result": null}
+        {"values": {"FREIO": "NOK", "OBSTAC": null}, "result": "REPROVADO"},
+        {"values": {"FREIO": null, "OBSTAC": "LAMA"}, "result": "REPROVADO"},
+        {"values": {"FREIO": null, "OBSTAC": null}, "result": null},
+        {"values": {}, "result": null}
+      ]
+    },
+    {
+      "why": "a choice with a number, where zero is an answer and not an empty one",
+      "id": "aprovado",
+      "answers": {"when": {"CINTO": "1"}},
+      "formula": "($CINTO != '' && $CINTO != '1') ? 'REPROVADO' : ($CINTO == '1' ? 'APROVADO' : null)",
+      "compare": null,
+      "cars": [
+        {"values": {"CINTO": 1}, "result": "APROVADO"},
+        {"values": {"CINTO": "1"}, "result": "APROVADO"},
+        {"values": {"CINTO": 0}, "result": "REPROVADO"},
+        {"values": {"CINTO": "0"}, "result": "REPROVADO"},
+        {"values": {"CINTO": null}, "result": null}
       ]
     },
     {

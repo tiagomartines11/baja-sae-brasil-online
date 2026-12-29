@@ -40,10 +40,13 @@
 		moveItem,
 		newField,
 		newGroup,
+		provaType,
 		rename,
 		setFormula,
 		setSetting,
 		usableNames,
+		valueAt,
+		valuesFor,
 		type FieldItem,
 		type FormulaGroup,
 		type FormulaItem,
@@ -178,6 +181,15 @@
 		editor?.goToLine(line);
 	}
 	const goToPart = (path: Path) => goToLine(json.line(path) ?? 1);
+	/** To what is marked inside a formula. */
+	async function goToMark(problem: Problem) {
+		const formula = formulas.find((item) => problem.paths.some((path) => keyOf(item.path) === keyOf(path)));
+		if (!formula || !isDrawn) return problem.line === null ? undefined : goToLine(problem.line);
+		view = 'formulas';
+		chooseFormula(formula.path);
+		await tick();
+		formulaSettings?.goToError();
+	}
 
 	/** To what stopped a save: in the view that is open, when it shows it. */
 	export function goToProblem(problem: Problem) {
@@ -189,8 +201,11 @@
 			view = field ? 'campos' : 'formulas';
 			panels[view] = 'problemas';
 			if (field) chooseField(field.path);
-			if (formula) chooseFormula(formula.path);
-			void focusText();
+			if (formula && problem.marks.length > 0) void goToMark(problem);
+			else {
+				if (formula) chooseFormula(formula.path);
+				void focusText();
+			}
 			return;
 		}
 		if (problem.line !== null) void goToLine(problem.line);
@@ -249,6 +264,11 @@
 		chosenCar = number;
 		stopTrying();
 	}
+	/** One of these, in "Conta"; pressed again, the next one. */
+	function showOneOf(numbers: number[]) {
+		chooseCar(numbers.find((number) => number > (car?.number ?? 0)) ?? numbers[0]);
+		panels[view] = 'conta';
+	}
 	function stopTrying() {
 		judge.open(judge.shown, null);
 		isPress = true;
@@ -264,7 +284,13 @@
 		const use = useOf(path);
 		return use === null ? '' : useText(use, isField);
 	};
-	const names = $derived(chosenFormula ? usableNames(live.preview?.formulas.find((one) => keyOf(one.path) === formulaKey)?.names ?? [], fields, formulas) : []);
+	const ofFormula = $derived(live.preview?.formulas.find((one) => keyOf(one.path) === formulaKey) ?? null);
+	const names = $derived(chosenFormula ? usableNames(ofFormula?.names ?? [], fields, formulas, valuesFor(car, chosenFormula)) : []);
+	const checkedJson = $derived(checkedText === null ? null : readJson(checkedText));
+	const checkedFormula = $derived.by(() => {
+		const formula = checkedJson === null || !chosenFormula ? null : valueAt(checkedJson, chosenFormula.path);
+		return typeof formula === 'string' ? formula : '';
+	});
 
 	// ---- Codes, names and removing: first, who uses it -------------------------------
 
@@ -415,6 +441,7 @@
 		{/each}
 	</div>
 	<button type="button" class="button" disabled={undoLength === 0} onclick={undoLast}>Desfazer</button>
+	{#if isDrawn}<p class="type">Tipo: {provaType(json)} <button type="button" class="link" aria-label="Ver o tipo no JSON" onclick={() => goToPart(['type'])}>Ver no JSON</button></p>{/if}
 	<p class="lock" role="status">{lock}</p>
 </div>
 
@@ -488,6 +515,10 @@
 						bind:this={formulaSettings}
 						item={chosenFormula}
 						problems={found}
+						{checkedFormula}
+						{car}
+						results={ofFormula?.results ?? null}
+						oncars={showOneOf}
 						isWaiting={live.about?.text !== text}
 						hasFailed={live.hasFailed}
 						{names}
@@ -509,7 +540,7 @@
 			<button type="button" aria-pressed={panel === 'problemas'} onclick={() => (panels[view] = 'problemas')}>Problemas{problems === null ? '' : ` (${problems.length})`}</button>
 		</div>
 		{#if panel === 'problemas'}
-			<div class="fill"><Problems {problems} {note} {summaryId} online={goToLine} /></div>
+			<div class="fill"><Problems {problems} {note} {summaryId} online={goToLine} onmark={goToMark} /></div>
 		{:else}
 			<div class="car">
 				<label for="{summaryId}-car">Carro</label>
@@ -604,6 +635,10 @@
 	.panels button {
 		padding: var(--space-1);
 		font-size: 15px;
+	}
+	.type {
+		min-height: 24px;
+		overflow-wrap: anywhere;
 	}
 	/* Two lines, always there. */
 	.lock {

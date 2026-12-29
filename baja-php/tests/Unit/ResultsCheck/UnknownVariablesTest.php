@@ -110,6 +110,27 @@ final class UnknownVariablesTest extends TestCase
     }
 
     /**
+     * The name that was probably meant, for the editor to offer: a few letters
+     * apart, and only one of them. $T_7 could be $T_1 or $T_2; it gets none.
+     */
+    public function testTheClosestName(): void
+    {
+        $prova = new Prova();
+        $prova->setParams(json_decode(json_encode([
+            'inputs' => array_map(static fn(string $code): array => ['code' => $code, 'name' => $code, 'type' => 'number'], ['VEL', 'T_1', 'T_2', 'D']),
+            'min_max' => ['VEL_MIN' => '$VEL'],
+            'pontos' => ['P' => '$VELL + $vel + $T_7 + $E + $VEL_MNmax + $NADA'],
+        ])));
+
+        $closest = [];
+        foreach (UnknownVariables::ofProva($prova, []) as $finding) {
+            $closest[$finding->facts['variable']] = $finding->facts['closest'];
+        }
+
+        $this->assertSame(['VELL' => 'VEL', 'vel' => 'VEL', 'T_7' => null, 'E' => null, 'VEL_MNmax' => 'VEL_MINmax', 'NADA' => null], $closest);
+    }
+
+    /**
      * Formulas that need each other cannot both be first. In pontos, A is
      * worked out before B, as always, so only A finds the other one empty.
      * In vars neither sees the other. The message names the whole circle.

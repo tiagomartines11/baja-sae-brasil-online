@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace Baja\Configuracao;
 
+use Baja\Formula\FailureEngine;
 use Baja\Formula\FormulaOrder;
 use Baja\Formula\SafeEngine;
+use Baja\Formula\Syntax\FormulaSyntaxError;
 use Baja\Formula\VariableName;
 use Baja\Model\Input;
 use Baja\Model\Prova;
@@ -240,6 +242,7 @@ final class ConfigValidator
         foreach ($inputs as $input) {
             $input->setProva($prova);
         }
+        $failures = new FailureEngine(new SafeEngine());
         $findings = self::safely(function () use ($prova, $inputs, $namesAreFine): array {
             if ($namesAreFine && $inputs !== []) {
                 foreach ($inputs as $input) {
@@ -248,8 +251,8 @@ final class ConfigValidator
                 $prova->setTotals($prova->totalsOf($inputs));
             }
             return ProvaCheck::run($prova, $inputs)['findings'];
-        });
-        $this->findings($findings);
+        }, $failures);
+        $this->findings($findings, $failures);
         foreach (PosicoesRules::warningsForProva($this->graph->withProva($this->draft->id, $params), $this->draft->id) as $ignored) {
             $this->warning('spoiler', ['posicoes'], 'A prova usa a posição de um resultado que está escondido por spoilers, e os pontos dela aparecem em outro resultado sem spoilers. Eles revelariam a classificação.');
             break;
@@ -301,7 +304,8 @@ final class ConfigValidator
         $entries = array_merge(...array_values(EventEntries::of($this->draft->eventId, $this->draft->provas)));
         $teams = array_map(EventEntries::teamInput(...), $entries);
         $declared = EventEntries::declared($this->draft->eventId, $this->draft->provas);
-        $this->findings(self::safely(static fn(): array => ResultadoCheck::run($colunas, $teams, $declared)['findings']));
+        $failures = new FailureEngine(new SafeEngine());
+        $this->findings(self::safely(static fn(): array => ResultadoCheck::run($colunas, $teams, $declared)['findings'], $failures), $failures);
     }
 
     // --- The menu ------------------------------------------------------------------
@@ -364,12 +368,13 @@ final class ConfigValidator
             }
             SafeEngine::read($formula);
         } catch (Throwable $error) {
-            $this->error('formula', $path, Messages::syntax($error));
+            $this->error('formula', $path, Messages::syntax($error), marks: $error instanceof FormulaSyntaxError
+                ? [Mark::of((string) $formula, $error->offset, $error->offset + $error->length)] : []);
         }
     }
 
     /** @param list<Finding> $findings */
-    private function findings(array $findings): void
+    private function findings(array $findings, FailureEngine $failures): void
     {
         foreach ($findings as $finding) {
             // The errors these two find were said with the rule's own words.
@@ -390,8 +395,27 @@ final class ConfigValidator
                 default => [],
             };
             [$code, $message] = Messages::finding($finding);
-            $this->warning($code, $path, $message);
+            $this->warning($code, $path, $message, marks: self::marks($finding, $failures), suggestion: $finding->facts['closest'] ?? null);
         }
+    }
+
+    /**
+     * Where in the formula it is: a name, everywhere it is written; or what failed.
+     *
+     * @return list<Mark>
+     */
+    private static function marks(Finding $finding, FailureEngine $failures): array
+    {
+        $formula = $finding->formula;
+        if (!is_scalar($formula)) {
+            return [];
+        }
+        if ($finding->problem === Finding::UNKNOWN_VARIABLE) {
+            $name = (string) $finding->facts['variable'];
+            return array_map(static fn(int $from): Mark => Mark::of((string) $formula, $from, $from + 1 + strlen($name)), SafeEngine::read($formula)->places[$name]);
+        }
+        $part = $finding->problem === Finding::FORMULA_ERROR ? $failures->partOf($formula, $finding->detail) : null;
+        return $part === null ? [] : [Mark::of((string) $formula, ...$part)];
     }
 
     private static function isUnreadable(mixed $formula): bool
@@ -418,29 +442,30 @@ final class ConfigValidator
     /**
      * @param list<string|int> $path
      * @param list<list<string|int>> $paths when it is about several parts
+     * @param list<Mark> $marks
      */
-    private function error(string $code, array $path, string $message, ?string $where = null, array $paths = []): void
+    private function error(string $code, array $path, string $message, ?string $where = null, array $paths = [], array $marks = []): void
     {
-        $this->add(Problem::ERROR, $code, $path, $message, $where, $paths);
+        $this->add(Problem::ERROR, $code, $path, $message, $where, $paths, $marks);
     }
 
-    /** @param list<string|int> $path */
-    private function warning(string $code, array $path, string $message, ?string $where = null): void
+    /** @param list<string|int> $path @param list<Mark> $marks */
+    private function warning(string $code, array $path, string $message, ?string $where = null, array $marks = [], ?string $suggestion = null): void
     {
-        $this->add(Problem::WARNING, $code, $path, $message, $where);
+        $this->add(Problem::WARNING, $code, $path, $message, $where, marks: $marks, suggestion: $suggestion);
     }
 
-    private function add(string $severity, string $code, array $path, string $message, ?string $where, array $paths = []): void
+    private function add(string $severity, string $code, array $path, string $message, ?string $where, array $paths = [], array $marks = [], ?string $suggestion = null): void
     {
         $json = $this->draft->json;
         $this->found[] = new Problem($severity, $code, $where ?? ($path === [] ? '' : Messages::place($path, $json->value)), $message, $path === [] ? null : $json->line($path),
-            paths: array_map(static fn(array $part): array => array_map('strval', $part), $paths !== [] ? $paths : ($path === [] ? [] : [$path])));
+            paths: array_map(static fn(array $part): array => array_map('strval', $part), $paths !== [] ? $paths : ($path === [] ? [] : [$path])), marks: $marks, suggestion: $suggestion);
     }
 
-    /** Runs $work with SafeEngine as the formulas' engine. */
-    public static function safely(callable $work): mixed
+    /** Runs $work with SafeEngine as the formulas' engine. $listening: the same, inside one that takes notes. */
+    public static function safely(callable $work, ?FailureEngine $listening = null): mixed
     {
-        $before = Input::setFormulaEngine(new SafeEngine());
+        $before = Input::setFormulaEngine($listening ?? new SafeEngine());
         try {
             return $work();
         } finally {

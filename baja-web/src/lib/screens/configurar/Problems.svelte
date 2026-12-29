@@ -10,7 +10,8 @@
 		problems,
 		note,
 		summaryId,
-		online
+		online,
+		onmark
 	}: {
 		/** Null before the first check. */
 		problems: Problem[] | null;
@@ -19,6 +20,8 @@
 		summaryId: string;
 		/** Goes to a line of the text. */
 		online: (line: number) => void;
+		/** Goes to what is marked inside a formula, where the screen can show it. */
+		onmark?: (problem: Problem) => void;
 	} = $props();
 </script>
 
@@ -38,6 +41,7 @@
 							{@const line = problem.line}
 							<button type="button" onclick={() => online(line)}>Linha {line}</button>
 						{/if}
+						{#if onmark && problem.marks.length > 0}<button type="button" onclick={() => onmark(problem)}>Ir para o erro</button>{/if}
 						<span>{problem.where}</span>
 					</p>
 					<p>{problem.message}</p>

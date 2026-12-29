@@ -214,15 +214,17 @@ export const READY_FORMULAS: ReadyFormula[] = [
 	{
 		id: 'aprovado',
 		title: 'Aprovado ou reprovado',
-		help: 'APROVADO quando todas as escolhas forem as que você disser. Vazio enquanto nenhuma foi preenchida.',
+		help: 'REPROVADO assim que uma escolha for outra; APROVADO quando todas forem as que você disser. Até lá, vazio.',
 		group: 'pontos',
 		name: 'STATUS',
 		questions: [{ key: 'when', label: 'Aprovado quando', kind: 'conditions' }],
 		build(answers) {
 			const when = rows(answers, 'when');
 			if (when.length === 0) return null;
-			const [isEmpty, isRight] = [when.map(([name]) => `$${name} === null`).join(' && '), when.map(([name, option]) => `$${name} == ${quoted(option)}`).join(' && ')];
-			return { formula: `${isEmpty} ? null : (${isRight} ? 'APROVADO' : 'REPROVADO')`, compare: null };
+			// != '' is false for an empty value too, and true for a zero.
+			const isWrong = when.map(([name, option]) => `($${name} != '' && $${name} != ${quoted(option)})`).join(' || ');
+			const isRight = when.map(([name, option]) => `$${name} == ${quoted(option)}`).join(' && ');
+			return { formula: `${isWrong} ? 'REPROVADO' : (${isRight} ? 'APROVADO' : null)`, compare: null };
 		}
 	},
 	{
