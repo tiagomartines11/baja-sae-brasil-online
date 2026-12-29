@@ -15,14 +15,15 @@
 	import { FormState } from '#lib/screens/notas/formState.svelte.ts';
 	import { displayValue, typedFromStored, valueProblem, type Form } from '#lib/screens/notas/scoreForm.ts';
 	import CarSteps from './CarSteps.svelte';
-	import type { Problem } from './configApi.ts';
+	import { Changes } from './changes.svelte.ts';
+	import type { PreviewAsked, Problem } from './configApi.ts';
+	import EditorFrame from './EditorFrame.svelte';
 	import FieldList from './FieldList.svelte';
 	import FieldSettings from './FieldSettings.svelte';
 	import FormulaList from './FormulaList.svelte';
 	import FormulaSettings from './FormulaSettings.svelte';
-	import JsonEditor from './JsonEditor.svelte';
 	import { readJson, type Path } from './jsonEdit.ts';
-	import { LiveCheck, type Ask } from './liveCheck.svelte.ts';
+	import { isSameConfig, LiveCheck, type Ask, type Checked } from './liveCheck.svelte.ts';
 	import Problems from './Problems.svelte';
 	import {
 		addFormula,
@@ -51,19 +52,18 @@
 		type FormulaGroup,
 		type FormulaItem,
 		type Preview,
-		type PreviewAsked,
 		type Use
 	} from './provaModel.ts';
 	import ReadyDialog from './ReadyDialog.svelte';
 	import { sourcesFor, type Built, type ReadyFormula } from './readyFormulas.ts';
 	import RenameDialog, { type Change } from './RenameDialog.svelte';
 	import { count, useText } from './texts.ts';
-	import { UndoStack } from './undo.ts';
+	import ViewButtons from './ViewButtons.svelte';
 
 	let {
 		text = $bindable(),
 		problems,
-		checkedText,
+		checked,
 		note,
 		preview,
 		countingPage,
@@ -74,8 +74,8 @@
 		text: string;
 		/** Of the last check, whoever asked for it; null before the first. */
 		problems: Problem[] | null;
-		/** The text they are about. */
-		checkedText: string | null;
+		/** What they are about. */
+		checked: Checked | null;
 		note: string;
 		/** Of the text it opens with, when the server already sent it. */
 		preview: Preview | null;
@@ -83,16 +83,16 @@
 		countingPage: string | null;
 		summaryId: string;
 		ask: Ask;
-		/** What was found while somebody types, and in which text. */
-		onlive: (problems: Problem[], text: string) => void;
+		/** What was found while somebody types, and in what. */
+		onlive: (problems: Problem[], about: Checked) => void;
 	} = $props();
 
-	type View = 'campos' | 'formulas' | 'json';
+	type Drawn = 'campos' | 'formulas';
+	type View = Drawn | 'json';
 	type Panel = 'juiz' | 'conta' | 'problemas';
-	const VIEWS: [View, string][] = [
+	const VIEWS: [Drawn, string][] = [
 		['campos', 'Campos'],
-		['formulas', 'Fórmulas'],
-		['json', 'JSON']
+		['formulas', 'Fórmulas']
 	];
 
 	const json = $derived(readJson(text));
@@ -107,43 +107,21 @@
 	let panels = $state<Record<View, Panel>>({ campos: 'juiz', formulas: 'conta', json: 'problemas' });
 	const panel = $derived(panels[view]);
 
-	const lock = $derived.by(() => {
-		if (isDrawn) return '';
-		const after = '"Campos" e "Fórmulas" voltam quando isso for corrigido.';
-		if (json.errorLine !== null) return `O JSON tem um erro na linha ${json.errorLine}. ${after}`;
-		if (json.duplicates.length > 0) return `"${json.duplicates[0].name}" aparece duas vezes no mesmo lugar (linha ${json.duplicates[0].line}). ${after}`;
-		return `O texto não é a configuração de uma prova: ela começa com { e termina com }. ${after}`;
-	});
-
 	// ---- Changes, and "Desfazer" ----------------------------------------------
 
-	const undo = new UndoStack();
-	let undoLength = $state(0);
-	/** The text this editor knows. Another one was put there from outside: a backup, or a copy. */
-	let known = untrack(() => text);
-	/** A press is answered at once; typing waits until it stops. */
-	let isPress = false;
+	const changes = untrack(() => new Changes(text, (a, b) => a === b));
 
 	function change(next: string, mark: string) {
 		if (next === text) return;
-		undo.remember(text, mark);
-		undoLength = undo.length;
-		isPress = mark === '';
-		known = text = next;
+		changes.remember(text, next, mark);
+		text = next;
 	}
-	$effect.pre(() => {
-		if (text === known) return;
-		undo.remember(known, '');
-		undoLength = undo.length;
-		known = text;
-	});
+	$effect.pre(() => changes.see(text));
 	function undoLast() {
-		const before = undo.undo();
-		undoLength = undo.length;
+		const before = changes.undo();
 		if (before === null) return;
 		const [field, formula] = [chosenField, chosenFormula];
-		isPress = true;
-		known = text = before;
+		text = before;
 		// The same one stays chosen, also when it was somewhere else.
 		if (field) chooseField(fieldItems(readJson(before)).find((one) => one.kind === field.kind && one.code === field.code && one.name === field.name)?.path ?? field.path);
 		if (formula) formulaPath = formula.path;
@@ -169,16 +147,14 @@
 		nameError = '';
 	}
 
-	let editor = $state<JsonEditor>();
+	let frame = $state<ReturnType<typeof EditorFrame<Drawn>>>();
 	let fieldList = $state<FieldList>();
 	let formulaList = $state<FormulaList>();
 	let fieldSettings = $state<FieldSettings>();
 	let formulaSettings = $state<FormulaSettings>();
 
 	export async function goToLine(line: number) {
-		view = 'json';
-		await tick();
-		editor?.goToLine(line);
+		await frame?.goToLine(line);
 	}
 	const goToPart = (path: Path) => goToLine(json.line(path) ?? 1);
 	/** To what is marked inside a formula. */
@@ -212,7 +188,7 @@
 	}
 	export async function focusText() {
 		await tick();
-		if (view === 'json') editor?.focus();
+		if (view === 'json') frame?.focusJson();
 		else if (view === 'campos') fieldList?.focus();
 		else formulaList?.focus();
 	}
@@ -221,14 +197,14 @@
 
 	const live = untrack(
 		() =>
-			new LiveCheck(
+			new LiveCheck<Preview>(
 				(question) => ask(question),
 				(all, question) => {
-					onlive(all, question.text);
+					onlive(all, question);
 					showCar(question.asked);
 				},
 				preview,
-				preview === null ? null : { text, asked: { car: null, values: null } }
+				preview === null ? null : { text, provas: [], asked: { car: null, values: null } }
 			)
 	);
 	onDestroy(() => live.stop());
@@ -253,11 +229,11 @@
 	untrack(() => showCar({}));
 
 	$effect(() => {
-		const question = { text, asked };
-		const isShown = checkedText === text;
+		const question = { text, provas: [], asked };
+		const isShown = checked !== null && isSameConfig(checked, question);
 		untrack(() => {
-			live.want(question, isShown, isPress ? 0 : undefined);
-			isPress = false;
+			live.want(question, isShown, changes.isPress ? 0 : undefined);
+			changes.isPress = false;
 		});
 	});
 	function chooseCar(number: number) {
@@ -271,7 +247,7 @@
 	}
 	function stopTrying() {
 		judge.open(judge.shown, null);
-		isPress = true;
+		changes.isPress = true;
 	}
 
 	const countedValues = $derived(Object.fromEntries(form.fields.filter((field) => field.counted).map((field) => [field.code, displayValue(field, car?.values[field.code])])));
@@ -286,7 +262,7 @@
 	};
 	const ofFormula = $derived(live.preview?.formulas.find((one) => keyOf(one.path) === formulaKey) ?? null);
 	const names = $derived(chosenFormula ? usableNames(ofFormula?.names ?? [], fields, formulas, valuesFor(car, chosenFormula)) : []);
-	const checkedJson = $derived(checkedText === null ? null : readJson(checkedText));
+	const checkedJson = $derived(checked === null ? null : readJson(checked.text));
 	const checkedFormula = $derived.by(() => {
 		const formula = checkedJson === null || !chosenFormula ? null : valueAt(checkedJson, chosenFormula.path);
 		return typeof formula === 'string' ? formula : '';
@@ -304,7 +280,7 @@
 		if (asking) return undefined;
 		asking = true;
 		const about = text;
-		const isKnown = await live.now({ text: about, asked });
+		const isKnown = await live.now({ text: about, provas: [], asked });
 		asking = false;
 		if (!isKnown || text !== about) return undefined;
 		return live.isPreviewOfText ? useOf(path) : null;
@@ -434,27 +410,26 @@
 	}
 </script>
 
-<div class="bar">
-	<div class="views" role="group" aria-label="Como ver a configuração">
-		{#each VIEWS as [key, name] (key)}
-			<button type="button" aria-pressed={view === key} disabled={key !== 'json' && !isDrawn && view !== key} onclick={() => (view = key)}>{name}</button>
-		{/each}
-	</div>
-	<button type="button" class="button" disabled={undoLength === 0} onclick={undoLast}>Desfazer</button>
-	{#if isDrawn}<p class="type">Tipo: {provaType(json)} <button type="button" class="link" aria-label="Ver o tipo no JSON" onclick={() => goToPart(['type'])}>Ver no JSON</button></p>{/if}
-	<p class="lock" role="status">{lock}</p>
-</div>
-
-<div class="work {view}">
-	{#if view === 'json'}
-		<div class="column text"><JsonEditor bind:this={editor} bind:text={() => text, (next) => change(next, 'json')} problems={found} describedBy={summaryId} /></div>
-	{:else if !isDrawn}
-		<div class="column text">
-			<p>{lock}</p>
-			<p class="gap"><button type="button" class="button" onclick={() => goToLine(json.errorLine ?? json.duplicates[0]?.line ?? 1)}>Ver no JSON</button></p>
-		</div>
-	{:else if view === 'campos'}
-		<section class="column" aria-label="Lista de campos">
+<EditorFrame
+	bind:this={frame}
+	views={VIEWS}
+	bind:view
+	{json}
+	{isDrawn}
+	notThis={'O texto não é a configuração de uma prova: ela começa com { e termina com }.'}
+	problems={found}
+	{summaryId}
+	canUndo={changes.length > 0}
+	listLabel={view === 'campos' ? 'Lista de campos' : 'Lista de fórmulas'}
+	settingsLabel={view === 'campos' ? 'Ajustes do campo' : 'Ajustes da fórmula'}
+	ontext={(next) => change(next, 'json')}
+	onundo={undoLast}
+>
+	{#snippet extra()}
+		<p class="type">Tipo: {provaType(json)} <button type="button" class="link" aria-label="Ver o tipo no JSON" onclick={() => goToPart(['type'])}>Ver no JSON</button></p>
+	{/snippet}
+	{#snippet list()}
+		{#if view === 'campos'}
 			<FieldList
 				bind:this={fieldList}
 				items={fields}
@@ -471,10 +446,22 @@
 				onremove={() => chosenField && remove(chosenField.kind === 'group' ? 'group' : 'field', chosenField.path, chosenField.code || chosenField.name || 'este campo')}
 			/>
 			{@render elsewhere()}
-		</section>
-		<!-- tabindex: with the keyboard alone, it must scroll too. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<section class="column scrolls" aria-label="Ajustes do campo" tabindex="0">
+		{:else}
+			<FormulaList
+				bind:this={formulaList}
+				items={formulas}
+				selected={formulaKey}
+				problems={found}
+				onselect={chooseFormula}
+				onnew={addNewFormula}
+				onready={() => (isReadyOpen = true)}
+				onremove={() => chosenFormula && remove('formula', chosenFormula.path, chosenFormula.name)}
+			/>
+			{@render elsewhere()}
+		{/if}
+	{/snippet}
+	{#snippet settings()}
+		{#if view === 'campos'}
 			{#if chosenField}
 				{#key fieldKey}
 					<FieldSettings
@@ -492,23 +479,7 @@
 					/>
 				{/key}
 			{/if}
-		</section>
-	{:else}
-		<section class="column" aria-label="Lista de fórmulas">
-			<FormulaList
-				bind:this={formulaList}
-				items={formulas}
-				selected={formulaKey}
-				problems={found}
-				onselect={chooseFormula}
-				onnew={addNewFormula}
-				onready={() => (isReadyOpen = true)}
-				onremove={() => chosenFormula && remove('formula', chosenFormula.path, chosenFormula.name)}
-			/>
-			{@render elsewhere()}
-		</section>
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<section class="column scrolls" aria-label="Ajustes da fórmula" tabindex="0">
+		{:else}
 			{#if chosenFormula}
 				{#key formulaKey}
 					<FormulaSettings
@@ -530,15 +501,20 @@
 					/>
 				{/key}
 			{/if}
-		</section>
-	{/if}
-
-	<div class="column">
-		<div class="views panels" role="group" aria-label="Ao lado da configuração">
-			<button type="button" aria-pressed={panel === 'juiz'} onclick={() => (panels[view] = 'juiz')}>Tela do juiz</button>
-			<button type="button" aria-pressed={panel === 'conta'} onclick={() => (panels[view] = 'conta')}>Conta</button>
-			<button type="button" aria-pressed={panel === 'problemas'} onclick={() => (panels[view] = 'problemas')}>Problemas <span class="count">{problems === null ? '' : `(${problems.length})`}</span></button>
-		</div>
+		{/if}
+	{/snippet}
+	{#snippet side()}
+		<ViewButtons
+			label="Ao lado da configuração"
+			isEven
+			views={[
+				{ key: 'juiz', name: 'Tela do juiz' },
+				{ key: 'conta', name: 'Conta' },
+				{ key: 'problemas', name: 'Problemas', count: problems === null ? '' : `(${problems.length})` }
+			]}
+			chosen={panel}
+			onchoose={(key) => (panels[view] = key)}
+		/>
 		{#if panel === 'problemas'}
 			<div class="fill"><Problems {problems} {note} {summaryId} online={goToLine} onmark={goToMark} /></div>
 		{:else}
@@ -554,7 +530,7 @@
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div class="scrolls" tabindex="0">
 					{#if live.preview === null}
-						<p>{lock === '' ? 'Ainda não há o que mostrar.' : lock}</p>
+						<p>{frame?.lockText() || 'Ainda não há o que mostrar.'}</p>
 					{:else if live.preview.form === null}
 						<p>A tela do juiz aparece quando cada campo tiver código, nome e tipo, e os de escolha tiverem opções.</p>
 					{:else if panel === 'juiz'}
@@ -575,8 +551,8 @@
 				{/if}
 			</div>
 		{/if}
-	</div>
-</div>
+	{/snippet}
+</EditorFrame>
 
 {#snippet elsewhere()}
 	{@const hidden = hiddenParts(json)}
@@ -594,93 +570,30 @@
 <RenameDialog change={pending} onclose={() => (pending = null)} />
 
 <style>
-	.bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-4);
-		margin-bottom: var(--space-3);
-	}
-	.views {
-		display: flex;
-	}
-	.views button {
-		min-height: 44px;
-		padding: var(--space-1) var(--space-4);
-		border: 1px solid var(--line-strong);
-		border-left-width: 0;
-		background: transparent;
-		color: var(--ink);
-		font: 600 16px/24px var(--font-data);
-		cursor: pointer;
-	}
-	.views button:first-child {
-		border-left-width: 1px;
-		border-radius: var(--radius-control) 0 0 var(--radius-control);
-	}
-	.views button:last-child {
-		border-radius: 0 var(--radius-control) var(--radius-control) 0;
-	}
-	.views button[aria-pressed='true'] {
-		background: var(--action-soft);
-		box-shadow: inset 0 -3px 0 var(--action);
-	}
-	.views button:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-	.views button:focus-visible {
-		z-index: 1;
-	}
-	/* Equal parts: a new count of problems moves none of them. */
-	.panels {
-		display: grid;
-		grid-template-columns: 1fr 1fr 1.35fr;
-		margin-bottom: var(--space-2);
-	}
-	.panels button {
-		padding: var(--space-1);
-		font-size: 15px;
-	}
-	/* Its place is there before the number is, and fits two digits. */
-	.count {
-		display: inline-block;
-		min-width: 4ch;
-		text-align: left;
-	}
+
+
+
+
+
+
+
+
+
+
+
 	.type {
 		min-height: 24px;
 		overflow-wrap: anywhere;
 	}
-	/* Two lines, always there. */
-	.lock {
-		flex: 1 1 280px;
-		min-height: 48px;
-		align-content: center;
-		color: var(--danger);
-	}
-	.work {
-		display: grid;
-		gap: var(--space-4);
-	}
-	.column {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		height: 560px;
-	}
-	.column.text {
-		height: max(360px, 60svh);
-	}
+
+
+
+
 	.scrolls {
 		overflow-y: auto;
 		scrollbar-gutter: stable;
 	}
-	/* Room for the focus ring of what is inside. */
-	section.scrolls {
-		display: block;
-		padding: 2px var(--space-2) var(--space-4) 2px;
-	}
+
 	.fill {
 		flex: 1;
 		min-height: 0;
@@ -735,9 +648,7 @@
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
-	.gap {
-		margin-top: var(--space-3);
-	}
+
 	.hidden {
 		flex: none;
 		margin: var(--space-2) 0 0;
@@ -755,24 +666,5 @@
 		font: inherit;
 		text-decoration: underline;
 		cursor: pointer;
-	}
-	@media (min-width: 720px) {
-		.work.campos,
-		.work.formulas {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-	@media (min-width: 1100px) {
-		.work.campos,
-		.work.formulas {
-			grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(320px, 0.9fr);
-		}
-		.work.json {
-			grid-template-columns: minmax(0, 1fr) 400px;
-		}
-		.column,
-		.column.text {
-			height: max(480px, 66svh);
-		}
 	}
 </style>

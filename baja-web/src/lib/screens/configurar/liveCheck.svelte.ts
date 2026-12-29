@@ -1,32 +1,39 @@
 /**
- * Asks the server about the config while somebody types: what is wrong, what
- * the judge would see, and how one car's points are worked out.
+ * Asks the server about the config while somebody types: what is wrong, and
+ * what the editor shows next to it (a prova's form and points, or a
+ * resultado's table).
  *
  * One question at a time, half a second after the last letter. When something
  * changed while an answer was on its way, it asks again with what is there
  * then. Nothing is stored by it, and when it cannot ask (no connection) the
  * editor goes on without it.
  */
-import type { ConfigAnswer, Problem } from './configApi.ts';
-import type { Preview, PreviewAsked } from './provaModel.ts';
+import type { ConfigAnswer, PreviewAsked, Problem } from './configApi.ts';
 
 const TYPING_STOPPED_MS = 500;
 const TRY_AGAIN_MS = 15_000;
 
-export interface Question {
+/** What a check is about. */
+export interface Checked {
 	text: string;
+	/** Those a resultado reads; empty for the others. */
+	provas: string[];
+}
+export interface Question extends Checked {
+	/** Which car, and which numbers to try. */
 	asked: PreviewAsked;
 }
 export type Ask = (question: Question) => Promise<ConfigAnswer>;
 
-const isSame = (a: Question, b: Question) => a.text === b.text && JSON.stringify(a.asked) === JSON.stringify(b.asked);
+export const isSameConfig = (a: Checked, b: Checked) => a.text === b.text && a.provas.join() === b.provas.join();
+const isSame = (a: Question, b: Question) => isSameConfig(a, b) && JSON.stringify(a.asked) === JSON.stringify(b.asked);
 
-export class LiveCheck {
+export class LiveCheck<Preview extends NonNullable<ConfigAnswer['preview']>> {
 	/** What the last answer was about; null before the first. */
 	about = $state.raw<Question | null>(null);
 	/** The last one there was: while the text cannot be read, the screen keeps it. */
 	preview = $state.raw<Preview | null>(null);
-	/** Whether `preview` is of the text in `about`. */
+	/** Whether `preview` is of what is in `about`. */
 	isPreviewOfText = $state(false);
 	hasFailed = $state(false);
 
@@ -57,14 +64,14 @@ export class LiveCheck {
 		this.#timer = setTimeout(() => void this.#go(), wait);
 	}
 
-	/** Asks at once, and waits. @returns whether there is an answer about this text */
+	/** Asks at once, and waits. @returns whether there is an answer about this */
 	async now(question: Question): Promise<boolean> {
-		if (this.about?.text !== question.text || this.hasFailed) {
+		if (this.about === null || !isSameConfig(this.about, question) || this.hasFailed) {
 			clearTimeout(this.#timer);
 			this.#wanted = question;
 			await this.#go();
 		}
-		return this.about?.text === question.text && !this.hasFailed;
+		return this.about !== null && isSameConfig(this.about, question) && !this.hasFailed;
 	}
 
 	stop(): void {
@@ -85,7 +92,8 @@ export class LiveCheck {
 	async #send(question: Question): Promise<void> {
 		try {
 			const answer = await this.#ask(question);
-			this.preview = answer.preview ?? this.preview;
+			// The server answers with the preview of the kind it was asked about.
+			this.preview = (answer.preview as Preview | null) ?? this.preview;
 			this.isPreviewOfText = answer.preview !== null;
 			this.about = question;
 			this.hasFailed = false;

@@ -11,6 +11,7 @@ export type ConfigAnswer = Schemas['ConfigAnswer'];
 export type ConfigChanges = Schemas['ConfigChanges'];
 export type ConfigLine = Schemas['ConfigLine'];
 export type Problem = Schemas['ConfigProblem'];
+export type PreviewAsked = Exclude<Schemas['ConfigPreviewAsked'], null>;
 export type HistoryLine = ConfigPage['history'][number];
 export type Kind = ConfigPage['kind'];
 export type NewKind = Exclude<Kind, 'menu'>;

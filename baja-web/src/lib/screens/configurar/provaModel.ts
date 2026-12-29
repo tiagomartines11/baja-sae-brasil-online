@@ -10,7 +10,6 @@ import { readJson, type JsonDocument, type Path } from './jsonEdit.ts';
 
 export type Preview = components['schemas']['ConfigPreview'];
 export type Use = components['schemas']['ConfigUse'];
-export type PreviewAsked = Exclude<components['schemas']['ConfigPreviewAsked'], null>;
 
 export const keyOf = (path: Path) => path.map(String).join('/');
 
@@ -129,10 +128,10 @@ export function moveItem(json: JsonDocument, path: Path, by: -1 | 1): { text: st
 	return { text: json.moveItem(list, index, index + by), path: [...list, index + by] };
 }
 
-/** Puts an item after another one, or at the end of the prova's fields. */
-export function insertAfter(json: JsonDocument, after: Path | null, item: string): { text: string; path: Path } {
-	if (!Array.isArray(valueAt(json, ['inputs']))) json = readJson(json.setKey([], 'inputs', '[]'));
-	const [list, index] = after === null ? [['inputs'], (valueAt(json, ['inputs']) as unknown[]).length] : [placeOf(after)[0], placeOf(after)[1] + 1];
+/** Puts an item after another one, or at the end of the config's list: a prova's fields, a resultado's columns. */
+export function insertAfter(json: JsonDocument, after: Path | null, item: string, whole: 'inputs' | 'colunas' = 'inputs'): { text: string; path: Path } {
+	if (!Array.isArray(valueAt(json, [whole]))) json = readJson(json.setKey([], whole, '[]'));
+	const [list, index] = after === null ? [[whole], (valueAt(json, [whole]) as unknown[]).length] : [placeOf(after)[0], placeOf(after)[1] + 1];
 	return { text: json.insertItem(list, index, item), path: [...list, index] };
 }
 

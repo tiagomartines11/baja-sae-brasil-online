@@ -7,7 +7,7 @@
 	import { browser } from '$app/env';
 	import { siblingSite } from '#lib/site/siblingSites.ts';
 	import type { Kind, Problem } from './configApi.ts';
-	import type { Ask } from './liveCheck.svelte.ts';
+	import type { Ask, Checked } from './liveCheck.svelte.ts';
 	import ProvaEditor from './ProvaEditor.svelte';
 	import type { Preview } from './provaModel.ts';
 	import JsonEditor from './JsonEditor.svelte';
@@ -22,7 +22,7 @@
 		text = $bindable(),
 		eventProvas,
 		problems,
-		checkedText,
+		checked,
 		note,
 		nameError,
 		preview,
@@ -40,14 +40,14 @@
 		eventProvas: { id: string; name: string }[];
 		/** Null before the first check. */
 		problems: Problem[] | null;
-		/** The text they are about. */
-		checkedText: string | null;
+		/** What they are about. */
+		checked: Checked | null;
 		note: string;
 		nameError: string;
 		/** For a prova: what the editor shows next to it, and how it asks while somebody types. */
 		preview: Preview | null;
 		ask: Ask;
-		onlive: (problems: Problem[], text: string) => void;
+		onlive: (problems: Problem[], about: Checked) => void;
 	} = $props();
 
 	let editor = $state<JsonEditor>();
@@ -108,7 +108,7 @@
 		bind:this={provaEditor}
 		bind:text
 		{problems}
-		{checkedText}
+		{checked}
 		{note}
 		{preview}
 		{ask}

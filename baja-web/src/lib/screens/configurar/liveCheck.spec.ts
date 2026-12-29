@@ -1,5 +1,5 @@
 /*
- * The check that runs while somebody types in the prova editor
+ * The check that runs while somebody types in an editor of configs
  * (liveCheck.svelte.ts). It asks the server half a second after the last
  * letter. Here the server is a function that answers when the test says so,
  * and the clock is the test's own.
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ConfigAnswer } from './configApi.ts';
 import { LiveCheck, type Question } from './liveCheck.svelte.ts';
 
-const question = (text: string): Question => ({ text, asked: {} });
+const question = (text: string): Question => ({ text, provas: [], asked: {} });
 const ANSWER: ConfigAnswer = { result: 'checked', problems: [], changes: null, preview: null, conflict: null, page: null, recalculated: false };
 
 /** A server that keeps each question until it is told to answer. */
@@ -88,5 +88,15 @@ it('before a code is changed it asks at once, and says whether the answer is abo
 	const second = live.now(question('b'));
 	await fail();
 	expect(await second).toBe(false);
+	live.stop();
+});
+
+it('for a resultado, other provas are another question, with the same text', async () => {
+	const { live, asked, answer } = server();
+	live.want({ ...question('start'), provas: ['AVF'] }, true, 0);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(asked).toEqual(['start']);
+	await answer();
+	expect(live.about?.provas).toEqual(['AVF']);
 	live.stop();
 });

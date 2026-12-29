@@ -15,7 +15,7 @@
 	import { configPath, KINDS, listAddress, newAddress, type ConfigAnswer, type ConfigPage, type Content, type Kind, type Problem } from './configApi.ts';
 	import ConfigForm from './ConfigForm.svelte';
 	import ConflictDialog from './ConflictDialog.svelte';
-	import type { Ask } from './liveCheck.svelte.ts';
+	import type { Ask, Checked } from './liveCheck.svelte.ts';
 	import HistoryDialog from './HistoryDialog.svelte';
 	import ReviewDialog from './ReviewDialog.svelte';
 	import { problemsSummary, savedText, TYPED_MEANWHILE } from './texts.ts';
@@ -104,12 +104,12 @@
 	}
 	const sayRefused = (found: Problem[]) => say(`Nada foi salvo: ${problemsSummary(found)}.`, 'bad');
 
-	/** The prova editor asks the same while somebody types. Without the version: a conflict is only news when saving. */
-	const ask: Ask = ({ text: about, asked }) =>
+	/** The editors ask the same while somebody types. Without the version: a conflict is only news when saving. */
+	const ask: Ask = ({ text: about, provas: read, asked }) =>
 		session.problem !== null
 			? Promise.reject(new Error('the login window would open by itself'))
-			: session.send<ConfigAnswer>('POST', path, { action: 'check', name: base.name || config.id, provas: [], text: about, version: null, preview: asked });
-	const onlive = (found: Problem[], about: string) => show(found, { name, provas, text: about });
+			: session.send<ConfigAnswer>('POST', path, { action: 'check', name: base.name || config.id, provas: read, text: about, version: null, preview: asked });
+	const onlive = (found: Problem[], about: Checked) => show(found, { name, provas: about.provas, text: about.text });
 
 	async function save() {
 		if (busy !== '') return;
@@ -254,7 +254,7 @@
 	bind:text
 	eventProvas={config.event_provas}
 	{problems}
-	checkedText={checked.text}
+	{checked}
 	{note}
 	{nameError}
 	preview={first.preview}
