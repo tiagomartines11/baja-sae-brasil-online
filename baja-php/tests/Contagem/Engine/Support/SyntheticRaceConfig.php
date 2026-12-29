@@ -100,6 +100,27 @@ final class SyntheticRaceConfig
     /** A car refuels for 1 to 3 minutes, logged by the fueling station log. */
     public float $fuelStopRate = 0.01;
 
+    /**
+     * Red flags: nobody moves meanwhile, and every lap they fall in takes
+     * that much longer. Drawing nothing at random, so a race without them
+     * is exactly the race the same seed always gave.
+     *
+     * @var array<int, array{fromSeconds: int, toSeconds: int}>
+     */
+    public array $redFlags = [];
+
+    /**
+     * Changes of the track, in time order: from that moment on a lap takes
+     * `factor` times what it takes on the track of the start (2.0: twice as
+     * long). Nothing random here either.
+     *
+     * @var array<int, array{atSeconds: int, factor: float}>
+     */
+    public array $trackChanges = [];
+
+    /** Whether race control records each of those changes ("mudança de pista"). */
+    public bool $trackChangesAreRecorded = true;
+
     // ----- race-day trouble: not the counters' mistakes, but work for a reviewer -----
 
     /**

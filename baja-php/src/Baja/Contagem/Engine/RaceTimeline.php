@@ -43,6 +43,12 @@ final class RaceTimeline
     public const AREA_BOX = 'box';
     public const AREA_ABASTECIMENTO = 'abastecimento';
 
+    /**
+     * After a track change nobody becomes late until the new pace is known,
+     * and at most for this long, in racing time.
+     */
+    public const TRACK_CHANGE_HOLD_MS = 15 * 60000;
+
     /** Start of the race. Null until race control starts it. */
     public ?int $largadaMs = null;
 
@@ -56,6 +62,39 @@ final class RaceTimeline
      * @var array<int, array{0: int, 1: ?int}>
      */
     public array $redFlagIntervals = [];
+
+    /**
+     * The moments race control said "the track changed", ascending. Only
+     * those between the start and the finish: a start or a finish corrected
+     * later may leave one outside, and it then does nothing.
+     *
+     * @var int[]
+     */
+    public array $trackChanges = [];
+
+    /**
+     * The moments somebody answered that the track did NOT change, ascending.
+     *
+     * @var int[]
+     */
+    public array $trackUnchangedAnswers = [];
+
+    /**
+     * Written by the ENGINE, like `$assumedExits`: for each moment of
+     * `$trackChanges`, in the same order, when the pace after it became
+     * known (see PaceModel), or null while it is not.
+     *
+     * @var array<int, ?int>
+     */
+    public array $newPaceKnownMs = [];
+
+    /**
+     * Written by the ENGINE: the times nearly all the cars became late
+     * together, oldest first. See MassSlowdown, which explains the keys.
+     *
+     * @var array<int, array{inicio_ms: int, de_ms: int, ate_ms: ?int}>
+     */
+    public array $massSlowdowns = [];
 
     /**
      * Pit stays per car. A car still in the pit lane has a null end.
@@ -146,6 +185,16 @@ final class RaceTimeline
         usort($byTime, fn(Ocorrencia $a, Ocorrencia $b) => [$a->tsMs, $a->id] <=> [$b->tsMs, $b->id]);
 
         $timeline->buildRedFlagIntervals($byTime);
+        foreach ($byTime as $ocorrencia) {
+            if (!$timeline->isRunningAt($ocorrencia->tsMs)) {
+                continue;
+            }
+            if ($ocorrencia->tipo === Ocorrencia::MUDANCA_PISTA) {
+                $timeline->trackChanges[] = $ocorrencia->tsMs;
+            } elseif ($ocorrencia->tipo === Ocorrencia::PISTA_NAO_MUDOU) {
+                $timeline->trackUnchangedAnswers[] = $ocorrencia->tsMs;
+            }
+        }
 
         $stops = StopLog::pair($byTime, $timeline->encerramentoMs);
         $timeline->pitIntervals = $stops->stays[self::AREA_BOX];
@@ -349,6 +398,94 @@ final class RaceTimeline
             $cursor = $end;
         }
         return $cursor + $remaining;
+    }
+
+    /**
+     * The opposite of momentAfterRacing(): the moment from which $racingMs
+     * of running time had passed by $toMs, skipping over red flags. Before
+     * the first red flag it is a plain subtraction.
+     */
+    public function momentBeforeRacing(int $toMs, int $racingMs): int
+    {
+        $cursor = $toMs;
+        $remaining = $racingMs;
+        foreach (array_reverse($this->redFlagIntervals) as [$start, $end]) {
+            if ($start >= $cursor) {
+                continue;
+            }
+            if ($end !== null && $end < $cursor) {
+                $runningSinceFlag = $cursor - $end;
+                if ($remaining <= $runningSinceFlag) {
+                    return $cursor - $remaining;
+                }
+                $remaining -= $runningSinceFlag;
+            }
+            $cursor = $start;
+        }
+        return $cursor - $remaining;
+    }
+
+    /** How many times the track had changed by $tsMs. */
+    public function trackChangesBy(int $tsMs): int
+    {
+        return Stats::countAtMost($this->trackChanges, $tsMs);
+    }
+
+    /**
+     * When the hold that follows a track change ends: once the new pace is
+     * known, and at the latest after TRACK_CHANGE_HOLD_MS of racing. Null
+     * when a red flag is still open and that moment cannot be told yet.
+     *
+     * @param int $index position in `$trackChanges`
+     */
+    public function trackChangeHoldEnd(int $index): ?int
+    {
+        $latestMs = $this->momentAfterRacing($this->trackChanges[$index], self::TRACK_CHANGE_HOLD_MS);
+        $knownMs = $this->newPaceKnownMs[$index] ?? null;
+        if ($latestMs === null || $knownMs === null) {
+            return $latestMs ?? $knownMs;
+        }
+        return min($latestMs, $knownMs);
+    }
+
+    /** Whether $tsMs is inside the hold that follows a track change. */
+    public function isHeldByTrackChangeAt(int $tsMs): bool
+    {
+        $changes = $this->trackChangesBy($tsMs);
+        if ($changes === 0) {
+            return false;
+        }
+        $holdEndMs = $this->trackChangeHoldEnd($changes - 1);
+        return $holdEndMs === null || $tsMs < $holdEndMs;
+    }
+
+    /**
+     * The mass slowdown whose question ("did the track change?") is open at
+     * $tsMs, or null. While it is open the cars that became late with it are
+     * not shown as late. It closes by itself after
+     * MassSlowdown::MAX_HOLD_MS of racing, when the cars recover, and with
+     * either answer: a track change or "it did not change".
+     *
+     * @return array{inicio_ms: int, de_ms: int, ate_ms: ?int}|null
+     */
+    public function openMassSlowdownAt(int $tsMs): ?array
+    {
+        foreach ($this->massSlowdowns as $slowdown) {
+            $isOver = $slowdown['ate_ms'] !== null && $tsMs >= $slowdown['ate_ms'];
+            if ($tsMs < $slowdown['de_ms'] || $isOver) {
+                continue;
+            }
+            if ($this->racingMsBetween($slowdown['de_ms'], $tsMs) >= MassSlowdown::MAX_HOLD_MS) {
+                continue;
+            }
+            foreach ([...$this->trackChanges, ...$this->trackUnchangedAnswers] as $answerMs) {
+                if ($answerMs >= $slowdown['inicio_ms'] && $answerMs <= $tsMs) {
+                    continue 2;
+                }
+            }
+            return $slowdown;
+        }
+        return null;
     }
 
     /** @return array<string, mixed> */

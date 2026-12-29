@@ -29,14 +29,18 @@ final class PaceChart
      * One line saying what the pace is now, or why it is unknown.
      *
      * @param array{volta_mediana_ms: ?int, voltas_na_janela: int, janela_s: int}|null $ritmo
+     * @param bool $isLearning the track has just changed and the new pace is not known yet
      */
-    public static function summary(?array $ritmo, int $minimumLaps): string
+    public static function summary(?array $ritmo, int $minimumLaps, bool $isLearning = false): string
     {
         if ($ritmo === null) {
             return 'Ritmo ainda não calculado.';
         }
         $window = self::windowText((int) $ritmo['janela_s']);
         $laps = (int) $ritmo['voltas_na_janela'];
+        if ($ritmo['volta_mediana_ms'] === null && $isLearning) {
+            return sprintf('Mudança de pista: aprendendo o ritmo novo (%d de %d voltas completas desde ela).', $laps, $minimumLaps);
+        }
         if ($ritmo['volta_mediana_ms'] === null) {
             return sprintf('Ritmo desconhecido: %d de %d voltas necessárias nos últimos %s.', $laps, $minimumLaps, $window);
         }
@@ -46,9 +50,10 @@ final class PaceChart
     /**
      * @param array<int, array{ts_ms: int, volta_mediana_ms: ?int, voltas_na_janela: int}> $history oldest first
      * @param int $largadaMs the start, which the time axis counts from
+     * @param int[] $trackChanges the moments the track changed: a vertical line each
      * @return string the SVG, or '' when no point of the history has a known pace
      */
-    public static function svg(array $history, int $largadaMs): string
+    public static function svg(array $history, int $largadaMs, array $trackChanges = []): string
     {
         $known = array_values(array_filter($history, fn(array $point): bool => $point['volta_mediana_ms'] !== null));
         if ($known === []) {
@@ -82,6 +87,15 @@ final class PaceChart
                 . self::raceTimeText($tsMs - $largadaMs) . '</text>';
         }
         $parts[] = '<text class="ritmo-eixo" x="' . self::number(self::LEFT + $plotWidth / 2) . '" y="' . (self::HEIGHT - 4) . '" text-anchor="middle">tempo de corrida</text>';
+
+        foreach ($trackChanges as $changeMs) {
+            if ($changeMs < $firstMs || $changeMs > $lastMs) {
+                continue;
+            }
+            $lineX = self::number($x($changeMs));
+            $parts[] = '<line class="ritmo-mudanca" x1="' . $lineX . '" x2="' . $lineX . '" y1="' . self::TOP . '" y2="' . (self::TOP + $plotHeight) . '">'
+                . '<title>Mudança de pista: ' . self::raceTimeText($changeMs - $largadaMs) . ' de corrida</title></line>';
+        }
 
         // One polyline per stretch of known pace; an unknown minute breaks the line.
         $stretch = [];

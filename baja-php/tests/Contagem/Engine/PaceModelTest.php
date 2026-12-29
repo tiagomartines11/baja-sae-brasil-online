@@ -7,6 +7,7 @@ use Baja\Contagem\Engine\Data\Entry;
 use Baja\Contagem\Engine\Data\Lap;
 use Baja\Contagem\Engine\Data\PassGroup;
 use Baja\Contagem\Engine\PaceModel;
+use Baja\Contagem\Engine\RaceTimeline;
 use Baja\Contagem\Engine\Settings;
 use PHPUnit\Framework\TestCase;
 
@@ -405,5 +406,161 @@ final class PaceModelTest extends TestCase
         $this->assertCount(PaceModel::MAX_HISTORY_POINTS, $history);
         $this->assertSame($monthLaterMs, $history[count($history) - 1]['ts_ms']);
         $this->assertGreaterThan($monthLaterMs - 86400000, $history[0]['ts_ms']);
+    }
+
+    /** A timeline with the given red flags and track changes, all in seconds. */
+    private function timeline(array $redFlags = [], array $trackChanges = []): RaceTimeline
+    {
+        $timeline = new RaceTimeline();
+        $timeline->largadaMs = 0;
+        $timeline->redFlagIntervals = array_map(fn(array $flag): array => [$flag[0] * 1000, $flag[1] === null ? null : $flag[1] * 1000], $redFlags);
+        $timeline->trackChanges = array_map(fn(int $seconds): int => $seconds * 1000, $trackChanges);
+        return $timeline;
+    }
+
+    /**
+     * SITUATION: steady laps of 100 s until second 1200. Then a red flag,
+     * of 1 minute, of 15, of an hour, or one still open.
+     *
+     * EXPECTED: when the race restarts, and all through the stoppage, the
+     * pace is still 100 s, from the same number of laps: the 15 minutes the
+     * model looks back are minutes of racing. The clock behind it stops with
+     * the race.
+     */
+    public function testARedFlagOfAnyLengthDoesNotEmptyTheWindow(): void
+    {
+        $laps = $this->steadyField(1200);
+        $lapsBefore = (new PaceModel($laps, new Settings()))->fieldLapCountAt(1200000);
+        foreach ([1260, 2100, 4800, null] as $restart) {
+            $pace = new PaceModel($laps, new Settings(), $this->timeline([[1200, $restart]]));
+            foreach ([1200, 1260, 2100, 4800] as $moment) {
+                if ($restart !== null && $moment > $restart) {
+                    continue;
+                }
+                $this->assertSame(100000.0, $pace->fieldPaceAt($moment * 1000), "Red flag until $restart, asked at $moment.");
+                $this->assertSame($lapsBefore, $pace->fieldLapCountAt($moment * 1000), "Red flag until $restart, asked at $moment.");
+            }
+        }
+    }
+
+    /**
+     * SITUATION: the same field, and a red flag from 1200 to 4800. Nobody
+     * completes a lap after the restart.
+     *
+     * EXPECTED: after the restart the window goes on emptying, minute of
+     * racing by minute of racing: ten minutes later only the laps of the
+     * last five minutes before the flag are in it, and after fifteen none.
+     */
+    public function testAfterTheRestartTheWindowMovesOn(): void
+    {
+        $pace = new PaceModel($this->steadyField(1200), new Settings(), $this->timeline([[1200, 4800]]));
+        $withoutFlag = new PaceModel($this->steadyField(1200), new Settings());
+
+        $this->assertSame($withoutFlag->fieldLapCountAt(1800000), $pace->fieldLapCountAt((4800 + 600) * 1000));
+        $this->assertSame(0, $pace->fieldLapCountAt((4800 + 960) * 1000));
+        $this->assertNull($pace->fieldPaceAt((4800 + 960) * 1000));
+    }
+
+    /**
+     * SITUATION: laps of 100 s until second 1200, when the track changes.
+     * From then on laps take 200 s. Each car's lap under way at that moment
+     * ends around 1300; the first whole laps on the new track end from 1501
+     * on (car 1), one a second (car 2 at 1502, ...).
+     *
+     * EXPECTED: the eighth such lap, at 1508, makes the new pace known. One
+     * second before, the measured pace is unknown and the cars are still
+     * expected to take 100 s; from then on it is 200 s. Neither the laps
+     * before nor the ones cut by the change are in it.
+     */
+    public function testAfterATrackChangeThePaceComesOnlyFromLapsBegunSince(): void
+    {
+        $laps = $this->steadyField(1200);
+        for ($car = 1; $car <= 8; $car++) {
+            $laps[$car][] = $this->lap($car, 1300 + $car, 150);
+            $laps[$car][] = $this->lap($car, 1500 + $car, 200);
+        }
+        $pace = new PaceModel($laps, new Settings(), $this->timeline([], [1200]));
+
+        $this->assertSame([1508000], $pace->newPaceKnownMoments());
+        $this->assertSame(100000.0, $pace->fieldPaceAt(1140000), 'Before the change.');
+        $this->assertNull($pace->fieldPaceAt(1507000));
+        $this->assertSame(100000, $pace->expectedLapMs(1, 1507000));
+        $this->assertSame(200000.0, $pace->fieldPaceAt(1508000));
+        $this->assertSame(200000, $pace->expectedLapMs(1, 1508000));
+        $this->assertSame([100000], $pace->expectedBeforeTrackChanges(1));
+    }
+
+    /**
+     * SITUATION: after the change, only two cars go round: ten laps of
+     * theirs, then one lap of a third car.
+     *
+     * EXPECTED: two cars are not a field. The pace is only known with the
+     * lap of the third.
+     */
+    public function testTheNewPaceNeedsLapsOfThreeCars(): void
+    {
+        $laps = $this->steadyField(1200);
+        for ($lap = 1; $lap <= 5; $lap++) {
+            $laps[1][] = $this->lap(1, 1200 + $lap * 100, 100);
+            $laps[2][] = $this->lap(2, 1201 + $lap * 100, 100);
+        }
+        $this->assertSame([null], (new PaceModel($laps, new Settings(), $this->timeline([], [1200])))->newPaceKnownMoments());
+
+        $laps[3][] = $this->lap(3, 1750, 300);
+        $this->assertSame([1750000], (new PaceModel($laps, new Settings(), $this->timeline([], [1200])))->newPaceKnownMoments());
+    }
+
+    /**
+     * SITUATION: the track changes at 1200, and for a long time only two
+     * whole laps are done on it. They take 300 s (a slower track) or 60 s (a
+     * faster one). Before, a lap took 100 s.
+     *
+     * EXPECTED: for 15 minutes of racing the old pace stands. After that,
+     * the slower of the old pace and the middle value of the laps there are:
+     * 300 s, or still 100 s when the new ones are faster. Too few laps may
+     * excuse a car, never accuse it.
+     */
+    public function testWithTooFewNewLapsTheSlowerOfTheTwoPacesStandsIn(): void
+    {
+        foreach ([[300, 300000], [60, 100000]] as [$newLapSeconds, $expectedMs]) {
+            $laps = $this->steadyField(1200);
+            $laps[1][] = $this->lap(1, 1700, $newLapSeconds);
+            $laps[2][] = $this->lap(2, 1701, $newLapSeconds);
+            $pace = new PaceModel($laps, new Settings(), $this->timeline([], [1200]));
+
+            $this->assertSame(100000, $pace->expectedLapMs(5, (1200 + 899) * 1000));
+            $this->assertSame($expectedMs, $pace->expectedLapMs(5, (1200 + 900) * 1000), "New laps of $newLapSeconds s.");
+            $this->assertNull($pace->fieldPaceAt((1200 + 900) * 1000), 'What is published as THE pace stays unknown.');
+        }
+    }
+
+    /**
+     * SITUATION: car 9 takes 150 s where the field takes 100, then the track
+     * changes and everybody takes twice as long: 200 s, and car 9 300 s.
+     *
+     * EXPECTED: car 9 was 1.5 times the field before, and is 1.5 times the
+     * field on the new track. Its laps done while the new pace was being
+     * learned are compared with that new pace, not with the old one (which
+     * would make it 3 times slower than the field).
+     */
+    public function testACarIsStillComparedWithTheFieldOfItsOwnTrack(): void
+    {
+        $laps = $this->steadyField(1200);
+        for ($end = 150; $end <= 1200; $end += 150) {
+            $laps[9][] = $this->lap(9, $end, 150);
+        }
+        for ($car = 1; $car <= 8; $car++) {
+            for ($end = 1400 + $car; $end <= 3000; $end += 200) {
+                $laps[$car][] = $this->lap($car, $end, 200);
+            }
+        }
+        for ($end = 1500; $end <= 3000; $end += 300) {
+            $laps[9][] = $this->lap(9, $end, 300);
+        }
+        $pace = new PaceModel($laps, new Settings(), $this->timeline([], [1200]));
+
+        $this->assertSame(1.5, $pace->carFactorAt(9, 1200000));
+        $this->assertSame(1.5, $pace->carFactorAt(9, 3000000));
+        $this->assertSame(300000, $pace->expectedLapMs(9, 3000000));
     }
 }

@@ -109,6 +109,7 @@ final class CarStatus
                 $state->voltaEsperadaMs = $this->pace->expectedLapMs($state->carro, $nowMs);
         }
 
+        $state->voltasEsperadasAntesMs = $this->pace->expectedBeforeTrackChanges($state->carro);
         [$state->status, $state->statusDesdeMs] = self::statusAt(
             $nowMs,
             $state->carro,
@@ -116,7 +117,8 @@ final class CarStatus
             $state->voltaEsperadaMs,
             $this->timeline,
             $this->settings,
-            fn(int $momentMs): bool => $this->availability->allSyncedThrough($momentMs)
+            fn(int $momentMs): bool => $this->availability->allSyncedThrough($momentMs),
+            $state->voltasEsperadasAntesMs
         );
     }
 
@@ -133,6 +135,7 @@ final class CarStatus
      * @param int|null $ultimaPassagemMs the car's last official pass, null when it has none
      * @param int|null $voltaEsperadaMs what the pace model expects of this car (after the finish: expected of it at the finish), null when unknown
      * @param callable(int): bool $allSyncedThrough tells whether every counting source has uploaded up to the given moment
+     * @param array<int, ?int> $voltasEsperadasAntesMs what was expected of the car just before each track change, in order (see LatenessRule)
      * @return array{0: string, 1: ?int} [status (CarState::*), since when (ms) or null]
      */
     public static function statusAt(
@@ -142,16 +145,17 @@ final class CarStatus
         ?int $voltaEsperadaMs,
         RaceTimeline $timeline,
         Settings $settings,
-        callable $allSyncedThrough
+        callable $allSyncedThrough,
+        array $voltasEsperadasAntesMs = []
     ): array {
         $raceState = $timeline->stateAt($nowMs);
         if ($raceState === RaceTimeline::AGUARDANDO) {
             return [CarState::FORA, null];
         }
         if ($raceState === RaceTimeline::ENCERRADA) {
-            return self::statusAfterTheFinish($carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough);
+            return self::statusAfterTheFinish($carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough, $voltasEsperadasAntesMs);
         }
-        return self::statusWhileRunning($nowMs, $carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough);
+        return self::statusWhileRunning($nowMs, $carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough, $voltasEsperadasAntesMs);
     }
 
     /**
@@ -169,6 +173,7 @@ final class CarStatus
      *   The others keep their status, as above.
      *
      * @param callable(int): bool $allSyncedThrough
+     * @param array<int, ?int> $voltasEsperadasAntesMs
      * @return array{0: string, 1: ?int}
      */
     private static function statusAfterTheFinish(
@@ -177,7 +182,8 @@ final class CarStatus
         ?int $voltaEsperadaMs,
         RaceTimeline $timeline,
         Settings $settings,
-        callable $allSyncedThrough
+        callable $allSyncedThrough,
+        array $voltasEsperadasAntesMs
     ): array {
         $finishMs = (int) $timeline->encerramentoMs;
         // Strictly after, as PassRoles has it: a pass at the very moment of
@@ -189,7 +195,7 @@ final class CarStatus
         // The last millisecond of the race, not the finish itself: a stay in
         // the pit lane still open at the finish is closed AT it (StopLog),
         // so at the finish a car in the pits would no longer be there.
-        [$status, $sinceMs] = self::statusWhileRunning($finishMs - 1, $carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough);
+        [$status, $sinceMs] = self::statusWhileRunning($finishMs - 1, $carro, $ultimaPassagemMs, $voltaEsperadaMs, $timeline, $settings, $allSyncedThrough, $voltasEsperadasAntesMs);
 
         if ($status === CarState::CORRENDO && $settings->aposEncerramento === Settings::APOS_NENHUMA) {
             return [CarState::FINALIZOU, $finishMs];
@@ -200,7 +206,12 @@ final class CarStatus
     /**
      * The status at a moment of the race, red flags included.
      *
+     * Two things can keep a car that has not passed for long from being
+     * called late: a track change (LatenessRule) and nearly all the cars
+     * becoming late together (MassSlowdown).
+     *
      * @param callable(int): bool $allSyncedThrough
+     * @param array<int, ?int> $voltasEsperadasAntesMs
      * @return array{0: string, 1: ?int}
      */
     private static function statusWhileRunning(
@@ -210,7 +221,8 @@ final class CarStatus
         ?int $voltaEsperadaMs,
         RaceTimeline $timeline,
         Settings $settings,
-        callable $allSyncedThrough
+        callable $allSyncedThrough,
+        array $voltasEsperadasAntesMs
     ): array {
         // The pit lane and the fueling station are separate areas and a
         // car can be logged in both. The one it entered last is where it
@@ -222,11 +234,6 @@ final class CarStatus
         }
         if ($pitEntryMs !== null) {
             return [CarState::NO_BOX, $pitEntryMs];
-        }
-
-        if ($voltaEsperadaMs === null) {
-            // Too early in the race to know what "late" means.
-            return [CarState::CORRENDO, null];
         }
 
         // The stopwatch for "how long since this car last passed" does not
@@ -244,19 +251,30 @@ final class CarStatus
         if ($lastFuelExitMs !== null && $lastFuelExitMs > $lastSeenMs) {
             $lastSeenMs = $lastFuelExitMs;
         }
-        $racingSinceLastSeenMs = $timeline->racingMsBetween($lastSeenMs, $nowMs);
+
+        $rule = LatenessRule::at($nowMs, $lastSeenMs, $voltaEsperadaMs, $voltasEsperadasAntesMs, $settings->fatorAtrasado, $timeline);
+        if ($rule === null || $rule->expectedMs === null) {
+            // The track has just changed, or it is too early in the race:
+            // nobody knows what "late" means.
+            return [CarState::CORRENDO, null];
+        }
+
+        $slowdown = $timeline->openMassSlowdownAt($nowMs);
+        if ($slowdown !== null) {
+            $lateSinceMs = $rule->momentPast($settings->fatorAtrasado, $lastSeenMs, $timeline);
+            if ($lateSinceMs !== null && $lateSinceMs >= $slowdown['inicio_ms']) {
+                // Late together with nearly everybody else.
+                return [CarState::CORRENDO, null];
+            }
+        }
 
         $thresholds = [
             CarState::PARADO => $settings->fatorParado,
             CarState::ATRASADO => $settings->fatorAtrasado,
         ];
         foreach ($thresholds as $status => $factor) {
-            $allowedMs = (int) round($factor * $voltaEsperadaMs);
-            if ($racingSinceLastSeenMs <= $allowedMs) {
-                continue;
-            }
-            $thresholdMoment = $timeline->momentAfterRacing($lastSeenMs, $allowedMs);
-            if ($thresholdMoment === null) {
+            $thresholdMoment = $rule->momentPast($factor, $lastSeenMs, $timeline);
+            if ($thresholdMoment === null || $nowMs <= $thresholdMoment) {
                 continue;
             }
             // If a counter has not uploaded up to that moment, the pass that

@@ -1279,6 +1279,7 @@
     <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true"/>
     <column name="prova_id" phpName="ProvaId" type="CHAR" size="3" required="true"/>
     <!-- largada | bandeira_vermelha | relargada | encerramento
+         | mudanca_pista | pista_nao_mudou (the answer "no" to "a pista mudou?")
          | box_entrada | box_saida | abastecimento_entrada | abastecimento_saida
          | cancelamento (removes the row named by substitui_id and is nothing itself) -->
     <column name="tipo" phpName="Tipo" type="VARCHAR" size="24" required="true"/>

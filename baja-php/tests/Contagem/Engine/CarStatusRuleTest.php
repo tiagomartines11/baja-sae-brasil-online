@@ -191,6 +191,9 @@ final class CarStatusRuleTest extends EngineTestCase
         foreach ([1, 2, 3] as $seed) {
             $config = SyntheticRaceConfig::withSeed($seed)->withFinish();
             $config->offlinePeriods = [['source' => 2, 'fromSeconds' => 40 * 60, 'toSeconds' => 55 * 60]];
+            // One race with a track change, one with two and a red flag.
+            $config->trackChanges = [[], [['atSeconds' => 60 * 60, 'factor' => 1.8]], [['atSeconds' => 40 * 60, 'factor' => 2.0], ['atSeconds' => 52 * 60, 'factor' => 1.2]]][$seed - 1];
+            $config->redFlags = $seed === 3 ? [['fromSeconds' => 45 * 60, 'toSeconds' => 65 * 60]] : [];
             $race = SyntheticRace::generate($config);
 
             for ($minute = 4; $minute <= $config->raceMinutes + 4; $minute += 4) {
@@ -205,7 +208,8 @@ final class CarStatusRuleTest extends EngineTestCase
                         $car->voltaEsperadaMs,
                         $result->timeline,
                         $input->settings,
-                        fn(int $momentMs) => $this->everySourceHasSyncedThrough($input, $momentMs)
+                        fn(int $momentMs) => $this->everySourceHasSyncedThrough($input, $momentMs),
+                        $car->voltasEsperadasAntesMs
                     );
                     $this->assertSame([$car->status, $car->statusDesdeMs], $byTheRule, "Seed $seed, minute $minute, car $carro.");
                     $statusesSeen[$car->status] = true;

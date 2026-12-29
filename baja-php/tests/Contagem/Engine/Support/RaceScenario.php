@@ -301,6 +301,18 @@ final class RaceScenario
         return $this->ocorrencia(Ocorrencia::RELARGADA, $at);
     }
 
+    /** Race control says the track changed at $at ("mudança de pista"). */
+    public function trackChange(string $at): int
+    {
+        return $this->ocorrencia(Ocorrencia::MUDANCA_PISTA, $at);
+    }
+
+    /** Somebody answers "não mudou" to "a pista mudou?" at $at. */
+    public function trackDidNotChange(string $at): int
+    {
+        return $this->ocorrencia(Ocorrencia::PISTA_NAO_MUDOU, $at);
+    }
+
     /**
      * Race control presses "cancelar" on an event (or "restaurar" on a
      * cancellation, which is cancelling the cancellation). Nothing is
@@ -417,6 +429,19 @@ final class RaceScenario
     public function run(string $now): EngineResult
     {
         return Engine::run($this->input($now));
+    }
+
+    /**
+     * Like run(), but with only what had happened by then: a pass typed
+     * or an event recorded for later than $now is left out. For questions
+     * about how things looked DURING the race.
+     */
+    public function runLive(string $now): EngineResult
+    {
+        $input = $this->input($now);
+        $input->entries = array_values(array_filter($input->entries, fn(Entry $entry): bool => $entry->tsMs <= $input->nowMs));
+        $input->ocorrencias = array_values(array_filter($input->ocorrencias, fn(Ocorrencia $ocorrencia): bool => $ocorrencia->tsMs <= $input->nowMs));
+        return Engine::run($input);
     }
 
     /**

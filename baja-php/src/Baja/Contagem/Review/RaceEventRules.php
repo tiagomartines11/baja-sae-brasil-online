@@ -17,7 +17,12 @@ use Propel\Runtime\Propel;
  *
  *   1. Nothing happens in a race before its start.
  *   2. Red flags and restarts come in pairs, in that order.
- *   3. A race that was finished is neither stopped nor restarted.
+ *   3. A race that was finished is neither stopped nor restarted, and its
+ *      track does not change.
+ *
+ * The answer "the track did not change" is outside these rules: it says
+ * nothing about the race, only that a question was answered, and must not
+ * stand in the way of a corrected start or finish.
  *
  * And one question that is not a refusal but needs a person's "yes":
  * moving the start later leaves entries before it, which then stop counting.
@@ -68,7 +73,7 @@ final class RaceEventRules
         $startMs = self::startMs($ocorrencias);
 
         foreach ($inForce as $ocorrencia) {
-            if ($ocorrencia->tipo === Ocorrencia::LARGADA) {
+            if ($ocorrencia->tipo === Ocorrencia::LARGADA || $ocorrencia->tipo === Ocorrencia::PISTA_NAO_MUDOU) {
                 continue;
             }
             $label = mb_strtolower(RaceEvents::LABELS[$ocorrencia->tipo] ?? $ocorrencia->tipo);
@@ -84,7 +89,7 @@ final class RaceEventRules
     }
 
     /**
-     * A red flag or a restart later than the finish. The usual cause is the
+     * A red flag, a restart or a track change later than the finish. The usual cause is the
      * wrong button after the race ("Bandeira vermelha" for "Encerrar"), and
      * stored it would reopen a stoppage in a race that is over: the car
      * statuses and the "after the finish" rule would both follow it.
@@ -104,8 +109,8 @@ final class RaceEventRules
             return null;
         }
         foreach ($inForce as $ocorrencia) {
-            $stopsOrRestarts = $ocorrencia->tipo === Ocorrencia::BANDEIRA_VERMELHA || $ocorrencia->tipo === Ocorrencia::RELARGADA;
-            if ($stopsOrRestarts && $ocorrencia->tsMs > $finishMs) {
+            $needsARaceGoingOn = in_array($ocorrencia->tipo, [Ocorrencia::BANDEIRA_VERMELHA, Ocorrencia::RELARGADA, Ocorrencia::MUDANCA_PISTA], true);
+            if ($needsARaceGoingOn && $ocorrencia->tsMs > $finishMs) {
                 return 'A corrida foi encerrada em ' . Pagina::formatClock($finishMs) . ': não cabe '
                     . mb_strtolower(RaceEvents::LABELS[$ocorrencia->tipo]) . ' depois disso (' . Pagina::formatClock($ocorrencia->tsMs) . '). '
                     . 'Se a corrida não acabou, cancele o encerramento primeiro; se o horário está errado, corrija-o.';

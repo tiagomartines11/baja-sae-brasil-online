@@ -3,6 +3,7 @@ namespace Baja\Juiz;
 
 use Baja\Contagem\Access\ContagemAccess;
 use Baja\Contagem\Review\Pagina;
+use Baja\Contagem\Review\TrackChange;
 
 // Review screen. This file is only the shell: everything on it is drawn by
 // the modules in /js/contagem/revisao*.js from what contagem_estado.php answers.
@@ -60,6 +61,14 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
 <div class="revisao-aviso oculto" id="aviso-reconciliacao" role="alert"></div>
 <?php // Filled by the script when an ended event's published values differ from the count. ?>
 <div class="revisao-aviso oculto" id="aviso-diferencas" role="alert"></div>
+<?php // Shown by the script when nearly all the cars became late together. The answers are plain forms to race control,
+      // which shows the best laps that would change before a track change is stored, and comes back here. ?>
+<div class="revisao-aviso aviso-pista oculto" id="aviso-pista" role="alert">
+    <strong id="aviso-pista-texto"></strong>
+    <span class="respostas-pista" id="aviso-pista-respostas"><?= TrackChange::answerForms(
+        'contagem_controle.php?p=' . rawurlencode($prova->getProvaId()), Pagina::csrfField($prova), TrackChange::PAGINA_REVISAO, null
+    ) ?></span>
+</div>
 <div class="revisao-aviso oculto" id="aviso-conexao" role="alert"></div>
 <div class="revisao-aviso oculto" id="aviso-mensagem" role="status"></div>
 

@@ -137,16 +137,19 @@ final class PublicFeed
         // Stops are worked out now, not stored: the time a car has spent in
         // the pit lane grows while it stands there.
         $timeline = RaceContext::timelineOf($live['corrida'] ?? []);
+        // The track has just changed: what to expect of a lap is not known.
+        $lastMomentOfRaceMs = $timeline->encerramentoMs === null ? $nowMs : min($nowMs, $timeline->encerramentoMs - 1);
+        $isPaceBeingLearned = $timeline->isHeldByTrackChangeAt($lastMomentOfRaceMs);
         $cars = [];
         foreach ($stored['carros'] ?? [] as $car) {
             $carro = (int) $car['numero'];
             $status = $statusByCar[$carro] ?? ['status' => 'fora', 'status_desde_ms' => null];
             // What the pace model expected of the car at the last
             // recalculation, or at the finish; null while the pace is
-            // unknown, before the start, and for a car that is done, of
-            // which no other lap is expected.
+            // unknown (also right after a track change), before the start,
+            // and for a car that is done, of which no other lap is expected.
             $isDone = $status['status'] === CarState::FINALIZOU;
-            $expected = ['volta_esperada_ms' => $isDone ? null : $live['carros'][$carro]['volta_esperada_ms'] ?? null];
+            $expected = ['volta_esperada_ms' => $isDone || $isPaceBeingLearned ? null : $live['carros'][$carro]['volta_esperada_ms'] ?? null];
             $cars[] = array_merge($car, $expected, $status, StopReport::forFeed($timeline, $carro, $settings->abastecimento, $nowMs));
         }
 

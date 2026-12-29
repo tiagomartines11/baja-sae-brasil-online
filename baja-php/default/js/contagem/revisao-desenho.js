@@ -11,6 +11,7 @@ import { avisoDeDiferencas, avisoDeReconciliacao } from './revisao-frases.js';
 import { encontrarAlerta } from './revisao-fila.js';
 import { chaveDoHistorico as chaveDasLinhasDoHistorico } from './revisao-historico.js';
 import { criarLegenda } from './revisao-legenda.js';
+import { desenharAvisoDaPista } from './revisao-pista.js';
 import { encontrarEntrada } from './revisao-raias-logica.js';
 import { desenharFontes, desenharHistorico, desenharTabelaDeCarros } from './revisao-tabela.js';
 import {
@@ -164,6 +165,8 @@ export function criarDesenho(ganchos) {
       pagina.avisoDiferencas.textContent = diferencas ?? '';
       pagina.avisoDiferencas.className = diferencas ? 'revisao-aviso erro' : 'revisao-aviso oculto';
     }
+    // Nearly all the cars late together, or a track change being learned.
+    desenharAvisoDaPista(pagina, tela.estado.corrida);
     // Publishing off, points that look wrong: the bar has a short pill, this says it all.
     desenharAvisoDosResultados(pagina.avisoPontuacao, tela.estado);
 

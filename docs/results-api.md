@@ -378,10 +378,10 @@ never counted:
 | `clock.planned_duration_ms` | how long the race is meant to last. **Always null today**: no prova records it yet. Will be filled in, without a new field, once one does |
 | `clock.scoring_start_ms` | the start the results tables use (`prova.tempo`, what `overlaydata.php?time` gives, in ms). Written by the lap counting when it publishes, by the spreadsheet when it does not, so it can be set while `start_ms` is null (as above) |
 | `clock.prova_status` | `partial` / `final`, as in `evento.php` |
-| `pace` | the field's median lap over the last `window_s` seconds; `median_lap_ms` is null under eight laps |
+| `pace` | the field's median lap over the last `window_s` seconds of racing (red flags left out); `median_lap_ms` is null under eight laps, and after race control records a change of the track, until eight laps were done on it |
 | `cars` | in standings order. `position` is null for a car with no lap yet |
 | `cars[].last_pass_ms`, `last_lap_ms`, `best_lap_ms` | the last official pass, the duration of the last lap, the best lap that counts for best lap |
-| `cars[].expected_lap_ms` | what the pace model expects of the car; null while the pace is unknown, before the start, and once the car is `finished`. After the finish it stays as it was at the finish |
+| `cars[].expected_lap_ms` | what the pace model expects of the car; null while the pace is unknown (also right after a change of the track), before the start, and once the car is `finished`. After the finish it stays as it was at the finish |
 | `cars[].status` | `running`, `late`, `stopped`, `in_pit`, `fueling`, `finished`, `out`; see [below](#car-status-through-a-race). `status_since_ms` for all but `running` and `out`, which have none |
 | `cars[].pit`, `fueling` | `inside` now and `since_ms`; `stops` completed, `total_ms` inside (a stay under way included), `last_ms` the last completed stay. `fueling` is null when the prova does not log the fueling station |
 | `best_lap`, `best_lap_history` | the race's best lap, and the last ten times it was beaten, oldest first |

@@ -129,7 +129,16 @@ final class SyntheticTrack
                     $lapMs += $stayMs;
                 }
 
-                $passMs += $lapMs;
+                $passMs = self::whenLapEnds($config, $startMs, $passMs, $lapMs);
+            }
+        }
+        foreach ($config->redFlags as $flag) {
+            $track->ocorrencias[] = new Ocorrencia($nextOcorrenciaId++, Ocorrencia::BANDEIRA_VERMELHA, $startMs + $flag['fromSeconds'] * 1000);
+            $track->ocorrencias[] = new Ocorrencia($nextOcorrenciaId++, Ocorrencia::RELARGADA, $startMs + $flag['toSeconds'] * 1000);
+        }
+        if ($config->trackChangesAreRecorded) {
+            foreach ($config->trackChanges as $change) {
+                $track->ocorrencias[] = new Ocorrencia($nextOcorrenciaId++, Ocorrencia::MUDANCA_PISTA, $startMs + $change['atSeconds'] * 1000);
             }
         }
 
@@ -139,6 +148,65 @@ final class SyntheticTrack
         }
         $track->sendUnclassifiedCarsOut($config, $random, $startMs, $raceLengthMs);
         return $track;
+    }
+
+    /**
+     * When a lap of $lapMs (on the track of the start) that began at $fromMs
+     * ends, given the red flags and the changes of the track on the way.
+     *
+     * The race is cut at those moments. Inside each piece the speed is the
+     * same: 0 during a red flag, 1 ÷ factor after a change.
+     */
+    private static function whenLapEnds(SyntheticRaceConfig $config, int $startMs, int $fromMs, int $lapMs): int
+    {
+        if ($config->redFlags === [] && $config->trackChanges === []) {
+            return $fromMs + $lapMs;
+        }
+        $cuts = [];
+        foreach ($config->redFlags as $flag) {
+            $cuts[] = $startMs + $flag['fromSeconds'] * 1000;
+            $cuts[] = $startMs + $flag['toSeconds'] * 1000;
+        }
+        foreach ($config->trackChanges as $change) {
+            $cuts[] = $startMs + $change['atSeconds'] * 1000;
+        }
+        sort($cuts);
+        $cuts[] = PHP_INT_MAX;
+
+        $nowMs = $fromMs;
+        $leftToDrive = (float) $lapMs;
+        foreach ($cuts as $cutMs) {
+            if ($cutMs <= $nowMs) {
+                continue;
+            }
+            $slowness = self::slownessAt($config, $startMs, $nowMs);
+            if ($slowness !== null) {
+                $lapEndMs = $nowMs + $leftToDrive * $slowness;
+                if ($lapEndMs <= $cutMs) {
+                    return (int) $lapEndMs;
+                }
+                $leftToDrive -= ($cutMs - $nowMs) / $slowness;
+            }
+            $nowMs = $cutMs;
+        }
+        throw new \LogicException('The last piece never ends.');
+    }
+
+    /** How many times longer everything takes at that moment. Null during a red flag: nobody moves. */
+    private static function slownessAt(SyntheticRaceConfig $config, int $startMs, int $momentMs): ?float
+    {
+        foreach ($config->redFlags as $flag) {
+            if ($momentMs >= $startMs + $flag['fromSeconds'] * 1000 && $momentMs < $startMs + $flag['toSeconds'] * 1000) {
+                return null;
+            }
+        }
+        $factor = 1.0;
+        foreach ($config->trackChanges as $change) {
+            if ($momentMs >= $startMs + $change['atSeconds'] * 1000) {
+                $factor = $change['factor'];
+            }
+        }
+        return $factor;
     }
 
     /**

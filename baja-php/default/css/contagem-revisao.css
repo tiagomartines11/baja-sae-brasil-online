@@ -107,6 +107,7 @@
 .ritmo-grafico { display: block; width: 100%; max-width: 720px; height: auto; }
 .ritmo-grade { stroke: var(--cor-borda); stroke-width: 1; }
 .ritmo-eixo { fill: var(--cor-fraca); font-size: 11px; }
+.ritmo-mudanca { stroke: var(--cor-ambar); stroke-width: 2; stroke-dasharray: 4 3; }
 .ritmo-linha { fill: none; stroke: var(--cor-azul); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .ritmo-alvo { fill: transparent; }
 .ritmo-alvo:hover { fill: var(--cor-azul); fill-opacity: 0.3; }
@@ -180,6 +181,15 @@ body.revisao {
 .aviso-resultados p { margin: 0; }
 .revisao-aviso.erro { background: var(--fundo-vermelho); color: var(--cor-vermelha); font-weight: bold; }
 .revisao-aviso.sucesso { background: var(--fundo-verde); color: var(--cor-verde); }
+
+/* "A pista mudou?", with its two answers right beside the text. */
+.aviso-pista { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.aviso-pista.oculto { display: none; }
+.aviso-pista strong { flex: 0 1 auto; }
+.resposta-pista { display: inline-block; margin: 0; }
+.resposta-pista button { min-height: 36px; }
+.aviso-pista .respostas-pista { display: inline-flex; gap: 8px; }
+.aviso-pista .respostas-pista.oculto { display: none; }
 
 .revisao-abas { display: none; }
 

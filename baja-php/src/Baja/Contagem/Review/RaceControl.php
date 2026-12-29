@@ -13,6 +13,7 @@ use InvalidArgumentException;
 
 /**
  * The actions of the race control page: start, red flag, restart, finish,
+ * track change (see TrackChange for what it asks first),
  * correcting, cancelling or restoring any of them, and the maintenance
  * buttons (those are in RaceMaintenance).
  *
@@ -45,6 +46,8 @@ final class RaceControl
         Ocorrencia::BANDEIRA_VERMELHA => 'Bandeira vermelha registrada.',
         Ocorrencia::RELARGADA => 'Relargada registrada.',
         Ocorrencia::ENCERRAMENTO => 'Encerramento registrado.',
+        Ocorrencia::MUDANCA_PISTA => 'Mudança de pista registrada. O ritmo novo começa a ser medido a partir dela.',
+        Ocorrencia::PISTA_NAO_MUDOU => 'Resposta registrada: a pista não mudou.',
         'corrigida' => 'Horário corrigido.',
         'cancelada' => 'Ocorrência cancelada.',
         'restaurada' => 'Ocorrência restaurada: voltou a valer.',
@@ -85,7 +88,9 @@ final class RaceControl
                 if (!isset(self::EVENT_LABELS[$tipo])) {
                     throw new InvalidArgumentException('Tipo de ocorrência desconhecido.');
                 }
-                $tsMs = RaceMaintenance::parseTime($post['horario'] ?? '') ?? Clock::nowMs();
+                $tsMs = $tipo === Ocorrencia::MUDANCA_PISTA
+                    ? TrackChange::momentOf($post)
+                    : RaceMaintenance::parseTime($post['horario'] ?? '') ?? Clock::nowMs();
                 self::recordEvent($service, $tipo, $tsMs, $username, null, $post);
                 return $tipo;
             case 'corrigir':
@@ -181,6 +186,11 @@ final class RaceControl
             if (!$isFirstLiveStart) {
                 StartRules::requireMoveConfirmed($service->getProva(), $ocorrencias, $newEvent, $post);
             }
+            if ($tipo === Ocorrencia::MUDANCA_PISTA) {
+                TrackChange::requireNotInTheFuture($tsMs);
+                TrackChange::requireNotAlreadyRecorded($ocorrencias, $newEvent);
+                TrackChange::requireConfirmed($service, $newEvent, $tsMs, $isCorrection ? 'A mudança de pista passaria para este horário' : 'Mudança de pista', $post);
+            }
 
             $service->recordOcorrencia($tipo, $tsMs, null, $username, $substituiId);
         });
@@ -236,6 +246,9 @@ final class RaceControl
             // Cancelling a correction or a second start brings an older
             // start back, which may be later than the one in force.
             StartRules::requireMoveConfirmed($prova, $ocorrencias, $cancellation, $post);
+            if ($target->tipo === Ocorrencia::MUDANCA_PISTA) {
+                TrackChange::requireConfirmed($service, $cancellation, $target->tsMs, 'Cancelar a mudança de pista', $post);
+            }
 
             // The cancellation carries the time of what it cancels, so that
             // it sorts next to it wherever events are listed by time.
@@ -262,6 +275,9 @@ final class RaceControl
             $restoration = new Ocorrencia(PHP_INT_MAX, Ocorrencia::CANCELAMENTO, $target->tsMs, null, $cancellation->id);
             self::requireConsistentWith($ocorrencias, $restoration);
             StartRules::requireMoveConfirmed($prova, $ocorrencias, $restoration, $post);
+            if ($target->tipo === Ocorrencia::MUDANCA_PISTA) {
+                TrackChange::requireConfirmed($service, $restoration, $target->tsMs, 'Restaurar a mudança de pista', $post);
+            }
             $service->recordOcorrencia(Ocorrencia::CANCELAMENTO, $target->tsMs, null, $username, $cancellation->id);
         });
     }
