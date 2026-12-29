@@ -346,7 +346,7 @@ final class RegistroTest extends InscricaoDbTestCase
     {
         $palavras = (new \ReflectionClassConstant(ExportacaoPessoa::class, 'CAMPOS'))->getValue();
         $retrato = (new \ReflectionMethod(Registro::class, 'retrato'))->invoke($this->s->registro, [$this->comTudo('Bia Teste', '231231231')]);
-        $campos = array_keys($retrato + Assunto::ITEM_PESSOA->campos() + Assunto::EXCECAO->campos() + Assunto::LIDER->campos());
+        $campos = array_keys($retrato + Assunto::ITEM_PESSOA->campos() + Assunto::EXCECAO->campos() + Assunto::LIDER->campos() + Assunto::PRESENCA->campos());
         $this->assertEqualsCanonicalizing($campos, array_keys($palavras));
     }
 
