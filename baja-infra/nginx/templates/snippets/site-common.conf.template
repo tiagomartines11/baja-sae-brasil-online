@@ -69,4 +69,8 @@ location / {
     # Which site's files to serve. Set here, so one sent by a visitor is
     # replaced: only the address decides (00-sites.conf.template).
     proxy_set_header X-Site-Programa $site_programa;
+    # Room for the headers of an answer. The Content-Security-Policy has a
+    # fingerprint of 53 characters for each page of the site, and with 60 pages it
+    # no longer fits in nginx's usual 4k: every page would be a 502.
+    proxy_buffer_size 8k;
 }

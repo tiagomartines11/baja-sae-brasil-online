@@ -235,6 +235,9 @@ services:
     mem_limit: 128m
     # Time to finish what is on its way.
     stop_grace_period: 20s
+    # As in email-worker, below: it does not hear the signal of php-fpm's image,
+    # and was killed after those 20 seconds.
+    stop_signal: SIGTERM
     environment:
       TZ: America/Sao_Paulo
       ENV: ${ENV}

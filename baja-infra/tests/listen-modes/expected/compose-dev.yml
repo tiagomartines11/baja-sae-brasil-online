@@ -400,6 +400,7 @@ services:
       baja: null
     restart: unless-stopped
     stop_grace_period: 20s
+    stop_signal: SIGTERM
     user: www-data
     volumes:
       - type: bind
