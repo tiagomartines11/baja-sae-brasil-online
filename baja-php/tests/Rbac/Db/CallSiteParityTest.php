@@ -237,7 +237,7 @@ final class CallSiteParityTest extends RbacDbTestCase
                 //    permission it asks now ---------------------------------
                 $adminPages = [
                     'admin.php, index.php link, admin_timers.php back link' => Authorization::currentUserCan(Permission::EVENTO_MANAGE, $event),
-                    'admin_equipes.php, equipe.php' => Authorization::currentUserCan(Permission::EQUIPE_MANAGE, $event),
+                    "the event's cars" => Authorization::currentUserCan(Permission::EQUIPE_MANAGE, $event),
                     'admin_provas.php, ajuda_prova.php, prova.php?nova' => Authorization::currentUserCan(Permission::PROVA_CONFIGURE, $event),
                     'prova.php?id, prova_log.php, torneio.php' => Authorization::currentUserCan(Permission::PROVA_CONFIGURE, Authorization::prova('ZZA')),
                     'admin_resultados.php, resultado.php, ajuda_resultado.php' => Authorization::currentUserCan(Permission::RESULTADO_EDIT, $event),

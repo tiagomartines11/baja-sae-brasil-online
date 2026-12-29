@@ -42,8 +42,11 @@ final class CarLinks
         });
     }
 
-    /** Writes the link and the history: a move is two lines, one in the page of each team. */
-    private static function store(string $eventId, int $car, string $carName, ?int $from, ?string $fromName, ?int $to, ?string $toName, string $user): void
+    /**
+     * Writes the link and the history: a move is two lines, one in the page of
+     * each team. Call it with the car locked, and the new team checked.
+     */
+    public static function store(string $eventId, int $car, string $carName, ?int $from, ?string $fromName, ?int $to, ?string $toName, string $user): void
     {
         Records::rowsChanged('UPDATE equipe SET equipe_permanente_id = ? WHERE evento_id = ? AND equipe_id = ?', [$to, $eventId, $car]);
         $id = History::carId($eventId, $car);

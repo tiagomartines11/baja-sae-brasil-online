@@ -83,7 +83,7 @@
 
 {#if choosing !== null}
 	{@const car = choosing}
-	<TeamPicker {car} {teams} current={teamNow(car)} {saving} onchoose={(next) => choose(car, next)} onclose={() => (choosing = null)} />
+	<TeamPicker title="Carro {car.car} de {car.event.id}" {car} {teams} current={teamNow(car)} {saving} onchoose={(next) => choose(car, next)} onclose={() => (choosing = null)} />
 {/if}
 
 <style>
