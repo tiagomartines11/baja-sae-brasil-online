@@ -59,9 +59,10 @@ final class MassSlowdown
      * @param array<int, Lap[]> $lapsByCar the laps of the default counting rule, pass zero first
      * @param int $untilMs now, or the finish when the race is over
      * @param callable(int): bool $allSyncedThrough see CarStatus::statusAt()
-     * @return array<int, array{inicio_ms: int, de_ms: int, ate_ms: ?int}> oldest first, never overlapping:
+     * @return array<int, array{inicio_ms: int, de_ms: int, ate_ms: ?int, carros: int[]}> oldest first, never overlapping:
      *   `inicio_ms` when the cars began to slow down, `de_ms` when nearly all
-     *   were slow, `ate_ms` when they no longer are, or will no longer be if nothing changes (null: they still are)
+     *   were slow, `ate_ms` when they no longer are, or will no longer be if nothing changes (null: they still are),
+     *   `carros` the cars that were running and not yet late when it began
      */
     public static function find(array $lapsByCar, RaceTimeline $timeline, PaceModel $pace, Settings $settings, int $untilMs, callable $allSyncedThrough): array
     {
@@ -86,7 +87,7 @@ final class MassSlowdown
      *
      * @param Lap[] $laps
      * @param callable(int): bool $allSyncedThrough
-     * @return array<int, array{0: int, 1: int, 2: bool, 3: bool}> [moment, car, running from then on, slow from then on]
+     * @return array<int, array{0: int, 1: int, 2: bool, 3: bool, 4: bool}> [moment, car, running, slow, late now], each from then on
      */
     private static function changesOfCar(int $carro, array $laps, RaceTimeline $timeline, PaceModel $pace, Settings $settings, callable $allSyncedThrough): array
     {
@@ -95,7 +96,7 @@ final class MassSlowdown
             array_column($timeline->pitIntervals[$carro] ?? [], 0),
             array_column($timeline->fuelIntervals[$carro] ?? [], 0)
         );
-        $changes = array_map(fn(int $entryMs): array => [$entryMs, $carro, false, false], $stopEntries);
+        $changes = array_map(fn(int $entryMs): array => [$entryMs, $carro, false, false, false], $stopEntries);
 
         foreach ($sightings as $index => [$seenMs, $lastLapWasSlow]) {
             $isInside = $timeline->isInPitAt($carro, $seenMs) || $timeline->isFuelingAt($carro, $seenMs);
@@ -103,7 +104,7 @@ final class MassSlowdown
             if ($isInside || $expectedMs === null || $timeline->isHeldByTrackChangeAt($seenMs)) {
                 // Stopped, or nothing to compare it with: the car takes no
                 // part until it is seen again.
-                $changes[] = [$seenMs, $carro, false, false];
+                $changes[] = [$seenMs, $carro, false, false, false];
                 continue;
             }
             $nextMs = $sightings[$index + 1][0] ?? PHP_INT_MAX;
@@ -113,15 +114,15 @@ final class MassSlowdown
                 }
             }
 
-            $changes[] = [$seenMs, $carro, true, $lastLapWasSlow];
+            $changes[] = [$seenMs, $carro, true, $lastLapWasSlow, false];
             $lateMs = $timeline->momentAfterRacing($seenMs, (int) round($settings->fatorAtrasado * $expectedMs));
             $trackChangedMeanwhile = $lateMs !== null && $timeline->trackChangesBy($lateMs) !== $timeline->trackChangesBy($seenMs);
             if ($lateMs !== null && $lateMs < $nextMs && !$trackChangedMeanwhile && $allSyncedThrough($lateMs)) {
-                $changes[] = [$lateMs, $carro, true, true];
+                $changes[] = [$lateMs, $carro, true, true, true];
             }
             $goneMs = $timeline->momentAfterRacing($seenMs, (int) round(self::GONE_AFTER_LAPS * $expectedMs));
             if ($goneMs !== null && $goneMs < $nextMs) {
-                $changes[] = [$goneMs, $carro, false, false];
+                $changes[] = [$goneMs, $carro, false, false, false];
             }
         }
         return $changes;
@@ -171,25 +172,30 @@ final class MassSlowdown
      * running and which of them are slow, and notes the periods over the
      * limit.
      *
-     * @param array<int, array{0: int, 1: int, 2: bool, 3: bool}> $changes in time order
-     * @return array<int, array{inicio_ms: int, de_ms: int, ate_ms: ?int}>
+     * @param array<int, array{0: int, 1: int, 2: bool, 3: bool, 4: bool}> $changes in time order
+     * @return array<int, array{inicio_ms: int, de_ms: int, ate_ms: ?int, carros: int[]}>
      */
     private static function periodsOver(array $changes, RaceTimeline $timeline): array
     {
         $periods = [];
         $slowByCar = []; // only the cars that are running: carro => is it slow?
+        $lateSinceMs = []; // of those, the ones late now: carro => since when
+        $onTimeAtTheBeginning = [];
         $openPeriod = null;
         $isCalm = true;
         $slowingSinceMs = (int) $timeline->largadaMs;
 
-        foreach ($changes as $index => [$momentMs, $carro, $isRunning, $isSlow]) {
+        foreach ($changes as $index => [$momentMs, $carro, $isRunning, $isSlow, $isLate]) {
             if ($openPeriod !== null && $openPeriod['ate_ms'] !== null && $openPeriod['ate_ms'] <= $momentMs) {
                 $periods[] = $openPeriod;
                 $openPeriod = null;
             }
-            unset($slowByCar[$carro]);
+            unset($slowByCar[$carro], $lateSinceMs[$carro]);
             if ($isRunning) {
                 $slowByCar[$carro] = $isSlow;
+            }
+            if ($isLate) {
+                $lateSinceMs[$carro] = $momentMs;
             }
             if (($changes[$index + 1][0] ?? null) === $momentMs) {
                 continue; // More cars changed at this same moment.
@@ -201,11 +207,15 @@ final class MassSlowdown
             $isCalm = $slowCount <= self::BEGINNING_SHARE * $runningCount;
             if ($wasCalm && !$isCalm) {
                 $slowingSinceMs = $momentMs;
+                // A car that became late at this very moment is one of those that slowed down together.
+                $alreadyLate = array_filter($lateSinceMs, fn(int $sinceMs): bool => $sinceMs < $momentMs);
+                $onTimeAtTheBeginning = array_keys(array_diff_key($slowByCar, $alreadyLate));
+                sort($onTimeAtTheBeginning);
             }
 
             $isOver = $runningCount >= self::MIN_RUNNING && $slowCount > self::MIN_SLOW_SHARE * $runningCount;
             if ($isOver) {
-                $openPeriod ??= ['inicio_ms' => $slowingSinceMs, 'de_ms' => $momentMs, 'ate_ms' => null];
+                $openPeriod ??= ['inicio_ms' => $slowingSinceMs, 'de_ms' => $momentMs, 'ate_ms' => null, 'carros' => $onTimeAtTheBeginning];
                 $openPeriod['ate_ms'] = null;
             } elseif ($openPeriod !== null) {
                 // It will be over after a while like this (see RECOVERY_MS).

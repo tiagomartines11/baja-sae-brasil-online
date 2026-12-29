@@ -892,7 +892,9 @@ enough: on a track twice as slow each car is late only in the last quarter of
 its lap, and hardly ever are all of them late at once.) While at least four
 cars are running and more than 75% of them are slow:
 
-- the cars that became late with the others are shown as `correndo`;
+- the cars that became late with the others are shown as `correndo`. Those
+  already late when the slowdown began (at most about a quarter of them) stay
+  as they are until they pass;
 - the review page and Controle da corrida ask **"Quase todos os carros
   atrasaram juntos. A pista mudou?"**;
 - **Mudança de pista** proposes the moment the slowdown began (when more than
@@ -909,8 +911,8 @@ car is only late once every counter has uploaded past that moment.
 
 In 20 made-up races for each case, with 8 to 30 cars, the question never
 appeared on a track that stayed the same or got 1.3 times slower, and it
-appeared in all but one on a track 1.7 times slower or more, 6 to 8 minutes
-after the change (about two old laps). The question is the safety net; the
+appeared in all but one on a track 1.7 times slower or more, usually 5 to 8
+minutes after the change (about two old laps). The question is the safety net; the
 button is faster.
 
 ## When things go wrong

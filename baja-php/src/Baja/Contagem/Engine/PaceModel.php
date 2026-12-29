@@ -411,11 +411,23 @@ final class PaceModel
      * What was expected of the car just before each track change, in order,
      * for LatenessRule: a car already late then is still measured by it.
      *
+     * The pace moves a little all the time. So a car that last passed before
+     * the change gets the slower of two values: the one at the change and
+     * the one at that pass. Otherwise a pace that fell by some seconds
+     * meanwhile could make cars late before the change that were not.
+     *
+     * @param int|null $lastPassMs the car's last official pass, null when it has none
      * @return array<int, ?int>
      */
-    public function expectedBeforeTrackChanges(int $carro): array
+    public function expectedBeforeTrackChanges(int $carro, ?int $lastPassMs = null): array
     {
-        return array_map(fn(int $changeMs): ?int => $this->expectedLapMs($carro, $changeMs - 1), $this->timeline->trackChanges);
+        return array_map(function (int $changeMs) use ($carro, $lastPassMs): ?int {
+            $atTheChangeMs = $this->expectedLapMs($carro, $changeMs - 1);
+            if ($atTheChangeMs === null || $lastPassMs === null || $lastPassMs >= $changeMs) {
+                return $atTheChangeMs;
+            }
+            return max($atTheChangeMs, $this->expectedLapMs($carro, $lastPassMs) ?? 0);
+        }, $this->timeline->trackChanges);
     }
 
     /**

@@ -66,7 +66,7 @@ final class MassSlowdownTest extends EngineTestCase
 
         $result = $race->runLive('23:33');
         $this->assertSame(
-            [['inicio_ms' => RaceScenario::ms('23:04'), 'de_ms' => RaceScenario::ms('23:32'), 'ate_ms' => null]],
+            [['inicio_ms' => RaceScenario::ms('23:04'), 'de_ms' => RaceScenario::ms('23:32'), 'ate_ms' => null, 'carros' => [3, 4, 5, 6, 7, 8]]],
             $result->timeline->massSlowdowns
         );
         $this->assertTrue($this->isAsking($race, '23:33'));
@@ -76,6 +76,38 @@ final class MassSlowdownTest extends EngineTestCase
         foreach ([3, 4, 5, 6, 7, 8] as $car) {
             $this->assertSame(CarState::CORRENDO, $statuses[$car], "Car $car.");
         }
+    }
+
+    /**
+     * SITUATION: the cars run one second apart, eight laps of 110 s and then
+     * two of 100 s; the pace looks back 560 s. At their last pass, from 19:50
+     * on, three of the five laps it sees are still of 110 s, so a car is late
+     * 165 s later: car 1 at 22:35, car 3 at 22:37, when the slowdown begins.
+     * A minute later it sees two of each and says 105 s: by that pace a car
+     * is late after 157.5 s, and even car 8 has been late since 22:34.
+     *
+     * EXPECTED: cars 3 to 8 are held all the same: they were not late when
+     * it began. The answer "Mudança de pista", at the moment the page
+     * proposes, does not make them late either.
+     */
+    public function testAPaceThatMovedMeanwhileDoesNotMakeEverybodyLateBeforeTheBeginning(): void
+    {
+        $race = RaceScenario::withCounters(3);
+        $race->start();
+        $race->settings->janelaRitmoS = 560;
+        $race->steadyField(self::CARS, 110, 9, '01:50', 1);
+        $race->steadyField(self::CARS, 100, 2, '18:10', 1);
+
+        $held = $race->runLive('23:10');
+        $this->assertSame(RaceScenario::ms('22:37'), $held->timeline->massSlowdowns[0]['inicio_ms']);
+        $this->assertSame(105000, $held->cars[8]->voltaEsperadaMs);
+        $race->trackChange('22:37');
+        $answered = $race->runLive('23:10');
+        foreach ([3, 4, 5, 6, 7, 8] as $car) {
+            $this->assertSame(CarState::CORRENDO, $held->cars[$car]->status, "Car $car, before the answer.");
+            $this->assertSame(CarState::CORRENDO, $answered->cars[$car]->status, "Car $car, after the answer.");
+        }
+        $this->assertSame(CarState::ATRASADO, $held->cars[1]->status);
     }
 
     /**

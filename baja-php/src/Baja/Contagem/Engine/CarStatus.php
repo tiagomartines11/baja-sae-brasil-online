@@ -109,7 +109,7 @@ final class CarStatus
                 $state->voltaEsperadaMs = $this->pace->expectedLapMs($state->carro, $nowMs);
         }
 
-        $state->voltasEsperadasAntesMs = $this->pace->expectedBeforeTrackChanges($state->carro);
+        $state->voltasEsperadasAntesMs = $this->pace->expectedBeforeTrackChanges($state->carro, $state->ultimaPassagemMs);
         [$state->status, $state->statusDesdeMs] = self::statusAt(
             $nowMs,
             $state->carro,
@@ -262,7 +262,11 @@ final class CarStatus
         $slowdown = $timeline->openMassSlowdownAt($nowMs);
         if ($slowdown !== null) {
             $lateSinceMs = $rule->momentPast($settings->fatorAtrasado, $lastSeenMs, $timeline);
-            if ($lateSinceMs !== null && $lateSinceMs >= $slowdown['inicio_ms']) {
+            // The list comes first: the pace moves a little all the time, and
+            // by today's pace a car may seem late since some seconds before
+            // the slowdown began although it was not late then.
+            $wasOnTime = in_array($carro, $slowdown['carros'], true);
+            if ($wasOnTime || ($lateSinceMs !== null && $lateSinceMs >= $slowdown['inicio_ms'])) {
                 // Late together with nearly everybody else.
                 return [CarState::CORRENDO, null];
             }

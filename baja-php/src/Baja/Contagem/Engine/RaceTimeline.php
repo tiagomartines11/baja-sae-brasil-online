@@ -92,7 +92,7 @@ final class RaceTimeline
      * Written by the ENGINE: the times nearly all the cars became late
      * together, oldest first. See MassSlowdown, which explains the keys.
      *
-     * @var array<int, array{inicio_ms: int, de_ms: int, ate_ms: ?int}>
+     * @var array<int, array{inicio_ms: int, de_ms: int, ate_ms: ?int, carros: int[]}>
      */
     public array $massSlowdowns = [];
 
@@ -466,7 +466,7 @@ final class RaceTimeline
      * MassSlowdown::MAX_HOLD_MS of racing, when the cars recover, and with
      * either answer: a track change or "it did not change".
      *
-     * @return array{inicio_ms: int, de_ms: int, ate_ms: ?int}|null
+     * @return array{inicio_ms: int, de_ms: int, ate_ms: ?int, carros: int[]}|null
      */
     public function openMassSlowdownAt(int $tsMs): ?array
     {
