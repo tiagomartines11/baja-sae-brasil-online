@@ -4,6 +4,7 @@ import type { SiteSettings } from './settings.ts';
 export const site: SiteSettings = {
 	id: 'formula',
 	name: 'Fórmula SAE BRASIL',
+	shortName: 'Fórmula',
 	program: 'FORMULA',
 	pages: 'results',
 	resultsPath: '/',

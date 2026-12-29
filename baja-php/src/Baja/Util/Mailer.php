@@ -71,24 +71,45 @@ final class Mailer
         array $responderA = [],
         string $nomeResposta = ''
     ): bool {
+        return self::entregar($para, $assunto, $corpo, $responderA, $nomeResposta) === Entrega::ACEITA;
+    }
+
+    /**
+     * The same, for a caller that has to know why it failed: a queue that
+     * tries again must not repeat a message that may have gone out.
+     *
+     * @param array<int, string> $para
+     * @param array<int, string> $responderA
+     * @param string|null        $nomeRemetente shown as the sender instead of SMTP_FROM_NAME
+     */
+    public static function entregar(
+        array $para,
+        string $assunto,
+        string $corpo,
+        array $responderA = [],
+        string $nomeResposta = '',
+        ?string $nomeRemetente = null
+    ): Entrega {
         $para = array_values(array_filter($para, static fn (string $e): bool => self::enderecoValido($e)));
 
         if ($para === []) {
             error_log('Mailer: no valid recipient; nothing sent.');
 
-            return false;
+            return Entrega::RECUSADA;
         }
 
         if (!self::configurado()) {
             error_log('Mailer: SMTP is not configured (SMTP_HOST/SMTP_PORT/SMTP_FROM_EMAIL); nothing sent.');
 
-            return false;
+            return Entrega::NAO_ATENDE;
         }
 
         $mail = new PHPMailer(true);
+        $conversa = new ConversaSmtp();
 
         try {
             $mail->isSMTP();
+            $mail->setSMTPInstance($conversa);
             $mail->Host    = (string) Env::get('SMTP_HOST');
             $mail->Port    = (int) Env::getInt('SMTP_PORT', 587);
             $mail->Timeout = self::TIMEOUT_SECONDS;
@@ -121,7 +142,7 @@ final class Mailer
 
             $mail->setFrom(
                 (string) Env::get('SMTP_FROM_EMAIL'),
-                self::cabecalhoLimpo((string) Env::get('SMTP_FROM_NAME', 'SAE BRASIL'))
+                self::cabecalhoLimpo($nomeRemetente ?? (string) Env::get('SMTP_FROM_NAME', 'SAE BRASIL'))
             );
 
             foreach ($para as $endereco) {
@@ -140,15 +161,23 @@ final class Mailer
 
             $mail->send();
 
-            return true;
+            return Entrega::ACEITA;
         } catch (PHPMailerException|\Throwable $e) {
             // Never the recipient addresses and never the body: this log is
             // read by whoever is debugging the relay, not by whoever is
             // entitled to the contents.
-            error_log('Mailer: send failed: ' . $e->getMessage());
+            // PHPMailer and the relay both quote the recipient in some errors,
+            // so anything that looks like an address is taken out.
+            $recusa = $conversa->recusa();
+            error_log('Mailer: send failed: ' . self::semEnderecos($e->getMessage()) . ($recusa === null ? '' : ' [' . trim("{$recusa['comando']}: {$recusa['codigo']} {$recusa['detalhado']}") . ']'));
 
-            return false;
+            return Entrega::daRecusa($recusa);
         }
+    }
+
+    private static function semEnderecos(string $texto): string
+    {
+        return (string) preg_replace('/[^\s<>:;,"\']+@[^\s<>:;,"\']+/u', '<endereco>', $texto);
     }
 
     public static function enderecoValido(string $endereco): bool

@@ -7,6 +7,7 @@ use Baja\Evento\EventCode;
 use Baja\Model\EventoQuery;
 use Baja\Model\Evento;
 use Baja\Model\ProgramaQuery;
+use Baja\Pessoa\Recusado;
 use Baja\Programa\ProgramaResolver;
 use Baja\Programa\SitePrograma;
 use Baja\Rbac\Authorization;
@@ -43,6 +44,8 @@ $novo = false;
 // Set when the submitted menu is not valid JSON: nothing is saved and the
 // form is shown again with the text as typed and this message.
 $erroJson = null;
+/** Why a delete was refused, shown on top of the form (BAJAAPP-119). */
+$erroExclusao = null;
 
 // Set when the event can't change program because of its cars' permanent teams.
 $erroEquipes = null;
@@ -303,8 +306,13 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
     if (@$_REQUEST['act'] == 'Deletar Evento') {
         // Deleted with every grant on it and below revoked, and its audit
         // rows, in one transaction (BAJAAPP-115).
-        NodeLifecycle::forRequest()->deleteEvento($autorId, (string) $evento->getEventoId(), fn() => $evento->delete());
-        header("Location: admin_eventos.php"); exit;
+        try {
+            NodeLifecycle::forRequest()->deleteEvento($autorId, (string) $evento->getEventoId(), fn() => $evento->delete());
+            header("Location: admin_eventos.php"); exit;
+        } catch (Recusado $e) {
+            // The volunteers use it (BAJAAPP-119): the page opens again and says why.
+            $erroExclusao = $e->getMessage();
+        }
     }
 }
 
@@ -331,6 +339,11 @@ Template::printHeader("Detalhes do Evento", false);
                 </tr>
             </thead>
             <tbody>
+                <?php if ($erroExclusao !== null) { ?>
+                <tr>
+                    <td colspan="2" id="exclusao-recusada" style="color: red; font-weight: bold;"><?= Html::e($erroExclusao) ?></td>
+                </tr>
+                <?php } ?>
                 <?php if (@$_GET['arquivo'] === 'falhou') { ?>
                 <tr>
                     <td colspan="2" style="color: #a60; font-weight: bold;">Evento salvo, mas o arquivamento dos resultados não foi registrado (erro no servidor, já anotado no log). Avise a equipe técnica. Depois que for corrigido, desmarque e marque "Finalizado?" de novo para pedir o arquivamento.</td>

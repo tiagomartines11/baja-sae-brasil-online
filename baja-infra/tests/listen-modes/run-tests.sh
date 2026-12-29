@@ -205,6 +205,20 @@ test_dev_and_prod_compose_as_expected() {
     (( ${#bad[@]} == 0 )) || fail "compose config changed in: ${bad[*]}"
 }
 
+test_only_the_app_and_the_backup_have_the_photos() {
+    # People's photos are given out only by the app, which checks who is
+    # asking. nginx hands out any file it can reach, so the photos' volume
+    # must never be mounted into it, nor into any other service that has no
+    # business there. The backup may only read them.
+    local overlays found
+    for overlays in "-f docker-compose.yml" "-f docker-compose.yml -f docker-compose.prod.yml"; do
+        # shellcheck disable=SC2086  # a list of options, split on purpose
+        found="$(compose_config "$INFRA" "${TMP}/prod.env" json $overlays --profile '*' \
+            | jq -r '.services | to_entries[] | .key as $s | .value.volumes[]? | select((.source // "") | test("arquivos$")) | "\($s) \(.target) \(if .read_only then "read-only" else "writes" end)"' | sort -u)"
+        same "$found" "$(printf 'backup /state/baja-arquivos read-only\nbaja-app /var/lib/baja-arquivos writes')" "who has the photos (${overlays})"
+    done
+}
+
 # ======================================================================
 # nginx
 # ======================================================================
@@ -385,6 +399,7 @@ echo "listen modes and compose file sets"
 echo
 run_test "staging: nginx publishes no host port, joins baja-edge, mounts no certificates" test_staging_nginx_has_no_host_port
 run_test "dev and production: compose config is the one in expected/"                  test_dev_and_prod_compose_as_expected
+run_test "people's photos: only the app and the backup have them, and never nginx"      test_only_the_app_and_the_backup_have_the_photos
 run_test "nginx accepts the configuration in listen-http, listen-tls and listen-proxied" test_nginx_accepts_every_mode
 run_test "dev and production: nginx configuration is the one in expected/"             test_dev_and_prod_nginx_as_expected
 run_test "listen-proxied: trusts only baja-edge, plain HTTP on 80, no redirect"        test_proxied_trusts_only_baja_edge

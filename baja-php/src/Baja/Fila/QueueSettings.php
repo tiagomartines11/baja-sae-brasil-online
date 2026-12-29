@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Fila;
 
+use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
 use Baja\Rbac\NodeLifecycle;
 use Baja\Rbac\SystemClock;
@@ -183,21 +184,26 @@ final class QueueSettings
 
     /**
      * Only a queue that never gave a number: the numbers are the record of who
-     * was attended. The access of its managers goes with it.
+     * was attended. The access of its managers goes with it. One that the
+     * volunteers use is not deleted either (Baja\Voluntario\EmUso says why).
      *
      * @throws Refused
      */
     public function delete(string $eventoId, int $filaId, Actor $actor, NodeLifecycle $lifecycle): void
     {
-        $lifecycle->deleteFila((int) $actor->userId, $eventoId, $filaId, function () use ($eventoId, $filaId, $actor): void {
-            Queue::lock($this->con, $eventoId, $filaId) ?? throw Refused::noSuchQueue();
-            // A locking read sees numbers given while this waited.
-            if ($this->run('SELECT senha FROM senha WHERE evento_id = ? AND fila_id = ? LIMIT 1 FOR UPDATE', [$eventoId, $filaId])->fetchAll() !== []) {
-                throw new Refused(Refused::HAS_NUMBERS, 'Esta fila já deu senhas e não pode ser apagada. Feche-a.');
-            }
-            $this->record($eventoId, $filaId, $actor, History::DELETED, []);
-            $this->run('DELETE FROM fila WHERE evento_id = ? AND fila_id = ?', [$eventoId, $filaId]);
-        });
+        try {
+            $lifecycle->deleteFila((int) $actor->userId, $eventoId, $filaId, function () use ($eventoId, $filaId, $actor): void {
+                Queue::lock($this->con, $eventoId, $filaId) ?? throw Refused::noSuchQueue();
+                // A locking read sees numbers given while this waited.
+                if ($this->run('SELECT senha FROM senha WHERE evento_id = ? AND fila_id = ? LIMIT 1 FOR UPDATE', [$eventoId, $filaId])->fetchAll() !== []) {
+                    throw new Refused(Refused::HAS_NUMBERS, 'Esta fila já deu senhas e não pode ser apagada. Feche-a.');
+                }
+                $this->record($eventoId, $filaId, $actor, History::DELETED, []);
+                $this->run('DELETE FROM fila WHERE evento_id = ? AND fila_id = ?', [$eventoId, $filaId]);
+            });
+        } catch (Recusado $inUse) {
+            throw new Refused(Refused::IN_USE, $inUse->getMessage());
+        }
     }
 
     /** @return array<string, mixed> */

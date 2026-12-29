@@ -1,0 +1,68 @@
+<?php
+declare(strict_types=1);
+
+namespace Robos;
+
+/**
+ * The rules about who works where on each day, and about what each person was
+ * told of it. Regras.php checks them together with its own, and they are
+ * written as there. They use the lists of RegrasDaSelecao.php too.
+ *
+ * What cannot be seen here is what somebody could read BEFORE being told:
+ * that is asked from outside, on their own page (robos/alocacao.ts).
+ */
+final class RegrasDaAlocacao
+{
+    public const LISTAS = ",
+        -- Where each person is or was, and from when to when. HR may move somebody in the middle of a day: then the new place only begins when the old one ended.
+        presencas AS (SELECT k.robo, k.candidatura_id, k.alocacao_id, k.termina,
+                             GREATEST(k.comeca, COALESCE((SELECT MAX(a.trabalhou_ate) FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) WHERE a.candidatura_id = k.candidatura_id AND d.dia = k.dia), k.comeca)) AS comeca
+                      FROM contados k
+                      UNION ALL SELECT k.robo, k.candidatura_id, a.alocacao_id, a.trabalhou_ate, a.trabalhou_de FROM candidaturas k JOIN voluntario_alocacao a USING (candidatura_id) WHERE a.trabalhou_ate IS NOT NULL),
+        -- What each person was told: one row for each version.
+        avisos AS (SELECT k.robo, k.estado AS da_pessoa, v.* FROM candidaturas k JOIN voluntario_alocacao_envio v USING (candidatura_id)),
+        a_mao AS (SELECT d.* FROM voluntario_demanda d JOIN rodadas USING (rodada_id) WHERE d.tipo = 'mao')
+        ";
+
+    /** @var array<string, array{0: string, 1: string, 2: string}> as Regras::LISTA. Where the culprit is not a person, it says what it is */
+    public const LISTA = [
+        'Ninguém está em dois lugares ao mesmo tempo, nem quem mudou de lugar no meio do dia' => [
+            'SELECT COUNT(*) FROM presencas',
+            'SELECT p.robo FROM presencas p JOIN presencas q ON q.candidatura_id = p.candidatura_id AND q.alocacao_id > p.alocacao_id AND p.comeca < q.termina AND q.comeca < p.termina',
+            'está em dois lugares ao mesmo tempo',
+        ],
+        // Only who was put there first: somebody may take that place later, in a swap, and it is not a new one.
+        'Cada lugar a mais, feito à mão, tem o motivo de quem o fez' => [
+            'SELECT COUNT(*) FROM a_mao',
+            'SELECT k.robo FROM a_mao d JOIN voluntario_alocacao a USING (demanda_id) JOIN candidaturas k USING (candidatura_id)
+             WHERE a.motivo IS NULL AND a.alocacao_id = (SELECT MIN(x.alocacao_id) FROM voluntario_alocacao x WHERE x.demanda_id = a.demanda_id)',
+            'foi posta lá sem motivo',
+        ],
+        'Quem o RH incluiu sem inscrição tem o motivo e o nome de quem a incluiu' => [
+            'SELECT COUNT(*) FROM incluidas',
+            "SELECT robo FROM incluidas WHERE autor_id IS NULL OR TRIM(motivo) = ''",
+            'não se sabe quem a incluiu, ou por quê',
+        ],
+        'Cada aviso de atividade teve um e-mail, e não houve e-mail sem aviso' => [
+            'SELECT COUNT(*) FROM avisos',
+            "SELECT v.robo FROM avisos v WHERE (SELECT COUNT(*) FROM mensagens m WHERE m.codigo = 'alocacao' AND m.chave = CONCAT('alocacao:', v.envio_id)) <> 1
+             UNION SELECT m.robo FROM mensagens m WHERE m.codigo = 'alocacao' AND NOT EXISTS (SELECT 1 FROM avisos v WHERE v.robo = m.robo AND m.chave = CONCAT('alocacao:', v.envio_id))",
+            'foi avisada sem e-mail, ou recebeu um e-mail sem aviso',
+        ],
+        'Ninguém foi avisado de novo sem nada de novo para ler' => [
+            'SELECT COUNT(*) FROM avisos WHERE numero > 1',
+            'SELECT v.robo FROM avisos v JOIN avisos antes ON antes.candidatura_id = v.candidatura_id AND antes.numero = v.numero - 1 AND antes.encerrado_em IS NULL AND antes.impressao = v.impressao',
+            'recebeu duas vezes o mesmo aviso',
+        ],
+        'O motivo que o RH escreveu para si não está em nenhum aviso' => [
+            'SELECT COUNT(*) FROM avisos',
+            "SELECT robo FROM avisos WHERE CONCAT(conteudo, COALESCE(mensagem, '')) LIKE '%NOTA-INTERNA-DO-RH%'",
+            'recebeu o motivo interno do RH',
+        ],
+        'Quem perdeu a vaga não tem mais nenhum aviso valendo' => [
+            "SELECT COUNT(DISTINCT candidatura_id) FROM avisos WHERE da_pessoa NOT IN ('selecionado', 'confirmado')",
+            "SELECT robo FROM avisos WHERE da_pessoa NOT IN ('selecionado', 'confirmado') AND encerrado_em IS NULL",
+            'não tem vaga, e a página ainda mostra atividades',
+        ],
+    ];
+}

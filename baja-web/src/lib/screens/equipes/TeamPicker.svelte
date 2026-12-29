@@ -1,26 +1,32 @@
 <!-- A window to choose which team a car is of. It only says what was chosen. -->
-<script lang="ts">
-	import type { TeamCar } from '#lib/api/appClient.ts';
+<script lang="ts" generics="Choice extends TeamChoice">
+	import type { Snippet } from 'svelte';
 	import QueueDialog from '#lib/screens/fila/components/QueueDialog.svelte';
-	import { search, type TeamRow } from './registry.ts';
+	import { search, type TeamChoice } from './registry.ts';
 	import type { Saving } from './saving.svelte.ts';
 
 	let {
+		title,
 		car,
 		teams,
 		current,
 		saving,
 		onchoose,
-		onclose
+		onclose,
+		children
 	}: {
-		car: TeamCar;
-		teams: TeamRow[];
+		title: string;
+		/** What it is called in the event; null for one not named yet. */
+		car: { name: string | null; school: string | null } | null;
+		teams: Choice[];
 		/** The team it has now, or null. */
 		current: number | null;
-		saving: Saving;
+		saving?: Saving;
 		/** Null: no team. */
-		onchoose: (team: TeamRow | null) => void;
+		onchoose: (team: Choice | null) => void;
 		onclose: () => void;
+		/** Another way to answer, after the list. */
+		children?: Snippet;
 	} = $props();
 
 	/** More than this and it is time to type another letter. */
@@ -30,15 +36,17 @@
 	const found = $derived(search(teams, typed, (team) => team.text).filter(({ id }) => id !== current));
 </script>
 
-<QueueDialog title="Carro {car.car} de {car.event.id}" {onclose}>
-	<p>{car.name}</p>
-	<p class="help">{car.school}</p>
+<QueueDialog {title} {onclose}>
+	{#if car !== null}
+		<p>{car.name}</p>
+		<p class="help">{car.school}</p>
+	{/if}
 	<input type="search" aria-label="Buscar equipe" placeholder="Buscar equipe, escola ou cidade" bind:value={typed} autocomplete="off" />
-	<p class="said" role="status">{saving.said?.text ?? ''}</p>
+	<p class="said" role="status">{saving?.said?.text ?? ''}</p>
 	<ul>
 		{#each found.slice(0, MOST) as team (team.id)}
 			<li>
-				<button type="button" disabled={saving.isSending} onclick={() => onchoose(team)}>
+				<button type="button" disabled={saving?.isSending} onclick={() => onchoose(team)}>
 					<strong>{team.name}{team.active ? '' : ' (inativa)'}</strong>
 					<small>{team.school}</small>
 				</button>
@@ -47,9 +55,10 @@
 	</ul>
 	{#if found.length > MOST}<p class="help">E mais {found.length - MOST}. Digite uma parte do nome.</p>{/if}
 	{#if found.length === 0}<p class="help">Nenhuma equipe com este nome.</p>{/if}
+	{@render children?.()}
 	<div class="end">
 		{#if current !== null}
-			<button type="button" class="button" disabled={saving.isSending} onclick={() => onchoose(null)}>Deixar o carro sem equipe</button>
+			<button type="button" class="button" disabled={saving?.isSending} onclick={() => onchoose(null)}>Deixar o carro sem equipe</button>
 		{/if}
 		<button type="button" class="button" onclick={onclose}>Fechar</button>
 	</div>

@@ -23,15 +23,20 @@ final class Endpoint
     public const SAVING_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
     /**
-     * @param \Closure(Request): array<string, mixed> $handler returns the JSON body, or throws ApiError
+     * @param \Closure(Request): array<string, mixed>|Content $handler returns the JSON body, or a file, or throws ApiError
      * @param ?Place $place required with Access::permission()
      * @param array<string, array{0: string, 1: bool}> $query other parameters of
      *        the address, as in Baja\Api\Resultados\Query::parse(). Never
      *        personal data: addresses end up in logs and in the history.
-     * @param bool $usesLogin false for an endpoint that never looks at who is
-     *        logged in. A visitor has no login's token to prove that our page
-     *        sent the request, so what it changes must be proved by a secret
-     *        in the body (NotificationEndpoints: the device's address).
+     * @param ?StricterLimit $limit on top of the limits every endpoint has
+     * @param bool $withoutLogin it never looks at who is logged in, so another
+     *        site gains nothing from the browser's cookie (SavingRules). What
+     *        it saves must be proved by a secret in the body: that of a link
+     *        we e-mailed, or a phone's address for notifications. One that
+     *        only loads gives everybody the same answer. It must have a limit
+     *        of its own.
+     * @param bool $isPicture a list asks for many of them at once, so they have
+     *        a count of their own (Limits::USER_PICTURES)
      */
     public function __construct(
         public readonly string $method,
@@ -40,7 +45,9 @@ final class Endpoint
         public readonly \Closure $handler,
         public readonly ?Place $place = null,
         public readonly array $query = [],
-        public readonly bool $usesLogin = true,
+        public readonly ?StricterLimit $limit = null,
+        public readonly bool $withoutLogin = false,
+        public readonly bool $isPicture = false,
     ) {
         if ($method !== 'GET' && !in_array($method, self::SAVING_METHODS, true)) {
             throw new \LogicException("Unknown method $method for $path");
@@ -49,11 +56,14 @@ final class Endpoint
         if (preg_match('#^/api/app/[A-Za-z0-9/_-]+$#', $path) !== 1) {
             throw new \LogicException("Not an address of this API: $path");
         }
-        if (!$usesLogin && $access->needsLogin()) {
-            throw new \LogicException("$method $path asks for a login that it does not look at");
-        }
         if ($access->permission !== null && $place === null) {
             throw new \LogicException("$method $path asks for a permission without saying where (place)");
+        }
+        if ($isPicture && $method !== 'GET') {
+            throw new \LogicException("$method $path is no picture: it may save");
+        }
+        if ($withoutLogin && ($access->name !== 'anyone' || $limit === null)) {
+            throw new \LogicException("$method $path works without login: it must be anyone()'s, and have a limit of its own");
         }
     }
 

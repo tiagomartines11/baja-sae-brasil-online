@@ -67,6 +67,25 @@ final class SettingsTest extends FilaDbTestCase
     }
 
     /**
+     * SITUATION: the volunteers' people work at queue 1: one of their
+     * activities, "Fila de teste", points at it. Ana deletes the queue.
+     * EXPECTED: refused, with a sentence that names the activity, and nothing
+     * changes: the queue, its manager and its history are as they were.
+     * WHY: the reason comes from the volunteers' code as another kind of
+     * refusal. Not translated here, Ana would only read "Erro interno".
+     */
+    public function testAQueueTheVolunteersUseIsNotDeleted(): void
+    {
+        $this->giveDirectly($this->user('manager'), 'queue_manager', ScopeNode::fila(self::EVENT, 1));
+        $this->volunteersUse(1);
+        $refused = $this->assertRefused(Refused::IN_USE, fn() => $this->settings->delete(self::EVENT, 1, $this->ana, $this->lifecycle()));
+        $this->assertStringContainsString('atividade "Fila de teste"', $refused->getMessage());
+        $this->assertNotNull($this->settings->read(self::EVENT, 1));
+        $this->assertNull($this->grantRows('manager')[0]['revoked_at'], 'its manager still is one');
+        $this->assertSame([], $this->rows("SELECT acao FROM fila_historico WHERE evento_id = '96BR'"));
+    }
+
+    /**
      * SITUATION: Ana and Bruno open the settings together. Ana closes the
      * queue; Bruno, still seeing it open, changes the name.
      * EXPECTED: Bruno is refused. Saved as he saw it, his change would have

@@ -22,14 +22,16 @@ use Baja\Url;
  *   2. ceiling per address       429
  *   3. session                   401 when the endpoint needs login; 403 when
  *                                the page loads with another login's token
- *   4. limit per person          429
+ *   4. limit per person, and the
+ *      endpoint's own, if any   429
  *   5. place, from the address   400 (its shape)
  *   6. permission there          403, the same whether the place exists or not
  *   7. rules for saving          403, 415
  *   8. body                      400
  *   9. the endpoint's handler
  *
- * The answer is always JSON and never cached. A page of HTML or a redirect,
+ * The answer is JSON and never cached, except for a file that a handler gives
+ * on purpose (Content). A page of HTML or a redirect,
  * which older code called by a handler might produce, becomes a 500
  * (serve() and Session::useForApi()).
  */
@@ -112,14 +114,18 @@ final class Dispatcher
         $address = (string) ($server['REMOTE_ADDR'] ?? 'unknown');
         $this->limits->countAddress($address);
 
-        $caller = $endpoint->usesLogin ? ($this->findCaller)() : null;
+        // An endpoint without login never learns who is logged in.
+        $caller = $endpoint->withoutLogin ? null : ($this->findCaller)();
         Session::useForApi($caller?->user);
         ApiLogger::setUser($caller?->user);
-        $this->limits->countCaller($caller, $address, $endpoint->saves());
+        $this->limits->countCaller($caller, $address, $endpoint->saves(), $endpoint->isPicture);
         if ($caller === null && $endpoint->access->needsLogin()) {
             throw ApiError::notLoggedIn();
         }
-        if (!$endpoint->saves()) {
+        if ($endpoint->limit !== null) {
+            $this->limits->countStricter($endpoint->limit, $caller, $address);
+        }
+        if (!$endpoint->saves() && !$endpoint->withoutLogin) {
             SessionToken::checkLoading($server);
         }
 
@@ -129,13 +135,17 @@ final class Dispatcher
 
         $body = [];
         if ($endpoint->saves()) {
-            SavingRules::check($server, rtrim(Url::subdomain('app'), '/'), $endpoint->usesLogin);
+            $app = rtrim(Url::subdomain('app'), '/');
+            $endpoint->withoutLogin ? SavingRules::checkWithoutLogin($server, $app) : SavingRules::check($server, $app);
             $body = SavingRules::body($rawBody);
         }
 
         $request = new Request($caller, $place, $query, $body);
-        $answer = ($endpoint->handler)($request);
-        return new Answer(200, $answer, afterwards: $request->afterwards());
+        $result = ($endpoint->handler)($request);
+        // A file or a body. What is left for after the answer goes with both.
+        return $result instanceof Content
+            ? new Answer(200, [], content: $result, afterwards: $request->afterwards())
+            : new Answer(200, $result, afterwards: $request->afterwards());
     }
 
     private function find(string $uri, string $method): Endpoint
@@ -184,11 +194,11 @@ final class Dispatcher
         }
         header_remove('Location');
         http_response_code($answer->status);
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: private, no-store');
+        header('Content-Type: ' . ($answer->content->type ?? 'application/json; charset=utf-8'));
+        header('Cache-Control: private, ' . ($answer->content === null ? 'no-store' : 'max-age=' . $answer->content->keptFor));
         foreach ($answer->headers as $name => $value) {
             header($name . ': ' . $value);
         }
-        echo ResultadosEndpoint::encode($answer->body);
+        echo $answer->content->bytes ?? ResultadosEndpoint::encode($answer->body);
     }
 }

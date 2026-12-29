@@ -18,6 +18,15 @@ export interface SiteLink {
 /** Where the results page lives. */
 export const RESULTS_PATH = site.resultsPath;
 
+/** HR's pages about the volunteers. In no menu but that of who may open it. */
+export const MANAGE_VOLUNTEERS_PATH = '/gestao/voluntarios';
+
+/** How many people my activity needs, for who leads one. In no menu but theirs. */
+export const LEADING_PATH = '/voluntarios/lideranca';
+
+/** What the caterer cooks. In no menu but that of who may read it: the kitchen's role is not HR's. */
+export const KITCHEN_PATH = '/gestao/cozinha';
+
 /** The page of one event: its results, its links and the rest. */
 export const eventPageAddress = (eventId: string) => `/evento?evt=${encodeURIComponent(eventId)}`;
 

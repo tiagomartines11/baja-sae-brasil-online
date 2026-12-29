@@ -50,6 +50,11 @@ services:
         read_only: true
         bind: {}
       - type: bind
+        source: /srv/baja/arquivos
+        target: /state/baja-arquivos
+        read_only: true
+        bind: {}
+      - type: bind
         source: /repo/baja-infra/.env
         target: /run/secrets/stack.env
         read_only: true
@@ -97,6 +102,10 @@ services:
         required: true
     environment:
       API_CORS_ORIGINS: http://baja.local,http://www.baja.local,http://resultados.baja.local,http://juiz.baja.local,http://fila.baja.local
+      ARMAZEM_DE_FOTO_VOLUNTARIO: local
+      ARMAZEM_LOCAL_PASTA: /var/lib/baja-arquivos
+      ARMAZEM_LOCAL_TIPO: pasta
+      ARMAZENS: local
       BAJA_DOMAIN: baja.local
       CERT_BACKOFF_SECRET: devbackoffsecret
       CERT_REPORT_EMAILS: ""
@@ -133,6 +142,7 @@ services:
       TURNSTILE_SECRET_KEY: ""
       TURNSTILE_SITE_KEY: ""
       TZ: America/Sao_Paulo
+      VOLUNTARIO_EMAIL_PERMITIDOS: ""
     image: baja-app:latest
     networks:
       baja: null
@@ -141,6 +151,10 @@ services:
       - type: bind
         source: /repo/baja-php
         target: /var/www/html
+        bind: {}
+      - type: bind
+        source: /srv/baja/arquivos
+        target: /var/lib/baja-arquivos
         bind: {}
   baja-web:
     build:
@@ -155,6 +169,50 @@ services:
     networks:
       baja: null
     restart: unless-stopped
+  email-worker:
+    cpus: 0.25
+    container_name: baja-email-worker
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - php
+      - scripts/email-worker.php
+    environment:
+      BAJA_DOMAIN: baja.local
+      ENV: prod
+      KUMA_PUSH_URL_EMAIL: ""
+      LISTEN_MODE: listen-tls
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_PASS: devresultados
+      PHPBB_DB_USER: resultados
+      SMTP_FROM_EMAIL: certificados@baja.local
+      SMTP_FROM_NAME: SAE BRASIL - Certificados
+      SMTP_HOST: mailpit
+      SMTP_PASS: ""
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: none
+      SMTP_USER: ""
+      TZ: America/Sao_Paulo
+      VOLUNTARIO_EMAIL_PERMITIDOS: ""
+      VOLUNTARIO_EMAIL_POR_DIA: "1500"
+      VOLUNTARIO_EMAIL_POR_MINUTO: "60"
+    image: baja-app:latest
+    mem_limit: "134217728"
+    networks:
+      baja: null
+    restart: unless-stopped
+    stop_grace_period: 45s
+    stop_signal: SIGTERM
+    user: www-data
+    volumes:
+      - type: bind
+        source: /repo/baja-php
+        target: /var/www/html
+        read_only: true
+        bind: {}
+    working_dir: /var/www/html
   erasure-log:
     profiles:
       - tools
@@ -439,6 +497,7 @@ services:
       baja: null
     restart: unless-stopped
     stop_grace_period: 20s
+    stop_signal: SIGTERM
     user: www-data
     volumes:
       - type: bind
