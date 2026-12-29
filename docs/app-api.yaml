@@ -1994,6 +1994,63 @@ paths:
                   file_name: { type: string }
                   content: { type: string, description: 'CSV with ";", for Excel in Portuguese' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/events:
+    get:
+      summary: 'The events HR sets up, each with all its sign-ups together'
+      operationId: listSetupEvents
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+      responses:
+        '200':
+          description: 'The newest first'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupEvents'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/setup/copy:
+    get:
+      summary: 'What a new event would bring from this one'
+      operationId: getEventToCopy
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' }, description: Any of its campaigns }
+      responses:
+        '200':
+          description: 'Nothing about people'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventToCopy'
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 'Creates an event from a previous one, in draft: nobody sees it'
+      operationId: copyEvent
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyEvent'
+      responses:
+        '200':
+          description: 'Created'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [event, warnings]
+                properties:
+                  event: { type: integer, description: The new one }
+                  warnings: { type: array, items: { type: string }, description: What could not come along }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/duplicates:
     get:
       summary: 'The pairs of records that may be the same person'
@@ -2166,7 +2223,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LinkableEvents'
+                $ref: '#/components/schemas/LinkedEvent'
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/hours:
     post:
@@ -4902,12 +4959,13 @@ components:
       enum: [todos, nao_formados, formados]
     RoundHead:
       type: object
-      required: [id, name, event, event_name, kind, from, to, linked_event, published_at]
+      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at]
       properties:
         id: { type: integer }
         name: { type: string }
         event: { type: integer }
         event_name: { type: string }
+        is_draft: { type: boolean, description: 'HR is still setting the event up: nobody else sees it' }
         kind: { enum: [presenca, entrega], description: 'presenca: people go there. entrega: reports, and then nothing has a day' }
         from: { type: string }
         to: { type: string }
@@ -4931,15 +4989,135 @@ components:
         events:
           type: array
           description: 'The one the round has now first, then those of the same year, then the newest'
+          items: { $ref: '#/components/schemas/LinkableEvent' }
+    LinkableEvent:
+      type: object
+      additionalProperties: false
+      required: [id, name, year, is_linked]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        year: { type: [integer, 'null'] }
+        is_linked: { type: boolean }
+    LinkedEvent:
+      type: object
+      additionalProperties: false
+      required: [events, connected, not_found]
+      properties:
+        events: { type: array, items: { $ref: '#/components/schemas/LinkableEvent' } }
+        connected: { type: array, items: { $ref: '#/components/schemas/ConnectedActivity' }, description: 'Activities that were pointed at the prova or queue with the same code as before' }
+        not_found: { type: array, items: { $ref: '#/components/schemas/ConnectedActivity' }, description: 'The event has none with that code. A role given for these would be valid in the whole event' }
+    ConnectedActivity:
+      type: object
+      additionalProperties: false
+      required: [activity, kind, code, name, name_before]
+      properties:
+        activity: { type: string }
+        kind: { enum: [prova, fila, null], description: 'null: it asks for a role, and nobody ever connected it' }
+        code: { type: [string, 'null'] }
+        name: { type: [string, 'null'], description: 'Null when it was not found' }
+        name_before: { type: [string, 'null'] }
+    LocalTime:
+      type: [string, 'null']
+      description: 'As the browser writes a date and time, without a zone: 2027-01-07T09:00. 23:59 is the end of the day'
+    SetupEvents:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events: { type: array, items: { $ref: '#/components/schemas/SetupEvent' } }
+    SetupEvent:
+      type: object
+      additionalProperties: false
+      required: [id, name, program, linked_event, campaigns]
+      properties:
+        id: { type: integer, description: 'Its first campaign. Any other one also names it' }
+        name: { type: string }
+        program: { type: string }
+        linked_event: { type: [string, 'null'], description: 'Null also when its rounds point at different ones' }
+        campaigns:
+          type: array
           items:
             type: object
             additionalProperties: false
-            required: [id, name, year, is_linked]
+            required: [id, name, state, audience, opens_at, closes_at, rounds]
             properties:
-              id: { type: string }
+              id: { type: integer }
               name: { type: string }
-              year: { type: [integer, 'null'] }
-              is_linked: { type: boolean }
+              state: { enum: [rascunho, aberta, encerrada] }
+              audience: { $ref: '#/components/schemas/Audience' }
+              opens_at: { type: [string, 'null'] }
+              closes_at: { type: [string, 'null'] }
+              rounds:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, name, kind, from, to, published_at]
+                  properties:
+                    id: { type: integer }
+                    name: { type: string }
+                    kind: { enum: [presenca, entrega] }
+                    from: { type: string }
+                    to: { type: string }
+                    published_at: { type: [string, 'null'] }
+    CopyEvent:
+      type: object
+      additionalProperties: false
+      required: [event, name, with_demand, campaigns]
+      properties:
+        event: { type: integer, description: 'The one to copy: any of its campaigns' }
+        name: { type: string, description: 'The new event: "Nacional 2028"' }
+        with_demand: { type: boolean }
+        campaigns:
+          type: array
+          description: 'The ones to copy. Each needs the dates of all its rounds; an item that is not here gets no deadline'
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, opens_at, closes_at, rounds, items]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              opens_at: { $ref: '#/components/schemas/LocalTime' }
+              closes_at: { $ref: '#/components/schemas/LocalTime' }
+              rounds: { type: array, items: { type: object, additionalProperties: false, required: [id, from, to], properties: { id: { type: integer }, from: { type: string }, to: { type: string } } } }
+              items: { type: array, items: { type: object, additionalProperties: false, required: [id, deadline], properties: { id: { type: integer }, deadline: { $ref: '#/components/schemas/LocalTime' } } } }
+    EventToCopy:
+      type: object
+      additionalProperties: false
+      required: [name, campaigns]
+      properties:
+        name: { type: string }
+        campaigns:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, audience, opens_at, closes_at, emails, rounds]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              audience: { $ref: '#/components/schemas/Audience' }
+              opens_at: { $ref: '#/components/schemas/LocalTime' }
+              closes_at: { $ref: '#/components/schemas/LocalTime' }
+              emails: { type: integer, description: The ones that are only of this campaign }
+              rounds:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, name, kind, from, to, activities, has_rules, items, demand]
+                  properties:
+                    id: { type: integer }
+                    name: { type: string }
+                    kind: { enum: [presenca, entrega] }
+                    from: { type: string }
+                    to: { type: string }
+                    activities: { type: integer }
+                    has_rules: { type: boolean }
+                    items: { type: array, items: { type: object, additionalProperties: false, required: [id, name, kind, deadline], properties: { id: { type: integer }, name: { type: string }, kind: { type: string }, deadline: { $ref: '#/components/schemas/LocalTime' } } } }
+                    demand: { type: array, description: 'The open lines, by day', items: { type: object, additionalProperties: false, required: [day, lines, places], properties: { day: { type: [string, 'null'] }, lines: { type: integer }, places: { type: integer } } } }
     RoundList:
       type: object
       additionalProperties: false

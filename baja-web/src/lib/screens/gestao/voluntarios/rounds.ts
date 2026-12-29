@@ -22,10 +22,11 @@ export const roundAddress = (program: string, round: number, step = '') => `${SE
 
 export const roundName = (round: Pick<RoundHead, 'event_name' | 'name'>) => `${round.event_name}: ${round.name}`;
 
-/** Without one in the address: the newest whose result is not out yet. */
+/** Without one in the address: the newest whose result is not out yet. Next year's event, still being set up, is not what HR works on. */
 export function chooseRound(rounds: RoundHead[], asked: string | null): RoundHead | undefined {
 	if (asked !== null) return rounds.find(({ id }) => String(id) === asked);
-	return rounds.find(({ published_at }) => published_at === null) ?? rounds[0];
+	const real = rounds.filter(({ is_draft }) => !is_draft);
+	return real.find(({ published_at }) => published_at === null) ?? real[0] ?? rounds[0];
 }
 
 /** Most names have the year already: "Nacional 2027". */

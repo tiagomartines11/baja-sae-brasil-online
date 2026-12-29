@@ -168,6 +168,16 @@ final class Campanhas
         $this->mudar($campanhaId, $autorId, 'publico = ?', [$publico->value]);
     }
 
+    /** The event it is part of, as HR calls it: campaigns of one program with the same name are shown together (Preparo\Grupos). Null: none given. Does not check who asks. */
+    public function gravarNomeDoEvento(int $campanhaId, ?string $nome, ?int $autorId): void
+    {
+        $nome = $nome === null ? null : trim($nome);
+        if ($nome === '' || mb_strlen((string) $nome) > 120) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'O evento precisa de um nome, com até 120 letras.');
+        }
+        $this->mudar($campanhaId, $autorId, 'evento_nome = ?', [$nome]);
+    }
+
     /** @param string $estado rascunho, aberta or encerrada */
     public function mudarEstado(int $campanhaId, string $estado, ?int $autorId): void
     {

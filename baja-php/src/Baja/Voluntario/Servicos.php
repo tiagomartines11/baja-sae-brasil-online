@@ -38,6 +38,8 @@ use Baja\Voluntario\Formulario\NomesCozinha;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
+use Baja\Voluntario\Preparo\CopiaEvento;
+use Baja\Voluntario\Preparo\Grupos;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Regras;
 use Baja\Voluntario\Selecao\Selecoes;
@@ -108,6 +110,8 @@ final class Servicos
     public readonly ListasFormacao $formacao;
     public readonly Fotos $fotos;
     public readonly Registro $registro;
+    public readonly Grupos $grupos;
+    public readonly CopiaEvento $copiaEvento;
 
     public function __construct(public readonly Banco $banco, public readonly Clock $relogio, public readonly ContasForum $forum = new PhpbbContas())
     {
@@ -189,6 +193,8 @@ final class Servicos
         $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro, $aceite, $porLugar, $this->registro);
         $this->orientacoes = new OrientacoesAtividade($banco, $this->demandas, $this->registro);
         $this->minhaAlocacao = new MinhaAlocacao($banco, $relogio, $this->inscricoes, $this->candidaturas, $versoes, $retratos, $this->orientacoes);
+        $this->grupos = new Grupos($banco, $this->cadastros);
+        $this->copiaEvento = new CopiaEvento($banco, $this->grupos, $this->campanhas, $this->rodadas, $this->formularios, $this->textos, $this->itens, $this->modelos, $this->regras, $this->ajustes, $this->lugaresPadrao, $this->demandas);
         $this->analiseCadastros = new AnaliseCadastros(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->fila, $this->relacoes, $this->perfil, $voluntarios, $this->registro
         );

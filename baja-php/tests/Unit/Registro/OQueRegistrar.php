@@ -92,6 +92,7 @@ final class OQueRegistrar
         'Baja\Voluntario\AjustesRodada::mudar' => 'the same',
         'Baja\Voluntario\LoginsJuizes::garantir' => 'the login that comes with a role: user_role has who gave it',
         // Nothing to say.
+        'Baja\Voluntario\Cadastros::arrumarRodada' => 'which activity is above which in a round: it follows from the catalogue and from which activities the round has, and both are recorded',
         'Baja\Pessoa\ExclusaoPessoa::excluir' => 'the person is erased, with their rows of the record; exclusao_pessoa keeps that it happened, and nothing about them',
         'Baja\Voluntario\Inscricoes::inscricao' => 'an empty draft. Sending it is recorded',
         'Baja\Voluntario\Formulario\Rascunhos::salvar' => 'the answers of a draft, the same',

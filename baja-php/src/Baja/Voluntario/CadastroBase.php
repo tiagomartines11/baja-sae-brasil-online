@@ -83,7 +83,7 @@ final class CadastroBase
                 $this->s->programas->configurar($programa, $dados['cadastro']['privacidade'], $dados['cadastro']['contas_confirmadas_desde'] ?? null, $autorId, $dados['cadastro']['regras'] ?? null, $dados['cadastro']['foto'] ?? null);
             }
             foreach ($dados['campanhas'] ?? [] as $c) {
-                Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['abre_em', 'fecha_em', 'formulario', 'privacidade', 'estado', 'publico', 'emails']);
+                Json::bloco($c, 'campanhas', ['codigo', 'nome', 'rodadas'], ['evento_nome', 'abre_em', 'fecha_em', 'formulario', 'privacidade', 'estado', 'publico', 'emails']);
                 $campanhaId = $this->s->rodadas->salvarCampanha($programa, $c['codigo'], $c['nome'], $c['abre_em'] ?? null, $c['fecha_em'] ?? null, $autorId);
                 $contagem['campanhas']++;
                 foreach ($c['rodadas'] as $r) {
@@ -130,11 +130,14 @@ final class CadastroBase
         return ['siglas' => $siglas === [] ? null : implode(',', $siglas)] + $curso;
     }
 
-    /** The form, the notice, the audience and the state. What is not in the file stays as it was. */
+    /** The event's name, the form, the notice, the audience and the state. What is not in the file stays as it was. */
     private function campanha(int $campanhaId, array $c, ?int $autorId): void
     {
         if (isset($c['formulario']) || isset($c['privacidade'])) {
             $this->s->campanhas->configurar($campanhaId, $c['formulario'] ?? null, $c['privacidade'] ?? null, $autorId);
+        }
+        if (isset($c['evento_nome'])) {
+            $this->s->campanhas->gravarNomeDoEvento($campanhaId, (string) $c['evento_nome'], $autorId);
         }
         if (isset($c['publico'])) {
             $this->s->campanhas->gravarPublico($campanhaId, Publico::tryFrom((string) $c['publico']) ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'O "publico" de uma campanha é ' . implode(', ', array_column(Publico::cases(), 'value')) . '.'), $autorId);

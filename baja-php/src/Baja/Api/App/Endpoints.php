@@ -32,6 +32,7 @@ final class Endpoints
             ...Hr\HistoryEndpoints::all(),
             ...Hr\RelationEndpoints::all(),
             ...Hr\EventEndpoints::all(),
+            ...Hr\SetupEndpoints::all(),
             ...Hr\DuplicateEndpoints::all(),
             ...Hr\RoundEndpoints::all(),
             ...Hr\RequestEndpoints::all(),

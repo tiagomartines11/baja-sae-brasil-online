@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultLine, earlierLine, changeLine, chooseRound, effectsOf, requestsLine, roundAddress, stepsOf, type RoundHead, type RoundOverview } from './rounds.ts';
 
-const HEAD: RoundHead = { id: 7, name: 'Competição', event: 3, event_name: 'Nacional 2099', kind: 'presenca', from: '2099-03-18', to: '2099-03-19', linked_event: '99BR', published_at: null };
+const HEAD: RoundHead = { id: 7, name: 'Competição', event: 3, event_name: 'Nacional 2099', is_draft: false, kind: 'presenca', from: '2099-03-18', to: '2099-03-19', linked_event: '99BR', published_at: null };
 const EMPTY: RoundOverview = {
 	...HEAD, hours: null, limit: null, demand: { lines: 0, days: [{ day: '2099-03-18', people: 0 }, { day: '2099-03-19', people: 0 }] },
 	requests: { count: 0, limit: null }, rules: { draft: null, published: null }, selection: null, missing: []
@@ -15,6 +15,13 @@ describe('which round a page opens on', () => {
 	it('the newest that has no result yet', () => {
 		expect(chooseRound([published, HEAD], null)?.id).toBe(7);
 		expect(chooseRound([published], null)?.id).toBe(8);
+	});
+	// In October HR copies the event to have next year's ready. In the other pages they still work on this year's.
+	it('not one that is still being set up, unless there is nothing else', () => {
+		const next = { ...HEAD, id: 9, is_draft: true };
+		expect(chooseRound([next, published, HEAD], null)?.id).toBe(7);
+		expect(chooseRound([next, published], null)?.id).toBe(8);
+		expect(chooseRound([next], null)?.id).toBe(9);
 	});
 	// An address somebody sent must never open another round without a word.
 	it('the one in the address, or none', () => {

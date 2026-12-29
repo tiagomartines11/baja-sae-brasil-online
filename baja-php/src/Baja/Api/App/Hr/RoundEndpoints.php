@@ -57,13 +57,13 @@ final class RoundEndpoints
         return ['rounds' => array_map(RoundArea::head(...), self::rowsOf($area, $request))];
     }
 
-    /** @return list<array<string, mixed>> the rounds' rows, with campanha (its code) and campanha_nome */
+    /** @return list<array<string, mixed>> the rounds' rows, with campanha (its code), campanha_nome and campanha_estado */
     public static function rowsOf(HrArea $area, Request $request): array
     {
         // The service says which events this user may see; the rounds are theirs.
         $events = array_column($area->services->analiseInscricoes->campanhas(HrArea::program($request), HrArea::user($request)), 'campanha_id');
         return $events === [] ? [] : $area->services->banco->linhas(
-            'SELECT r.*, c.codigo AS campanha, c.nome AS campanha_nome FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id)
+            'SELECT r.*, c.codigo AS campanha, c.nome AS campanha_nome, c.estado AS campanha_estado FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id)
              WHERE r.campanha_id IN (' . Banco::marcas($events) . ') ORDER BY r.campanha_id DESC, r.ordem, r.rodada_id',
             $events
         );
@@ -135,11 +135,18 @@ final class RoundEndpoints
         if (!is_string($event) || $event === '') {
             throw ApiError::invalidFields(['event' => 'Escolha o evento.']);
         }
-        RoundArea::change($area, $request, static function (array $round) use ($area, $request, $event): void {
+        $done = RoundArea::change($area, $request, static function (array $round) use ($area, $request, $event): array {
             RoundArea::sameAs($request, $round['evento_id']);
-            $area->services->rodadas->vincularEvento((int) $round['rodada_id'], $event, HrArea::user($request));
+            return $area->services->rodadas->vincularEvento((int) $round['rodada_id'], $event, HrArea::user($request));
         });
-        return self::events($area, $request);
+        return self::events($area, $request) + self::connected($done);
+    }
+
+    /** Which activities found their prova or queue in the event, by its code, and which did not. @param array{ligadas: list<array<string, ?string>>, sem: list<array<string, ?string>>} $done */
+    public static function connected(array $done): array
+    {
+        $line = static fn(array $a): array => ['activity' => $a['atividade'], 'kind' => $a['tipo'], 'code' => $a['codigo'], 'name' => $a['nome'] ?? null, 'name_before' => $a['nome_antes']];
+        return ['connected' => array_map($line, $done['ligadas']), 'not_found' => array_map($line, $done['sem'])];
     }
 
     /** "people_out": already counted on a line that uses these hours, and cannot work all of them. */

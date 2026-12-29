@@ -79,6 +79,40 @@ final class Formularios
         return $versaoId;
     }
 
+    /**
+     * A version as somebody would write it in a file: what salvar() takes.
+     * Each text is named with its version, so that saving this again never
+     * brings a newer one along.
+     *
+     * @return list<array<string, mixed>> see Definicao
+     */
+    public function definicao(int $versaoId): array
+    {
+        $secoes = $opcoes = [];
+        foreach ($this->banco->linhas('SELECT secao_id, titulo, ajuda, so_se FROM voluntario_secao WHERE versao_id = ? ORDER BY ordem', [$versaoId]) as $s) {
+            $secoes[(int) $s['secao_id']] = ['titulo' => $s['titulo'], 'ajuda' => $s['ajuda'], 'so_se' => self::json($s['so_se']), 'perguntas' => []];
+        }
+        foreach ($this->banco->linhas('SELECT o.pergunta_id, o.codigo, o.rotulo FROM voluntario_pergunta_opcao o JOIN voluntario_pergunta p USING (pergunta_id) WHERE p.versao_id = ? ORDER BY o.pergunta_id, o.ordem', [$versaoId]) as $o) {
+            $opcoes[(int) $o['pergunta_id']][] = ['codigo' => $o['codigo'], 'rotulo' => $o['rotulo']];
+        }
+        foreach ($this->banco->linhas("SELECT p.*, CONCAT(t.codigo, '@', t.versao) AS texto FROM voluntario_pergunta p LEFT JOIN voluntario_texto t USING (texto_id) WHERE p.versao_id = ? ORDER BY p.ordem", [$versaoId]) as $p) {
+            if (!Fatos::doPerfil($p['fato'])) { // A form from before the profile: see montar().
+                $secoes[(int) $p['secao_id']]['perguntas'][] = [
+                    'codigo' => $p['codigo'], 'tipo' => $p['tipo'], 'enunciado' => $p['enunciado'], 'ajuda' => $p['ajuda'], 'obrigatoria' => (bool) $p['obrigatoria'], 'so_se' => self::json($p['so_se']), 'limites' => self::json($p['limites']),
+                    'opcoes' => $opcoes[(int) $p['pergunta_id']] ?? null, 'opcoes_de' => $p['opcoes_de'], 'rodada' => $p['rodada_codigo'], 'fato' => $p['fato'], 'sensivel' => (bool) $p['sensivel'], 'texto' => $p['texto'],
+                ];
+            }
+        }
+        return array_values(array_filter($secoes, static fn(array $s) => $s['perguntas'] !== []));
+    }
+
+    /** The same questions as the published version of another form, under a code of its own, and published. */
+    public function copiar(int $formularioId, string $programaId, string $codigo, ?int $autorId): void
+    {
+        $nome = (string) $this->banco->valor('SELECT nome FROM voluntario_formulario WHERE formulario_id = ?', [$formularioId]);
+        $this->publicar($this->salvar($programaId, $codigo, $nome, $this->definicao($this->versaoAtual($formularioId)), $autorId), $autorId);
+    }
+
     /** From now on the version never changes, and the form is shown with it. */
     public function publicar(int $versaoId, ?int $autorId): void
     {

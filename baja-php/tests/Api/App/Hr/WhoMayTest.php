@@ -20,7 +20,7 @@ use PHPUnit\Framework\Attributes\Group;
 final class WhoMayTest extends HrApiTestCase
 {
     /** These answer with a list, a number or what there is to choose from, in which a person of another program is not. */
-    private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/duplicates', '/rounds'];
+    private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/setup/events', '/duplicates', '/rounds'];
 
     /**
      * For anybody logged in: the first two are about themselves. The kitchen has
@@ -72,6 +72,10 @@ final class WhoMayTest extends HrApiTestCase
             '/event/totals' => "&event=$event",
             '/event/signups' => ['event' => $event, 'filters' => new \stdClass(), 'page' => 1],
             '/event/signups/export' => ['event' => $event, 'filters' => new \stdClass()],
+            // Setting up an event (BAJAAPP-134)
+            '/setup/events' => '',
+            '/setup/copy' => "&event=$event",
+            'POST /setup/copy' => ['event' => $event, 'name' => 'Outro', 'with_demand' => false, 'campaigns' => [['id' => $event, 'name' => 'Outro', 'opens_at' => null, 'closes_at' => null, 'rounds' => [['id' => $round, 'from' => '2100-03-17', 'to' => '2100-03-20']], 'items' => []]]],
             '/duplicates' => '',
             '/duplicate' => "&pair=$pair",
             '/duplicate/decide' => ['pair' => $pair, 'decision' => 'different', 'stays' => null],

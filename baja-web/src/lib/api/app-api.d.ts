@@ -1103,6 +1103,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/setup/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events HR sets up, each with all its sign-ups together */
+        get: operations["listSetupEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a new event would bring from this one */
+        get: operations["getEventToCopy"];
+        put?: never;
+        /** Creates an event from a previous one, in draft: nobody sees it */
+        post: operations["copyEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/duplicates": {
         parameters: {
             query?: never;
@@ -3142,6 +3177,8 @@ export interface components {
             name: string;
             event: number;
             event_name: string;
+            /** @description HR is still setting the event up: nobody else sees it */
+            is_draft: boolean;
             /**
              * @description presenca: people go there. entrega: reports, and then nothing has a day
              * @enum {unknown}
@@ -3164,11 +3201,119 @@ export interface components {
         }[];
         LinkableEvents: {
             /** @description The one the round has now first, then those of the same year, then the newest */
-            events: {
-                id: string;
+            events: components["schemas"]["LinkableEvent"][];
+        };
+        LinkableEvent: {
+            id: string;
+            name: string;
+            year: number | null;
+            is_linked: boolean;
+        };
+        LinkedEvent: {
+            events: components["schemas"]["LinkableEvent"][];
+            /** @description Activities that were pointed at the prova or queue with the same code as before */
+            connected: components["schemas"]["ConnectedActivity"][];
+            /** @description The event has none with that code. A role given for these would be valid in the whole event */
+            not_found: components["schemas"]["ConnectedActivity"][];
+        };
+        ConnectedActivity: {
+            activity: string;
+            /**
+             * @description null: it asks for a role, and nobody ever connected it
+             * @enum {unknown}
+             */
+            kind: "prova" | "fila" | null;
+            code: string | null;
+            /** @description Null when it was not found */
+            name: string | null;
+            name_before: string | null;
+        };
+        /** @description As the browser writes a date and time, without a zone: 2027-01-07T09:00. 23:59 is the end of the day */
+        LocalTime: string | null;
+        SetupEvents: {
+            events: components["schemas"]["SetupEvent"][];
+        };
+        SetupEvent: {
+            /** @description Its first campaign. Any other one also names it */
+            id: number;
+            name: string;
+            program: string;
+            /** @description Null also when its rounds point at different ones */
+            linked_event: string | null;
+            campaigns: {
+                id: number;
                 name: string;
-                year: number | null;
-                is_linked: boolean;
+                /** @enum {unknown} */
+                state: "rascunho" | "aberta" | "encerrada";
+                audience: components["schemas"]["Audience"];
+                opens_at: string | null;
+                closes_at: string | null;
+                rounds: {
+                    id: number;
+                    name: string;
+                    /** @enum {unknown} */
+                    kind: "presenca" | "entrega";
+                    from: string;
+                    to: string;
+                    published_at: string | null;
+                }[];
+            }[];
+        };
+        CopyEvent: {
+            /** @description The one to copy: any of its campaigns */
+            event: number;
+            /** @description The new event: "Nacional 2028" */
+            name: string;
+            with_demand: boolean;
+            /** @description The ones to copy. Each needs the dates of all its rounds; an item that is not here gets no deadline */
+            campaigns: {
+                id: number;
+                name: string;
+                opens_at: components["schemas"]["LocalTime"];
+                closes_at: components["schemas"]["LocalTime"];
+                rounds: {
+                    id: number;
+                    from: string;
+                    to: string;
+                }[];
+                items: {
+                    id: number;
+                    deadline: components["schemas"]["LocalTime"];
+                }[];
+            }[];
+        };
+        EventToCopy: {
+            name: string;
+            campaigns: {
+                id: number;
+                name: string;
+                audience: components["schemas"]["Audience"];
+                opens_at: components["schemas"]["LocalTime"];
+                closes_at: components["schemas"]["LocalTime"];
+                /** @description The ones that are only of this campaign */
+                emails: number;
+                rounds: {
+                    id: number;
+                    name: string;
+                    /** @enum {unknown} */
+                    kind: "presenca" | "entrega";
+                    from: string;
+                    to: string;
+                    activities: number;
+                    has_rules: boolean;
+                    items: {
+                        id: number;
+                        name: string;
+                        kind: string;
+                        deadline: components["schemas"]["LocalTime"];
+                    }[];
+                    /** @description The open lines, by day */
+                    demand: {
+                        day: string | null;
+                        lines: number;
+                        places: number;
+                    }[];
+                }[];
             }[];
         };
         RoundList: {
@@ -7389,6 +7534,92 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listSetupEvents: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupEvents"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventToCopy: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description Any of its campaigns */
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nothing about people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventToCopy"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    copyEvent: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyEvent"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The new one */
+                        event: number;
+                        /** @description What could not come along */
+                        warnings: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listDuplicates: {
         parameters: {
             query: {
@@ -7624,7 +7855,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkableEvents"];
+                    "application/json": components["schemas"]["LinkedEvent"];
                 };
             };
             default: components["responses"]["Error"];

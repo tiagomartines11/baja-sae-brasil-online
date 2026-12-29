@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comparedLine, eventState, factLine, historyLine, isQueueStuck, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, type RegistrationItem } from './words.ts';
+import { chooseEvent, comparedLine, eventState, factLine, historyLine, isQueueStuck, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, type RegistrationItem } from './words.ts';
 
 // The lines HR reads about a person. A wrong word here could decide against
 // somebody, so the unusual cases are the ones tested.
@@ -91,4 +91,15 @@ it('a line of the history, inside the block of its event', () => {
 it('a seat in a committee, and until when', () => {
 	expect(seatLine({ name: 'Comitê nacional', position: 'Coordenador', from: '2026-01-01', to: null })).toBe('Comitê nacional (Coordenador), desde 01/01/2026');
 	expect(seatLine({ name: 'Comitê nacional', position: 'Membro', from: '2025-01-01', to: '2026-12-31' })).toBe('Comitê nacional (Membro), desde 01/01/2025, até 31/12/2026');
+});
+
+describe('which event a page opens on', () => {
+	const events = [{ id: 9, state: 'rascunho' }, { id: 8, state: 'aberta' }, { id: 7, state: 'encerrada' }];
+	// The newest one is next year's, which HR has only begun to set up.
+	it('the newest that is not a draft, or the one in the address', () => {
+		expect(chooseEvent(events, null)?.id).toBe(8);
+		expect(chooseEvent(events.slice(0, 1), null)?.id).toBe(9);
+		expect(chooseEvent(events, '9')?.id).toBe(9);
+		expect(chooseEvent(events, '99')).toBeUndefined();
+	});
 });
