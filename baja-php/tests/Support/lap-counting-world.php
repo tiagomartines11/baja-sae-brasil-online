@@ -19,7 +19,10 @@ declare(strict_types=1);
  *   car 3                        one pass typed twice by the same counter
  *   car 11                       one pass that one counter typed and another could not read ("??")
  *
- * The invented logins revisao1 to revisao6 review one event each; the
+ * 15R7 (phone) and 15R8 (computer) are the same race, but over: the event has
+ * ended, and car 1's published BEST is not the one the count finds.
+ *
+ * The invented logins revisao1 to revisao8 review one event each; the
  * password is that of everybody in the development database.
  *
  * Prints one line of JSON: event => the tokens of its three counters' phones.
@@ -50,7 +53,11 @@ foreach (['Pos', 'EquipeNum', 'Equipe'] as $constant) {
 }
 
 const PROVA = 'LAP';
-const EVENTS = 6;
+const EVENTS = 8;
+/** From this number on, the event has ended. */
+const FIRST_ENDED_EVENT = 7;
+/** Seconds; nobody drives a lap this fast in the invented races. */
+const WRONG_BEST = 99;
 const CARS = 14;
 const COUNTERS = 3;
 const RACE_SO_FAR_MS = 45 * 60 * 1000;
@@ -91,17 +98,29 @@ function entriesOfTheRace(int $startMs, int $nowMs): array
     return $entries;
 }
 
+/**
+ * The web server keeps a copy of each race on its own disk, which this script
+ * cannot delete, and trusts it while the number of changes is the same. So
+ * the count does not begin at 0 again: it begins at a number that no copy of
+ * an earlier run has.
+ */
+function forgetInRedis(string $event): void
+{
+    $redis = RedisClient::get();
+    $keys = $redis?->keys("contagem:$event:*");
+    if (is_array($keys) && $keys !== []) {
+        $redis->del($keys);
+    }
+    $redis?->set("contagem:$event:" . PROVA . ':mudancas', (string) (int) (microtime(true) * 1000));
+}
+
 /** What an earlier run left: its raw records do not go away with their event, on purpose. */
 function removeRace(PDO $database, string $event): void
 {
     foreach (['contagem_decisao', 'contagem_ocorrencia', 'contagem_fonte', 'contagem_arquivo'] as $table) {
         $database->prepare("DELETE FROM $table WHERE evento_id = ?")->execute([$event]);
     }
-    $redis = RedisClient::get();
-    $keys = $redis?->keys("contagem:$event:*");
-    if (is_array($keys) && $keys !== []) {
-        $redis->del($keys);
-    }
+    forgetInRedis($event);
     (new SnapshotStore((new \Baja\Model\Prova())->setEventoId($event)->setProvaId(PROVA)))->clear();
 }
 
@@ -144,6 +163,24 @@ function makeRace(PDO $database, string $event, int $startMs, int $nowMs): array
     return $tokens;
 }
 
+/**
+ * Ends the race and the event, with a published value that differs from the
+ * count. Redis forgets the race, as after a restart, so that whoever opens
+ * the review page makes it count everything again.
+ */
+function endEvent(PDO $database, string $event, int $nowMs): void
+{
+    JudgeWorld::asInARequest(static function () use ($event, $nowMs): void {
+        $_SERVER['REDIRECT_EVENT'] = $event;
+        $service = ContagemService::forProva(ProvaQuery::create()->findPk([$event, PROVA]));
+        $service->withLock(static fn() => $service->recordOcorrencia(Ocorrencia::ENCERRAMENTO, $nowMs, null, 'zz_browser_controle'));
+    });
+    $database->prepare("UPDATE input SET dados = JSON_SET(dados, '$.BEST', ?) WHERE evento_id = ? AND prova_id = ? AND equipe_id = 1")
+        ->execute([WRONG_BEST, $event, PROVA]);
+    $database->prepare('UPDATE evento SET finalizado = 1 WHERE evento_id = ?')->execute([$event]);
+    forgetInRedis($event);
+}
+
 /** A forum login that is a copy of the judge notas1, made by score-screens-world.php. */
 function makeReviewer(PDO $database, int $number, string $event): void
 {
@@ -171,6 +208,9 @@ for ($number = 1; $number <= EVENTS; $number++) {
     removeRace($database, $event);
     (new JudgeWorld($database, $event, "zz_browser_revisao$number"))->create();
     $tokensByEvent[$event] = makeRace($database, $event, $startMs, $nowMs);
+    if ($number >= FIRST_ENDED_EVENT) {
+        endEvent($database, $event, $nowMs);
+    }
     makeReviewer($database, $number, $event);
 }
 echo json_encode($tokensByEvent), "\n";

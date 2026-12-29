@@ -19,7 +19,7 @@ import { desenharFontes, desenharHistorico, desenharTabelaDeCarros } from './rev
 import {
   agoraServidorMs, armazenamentoLocal, ehCelular, escolherOrdemDosCarros, horarioOficialMs, pagina, semConexao, tela,
 } from './revisao-tela.js';
-import { desenharRecado, desenharTira, escolherRecado, resumoDaTira } from './revisao-tira.js';
+import { desenharRecado, desenharTira, escolherRecado, recadoDeDiferencas, resumoDaTira } from './revisao-tira.js';
 
 export const alertaSelecionado = () => (tela.selecao?.tipo === 'alerta' ? encontrarAlerta(tela.estado, tela.selecao.id) : null);
 
@@ -269,6 +269,7 @@ export function criarDesenho(ganchos) {
     desenharRecado(pagina.celular.recado, escolherRecado([
       { texto: avisoDeConexao(tela.falhas, tela.sessaoExpirada), classe: 'erro' },
       { texto: tela.mensagem?.texto, classe: tela.mensagem?.classe },
+      { texto: recadoDeDiferencas(estado?.diferencas_nao_corrigidas), classe: 'erro' },
       ...avisosDosResultados(estado).map((texto) => ({ texto, classe: 'erro' })),
       { texto: estado ? avisoDeReconciliacao(estado.correcoes_da_reconciliacao, agoraServidorMs()) : null, classe: 'erro' },
     ]), ganchos.abrirSituacao);

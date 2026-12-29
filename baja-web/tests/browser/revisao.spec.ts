@@ -7,7 +7,7 @@
  * The races are invented, 45 minutes old when the tests begin, and made anew
  * before each run by baja-php/tests/Support/lap-counting-world.php, which says
  * what is in them. Each test has a race of its own. While a test runs, its race
- * goes on: Race.pass() uploads what the counters' phones would, and that gives
+ * goes on (but in the last test, where the event has ended): Race.pass() uploads what the counters' phones would, and that gives
  * new laps, new flags and flags that go away.
  *
  * WHAT MATTERS MOST: the reviewer's finger is on its way to a button when the
@@ -24,6 +24,8 @@ const isPhone = (info: TestInfo) => info.project.name === 'celular';
 const JUDGE_AREA = 'http://juiz.baja.local';
 /** The race, and the login of its reviewer: say 1 to 3. */
 const raceFor = (info: TestInfo, number: 1 | 2 | 3) => (isPhone(info) ? number : number + 3);
+/** The race of an event that has ended. */
+const endedRace = (info: TestInfo) => (isPhone(info) ? 7 : 8);
 
 test.beforeEach(async ({ page }, info) => {
 	if (isPhone(info)) await page.setViewportSize({ width: 360, height: 740 });
@@ -377,4 +379,40 @@ test('the car table while cars pass', async ({ page }, info) => {
 	await picture(page, info, 'corrida-ocorrencias');
 	await event.getByRole('button', { name: 'Cancelar' }).click();
 	await expect(page.locator('.estado-corrida')).toHaveText('Corrida em andamento');
+});
+
+/*
+ * The results of an ended event are official: a published value that differs
+ * from the count is shown and not corrected. A decision would change it too,
+ * so the reviewer must read that before deciding, also in a phone's two lines.
+ */
+test('an ended event says what differs from the count', async ({ page }, info) => {
+	await openReview(page, new Race(page, endedRace(info)));
+	const inFull = page.locator('#aviso-diferencas');
+	await expect(inFull).toContainText('não corrigido: o evento já terminou');
+	await expect(inFull).toContainText('BEST');
+	await expect(page.locator('#barra-estado'), 'counted when the page was opened, not in an earlier run').toContainText('calculado agora');
+	// The clock of a race that is over can be read: white on dark.
+	const clock = page.locator('#barra-estado .relogio');
+	await expect(clock).toHaveCSS('color', 'rgb(255, 255, 255)');
+	await expect(clock).toHaveCSS('background-color', 'rgb(43, 47, 54)');
+	if (!isPhone(info)) {
+		await expect(inFull).toBeVisible();
+		await picture(page, info, 'evento-terminado');
+		return;
+	}
+	const notice = page.locator('#recado .recado-texto');
+	await expect(notice).toContainText('qualquer decisão aqui também muda esse valor');
+	expect(await notice.evaluate((text) => text.scrollHeight <= text.clientHeight + 1), 'the whole notice fits').toBe(true);
+	await expectNoSidewaysScroll(page);
+	await picture(page, info, 'evento-terminado');
+	// The notice in full is one tap away, and comes and goes without moving the page.
+	await expect(inFull).toBeHidden();
+	const tabs = await placeOnScreen(page.locator('#abas'));
+	await notice.click();
+	await expect(inFull).toBeInViewport();
+	await picture(page, info, 'evento-terminado-situacao');
+	await page.locator('#tira').click();
+	await expect(inFull).toBeHidden();
+	expect(await placeOnScreen(page.locator('#abas'))).toEqual(tabs);
 });

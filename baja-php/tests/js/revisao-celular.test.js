@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import {
   acompanharFila, conteudoDoDetalhe, detalheMudou, fraseDaFila, manterOrdem, novaFila,
 } from '../../default/js/contagem/revisao-parada.js';
-import { escolherRecado, resumoDaTira } from '../../default/js/contagem/revisao-tira.js';
+import { escolherRecado, recadoDeDiferencas, resumoDaTira } from '../../default/js/contagem/revisao-tira.js';
 
 const AGORA = 1_792_250_000_000;
 
@@ -154,4 +154,12 @@ test('of several notices the first is shown, with how many more there are', () =
   assert.equal(escolherRecado([{ texto: null }, { texto: undefined }, { texto: '' }]), null);
   assert.deepEqual(escolherRecado([{ texto: '', classe: 'erro' }, { texto: 'Sem conexão', classe: 'erro' }, { texto: 'x' }, { texto: 'y' }]),
     { texto: 'Sem conexão', classe: 'erro', outros: 2 });
+});
+
+test('in an ended event the notice says what a decision would also change, in two lines', () => {
+  const diferenca = { carro: 7, campo: 'BEST', publicado: 99, calculado: 170 };
+  assert.match(recadoDeDiferencas([diferenca]), /1 valor diferente da contagem: qualquer decisão aqui também muda esse valor/);
+  assert.match(recadoDeDiferencas([diferenca, diferenca]), /2 valores diferentes .* muda esses valores/);
+  assert.equal(recadoDeDiferencas([]), null);
+  assert.equal(recadoDeDiferencas(undefined), null, 'an older server does not send it');
 });

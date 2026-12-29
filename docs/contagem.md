@@ -542,8 +542,12 @@ made for 360 px and never slides sideways. From top to bottom:
   opens (ⓘ) the status bar, every notice in full and the links to the other
   pages.
 - **The notice**: one line, always there. Connection first, then the answer to
-  the last action, publishing and points, corrected counts. "+2" means two
-  more behind the ⓘ.
+  the last action, an ended event whose published values differ from the
+  count (said shorter here, with what a decision would change), publishing
+  and points, corrected counts. "+2" means two more behind the ⓘ.
+
+  ![An ended event: the notice in two lines, and in full after a tap](img/contagem-revisao-evento-terminado.jpg)
+
 - **Four tabs**: *Alertas*, *Detalhe* (the timeline, the open flag, car or
   entry), *Carros* (car table, sources, history) and *Corrida*, which opens
   race control. Race control is one page, made to fit a phone too; nothing of

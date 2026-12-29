@@ -52,6 +52,18 @@ export function resumoDaTira(estado, agoraServidorMs, oficialMs = agoraServidorM
   return { ...resumo, detalhe: ruins.length === 1 ? `${chip.nome}: ${oQue}` : `${ruins.length} fontes com problema`, problema: true };
 }
 
+// avisoDeDiferencas() in the two lines a phone has: what it says last, what a
+// decision would do, is what must be read before one. Null when there is none.
+export function recadoDeDiferencas(diferencas) {
+  const quantas = (diferencas ?? []).length;
+  if (quantas === 0) {
+    return null;
+  }
+  return quantas === 1
+    ? 'Evento terminado, com 1 valor diferente da contagem: qualquer decisão aqui também muda esse valor.'
+    : `Evento terminado, com ${quantas} valores diferentes da contagem: qualquer decisão aqui também muda esses valores.`;
+}
+
 // The one notice to show, and how many more there are.
 //   avisos: [{texto, classe}], the most important first; empty texts are skipped
 export function escolherRecado(avisos) {
