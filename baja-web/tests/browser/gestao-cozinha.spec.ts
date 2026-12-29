@@ -65,6 +65,52 @@ test('on paper there is only the list', async ({ page }, info) => {
 	await expect(line(page, 'Vegana').first()).toHaveCSS('color', 'rgb(0, 0, 0)');
 });
 
+test('the list as a text for WhatsApp, for whoever cooks and does not log in', async ({ page }, info) => {
+	await openList(page, 'bufe', info);
+	await page.getByRole('button', { name: 'Copiar para o WhatsApp' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Copiar para o WhatsApp' });
+	const text = dialog.getByRole('textbox', { name: 'Texto para o WhatsApp' });
+	await expect(text).toHaveValue(/^Restrições alimentares\nCozinha de /);
+	await dialog.getByRole('button', { name: 'Copiar', exact: true }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByText('Copiado. Agora cole na conversa do WhatsApp.')).toBeVisible();
+
+	// Pasted for real, as in a conversation: that the page says "Copiado" proves nothing.
+	await page.evaluate(() => {
+		const chat = document.createElement('textarea');
+		chat.id = 'chat';
+		document.querySelector('main')!.append(chat);
+	});
+	const chat = page.locator('#chat');
+	await chat.focus();
+	await page.keyboard.press('Control+V');
+	await expect(chat).toHaveValue(/Copiado em \d\d\/\d\d às \d\d:\d\d\n\nsex\., 26\/02: 3 pessoas\n- Vegana: 1\n/);
+	await expect(chat).toHaveValue(/Ainda sem dia definido: 1 pessoa\n- Não respondeu: 1\n/);
+	await expect(chat).not.toHaveValue(/Nara|Otto|Pilar|Quico/);
+});
+
+test('without a connection, or when the browser refuses, nothing says that it was copied', async ({ page }, info) => {
+	await openList(page, 'bufe', info);
+	const dialog = page.getByRole('dialog', { name: 'Copiar para o WhatsApp' });
+	const copy = dialog.getByRole('button', { name: 'Copiar', exact: true });
+
+	// The connection drops after the page opened. The numbers on the page are not good enough to send.
+	await page.route('**/kitchen/list*', (route) => route.abort());
+	await page.getByRole('button', { name: 'Copiar para o WhatsApp' }).click();
+	await expect(dialog.getByText('Não foi possível abrir esta página')).toBeVisible();
+	await copy.click();
+	await expect(dialog.getByText('Os números ainda não chegaram.')).toBeVisible();
+	await page.unroute('**/kitchen/list*');
+	await dialog.getByRole('button', { name: 'Tentar de novo' }).click();
+	await expect(dialog.getByRole('textbox')).toHaveValue(/Vegana: 1/);
+
+	// A browser that lets nobody copy: the text is selected, to be copied by hand.
+	await page.evaluate(() => { document.execCommand = () => false; });
+	await copy.click();
+	await expect(dialog.getByRole('alert')).toHaveText('O navegador não deixou copiar. O texto está selecionado: copie por ele.');
+	expect(await dialog.getByRole('textbox').evaluate((box: HTMLTextAreaElement) => box.selectionEnd - box.selectionStart)).toBeGreaterThan(100);
+});
+
 test('giving names: a new one, the suggestion of the same text, and another opinion', async ({ page }, info) => {
 	await openList(page, 'rh', info);
 	await page.getByRole('link', { name: 'Dar nome ao que escreveram' }).click();

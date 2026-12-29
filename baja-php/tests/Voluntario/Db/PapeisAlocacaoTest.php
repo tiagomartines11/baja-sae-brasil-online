@@ -84,7 +84,7 @@ final class PapeisAlocacaoTest extends AlocacaoDbTestCase
     public function testHrCannotGiveIt(): void
     {
         [$linha] = $this->s->papeisAlocacao->pendentes($this->rodada, $this->rh)['dar'];
-        $this->assertSame('Você não pode dar este papel aqui. Peça a quem administra o evento.', $linha['impede']);
+        $this->assertSame('Você não pode dar este acesso aqui. Peça a quem administra o evento.', $linha['impede']);
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->papeisAlocacao->dar($this->ana, $this->local('projeto-suspensao'), $this->rh));
         // Who manages the event and not the volunteers does not see who the volunteers are.
         $soEvento = $this->usuarioCom('so-evento', 'event_manager', ScopeNode::evento('96ZX'));

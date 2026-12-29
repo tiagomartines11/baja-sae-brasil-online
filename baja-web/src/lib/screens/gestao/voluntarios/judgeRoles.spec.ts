@@ -22,7 +22,7 @@ describe('a long list goes in parts', () => {
 		const answers: JudgeRolesDone[] = [{ ...page, done: 20, refused: [] }, { ...page, done: 1, refused: [{ index: 1, reason: 'Sem conta.' }] }];
 		const outcome = await inParts(people(22), async () => answers.shift()!, () => undefined);
 		expect(outcome.refused).toEqual([{ name: 'Pessoa 21', reason: 'Sem conta.' }]);
-		expect(outcomeLine(outcome, 'give')).toBe('21 papéis dados. Pessoa 21: Sem conta.');
+		expect(outcomeLine(outcome, 'give')).toBe('21 acessos dados. Pessoa 21: Sem conta.');
 	});
 
 	it('when one part fails, the page still knows what the ones before did', async () => {
@@ -40,13 +40,13 @@ describe('a long list goes in parts', () => {
 describe('what it says', () => {
 	it('one, many and none', () => {
 		const said = (done: number, what: 'give' | 'take') => outcomeLine({ done, refused: [], now: null }, what);
-		expect([said(1, 'give'), said(2, 'take'), said(0, 'give')]).toEqual(['1 papel dado.', '2 papéis tirados.', 'Nenhum papel dado.']);
+		expect([said(1, 'give'), said(2, 'take'), said(0, 'give')]).toEqual(['1 acesso dado.', '2 acessos tirados.', 'Nenhum acesso dado.']);
 	});
 
 	it('what an activity needs, and when the role would fit nowhere', () => {
 		const activity = { id: 1, name: 'Suspensão', role: 'judge', place: 'Suspensão e tração', roles: [{ code: 'judge', name: 'Juiz' }] };
 		expect(needLine(activity)).toBe('Juiz em Suspensão e tração');
 		expect(needLine({ ...activity, place: null })).toMatch(/^Juiz, mas não há onde dar/);
-		expect(needLine({ ...activity, role: null, place: null })).toBe('Nenhum papel');
+		expect(needLine({ ...activity, role: null, place: null })).toBe('Não precisa de acesso');
 	});
 });

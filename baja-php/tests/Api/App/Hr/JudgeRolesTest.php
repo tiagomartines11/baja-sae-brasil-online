@@ -9,7 +9,7 @@ use Baja\Rbac\Scope\ScopeNode;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * "Papéis dos juízes": giving and taking away the roles that come with an
+ * "Acesso à área dos juízes": giving and taking away the roles that come with an
  * activity.
  *
  * Which role goes where, and until when, is tested in PapeisAlocacaoTest. Here:
@@ -92,7 +92,7 @@ final class JudgeRolesTest extends AllocationApiTestCase
     {
         $this->choose($this->rh, null, 'judge');
         $page = $this->roles($this->rh);
-        $this->assertStringContainsString('Você não pode dar este papel', $page['give'][0]['cannot']);
+        $this->assertStringContainsString('Você não pode dar este acesso', $page['give'][0]['cannot']);
         $answer = $this->give($this->rh, ['Ana']);
         $this->assertSame([200, 0, 1], [$answer->status, $answer->body['done'], count($answer->body['refused'])]);
         $this->assertSame(0, $this->given());

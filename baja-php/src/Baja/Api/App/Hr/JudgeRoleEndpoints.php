@@ -60,7 +60,7 @@ final class JudgeRoleEndpoints
     {
         $role = $request->body['role'] ?? null;
         if ($role !== null && !is_string($role)) {
-            throw ApiError::invalidFields(['role' => 'Escolha um papel da lista.']);
+            throw ApiError::invalidFields(['role' => 'Escolha um acesso da lista.']);
         }
         return RoundArea::change($area, $request, static function (array $round) use ($area, $request, $role): array {
             $now = array_column($area->services->papeisAlocacao->daRodada((int) $round['rodada_id'], HrArea::user($request)), null, 'atividade_id')[is_int($request->body['activity'] ?? null) ? $request->body['activity'] : 0] ?? throw ApiError::forbidden();
@@ -93,7 +93,7 @@ final class JudgeRoleEndpoints
         $here = array_column($area->services->papeisAlocacao->pendentes((int) $round['rodada_id'], HrArea::user($request))['tirar'], 'grant_id');
         return self::each($area, $request, $round, $grants, static function (mixed $grant) use ($area, $request, $here): void {
             if (!in_array($grant, $here, true)) {
-                throw new Recusado(Recusado::ESTADO, 'Este papel já terminou, ou a pessoa voltou a precisar dele.');
+                throw new Recusado(Recusado::ESTADO, 'Este acesso já terminou, ou a pessoa voltou a precisar dele.');
             }
             $area->services->papeisAlocacao->tirar($grant, HrArea::user($request));
         });
