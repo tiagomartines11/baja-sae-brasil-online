@@ -30,12 +30,13 @@ final class Change
      * @param array<string, mixed> $stored the record as it is
      * @param array<string, mixed> $new the fields that were typed, checked
      * @param string $opened Records::version() of what the person had on the screen
+     * @return string Records::version() of what is stored now
      */
-    public static function save(Kind $kind, int $id, array $stored, array $new, string $opened, string $user): void
+    public static function save(Kind $kind, int $id, array $stored, array $new, string $opened, string $user): string
     {
         $after = array_merge($stored, $new);
         if ($after === $stored) {
-            return; // also when somebody else saved exactly the same
+            return Records::version($stored); // also when somebody else saved exactly the same
         }
         if (Records::version($stored) !== $opened) {
             $last = History::last($kind, $id);
@@ -43,6 +44,7 @@ final class Change
         }
         self::unique($kind, static fn() => Records::update($kind, $id, $new));
         History::add($kind, $id, $kind === Kind::TEAM ? $id : null, History::SAVED, $user, $stored, $after);
+        return Records::version($after);
     }
 
     /** @param array<string, mixed> $fields */

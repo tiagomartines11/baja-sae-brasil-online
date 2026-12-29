@@ -2671,10 +2671,13 @@ components:
     TeamRegistryOutcome:
       type: object
       additionalProperties: false
-      required: [outcome, id, message, conflict]
+      required: [outcome, id, version, message, conflict]
       properties:
         outcome: { enum: [done, refused, conflict] }
         id: { type: [integer, 'null'], description: Of what was created }
+        version:
+          description: Of what was saved. The next save sends it
+          oneOf: [ { $ref: '#/components/schemas/ConfigVersionId' }, { type: 'null' } ]
         message: { type: [string, 'null'], description: 'Why not, in Portuguese' }
         conflict:
           description: >-

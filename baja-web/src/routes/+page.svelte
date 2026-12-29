@@ -14,6 +14,7 @@
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
+	import { registryAddress } from '#lib/screens/equipes/place.ts';
 	import { eventGroups, homeView } from '#lib/screens/inicio/homeView.ts';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
 	import { FRONT_PAGE_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
@@ -119,7 +120,7 @@
 				</ul>
 			{/if}
 		{/each}
-		{#if view.home.can_configure || view.home.can_notify}
+		{#if view.home.can_configure || view.home.can_notify || view.home.teams_program !== null}
 			<h2>No aplicativo novo</h2>
 			<ul>
 				{#if view.home.can_configure}
@@ -129,9 +130,12 @@
 					<li><a href="/notificacoes/enviar?evt={encodeURIComponent(event.id)}">Enviar notificação</a></li>
 					<li><a href="/notificacoes/enviadas?evt={encodeURIComponent(event.id)}">Notificações enviadas</a></li>
 				{/if}
+				{#if view.home.teams_program !== null}
+					<li><a href={registryAddress(view.home.teams_program)}>Equipes permanentes e escolas</a></li>
+				{/if}
 			</ul>
 		{/if}
-		{#if items.length === 0 && !view.home.can_configure && !view.home.can_notify}
+		{#if items.length === 0 && !view.home.can_configure && !view.home.can_notify && view.home.teams_program === null}
 			<p class="nothing">Neste evento, suas funções não têm páginas nesta lista.</p>
 		{/if}
 	{/if}

@@ -202,28 +202,35 @@ final class TeamRegistryEndpoints
     }
 
     /**
-     * @param callable(Manager): (int|null) $change the id of what it created, if anything
+     * @param callable(Manager): (int|string|null) $change the id of what it created, or the new version of what it saved
      * @return array<string, mixed> schema TeamRegistryOutcome
      */
     private static function outcome(Kind $kind, Request $request, callable $change): array
     {
         try {
-            return ['outcome' => 'done', 'id' => $change(self::manager($request)), 'message' => null, 'conflict' => null];
+            $result = $change(self::manager($request));
+            return self::answer('done', id: is_int($result) ? $result : null, version: is_string($result) ? $result : null);
         } catch (Refused $refused) {
             return match ($refused->reason) {
                 Refused::INVALID => throw ApiError::invalidFields($refused->fields),
                 Refused::NOT_FOUND => throw ApiError::notFound($refused->getMessage()),
                 Refused::NOT_ALLOWED => throw new ApiError(403, ApiError::FORBIDDEN, $refused->getMessage()),
-                Refused::RULE => ['outcome' => 'refused', 'id' => null, 'message' => $refused->getMessage(), 'conflict' => null],
-                Refused::CONFLICT => ['outcome' => 'conflict', 'id' => null, 'message' => $refused->getMessage(), 'conflict' => $refused->stored === null ? null : [
+                Refused::RULE => self::answer('refused', message: $refused->getMessage()),
+                Refused::CONFLICT => self::answer('conflict', message: $refused->getMessage(), conflict: $refused->stored === null ? null : [
                     // Sent back with the next save, which then goes over it on purpose.
                     'version' => Records::version($refused->stored),
                     'differences' => array_map(
                         static fn(array $change): array => ['field' => $change['field'], 'stored' => $change['before']],
                         History::changes($kind, $refused->stored, array_merge($refused->stored, array_intersect_key($request->body, $refused->stored)))
                     ),
-                ]],
+                ]),
             };
         }
+    }
+
+    /** @return array<string, mixed> schema TeamRegistryOutcome */
+    private static function answer(string $outcome, ?int $id = null, ?string $version = null, ?string $message = null, ?array $conflict = null): array
+    {
+        return ['outcome' => $outcome, 'id' => $id, 'version' => $version, 'message' => $message, 'conflict' => $conflict];
     }
 }

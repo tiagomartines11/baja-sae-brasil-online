@@ -180,7 +180,11 @@ final class TeamRegistryApiTest extends EquipesDbTestCase
         $this->assertSame('conflict', $answer['outcome']);
         $this->assertSame([['field' => 'name', 'stored' => 'Baja Lá']], $answer['conflict']['differences']);
         // Saving again with the mark that came is on purpose.
-        $this->assertSame('done', $this->call('baja', 'PUT', $address, ['name' => 'Baja Mudada', 'version' => $answer['conflict']['version']] + $team)->body['outcome']);
+        $saved = $this->call('baja', 'PUT', $address, ['name' => 'Baja Mudada', 'version' => $answer['conflict']['version']] + $team)->body;
+        $this->assertSame('done', $saved['outcome']);
+        // The same screen goes on saving, with the mark of what it has just saved.
+        $this->assertSame($saved['version'], $this->call('baja', 'GET', $address)->body['team']['version']);
+        $this->assertSame('done', $this->call('baja', 'PUT', $address, ['name' => 'Baja Lá', 'version' => $saved['version']] + $team)->body['outcome']);
 
         $this->assertSame('refused', $this->call('baja', 'DELETE', "/api/app/school?prog=BAJA&id=$this->school", [])->body['outcome']);
 

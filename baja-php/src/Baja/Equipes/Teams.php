@@ -28,13 +28,16 @@ final class Teams
         });
     }
 
-    /** @param array<string, mixed> $typed */
-    public static function save(string $program, int $id, array $typed, string $opened, Manager $by): void
+    /**
+     * @param array<string, mixed> $typed
+     * @return string the new version
+     */
+    public static function save(string $program, int $id, array $typed, string $opened, Manager $by): string
     {
         $new = Fields::check(Kind::TEAM, $typed);
-        Change::run(static function () use ($program, $id, $new, $opened, $by): void {
+        return Change::run(static function () use ($program, $id, $new, $opened, $by): string {
             self::lockCampus($new['campus_id']);
-            Change::save(Kind::TEAM, $id, self::locked($program, $id), $new, $opened, $by->username);
+            return Change::save(Kind::TEAM, $id, self::locked($program, $id), $new, $opened, $by->username);
         });
     }
 

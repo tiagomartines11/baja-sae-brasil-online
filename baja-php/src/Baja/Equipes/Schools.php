@@ -35,13 +35,14 @@ final class Schools
         });
     }
 
-    /** @param array<string, mixed> $typed */
-    public static function save(int $id, array $typed, string $opened, Manager $by): void
+    /**
+     * @param array<string, mixed> $typed
+     * @return string the new version
+     */
+    public static function save(int $id, array $typed, string $opened, Manager $by): string
     {
         $new = Fields::check(Kind::SCHOOL, $typed);
-        Change::run(static function () use ($id, $new, $opened, $by): void {
-            Change::save(Kind::SCHOOL, $id, self::mine(Kind::SCHOOL, $id, $by), $new, $opened, $by->username);
-        });
+        return Change::run(static fn(): string => Change::save(Kind::SCHOOL, $id, self::mine(Kind::SCHOOL, $id, $by), $new, $opened, $by->username));
     }
 
     /** Only a school that nobody uses. Its campuses go with it. */
@@ -70,13 +71,14 @@ final class Schools
         });
     }
 
-    /** @param array<string, mixed> $typed */
-    public static function saveCampus(int $id, array $typed, string $opened, Manager $by): void
+    /**
+     * @param array<string, mixed> $typed
+     * @return string the new version
+     */
+    public static function saveCampus(int $id, array $typed, string $opened, Manager $by): string
     {
         $new = Fields::check(Kind::CAMPUS, $typed);
-        Change::run(static function () use ($id, $new, $opened, $by): void {
-            Change::save(Kind::CAMPUS, $id, self::mine(Kind::CAMPUS, $id, $by), $new, $opened, $by->username);
-        });
+        return Change::run(static fn(): string => Change::save(Kind::CAMPUS, $id, self::mine(Kind::CAMPUS, $id, $by), $new, $opened, $by->username));
     }
 
     public static function deleteCampus(int $id, Manager $by): void

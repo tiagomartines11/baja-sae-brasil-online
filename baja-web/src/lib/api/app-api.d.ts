@@ -288,6 +288,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The permanent teams of a program, and every school */
+        get: operations["getTeams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/teams/unlinked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cars of a program without a permanent team */
+        get: operations["getUnlinkedCars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One permanent team, its cars event by event and its history */
+        get: operations["getTeam"];
+        /** Change a team */
+        put: operations["saveTeam"];
+        /** Create a team */
+        post: operations["createTeam"];
+        /** Delete a team that has no cars */
+        delete: operations["deleteTeam"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/team/car": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a car to a team, move it to another, or take the link away
+         * @description Only the link changes: not the car's name in the event, not its scores.
+         */
+        post: operations["linkCar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/school": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a school
+         * @description 403 for whoever does not manage the teams of every program that uses it.
+         */
+        put: operations["saveSchool"];
+        /**
+         * Create a school with its first campus
+         * @description What is wrong with the campus comes in "fields" as campus_name, campus_city...
+         */
+        post: operations["createSchool"];
+        /** Delete a school without teams, and its campuses */
+        delete: operations["deleteSchool"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/campus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a campus
+         * @description 403 as with a school.
+         */
+        put: operations["saveCampus"];
+        /** Add a campus to a school */
+        post: operations["createCampus"];
+        /** Delete a campus without teams, but not the last one of a school */
+        delete: operations["deleteCampus"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/queues": {
         parameters: {
             query?: never;
@@ -1407,6 +1528,224 @@ export interface components {
             message: string | null;
             queues: components["schemas"]["QueueSettings"][];
         };
+        /** @description http or https addresses */
+        TeamSocial: {
+            instagram: string | null;
+            facebook: string | null;
+            youtube: string | null;
+            linkedin: string | null;
+            tiktok: string | null;
+        };
+        TeamValues: {
+            campus_id: number;
+            name: string;
+            short_name: string | null;
+            /** @description A year */
+            founded: number | null;
+            /** @description Plain text, up to 1000 letters */
+            text: string | null;
+            site: string | null;
+            social: components["schemas"]["TeamSocial"];
+            active: boolean;
+        };
+        TeamSave: {
+            campus_id: number;
+            name: string;
+            short_name: string | null;
+            /** @description A year */
+            founded: number | null;
+            /** @description Plain text, up to 1000 letters */
+            text: string | null;
+            site: string | null;
+            social: components["schemas"]["TeamSocial"];
+            active: boolean;
+            version: components["schemas"]["ConfigVersionId"];
+        };
+        SchoolValues: {
+            name: string;
+            short_name: string | null;
+            /** @description UFX */
+            initials: string | null;
+            site: string | null;
+            active: boolean;
+        };
+        SchoolSave: {
+            name: string;
+            short_name: string | null;
+            /** @description UFX */
+            initials: string | null;
+            site: string | null;
+            active: boolean;
+            version: components["schemas"]["ConfigVersionId"];
+        };
+        SchoolCreate: {
+            name: string;
+            short_name: string | null;
+            /** @description UFX */
+            initials: string | null;
+            site: string | null;
+            active: boolean;
+            campus: components["schemas"]["CampusValues"];
+        };
+        CampusValues: {
+            name: string;
+            short_name: string | null;
+            city: string | null;
+            /** @description The UF, only in Brazil */
+            state: string | null;
+            /** @description Two letters, as BR */
+            country: string;
+            active: boolean;
+        };
+        CampusSave: {
+            name: string;
+            short_name: string | null;
+            city: string | null;
+            /** @description The UF, only in Brazil */
+            state: string | null;
+            /** @description Two letters, as BR */
+            country: string;
+            active: boolean;
+            version: components["schemas"]["ConfigVersionId"];
+        };
+        CarLink: {
+            event: string;
+            /** @description Its number in the event */
+            car: number;
+            /** @description The team it had on the screen */
+            seen: number | null;
+            /** @description The new one; null takes the link away */
+            team: number | null;
+        };
+        Campus: {
+            id: number;
+            version: components["schemas"]["ConfigVersionId"];
+            name: string;
+            short_name: string | null;
+            city: string | null;
+            /** @description The UF, only in Brazil */
+            state: string | null;
+            /** @description Two letters, as BR */
+            country: string;
+            active: boolean;
+            /** @description In every program */
+            teams: number;
+            /** @description Those with a team there */
+            programs: string[];
+            /** @description Whether this person manages the teams of all of them */
+            can_change: boolean;
+        };
+        /** @description Shared by every program. Show the campus of a team only when the school has more than one */
+        School: {
+            id: number;
+            version: components["schemas"]["ConfigVersionId"];
+            name: string;
+            short_name: string | null;
+            /** @description UFX */
+            initials: string | null;
+            site: string | null;
+            active: boolean;
+            campuses: components["schemas"]["Campus"][];
+            /** @description Those with a team there */
+            programs: string[];
+            /** @description Whether this person manages the teams of all of them */
+            can_change: boolean;
+        };
+        TeamProgram: {
+            id: string;
+            name: string;
+        };
+        TeamSummary: {
+            id: number;
+            name: string;
+            short_name: string | null;
+            campus_id: number;
+            active: boolean;
+            cars: number;
+            events: number;
+            /** @description Of the events of its cars */
+            first_year: number | null;
+            last_year: number | null;
+        };
+        TeamRegistry: {
+            program: components["schemas"]["TeamProgram"];
+            /** @description By name */
+            schools: components["schemas"]["School"][];
+            /** @description By name */
+            teams: components["schemas"]["TeamSummary"][];
+        };
+        Team: {
+            id: number;
+            version: components["schemas"]["ConfigVersionId"];
+            campus_id: number;
+            name: string;
+            short_name: string | null;
+            /** @description A year */
+            founded: number | null;
+            /** @description Plain text, up to 1000 letters */
+            text: string | null;
+            site: string | null;
+            social: components["schemas"]["TeamSocial"];
+            active: boolean;
+        };
+        /** @description One appearance in one event, with the names it had there */
+        TeamCar: {
+            event: {
+                id: string;
+                title: string;
+                year: number | null;
+            };
+            car: number;
+            name: string;
+            school: string;
+            city: string | null;
+            state: string | null;
+        };
+        TeamHistoryLine: {
+            id: number;
+            /** @enum {unknown} */
+            action: "criar" | "salvar" | "apagar" | "vincular" | "desvincular" | "importar";
+            username: string;
+            at: components["schemas"]["LocalTime"];
+            /** @description The car it is about, as 26BR/25; null for the team itself */
+            car: string | null;
+            /** @description With salvar, what was different */
+            changes: {
+                field: components["schemas"]["TeamRegistryField"];
+                before: string | null;
+                after: string | null;
+            }[];
+        };
+        /** @enum {unknown} */
+        TeamRegistryField: "name" | "short_name" | "initials" | "site" | "active" | "school_id" | "city" | "state" | "country" | "program" | "campus_id" | "founded" | "text" | "social";
+        TeamPage: {
+            program: components["schemas"]["TeamProgram"];
+            schools: components["schemas"]["School"][];
+            team: components["schemas"]["Team"];
+            /** @description The latest event first */
+            cars: components["schemas"]["TeamCar"][];
+            /** @description The newest first */
+            history: components["schemas"]["TeamHistoryLine"][];
+        };
+        TeamRegistryOutcome: {
+            /** @enum {unknown} */
+            outcome: "done" | "refused" | "conflict";
+            /** @description Of what was created */
+            id: number | null;
+            /** @description Of what was saved. The next save sends it */
+            version: components["schemas"]["ConfigVersionId"] | null;
+            /** @description Why not, in Portuguese */
+            message: string | null;
+            /** @description Somebody else saved first. To save over it, send "version" in the next save. Null for a car's link: open it again. */
+            conflict: null | {
+                version: components["schemas"]["ConfigVersionId"];
+                /** @description What is stored now where it is not what was sent */
+                differences: {
+                    field: components["schemas"]["TeamRegistryField"];
+                    stored: string | null;
+                }[];
+            };
+        };
         /** @description Where the device receives, as its browser gave it. A secret: whoever has it may change what the device follows. It is in no answer. */
         DeviceAddress: string;
         Device: {
@@ -1624,6 +1963,8 @@ export interface operations {
                         can_configure: boolean;
                         /** @description Whether they may send notifications about "event" */
                         can_notify: boolean;
+                        /** @description The program whose permanent teams they manage (/gestao/equipes?prog=...), when "event" is of it */
+                        teams_program: string | null;
                     };
                 };
             };
@@ -2095,6 +2436,406 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventLinksLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getTeams: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistry"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getUnlinkedCars: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cars: components["schemas"]["TeamCar"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getTeam: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+                /** @description The team */
+                id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveTeam: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+                /** @description The team */
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createTeam: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamValues"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteTeam: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+                /** @description The team */
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    linkCar: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CarLink"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveSchool: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+                /** @description The school */
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createSchool: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolCreate"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteSchool: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+                /** @description The school */
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveCampus: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+                /** @description The campus */
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampusSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCampus: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+                /** @description The school */
+                school: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampusValues"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteCampus: {
+        parameters: {
+            query: {
+                /** @description A program at the top: BAJA, never BAJA_SU (404) */
+                prog: string;
+                /** @description The campus */
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRegistryOutcome"];
                 };
             };
             default: components["responses"]["Error"];

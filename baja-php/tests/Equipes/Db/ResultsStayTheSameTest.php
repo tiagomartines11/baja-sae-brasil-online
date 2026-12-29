@@ -36,6 +36,9 @@ final class ResultsStayTheSameTest extends EquipesDbTestCase
 
         $this->con->beginTransaction();
         try {
+            // Whatever other tests left linked, or unlinked by hand, which the import would respect.
+            $this->con->exec('UPDATE equipe SET equipe_permanente_id = NULL');
+            $this->con->exec('DELETE FROM equipe_historico');
             $before = $this->results();
             $this->assertGreaterThan(100, count($before));
             $broken = array_filter($before, static fn(string $answer): bool => !str_starts_with($answer, '{'));
