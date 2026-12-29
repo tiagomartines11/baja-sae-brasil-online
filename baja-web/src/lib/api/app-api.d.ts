@@ -5697,6 +5697,32 @@ export interface components {
             cannot_tell: string | null;
             told_at: string | null;
             answer: components["schemas"]["AllocationAnswer"] | null;
+            /** @description Of the last time they were told. Null: they never were */
+            email: components["schemas"]["AllocationEmail"] | null;
+        };
+        AllocationEmail: {
+            /**
+             * @description unsure: the mail server did not say whether it took it. It is not sent again by itself
+             * @enum {unknown}
+             */
+            state: "queued" | "sent" | "unsure" | "failed";
+            /** @description When the mail server took it */
+            at: string | null;
+            /**
+             * @description Why it failed. With queued: refused before, and will be tried again
+             * @enum {unknown}
+             */
+            why: "refused" | "bad_address" | "no_address" | "not_allowed" | "left" | "no_place" | "other" | null;
+        };
+        /** @description Whether the volunteer e-mails of the whole site are being sent */
+        EmailService: {
+            /**
+             * @description refused: it runs, but the mail server refuses everything
+             * @enum {unknown}
+             */
+            state: "working" | "stopped" | "refused";
+            /** @description Null when it works, or when it was never started */
+            since: string | null;
         };
         AllocationMessages: {
             id: number;
@@ -5715,6 +5741,7 @@ export interface components {
             untold: number;
             /** @description How many were told anything so far */
             told: number;
+            email_service: components["schemas"]["EmailService"];
             people: components["schemas"]["AllocationMessage"][];
         };
         AllocationTold: {
@@ -5735,6 +5762,7 @@ export interface components {
             untold: number;
             /** @description How many were told anything so far */
             told: number;
+            email_service: components["schemas"]["EmailService"];
             people: components["schemas"]["AllocationMessage"][];
         };
         JudgeRoles: {
@@ -6580,8 +6608,7 @@ export interface components {
             /** @description Of the whole site */
             queue: {
                 waiting: number;
-                /** @description When the oldest late message should have gone. An old date means that nothing is being sent */
-                late_since: string | null;
+                service: components["schemas"]["EmailService"];
             };
         } & components["schemas"]["ManagedEventLine"];
         /** @description What people are at the event: Comitê, for who has a seat in its committees, or else their rank */

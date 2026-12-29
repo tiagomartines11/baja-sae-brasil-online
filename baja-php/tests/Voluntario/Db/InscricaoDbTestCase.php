@@ -252,10 +252,11 @@ abstract class InscricaoDbTestCase extends VoluntarioDbTestCase
         return (int) $this->banco->valor('SELECT item_id FROM voluntario_item WHERE rodada_id = ? AND codigo = ?', [$this->rodada, $codigo]);
     }
 
-    /** Runs the sending command's work. @return array<string, int> what happened, without the zeros */
+    /** Sends what is in the queue, without the 30 seconds that a notice of an activity waits. @return array<string, int> what happened, without the zeros */
     protected function enviarFila(int $maximo = 100): array
     {
-        return array_filter($this->s->fila->enviar($this->carteiro, $maximo, 60, static fn() => null));
+        $this->s->fila->semEspera();
+        return array_filter($this->s->despacho->enviar($this->carteiro, $maximo, 60, static fn() => null));
     }
 
     /** Sends what is waiting and forgets it, so that a test looks only at what comes next. */

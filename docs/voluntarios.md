@@ -21,6 +21,7 @@ BAJAAPP-131. Moving people between places during the event comes in stage 4.
 - [E-mails](#e-mails)
 - [How long things are kept](#how-long-things-are-kept)
 - [The record of every change](#the-record-of-every-change)
+- [Runbook: the e-mail service](#runbook-the-e-mail-service)
 - [Runbook: the scheduled commands](#runbook-the-scheduled-commands)
 - [Imports](#imports)
 - [Two records of one person](#two-records-of-one-person)
@@ -191,6 +192,7 @@ the CPFs are lost**: people have to give them again.
    | `1798771000` | setting up an event on screen | |
    | `1798772000` | who came to work, day by day | |
    | `1798773000` | which one, for "Outra atividade" | |
+   | `1798773001` | which e-mail goes first, and whether the service runs | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -1343,9 +1345,40 @@ would be taken for spam.
 **A test server that also says `ENV=prod` must have a list.** Otherwise it
 writes to the real people in its copy of the database.
 
+**Within seconds.** Pages and commands only put messages in a queue. A service
+that is always running, `email-worker`, looks at it every two seconds and sends
+one at a time, as many a minute as `VOLUNTARIO_EMAIL_POR_MINUTO` says. The mail
+server decides that number. **Without it nothing is sent.** How to run the
+service is [below](#runbook-the-e-mail-service).
+
+**Who goes first.** Before each message the service chooses again, so an urgent
+one waits for one other at most, even with 300 invitations in the queue:
+
+| | What | When the mail server refuses, again after |
+|---|---|---|
+| 1 | links that somebody is waiting for: `link_conta`, `confirmar_email` | 1, 3, 10, 30 minutes, 2 and 12 hours |
+| 2 | what cannot wait: `alocacao`, `inclusao`, a call from the waitlist | the same |
+| 3 | results, confirmations and the rest | 5 and 30 minutes, 2 and 12 hours |
+| 4 | `convite` and `lembrete` | the same |
+
+After the last of these the message is given up (`falhou`). When three in a row
+are refused, the problem is the mail server and not the messages: the service
+then tries one a minute until one goes, so that nobody's attempts are used up.
+
+**A notice of an activity waits 30 seconds.** HR often sees a mistake right
+after telling somebody. Whoever is told again in that time gets one e-mail. The
+exception: a notice with words of HR in it always goes, because the page shows
+those words too.
+
 **Never twice.** Each message has a key, and a second one with the same key is
-not queued. If the server stops in the middle of a sending, nobody can know
-whether that one message went: it becomes `incerto` and does not go again.
+not queued. If the server stops while a message is with the mail server, nobody
+can know whether it went: it becomes `incerto` and does not go again. If it
+stops earlier, while the text is being written, the message waits again.
+
+**HR sees what happened.** "Avisos" says for each person whether the e-mail is
+in the queue, went (and when) or did not go (and why). There and in "Evento", a
+notice says when the service has stopped for two minutes, or the mail server
+refuses everything.
 
 Importing never sends anything. Whoever clicks "stop inviting me" gets no more
 invitations, but still gets the messages about a place they hold.
@@ -1478,6 +1511,159 @@ SELECT r.criado_em, r.quem, u.username, r.comando, r.acao, r.alvo, r.campos, r.a
  ORDER BY r.registro_id DESC LIMIT 20;
 ```
 
+## Runbook: the e-mail service
+
+`email-worker` is a container that is always running, like `push-worker`: the
+image and the code of `baja-app`, with a quarter of a core and 128 MB at most.
+It starts again by itself after an error, a restart of MySQL or of the server.
+Every 15 minutes its process ends and another begins, which reads new code.
+
+In production and on staging, from `baja-infra/`. `dc` stands for the whole
+command, so define it once in the terminal. On staging, where `COMPOSE_FILE` is
+in the `.env`, use `dc() { docker compose "$@"; }`:
+
+```
+cd /srv/baja/baja-sae-brasil-online/baja-infra
+dc() { docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"; }
+```
+
+### Starting it for the first time
+
+The old line stays in the crontab until step 6. That does no harm: only one can
+send at a time, and the other one does nothing.
+
+**1. How many a minute?** Ask whoever runs the mail server, and stay below. Put
+it in the `.env`:
+
+```
+VOLUNTARIO_EMAIL_POR_MINUTO=20
+KUMA_PUSH_URL_EMAIL=
+```
+
+20 is what the old line used. In **production**, create a check for the service
+where the other ones are (period 1 minute, grace 5 minutes) and put its address
+in `KUMA_PUSH_URL_EMAIL`. **On staging**, look at the list first. It must have
+only addresses of the team:
+
+```
+grep VOLUNTARIO_EMAIL_PERMITIDOS .env
+```
+
+**2. The migration**, right after the new code arrives: until it runs, nothing
+can enter the queue, and a sign-up fails. As in [Deploying](#deploying), step 3;
+this one has no trigger, so steps 2 and 4 are not needed for it. Expected:
+
+```
+Executing migration PropelMigration_1798773001 up
+Volunteer e-mails: urgent ones first (BAJAAPP-158)
+```
+
+**3. The image.** The service needs `pcntl`, which the old image does not have:
+
+```
+docker image tag baja-app:latest baja-app:previous
+dc build baja-app
+docker run --rm --entrypoint php baja-app:latest -m | grep pcntl
+```
+
+Expected: `pcntl`.
+
+**4. Start.**
+
+```
+dc up -d --no-deps baja-app email-worker
+dc logs --tail 20 email-worker
+```
+
+Expected: `email-worker: started`, and **no** line with `NO HEARTBEAT WHILE THIS
+LASTS`. If the old line is sending at that moment, there is one that says
+`another program is sending the e-mails`, and then `all is well again`.
+
+**5. Check it.**
+
+```
+dc exec baja-app php scripts/voluntarios-emails.php --situacao
+```
+
+Expected: `Serviço de e-mails: funcionando.`, and then the queue. Now ask for a
+link with an address of your own, on the page of the volunteers. It arrives in
+seconds.
+
+**6. Take the old line out of the crontab.** It is in the crontab of root or of
+the deploy user. Look at both, and keep a copy:
+
+```
+sudo crontab -l | grep -n voluntarios
+crontab -l | grep -n voluntarios
+sudo crontab -l > ~/crontab-before-158.txt      # or without sudo, for the deploy user's
+sudo crontab -e
+```
+
+Delete **only** the line with `voluntarios-emails.php --enviar`. The lines of
+`voluntarios-lembretes.php` and `voluntarios-retencao.php` stay. Then:
+
+```
+sudo crontab -l | grep -c 'voluntarios-emails.php'
+sudo crontab -l | grep -c 'voluntarios-'
+```
+
+Expected: `0`, then `2`.
+
+### When something is wrong
+
+**Silence is the alarm**: the service opens the address in `KUMA_PUSH_URL_EMAIL`
+once a minute only while all is well. HR sees the same as a notice in "Avisos".
+
+```
+dc ps email-worker
+dc logs --since 30m email-worker
+```
+
+The reason is after `NO HEARTBEAT WHILE THIS LASTS:`.
+
+| It says | Do |
+|---|---|
+| nothing, and `ps` does not say `Up` | `dc up -d --no-deps email-worker` |
+| `VOLUNTARIO_EMAIL_POR_MINUTO` or `SMTP_...` | fix it in the `.env`, then `dc up -d --no-deps email-worker` |
+| `the mail server refuses every message` | the line above it that begins with `Mailer:` has the mail server's own words. It goes on by itself when the server accepts again. If it says that there were too many, lower `VOLUNTARIO_EMAIL_POR_MINUTO` |
+| `another program is sending the e-mails` for more than some minutes | the old line is still in the crontab, or somebody is sending by hand |
+| `ended with an error` again and again | the line above it says why. MySQL down: the whole site has that problem |
+| `Call to undefined function pcntl_...` | the image is the old one: step 3 |
+| `Unknown column 'prioridade'` or `SQLSTATE 42S22` | the migration did not run: step 2 |
+| `message(s) were on their way when the last one died` | they are `incerto`: [what to do](#each-command-and-what-to-do) |
+
+**Another number a minute, or another list**: change the `.env`, then
+`dc up -d --no-deps email-worker`.
+
+**To stop sending**, for as long as you want: `dc stop email-worker`. Messages
+wait in the queue, and go when it starts again. Those that no longer make sense
+by then do not go.
+
+**New code** is read within 15 minutes. At once: `dc restart email-worker`.
+
+### Going back
+
+```
+dc rm -sf email-worker
+```
+
+Put the old line back in the crontab, from the copy of step 6. The old code works
+with the new column, so **leave the migration as it is**. With the new code and
+the old line, e-mails also go, every 5 minutes, but HR reads that they are
+stopped: only the service says that it is there.
+
+### Trying it on your computer
+
+```
+baja-infra/tests/app-stack/stack.sh up
+baja-infra/tests/app-stack/stack.sh email-worker test
+baja-infra/tests/app-stack/stack.sh down
+```
+
+The second takes about two minutes. It restarts MySQL and kills the service while
+e-mails are leaving, and counts what arrived. Otherwise the service is off in the
+test stack, and `stack.sh emails` sends what is waiting.
+
 ## Runbook: the scheduled commands
 
 **Do not invite anybody before the pages of BAJAAPP-120 are live.** The links in
@@ -1501,29 +1687,16 @@ the e-mails open them, and until then they lead nowhere.
    ```
 
 2. Look at each e-mail with `--previa`.
-3. Check that the relay works. Sign up yourself, or ask for a link, and run
-   the sending command by hand:
-
-   ```
-   $ docker compose exec baja-app php scripts/voluntarios-emails.php --enviar
-   Nesta execução:
-     enviado        1   enviado
-   ```
-
+3. Start the [e-mail service](#runbook-the-e-mail-service) and check it.
 4. Add the lines to the crontab of the server, with the folder of the stack:
 
    ```
-   */5 * * * *  cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-emails.php --enviar --maximo=100 --por-minuto=20 >> /var/log/baja-voluntarios.log 2>&1
    0 9 * * *    cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-lembretes.php --gravar >> /var/log/baja-voluntarios.log 2>&1
    30 3 * * *   cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-retencao.php --gravar >> /var/log/baja-voluntarios.log 2>&1
    ```
 
    With the deploy user's crontab, create the log first, as
    [`backup-restore.md`](backup-restore.md#setting-up-a-new-server) shows.
-
-   100 e-mails at 20 a minute take 5 minutes. A run that is still sending is
-   left alone, and the next one does nothing. Ask whoever runs the relay how
-   many a minute it accepts.
 
 ### Inviting
 
@@ -1542,8 +1715,8 @@ SIMULAÇÃO: ninguém foi convidado.
 
 It invites whoever has worked in the program, or in one above or below it, or
 signed up to an earlier campaign. If the numbers look right, add `--gravar`.
-The first line becomes `NA FILA.`, and the e-mails go out with the next runs of
-the sending command: 312 take about 16 minutes. Running it again invites
+The first line becomes `NA FILA.`, and the service sends the e-mails: at 20 a
+minute, 312 take about 16 minutes, and nothing urgent waits for them. Running it again invites
 nobody twice.
 
 `de outro público` are the people this campaign is not for.
@@ -1556,15 +1729,15 @@ the right sign-up.
 
 | Command | Normal output | Exit code 1 means |
 |---|---|---|
-| `voluntarios-emails.php --enviar` | `Nada para enviar.` or `enviado` and a number | something failed, is uncertain, or the relay refused everything |
 | `voluntarios-lembretes.php --gravar` | `GRAVADO.`, e-mails and items | nothing was queued; it runs again the next day |
 | `voluntarios-retencao.php --gravar` | `APAGADO.` and one line for each kind | the kinds not listed were not treated, or there is a line with `ATENÇÃO`: see [Photos](#when-the-retention-command-warns) |
 
-`voluntarios-emails.php --situacao` counts the whole queue:
+`voluntarios-emails.php --situacao` says whether the service is running, and
+counts the whole queue:
 
 | State | What to do |
 |---|---|
-| `pendente` for hours | the relay is refusing. `docker compose logs baja-app` says why, after `Mailer:`. Each message is tried 5 times, over about 15 hours |
+| `pendente` for hours | the relay is refusing. `docker compose logs email-worker` says why, after `Mailer:`. Each message is tried for about 15 hours |
 | `incerto` | it may have gone. Ask one of them. To send again: `UPDATE voluntario_email SET estado = 'pendente' WHERE email_fila_id = ...` |
 | `falhou` | `erro` says why. `endereco_recusado`: that address does not exist |
 | `bloqueado` | the address is not on this server's list. Right on a test server, wrong in production |
@@ -2483,7 +2656,7 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
 | the campaigns of a program | `analiseInscricoes->campanhas($programa, $user)` |
-| the campaign in numbers: invited, signed up, e-mails, the queue | `analiseInscricoes->resumo($campanhaId, $user)`. `fila.atrasado_desde` more than some minutes old means that the sending command stopped |
+| the campaign in numbers: invited, signed up, e-mails, the queue | `analiseInscricoes->resumo($campanhaId, $user)`. `fila.servico` says whether the e-mails are leaving |
 | who signed up: list and filters | `analiseInscricoes->listar($campanhaId, $filtros, $user, $pagina)` |
 | their e-mails and phones, for a spreadsheet | `analiseInscricoes->contatos($campanhaId, $filtros, $user, $finalidade)`: the whole filtered list, not one page. Each person read is written down, so call it only when the file is made |
 | where one person signed up | `analiseInscricoes->daPessoa($pessoaId, $programa, $user)` |

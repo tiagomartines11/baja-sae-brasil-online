@@ -10,6 +10,7 @@ use Baja\Auth\PhpbbUsernames;
 use Baja\Model\User;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Permission\Permission;
+use Baja\Voluntario\Email\EstadoServico;
 use Baja\Voluntario\EstadoCadastro;
 use Baja\Voluntario\Servicos;
 
@@ -205,6 +206,19 @@ final class HrArea
             throw ApiError::invalidFields([$field => $value === '' ? $whenBlank : "Use até $longest caracteres."]);
         }
         return $value;
+    }
+
+    /**
+     * Whether the e-mails are leaving, for the pages that send some.
+     *
+     * @param array{situacao: string, desde: ?string} $state of EstadoServico::ler()
+     */
+    public static function emailService(array $state): array
+    {
+        return [
+            'state' => [EstadoServico::FUNCIONANDO => 'working', EstadoServico::PARADO => 'stopped', EstadoServico::RECUSADO => 'refused'][$state['situacao']],
+            'since' => VolunteerArea::moment($state['desde']),
+        ];
     }
 
     /** @return array<string, mixed>|null */

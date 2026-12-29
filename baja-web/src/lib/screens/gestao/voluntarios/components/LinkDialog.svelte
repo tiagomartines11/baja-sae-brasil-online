@@ -10,7 +10,7 @@
 	const send = async () => void (await session.send('POST', `${API}/round/allocation/include/link?prog=${program}`, { round, person: person.id, email: email.trim() }));
 </script>
 
-<ConfirmDialog title="Mandar de novo o link do cadastro?" confirmLabel="Mandar o link" confirm={send} errorLines={3} receipt="O link sai em alguns minutos." {onclose}>
+<ConfirmDialog title="Mandar de novo o link do cadastro?" confirmLabel="Mandar o link" confirm={send} errorLines={3} receipt="O link sai em instantes." {onclose}>
 	<p>{firstName(person.name)} recebe outro link por e-mail. O anterior deixa de funcionar.</p>
 	<label><span>O e-mail foi digitado errado? Escreva o certo. Se não, deixe vazio.</span><input class="input" type="email" autocomplete="off" maxlength="200" bind:value={email} /></label>
 </ConfirmDialog>

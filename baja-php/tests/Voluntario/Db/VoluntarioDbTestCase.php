@@ -202,6 +202,7 @@ abstract class VoluntarioDbTestCase extends RbacDbTestCase
             $this->banco->executar("DELETE FROM $lista WHERE $doPrograma");
         }
         $this->banco->executar("DELETE FROM voluntario_remetente WHERE programa_id = 'ZZEXEMPLO'");
+        $this->banco->executar('DELETE FROM voluntario_email_servico'); // A service that is running writes it again in seconds.
         $this->banco->executar("DELETE FROM voluntario_retencao WHERE atualizado_em >= '2099-01-01'");
         $this->banco->executar("DELETE FROM evento WHERE evento_id = '96ZX'");
         foreach (['atividade_catalogo', 'comite'] as $arvore) {

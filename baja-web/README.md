@@ -269,7 +269,7 @@ volunteer: the server says which cards and which fields somebody has.
 
 To try them, `stack.sh volunteers` fills the test stack with made-up people. They
 are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
-`vol-novo-computador`, password `123456`. `stack.sh emails` sends the e-mails that
+`vol-novo-computador`, password `123456`. `stack.sh emails` sends at once the e-mails that
 wait in the queue and shows them, with their links.
 
 ## HR's pages about the volunteers

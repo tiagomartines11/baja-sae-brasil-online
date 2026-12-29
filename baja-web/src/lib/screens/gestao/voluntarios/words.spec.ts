@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseEvent, comparedLine, eventState, factLine, historyLine, isQueueStuck, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, type RegistrationItem } from './words.ts';
+import { chooseEvent, comparedLine, eventState, factLine, historyLine, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, type RegistrationItem } from './words.ts';
 
 // The lines HR reads about a person. A wrong word here could decide against
 // somebody, so the unusual cases are the ones tested.
@@ -57,15 +57,6 @@ describe('an event', () => {
 		expect(eventState(event, new Date('2099-01-10T12:00:00-03:00'))).toBe('Inscrições abertas até 20/01 às 23:59');
 		expect(eventState(event, new Date('2099-01-21T00:00:00-03:00'))).toBe('As inscrições fecharam em 20/01 às 23:59');
 		expect(eventState({ ...event, state: 'rascunho' }, new Date('2099-01-10T12:00:00-03:00'))).toBe('Ainda em preparação');
-	});
-
-	// A thousand invitations take almost an hour to leave, so an hour is
-	// normal. Four hours late means that nothing is leaving.
-	it('warns when the e-mails stopped, and not before', () => {
-		const queue = { waiting: 3, late_since: '2099-01-10T12:00:00-03:00' };
-		expect(isQueueStuck(queue, new Date('2099-01-10T13:00:00-03:00'))).toBe(false);
-		expect(isQueueStuck(queue, new Date('2099-01-10T16:00:00-03:00'))).toBe(true);
-		expect(isQueueStuck({ waiting: 3, late_since: null }, new Date('2099-01-10T13:00:00-03:00'))).toBe(false);
 	});
 });
 

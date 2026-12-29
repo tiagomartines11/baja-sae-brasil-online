@@ -6,6 +6,7 @@ namespace Baja\Voluntario\Cli;
 use Baja\Pessoa\Recusado;
 use Baja\Voluntario\Email\Carteiro;
 use Baja\Voluntario\Email\CarteiroSmtp;
+use Baja\Voluntario\Email\EstadoServico;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\Servicos;
 
@@ -25,12 +26,15 @@ final class EmailsComando extends Comando
     protected function uso(): string
     {
         return <<<'TXT'
-            Uso: php scripts/voluntarios-emails.php --enviar [--maximo=100] [--por-minuto=20]
+            Uso: php scripts/voluntarios-emails.php --enviar [--maximo=100] [--por-minuto=20] [--sem-espera]
                  php scripts/voluntarios-emails.php --situacao
                  php scripts/voluntarios-emails.php --previa=<e-mail> --programa=<código> [--campanha=<código>]
 
-              --enviar    manda os e-mails que estão na fila (comando agendado)
-              --situacao  mostra quantos há em cada situação, sem mandar nada
+              --enviar    manda os e-mails que estão na fila, e termina. Só com o serviço
+                          email-worker parado: é ele que manda, em segundos
+              --sem-espera  com --enviar: sem os 30 segundos dos avisos de atividade
+              --situacao  diz se o serviço está funcionando e quantos e-mails há em cada
+                          situação, sem mandar nada
               --previa    mostra um e-mail como ele chega, com dados inventados. Com --campanha, o texto dela
 
             TXT;
@@ -38,7 +42,7 @@ final class EmailsComando extends Comando
 
     protected function opcoes(): array
     {
-        return ['enviar' => false, 'maximo' => true, 'por-minuto' => true, 'situacao' => false, 'previa' => true, 'programa' => true, 'campanha' => true];
+        return ['enviar' => false, 'maximo' => true, 'por-minuto' => true, 'sem-espera' => false, 'situacao' => false, 'previa' => true, 'programa' => true, 'campanha' => true];
     }
 
     protected function aoFalhar(): string
@@ -56,6 +60,7 @@ final class EmailsComando extends Comando
             return self::OK;
         }
         if (isset($o['situacao'])) {
+            $this->dizer(self::servico($this->s->estadoEmails->ler()));
             $this->mostrar('Na fila, ao todo:', $this->s->fila->contagem());
             return self::OK;
         }
@@ -63,13 +68,27 @@ final class EmailsComando extends Comando
             $this->dizer($this->uso());
             return self::USO;
         }
-        $c = $this->s->fila->enviar($this->carteiro, (int) ($o['maximo'] ?? 100), (int) ($o['por-minuto'] ?? 20), $this->dormir);
+        if (isset($o['sem-espera'])) {
+            $this->s->fila->semEspera();
+        }
+        $c = $this->s->despacho->enviar($this->carteiro, (int) ($o['maximo'] ?? 100), (int) ($o['por-minuto'] ?? 20), $this->dormir);
         if ($c === null) {
-            $this->dizer("Outra execução ainda está enviando. Nada a fazer.\n");
+            $this->dizer("O serviço email-worker, ou outra execução, já está enviando. Nada a fazer.\n");
             return self::OK;
         }
         $this->mostrar(array_sum($c) === 0 ? 'Nada para enviar.' : 'Nesta execução:', array_filter($c));
         return $c['falhou'] + $c['incerto'] > 0 || ($c['pendente'] > 0 && $c['enviado'] === 0) ? self::FALHOU : self::OK;
+    }
+
+    /** @param array{situacao: string, desde: ?string} $estado */
+    private static function servico(array $estado): string
+    {
+        $desde = $estado['desde'] === null ? '' : ' desde ' . date('d/m/Y H:i', strtotime($estado['desde']));
+        return match ($estado['situacao']) {
+            EstadoServico::FUNCIONANDO => "Serviço de e-mails: funcionando.\n",
+            EstadoServico::RECUSADO => "Serviço de e-mails: funcionando, mas o servidor de e-mail recusa tudo$desde.\n",
+            default => 'Serviço de e-mails: PARADO' . ($desde === '' ? ' (nunca foi ligado aqui)' : $desde) . ".\n",
+        };
     }
 
     private function mostrar(string $titulo, array $contagem): void

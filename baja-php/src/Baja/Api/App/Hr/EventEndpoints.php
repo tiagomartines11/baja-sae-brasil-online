@@ -106,7 +106,7 @@ final class EventEndpoints
         return self::eventItem($campaign) + [
             'invited' => $summary['convidadas'], 'signed_up' => $summary['inscritas'], 'withdrew' => $summary['canceladas'], 'started' => $summary['em_rascunho'], 'only_imported' => $summary['so_importadas'], 'out_of_audience' => $summary['fora_do_publico'],
             'emails' => $emails,
-            'queue' => ['waiting' => $summary['fila']['pendente'], 'late_since' => VolunteerArea::moment($summary['fila']['atrasado_desde'])],
+            'queue' => ['waiting' => $summary['fila']['pendente'], 'service' => HrArea::emailService($summary['fila']['servico'])],
         ];
     }
 

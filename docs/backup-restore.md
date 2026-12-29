@@ -54,6 +54,7 @@ instead. `scripts/backup-run.sh` adds it by itself whenever `ENV` is not
 | Verify | 05:30 Tuesdays | host cron → `scripts/verify-run.sh` | `KUMA_PUSH_URL_VERIFY` |
 | Prune | daily | Google Apps Script | `KUMA_PUSH_URL_PRUNE` |
 | Notifications leave (not a backup: [notificacoes.md](notificacoes.md#when-the-monitor-alerts)) | about every minute | the `push-worker` container | `KUMA_PUSH_URL_PUSH` |
+| Volunteer e-mails leave (not a backup: [voluntarios.md](voluntarios.md#when-something-is-wrong)) | about every minute | the `email-worker` container | `KUMA_PUSH_URL_EMAIL` |
 | Secondary copy (optional) | whatever its operator chooses | outside the VPS, read-only account | a check that does not run on the same machine — see [Secondary copies](#secondary-copies) |
 
 Each nightly run produces **one artifact per database, one per file set,
@@ -352,6 +353,14 @@ tail -1 baja_resultados.sql        # must be: -- Dump completed on ...
 
 ### 4. Import
 
+**For `baja_resultados`, first stop the service that sends the volunteers'
+e-mails.** It looks at the queue every two seconds, and would at once send again
+what was waiting when the backup was made. Step 8 starts it again:
+
+```
+docker compose stop email-worker
+```
+
 **Importing an artifact DROPS the database it was taken from, then
 recreates it from the backup.** Everything in that database when you
 import, including whatever was written since the backup, is gone.
@@ -462,13 +471,15 @@ that succeeded and mangled every accented name.
 
 ### 8. Volunteers: e-mails and dietary restrictions — **only for `baja_resultados`**
 
-**First, before the scheduled commands run again**, stop the e-mails that were
-waiting when the backup was made. Most have been sent since then, and would go
-out a second time:
+The e-mail service has been stopped since step 4. **Before it starts again**,
+stop the e-mails that were waiting when the backup was made. Most have been sent
+since then, and would go out a second time:
 
 ```sql
-UPDATE voluntario_email SET estado = 'incerto', erro = 'restauracao' WHERE estado = 'pendente';
+UPDATE voluntario_email SET estado = 'incerto', erro = 'restauracao' WHERE estado IN ('pendente', 'enviando');
 ```
+
+Then start it: `docker compose up -d --no-deps email-worker`.
 
 Who signed up, changed an answer or asked not to be invited after the backup
 has to do it again. Do not run the invitation command before telling HR this:

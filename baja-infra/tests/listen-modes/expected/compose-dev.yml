@@ -149,6 +149,49 @@ services:
     networks:
       baja: null
     restart: unless-stopped
+  email-worker:
+    cpus: 0.25
+    container_name: baja-email-worker
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - php
+      - scripts/email-worker.php
+    environment:
+      BAJA_DOMAIN: baja.local
+      ENV: dev
+      KUMA_PUSH_URL_EMAIL: ""
+      LISTEN_MODE: listen-http
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_PASS: devresultados
+      PHPBB_DB_USER: resultados
+      SMTP_FROM_EMAIL: certificados@baja.local
+      SMTP_FROM_NAME: SAE BRASIL - Certificados
+      SMTP_HOST: mailpit
+      SMTP_PASS: ""
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: none
+      SMTP_USER: ""
+      TZ: America/Sao_Paulo
+      VOLUNTARIO_EMAIL_PERMITIDOS: ""
+      VOLUNTARIO_EMAIL_POR_MINUTO: "60"
+    image: baja-app:latest
+    mem_limit: "134217728"
+    networks:
+      baja: null
+    restart: unless-stopped
+    stop_grace_period: 45s
+    stop_signal: SIGTERM
+    user: www-data
+    volumes:
+      - type: bind
+        source: /repo/baja-php
+        target: /var/www/html
+        read_only: true
+        bind: {}
+    working_dir: /var/www/html
   erasure-log:
     profiles:
       - tools

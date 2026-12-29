@@ -199,7 +199,7 @@ final class Inclusoes
             if ($email !== null) {
                 $this->corrigirEmail($registros, $email, $autor);
             } elseif ($naFila) {
-                throw new Recusado(Recusado::ESTADO, 'O link já está na fila, e sai em alguns minutos.');
+                throw new Recusado(Recusado::ESTADO, 'O link já está na fila, e sai em instantes.');
             }
             $this->registro->feito('inclusao.reenviar', Quem::usuario($autor->getUserId()), fn() => $this->links->cancelarDe($registros, Links::INCLUSAO), fn() => [['alvo' => self::alvo($r), 'pessoa' => $registros[0]]]);
             if (!$naFila) { // One that waits goes to the address there is when it leaves.
@@ -509,7 +509,7 @@ final class Inclusoes
             return;
         }
         $mudanca = $this->banco->valor('SELECT MAX(mudanca_id) FROM voluntario_candidatura_mudanca WHERE candidatura_id = ?', [$candidaturaId]);
-        $this->fila->colocar("chamada:$mudanca", Modelos::RESULTADO_SELECIONADO, (string) $r['programa_id'], $pessoaId, ['campanha_id' => (int) $r['campanha_id'], 'candidatura_id' => $candidaturaId]);
+        $this->fila->colocar("chamada:$mudanca", Modelos::RESULTADO_SELECIONADO, (string) $r['programa_id'], $pessoaId, ['campanha_id' => (int) $r['campanha_id'], 'candidatura_id' => $candidaturaId, 'prioridade' => Fila::URGENTE]);
     }
 
     private function mandarLink(array $r, int $pessoaId, int $candidaturaId): void

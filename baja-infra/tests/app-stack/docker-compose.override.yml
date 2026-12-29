@@ -57,6 +57,14 @@ services:
       - ../baja-php:/var/www/html:ro
     networks:
       - baja
+  # Off, unless somebody asks (`stack.sh email-worker`): a test that looks at
+  # what waits in the queue would find it gone.
+  email-worker:
+    container_name: !reset null
+    image: ${COMPOSE_PROJECT_NAME}-app
+    environment:
+      VOLUNTARIO_EMAIL_PERMITIDOS: "@exemplo.invalid"
+      VOLUNTARIO_EMAIL_POR_MINUTO: "600"
   baja-web:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-web

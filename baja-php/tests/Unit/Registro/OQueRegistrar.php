@@ -71,6 +71,7 @@ final class OQueRegistrar
     /** Tables that nobody "changes". */
     public const NAO_PRECISA = [
         'voluntario_email' => 'the queue: the system writes it, and each e-mail has its own state and times',
+        'voluntario_email_servico' => 'whether the service that sends is running: it says so every few seconds',
         'voluntario_lembrete' => 'the reminders already sent, so that none goes twice',
         'pessoa_link' => 'one-time links: each has when it was made, used and cancelled, and what using it did is recorded',
         'pessoa_email_pendente' => 'an address not proved yet. When it is, that is recorded',

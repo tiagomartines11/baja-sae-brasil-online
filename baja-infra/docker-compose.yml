@@ -259,6 +259,54 @@ services:
     networks:
       - baja
 
+  # Sends the volunteer e-mails that the site puts in a queue in MySQL, within
+  # seconds (docs/voluntarios.md, "Runbook: the e-mail service"). The baja-app
+  # image and code, another program, with a small and fixed share of the server.
+  email-worker:
+    image: baja-app:latest
+    container_name: baja-email-worker
+    restart: unless-stopped
+    working_dir: /var/www/html
+    # Not the image's entrypoint, which writes into the tree.
+    entrypoint: ["php", "scripts/email-worker.php"]
+    user: www-data
+    cpus: 0.25
+    mem_limit: 128m
+    # Time to finish the message that is on its way: a mail server may take 15 s
+    # to answer each of its questions. Killed before that, nobody knows whether
+    # the message went.
+    stop_grace_period: 45s
+    # The image is php-fpm's, which asks to be stopped with another signal. This
+    # program would not hear that one, and would be killed.
+    stop_signal: SIGTERM
+    environment:
+      TZ: America/Sao_Paulo
+      ENV: ${ENV}
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_USER: resultados
+      PHPBB_DB_PASS: ${MYSQL_RESULTADOS_PASSWORD}
+      # What the links in the messages begin with, as in baja-app.
+      BAJA_DOMAIN: ${BAJA_DOMAIN}
+      LISTEN_MODE: ${LISTEN_MODE}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_SECURITY: ${SMTP_SECURITY}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME}
+      VOLUNTARIO_EMAIL_PERMITIDOS: ${VOLUNTARIO_EMAIL_PERMITIDOS:-}
+      # Unset: nothing is sent.
+      VOLUNTARIO_EMAIL_POR_MINUTO: ${VOLUNTARIO_EMAIL_POR_MINUTO:-}
+      KUMA_PUSH_URL_EMAIL: ${KUMA_PUSH_URL_EMAIL:-}
+    volumes:
+      - ${BAJA_APP_PATH:-../baja-php}:/var/www/html:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - baja
+
   # Only baja-app talks to this; no port is published.
   tts:
     build:
