@@ -10,14 +10,14 @@ use Baja\Voluntario\Servicos;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Deleting an event, a prova or a queue that the volunteers use, through the
- * real pages (BAJAAPP-119).
+ * Deleting an event or a prova that the volunteers use, through the real
+ * pages (BAJAAPP-119). A queue is deleted in the app: Fila/Db/ApiTest.
  *
  * MySQL has always refused it. Before, the admin saw a database error. Now
  * the page opens again and says what uses it.
  *
  * THE MADE-UP WORLD: a volunteer round linked to the event 96BR, with one
- * activity on the prova ZZA and another on queue 1. Prova ZZB, queue 2 and
+ * activity on the prova ZZA and another on queue 1. Prova ZZB and
  * the event 96SE have no volunteers: deleting those still works, and is
  * tested in ProvaPageTest and EventoPageTest.
  */
@@ -87,16 +87,5 @@ final class PlaceInUsePageTest extends RbacPageTestCase
 
         $this->assertExplained($page, 'Esta prova não pode ser apagada', 'atividade "zz-seguranca" da rodada "Presencial"');
         $this->assertSame(1, (int) $this->value('SELECT COUNT(*) FROM prova WHERE evento_id = ? AND prova_id = ?', ['96BR', 'ZZA']));
-    }
-
-    /** Queue 1 is in use and stays; queue 2 is not, and goes. */
-    public function testAQueueInUse(): void
-    {
-        $page = $this->submitAs('admin', '96BR', 'fila.php', ['evento' => '96BR', 'id' => '1'], ['act' => 'Deletar Fila']);
-        $this->assertExplained($page, 'Esta fila não pode ser apagada', 'atividade "zz-portaria" da rodada "Presencial"');
-
-        $free = $this->submitAs('admin', '96BR', 'fila.php', ['evento' => '96BR', 'id' => '2'], ['act' => 'Deletar Fila']);
-        $this->assertSame(302, $free['status']);
-        $this->assertSame(['1'], array_map('strval', $this->banco->coluna('SELECT fila_id FROM fila WHERE evento_id = ?', ['96BR'])));
     }
 }

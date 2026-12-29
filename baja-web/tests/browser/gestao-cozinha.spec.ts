@@ -129,8 +129,12 @@ test('without a connection, or when the browser refuses, nothing says that it wa
 	await dialog.getByRole('button', { name: 'Tentar de novo' }).click();
 	await expect(dialog.getByRole('textbox')).toHaveValue(/Vegana: 1/);
 
-	// A browser that lets nobody copy: the text is selected, to be copied by hand.
-	await page.evaluate(() => { document.execCommand = () => false; });
+	// A browser that lets nobody copy, neither the new way nor the old one:
+	// the text is selected, to be copied by hand.
+	await page.evaluate(() => {
+		navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+		document.execCommand = () => false;
+	});
 	await copy.click();
 	await expect(dialog.getByRole('alert')).toHaveText('O navegador não deixou copiar. O texto está selecionado: copie por ele.');
 	expect(await dialog.getByRole('textbox').evaluate((box: HTMLTextAreaElement) => box.selectionEnd - box.selectionStart)).toBeGreaterThan(100);

@@ -3,8 +3,8 @@
 
 	From left to right: the logo, the site's sections, the menu button and, on a
 	site with login, who is logged in. On a narrow screen the sections do not fit
-	and move into the menu (SiteMenu.svelte), which also holds the choice of
-	colour theme.
+	and move into the menu (SiteMenu.svelte), which also holds a few links that
+	are never in the bar and the choice of colour theme.
 
 	It knows nothing about logins: a site that has one hands in the two pieces
 	that show it (src/routes/+layout.svelte). So a site without login does not
@@ -43,6 +43,7 @@
 		location = window.location;
 	});
 	const links = $derived(siteLinks(site.sections, location));
+	const menuLinks = $derived(siteLinks(site.menuLinks, location));
 
 	const logoStyle = `width: ${site.logo.width}px; --logo-dark: url('${site.logo.dark}'); --logo-light: url('${site.logo.light}')`;
 </script>
@@ -56,7 +57,7 @@
 			<span class="logo" style={logoStyle}></span>
 		</a>
 
-		<nav class="sections" aria-label="Seções">
+		<nav class="sections" class:beside-account={account !== undefined} aria-label="Seções">
 			{#each links as link (link.label)}
 				<a
 					href={link.address}
@@ -69,7 +70,7 @@
 		</nav>
 
 		<div class="bar-end" class:with-account={account !== undefined}>
-			<SiteMenu {links} {currentPath} account={menuAccount} />
+			<SiteMenu {links} {menuLinks} {currentPath} account={menuAccount} />
 			{@render account?.()}
 		</div>
 	</div>
@@ -115,15 +116,21 @@
 		background-image: var(--logo-light);
 	}
 
-	/* The sections. Hidden on a narrow screen, where the menu lists them. */
+	/* The sections. Hidden on a narrow screen, where the menu lists them. The
+	   account takes room too, so beside it they need a wider one. */
 	.sections {
 		display: none;
+		align-self: stretch;
+		gap: var(--space-1);
 	}
 	@media (min-width: 720px) {
+		.sections:not(.beside-account) {
+			display: flex;
+		}
+	}
+	@media (min-width: 840px) {
 		.sections {
 			display: flex;
-			align-self: stretch;
-			gap: var(--space-1);
 		}
 	}
 	.sections a {
@@ -157,11 +164,16 @@
 	   A busy browser may draw the bar before it has read the last of the
 	   two: without this, the button would then jump to the left. */
 	.with-account {
-		width: calc(44px + var(--space-2) + 104px);
+		--account-width: 104px;
+		width: calc(44px + var(--space-2) + var(--account-width));
 	}
-	@media (min-width: 720px) {
+	/* 240px, or what the sections leave on a window under 904px: 176px on the
+	   narrowest one. It follows the window and never the name, so nothing moves
+	   when the name arrives. A longer list of sections needs another number;
+	   the browser tests measure whether the bar fits. */
+	@media (min-width: 840px) {
 		.with-account {
-			width: calc(44px + var(--space-2) + 240px);
+			--account-width: min(240px, 100vw - 664px);
 		}
 	}
 

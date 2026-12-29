@@ -474,7 +474,8 @@ final class Itens
             ?? throw new Recusado(Recusado::NAO_EXISTE, 'Parte do evento não encontrada.');
     }
 
-    private static function momento(string $texto): bool
+    /** A moment as it is stored: AAAA-MM-DD HH:MM:SS. */
+    public static function momento(string $texto): bool
     {
         $lido = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $texto);
         return $lido !== false && $lido->format('Y-m-d H:i:s') === $texto;

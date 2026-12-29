@@ -92,6 +92,39 @@
             <directory>tests/Prova/Db</directory>
         </testsuite>
         <!--
+          The queues (BAJAAPP-149, docs/filas.md): every rule of who gets a
+          number and what a manager may do, many people at the same instant,
+          the notifications, the settings, the migration there and back, and
+          the past queues of the dev seed. Writes a made-up event, so it needs
+          BAJA_TEST_DB set to 1 and the app's database variables; skipped
+          without them. MySQL only.
+        -->
+        <testsuite name="fila-db">
+            <directory>tests/Fila/Db</directory>
+        </testsuite>
+        <!--
+          The phone notifications (BAJAAPP-153, docs/notificacoes.md): who
+          receives what, the queue of messages and the worker, what keeps
+          staging quiet, and what is cleaned. It starts a push service of its
+          own on this machine. Writes made-up events and phones, so it needs
+          BAJA_TEST_DB set to 1 and the app's database variables; skipped
+          without them. Stop the push-worker container first.
+        -->
+        <testsuite name="push-db">
+            <directory>tests/Push/Db</directory>
+        </testsuite>
+        <!--
+          The permanent teams (BAJAAPP-13, docs/equipes.md): the rules of the
+          registry, who may change what, the import run twice, the migrations
+          there and back, and every result of the dev seed the same with every
+          car linked. Writes made-up schools, teams and links and removes
+          them, so it needs BAJA_TEST_DB set to 1 and the app's database
+          variables; skipped without them. MySQL only.
+        -->
+        <testsuite name="equipes-db">
+            <directory>tests/Equipes/Db</directory>
+        </testsuite>
+        <!--
           The public results API (docs/results-api.md) on the dev seed: every
           table equals the results builder's public one, spoilers included;
           the tournament and the lap-counted prova are well formed; unknown

@@ -47,13 +47,6 @@ abstract class RbacPageTestCase extends RbacDbTestCase
         return $this->submitForm($event, $page, 'zzrbac_' . $user, $query, $fields + ['_csrf' => self::formToken()]);
     }
 
-    /** The same, for a page of the queue site (fila/). */
-    protected function submitToQueuePageAs(string $user, string $page, array $fields): array
-    {
-        $this->user($user);
-        return $this->runPage(['dir' => 'fila', 'page' => $page, 'username' => 'zzrbac_' . $user, 'event' => '96BR', 'get' => [], 'post' => $fields]);
-    }
-
     /** One value from the database. */
     protected function value(string $sql, array $params = []): mixed
     {

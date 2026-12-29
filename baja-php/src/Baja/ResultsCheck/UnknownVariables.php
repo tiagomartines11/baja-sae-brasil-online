@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\ResultsCheck;
 
 use Baja\Contagem\Engine\PublishedValues;
+use Baja\Formula\FormulaOrder;
 use Baja\Formula\SafeEngine;
 use Baja\Model\Input;
 use Baja\Model\Prova;
@@ -30,12 +31,14 @@ use Throwable;
  *              min_max: those and the vars; posicoes (valor, desempate):
  *              those and the min_max; pontos: those, the min_max
  *              variables, the prova's totals ($Xmax, $Xmin, $Xcom, $Xcount,
- *              $Xsum, $Xavg), the posicoes names (BAJAAPP-102) and the
- *              pontos before it in alphabetical order, which is the order
- *              they are worked out
+ *              $Xsum, $Xavg) and the posicoes names (BAJAAPP-102). And, in
+ *              vars, min_max and pontos, the others of the same group: a
+ *              formula is worked out after those it uses (BAJAAPP-128,
+ *              Formula\FormulaOrder), but for its own name, a circle
+ *              ($A uses $B, $B uses $A) and a formula that cannot be read
  *
- * A variable that exists only LATER (a column further right, a pontos that
- * comes after in alphabetical order) is said to be so: it is still empty
+ * A variable that exists only LATER (a column further right, a formula of
+ * the same circle, a total in a var) is said to be so: it is still empty
  * when this formula runs. A formula the parser cannot read is left out;
  * its error is reported already.
  */
@@ -77,12 +80,12 @@ final class UnknownVariables
                     $seen = true;
                 }
                 if ($seen && $slot->path[0] !== 'tiebreak') {
-                    $later[$key] = true;
+                    $later[$key] = ['reason' => 'column'];
                 } else {
                     $known[$key] = true;
                 }
             }
-            array_push($findings, ...self::findings($slot, $known, $later, 'is a column at or to the right of this one: columns are worked out left to right, so here it is still empty'));
+            array_push($findings, ...self::findings($slot, $known, $later));
         }
         return $findings;
     }
@@ -116,6 +119,60 @@ final class UnknownVariables
      */
     public static function ofProva(Prova $prova, iterable $inputs): array
     {
+        $findings = [];
+        foreach (self::placesOfProva($prova, $inputs) as [$slot, $known, $later]) {
+            array_push($findings, ...self::findings($slot, $known, $later));
+        }
+        return $findings;
+    }
+
+    /**
+     * The names each formula of a prova can use, for whoever is writing it:
+     * the same this check calls known.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{path: list<string|int>, names: list<string>}> in the order of the config
+     */
+    public static function namesInProva(Prova $prova, iterable $inputs): array
+    {
+        return array_map(
+            static fn(array $place): array => ['path' => $place[0]->path, 'names' => array_map('strval', array_keys($place[1]))],
+            self::placesOfProva($prova, $inputs),
+        );
+    }
+
+    /**
+     * What each formula of a prova reads, and who gives it there: ['inputs']
+     * for a field, or the formula, as ['min_max', 'ACE'] for $ACE and for
+     * $ACEmax. The same name can be one thing in one formula and another in
+     * the next. What nothing gives is left out, and so is a formula that
+     * cannot be read.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{path: list<string|int>, reads: array<string, list<string>>}>
+     */
+    public static function readsInProva(Prova $prova, iterable $inputs): array
+    {
+        $formulas = [];
+        foreach (self::placesOfProva($prova, $inputs) as [$slot, , , $givers]) {
+            try {
+                $formulas[] = ['path' => $slot->path, 'reads' => array_intersect_key($givers, array_flip(SafeEngine::read($slot->formula)->variables))];
+            } catch (Throwable) {
+                continue;
+            }
+        }
+        return $formulas;
+    }
+
+    /**
+     * Every formula of a prova, with what is known where it is, what is
+     * still empty there, with the reason, and who gives what is known.
+     *
+     * @param iterable<Input> $inputs
+     * @return list<array{FormulaSlot, array<string, true>, array<string, string>, array<string, list<string>>}>
+     */
+    private static function placesOfProva(Prova $prova, iterable $inputs): array
+    {
         $params = $prova->getParams();
         if (!is_object($params)) {
             return [];
@@ -127,16 +184,30 @@ final class UnknownVariables
         $vars = self::keys($params->vars ?? null);
         $minMax = self::keys($params->min_max ?? null);
         $totals = self::keys($prova->getTotals());
+        $totalOf = [];
         foreach (array_keys($minMax) as $variable) {
             foreach (['max', 'min', 'com', 'count', 'sum', 'avg'] as $total) {
                 $totals[$variable . $total] = true;
+                $totalOf[$variable . $total] = ['min_max', (string)$variable];
             }
         }
         $positions = self::keys($params->posicoes ?? null);
-        $pontos = array_keys(self::keys($params->pontos ?? null));
-        sort($pontos, SORT_STRING);  // as ksort() in Input::updatePontos()
+        // As Input::updateVars() and updatePontos() work them out.
+        $orders = [
+            'vars' => FormulaOrder::of((array)($params->vars ?? [])),
+            'min_max' => FormulaOrder::of((array)($params->min_max ?? [])),
+            'pontos' => FormulaOrder::ofPontos((array)($params->pontos ?? [])),
+        ];
 
-        $findings = [];
+        // With the same name twice, the later stage is the one a formula reads:
+        // Input merges them in this order.
+        $givenBy = static fn(string $stage, array $names): array => array_combine(array_keys($names), array_map(static fn(string|int $name): array => [$stage, (string)$name], array_keys($names)));
+        $givers = ['vars' => array_fill_keys(array_keys($fields), ['inputs'])];
+        $givers['min_max'] = array_replace($givers['vars'], $givenBy('vars', $vars));
+        $givers['posicoes'] = array_replace($givers['min_max'], $givenBy('min_max', $minMax));
+        $givers['pontos'] = array_replace($givers['posicoes'], $givenBy('posicoes', $positions), $totalOf);
+
+        $places = [];
         foreach (FormulaSlot::ofProva($params) as $slot) {
             [$group, $name] = $slot->path;
             $known = match ($group) {
@@ -145,39 +216,52 @@ final class UnknownVariables
                 'posicoes' => $fields + $vars + $minMax,
                 default => $fields + $vars + $minMax + $totals + $positions,
             };
-            $later = [];
-            $why = '';
-            if ($group === 'pontos') {
-                $position = array_search((string)$name, $pontos, true);
-                foreach ($pontos as $at => $other) {
-                    if ($at < $position) {
-                        $known[$other] = true;
-                    } else {
-                        $later[$other] = true;
-                    }
-                }
-                $why = 'is a pontos at or after this one in alphabetical order, the order they are worked out, so here it is still empty';
-            } elseif ($group === 'vars') {
-                $later = $vars + $minMax;
-                $why = 'is a var or a min_max: a var only sees the input fields, so here it is empty';
-            } elseif ($group === 'posicoes') {
-                $later = $totals + $positions;
-                $why = 'is a Total or a posicoes: a posicoes formula only sees the input fields, the vars and the min_max, so here it is empty';
+            $ready = [];
+            if ($group === 'posicoes') {
+                $later = array_fill_keys(array_keys($totals + $positions), ['reason' => 'total']);
             } else {
-                $later = $minMax;
-                $why = 'is a min_max: they only see the input fields and the vars, so here it is still empty';
+                [$ready, $later] = self::sameGroup($orders[$group], $group, (string)$name);
+                $known += $ready;
+                if ($group === 'vars') {
+                    $later += array_fill_keys(array_keys($minMax), ['reason' => 'min_max']);
+                }
             }
-            array_push($findings, ...self::findings($slot, $known, $later, $why));
+            $places[] = [$slot, $known, $later, array_replace($givers[$group], $givenBy($group, $ready))];
         }
-        return $findings;
+        return $places;
+    }
+
+    /**
+     * The other formulas of the same group, for the formula $name: those it
+     * can use, and those still empty when it runs, with why (whyEmpty()).
+     *
+     * @return array{array<string, true>, array<string, array<string, mixed>>}
+     */
+    private static function sameGroup(FormulaOrder $order, string $group, string $name): array
+    {
+        // A var is given the vars it uses. The others are given all that was
+        // worked out before them.
+        $ready = $group === 'vars'
+            ? $order->uses($name)
+            : array_slice($order->names, 0, (int)array_search($name, $order->names, true));
+        $circle = $order->circleOf($name) ?? [];
+        $later = [];
+        foreach (array_diff($order->names, $ready) as $other) {
+            $later[$other] = match (true) {
+                $other === $name => ['reason' => 'itself'],
+                in_array($other, $circle, true) => ['reason' => 'circle', 'circle' => $circle],
+                default => ['reason' => 'unreadable', 'group' => $group],
+            };
+        }
+        return [array_fill_keys($ready, true), $later];
     }
 
     /**
      * @param array<string, true> $known
-     * @param array<string, true> $later
+     * @param array<string, array<string, mixed>> $later why each is still empty here
      * @return list<Finding>
      */
-    private static function findings(FormulaSlot $slot, array $known, array $later, string $laterWhy): array
+    private static function findings(FormulaSlot $slot, array $known, array $later): array
     {
         try {
             $variables = SafeEngine::read($slot->formula)->variables;
@@ -189,24 +273,52 @@ final class UnknownVariables
             if (isset($known[$variable])) {
                 continue;
             }
-            $detail = '$' . $variable . ' ' . (isset($later[$variable])
-                ? $laterWhy
-                : 'is given by nothing here, so it is empty for every team' . self::lookAlike($variable, $known));
-            $findings[] = new Finding(Finding::UNKNOWN_VARIABLE, $slot->where, $detail, $slot->formula, slot: $slot);
+            $facts = ['variable' => $variable] + ($later[$variable] ?? ['reason' => 'unknown', 'similar' => self::similar($variable, $known), 'closest' => self::closest($variable, $known)]);
+            $findings[] = new Finding(Finding::UNKNOWN_VARIABLE, $slot->where, '$' . $variable . ' ' . self::whyEmpty($facts), $slot->formula, slot: $slot, facts: $facts);
         }
         return $findings;
     }
 
-    /** " (there is $ACEMIN; names care about case)": a known name that differs only in case. */
-    private static function lookAlike(string $variable, array $known): string
+    /** @param array<string, mixed> $facts */
+    private static function whyEmpty(array $facts): string
     {
-        $close = [];
-        foreach (array_keys($known) as $name) {
-            if (strcasecmp((string)$name, $variable) === 0) {
-                $close[] = '$' . $name;
+        $names = static fn(array $list): string => implode(', ', array_map(static fn(string $name): string => '$' . $name, $list));
+        return match ($facts['reason']) {
+            'column' => 'is a column at or to the right of this one: columns are worked out left to right, so here it is still empty',
+            'total' => 'is a Total or a posicoes: a posicoes formula only sees the input fields, the vars and the min_max, so here it is empty',
+            'min_max' => 'is a min_max: they are worked out after the vars, so here it is empty',
+            'itself' => 'is this formula itself: it has no value yet while it is worked out, so here it is empty',
+            'circle' => 'and this formula need each other (' . $names($facts['circle']) . ' go round in a circle), so neither can be first, and here it is empty',
+            'unreadable' => 'is worked out after this one: a ' . $facts['group'] . ' formula that cannot be read keeps its old place, since nothing is known about what it uses, so here it is empty',
+            'unknown' => 'is given by nothing here, so it is empty for every team'
+                . ($facts['similar'] === [] ? '' : ' (there is ' . $names($facts['similar']) . '; names care about case)'),
+        };
+    }
+
+    /** @return list<string> the known names that differ from $variable only in case */
+    private static function similar(string $variable, array $known): array
+    {
+        return array_values(array_filter(array_map('strval', array_keys($known)), static fn(string $name): bool => strcasecmp($name, $variable) === 0));
+    }
+
+    /**
+     * The known name that was probably meant: the only one with the fewest
+     * letters to change, which must be few. $VELL is $VEL; but $T_7, with $T_1
+     * to $T_6, could be any of them, and so is none.
+     */
+    private static function closest(string $variable, array $known): ?string
+    {
+        $closest = null;
+        $fewest = min(max(1, intdiv(strlen($variable), 3)), strlen($variable) - 1) + 1;
+        foreach (array_map('strval', array_keys($known)) as $name) {
+            $changes = levenshtein(strtolower($variable), strtolower($name));
+            if ($changes < $fewest) {
+                [$closest, $fewest] = [$name, $changes];
+            } elseif ($changes === $fewest) {
+                $closest = null;
             }
         }
-        return $close === [] ? '' : ' (there is ' . implode(', ', $close) . '; names care about case)';
+        return $closest;
     }
 
     /**

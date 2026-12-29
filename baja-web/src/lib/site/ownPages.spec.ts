@@ -9,6 +9,8 @@ describe('ownPages', () => {
 	it('gives the caterer the kitchen, and nothing of HR', () => {
 		// Início said "não há nada aqui para você" to them.
 		expect(labels(['voluntario.read_kitchen'])).toEqual(['Lista da cozinha']);
+		// Who may read people's health data reads the same list, which has the allergies.
+		expect(labels(['voluntario.read_sensitive'])).toEqual(['Lista da cozinha']);
 	});
 
 	it('gives who leads an activity their page', () => {

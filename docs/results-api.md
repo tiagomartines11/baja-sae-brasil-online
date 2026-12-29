@@ -61,7 +61,7 @@ name (`/resultados/evento.php/x`) is a `404`.
 | Parameter | Pattern | Example |
 |---|---|---|
 | `evt` | 4 letters or digits | `26BR` |
-| `id` | `evt`, `_`, 1 to 3 letters or digits | `26BR_GER` |
+| `id` | `evt`, `_`, 1 to 3 letters or digits; in `fila.php`, the queue's number | `26BR_GER`, `2` |
 | `p` | 1 to 3 letters or digits | `END` |
 | `display` | exactly `1` | `1` |
 
@@ -93,6 +93,8 @@ name (`/resultados/evento.php/x`) is a `404`.
 | A results table | `/resultados/resultado.php?evt=26BR&id=26BR_GER` (`&display=1` for the HTML) |
 | A live race | `/resultados/corrida.php?evt=26BR&p=END` |
 | A tournament bracket | `/resultados/torneio.php?evt=26BR&id=26BR_SPR` |
+| The queues that are open or will open; all of an event's | `/resultados/filas.php`, `/resultados/filas.php?evt=26BR` |
+| A queue | `/resultados/fila.php?evt=26BR&id=2` |
 
 The examples below are real answers from the dev seed, with long lists cut
 (marked).
@@ -173,7 +175,11 @@ not finished, else 300 (see [Caching](#caching)).
     {"id": "EPN", "name": "Penalizações Enduro", "type": "rolling", "status": "final",
      "tournament": false, "lap_counted": false, "live_url": null}
   ],
-  "teams_url": "/resultados/equipes.php?evt=26BR"
+  "teams_url": "/resultados/equipes.php?evt=26BR",
+  "links": [
+    {"section": "almanac", "name": "Almanaque",
+     "address": "https://arquivos.saebrasil.org.br/2026/BajaNacional/AlmanaqueBajaSAE2026.pdf"}
+  ]
 }
 ```
 
@@ -187,6 +193,7 @@ not finished, else 300 (see [Caching](#caching)).
 | `status.spoilers_active` | spoilers hide some values right now; see [Spoilers](#spoilers) |
 | `resultados` | the event's menu, in menu order. `group` is the submenu it is under (null at the top level). `type`: `table` (fetch `url`, which is `resultado.php`) or `tournament` (`url` is `torneio.php`). `provas`: the provas it is made of |
 | `provas` | each prova of those resultados, once. `type`: `normal`, `rolling`, `tournament` or `laps`. `status`: `partial` while judges are still entering it, `final` once closed. `lap_counted` provas have a live race at `live_url` |
+| `links` | what the organisers put on [the event's page](evento.md), in its order; often empty. `section`: `regulation`, `bulletins`, `almanac`, `maps` or `other`. `name` is plain text: escape it. `address` is always `https://` |
 
 Only the menu's resultados are listed, as on the public site. A resultado
 the organisers left out of the menu still answers at its own URL, as the
@@ -229,6 +236,7 @@ public sees it. The API adds no rule of its own; the rules are
   "name": "Geral",
   "provas": ["AVF", "MAN", "TRA", "… 23 in all"],
   "spoilers_active": false,
+  "prova_state": null,
   "ranking": {"by": "Total", "order": "desc"},
   "columns": [
     {"header": "Pos", "kind": "position", "ranking": false},
@@ -267,6 +275,10 @@ That is with `&display=1`; without it each cell is only `{"raw": …}`.
 | Field | Meaning |
 |---|---|
 | `spoilers_active` | while true, columns with a spoiler value show it (`"SPOILERS"`, `"?"`) instead of the real one, and positions follow what is shown. See [Spoilers](#spoilers) |
+| `prova_state` | where the judges are with the prova, for a table made of exactly one (`26BR_END`); null for any other (`26BR_GER`). An example: `{"prova_id": "END", "status": "partial", "elapsed_ms": 5100000, "updated_at_ms": 1774702740000}` |
+| `prova_state.status` | `partial` while the judges are still entering it, `final` once closed, as in `evento.php` |
+| `prova_state.elapsed_ms` | time since the prova's start, when this answer was made (it may be a few seconds old, see [Caching](#caching)). Null when it has no start recorded, once it or the event is closed, and when the start is more than a day ago (copied from another event). For a race's own clock, with red flags and finish, use `corrida.php` |
+| `prova_state.updated_at_ms` | when the prova's data last changed. Null in old events |
 | `ranking` | what the table is ranked by (`by`, a column header or a formula variable) and `order`: `desc` highest first, `asc` lowest first (times). Null when the table ranks nobody |
 | `columns` | in the page's order. `kind`: `position` (the Pos column), `team_number`, `team`, `formula`, or `list` (several lines per cell). `ranking`: the column `ranking.by` names. A column with no title has `header: null` |
 | `rows` | **in position order**: ranked rows best first, then the rows with no position (by car number). A prova with several runs gives a team several rows. (The page lists rows in another order and lets the visitor sort.) |
@@ -369,11 +381,34 @@ never counted:
 | `pace` | the field's median lap over the last `window_s` seconds; `median_lap_ms` is null under eight laps |
 | `cars` | in standings order. `position` is null for a car with no lap yet |
 | `cars[].last_pass_ms`, `last_lap_ms`, `best_lap_ms` | the last official pass, the duration of the last lap, the best lap that counts for best lap |
-| `cars[].expected_lap_ms` | what the pace model expects of the car; null while the pace is unknown or the race is not running |
-| `cars[].status` | `running`, `late`, `stopped`, `in_pit`, `fueling`, `out`; `status_since_ms` for the four that have a start |
+| `cars[].expected_lap_ms` | what the pace model expects of the car; null while the pace is unknown, before the start, and once the car is `finished`. After the finish it stays as it was at the finish |
+| `cars[].status` | `running`, `late`, `stopped`, `in_pit`, `fueling`, `finished`, `out`; see [below](#car-status-through-a-race). `status_since_ms` for all but `running` and `out`, which have none |
 | `cars[].pit`, `fueling` | `inside` now and `since_ms`; `stops` completed, `total_ms` inside (a stay under way included), `last_ms` the last completed stay. `fueling` is null when the prova does not log the fueling station |
 | `best_lap`, `best_lap_history` | the race's best lap, and the last ten times it was beaten, oldest first |
 | `recent_stops` | the last ten entries and exits of the pit lane and fueling station, newest first: `area` (`pit`/`fueling`), `event` (`enter`/`exit`), `number`, `at_ms`; `inferred`, an exit a reviewer marked; `assumed`, an exit nobody logged that the count assumed |
+
+#### Car status through a race
+
+| Phase | `clock.state` | `cars[].status` |
+|---|---|---|
+| Before the start | `waiting` | `out`, every car |
+| Running or red flag | `running`, `red_flag` | `running`, `late`, `stopped`, `in_pit`, `fueling` |
+| After the finish, the car has not crossed yet | `finished` | the status it had at the finish. Nobody becomes late or stopped after it |
+| After the finish, the car's last pass counted | `finished` | `finished`, since that pass |
+
+`out` means **the race has not started**, never "this car is out of the
+race": nothing records a retirement, and a car that broke down is `stopped`,
+to the end and after it. Until December 2026 every car also became `out` at
+the finish; a consumer that hides `out` cars lost them all there.
+
+In a race set to count nothing after the finish, no other pass is expected:
+a car that was `running` is `finished` at the finish itself.
+
+If race control undoes the finish, statuses go back to what they would be
+without it, so `finished` is not final while the event is on.
+
+A car can be `in_pit` after the finish while `pit.inside` is false: the stay
+is closed at the finish so that its time stops growing.
 
 The field-pace history (`contagem_feed.php?…&ritmo=historico`) is not part
 of this API yet.
@@ -507,6 +542,35 @@ whatever the builder decides; a consumer should rely on
 what. Whether spoilers apply at all is the builder's rule too, and the
 seeds of a bracket follow it.
 
+## The queues
+
+`filas.php` gives `{"queues": [...]}` and `fila.php` one queue, whose heading is
+an entry of that list. What the states mean: [`filas.md`](filas.md).
+
+| Field | Meaning |
+|---|---|
+| `event` | `id`, `title`, `finished` |
+| `id`, `name` | the queue |
+| `open` | right now; `opens_at_ms` and `closes_at_ms` are when it will change by itself, or null |
+| `allows_swap`, `allows_multiple`, `calls_while_waiting`, `wait_seconds` | how it is set up |
+
+Only in `filas.php?evt=`, the list of one event:
+
+| Field | Meaning |
+|---|---|
+| `waiting_count` | how many cars are in line |
+| `at_door_count` | how many were called and are awaited at the door |
+
+Only in `fila.php`:
+
+| Field | Meaning |
+|---|---|
+| `server_time_ms` | when the answer was made. Add the `Age` header to count down |
+| `version` | goes up with every change; an answer with a lower one is older |
+| `called` | the last number called: `number`, `car`, `team`, `called_at_ms`. Null when none was |
+| `at_door` | the numbers awaited at the door, with `until_ms`, null when there is no limit |
+| `waiting` | the line, first to last: `number`, `car`, `team`. `team` is null when the car is no longer in the event |
+
 ## Caching
 
 Every successful answer is `Cache-Control: public, max-age=N, s-maxage=N`:
@@ -516,7 +580,7 @@ watching. The numbers are in `Baja\Api\Resultados\CachePolicy`:
 
 | Answer | N |
 |---|---|
-| `corrida.php` while the event is not finished | 2 |
+| `corrida.php`, `fila.php` while the event is not finished | 2 |
 | everything else while the event is not finished | 5 |
 | everything once the event is finished | 300 |
 
@@ -540,7 +604,8 @@ An answer depends only on its path and documented parameters: no session
 
 ## Rate limits
 
-Per client and per endpoint, **120 requests a minute** (sliding window;
+Per client and per endpoint, **120 requests a minute** (9000 in `fila.php`,
+because a venue's phones share one address; sliding window;
 `Baja\Api\RateLimiter::LIMIT_RESULTADOS`, next to the API's other limits):
 polling each endpoint once a second, all six at once, fits with room for
 retries. Past it, `429`:

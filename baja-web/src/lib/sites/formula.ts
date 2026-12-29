@@ -8,10 +8,15 @@ export const site: SiteSettings = {
 	program: 'FORMULA',
 	pages: 'results',
 	resultsPath: '/',
+	queuePath: '/ir/fila',
 	sections: [
 		{ label: 'Resultados', address: '/' },
 		// Its forum has an address of another shape in each environment, so nginx sends the visitor there.
 		{ label: 'Fórum', address: '/ir/forum' }
+	],
+	menuLinks: [
+		{ label: 'Evento', address: '/evento' },
+		{ label: 'Relógio Oficial', address: '/relogio' }
 	],
 	productionDomain: 'fsaebrasil.net',
 

@@ -42,7 +42,7 @@ final class AcessoRodada
     public static function ler(Banco $banco, int $rodadaId, bool $travar = false): ?array
     {
         return $banco->linha(
-            'SELECT r.*, c.programa_id, c.codigo AS campanha, c.nome AS campanha_nome FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = ?' . ($travar ? ' FOR UPDATE' : ''),
+            'SELECT r.*, c.programa_id, c.codigo AS campanha, c.nome AS campanha_nome, c.estado AS campanha_estado FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = ?' . ($travar ? ' FOR UPDATE' : ''),
             [$rodadaId]
         );
     }

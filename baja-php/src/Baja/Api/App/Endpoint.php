@@ -29,10 +29,12 @@ final class Endpoint
      *        the address, as in Baja\Api\Resultados\Query::parse(). Never
      *        personal data: addresses end up in logs and in the history.
      * @param ?StricterLimit $limit on top of the limits every endpoint has
-     * @param bool $savesWithoutLogin it saves for somebody not logged in. Only
-     *        when the body carries its own proof, such as the secret of a link
-     *        we e-mailed. The login is then not even looked at, so another
-     *        site gains nothing from the browser's cookie (SavingRules).
+     * @param bool $withoutLogin it never looks at who is logged in, so another
+     *        site gains nothing from the browser's cookie (SavingRules). What
+     *        it saves must be proved by a secret in the body: that of a link
+     *        we e-mailed, or a phone's address for notifications. One that
+     *        only loads gives everybody the same answer. It must have a limit
+     *        of its own.
      * @param bool $isPicture a list asks for many of them at once, so they have
      *        a count of their own (Limits::USER_PICTURES)
      */
@@ -44,7 +46,7 @@ final class Endpoint
         public readonly ?Place $place = null,
         public readonly array $query = [],
         public readonly ?StricterLimit $limit = null,
-        public readonly bool $savesWithoutLogin = false,
+        public readonly bool $withoutLogin = false,
         public readonly bool $isPicture = false,
     ) {
         if ($method !== 'GET' && !in_array($method, self::SAVING_METHODS, true)) {
@@ -60,8 +62,8 @@ final class Endpoint
         if ($isPicture && $method !== 'GET') {
             throw new \LogicException("$method $path is no picture: it may save");
         }
-        if ($savesWithoutLogin && ($method === 'GET' || $access->name !== 'anyone' || $limit === null)) {
-            throw new \LogicException("$method $path saves without login: it must be anyone()'s, and have a limit of its own");
+        if ($withoutLogin && ($access->name !== 'anyone' || $limit === null)) {
+            throw new \LogicException("$method $path works without login: it must be anyone()'s, and have a limit of its own");
         }
     }
 

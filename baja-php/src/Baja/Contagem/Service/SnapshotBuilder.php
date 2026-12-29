@@ -11,25 +11,39 @@ use Baja\Contagem\Review\StateSnapshot;
 /**
  * Turns one full engine run into the plain array stored as a RaceSnapshot.
  *
- * The array has four parts, one per consumer:
+ * The array has four parts, one per consumer, and the number of its format:
  *
  *   estado      what the review screen draws (built by Review\StateSnapshot)
  *   feed        the clock-independent part of the public feed
  *   tempo_real  the numbers LiveStatus needs to work out, at read time,
  *               the race clock and each car's status
- *   melhores    each car's best lap in whole seconds, for publishing BEST
+ *   publicaveis each car's VOLTAS, LAST and BEST as they would be published,
+ *               to compare with the scores of an event that has ended
+ *   formato     FORMATO, below
  */
 final class SnapshotBuilder
 {
+    /**
+     * Raise it when a new version of the code needs something that older
+     * snapshots do not have. A snapshot is only recalculated when the race
+     * changes, and a race that ended months ago never does: without this
+     * number it would be read by the new rules with the old contents for
+     * ever. A snapshot of another format is stale (SnapshotService).
+     *
+     * 2: after the finish, `tempo_real.carros` keeps each car's expected
+     *    lap; `publicaveis` instead of `melhores` (which nothing read).
+     */
+    public const FORMATO = 2;
+
     /**
      * @return array<string, mixed>
      */
     public static function build(ContagemService $service, EngineInput $input, EngineResult $result): array
     {
-        $bestSecondsByCar = [];
+        $publishableByCar = [];
         $liveCars = [];
         foreach ($result->cars as $carro => $state) {
-            $bestSecondsByCar[$carro] = PublishedValues::bestLapSeconds($state->melhorVoltaMs);
+            $publishableByCar[$carro] = PublishedValues::forCar($state, $result->timeline);
             $liveCars[$carro] = [
                 'ultima_passagem_ms' => $state->ultimaPassagemMs,
                 'volta_esperada_ms' => $state->voltaEsperadaMs,
@@ -37,6 +51,7 @@ final class SnapshotBuilder
         }
 
         return [
+            'formato' => self::FORMATO,
             'estado' => StateSnapshot::fromResult($service, $input, $result),
             'feed' => PublicFeed::fromResult($result, $service->loadTeams(false)),
             'tempo_real' => [
@@ -44,7 +59,7 @@ final class SnapshotBuilder
                 'sinc_min_ms' => self::earliestSyncMark($input),
                 'carros' => $liveCars,
             ],
-            'melhores' => $bestSecondsByCar,
+            'publicaveis' => $publishableByCar,
         ];
     }
 

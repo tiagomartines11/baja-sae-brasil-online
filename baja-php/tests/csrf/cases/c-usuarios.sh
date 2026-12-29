@@ -83,32 +83,3 @@ form_case "admin_fila_acesso.php: Remover acessos" "$SID_ADM" \
     "$(perms_of ZZCsrfFila)" \
     "rm_evento=$EVT" "rm_fila=1"
 
-# --- admin_push.php: "Enviar Notificação" -------------------------------------
-# Sending a push reaches real phones through OneSignal, and the database
-# keeps no trace of it, so form_case cannot be used. Instead:
-#
-#   - without a token, and with another session's token: 403;
-#   - with the token, but an empty title: the page answers 200 with its own
-#     "Título e mensagem são obrigatórios" message. That message comes after
-#     the token check and before any sending, so seeing it proves the token
-#     was accepted, and nothing is sent.
-#
-# What this does not check: that a GET changes nothing. Nothing would show
-# it; the page reads the token only from the POST body, like every other.
-push_body() { # token
-    local data=(--data-urlencode "title=" --data-urlencode "message=")
-    [[ -n "$1" ]] && data+=(--data-urlencode "_csrf=$1")
-    curl -s "${CURL_ARGS[@]}" -b "$(cookies "$SID_ADM")" -w '\n%{http_code}' "${data[@]}" "$BASE/$EVT/admin_push.php?act=send"
-}
-PUSH_TOKEN=$(token_on_page "$SID_ADM" "/$EVT/admin_push.php")
-if [[ -n "$PUSH_TOKEN" ]]; then ok "admin_push.php: the form carries a token"; else bad "admin_push.php: the form shows no token"; fi
-
-resp=$(push_body "")
-if [[ "$(tail -1 <<< "$resp")" == 403 ]]; then ok "admin_push.php: no token: 403"; else bad "admin_push.php: no token (expected 403, got $(tail -1 <<< "$resp"))"; fi
-
-resp=$(push_body "$(token_on_page "$SID_OUT" "/$EVT/admin_push.php")")
-if [[ "$(tail -1 <<< "$resp")" == 403 ]]; then ok "admin_push.php: another session's token: 403"; else bad "admin_push.php: another session's token (expected 403, got $(tail -1 <<< "$resp"))"; fi
-
-resp=$(push_body "$PUSH_TOKEN")
-if [[ "$(tail -1 <<< "$resp")" == 200 ]] && grep -qF "obrigatórios" <<< "$resp"; then ok "admin_push.php: with the token: past the check (empty title refused, nothing sent)"
-else bad "admin_push.php: with the token (expected 200 and the empty-title message, got $(tail -1 <<< "$resp"))"; fi

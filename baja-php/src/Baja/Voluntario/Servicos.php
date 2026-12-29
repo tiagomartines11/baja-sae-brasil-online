@@ -30,6 +30,9 @@ use Baja\Rbac\SystemClock;
 use Baja\Registro\Registro;
 use Baja\Voluntario\Alocacao\Retratos;
 use Baja\Voluntario\Alocacao\Versoes;
+use Baja\Voluntario\Email\CotaDiaria;
+use Baja\Voluntario\Email\Despacho;
+use Baja\Voluntario\Email\EstadoServico;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Mensagens;
 use Baja\Voluntario\Email\Modelos;
@@ -38,6 +41,13 @@ use Baja\Voluntario\Formulario\NomesCozinha;
 use Baja\Voluntario\Formulario\Formularios;
 use Baja\Voluntario\Formulario\Rascunhos;
 use Baja\Voluntario\Formulario\ValoresConhecidos;
+use Baja\Voluntario\Preparo\AtividadesRodada;
+use Baja\Voluntario\Preparo\CopiaEvento;
+use Baja\Voluntario\Preparo\DatasEvento;
+use Baja\Voluntario\Preparo\Grupos;
+use Baja\Voluntario\Preparo\ItensRodada;
+use Baja\Voluntario\Preparo\Situacao;
+use Baja\Voluntario\Preparo\TextosEvento;
 use Baja\Voluntario\Selecao\Entrada;
 use Baja\Voluntario\Selecao\Regras;
 use Baja\Voluntario\Selecao\Selecoes;
@@ -71,6 +81,8 @@ final class Servicos
     public readonly Cozinha $cozinha;
     public readonly Modelos $modelos;
     public readonly Fila $fila;
+    public readonly Despacho $despacho;
+    public readonly EstadoServico $estadoEmails;
     public readonly Campanhas $campanhas;
     public readonly Programas $programas;
     public readonly RegistroCadastro $registroCadastro;
@@ -109,6 +121,13 @@ final class Servicos
     public readonly ListasFormacao $formacao;
     public readonly Fotos $fotos;
     public readonly Registro $registro;
+    public readonly Grupos $grupos;
+    public readonly CopiaEvento $copiaEvento;
+    public readonly Situacao $situacao;
+    public readonly DatasEvento $datasEvento;
+    public readonly ItensRodada $itensRodada;
+    public readonly AtividadesRodada $atividadesRodada;
+    public readonly TextosEvento $textosEvento;
 
     public function __construct(public readonly Banco $banco, public readonly Clock $relogio, public readonly ContasForum $forum = new PhpbbContas())
     {
@@ -145,12 +164,14 @@ final class Servicos
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros, $this->registro);
         $this->cozinha = new Cozinha($banco, $relogio, $this->acesso, $this->envios, $nomesCozinha, $this->itens, $this->registro);
         $marcas = new MarcasInclusao($banco, $this->programas);
-        $this->fila = new Fila($banco, $relogio, $this->modelos, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas));
+        $this->fila = new Fila($banco, $relogio, $this->modelos);
+        $this->despacho = new Despacho($banco, $relogio, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas), new CotaDiaria($banco, $relogio));
+        $this->estadoEmails = new EstadoServico($banco, $relogio);
         $this->registroCadastro = new RegistroCadastro($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas, $this->registro);
         $this->campanhas = new Campanhas($banco, $relogio, $this->cadastros, $this->textos, $this->formularios, $this->modelos, $this->programas, $this->pessoas, $publicos, $this->registro);
         $this->contas = new Contas($banco, $relogio, $this->pessoas, $this->links, $this->fila, $this->programas, $this->acesso, $this->guardadas, $this->registro);
         $this->duplicatas = new Duplicatas($banco, $relogio, $this->pessoas, $this->cpf, $this->acesso, $this->contas, $this->candidaturas, $this->registro);
-        $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->pessoas, $this->acesso, $this->cadastros, $this->programas, $this->fila, $porLugar);
+        $this->analiseInscricoes = new AnaliseInscricoes($banco, $relogio, $this->pessoas, $this->acesso, $this->cadastros, $this->programas, $this->fila, $this->estadoEmails, $porLugar);
         $this->regras = new Regras($banco, $relogio, $this->cadastros);
         $entrada = new Entrada($banco, $relogio, $this->cadastros, $this->programas);
         $retratos = new Retratos($banco, $this->cadastros, $entrada, $this->regras, $versoes, $this->fotos, $marcas);
@@ -191,6 +212,13 @@ final class Servicos
         $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro, $aceite, $porLugar, $this->registro);
         $this->orientacoes = new OrientacoesAtividade($banco, $this->demandas, $this->registro);
         $this->minhaAlocacao = new MinhaAlocacao($banco, $relogio, $this->inscricoes, $this->candidaturas, $versoes, $retratos, $this->orientacoes);
+        $this->grupos = new Grupos($banco, $this->cadastros);
+        $this->copiaEvento = new CopiaEvento($banco, $this->grupos, $this->campanhas, $this->rodadas, $this->formularios, $this->textos, $this->itens, $this->modelos, $this->regras, $this->ajustes, $this->lugaresPadrao, $this->demandas);
+        $this->situacao = new Situacao($banco, $relogio, $this->grupos, $this->campanhas, $this->modelos);
+        $this->itensRodada = new ItensRodada($banco, $relogio, $this->grupos, $this->itens, $this->formularios, $this->situacao);
+        $this->datasEvento = new DatasEvento($banco, $relogio, $this->grupos, $this->campanhas, $this->rodadas, $this->regras, $this->itensRodada, $this->situacao);
+        $this->atividadesRodada = new AtividadesRodada($banco, $this->grupos, $this->cadastros, $this->rodadas, $this->situacao, $this->registro);
+        $this->textosEvento = new TextosEvento($banco, $this->grupos, $this->campanhas, $this->modelos, $this->textos, $this->formularios, $this->programas, $this->itensRodada, $this->situacao, $relogio);
         $this->analiseCadastros = new AnaliseCadastros(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->ficha, $this->duplicatas, $this->cadastros, $this->programas, $this->registroCadastro, $this->fila, $this->relacoes, $this->perfil, $voluntarios, $this->registro
         );

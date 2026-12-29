@@ -6,7 +6,8 @@
 	  ?evt=26BR&r=26BR_END   one resultado of it
 	  ?evt=26BR&live=END     the live race of a prova
 	  ?evt=26BR&equipe=28    every result of one team (car number 28)
-	  ...&r=26BR_END&destaque=28   a resultado with one team's row marked
+	  ...&r=26BR_END&destaque=28   a resultado with one team's row marked,
+	                               or its way through a tournament
 
 	This file decides WHEN data is loaded. HOW it is loaded and kept is in
 	src/lib/screens/resultados/resultsScreen.svelte.ts.
@@ -17,7 +18,7 @@
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import { REFRESH_INTERVAL_MS } from '#lib/config.ts';
-	import { buildEventsMenu, defaultEventId } from '#lib/screens/resultados/eventsMenu.ts';
+	import { buildEventsMenu } from '#lib/screens/resultados/eventsMenu.ts';
 	import {
 		buildMenu,
 		classNames,
@@ -25,6 +26,7 @@
 		labelForSelectionValue,
 		parseSelectionValue
 	} from '#lib/screens/resultados/menu.ts';
+	import { hasRoomForProvaState, lastChangeText, provaStateFlag } from '#lib/screens/resultados/provaState.ts';
 	import { ResultsScreen } from '#lib/screens/resultados/resultsScreen.svelte.ts';
 	import { TeamScreen } from '#lib/screens/resultados/teamScreen.svelte.ts';
 	import EventHeader from '#lib/screens/resultados/components/EventHeader.svelte';
@@ -36,7 +38,7 @@
 	import StatusFlag from '#lib/components/StatusFlag.svelte';
 	import TableSkeleton from '#lib/screens/resultados/components/TableSkeleton.svelte';
 	import TeamResults from '#lib/screens/resultados/components/TeamResults.svelte';
-	import TournamentRounds from '#lib/screens/resultados/components/TournamentRounds.svelte';
+	import Tournament from '#lib/screens/resultados/components/Tournament.svelte';
 	import UpdateBar from '#lib/screens/resultados/components/UpdateBar.svelte';
 
 	const screen = new ResultsScreen();
@@ -47,18 +49,7 @@
 	// is no address to read; then it shows the default event's loading state.
 	const addressParameters = $derived(browser ? page.url.searchParams : new URLSearchParams());
 
-	/**
-	 * The event to show. From the address when it names one; otherwise the
-	 * site's default event, which we only know once the list of events has
-	 * loaded (null until then). If the list cannot be loaded, the fallback of
-	 * the site's settings is used so the page still works.
-	 */
-	const eventId = $derived.by(() => {
-		const fromAddress = addressParameters.get('evt');
-		if (fromAddress) return fromAddress;
-		if (screen.eventList) return defaultEventId(screen.eventList);
-		return screen.eventListFailed ? site.fallbackEventId : null;
-	});
+	const eventId = $derived(screen.eventIdFor(addressParameters.get('evt')));
 
 	/** A site whose program has no event yet: the list came, and it is empty. */
 	const hasNoEvents = $derived(eventId === null && screen.eventList !== null);
@@ -91,6 +82,9 @@
 		if (resultado) return `r:${resultado}`;
 		return defaultSelectionValue(screen.event, site.overallEndings);
 	});
+
+	/** What the choice is: a table, a race or a tournament. */
+	const selection = $derived(screen.event && selectionValue ? parseSelectionValue(selectionValue, screen.event) : null);
 
 	const isLive = $derived(screen.event !== null && !screen.event.status.finished);
 
@@ -214,11 +208,19 @@
 	const heading = $derived(
 		selectionValue && menu ? labelForSelectionValue(selectionValue, menu, classes) : ''
 	);
+
+	// ---- The state of the prova the table is made of ------------------------
+	const provaState = $derived(screen.view?.kind === 'table' ? screen.view.provaState : null);
+	const provaFlag = $derived(provaStateFlag(provaState, !isLive));
+	/** Whether lines are kept free for it, decided before the table arrives. */
+	const keepsRoomForProva = $derived(
+		screen.event !== null && hasRoomForProvaState(screen.event, selection?.kind === 'table' ? selection.resultadoId : null)
+	);
 </script>
 
-<svelte:head><title>Resultados - {site.name}</title></svelte:head>
+<svelte:head><title>{heading ? `${heading} - ` : ''}Resultados - {site.name}</title></svelte:head>
 
-<EventHeader event={screen.event} hasFailed={nothingToShow} />
+<EventHeader event={screen.event} hasFailed={nothingToShow} title="Resultados" linksToEventPage />
 
 <div class="columns">
 	<aside bind:this={sideColumn}>
@@ -244,12 +246,21 @@
 		{:else}
 		<div class="heading">
 			<h2>{heading}</h2>
-			<!-- This line always takes its height, with or without a flag in it. -->
-			<div class="heading-flags">
+			<!-- These lines always take their height, with or without something in them. -->
+			<div class="heading-flags" class:two-flags={keepsRoomForProva && screen.event?.status.spoilers_active}>
+				{#if provaFlag}<StatusFlag kind={provaFlag.kind} text={provaFlag.text} />{/if}
 				{#if screen.view?.kind === 'table' && screen.view.spoilersActive}
 					<StatusFlag kind="info" text="Pontuações ocultas até a premiação" />
 				{/if}
 			</div>
+			{#if keepsRoomForProva}
+				<div class="prova-facts" class:two-facts={isLive}>
+					{#if provaState}
+						<span>{lastChangeText(provaState) ?? ''}</span>
+						{#if isLive}<span>Sujeito a alterações</span>{/if}
+					{/if}
+				</div>
+			{/if}
 		</div>
 
 		{#if screen.viewError}
@@ -270,6 +281,7 @@
 			<UpdateBar
 				{isLive}
 				{lastUpdateText}
+				hasOrder={selection?.kind !== 'tournament' && screen.view?.kind !== 'tournament'}
 				isOrderOutOfDate={screen.isOrderOutOfDate}
 				reordersByItself={screen.reordersByItself}
 				onReorder={() => screen.reorderNow()}
@@ -300,10 +312,17 @@
 					cars={screen.shownOrder.flatMap((key: string) => carsByKey.get(key) ?? [])}
 					isSimulation={screen.view.isSimulation}
 					availableWidth={sectionWidth}
+					sort={screen.raceSort}
+					onsort={(sort) => screen.setRaceSort(sort)}
 					teamAddressFor={addressForTeam}
 				/>
 			{:else}
-				<TournamentRounds rounds={screen.view.rounds} />
+				<Tournament
+					bracket={screen.view.bracket}
+					availableWidth={sectionWidth}
+					{highlightedCarNumber}
+					teamAddressFor={addressForTeam}
+				/>
 			{/if}
 		{/if}
 		{/if}
@@ -332,8 +351,30 @@
 		font: 600 22px/28px var(--font-data);
 	}
 	.heading-flags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-2);
 		height: 24px;
 		margin-top: var(--space-1);
+	}
+	.prova-facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-4);
+		height: 20px;
+		margin-top: var(--space-1);
+		color: var(--ink-muted);
+		font-size: 14px;
+		line-height: 20px;
+	}
+	/* A phone has no room for two of them side by side. */
+	@media (max-width: 599.98px) {
+		.heading-flags.two-flags {
+			height: calc(48px + var(--space-1));
+		}
+		.prova-facts.two-facts {
+			height: 40px;
+		}
 	}
 	.elsewhere {
 		margin-right: var(--space-3);

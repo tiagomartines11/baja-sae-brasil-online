@@ -1,55 +1,79 @@
+# fila.${BAJA_DOMAIN}: the old queue pages, which are now in the app
+# (docs/filas.md). Their addresses may be on printed signs and in saved links,
+# so each one leads to the same queue there:
+#
+#   /fila.php?evento=26BR&fila=2  ->  //app.${BAJA_DOMAIN}/fila?evt=26BR&fila=2
+#
+# Nothing here reaches PHP.
+
+# Which queue the old address names. The visitor writes it, so only an event's
+# code and a number go on: never another parameter, never text of theirs.
+# Empty when it does not name one. Small letters are accepted, as the old pages
+# did: a person may have typed the address from a sign.
+map "$arg_evento $arg_fila" $old_queue {
+    default  "";
+    "~^(?<old_queue_event>[0-9]{2}[A-Za-z0-9]{2}) (?<old_queue_number>[1-9][0-9]{0,3})$"
+             "evt=${old_queue_event}&fila=${old_queue_number}";
+}
+# The same with the team's car, for the page where a team took its number.
+map "$old_queue $arg_carro" $old_queue_and_car {
+    default  "";
+    "~^(?<old_queue_again>evt=[^ ]+) (?<old_queue_car>[1-9][0-9]{0,5})$"
+             "${old_queue_again}&carro=${old_queue_car}";
+}
+map $event_code $old_queues_event {
+    default  "?evt=$event_code";
+    ""       "";
+}
+
 server {
     include /etc/nginx/conf.d/snippets/${LISTEN_MODE}.conf;
     server_name fila.${BAJA_DOMAIN};
 
-    root /var/www/baja-app/fila;
-    index index.php index.html;
+    # Location as written below, without this nginx's own scheme and host in
+    # front of it.
+    absolute_redirect off;
 
-    location /css/ {
-        alias /var/www/baja-app/default/css/;
-        expires 30d;
-        add_header Cache-Control "public, no-transform";
-    }
+    # 302 and no-cache: neither browsers nor Cloudflare may remember where an
+    # address leads, so it can lead somewhere else later.
+    add_header Cache-Control "no-cache" always;
 
-    location /js/ {
-        alias /var/www/baja-app/default/js/;
-        expires 30d;
-        add_header Cache-Control "public, no-transform";
-    }
-
-    location /img/ {
-        alias /var/www/baja-app/default/img/;
-        expires 30d;
-        add_header Cache-Control "public, no-transform";
-    }
-
-    # The code is two digits and two capitals or digits, as in
-    # Baja\Evento\EventCode: 26BR, 27FO, 24H2. The rule does not list the
-    # competitions, so a new one needs no change here. Whether the event exists
-    # is for PHP to say (404, src/bootstrap.php). Quoted because of the {2}.
+    # The event in front: /26BR/ listed that event's queues. The code's shape
+    # is Baja\Evento\EventCode's. Quoted because of the {2}.
     location ~ "^/([0-9]{2}[A-Z0-9]{2})$" {
-        return 301 /$1/;
+        set $event_code $1;
+        rewrite ^ / last;
     }
-
     location ~ "^/([0-9]{2}[A-Z0-9]{2})/(.*)$" {
         set $event_code $1;
         rewrite "^/[0-9]{2}[A-Z0-9]{2}/(.*)$" /$1 last;
-        try_files $uri $uri/ /index.php$is_args$args;
     }
 
+    location = /fila.php {
+        if ($old_queue) {
+            return 302 //app.${BAJA_DOMAIN}/fila?$old_queue;
+        }
+        return 302 //app.${BAJA_DOMAIN}/filas$old_queues_event;
+    }
+    location = /senha.php {
+        if ($old_queue_and_car) {
+            return 302 //app.${BAJA_DOMAIN}/fila/equipe?$old_queue_and_car;
+        }
+        return 302 //app.${BAJA_DOMAIN}/filas$old_queues_event;
+    }
+    location = /filaadmin.php {
+        if ($old_queue) {
+            return 302 //app.${BAJA_DOMAIN}/fila/gerenciar?$old_queue;
+        }
+        return 302 //app.${BAJA_DOMAIN}/filas$old_queues_event;
+    }
+    location = /login.php {
+        return 302 //app.${BAJA_DOMAIN}/entrar;
+    }
+
+    # The front page, the list of a person's own queues (filapicker.php), and
+    # whatever never existed.
     location / {
-        try_files $uri $uri/ /index.php$is_args$args;
-    }
-
-    location ~ \.php$ {
-        fastcgi_split_path_info ^(.+\.php)(/.*)$;
-        fastcgi_pass $backend_baja_app;
-        fastcgi_index index.php;
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME /var/www/html/fila$fastcgi_script_name;
-        fastcgi_param PATH_INFO $fastcgi_path_info;
-        fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
-        fastcgi_param REDIRECT_EVENT $event_code;
-        fastcgi_param SITE_PROGRAMA $site_programa;
+        return 302 //app.${BAJA_DOMAIN}/filas$old_queues_event;
     }
 }

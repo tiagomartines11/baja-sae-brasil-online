@@ -8,7 +8,10 @@ use Baja\Api\Resultados\Endpoint;
 use Baja\Api\Resultados\EquipesEndpoint;
 use Baja\Api\Resultados\EventoEndpoint;
 use Baja\Api\Resultados\EventosEndpoint;
+use Baja\Api\Resultados\FilaEndpoint;
+use Baja\Api\Resultados\FilasEndpoint;
 use Baja\Api\Resultados\ResultadoEndpoint;
+use Baja\Api\Resultados\TorneioEndpoint;
 use Baja\Tests\Prova\Db\Support\JuizPages;
 use Baja\Tests\Support\FormulaEvent;
 use Baja\Tests\Support\WritableTestDatabase;
@@ -88,9 +91,9 @@ final class FormulaBesideBajaTest extends TestCase
 
     /**
      * One page, as [status, where it redirects to, html, PHP warnings]. An
-     * empty $event: the address names none. Two public pages (tournament,
-     * notifications) raise warnings today; the test only asks that a Fórmula
-     * event does not change them either.
+     * empty $event: the address names none. The notifications page
+     * raises warnings today; the test only asks that a Fórmula event does not
+     * change them either.
      */
     private function page(string $dir, string $event, string $page, array $query = [], string $username = '', string $site = 'BAJA'): array
     {
@@ -112,6 +115,13 @@ final class FormulaBesideBajaTest extends TestCase
         });
     }
 
+    /** The list of queues, or one of them, without the moment it was asked at. */
+    private static function queues(string $query, string $site): array
+    {
+        [$status, $cache, $json] = self::api(str_contains($query, 'id=') ? FilaEndpoint::class : FilasEndpoint::class, $query, $site);
+        return [$status, $cache, preg_replace('/"server_time_ms":\s*\d+/', '"server_time_ms":0', $json)];
+    }
+
     /** Everything a Baja visitor, team or judge may open that does not name a Fórmula event. */
     private function bajasPages(): array
     {
@@ -121,23 +131,20 @@ final class FormulaBesideBajaTest extends TestCase
             'results home of a regional event' => $this->page('resultados', '25SU', 'index.php'),
             'a results table' => $this->page('resultados', '26BR', 'prova.php', ['id' => '26BR_GER']),
             'a results table, no event in the address' => $this->page('resultados', '', 'prova.php', ['id' => '26BR_GER']),
-            'a tournament' => $this->page('resultados', '24SU', 'torneio.php', ['id' => '24SU_SPR']),
-            'map' => $this->page('resultados', '', 'mapa.php'),
-            'official clock' => $this->page('resultados', '', 'clock.php'),
-            'notifications' => $this->page('resultados', '', 'notificacoes.php'),
             'overlay' => $this->page('resultados', '', 'overlay.php', ['evt' => '26BR', 'ovl' => '1']),
             'overlay data' => $this->page('resultados', '', 'overlaydata.php', ['evt' => '26BR', 'mode' => 'json']),
-            'queues' => $this->page('fila', '', 'index.php'),
-            'queues, at a Baja event' => $this->page('fila', '25SU', 'index.php'),
-            'one queue' => $this->page('fila', '', 'fila.php', ['evento' => '26BR', 'fila' => (string) self::BAJA_QUEUE]),
             'judge login' => $this->page('juiz', '', 'login.php'),
             'judge home' => $this->page('juiz', '', 'index.php', [], self::JUDGE),
             'judge home of 26BR' => $this->page('juiz', '26BR', 'index.php', [], self::JUDGE),
             'administrator home' => $this->page('juiz', '', 'admin.php', [], self::ADMIN),
             'timers' => $this->page('juiz', '', 'timer.php', [], self::ADMIN),
+            'api queues' => self::queues('', 'BAJA'),
+            'api queues of 26BR' => self::queues('evt=26BR', 'BAJA'),
+            'api queue' => self::queues('evt=26BR&id=' . self::BAJA_QUEUE, 'BAJA'),
             'api events' => self::api(EventosEndpoint::class, '', 'BAJA'),
             'api event' => self::api(EventoEndpoint::class, 'evt=26BR', 'BAJA'),
             'api teams' => self::api(EquipesEndpoint::class, 'evt=26BR', 'BAJA'),
+            'api tournament' => self::api(TorneioEndpoint::class, 'evt=24SU&id=24SU_SPR', 'BAJA'),
             'api table' => self::api(ResultadoEndpoint::class, 'evt=26BR&id=26BR_GER', 'BAJA'),
         ];
     }
@@ -155,7 +162,7 @@ final class FormulaBesideBajaTest extends TestCase
             $this->assertSame(200, $answer[0], $name);
             $this->assertNotSame('', $answer[2], $name);
         }
-        $this->assertStringContainsString('Fila do Baja', $before['queues'][2]);
+        $this->assertStringContainsString('Fila do Baja', $before['api queues of 26BR'][2]);
         $this->assertStringContainsString('dashboard.php?p=ABS', $before['judge home'][2]);
 
         FormulaEvent::load($this->con);
@@ -168,21 +175,25 @@ final class FormulaBesideBajaTest extends TestCase
     // --- Fórmula's side ---------------------------------------------------------
 
     /**
-     * SITUATION: a team opens fila.<domain>/97FO/, the shared queue site at
-     * a Fórmula event.
-     * EXPECTED: Fórmula's queues only. The queue's own page says which
-     * competition it is.
+     * SITUATION: Fórmula has an open queue, and so has Baja.
+     * EXPECTED: each site lists its own. Fórmula's address does not know
+     * Baja's queue, whichever way it is asked. Baja's opens Fórmula's by its
+     * event, as it does with everything of that event.
      */
-    public function testTheQueuesOfAFormulaEvent(): void
+    public function testEachSiteListsItsOwnQueues(): void
     {
         FormulaEvent::load($this->con);
 
-        [, , $list] = $this->page('fila', '97FO', 'index.php');
-        $this->assertStringContainsString('Fila da Formula', $list);
-        $this->assertStringNotContainsString('Fila do Baja', $list);
+        [, , $formula] = self::queues('', 'FORMULA');
+        $this->assertStringContainsString('Fila da Formula', $formula);
+        $this->assertStringNotContainsString('Fila do Baja', $formula);
+        foreach (['evt=26BR', 'evt=26BR&id=' . self::BAJA_QUEUE] as $query) {
+            $this->assertSame(404, self::queues($query, 'FORMULA')[0], $query);
+        }
 
-        [, , $queue] = $this->page('fila', '', 'fila.php', ['evento' => '97FO', 'fila' => '1']);
-        $this->assertStringContainsString('<title>Fórmula SAE - Fila</title>', $queue);
+        $this->assertStringNotContainsString('Fila da Formula', self::queues('', 'BAJA')[2]);
+        $this->assertSame(200, self::queues('evt=97FO&id=1', 'BAJA')[0]);
+        $this->assertStringContainsString('Fila da Formula', self::queues('evt=97FO', 'BAJA')[2]);
     }
 
     /**
@@ -191,19 +202,17 @@ final class FormulaBesideBajaTest extends TestCase
      * USED TO: come back from the login to the address without the event, so
      * to Baja's default one, where they have no role: "Você não tem acesso a
      * essa página".
-     * EXPECTED: the login comes back to /97FO/. The same on the queue site.
-     * With no event in the address, it comes back to the home, as before.
+     * EXPECTED: the login comes back to /97FO/. With no event in the
+     * address, it comes back to the home, as before.
      */
     public function testTheLoginComesBackToTheEventInTheAddress(): void
     {
         FormulaEvent::load($this->con);
 
-        foreach (['juiz', 'fila'] as $dir) {
-            [, , $withEvent] = $this->page($dir, '97FO', 'login.php');
-            $this->assertStringContainsString(urlencode($dir . '.' . \Baja\Url::domain() . '/97FO/index.php'), $withEvent, $dir);
-            [, , $without] = $this->page($dir, '', 'login.php');
-            $this->assertStringContainsString(urlencode($dir . '.' . \Baja\Url::domain() . '/index.php'), $without, $dir);
-        }
+        [, , $withEvent] = $this->page('juiz', '97FO', 'login.php');
+        $this->assertStringContainsString(urlencode('juiz.' . \Baja\Url::domain() . '/97FO/index.php'), $withEvent);
+        [, , $without] = $this->page('juiz', '', 'login.php');
+        $this->assertStringContainsString(urlencode('juiz.' . \Baja\Url::domain() . '/index.php'), $without);
     }
 
     /**
@@ -288,7 +297,7 @@ final class FormulaBesideBajaTest extends TestCase
      */
     public function testAnUnknownEventInTheAddressIsNotFound(): void
     {
-        foreach (['resultados', 'fila', 'juiz'] as $dir) {
+        foreach (['resultados', 'juiz'] as $dir) {
             [$status, , $html] = $this->page($dir, '98ZZ', 'index.php', [], self::JUDGE);
             $this->assertSame(404, $status, $dir);
             $this->assertStringContainsString('Evento não encontrado', $html, $dir);

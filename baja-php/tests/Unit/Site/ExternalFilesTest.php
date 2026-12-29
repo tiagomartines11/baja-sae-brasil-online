@@ -29,22 +29,13 @@ use RecursiveIteratorIterator;
 final class ExternalFilesTest extends TestCase
 {
     /** The folders with pages, and src/, which prints their top and bottom. */
-    private const FOLDERS = ['certificado', 'default', 'fila', 'juiz', 'resultados', 'src'];
+    private const FOLDERS = ['certificado', 'default', 'juiz', 'resultados', 'src'];
 
     /**
      * What still comes from another server: file => the servers it uses.
      * Before adding a line here, try to keep a copy of the file instead.
      */
-    private const STILL_EXTERNAL = [
-        // The font of the tournament bracket, resultados/torneio.php.
-        'default/css/tournament.less' => ['fonts.googleapis.com'],
-        // Push notifications. OneSignal is the service that sends them, and
-        // it only works with its own script.
-        'resultados/OneSignalSDKWorker.js' => ['cdn.onesignal.com'],
-        // OneSignal again, and "less", which turns tournament.less into
-        // normal CSS in the visitor's browser.
-        'src/Baja/Site/Template.php' => ['cdn.jsdelivr.net', 'cdn.onesignal.com'],
-    ];
+    private const STILL_EXTERNAL = [];
 
     /** Every script, style and page of ours: path from baja-php/ => its text. */
     private static function sources(): array

@@ -36,7 +36,9 @@ export const NOMES_DE_STATUS = {
   parado: 'parado',
   no_box: 'no box',
   abastecendo: 'abastecendo',
-  fora: 'fora',
+  finalizou: 'finalizou',
+  // Every car before the start, and only then.
+  fora: 'aguardando',
 };
 
 export const NOMES_DE_ESTADO = {

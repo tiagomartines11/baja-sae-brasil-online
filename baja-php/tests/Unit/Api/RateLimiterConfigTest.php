@@ -48,6 +48,19 @@ final class RateLimiterConfigTest extends TestCase
         $this->assertSame(['resultados:torneio', 120, 60], self::bucketOf('/api/resultados/torneio.php'));
     }
 
+    /**
+     * SITUATION: at an event, 300 phones follow a queue through the venue's
+     * one internet address, each asking every 5 seconds: 3600 a minute.
+     * EXPECTED: they fit, also when the queue has just opened and twice as
+     * many look. The list of queues is opened now and then: the usual limit.
+     */
+    public function testAQueueHasRoomForAWholeVenue(): void
+    {
+        $this->assertSame(['resultados:fila', RateLimiter::LIMIT_FILA, 60], self::bucketOf('/api/resultados/fila.php'));
+        $this->assertGreaterThanOrEqual(2 * 3600, RateLimiter::LIMIT_FILA);
+        $this->assertSame(['resultados:filas', 120, 60], self::bucketOf('/api/resultados/filas.php'));
+    }
+
     /** About once a second per endpoint fits, with room to spare. */
     public function testTheLimitAllowsPollingOnceASecond(): void
     {
@@ -55,7 +68,7 @@ final class RateLimiterConfigTest extends TestCase
     }
 
     /**
-     * A name that is not one of the six does not get a bucket of its own
+     * A name that is not one of these does not get a bucket of its own
      * (else anyone could make up names to get fresh buckets); it counts as
      * an ordinary read.
      */

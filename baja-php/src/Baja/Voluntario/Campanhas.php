@@ -168,6 +168,16 @@ final class Campanhas
         $this->mudar($campanhaId, $autorId, 'publico = ?', [$publico->value]);
     }
 
+    /** The event it is part of, as HR calls it: campaigns of one program with the same name are shown together (Preparo\Grupos). Null: none given. Does not check who asks. */
+    public function gravarNomeDoEvento(int $campanhaId, ?string $nome, ?int $autorId): void
+    {
+        $nome = $nome === null ? null : trim($nome);
+        if ($nome === '' || mb_strlen((string) $nome) > 120) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'O evento precisa de um nome, com até 120 letras.');
+        }
+        $this->mudar($campanhaId, $autorId, 'evento_nome = ?', [$nome]);
+    }
+
     /** @param string $estado rascunho, aberta or encerrada */
     public function mudarEstado(int $campanhaId, string $estado, ?int $autorId): void
     {
@@ -191,28 +201,37 @@ final class Campanhas
     /** @return string[] what HR still has to do before sign-up can open */
     public function oQueFalta(int $campanhaId): array
     {
+        return array_column($this->faltas($campanhaId), 'texto');
+    }
+
+    /** The same, with where it is solved: datas, privacidade, rodadas, formulario, emails or programa. @return list<array{sobre: string, texto: string}> */
+    public function faltas(int $campanhaId): array
+    {
         $c = $this->ler($campanhaId);
         $faltas = [];
-        $tentar = static function (callable $f) use (&$faltas): void {
+        $falta = static function (string $sobre, string $texto) use (&$faltas): void {
+            $faltas[] = ['sobre' => $sobre, 'texto' => $texto];
+        };
+        $tentar = static function (string $sobre, callable $f) use ($falta): void {
             try {
                 $f();
             } catch (Recusado $e) {
-                $faltas[] = $e->getMessage();
+                $falta($sobre, $e->getMessage());
             }
         };
         if ($c['abre_em'] !== null && $c['fecha_em'] !== null && $c['fecha_em'] <= $c['abre_em']) {
-            $faltas[] = 'A data de fechar é antes da de abrir.';
+            $falta('datas', 'A data de fechar é antes da de abrir.');
         }
         if ($c['privacidade_texto_id'] === null) {
-            $faltas[] = 'Falta o aviso de privacidade ("privacidade").';
+            $falta('privacidade', 'Falta o aviso de privacidade ("privacidade").');
         }
         if ($this->banco->valor("SELECT 1 FROM voluntario_rodada WHERE campanha_id = ? AND estado = 'aberta' LIMIT 1", [$campanhaId]) === null) {
-            $faltas[] = 'Nenhuma rodada está aberta.';
+            $falta('rodadas', 'Nenhuma rodada está aberta.');
         }
         if ($c['formulario_id'] === null) {
-            $faltas[] = 'Falta o formulário de inscrição ("formulario").';
+            $falta('formulario', 'Falta o formulário de inscrição ("formulario").');
         } else {
-            $tentar(function () use ($c, $campanhaId): void {
+            $tentar('formulario', function () use ($c, $campanhaId): void {
                 // Every round the form names must exist, and offer something to choose.
                 foreach (Formularios::perguntas($this->formularios->montar($this->formularios->versaoAtual((int) $c['formulario_id']), $campanhaId)) as $p) {
                     $codigos = array_column($p['opcoes'] ?? [], 'codigo');
@@ -223,11 +242,11 @@ final class Campanhas
             });
         }
         // The profile of whoever signs up needs the program's privacy notice.
-        $tentar(fn() => $this->programas->cadastro((string) $c['programa_id']));
+        $tentar('programa', fn() => $this->programas->cadastro((string) $c['programa_id']));
         foreach (Modelos::obrigatorios() as $codigo) {
-            $tentar(fn() => $this->modelos->id((string) $c['programa_id'], $codigo, $campanhaId));
+            $tentar('emails', fn() => $this->modelos->id((string) $c['programa_id'], $codigo, $campanhaId));
         }
-        $tentar(fn() => $this->modelos->remetente((string) $c['programa_id']));
+        $tentar('programa', fn() => $this->modelos->remetente((string) $c['programa_id']));
         return $faltas;
     }
 

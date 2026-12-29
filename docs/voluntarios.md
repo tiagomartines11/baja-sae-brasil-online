@@ -21,6 +21,7 @@ BAJAAPP-131. Moving people between places during the event comes in stage 4.
 - [E-mails](#e-mails)
 - [How long things are kept](#how-long-things-are-kept)
 - [The record of every change](#the-record-of-every-change)
+- [Runbook: the e-mail service](#runbook-the-e-mail-service)
 - [Runbook: the scheduled commands](#runbook-the-scheduled-commands)
 - [Imports](#imports)
 - [Two records of one person](#two-records-of-one-person)
@@ -164,14 +165,15 @@ the CPFs are lost**: people have to give them again.
    staging**: `1798770200` has a trigger too.
 
 3. Run the migrations as usual, `./propel migration:migrate`. Expected, at the
-   end:
+   end: `Migration complete. No further migration to execute.`
 
-   ```
-   Executing migration PropelMigration_1798770200 up
-   The record of every change (BAJAAPP-141)
-   2 of 2 SQL statements executed successfully on datasource "resultados"
-   Migration complete. No further migration to execute.
-   ```
+   **With the app's own, in one release.** The app's migrations (`1798800000` to
+   `1799600100`) run in the same command, after these. So everything their
+   runbooks ask for comes before step 2, above all that no queue is open and
+   its two questions ([filas.md](filas.md#runbook)). The new code goes right
+   after step 5. Where those runbooks expect only their own migration in the
+   list, all of them are there. On a server that already has the app's,
+   such as staging, only these run. The final tables are the same.
 
    | Migrations | For | Trigger |
    |---|---|---|
@@ -180,6 +182,7 @@ the CPFs are lost**: people have to give them again.
    | `1798600000` to `1798600200` | registration and approval | |
    | `1798650000` to `1798650200` | the profile | |
    | `1798700000` to `1798700300` | the selection | |
+   | `1798750000` and `1798750100` | the allocation | |
    | `1798770000` and `1798770100` | the fixes after the first test | |
    | `1798770200` | the record of every change | yes |
    | `1798770300` | the default activity of a day | |
@@ -187,7 +190,11 @@ the CPFs are lost**: people have to give them again.
    | `1798770450` | the message to a person, with their activities | |
    | `1798770500` | including somebody who never signed up | |
    | `1798770600` | the names for the kitchen | |
+   | `1798771000` | setting up an event on screen | |
    | `1798772000` | who came to work, day by day | |
+   | `1798773000` | which one, for "Outra atividade" | |
+   | `1798773001` | which e-mail goes first, and whether the service runs | |
+   | `1798773002` | the limit of e-mails in a day | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -238,10 +245,94 @@ docker compose cp ./decisoes.csv  baja-app:/tmp/vol/
 docker compose exec baja-app rm -rf /tmp/vol
 ```
 
+## Setting up an event on screen
+
+Next year's event is made from this year's, on the page **Preparar** of HR's
+pages (`/gestao/voluntarios/preparar`), without a file.
+
+**An event is what HR calls one**, "Nacional 2028": all its sign-ups (campaigns)
+and all the parts of each (rounds), together. Campaigns are one event when they
+have the same `evento_nome`. Without that name, when their rounds are linked to
+the same event of the site.
+
+### Copying an event
+
+"Novo evento a partir deste" fills in everything from last time, and HR corrects
+it. All the dates move by the same number of days as the first day of the
+competition, 364 days at first, so that a Thursday stays a Thursday.
+
+| Comes along | Does not |
+|---|---|
+| who each campaign is for, the privacy notice, the e-mails of the campaign | anybody who signed up, or was let in by HR |
+| a copy of each form | what people answered |
+| the activities: names, notes, and the role each one asks for in the judge area | the leaders, and the WhatsApp groups |
+| the items asked after the selection, with new deadlines | who did them |
+| the hours of a normal day, the limit, how many approve, the default activity of each day | the requests of head judges |
+| the rules of the selection, **as a draft**: HR has to read and publish them | the selection and the allocation |
+| the open lines of the demand, if HR leaves "Trazer também a demanda" ticked | the closed ones |
+
+- **All of it is created, or nothing is.** It starts as a draft, which only HR sees.
+- **The forms are copied, not shared.** A new text for next year is a new version of
+  a form, and must not change the form of an event whose sign-up is open.
+- **What was on the second day is on the second day again.** When the new event is
+  shorter, what was on the missing days stays behind, and HR is told how much.
+- The page does not make the first event of a program. That still comes from a file,
+  as do the program's lists and the questions of a form.
+
+### The event of the site, with its provas and queues
+
+HR links a round to its event once it exists on the site. The activities are then
+connected **by themselves** to the prova or queue with the same code as last time,
+and HR reads which ones were not found. That matters for the judge area: a role
+given for an activity without a prova is valid in the whole event. When a prova is
+created later, linking the same event again finds it.
+
+### Changing it, and who may
+
+| | in draft | once sign-up was opened |
+|---|---|---|
+| dates, deadlines, names, activities, items, the e-mails of the event | who manages volunteers | who decides (`voluntario.approve`) |
+| opening and closing; a text people accept; an e-mail every event uses | who decides | who decides |
+
+- **HR reads what a change does before saving it**, and what was read is what is saved.
+  When something changed meanwhile, nothing is saved and HR reads it again.
+- **A day may always be added**, also after the result is out. One is taken away only
+  when nobody works on it and no open line of the demand asks for people there.
+  People who only said they could come that day do not hold it: HR reads how many.
+- **While nobody signed up, the demand moves with the event**: what was on the second
+  day stays on the second day. After that, people said which days they can work, and
+  it stays where it is.
+- **An activity leaves** only when nobody chose, leads or worked in it, and the demand
+  asks for nobody there.
+- **An item may be added after the result is out**, a hotel for example. Its kind, its
+  form and its document never change: HR switches it off and adds another.
+
+### The texts and the e-mails
+
+An e-mail is the event's own or, without one, the program's. The preview fills it in
+with an invented person, and a field that does not exist (`{nmoe}`) is refused there.
+
+**A text somebody accepted never changes.** Correcting it makes a new version, and HR
+says where it starts to apply. Whoever accepted the old one stays with it.
+
+### Opening the sign-up
+
+"Preparar" shows two lists for each sign-up. **"Falta para abrir"** has the same checks
+as the file, and stops the opening. **"Vale conferir"** does not: no "Confirmar presença"
+or no event of the site (the selection will not run), or a text that still says last
+year. Before `abre_em`, an open campaign waits, and starts by itself on that day. One
+that closed by its date opens again with a later date. After the result is published
+it does not open again.
+
+### Still only in the file
+
+The questions of a form, the lists of the program, connecting an activity to a prova
+with another code, and removing an event made by mistake. The file goes on working for
+everything else too.
+
 ## Setting up a program
 
-Until the screens exist, a program's lists, campaigns and rounds come from a
-JSON file. Copy
+A program's lists, and its first event, come from a JSON file. Copy
 [`cadastro-base.json`](../baja-php/scripts/voluntarios-exemplos/cadastro-base.json),
 change it, and put it in the container as above.
 
@@ -254,8 +345,8 @@ This only simulates. Add `--gravar` to write. Loading a file again changes
 nothing. Changing a name in it and loading again changes the name. The `codigo` of
 each item never changes, and nothing is ever deleted: use `"ativo": false`.
 
-To link a round to its event once it exists, HR chooses it on the page of the
-selection. It can also be in the file: add `"evento": "27BR"` to the round and
+To link a round to its event once it exists, HR [chooses it on
+screen](#the-event-of-the-site-with-its-provas-and-queues). It can also be in the file: add `"evento": "27BR"` to the round and
 load it again. Once the result is published, only the file can change it.
 
 An activity with `"pede_qual": true`, such as "Outra atividade", asks "Qual?" when
@@ -278,11 +369,12 @@ between `abre_em` and `fecha_em`. So it can be set to `aberta` days before.
 If something is still missing (an e-mail text, an open round, the program's
 privacy notice), loading the file is refused, with the list of what is missing.
 
-Two keys of a campaign are optional:
+Three keys of a campaign are optional:
 
 | Key | What it says |
 |---|---|
 | `publico` | who it is for: `todos` (everybody, and the default), `nao_formados` or `formados`. See [Who a campaign is for](#who-a-campaign-is-for) |
+| `evento_nome` | which event it is part of, for HR: "Nacional 2027". Campaigns with the same one are shown together |
 | `emails` | texts for this campaign only: `convite`, `inscricao_recebida` or `lembrete`. One that is not here is the program's |
 
 `cadastro` says how the program registers its volunteers, for all its
@@ -1255,9 +1347,65 @@ would be taken for spam.
 **A test server that also says `ENV=prod` must have a list.** Otherwise it
 writes to the real people in its copy of the database.
 
+**Within seconds.** Pages and commands only put messages in a queue. A service
+that is always running, `email-worker`, looks at it every two seconds and sends
+one at a time, as many a minute as `VOLUNTARIO_EMAIL_POR_MINUTO` says. The mail
+server decides that number. **Without it nothing is sent.** How to run the
+service is [below](#runbook-the-e-mail-service).
+
+**In 24 hours**, no more than `VOLUNTARIO_EMAIL_POR_DIA` leave; empty means 1500.
+The mail server is Google Workspace's, which accepts 2000 from one account in any
+24 hours, and then refuses everything for up to 24 more. The forums and the
+certificates may use the same account, and this queue only counts its own.
+**The last 300 are only for urgent ones** (1 and 2 in the table below), so that
+2000 invitations never use up what a change of activity needs:
+
+| Left in the last 24 hours, of 1500 | Who goes |
+|---|---|
+| up to 1199 | everybody |
+| 1200 to 1499 | urgent ones. The others wait |
+| 1500 | nobody |
+
+With less than 600 a day, half of them are for urgent ones.
+
+**Who goes first.** Before each message the service chooses again, so an urgent
+one waits for one other at most, even with 300 invitations in the queue:
+
+| | What | When the mail server refuses, again after |
+|---|---|---|
+| 1 | links that somebody is waiting for: `link_conta`, `confirmar_email` | 1, 3, 10, 30 minutes, 2, 12 and 12 hours |
+| 2 | what cannot wait: `alocacao`, `inclusao`, a call from the waitlist | the same |
+| 3 | results, confirmations and the rest | 5 and 30 minutes, 2, 12 and 12 hours |
+| 4 | `convite` and `lembrete` | the same |
+
+After the last of these, about 27 hours after the first, the message is given up
+(`falhou`). When three in a row are refused, the problem is the mail server and
+not the messages: the service then tries one a minute until one goes.
+
+**Whose fault is a refusal?** The mail server says it with a second code, such as
+`5.1.1`. Only the last kind in this table costs a message one of its attempts:
+
+| It says | It means | The message |
+|---|---|---|
+| `5.4.5`, at any step | our account sent all it may in 24 hours | waits, up to 24 hours or more. One is tried every 15 minutes, and when one is accepted everything goes on by itself |
+| `5.7.x`, `4.7.x`, `5.1.7`, `5.1.8`, any refusal before it hears the recipient's address, or no connection | it does not accept us: password, sender, too fast | waits as long as it takes. Tried again after 2 minutes if urgent, 5 if not |
+| the other `5.1.x`, at the recipient | that address does not exist | is given up at once: `falhou`, "o endereço não existe" |
+| anything else | we do not know | is tried again at the times above |
+
+**A notice of an activity waits 30 seconds.** HR often sees a mistake right
+after telling somebody. Whoever is told again in that time gets one e-mail. The
+exception: a notice with words of HR in it always goes, because the page shows
+those words too.
+
 **Never twice.** Each message has a key, and a second one with the same key is
-not queued. If the server stops in the middle of a sending, nobody can know
-whether that one message went: it becomes `incerto` and does not go again.
+not queued. If the server stops while a message is with the mail server, nobody
+can know whether it went: it becomes `incerto` and does not go again. If it
+stops earlier, while the text is being written, the message waits again.
+
+**HR sees what happened.** "Avisos" says for each person whether the e-mail is
+in the queue, went (and when) or did not go (and why). There and in "Evento", a
+notice says when the service has stopped for two minutes, the mail server
+refuses everything, or the limit of the day was reached.
 
 Importing never sends anything. Whoever clicks "stop inviting me" gets no more
 invitations, but still gets the messages about a place they hold.
@@ -1390,6 +1538,170 @@ SELECT r.criado_em, r.quem, u.username, r.comando, r.acao, r.alvo, r.campos, r.a
  ORDER BY r.registro_id DESC LIMIT 20;
 ```
 
+## Runbook: the e-mail service
+
+`email-worker` is a container that is always running, like `push-worker`: the
+image and the code of `baja-app`, with a quarter of a core and 128 MB at most.
+It starts again by itself after an error, a restart of MySQL or of the server.
+Every 15 minutes its process ends and another begins, which reads new code.
+
+In production and on staging, from `baja-infra/`. `dc` stands for the whole
+command, so define it once in the terminal. On staging, where `COMPOSE_FILE` is
+in the `.env`, use `dc() { docker compose "$@"; }`:
+
+```
+cd /srv/baja/baja-sae-brasil-online/baja-infra
+dc() { docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"; }
+```
+
+### Starting it for the first time
+
+The old line stays in the crontab until step 6. That does no harm: only one can
+send at a time, and the other one does nothing.
+
+**1. How many?** For **production**, with Google Workspace, put this in the
+`.env`:
+
+```
+VOLUNTARIO_EMAIL_POR_MINUTO=60
+VOLUNTARIO_EMAIL_POR_DIA=1500
+KUMA_PUSH_URL_EMAIL=
+```
+
+Google accepts 2000 in 24 hours from each account. If the forums or the
+certificates use the same account (the same `SMTP_USER`) and send more than 500 a
+day, lower the 1500. On staging, where Mailpit receives everything, use 60 and
+10000. Then, in **production**, create a check for the service
+where the other ones are (period 1 minute, grace 5 minutes) and put its address
+in `KUMA_PUSH_URL_EMAIL`. **On staging**, look at the list first. It must have
+only addresses of the team:
+
+```
+grep VOLUNTARIO_EMAIL_PERMITIDOS .env
+```
+
+**2. The migrations**, right after the new code arrives: until they run, nothing
+can enter the queue, and a sign-up fails. As in [Deploying](#deploying), step 3;
+these have no trigger, so steps 2 and 4 are not needed for them. Expected:
+
+```
+Executing migration PropelMigration_1798773001 up
+Volunteer e-mails: urgent ones first (BAJAAPP-158)
+...
+Executing migration PropelMigration_1798773002 up
+Volunteer e-mails: the limit of a day (BAJAAPP-158)
+```
+
+**3. The image.** The service needs `pcntl`, which the old image does not have:
+
+```
+docker image tag baja-app:latest baja-app:previous
+dc build baja-app
+docker run --rm --entrypoint php baja-app:latest -m | grep pcntl
+```
+
+Expected: `pcntl`.
+
+**4. Start.**
+
+```
+dc up -d --no-deps baja-app email-worker
+dc logs --tail 20 email-worker
+```
+
+Expected: `email-worker: started`, and **no** line with `NO HEARTBEAT WHILE THIS
+LASTS`. If the old line is sending at that moment, there is one that says
+`another program is sending the e-mails`, and then `all is well again`.
+
+**5. Check it.**
+
+```
+dc exec baja-app php scripts/voluntarios-emails.php --situacao
+```
+
+Expected: `Serviço de e-mails: funcionando.`, and then the queue. Now ask for a
+link with an address of your own, on the page of the volunteers. It arrives in
+seconds.
+
+**6. Take the old line out of the crontab.** It is in the crontab of root or of
+the deploy user. Look at both, and keep a copy:
+
+```
+sudo crontab -l | grep -n voluntarios
+crontab -l | grep -n voluntarios
+sudo crontab -l > ~/crontab-before-158.txt      # or without sudo, for the deploy user's
+sudo crontab -e
+```
+
+Delete **only** the line with `voluntarios-emails.php --enviar`. The lines of
+`voluntarios-lembretes.php` and `voluntarios-retencao.php` stay. Then:
+
+```
+sudo crontab -l | grep -c 'voluntarios-emails.php'
+sudo crontab -l | grep -c 'voluntarios-'
+```
+
+Expected: `0`, then `2`.
+
+### When something is wrong
+
+**Silence is the alarm**: the service opens the address in `KUMA_PUSH_URL_EMAIL`
+once a minute only while all is well. HR sees the same as a notice in "Avisos".
+The limit of the day is told in the same way, although there is nothing to repair:
+Healthchecks.io takes any visit, also one that says "down", for "all is well".
+
+```
+dc ps email-worker
+dc logs --since 30m email-worker
+```
+
+The reason is after `NO HEARTBEAT WHILE THIS LASTS:`.
+
+| It says | Do |
+|---|---|
+| nothing, and `ps` does not say `Up` | `dc up -d --no-deps email-worker` |
+| `the mail server says that the limit of the day was reached` | nothing: it tries by itself every 15 minutes, and goes on when one is accepted. **Do not restart it to hurry.** Something else used the same account, or it was used by hand: find out what, and lower `VOLUNTARIO_EMAIL_POR_DIA` by as much as that sends in a day |
+| `VOLUNTARIO_EMAIL_POR_DIA was reached` | nothing: the messages go by themselves as the older ones turn 24 hours. Raise it only if you know that nothing else uses the account, and never above 1900 |
+| `VOLUNTARIO_EMAIL_POR_... is` or `SMTP_...` | fix it in the `.env`, then `dc up -d --no-deps email-worker` |
+| `the mail server refuses every message` | the line above it that begins with `Mailer:` ends with the step and the code, such as `[AUTH LOGIN: 535 5.7.8]`, which is a wrong `SMTP_USER` or `SMTP_PASS`. [Google explains each code](https://support.google.com/a/answer/3726730). No message is lost, and it goes on by itself when the server accepts again. If the code is `4.7.28` or it says that there were too many, lower `VOLUNTARIO_EMAIL_POR_MINUTO` |
+| `another program is sending the e-mails` for more than some minutes | the old line is still in the crontab, or somebody is sending by hand |
+| `ended with an error` again and again | the line above it says why. MySQL down: the whole site has that problem |
+| `Call to undefined function pcntl_...` | the image is the old one: step 3 |
+| `Unknown column` or `SQLSTATE 42S22` | a migration did not run: step 2 |
+| `message(s) were on their way when the last one died` | they are `incerto`: [what to do](#each-command-and-what-to-do) |
+
+**Another number a minute, or another list**: change the `.env`, then
+`dc up -d --no-deps email-worker`.
+
+**To stop sending**, for as long as you want: `dc stop email-worker`. Messages
+wait in the queue, and go when it starts again. Those that no longer make sense
+by then do not go.
+
+**New code** is read within 15 minutes. At once: `dc restart email-worker`.
+
+### Going back
+
+```
+dc rm -sf email-worker
+```
+
+Put the old line back in the crontab, from the copy of step 6. The old code works
+with the new columns, so **leave the migrations as they are**. With the new code and
+the old line, e-mails also go, every 5 minutes, but HR reads that they are
+stopped: only the service says that it is there.
+
+### Trying it on your computer
+
+```
+baja-infra/tests/app-stack/stack.sh up
+baja-infra/tests/app-stack/stack.sh email-worker test
+baja-infra/tests/app-stack/stack.sh down
+```
+
+The second takes about two minutes. It restarts MySQL and kills the service while
+e-mails are leaving, and counts what arrived. Otherwise the service is off in the
+test stack, and `stack.sh emails` sends what is waiting.
+
 ## Runbook: the scheduled commands
 
 **Do not invite anybody before the pages of BAJAAPP-120 are live.** The links in
@@ -1413,29 +1725,16 @@ the e-mails open them, and until then they lead nowhere.
    ```
 
 2. Look at each e-mail with `--previa`.
-3. Check that the relay works. Sign up yourself, or ask for a link, and run
-   the sending command by hand:
-
-   ```
-   $ docker compose exec baja-app php scripts/voluntarios-emails.php --enviar
-   Nesta execução:
-     enviado        1   enviado
-   ```
-
+3. Start the [e-mail service](#runbook-the-e-mail-service) and check it.
 4. Add the lines to the crontab of the server, with the folder of the stack:
 
    ```
-   */5 * * * *  cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-emails.php --enviar --maximo=100 --por-minuto=20 >> /var/log/baja-voluntarios.log 2>&1
    0 9 * * *    cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-lembretes.php --gravar >> /var/log/baja-voluntarios.log 2>&1
    30 3 * * *   cd /srv/baja/baja-sae-brasil-online/baja-infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T baja-app php scripts/voluntarios-retencao.php --gravar >> /var/log/baja-voluntarios.log 2>&1
    ```
 
    With the deploy user's crontab, create the log first, as
    [`backup-restore.md`](backup-restore.md#setting-up-a-new-server) shows.
-
-   100 e-mails at 20 a minute take 5 minutes. A run that is still sending is
-   left alone, and the next one does nothing. Ask whoever runs the relay how
-   many a minute it accepts.
 
 ### Inviting
 
@@ -1454,8 +1753,8 @@ SIMULAÇÃO: ninguém foi convidado.
 
 It invites whoever has worked in the program, or in one above or below it, or
 signed up to an earlier campaign. If the numbers look right, add `--gravar`.
-The first line becomes `NA FILA.`, and the e-mails go out with the next runs of
-the sending command: 312 take about 16 minutes. Running it again invites
+The first line becomes `NA FILA.`, and the service sends the e-mails: at 20 a
+minute, 312 take about 16 minutes, and nothing urgent waits for them. Running it again invites
 nobody twice.
 
 `de outro público` are the people this campaign is not for.
@@ -1468,15 +1767,15 @@ the right sign-up.
 
 | Command | Normal output | Exit code 1 means |
 |---|---|---|
-| `voluntarios-emails.php --enviar` | `Nada para enviar.` or `enviado` and a number | something failed, is uncertain, or the relay refused everything |
 | `voluntarios-lembretes.php --gravar` | `GRAVADO.`, e-mails and items | nothing was queued; it runs again the next day |
 | `voluntarios-retencao.php --gravar` | `APAGADO.` and one line for each kind | the kinds not listed were not treated, or there is a line with `ATENÇÃO`: see [Photos](#when-the-retention-command-warns) |
 
-`voluntarios-emails.php --situacao` counts the whole queue:
+`voluntarios-emails.php --situacao` says whether the service is running, and
+counts the whole queue:
 
 | State | What to do |
 |---|---|
-| `pendente` for hours | the relay is refusing. `docker compose logs baja-app` says why, after `Mailer:`. Each message is tried 5 times, over about 15 hours |
+| `pendente` for hours | the relay is refusing. `docker compose logs email-worker` says why, after `Mailer:`. Each message is tried for about 15 hours |
 | `incerto` | it may have gone. Ask one of them. To send again: `UPDATE voluntario_email SET estado = 'pendente' WHERE email_fila_id = ...` |
 | `falhou` | `erro` says why. `endereco_recusado`: that address does not exist |
 | `bloqueado` | the address is not on this server's list. Right on a test server, wrong in production |
@@ -2008,6 +2307,20 @@ inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrad
 - A sign-up already sent stays theirs when their education changes. HR sees it
   in `fora_do_publico`, and decides.
 
+#### For HR setting up an event (BAJAAPP-134)
+
+They are in `Baja\Voluntario\Preparo`. All take the campaign (any one of the event)
+or the round, and the user, and ask what that user may do.
+
+| | |
+|---|---|
+| `copiaEvento->previa()`, `criar()` | a new event from another |
+| `situacao->ler()`, `abrir()`, `encerrar()` | what is missing (`falta`) and worth a look (`conferir`) in each sign-up; opening; closing |
+| `datasEvento->previa()`, `gravar($campanhaId, $pedido, $marca, $user)` | names, dates and deadlines, all at once. `$marca` comes from `previa`: `DESATUALIZADO` when the effects are no longer the ones that were read |
+| `atividadesRodada->ler()`, `mudar()` | the activities of a round, all at once. `EM_USO` says who counts on one |
+| `itensRodada->ler()`, `opcoes()`, `adicionar()`, `previa()`, `mudar()` | what is asked after the selection |
+| `textosEvento->emails()`, `previaEmail()`, `salvarEmail()`, `textos()`, `novaVersao()` | the e-mails, and new versions of the texts |
+
 #### For HR
 
 | | |
@@ -2176,16 +2489,19 @@ formacao->escolas($texto): array              // the same
 
 ```php
 rodadas->eventosPossiveis($rodadaId, $user): array   // list of { evento_id, nome, ano, atual }
-rodadas->vincularEvento($rodadaId, $eventoId, $user): void
+rodadas->vincularEvento($rodadaId, $eventoId, $user): array   // { ligadas, sem }: activities connected to a prova or queue, and not
 ```
 
 - Both need `voluntario.manage` on the campaign's program (`SEM_PERMISSAO`).
 - The list has the events of the campaign's program and of those under it: first
   the one that is linked now (`atual`), then those of the year of the round, then
   the others, the newest first.
-- `vincularEvento()` refuses with `EM_USO` when activities of the round point at
-  provas or queues of another event, and with `ESTADO` when the result was
-  published with another event. Who did it, and when, is on record.
+- `vincularEvento()` lets go of the provas and queues of another event, and connects
+  each activity to the one with the same code in the new event. The code is what the
+  activity has now or, in a copied round, what it had there. The same event again
+  looks once more for what was missing.
+- It refuses with `ESTADO` when the result was published with another event. Who
+  did it, and when, is on record.
 - `rodadas->gravarEvento()` is the one without a user, for the JSON file.
 
 When something is refused because the round has no event, the `Recusado` has
@@ -2378,7 +2694,7 @@ needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
 | the campaigns of a program | `analiseInscricoes->campanhas($programa, $user)` |
-| the campaign in numbers: invited, signed up, e-mails, the queue | `analiseInscricoes->resumo($campanhaId, $user)`. `fila.atrasado_desde` more than some minutes old means that the sending command stopped |
+| the campaign in numbers: invited, signed up, e-mails, the queue | `analiseInscricoes->resumo($campanhaId, $user)`. `fila.servico` says whether the e-mails are leaving |
 | who signed up: list and filters | `analiseInscricoes->listar($campanhaId, $filtros, $user, $pagina)` |
 | their e-mails and phones, for a spreadsheet | `analiseInscricoes->contatos($campanhaId, $filtros, $user, $finalidade)`: the whole filtered list, not one page. Each person read is written down, so call it only when the file is made |
 | where one person signed up | `analiseInscricoes->daPessoa($pessoaId, $programa, $user)` |
@@ -2529,6 +2845,17 @@ the same for everybody it is sent to. `versoes()` has the message of each versio
 | `demandas->mudancas(...)` | `antes` and `depois` have `comite` (bool), also in changes written before a line could ask for it |
 | `demandas->doEvento($eventoId, $user)` | places needed and filled in one event, by activity and day, split by Comitê, each rank and "any". The exact shape is on the function |
 
+#### Setting up an event (BAJAAPP-134)
+
+| What for | Service |
+|---|---|
+| the events, each with its campaigns and rounds | `grupos->todos($programa, $user)`, `grupos->de($campanhaId, $user)` |
+| what there is to copy, and copying it | `copiaEvento->previa($campanhaId, $user)`, `copiaEvento->criar($nome, $campanhas, $comDemanda, $user)` |
+
+`voluntario_campanha.evento_nome` is the name of the event.
+`voluntario_rodada.copiada_de_id` is the round it was copied from: that is how a
+round without an event still knows which prova each activity had.
+
 ### For both
 
 Refusals are `Baja\Pessoa\Recusado`, whose message is in Portuguese, can be
@@ -2547,7 +2874,7 @@ which keeps them from stopping each other. `BancoTest` and
 
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
-`17987500*`, `17987700*`, `1798772000` and `1798773000`, and `baja-infra/mysql/init/15-*.sql` to `22-*.sql`.
+`17987500*`, `17987700*`, `1798771000`, `1798772000` and `17987730*`, and `baja-infra/mysql/init/15-*.sql` to `23-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

@@ -40,7 +40,7 @@ final class ArrivalEndpoints
             $saves('use-link', self::useLink(...)),
             new Endpoint(
                 'POST', '/api/app/volunteer/stop', Access::anyone(), VolunteerArea::handler(self::stop(...)),
-                limit: new StricterLimit('volunteer-stop', perAccount: 30, perAddress: 30), savesWithoutLogin: true
+                limit: new StricterLimit('volunteer-stop', perAccount: 30, perAddress: 30), withoutLogin: true
             ),
         ];
     }

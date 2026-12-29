@@ -156,6 +156,7 @@ final class ResultadoCheck
             }
             // A column that only shows a variable is often fine: nobody was
             // given a penalty, say. Saying so saves the reader a lookup.
+            $match = [];
             $variable = is_string($column->val) && preg_match('/^\s*\$(\w+)\s*$/', $column->val, $match) === 1
                 ? ' (no team has a value for $' . $match[1] . ', which may be right)'
                 : '';
@@ -164,6 +165,7 @@ final class ResultadoCheck
                 $name . ' val',
                 'no error, but the cell is empty for all ' . count($rows) . ' rows' . $variable,
                 $column->val,
+                facts: ['column' => $index, 'variable' => $match[1] ?? null],
             );
         }
         return $findings;
@@ -184,6 +186,7 @@ final class ResultadoCheck
                 Finding::RANKING,
                 'pos_order',
                 'pos_order ' . self::show($order) . ' is neither "asc" nor "desc", so it ranks as "desc" (highest first)',
+                facts: ['reason' => 'order'],
             );
         }
 
@@ -195,6 +198,7 @@ final class ResultadoCheck
                         Finding::RANKING,
                         'pos',
                         FormulaSlot::columnName($column, $position) . ' shows positions but there is no "pos", so nobody is ranked and every team shows "–"',
+                        facts: ['reason' => 'no_pos'],
                     );
                     break;
                 }
@@ -212,6 +216,7 @@ final class ResultadoCheck
                 Finding::RANKING,
                 'pos',
                 'pos ' . self::show($key) . ' names no column and no variable, so nobody is ranked and every team shows "–"',
+                facts: ['reason' => 'unknown_pos', 'pos' => $key],
             );
             return $findings;
         }
@@ -222,6 +227,7 @@ final class ResultadoCheck
                 Finding::RANKING,
                 'pos',
                 'pos ' . self::show($key) . ' has no number for any team, so every team shows "–"' . self::sample($rows, $key),
+                facts: ['reason' => 'no_number', 'pos' => $key],
             );
         }
         return $findings;

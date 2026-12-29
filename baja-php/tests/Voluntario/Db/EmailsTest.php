@@ -16,7 +16,8 @@ use PHPUnit\Framework\Attributes\Group;
  * mistakes are the same message twice, and a message to somebody who should
  * not get one.
  *
- * enviarFila() does what the scheduled command does. $this->carteiro keeps
+ * enviarFila() does what the service does, without the waits (ExpedidorTest
+ * has those). $this->carteiro keeps
  * the e-mails, and can be told to refuse some.
  */
 #[Group('voluntarios')]
@@ -82,7 +83,7 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->assertSame(['enviado', 'incerto interrompido', 'enviado'], $this->filas());
     }
 
-    /** Cron starts a second run while the first is still sending: the second does nothing. */
+    /** Somebody runs the command by hand while the service is sending: it does nothing. */
     public function testTwoRunsAtOnce(): void
     {
         $this->antigas('Ana');
@@ -94,7 +95,7 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->assertSame(['enviado' => 1], $this->enviarFila());
 
         $outra->query("SELECT GET_LOCK('baja_voluntario_email', 0)")->fetchColumn();
-        $this->assertNull($this->s->fila->enviar($this->carteiro, 10, 60, static fn() => null));
+        $this->assertNull($this->s->despacho->enviar($this->carteiro, 10, 60, static fn() => null));
         $outra->query("SELECT RELEASE_LOCK('baja_voluntario_email')")->fetchColumn();
     }
 
@@ -107,7 +108,7 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->enviarFila();
         $this->assertSame(['falhou endereco_recusado', 'incerto sem_resposta', 'pendente recusado'], $this->filas());
 
-        // Caio's waits 5 minutes, then 30, 2 hours, 12 hours; the fifth refusal is the last.
+        // Caio's waits 5 minutes, then 30, 2 hours, 12 hours, and 12 again; the sixth refusal is the last, 27 hours after the first.
         $this->assertSame([], $this->enviarFila());
         foreach (['10:04:59' => [], '10:05:00' => ['pendente' => 1], '10:34:59' => [], '10:35:00' => ['pendente' => 1], '12:35:00' => ['pendente' => 1]] as $hora => $resultado) {
             $this->carteiro->respostas = [Entrega::RECUSADA];
@@ -116,6 +117,9 @@ final class EmailsTest extends InscricaoDbTestCase
         }
         $this->carteiro->respostas = [Entrega::RECUSADA];
         $this->clock->moveTo('2099-01-11 00:35:00');
+        $this->assertSame(['pendente' => 1], $this->enviarFila());
+        $this->carteiro->respostas = [Entrega::RECUSADA];
+        $this->clock->moveTo('2099-01-11 12:35:00');
         $this->assertSame(['falhou' => 1], $this->enviarFila());
         $this->clock->moveTo('2099-01-15 00:00:00');
         $this->assertSame([], $this->enviarFila());
@@ -140,7 +144,7 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->s->convites->convidar($this->campanha, true);
         $this->ambiente('VOLUNTARIO_EMAIL_PERMITIDOS', 'ana@exemplo.invalid,caio@exemplo.invalid');
         $esperas = [];
-        $this->s->fila->enviar($this->carteiro, 10, 20, static function (float $s) use (&$esperas): void {
+        $this->s->despacho->enviar($this->carteiro, 10, 20, static function (float $s) use (&$esperas): void {
             $esperas[] = $s;
         });
         $this->assertSame([3.0], array_map('floatval', $esperas));
@@ -205,9 +209,10 @@ final class EmailsTest extends InscricaoDbTestCase
         $this->inscrever($id['Ana']);
         $this->s->convites->pararDe($id['Bia']);
         $this->banco->executar('DELETE FROM pessoa WHERE pessoa_id = ?', [$id['Caio']]);
-        $this->assertSame(['cancelado' => 2], $this->enviarFila(2));
+        // The first of the three is Ana's "we received your sign-up", which goes before any invitation.
+        $this->assertSame(['enviado' => 1, 'cancelado' => 2], $this->enviarFila(3));
         $this->clock->moveTo('2099-01-21 00:00:00');
-        $this->assertSame(['enviado' => 1, 'cancelado' => 1], $this->enviarFila());
+        $this->assertSame(['cancelado' => 1], $this->enviarFila());
         $this->assertSame(['cancelado ja_inscrita', 'cancelado pediu_para_parar', 'cancelado campanha_fechada', 'enviado'], $this->filas());
     }
 

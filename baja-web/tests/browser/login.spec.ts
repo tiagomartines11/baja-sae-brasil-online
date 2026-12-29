@@ -78,7 +78,7 @@ test('logging out ends the session here and on the forum', async ({ page, isMobi
 	if (isMobile) await page.getByRole('button', { name: 'Menu' }).click();
 	await page.getByRole('button', { name: 'Sair' }).click();
 	// To the forum, which ends its session, and back here.
-	await expect(page.locator('main').getByRole('link', { name: 'Entrar' })).toBeVisible();
+	await expect(page.locator('main')).toContainText('Bem-vindo ao portal');
 	const answer = await page.request.get('/api/app/session');
 	expect((await answer.json()).logged_in).toBe(false);
 
@@ -123,7 +123,7 @@ test('without "Lembrar-me", it does not', async ({ page, context }) => {
 	await logIn(page, 'juiz1');
 	await endSession(context);
 	await page.goto('/');
-	await expect(page.locator('main').getByRole('link', { name: 'Entrar' })).toBeVisible();
+	await expect(page.locator('main')).toContainText('Bem-vindo ao portal');
 });
 
 test('with the cookies of the forum refused, the page explains it', async ({ page }) => {

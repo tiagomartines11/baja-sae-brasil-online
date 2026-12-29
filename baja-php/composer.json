@@ -8,7 +8,10 @@
     "monolog/monolog": "^3.0",
     "dompdf/dompdf": "^3.0",
     "chillerlan/php-qrcode": "^6.0",
-    "masterminds/html5": "^2.12"
+    "masterminds/html5": "^2.12",
+    "minishlink/web-push": "^11.0",
+    "guzzlehttp/guzzle": "^7.9",
+    "ext-pcntl": "*"
   },
   "require-dev": {
     "phpunit/phpunit": "^12.5",
@@ -23,6 +26,11 @@
   "autoload-dev": {
     "psr-4": {
       "Baja\\Tests\\": "tests/"
+    }
+  },
+  "config": {
+    "allow-plugins": {
+      "php-http/discovery": false
     }
   }
 }

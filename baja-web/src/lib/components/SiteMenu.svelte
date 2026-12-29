@@ -4,8 +4,9 @@
 	The panel holds what does not fit in the bar itself:
 	 - on a narrow screen, the site's sections and, on a site with login,
 	   "Sair" (the bar has no room for them);
-	 - at every width, the choice of colour theme and, on a site with login,
-	   that person's own pages (MenuAccount.svelte).
+	 - at every width, the links that are never in the bar, the choice of
+	   colour theme and, on a site with login, that person's own pages
+	   (MenuAccount.svelte).
 
 	The panel floats over the page: opening it moves nothing. It closes with
 	a press outside it, with Esc, or when a section is chosen.
@@ -17,11 +18,14 @@
 
 	let {
 		links,
+		menuLinks,
 		currentPath,
 		account
 	}: {
 		/** The site's sections. */
 		links: SiteLink[];
+		/** The links that are only here. May be none. */
+		menuLinks: SiteLink[];
 		/** The path of the page being shown, to mark its section. */
 		currentPath: string;
 		/** Who is logged in, on a site with login (MenuAccount.svelte). */
@@ -65,7 +69,7 @@
 
 	<div id="site-menu-panel" class="panel" hidden={!isOpen}>
 		<!-- Only shown on a narrow screen (see the styles): wider ones have these links in the bar. -->
-		<nav class="sections" aria-label="Seções">
+		<nav class="links sections" class:beside-account={account !== undefined} aria-label="Seções">
 			{#each links as link (link.label)}
 				<a
 					href={link.address}
@@ -77,6 +81,21 @@
 				</a>
 			{/each}
 		</nav>
+
+		{#if menuLinks.length > 0}
+			<nav class="links" aria-label="Mais">
+				{#each menuLinks as link (link.label)}
+					<a
+						href={link.address}
+						rel={link.isAnotherSite ? 'external' : undefined}
+						aria-current={isCurrentSection(link, currentPath) ? 'page' : undefined}
+						onclick={() => (isOpen = false)}
+					>
+						{link.label}
+					</a>
+				{/each}
+			</nav>
+		{/if}
 
 		<div class="setting">
 			<span class="setting-name">Tema</span>
@@ -125,13 +144,13 @@
 		display: none;
 	}
 
-	.sections {
+	.links {
 		display: grid;
 		margin-bottom: var(--space-3);
 		padding-bottom: var(--space-2);
 		border-bottom: 1px solid var(--line);
 	}
-	.sections a {
+	.links a {
 		display: flex;
 		align-items: center;
 		min-height: 44px;
@@ -141,14 +160,19 @@
 		font: 600 16px/20px var(--font-data);
 		text-decoration: none;
 	}
-	.sections a:hover {
+	.links a:hover {
 		background: var(--surface);
 	}
-	.sections a[aria-current='page'] {
+	.links a[aria-current='page'] {
 		color: var(--action);
 	}
 	/* From this width up the bar itself shows them (see SiteFrame.svelte). */
 	@media (min-width: 720px) {
+		.sections:not(.beside-account) {
+			display: none;
+		}
+	}
+	@media (min-width: 840px) {
 		.sections {
 			display: none;
 		}

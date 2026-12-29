@@ -123,6 +123,8 @@ test('how the event is going', async ({ page }, info) => {
 	await expect(page.getByLabel('Evento').locator('option:checked')).toHaveText(EVENT_NAME);
 	await expect(page.getByText(/^Inscrições abertas até /)).toBeVisible();
 	await expect(page.getByText('Convidadas')).toBeVisible();
+	// The service that sends them is off in this stack, and HR reads it.
+	await expect(page.getByText(/^Os e-mails estão parados/)).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Prazos e convites' })).toHaveAttribute('aria-current', 'page');
 	// Another event of the list, by its number in the address.
 	const other = page.getByLabel('Evento').locator('option:not(:checked)').first();

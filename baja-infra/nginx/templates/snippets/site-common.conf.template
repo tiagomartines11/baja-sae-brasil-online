@@ -3,6 +3,7 @@
 # (results-sites.conf.template) include this in their server blocks.
 #
 #   /api/resultados/   the public results API, for the address's own program
+#   /api/hora          what time it is, for the official clock (docs/relogio.md)
 #   /api/...           anything else there does not exist (JSON, never a page)
 #   /...               the built files
 #
@@ -25,6 +26,16 @@ location /api/ {
     add_header Cache-Control "private, no-store" always;
     add_header X-Content-Type-Options "nosniff" always;
     return 404 '{"success":false,"error":"Endereço desconhecido.","code":"not_found"}';
+}
+
+# The official clock asks this. nginx answers by itself, so the answer does not
+# wait for PHP and costs next to nothing. $msec is the time now, in seconds with
+# milliseconds. A copy kept by anybody would be a wrong time: no-store.
+location = /api/hora {
+    default_type "application/json; charset=utf-8";
+    add_header Cache-Control "no-store" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    return 200 '{"server_time_s":$msec}';
 }
 
 # See the /resultados/ location of baja-app-api.conf.template, which this
@@ -58,4 +69,8 @@ location / {
     # Which site's files to serve. Set here, so one sent by a visitor is
     # replaced: only the address decides (00-sites.conf.template).
     proxy_set_header X-Site-Programa $site_programa;
+    # Room for the headers of an answer. The Content-Security-Policy has a
+    # fingerprint of 53 characters for each page of the site, and with 60 pages it
+    # no longer fits in nginx's usual 4k: every page would be a 502.
+    proxy_buffer_size 8k;
 }

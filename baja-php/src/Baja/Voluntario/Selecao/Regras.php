@@ -62,13 +62,7 @@ final class Regras
     {
         return $this->banco->transacao(function () use ($rodadaId, $definicao, $autor): int {
             $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true);
-            $definicao = DefinicaoRegras::conferir($definicao, $this->conhecidos($r), LinhasDemanda::dias($r));
-            foreach (array_filter([$definicao['ajustes']['rodada_anterior'], ...($definicao['ajustes']['rodadas_de_relatorio'] ?? [])]) as $qual) {
-                [$campanha, $rodada] = explode('/', $qual, 2);
-                if ($this->banco->valor('SELECT 1 FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE c.codigo = ? AND r.codigo = ?', [$campanha, $rodada]) === null) {
-                    throw new RegrasInvalidas(['ajustes' => "Não existe a rodada \"$qual\"."]);
-                }
-            }
+            $definicao = $this->conferir($r, $definicao);
             $agora = $this->relogio->now()->format('Y-m-d H:i:s');
             $json = json_encode($definicao, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             $nova = $this->maisNova($rodadaId);
@@ -81,6 +75,25 @@ final class Regras
                 'rodada_id' => $rodadaId, 'numero' => $numero, 'definicao' => $json, 'autor_id' => $autor->getUserId(), 'criado_em' => $agora, 'atualizado_em' => $agora,
             ]);
         });
+    }
+
+    /**
+     * What salvar() checks, without saving.
+     *
+     * @param array<string, mixed> $rodada its row, with programa_id
+     * @return array<string, mixed> the definition with every key there
+     * @throws RegrasInvalidas
+     */
+    public function conferir(array $rodada, array $definicao): array
+    {
+        $definicao = DefinicaoRegras::conferir($definicao, $this->conhecidos($rodada), LinhasDemanda::dias($rodada));
+        foreach (array_filter([$definicao['ajustes']['rodada_anterior'], ...($definicao['ajustes']['rodadas_de_relatorio'] ?? [])]) as $qual) {
+            [$campanha, $codigo] = explode('/', $qual, 2);
+            if ($this->banco->valor('SELECT 1 FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE c.codigo = ? AND r.codigo = ?', [$campanha, $codigo]) === null) {
+                throw new RegrasInvalidas(['ajustes' => "Não existe a rodada \"$qual\"."]);
+            }
+        }
+        return $definicao;
     }
 
     /** From now on this version applies, and people may read its public texts. */

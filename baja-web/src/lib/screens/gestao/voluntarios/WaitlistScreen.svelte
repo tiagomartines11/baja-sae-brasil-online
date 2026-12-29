@@ -46,7 +46,7 @@
 		screen.data = await session.send<OpenPlaces>('POST', `${API}/round/waitlist/call?prog=${program.id}`, { round: round.id, person: person.id, lines, reason, warnings });
 		called = [...called, person.id];
 		list.error = '';
-		list.outcome = `Chamada feita: ${person.name}. O e-mail sai em alguns minutos.${isOpen ? '' : ' Este lugar está completo.'}`;
+		list.outcome = `Chamada feita: ${person.name}. O e-mail sai em instantes.${isOpen ? '' : ' Este lugar está completo.'}`;
 	}
 
 	async function refresh() {

@@ -13,6 +13,7 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\Email\EstadoServico;
 use Baja\Voluntario\Email\Fila;
 use Baja\Voluntario\Email\Modelos;
 
@@ -37,7 +38,7 @@ final class AnaliseInscricoes
         'cadastro' => "cadastro IS NULL, FIELD(cadastro, 'em_analise', 'falta_informacao', 'aprovado', 'recusado') {sentido}",
     ];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Cadastros $cadastros, private Programas $programas, private Fila $fila, private SigilosasPorLugar $sigilosas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Cadastros $cadastros, private Programas $programas, private Fila $fila, private EstadoServico $estadoEmails, private SigilosasPorLugar $sigilosas)
     {
     }
 
@@ -298,9 +299,9 @@ final class AnaliseInscricoes
     /**
      * The campaign in numbers, for its first page.
      *
-     * @return array{convidadas: int, inscritas: int, canceladas: int, em_rascunho: int, so_importadas: int, fora_do_publico: int, emails: array<string, array<string, int>>, fila: array{pendente: int, atrasado_desde: ?string}}
+     * @return array{convidadas: int, inscritas: int, canceladas: int, em_rascunho: int, so_importadas: int, fora_do_publico: int, emails: array<string, array<string, int>>, fila: array{pendente: int, servico: array{situacao: string, desde: ?string}}}
      *         people: convidadas (an invitation went, or is waiting to go), inscritas (sent the form), em_rascunho (began, did not send), so_importadas (no form: from an imported report round), fora_do_publico (see listar);
-     *         emails: of this campaign, by template code and state (Fila::ESTADOS); fila: of the whole server, and since when the oldest one is overdue: an old date means that the sending command stopped
+     *         emails: of this campaign, by template code and state (Fila::ESTADOS); fila: of the whole server, and whether they are being sent (EstadoServico)
      */
     public function resumo(int $campanhaId, User $leitor): array
     {
@@ -324,7 +325,7 @@ final class AnaliseInscricoes
             ),
             'inscritas' => (int) ($pessoas[1] ?? 0), 'canceladas' => (int) ($pessoas[3] ?? 0), 'em_rascunho' => (int) ($pessoas[4] ?? 0), 'so_importadas' => (int) ($pessoas[2] ?? 0), 'fora_do_publico' => $this->listar($campanhaId, ['fora_do_publico' => 'sim'], $leitor)->total,
             'emails' => $emails,
-            'fila' => ['pendente' => $this->fila->contagem()['pendente'], 'atrasado_desde' => $this->fila->atrasadoDesde()],
+            'fila' => ['pendente' => $this->fila->contagem()['pendente'], 'servico' => $this->estadoEmails->ler()],
         ];
     }
 

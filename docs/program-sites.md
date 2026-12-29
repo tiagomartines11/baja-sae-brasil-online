@@ -31,18 +31,19 @@ because its row says so.
 
 | Where | Which program | What it changes |
 |---|---|---|
-| Results site | the address's | the archive menu, and the event opened when the address names none |
-| Results API | the address's | the events in `eventos.php`. On an address that is not Baja's, another program's event is a `404` |
-| Judge area, queues | the event's in the address (`/27FO/`); the address's only when it names none | titles, which queues the queue home lists, the event opened when none is named |
+| Old results site, `resultados.<domain>` | the address's | on the pages that stayed there: the archive menu, and the event opened when the address names none |
+| Results API | the address's | the events in `eventos.php` and the queues in `filas.php`. On an address that is not Baja's, another program's event is a `404` |
+| Judge area | the event's in the address (`/27FO/`); the address's only when it names none | titles, the event opened when none is named |
 
 On Baja's addresses an event of any program opens at its own address
 (`/27FO/`, `evento.php?evt=27FO`), as it always has. It just isn't listed.
-Only the API makes this check. The PHP results pages (`prova.php` and the
-others) open any event on any address, so another program's address must
+Only the API makes this check. The old PHP results pages open any event on any
+address, and only lead to Baja's app now
+([`results-address.md`](results-address.md)), so another program's address must
 not serve them. Fórmula's doesn't: it has the API and the built site only.
 
-So the queue home, `fila.<domain>/`, lists Baja's queues, and
-`fila.<domain>/27FO/` lists Fórmula's.
+So the app's `/filas` lists Baja's queues, and `/filas?evt=27FO` lists
+Fórmula's.
 
 ## The results site of a program
 
@@ -59,6 +60,9 @@ baja-web/src/lib/sites/formula.ts   ─ npm run build →  build/formula/  ┘ b
 nginx tells the container which program the address is about, and the
 container serves that program's files. A program without a site gets a
 "not found", never another program's page.
+
+Besides the results it has the event's page ([evento.md](evento.md)) and the
+official clock ([relogio.md](relogio.md)).
 
 What such a site answers is in `results-sites.conf.template`: the public
 API (`/api/resultados/`), its files, and `/ir/...`, which sends a visitor to

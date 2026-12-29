@@ -8,11 +8,19 @@ export const site: SiteSettings = {
 	program: 'BAJA',
 	pages: 'app',
 	resultsPath: '/resultados',
+	queuePath: '/fila',
 	sections: [
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
 		{ label: 'Voluntários', address: '/voluntarios' },
-		{ label: 'Fórum', address: { siblingSite: 'forum' } }
+		{ label: 'Fórum', address: { siblingSite: 'forum' } },
+		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
+	],
+	menuLinks: [
+		{ label: 'Evento', address: '/evento' },
+		{ label: 'Filas', address: '/filas' },
+		{ label: 'Notificações', address: '/notificacoes' },
+		{ label: 'Relógio Oficial', address: '/relogio' }
 	],
 	productionDomain: 'bajasaebrasil.net',
 

@@ -96,6 +96,44 @@ final class RodadasTest extends VoluntarioDbTestCase
         $this->assertStringNotContainsString('&nbsp;', implode(array_column($eventos, 'nome')));
     }
 
+    /**
+     * WITHOUT THIS A JUDGE COULD DO THEIR WORK IN THE WHOLE EVENT.
+     *
+     * Last year, in 96BR, Segurança was at the prova ZZA, Projeto at ZZB, and
+     * Final at the queue 1. HR copies the event, and in January links it to
+     * the new one, 96SU, which has a prova ZZA and nothing else. Segurança is
+     * connected by itself. The page has to say that the other two were not.
+     */
+    public function testLinkingTheEventConnectsTheActivitiesByCode(): void
+    {
+        $r = $this->s->rodadas;
+        $rh = $this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('BAJA'));
+        $antiga = $this->rodada();
+        $r->gravarEvento($antiga, '96BR');
+        foreach (['seguranca' => ['prova_id' => 'ZZA'], 'projeto' => ['prova_id' => 'ZZB'], 'final' => ['fila_id' => 1], 'cozinha' => []] as $codigo => $lugar) {
+            $r->salvarAtividade($antiga, $this->atividade($codigo), $lugar, null);
+        }
+        $nova = $this->rodada('copia');
+        $r->clonarAtividades($antiga, $nova, null);
+        $ligadas = fn(int $rodada): array => array_map(static fn(array $a) => [$a['evento_id'], $a['prova_id'], $a['fila_id']], $r->atividades($rodada));
+        $this->assertSame(array_fill(0, 4, [null, null, null]), $ligadas($nova), 'The copy has no event, so it can point at nothing yet.');
+
+        $feito = $r->vincularEvento($nova, '96SU', $rh);
+        $this->assertSame([['prova', 'ZZA']], array_map(static fn(array $a) => [$a['tipo'], $a['codigo']], $feito['ligadas']));
+        $this->assertEqualsCanonicalizing([['prova', 'ZZB'], ['fila', '1']], array_map(static fn(array $a) => [$a['tipo'], $a['codigo']], $feito['sem']), 'Cozinha was never at a place, so it is not missing one.');
+        $this->assertCount(1, array_filter($ligadas($nova), static fn(array $a) => $a === ['96SU', 'ZZA', null]));
+
+        // Somebody creates the prova later. Linking the same event again finds it, and leaves the first alone.
+        $this->con->exec("INSERT INTO prova (evento_id, prova_id, nome) VALUES ('96SU', 'ZZB', 'Projeto')");
+        $feito = $r->vincularEvento($nova, '96SU', $rh);
+        $this->assertSame([['ZZB'], ['1']], [array_column($feito['ligadas'], 'codigo'), array_column($feito['sem'], 'codigo')]);
+
+        // It was the wrong event. All of them move to the right one, which has the queue too.
+        $feito = $r->vincularEvento($nova, '96BR', $rh);
+        $this->assertSame([3, []], [count($feito['ligadas']), $feito['sem']]);
+        $this->assertSame(array_fill(0, 3, '96BR'), array_column(array_filter($ligadas($nova), static fn(array $a) => $a[1] !== null || $a[2] !== null), 0));
+    }
+
     /** The one the round's year asks for comes before a newer one: a round of 2098 is not offered 2099 first. */
     public function testTheYearOfTheRoundComesFirst(): void
     {

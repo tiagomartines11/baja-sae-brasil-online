@@ -47,7 +47,7 @@ Production and staging each need their own, generated with
 
 Before requesting review:
 
-- [ ] Lint passes locally: (`baja-js`: `cd baja-js && npm run lint`; baja-php: TBD, `php -l` for syntax, not enforced linter yet).
+- [ ] Lint passes locally: (`baja-web`: `cd baja-web && npm run lint`; baja-php: TBD, `php -l` for syntax, not enforced linter yet).
 - [ ] Smoke test passes: `baja-php/tests/smoke-test.sh` against a
       running local stack.
 - [ ] If you touched anything under `baja-php/src/Baja/Certificado/`,
@@ -106,7 +106,7 @@ Before requesting review:
       both create partial batches with overlapping synthetic documents and
       make each other's counts wrong.
 - [ ] If you touched anything that computes or shows results
-      (`baja-php/resultados/prova*.php`, `torneio.php`,
+      (`baja-php/resultados/prova.php`,
       `baja-php/src/Baja/Results/`, `baja-php/src/Baja/Premiacao/`,
       `Input::solveFormula` and the other
       formula code in `src/Baja/Model/Input.php` / `Prova.php`,
@@ -121,7 +121,7 @@ Before requesting review:
       If they differ on purpose, accept with `--update` and say in the PR
       which results change and why. CI runs `--check` too. See
       [`results-snapshots.md`](results-snapshots.md).
-- [ ] If you touched the public results pages (`baja-php/resultados/`),
+- [ ] If you touched the old results site (`baja-php/resultados/`),
       `Template.php`, `src/Baja/Site/CachePolicy.php` / `CleanUrl.php`,
       `src/Baja/Auth/StaffCookie.php`, the session code in
       `src/bootstrap.php` / `src/Baja/Session.php`, or the resultados vhost,
@@ -131,9 +131,10 @@ Before requesting review:
       baja-php/tests/results-caching/http-test.sh http://resultados.baja.local http://juiz.baja.local
       ```
 
-      They check that a visitor without the staff cookie always gets the
-      same cacheable page and no cookie, and that only a judge's session sees
-      past spoilers, never cached. See
+      They check that an old results address leads to the app, that only a
+      judge's session sees past spoilers, never cached, and that a visitor
+      without the staff cookie always gets the same cacheable page and no
+      cookie. See
       [`results-caching.md`](results-caching.md), "Tests".
 - [ ] If you touched the public results API (`baja-php/api/resultados/`,
       `baja-php/src/Baja/Api/`) or anything the results-builder bullet
@@ -201,7 +202,6 @@ Before requesting review:
       ```
 
       CI runs all of them. See [`baja-web/README.md`](../baja-web/README.md).
-- [ ] If you touched `baja-js/`, `npm run build` succeeds.
 - [ ] No commented-out code left behind. No `console.log` /
       `var_dump` / debug prints.
 - [ ] Commit messages explain *why*, not just *what*.
@@ -665,12 +665,11 @@ A: You need entries in your hosts file. On WSL2, edit Windows
 A: Existing functionality (judging, fila, results, certificates)
 stays in `baja-php/`. New screens live in `baja-web/`, with their data
 from the API in `baja-php/src/Baja/Api/App/` (see
-[`app-api.md`](app-api.md)). The landing page and the recruitment site
-live in `baja-js/`. When in doubt, ask before
+[`app-api.md`](app-api.md)). When in doubt, ask before
 duplicating logic across the two.
 
 **Q: My PR has lint failures only on Windows line endings.**
-A: The PHP files use LF, like the TS/JS files in `baja-js/`. A few
+A: The PHP files use LF, like the TS/JS files in `baja-web/`. A few
 older PHP files still have CRLF (`git ls-files --eol` lists them).
 Write new files with LF, and configure your editor to keep an existing
 file's line endings rather than rewriting them, so a change to one of
@@ -683,4 +682,4 @@ proxied through nginx, add a template in
 `baja-infra/nginx/templates/`, and give its address a `$backend_*`
 variable in `00-backends.conf.template` rather than naming the container
 in `fastcgi_pass`/`proxy_pass` (see the forum 502 entry above). The
-phpbb-baja and baja-js services are good templates for either pattern.
+phpbb-baja and baja-web services are good templates for either pattern.

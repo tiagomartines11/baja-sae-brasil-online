@@ -182,6 +182,17 @@ foreach (['celular', 'computador'] as $device) {
     array_splice($base['campanhas'], 1, 0, $attendance['campaigns']($device, $models[0][0], $base['campanhas'][1]));
     array_push($signup['campanhas'], ...$attendance['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
 }
+// And the ones HR sets up on screen: see seed-setup.php.
+$setup = require __DIR__ . '/seed-setup.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, $setup['campaigns']($device, $models[0], $base['campanhas'][1]));
+    array_push($signup['campanhas'], ...$setup['campaigns']($device, $models[1], $signup['campanhas'][0]));
+}
+// To HR each is an event of its own, although many are linked to the same one of the site. Only these are two sign-ups of one.
+foreach ($signup['campanhas'] as &$one) {
+    $one['evento_nome'] ??= in_array($one['codigo'], [EVENT, COMISSARIOS], true) ? 'Nacional de Teste' : $one['nome'];
+}
+unset($one);
 // Not active, and of an old year: no page opens on it by itself.
 $db->executar("INSERT INTO evento (evento_id, titulo, nome, ano, ativo, programa_id, data_fim) VALUES ('99ZT', 'Evento Inventado', 'Evento Inventado', 1999, 0, ?, ?)", [PROGRAM, $lastDay]);
 $db->executar("INSERT INTO prova (evento_id, prova_id, nome, params) VALUES ('99ZT', 'SUS', 'Suspensão e tração', '{}')");
@@ -562,6 +573,7 @@ foreach (['celular', 'computador'] as $device) {
     $db->executar('UPDATE pessoa_formacao SET ano_conclusao = ? WHERE pessoa_id = ?', [(int) date('Y') - 1, $three['espera3']]);
     $allocation['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
     $kitchen['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
+    $setup['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
     $judges['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
     $attendance['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
 

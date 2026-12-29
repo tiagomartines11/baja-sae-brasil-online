@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
 final class CsrfCoverageTest extends TestCase
 {
     /** Code that changes state: the database, files, or the outside world. */
-    private const WRITES = '/->save\(|->delete\(|->refreshVarsAndPontos\(|file_put_contents\(|OneSignalClient::|curl_exec\(|->exec\(|beginTransaction\(|DeviceTokens::issue\(/';
+    private const WRITES = '/->save\(|->delete\(|->refreshVarsAndPontos\(|new ScoreSaver\(|file_put_contents\(|Notifications::forRequest\(|curl_exec\(|->exec\(|beginTransaction\(|DeviceTokens::issue\(/';
 
     /** The token checks: Baja\Auth\Csrf, and the older names that call it. */
     private const CHECKS = '/Csrf::enforce\(|Csrf::postValido\(|Pagina::requireCsrfPost\(|Pagina::hasValidCsrfHeader\(/';

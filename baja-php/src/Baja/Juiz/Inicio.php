@@ -9,10 +9,12 @@ use Baja\Model\Evento;
 use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\User;
+use Baja\Notas\ScoreSheet;
 use Baja\Programa\SitePrograma;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Rbac\Scope\ScopeType;
 
 /**
  * What a person finds on the start page of an event: the pages of the judge
@@ -65,16 +67,18 @@ final class Inicio
     /**
      * The links, in the order they are shown.
      *
-     * @return list<array{grupo: string, nome: string, pagina: string}>
+     * @return list<array{grupo: string, nome: string, pagina: string, notas?: string}>
      *         nome: as stored, not escaped. pagina: relative to the event's
      *         address in the judge area (/26BR/), not escaped for HTML.
+     *         notas: the prova whose scores this person may type in the app's
+     *         own screens (BAJAAPP-136); only for the app.
      */
     public static function itens(User $user, string $eventoId): array
     {
         $noEvento = static fn(Permission $permission): bool => Authorization::can($user, $permission, ScopeNode::evento($eventoId));
         $itens = [];
-        $adicionar = static function (string $grupo, string $nome, string $pagina) use (&$itens): void {
-            $itens[] = ['grupo' => $grupo, 'nome' => $nome, 'pagina' => $pagina];
+        $adicionar = static function (string $grupo, string $nome, string $pagina, ?string $notas = null) use (&$itens): void {
+            $itens[] = ['grupo' => $grupo, 'nome' => $nome, 'pagina' => $pagina] + ($notas === null ? [] : ['notas' => $notas]);
         };
 
         foreach (ProvaQuery::create()->findByEventoId($eventoId) as $prova) {
@@ -83,7 +87,8 @@ final class Inicio
             // pit log. contagem.php then sends each of them to the right place.
             if ($prova->getType() == ContagemAccess::PROVA_TYPE) {
                 if (ContagemAccess::userMayEnter($user, $prova)) {
-                    $adicionar(self::TRABALHO, (string) $prova->getNome(), 'contagem.php?p=' . rawurlencode($provaId));
+                    $digitaNotas = Authorization::can($user, Permission::PROVA_ENTER_SCORES, ScopeNode::prova($eventoId, $provaId)) && ScoreSheet::kind($prova) !== null;
+                    $adicionar(self::TRABALHO, (string) $prova->getNome(), 'contagem.php?p=' . rawurlencode($provaId), $digitaNotas ? $provaId : null);
                 }
                 continue;
             }
@@ -94,7 +99,7 @@ final class Inicio
                     'tournament' => 'tournament_entry.php',
                     default => 'rolling_entry.php',
                 };
-                $adicionar(self::TRABALHO, (string) $prova->getNome(), $pagina . '?p=' . rawurlencode($provaId));
+                $adicionar(self::TRABALHO, (string) $prova->getNome(), $pagina . '?p=' . rawurlencode($provaId), $prova->getType() == 'tournament' ? null : $provaId);
             }
         }
 
@@ -115,6 +120,11 @@ final class Inicio
             $adicionar(self::TRABALHO, 'Timers', 'timer.php');
         }
 
+        // admin_filas.php sends each one to the right page of the app.
+        if ($noEvento(Permission::FILA_MANAGE) || self::gerenciaUmaFila($user, $eventoId)) {
+            $adicionar(self::TRABALHO, 'Filas', 'admin_filas.php');
+        }
+
         if ($noEvento(Permission::EVENTO_MANAGE)) {
             $adicionar(self::GESTAO, 'Administração', 'admin.php');
         }
@@ -127,5 +137,16 @@ final class Inicio
         }
 
         return $itens;
+    }
+
+    /** Whether they manage one queue of the event, not all of them. */
+    private static function gerenciaUmaFila(User $user, string $eventoId): bool
+    {
+        foreach (Authorization::nodesGiving($user, Permission::FILA_MANAGE) as $node) {
+            if ($node->type === ScopeType::FILA && $node->eventAndLocalId()[0] === $eventoId) {
+                return true;
+            }
+        }
+        return false;
     }
 }

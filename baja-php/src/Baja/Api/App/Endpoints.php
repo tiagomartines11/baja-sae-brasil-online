@@ -32,6 +32,9 @@ final class Endpoints
             ...Hr\HistoryEndpoints::all(),
             ...Hr\RelationEndpoints::all(),
             ...Hr\EventEndpoints::all(),
+            ...Hr\SetupEndpoints::all(),
+            ...Hr\SetupRoundEndpoints::all(),
+            ...Hr\SetupTextEndpoints::all(),
             ...Hr\DuplicateEndpoints::all(),
             ...Hr\RoundEndpoints::all(),
             ...Hr\RequestEndpoints::all(),
@@ -51,6 +54,16 @@ final class Endpoints
             ...Hr\AttendanceEndpoints::all(),
             ...Hr\JudgeRoleEndpoints::all(),
             ...Hr\AllocationHistoryEndpoints::all(),
+            ScoresEndpoint::endpoint(),
+            SaveScoreEndpoint::endpoint(),
+            ...QueueEndpoints::all(),
+            ...QueueTeamEndpoints::all(),
+            ...QueueSettingsEndpoints::all(),
+            ...ConfigEndpoints::all(),
+            ...NotificationEndpoints::all(),
+            ...NotificationSendingEndpoints::all(),
+            ...EventLinksEndpoints::all(),
+            ...TeamRegistryEndpoints::all(),
         ];
     }
 }

@@ -22,6 +22,13 @@ use Baja\Model\Prova;
  *   - counts are only corrected when NOTHING has changed since the run
  *     loaded the race. Otherwise the fast path is ahead, and correcting
  *     from an older picture would take laps away again.
+ *
+ * IN AN EVENT THAT HAS ENDED (`evento.finalizado`) it writes nothing to the
+ * scores. Its results are official, and a recalculation can happen there
+ * without anybody asking for one: somebody opens the review page after a new
+ * version was installed, or after Redis was restarted. A new version must
+ * never change a past result. What differs is shown to the reviewer instead
+ * (ContagemService::differencesLeftAlone()).
  */
 final class FullRunSettlement
 {
@@ -61,6 +68,9 @@ final class FullRunSettlement
         try {
             $this->service->withLock(function () use ($result, $changesSeen): void {
                 $this->prova->reload();
+                if ($this->service->eventHasEnded()) {
+                    return;
+                }
                 $publisher = new ScorePublisher($this->prova, $this->service->getSettings());
 
                 if ($changesSeen !== null && $this->changes->current() === $changesSeen) {

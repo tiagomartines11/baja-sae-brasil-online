@@ -37,10 +37,10 @@ final class CleanUrlTest extends TestCase
         $this->assertNull(CleanUrl::target('/', '', []));
     }
 
-    /** torneio.php reads two parameters; both are kept, in the page's order. */
+    /** overlay.php reads two parameters; both are kept, in the page's order. */
     public function testEveryDocumentedParameterIsKept(): void
     {
-        $this->assertNull(CleanUrl::target('/torneio.php', 'id=26BR_CAB&overlay=1', ['id', 'overlay']));
+        $this->assertNull(CleanUrl::target('/overlay.php', 'evt=26BR&ovl=1', ['evt', 'ovl']));
     }
 
     // --- Tracking tags and junk: removed ------------------------------------
@@ -73,7 +73,7 @@ final class CleanUrlTest extends TestCase
     /** A page that reads nothing loses the whole query string. */
     public function testAPageWithNoParametersLosesThemAll(): void
     {
-        $this->assertSame('/clock.php', CleanUrl::target('/clock.php', 'fbclid=abc', []));
+        $this->assertSame('/overlay.php', CleanUrl::target('/overlay.php', 'fbclid=abc', []));
     }
 
     /** The index is reached as "/" (or "/26BR/"); the redirect keeps that. */
@@ -88,8 +88,8 @@ final class CleanUrlTest extends TestCase
     public function testParametersAreReorderedToThePagesOrder(): void
     {
         $this->assertSame(
-            '/torneio.php?id=26BR_CAB&overlay=1',
-            CleanUrl::target('/torneio.php', 'overlay=1&id=26BR_CAB', ['id', 'overlay'])
+            '/overlay.php?evt=26BR&ovl=1',
+            CleanUrl::target('/overlay.php', 'ovl=1&evt=26BR', ['evt', 'ovl'])
         );
     }
 

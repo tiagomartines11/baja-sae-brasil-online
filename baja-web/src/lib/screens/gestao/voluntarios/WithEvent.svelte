@@ -1,6 +1,6 @@
 <!--
 	Which event a page is about: the one in the address (?evento=3) or, without
-	it, the newest. Its number says nothing about anybody.
+	it, the newest that is not a draft. Its number says nothing about anybody.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -10,7 +10,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
-	import { API, type ManagedEvent, type ManagedProgram } from './words.ts';
+	import { API, chooseEvent, type ManagedEvent, type ManagedProgram } from './words.ts';
 
 	let { title, program, children }: { title: string; program: ManagedProgram; children: Snippet<[ManagedEvent]> } = $props();
 
@@ -22,7 +22,7 @@
 <h1>{title}</h1>
 <LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 	{#snippet children({ events }: Answer)}
-		{@const event = asked === null ? events[0] : events.find(({ id }) => String(id) === asked)}
+		{@const event = chooseEvent(events, asked)}
 		{#if events.length > 0}
 			<label>
 				<span>Evento</span>

@@ -38,7 +38,7 @@ Ajuda::item('{"Rótulo": "URL"}', 'Item de primeiro nível que abre um link exte
 JSON));
 Ajuda::item('{"Rótulo": {...}}', 'Submenu que mistura links e resultados. Valores que contêm <code>php</code> viram links com a chave como texto;
     os demais são IDs de resultado (a chave é ignorada).' . Ajuda::exemplo(<<<'JSON'
-{"Enduro": {"1": "26BR_GRI", "2": "26BR_END", "3": "26BR_EPN", "Mapa": "mapa.php"}}
+{"Enduro": {"1": "26BR_GRI", "2": "26BR_END", "3": "26BR_EPN", "Relógio": "clock.php"}}
 JSON));
 ?>
 <tr><td colspan="2">Um mesmo objeto pode ter várias chaves (<code>{"Fila": "...", "Almanaque": "..."}</code>); cada uma vira um item, na ordem. Por clareza, prefira um objeto por item.</td></tr>
@@ -48,13 +48,14 @@ Ajuda::fimSecao();
 Ajuda::secao('fixos', 'Itens automáticos');
 ?>
 <tr><td>
-    <p>Depois dos itens configurados, o site sempre acrescenta:</p>
+    <p>O site sempre acrescenta:</p>
     <ul>
         <li><strong>Notificações</strong> &mdash; inscrição nas notificações push;</li>
         <li><strong>Relógio Oficial</strong>;</li>
-        <li><strong>Arquivo</strong> &mdash; todos os eventos com <em>Ativo?</em> marcado, agrupados por tipo e ano.</li>
+        <li>a lista de todos os eventos com <em>Ativo?</em> marcado.</li>
     </ul>
-    <p>Na visão de juiz dos resultados (link &quot;Resultados&quot; da tela do juiz) os mesmos itens abrem a versão de juiz de cada resultado.</p>
+    <div class="aviso">A página de resultados do aplicativo mostra só os <strong>resultados</strong> do menu. Os <strong>links</strong> (Fila, Almanaque&hellip;)
+    ainda aparecem apenas no menu antigo, no topo das páginas Notificações e Relógio Oficial.</div>
 </td></tr>
 <?php
 Ajuda::fimSecao();
@@ -90,10 +91,10 @@ JSON, 'Nacional 2026 (26BR): submenus por área, resultado geral no primeiro ní
 [
   {"Segurança": ["25SU_BRF", "25SU_SGE"]},
   {"Dinâmicas": ["25SU_ACE", "25SU_VEL", "25SU_TRA", "25SU_MAN", "25SU_SUS", "25SU_SPR", "25SU_DIN"]},
-  {"Enduro": {"1": "25SU_GRI", "2": "25SU_END", "3": "25SU_EPN", "Mapa da Pista": "mapa.php"}},
+  {"Enduro": {"1": "25SU_GRI", "2": "25SU_END", "3": "25SU_EPN", "Relógio": "clock.php"}},
   "25SU_GER"
 ]
-JSON, 'Exemplo inventado (baseado em 25SU): submenu Enduro com um link para a página do mapa') ?>
+JSON, 'Exemplo inventado (baseado em 25SU): submenu Enduro com um link para a página do relógio') ?>
 </td></tr>
 <?php
 Ajuda::fimSecao();

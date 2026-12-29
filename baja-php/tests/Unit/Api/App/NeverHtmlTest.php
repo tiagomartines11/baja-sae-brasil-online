@@ -27,6 +27,8 @@ final class NeverHtmlTest extends TestCase
     /** @var resource|null */
     private static $server = null;
     private static int $port = 0;
+    /** The test endpoint "file-later" makes this file once its answer was sent. */
+    private static string $workDone = '';
 
     public static function setUpBeforeClass(): void
     {
@@ -34,6 +36,8 @@ final class NeverHtmlTest extends TestCase
         $socket = stream_socket_server('tcp://127.0.0.1:0');
         self::$port = (int) substr(strrchr((string) stream_socket_get_name($socket, false), ':'), 1);
         fclose($socket);
+        self::$workDone = sys_get_temp_dir() . '/app-test-work-' . getmypid();
+        putenv('APP_TEST_WORK_DONE=' . self::$workDone);
         self::$server = proc_open(
             [PHP_BINARY, '-d', 'display_errors=1', '-S', '127.0.0.1:' . self::$port, dirname(__DIR__, 3) . '/Support/app-api-server.php'],
             [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']],
@@ -50,6 +54,8 @@ final class NeverHtmlTest extends TestCase
             proc_terminate(self::$server);
             proc_close(self::$server);
         }
+        putenv('APP_TEST_WORK_DONE');
+        @unlink(self::$workDone);
     }
 
     /** @return array{int, string, string} status, headers in lower case, body */
@@ -101,5 +107,23 @@ final class NeverHtmlTest extends TestCase
         [$status, $headers] = $this->get('/api/app/test/me');
         $this->assertSame(200, $status);
         $this->assertStringContainsString('cache-control: private, no-store', $headers);
+    }
+
+    /**
+     * The other way around: a file (a person's photo) that a handler gives on
+     * purpose goes out as it is, byte by byte and with its own headers. The
+     * work it left for later is done too, and leaves no trace in the file.
+     */
+    public function testAFileGoesOutWholeAndItsWorkIsDoneAfterwards(): void
+    {
+        [$status, $headers, $body] = $this->get('/api/app/test/file-later');
+        $this->assertSame([200, 'the bytes'], [$status, $body]);
+        $this->assertStringContainsString('content-type: image/webp', $headers);
+        $this->assertStringContainsString('cache-control: private, max-age=300', $headers);
+        for ($i = 0; $i < 100 && !file_exists(self::$workDone); $i++) {
+            usleep(20_000);
+            clearstatcache();
+        }
+        $this->assertFileExists(self::$workDone, 'the work left for after the answer was never done');
     }
 }

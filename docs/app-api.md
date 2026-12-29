@@ -69,10 +69,13 @@ judge area. `forumUserId` is the forum's id, not `user.user_id`.
 
 A visitor has no token, so nothing can be saved without logging in, not even on
 an `anyone()` endpoint. The one exception is an endpoint marked
-`savesWithoutLogin: true`, for a link in an e-mail that must work for who has no
-account ("stop inviting me"). There the secret in the body stands for the login,
-`Origin` must be present and ours, and a stricter limit is required. A test
-lists these endpoints by name, so a new one is a decision, not an accident.
+`withoutLogin: true`: it never looks at who is logged in and asks for no token.
+What it may do is proved by a secret in the body: that of a link in an e-mail,
+which must work for who has no account ("stop inviting me"), or the address of a
+phone for its notifications ([notificacoes.md](notificacoes.md#security)).
+`Origin` must be present and ours, and a limit of its own is required. A `GET`
+may be marked too: it gives everybody the same answer. A test lists these
+endpoints by name, so a new one is a decision, not an accident.
 
 ### Loading, on a shared browser
 
@@ -118,6 +121,44 @@ to `logout_url`, the forum's logout, also when this call failed.
 **`GET /api/app/home`** gives the links the person's roles open in one event, and
 the events to choose from. The list comes from `Baja\Juiz\Inicio`, which
 `juiz/index.php` shows too: a new page of the judge area is added there, once.
+
+An item with `scores_prova` is a prova whose scores the person may type in the
+app: `/notas?evt=...&p=...`.
+
+`teams_program` is the program whose permanent teams the person may manage, or
+null.
+
+## Permanent teams
+
+**`/api/app/teams`, `/team`, `/school` and `/campus`** are the registry, always
+with `?prog=BAJA`. A refused save is a normal answer (200, `outcome`) when
+somebody else saved first or a rule says no, and 422 with `fields` when what was
+typed is wrong. [equipes.md](equipes.md) has the rules.
+
+## Scores
+
+**`GET` and `POST /api/app/scores`** are the score screens' two calls. A refused
+save is a normal answer (200, `result`), because the server did judge it. Any
+error means it was not judged, and the app sends it again with the same `id`,
+which counts once. [notas.md](notas.md) explains the whole way of a save.
+
+An endpoint may leave work for after the answer (`Request::afterAnswer()`):
+here, the points.
+
+## Configs
+
+**`GET /api/app/configs`** lists what the person may configure in an event;
+**`/api/app/config/prova`, `/resultado` and `/menu`** open one config (`GET`)
+and check it, save it or change its named backups (`POST`, with `action`).
+**`.../history`** gives one line of the history, before and after, and
+**`.../new`** checks and creates a prova or a resultado, also as a copy.
+
+A refused save is a normal answer (200): `result` says `refused`, `conflict` or
+`reason_needed`. The rules are in [configuracao.md](configuracao.md).
+
+**`/api/app/event/links`** gives and stores the links of an event's page, as one
+list. Its results are `saved`, `unchanged`, `conflict` and `refused`. The rules
+are in [evento.md](evento.md).
 
 ## Meu perfil
 
@@ -292,6 +333,10 @@ if ($wrong !== []) {
     throw ApiError::invalidFields($wrong);
 }
 ```
+
+Slow work nobody needs to wait for goes in `$request->afterAnswer(fn() => ...)`:
+it runs once the app has its answer, and only if the handler did not throw.
+`SaveScoreEndpoint` works the points out there.
 
 **2. The list:** add `ProvaEndpoint::endpoint(),` to `Endpoints.php`.
 

@@ -56,7 +56,7 @@ enum Permission: string
     /** An event's teams. Legacy: 'admin' on admin_equipes.php, equipe.php. */
     case EQUIPE_MANAGE = 'equipe.manage';
 
-    /** Send push notifications about an event. Legacy: 'admin' on admin_push.php. */
+    /** Send an event's phone notifications, and see the ones sent (docs/notificacoes.md). Legacy: 'admin' on admin_push.php. */
     case NOTIFICACAO_SEND = 'notificacao.send';
 
     /** Count laps of a lap-counted prova. Legacy: <EVENT>_<PROVA>_CONT. */
@@ -103,6 +103,9 @@ enum Permission: string
     /** The caterer's list: every food restriction with its number for each day, without people's names (Baja\Voluntario\Cozinha). One restriction may be enough to know who it is, so no HR role has it by itself. New in BAJAAPP-119. */
     case VOLUNTARIO_READ_KITCHEN = 'voluntario.read_kitchen';
 
+    /** The permanent teams of a program, the link of each car to its team, and the schools and campuses they are of (docs/equipes.md). No legacy code; added by PropelMigration_1799600100. */
+    case EQUIPE_PERMANENTE_MANAGE = 'equipe_permanente.manage';
+
     /** @return ScopeType[] the node types this permission can be asked about */
     public function appliesTo(): array
     {
@@ -118,6 +121,7 @@ enum Permission: string
             self::PREMIACAO_VIEW, self::EQUIPE_MANAGE, self::NOTIFICACAO_SEND => [ScopeType::EVENTO],
             self::ROLE_GRANT => ScopeType::cases(),
             self::ROLE_MANAGE, self::PROGRAMA_MANAGE => [ScopeType::PLATFORM],
+            self::EQUIPE_PERMANENTE_MANAGE => [ScopeType::PROGRAMA],
         };
     }
 

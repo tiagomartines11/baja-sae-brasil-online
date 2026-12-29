@@ -160,6 +160,11 @@ export const EMAIL: Record<string, string> = {
 	inscricao_recebida: 'Inscrição recebida', lembrete: 'Lembrete'
 };
 
+/** Without one in the address: the newest that HR is not still setting up. */
+export function chooseEvent<Event extends Pick<ManagedEvent, 'id' | 'state'>>(events: Event[], asked: string | null): Event | undefined {
+	return asked === null ? (events.find(({ state }) => state !== 'rascunho') ?? events[0]) : events.find(({ id }) => String(id) === asked);
+}
+
 /** Is this event taking sign-ups? In words, with the date that matters. */
 export function eventState(event: Pick<ManagedEvent, 'state' | 'opens_at' | 'closes_at'>, now: Date): string {
 	if (event.state !== 'aberta') return event.state === 'encerrada' ? 'Inscrições encerradas' : 'Ainda em preparação';
@@ -179,13 +184,6 @@ export function periodLine({ from, to, note }: SignupItem['rounds'][number]['ava
 
 /** What people are at an event, in order: the ranks, "Comitê", and "Sem cargo" for who has neither. */
 export const roleName = (role: RoleCount) => role.name ?? 'Sem cargo';
-
-/**
- * The command that sends runs every few minutes, 20 messages a minute. After a
- * thousand invitations the last one waits almost an hour, and that is normal.
- * Three hours is not: it stopped.
- */
-export const isQueueStuck = ({ late_since }: EventProgress['queue'], now: Date) => late_since !== null && now.getTime() - new Date(late_since).getTime() > 3 * 60 * 60_000;
 
 /**
  * A line of two records being compared. The server gives some with its own

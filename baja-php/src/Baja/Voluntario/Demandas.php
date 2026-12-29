@@ -376,6 +376,9 @@ final class Demandas
             if (self::prende($r, $antes)) {
                 throw new Recusado(Recusado::EM_USO, 'Há pessoas contadas nesta linha. Tire-as antes de fechar.');
             }
+            if ($estado === 'aberta' && $antes['dia'] !== null && ($antes['dia'] < $r['inicio'] || $antes['dia'] > $r['fim'])) {
+                throw new Recusado(Recusado::ESTADO, 'Esta linha é de ' . Datas::curta($antes['dia']) . ', um dia que a rodada não tem mais. Crie outra linha.');
+            }
             $this->banco->executar('UPDATE voluntario_demanda SET estado = ? WHERE demanda_id = ?', [$estado, $demandaId]);
             $this->linhas->registrar($r, $demandaId, $antes, $autor->getUserId(), $this->agora());
         });

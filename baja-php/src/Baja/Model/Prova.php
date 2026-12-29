@@ -2,11 +2,13 @@
 
 namespace Baja\Model;
 
+use Baja\Formula\VariableName;
 use Baja\Model\Base\Prova as BaseProva;
 use Baja\Model\JSON\Field;
+use Baja\Model\Map\ProvaTableMap;
+use Baja\Notas\Recalculations;
 use Baja\Posicoes\DerivedEntries;
 use Baja\Posicoes\PositionStage;
-use Baja\Posicoes\Recalculation;
 use Baja\Repeat\ExpandedInputs;
 use Baja\Repeat\InputGroups;
 use DateTime;
@@ -103,7 +105,36 @@ class Prova extends BaseProva
         return $this->getParams()->pontos ?? null;
     }
 
-    public function refreshVarsAndPontos() {
+    /**
+     * Works out the points of every car, and those of the provas that take a
+     * position from this one ("posicoes"), and comes back when they are
+     * stored. For a request that shows the new points. Only one process at a
+     * time works a prova out: this waits for it, up to 10 seconds
+     * (Baja\Notas\Recalculations).
+     *
+     * A judge's save does not call this: it asks for a recalculation and
+     * goes on (Recalculations::request() and afterAnswer()).
+     *
+     * @return bool false when it gave up waiting: the points come later
+     */
+    public function refreshVarsAndPontos(): bool {
+        $done = Recalculations::runAndWait((string)$this->getEventoId(), (string)$this->getProvaId());
+        $this->reload();
+        return $done;
+    }
+
+    /**
+     * The calculation itself, of this prova only. Call it holding the
+     * prova's recalculation lock: two at the same time can leave a car with
+     * points from an older picture. Only Baja\Notas\Recalculations and the
+     * lap counting's ScorePublisher do.
+     */
+    public function workOutPoints(): void {
+        // The points read the totals through each score's "own" prova. That
+        // must be this very object: updateTotals() sets them on it. Propel
+        // finds it in its memory, which may have been cleared since this
+        // object was loaded.
+        ProvaTableMap::addInstanceToPool($this);
         // A prova made only of "posicoes" (Compliance) makes its own entries.
         DerivedEntries::create($this);
         #$inputs = InputQuery::create()->filterByEventoId($this->getEventoId())->findByProvaId($this->getProvaId());
@@ -120,12 +151,19 @@ class Prova extends BaseProva
             $i->updatePontos();
             $i->save();
         }
-        // Provas that take a position from a resultado this prova is in.
-        Recalculation::afterProvaRefreshed($this);
     }
 
     public function getType() {
         return !empty($this->getParams()->type) ? $this->getParams()->type : 'normal';
+    }
+
+    /**
+     * A prova where every save adds an entry to the car's list
+     * (juiz/rolling_entry.php): any type that is not one of the others, as
+     * juiz/index.php decides which page to open.
+     */
+    public function isRolling(): bool {
+        return !in_array($this->getType(), ['normal', 'tournament', 'laps'], true);
     }
 
     public function getFullCode() {
@@ -149,11 +187,53 @@ class Prova extends BaseProva
      * at; 0 is a value. A min_max formula that gives null for the teams that
      * don't qualify makes them conditional: with "FIN": "$T < 9999 ? 1 : null",
      * $FINcount is the number of finishers and $FINsum a SUMIF.
+     *
+     * A "min_max" whose name is not a variable's (VariableName) gets no
+     * totals, and the log says so. The others are worked out as usual.
      */
     public function updateTotals()
     {
+        $con = Propel::getWriteConnection("resultados");
+        #$sql = "SELECT JSON_OBJECT(" . implode(",", $varsQuery) . ") as v FROM input WHERE prova_id = :id AND evento_id = :ev";
+        #Ajuste para desclassificadas
+        $sql = $this->totalsSelect() . " FROM input INNER JOIN equipe ON equipe.equipe_id=input.equipe_id AND equipe.evento_id=input.evento_id WHERE equipe.desclassificado=0 AND prova_id = :id AND input.evento_id = :ev";
+        $stmt = $con->prepare($sql);
+        $stmt->execute(array(':id' => $this->getProvaId(), ':ev' => $this->getEventoId()));
+
+        $this->setTotals(self::readTotals($stmt->fetch()[0] ?? ''));
+        $this->save();
+    }
+
+    /**
+     * The totals these inputs would give, with the vars they have in memory.
+     * Nothing is saved: it is for tools that only compare. MySQL works them
+     * out, with the same expressions as updateTotals().
+     *
+     * @param iterable<Input> $inputs the prova's inputs, each with its team
+     */
+    public function totalsOf(iterable $inputs): object
+    {
+        $vars = [];
+        foreach ($inputs as $input) {
+            if (!$input->getEquipe()->isDesclassificado()) {
+                $vars[] = $input->getVars();
+            }
+        }
+        $stmt = Propel::getReadConnection("resultados")->prepare($this->totalsSelect() . " FROM JSON_TABLE(:teams, '$[*]' COLUMNS (vars JSON PATH '$')) AS team");
+        $stmt->execute([':teams' => json_encode($vars)]);
+        return self::readTotals($stmt->fetch()[0] ?? '');
+    }
+
+    /** "SELECT JSON_OBJECT(...)": every total, over the rows of a table with a column "vars". */
+    private function totalsSelect(): string
+    {
         $varsQuery = [];
-        foreach ((array)$this->getParamsMinMax() as $var => $formula) {
+        $leftOut = [];
+        foreach (array_keys((array)$this->getParamsMinMax()) as $var) {
+            if (!VariableName::isValid((string)$var)) {
+                $leftOut[] = (string)$var;
+                continue;
+            }
             // The team's X, or NULL when it has no value (null, or 9999).
             $value = "IF(vars->>'$.$var'='null' OR vars->>'$.$var'='9999', NULL, vars->'$.$var')";
             $varsQuery[] = "
@@ -166,19 +246,23 @@ class Prova extends BaseProva
             ";
         }
 
-        $con = Propel::getWriteConnection("resultados");
-        #$sql = "SELECT JSON_OBJECT(" . implode(",", $varsQuery) . ") as v FROM input WHERE prova_id = :id AND evento_id = :ev";
-        #Ajuste para desclassificadas
-        $sql = "SELECT JSON_OBJECT(" . implode(",", $varsQuery) . ") as v FROM input INNER JOIN equipe ON equipe.equipe_id=input.equipe_id AND equipe.evento_id=input.evento_id WHERE equipe.desclassificado=0 AND prova_id = :id AND input.evento_id = :ev";
-        $stmt = $con->prepare($sql);
-        $stmt->execute(array(':id' => $this->getProvaId(), ':ev' => $this->getEventoId()));
-        $varsMinMax = json_decode($stmt->fetch()[0] ?? '') ?? (object)[];
+        if ($leftOut !== []) {
+            // As JSON, so that a name with a line break stays on one line.
+            error_log('Prova ' . $this->getFullCode() . ': no totals for these min_max, whose names are not valid: '
+                . json_encode($leftOut, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        }
+
+        return "SELECT JSON_OBJECT(" . implode(",", $varsQuery) . ") as v";
+    }
+
+    private static function readTotals(string $json): object
+    {
+        $varsMinMax = json_decode($json) ?? (object)[];
         foreach ($varsMinMax as &$v) {
             if (is_numeric($v)) $v = doubleval($v);
             else if ($v === "null") $v = null;
         }
 
-        $this->setTotals($varsMinMax);
-        $this->save();
+        return $varsMinMax;
     }
 }

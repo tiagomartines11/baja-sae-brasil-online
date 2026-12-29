@@ -68,6 +68,7 @@ browser tests: they test the image, not your folder.
 | `src/lib/session/` | Who is logged in: the `session` object, the login form and the message shown when a session ends. |
 | `src/lib/sites/` | What differs between the sites: one settings file each, and their colours in `looks/`. |
 | `src/lib/site/` | The frame around every page, the bar's links and the addresses of the forum and the judge area. |
+| `src/service-worker/` | Opens the score screens without signal. Only in a site with login. |
 | `src/routes-results/` | The addresses of a site that only shows results. Its pages are the ones in `src/routes/`. |
 | `src/lib/styles/` | `tokens.css`: the theme's colours and sizes, generated from the design system, never edited by hand. `base.css`: fonts and page-wide rules. |
 | `static/` | Files served as they are, on every site: the fonts. |
@@ -153,14 +154,19 @@ public).
 
 **Every table sorts by clicking a header:** up, down, and back to the usual order.
 
-| The rows | What to use | Example |
-|---|---|---|
-| come a page at a time | the server sorts (`sort` in the request), or only the page on the screen would be in order: `PagedList`, and in PHP `Baja\Voluntario\Ordem` | `SignupTable.svelte` |
-| are all in the browser, only to read | `Sorting` and `sortRows()` | `DemandEveryDay.svelte` |
-| are all in the browser, and are changed right there | `KeptSorting` | `DemandTable.svelte` |
+The first press goes up, the second down, and the third back. There are two
+headers, which look and act the same. They differ in who keeps the choice:
 
-The three are in `src/lib/components/sorting.svelte.ts`. The headers are
-`SortHeader.svelte`.
+| The table | The header | Who puts the rows in order | Example |
+|---|---|---|---|
+| comes a page at a time | `SortHeader.svelte` | the server (`sort` in the request), or only the page on the screen would be in order: `PagedList`, and in PHP `Baja\Voluntario\Ordem` | `SignupTable.svelte` |
+| of the volunteers, all in the browser, only to read | `SortHeader.svelte` | `Sorting` and `sortRows()`, of `sorting.svelte.ts` | `DemandEveryDay.svelte` |
+| of the volunteers, all in the browser, and changed right there | `SortHeader.svelte` | `KeptSorting`, of `sorting.svelte.ts` | `DemandTable.svelte` |
+| of the scores, the results and the configuration | `ColumnSortHeader.svelte` | `sortRows()`, of `columnSort.ts` | `ChangesTable.svelte` |
+| of those, with values that change by themselves | `ColumnSortHeader.svelte` | the rows keep the order of the last press: `heldOrder.ts` | `notas/carList.svelte.ts` |
+
+The `.ts` files and `ColumnSortHeader.svelte` are in `src/lib/components/`, and
+`SortHeader.svelte` with the volunteers' pages.
 
 - **It sorts the whole list,** not only the page on the screen.
 - **A total is not a row.** It stays at the end: draw it apart, in `<tfoot>`.
@@ -170,8 +176,10 @@ The three are in `src/lib/components/sorting.svelte.ts`. The headers are
   sideways on a phone keeps its headers, and needs no list.
 - **A row that was changed stays where it is** until the person sorts again, or
   asks for the list again. A new one goes to the end.
-- **A table that does not sort says why** in the comment at the top of its file:
-  `PairScreen.svelte`, `RaceBoard.svelte`.
+- **A table that does not sort needs a very good reason,** and says it in the
+  comment at the top of its file. There are two: `PairScreen.svelte`, and the list of
+  fields in the prova editor (`FieldList.svelte`, BAJAAPP-35), whose order is the
+  judge's form and is changed with the arrows.
 
 The results (`ResultsTable.svelte`) sort in their own, older way: "Pos." is the
 way back to the official order.
@@ -268,7 +276,7 @@ volunteer: the server says which cards and which fields somebody has.
 
 To try them, `stack.sh volunteers` fills the test stack with made-up people. They
 are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
-`vol-novo-computador`, password `123456`. `stack.sh emails` sends the e-mails that
+`vol-novo-computador`, password `123456`. `stack.sh emails` sends at once the e-mails that
 wait in the queue and shows them, with their links.
 
 ## HR's pages about the volunteers
@@ -279,6 +287,8 @@ wait in the queue and shows them, with their links.
 | `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, everything on file, what is missing or wrong in the profile, and what the person changed or says is wrong |
 | `/gestao/voluntarios/inscricoes?prog=BAJA&evento=…` | who signed up for an event, how many per day and rank, the spreadsheet |
 | `/gestao/voluntarios/evento?prog=BAJA&evento=…` | dates, who the event is for and who was let in anyway, how many were invited and signed up, the e-mails |
+| `/gestao/voluntarios/preparar?prog=BAJA&evento=…`, `…/preparar/novo` | setting up an event: all its sign-ups together, what is missing in each, opening and closing them; and making a new event from it |
+| `…/preparar/datas`, `…/preparar/parte?…&rodada=…`, `…/preparar/textos?…&email=…` or `&texto=…` | its names, dates and deadlines; the activities and items of one part; its e-mails and the texts people accept, with a preview |
 | `/gestao/voluntarios/selecao?prog=BAJA&rodada=…` | the selection of a round: each step in order, where it stands, and what is missing |
 | `…/selecao/ajustes`, `…/pedidos`, `…/regras` | its steps: hours and limits; the people head judges asked for; the rules, with the draft and the version that applies |
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
@@ -302,6 +312,9 @@ wait in the queue and shows them, with their links.
   standing is asked for with a purpose, shown in a dialog, and forgotten when it
   closes.
 - Every word of the API becomes Portuguese in one file, `words.ts`.
+- **An event being set up has all its sign-ups** (`WithSetupEvent.svelte`, `setup.ts`).
+  The other pages are about one sign-up (`WithEvent.svelte`) or one part of it
+  (`WithRound.svelte`), and do not open by themselves on one that is still a draft.
 - **The demand page is one for HR and for leaders** (`DemandScreen.svelte`). The
   API decides what each gets: a leader only the lines with an activity of theirs,
   and no limit nor who has a place before the result is out. A line keeps its
@@ -331,9 +344,57 @@ server chooses). The links lead to the judge area. The list comes from
 `Baja\Juiz\Inicio`, which the judge area's own start page uses too, so the two
 cannot differ.
 
+A prova whose scores are typed in the app opens in `/notas`, with today's page
+beside it.
+
 The pages about the volunteers are of no event, so they come from
 `src/lib/site/ownPages.ts`, for Início and for the menu. A new page that needs a
 role goes there. "Não há nada aqui para você" is only for who has none of either.
+
+## The queues, `/filas` and `/fila`
+
+`src/lib/screens/fila/`. [docs/filas.md](../docs/filas.md) has the rules and the
+addresses; the pieces are:
+
+| File | What |
+|---|---|
+| `feed.svelte.ts` | Asks the server again and again, never lets an older answer replace a newer one, and says when there was no news for 15 seconds |
+| `serverClock.ts` | The server's time, for the countdowns |
+| `settling.svelte.ts` | Stops the buttons for a second when what they act on changes |
+| `managing.ts`, `teamView.ts`, `settingsForm.ts` | What each screen shows and allows |
+| `place.ts`, `texts.ts` | The addresses and the words |
+
+## Schools and permanent teams, `/gestao/equipes` and `/gestao/equipe`
+
+`src/lib/screens/equipes/`. [docs/equipes.md](../docs/equipes.md) has the words
+and the rules; the pieces are:
+
+| File | What |
+|---|---|
+| `registry.ts`, `forms.ts`, `place.ts` | What the lists and the forms show and send, and the addresses |
+| `loaded.svelte.ts`, `saving.svelte.ts` | An answer to show, and one save with what the server said of it |
+| `RegistryTable.svelte` | Every table here: sorts by its headers, slides sideways on a phone |
+
+## Entering scores, `/notas`
+
+`src/lib/screens/notas/`. [docs/notas.md](../docs/notas.md#the-app-notas)
+explains how a save travels; the pieces are:
+
+| File | What |
+|---|---|
+| `scoreForm.ts` | The rules of the form: what each field accepts, what is locked, when it may be saved |
+| `outbox.ts` | The rules of the saves that wait on the device. Plain functions over a list |
+| `store.ts` | Where the device keeps them (IndexedDB) |
+| `outbox.svelte.ts` | Sends them, one at a time, on any page of the app |
+| `prova.svelte.ts` | One open prova: its cars, and what others save |
+| `formState.svelte.ts` | One form being filled in |
+| `carList.svelte.ts`, `carSorting.ts` | The order the person left the list of cars in, and what each column sorts by |
+| `ProvaPage`, `CarTable`, `CarView`, `RollingView` | The screens |
+| `StatusBar`, `WaitingSaves`, `Phones` | What is on the server and what is not |
+
+`src/service-worker/` opens them without signal. A browser only allows that on
+an https site, so on `http://app.baja.local` start Chrome also with
+`--unsafely-treat-insecure-origin-as-secure=http://app.baja.local`.
 
 ## The results page
 
@@ -342,18 +403,22 @@ role goes there. "Não há nada aqui para você" is only for who has none of eit
   `?evt=26BR`, `&r=26BR_END` (a table), `&live=END` (a race),
   `&equipe=28` (a team), `&destaque=28` (a team's row marked).
 - During an event the data refreshes every 5 s (2 s for a race). Numbers change
-  in place; rows only change order when the visitor presses "Reordenar" or
-  ticks "Reordenar sozinho".
+  in place; rows only change order when the visitor presses a header or
+  "Reordenar", or ticks "Reordenar sozinho".
+- `ResultsTable` has headers of its own (`sorting.ts`): scores start from the
+  highest, and "Pos." goes back to the official order.
+- A tournament has its last rounds as a tree and the ones before as boards, one
+  line per match. `lib/screens/resultados/bracket.ts` decides what to show;
+  `bracketTree.ts`, where the tree draws it. `&destaque=28` marks a car's way.
 - `lib/screens/resultados/displayText.ts` reads the official page's HTML (struck
   through scores, cones, colours) safely, without ever inserting it.
 
 Known gaps:
 
-- The team page asks for every table of the event, about twenty requests per
-  visit, because the API has no endpoint for one team. It does not refresh
-  during an event. Only `teamScreen.svelte.ts` would change.
+- The team page asks for every table and tournament of the event, about twenty
+  requests per visit, because the API has no endpoint for one team. It does not
+  refresh during an event. Only `teamScreen.svelte.ts` would change.
 - Events not marked as finished in the API are treated as running and refreshed.
 - Links, other colours and sizes typed into a formula are dropped.
 - On a phone, a table's header does not stay on screen when scrolling down.
-- Tournaments are a list of matches per round, not a drawn bracket.
 - The sort choice is not kept in the address.

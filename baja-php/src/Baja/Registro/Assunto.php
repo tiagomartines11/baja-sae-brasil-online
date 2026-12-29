@@ -121,8 +121,8 @@ enum Assunto: string
         $texto = static fn(string $coluna) => "(SELECT CONCAT(t.codigo, ' ', t.versao) FROM voluntario_texto t WHERE t.texto_id = a.$coluna)";
         $versao = static fn(string $o, string $onde = '') => "(SELECT $o FROM voluntario_formulario_versao v WHERE v.formulario_id = a.formulario_id$onde ORDER BY v.numero DESC LIMIT 1)";
         return match ($this) {
-            self::CAMPANHA => $iguais('nome', 'estado', 'abre_em', 'fecha_em', 'publico') + ['formulario' => self::FORMULARIO_DELE, 'privacidade' => $texto('privacidade_texto_id')],
-            self::RODADA => $iguais('nome', 'ordem', 'conclusao', 'inicio', 'fim', 'limite_pessoas', 'aprovacoes_necessarias', 'estado', 'resultado_publicado_em') + ['evento' => 'a.evento_id'],
+            self::CAMPANHA => $iguais('nome', 'evento_nome', 'estado', 'abre_em', 'fecha_em', 'publico') + ['formulario' => self::FORMULARIO_DELE, 'privacidade' => $texto('privacidade_texto_id')],
+            self::RODADA => $iguais('nome', 'ordem', 'conclusao', 'inicio', 'fim', 'limite_pessoas', 'aprovacoes_necessarias', 'estado', 'resultado_publicado_em') + ['evento' => 'a.evento_id', 'copiada_de' => "(SELECT CONCAT(c.codigo, '/', r.codigo) FROM voluntario_rodada r JOIN voluntario_campanha c USING (campanha_id) WHERE r.rodada_id = a.copiada_de_id)"],
             self::ATIVIDADE => $iguais('nome', 'ordem', 'mostrar_ao_voluntario', 'avalia_equipes', 'grupo_whatsapp') + ['prova' => 'a.prova_id', 'fila' => 'a.fila_id', 'papel' => '(SELECT p.code FROM role p WHERE p.role_id = a.papel_id)', 'nota' => 'a.orientacao'],
             self::LIDER => [],
             self::ITEM => $iguais('nome', 'ajuda', 'tipo', 'ordem', 'prazo', 'dias_para_chamados', 'lembretes', 'ativo') + ['formulario' => self::FORMULARIO_DELE, 'texto' => $texto('texto_id')],

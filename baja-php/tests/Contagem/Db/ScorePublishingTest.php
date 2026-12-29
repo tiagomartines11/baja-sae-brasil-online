@@ -7,6 +7,7 @@ use Baja\Contagem\Engine\Data\Decision;
 use Baja\Contagem\Engine\Settings;
 use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Service\ScorePublisher;
+use Baja\Notas\Recalculations;
 
 /**
  * Publishing: how the lap count becomes points on the results page.
@@ -148,6 +149,39 @@ final class ScorePublishingTest extends DbTestCase
 
         $this->assertSame($recalculationsBefore, ScorePublisher::refreshCount());
         $this->assertEquals(1, $this->publishedData(self::CAR_A)['VOLTAS']);
+    }
+
+    /**
+     * SITUATION: a judge has just saved a score of the same prova, and its
+     * points are being worked out, which takes a moment, when the uploads
+     * that complete car 11's first lap arrive.
+     *
+     * EXPECTED: the phones do not wait for it. The lap is published at once,
+     * and the prova is marked "points outdated". Whoever is working it out
+     * looks at the mark when it is done, and the points follow
+     * (Baja\Notas\Recalculations; the last line here plays that part).
+     */
+    public function testTheCountDoesNotWaitForARecalculationInProgress(): void
+    {
+        $this->startRace($this->at(0));
+        $this->recordCountedPass(self::CAR_A, $this->at(60));
+        $this->recordCountedPass(self::CAR_A, $this->at(240));
+        $somebodyElse = $this->holdLockFromAnotherRequest('pontos');
+
+        $before = microtime(true);
+        $this->recompute();
+
+        $this->assertLessThan(5, microtime(true) - $before, 'it did not wait');
+        $this->assertEquals(1, $this->publishedData(self::CAR_A)['VOLTAS']);
+        $this->assertNull(array_values((array)$this->publishedPoints(self::CAR_A))[0] ?? null, 'no points yet');
+        $outdated = fn() => (int)$this->fetchValue('SELECT pedido > feito FROM recalculo WHERE evento_id = ? AND prova_id = ?', [self::EVENTO_ID, self::PROVA_ID]);
+        $this->assertSame(1, $outdated());
+
+        $somebodyElse = null;  // done: its lock is free
+        Recalculations::run(self::EVENTO_ID, self::PROVA_ID);
+
+        $this->assertEquals(400, array_values((array)$this->publishedPoints(self::CAR_A))[0]);
+        $this->assertSame(0, $outdated());
     }
 
     /**

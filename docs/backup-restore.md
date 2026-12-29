@@ -53,6 +53,8 @@ instead. `scripts/backup-run.sh` adds it by itself whenever `ENV` is not
 | Event archives (BAJAAPP-67) | right after the backup, same script | host cron → `scripts/backup-run.sh` | `KUMA_PUSH_URL_ARCHIVE` |
 | Verify | 05:30 Tuesdays | host cron → `scripts/verify-run.sh` | `KUMA_PUSH_URL_VERIFY` |
 | Prune | daily | Google Apps Script | `KUMA_PUSH_URL_PRUNE` |
+| Notifications leave (not a backup: [notificacoes.md](notificacoes.md#when-the-monitor-alerts)) | about every minute | the `push-worker` container | `KUMA_PUSH_URL_PUSH` |
+| Volunteer e-mails leave (not a backup: [voluntarios.md](voluntarios.md#when-something-is-wrong)) | about every minute | the `email-worker` container | `KUMA_PUSH_URL_EMAIL` |
 | Secondary copy (optional) | whatever its operator chooses | outside the VPS, read-only account | a check that does not run on the same machine — see [Secondary copies](#secondary-copies) |
 
 Each nightly run produces **one artifact per database, one per file set,
@@ -186,7 +188,8 @@ What is in the `.env` and why each matters:
 |---|---|
 | `STORAGE_ENCRYPTION_KEY` | `Baja\Util\Encryption` cannot decrypt anything without it, and there is no key versioning. Nothing on `develop` encrypts with it yet, but the first feature that does makes losing it a data loss no backup can repair. The `.env` copy is what protects it |
 | the MySQL passwords | the restored databases and the forums' `config.php` (rendered at boot) expect them |
-| `CERT_BACKOFF_SECRET`, `STAFF_COOKIE_VALUE`, Turnstile, SMTP, OneSignal, `REMOTE_KEY` | rotatable, but every one of them is a separate chore (`STAFF_COOKIE_VALUE` also lives in the Cloudflare cache rule) |
+| `CERT_BACKOFF_SECRET`, `STAFF_COOKIE_VALUE`, Turnstile, SMTP, `REMOTE_KEY` | rotatable, but every one of them is a separate chore (`STAFF_COOKIE_VALUE` also lives in the Cloudflare cache rule) |
+| `PUSH_VAPID_PRIVATE_KEY` | without production's, every device's notifications stop, and each person has to turn them on again ([notificacoes.md](notificacoes.md)). Staging's can be made again |
 | `AGE_RECIPIENT_*`, `GDRIVE_SHARED_DRIVE_ID`, `KUMA_PUSH_URL_*` | public keys and identifiers, needed to make the restored server back itself up again |
 
 Not in the `.env`, and therefore not in the copy:
@@ -350,6 +353,14 @@ tail -1 baja_resultados.sql        # must be: -- Dump completed on ...
 
 ### 4. Import
 
+**For `baja_resultados`, first stop the service that sends the volunteers'
+e-mails.** It looks at the queue every two seconds, and would at once send again
+what was waiting when the backup was made. Step 8 starts it again:
+
+```
+docker compose stop email-worker
+```
+
 **Importing an artifact DROPS the database it was taken from, then
 recreates it from the backup.** Everything in that database when you
 import, including whatever was written since the backup, is gone.
@@ -460,13 +471,15 @@ that succeeded and mangled every accented name.
 
 ### 8. Volunteers: e-mails and dietary restrictions — **only for `baja_resultados`**
 
-**First, before the scheduled commands run again**, stop the e-mails that were
-waiting when the backup was made. Most have been sent since then, and would go
-out a second time:
+The e-mail service has been stopped since step 4. **Before it starts again**,
+stop the e-mails that were waiting when the backup was made. Most have been sent
+since then, and would go out a second time:
 
 ```sql
-UPDATE voluntario_email SET estado = 'incerto', erro = 'restauracao' WHERE estado = 'pendente';
+UPDATE voluntario_email SET estado = 'incerto', erro = 'restauracao' WHERE estado IN ('pendente', 'enviando');
 ```
+
+Then start it: `docker compose up -d --no-deps email-worker`.
 
 Who signed up, changed an answer or asked not to be invited after the backup
 has to do it again. Do not run the invitation command before telling HR this:

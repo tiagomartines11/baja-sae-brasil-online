@@ -35,6 +35,7 @@ final class ApiError extends \RuntimeException
     public const OUT_OF_DATE = 'out_of_date';
     /** The rules do not allow it from where things stand; the sentence says why. */
     public const NOT_POSSIBLE_NOW = 'not_possible_now';
+    public const REFUSED = 'refused';
     public const RATE_LIMITED = 'rate_limited';
     public const UNAVAILABLE = 'unavailable';
     public const INTERNAL_ERROR = 'internal_error';
@@ -67,6 +68,12 @@ final class ApiError extends \RuntimeException
     public static function forbidden(): self
     {
         return new self(403, self::FORBIDDEN, 'Você não tem acesso a isto, ou o endereço não existe.');
+    }
+
+    /** The request is well formed, and cannot be done: the message says why, to the person. */
+    public static function refused(string $message): self
+    {
+        return new self(422, self::REFUSED, $message);
     }
 
     /** @param non-empty-array<string, string> $fields field name => what is wrong, in Portuguese */

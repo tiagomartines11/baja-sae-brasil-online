@@ -37,6 +37,11 @@ final class AllocationMessageEndpoints
         'sem_atividade' => 'nothing_to_do', 'nunca_enviada' => 'never_told', 'mudou' => 'changed', 'nao_pode' => 'cannot', 'sem_resposta' => 'no_answer', 'confirmada' => 'confirmed',
     ];
 
+    /** The same for why an e-mail did not go. Whatever is not here is "other". */
+    private const NOT_SENT = [
+        'recusado' => 'refused', 'endereco_recusado' => 'bad_address', 'sem_endereco' => 'no_address', 'nao_permitido' => 'not_allowed', 'saiu_da_rodada' => 'left', 'resultado_mudou' => 'no_place',
+    ];
+
     /** @return Endpoint[] */
     public static function all(): array
     {
@@ -92,15 +97,32 @@ final class AllocationMessageEndpoints
         }, Permission::VOLUNTARIO_APPROVE);
     }
 
+    /** @param array{estado: string, erro: ?string, enviado_em: ?string}|null $email of Fila::ultimos() */
+    private static function email(?array $email): ?array
+    {
+        if ($email === null) {
+            return null;
+        }
+        $state = ['pendente' => 'queued', 'enviando' => 'queued', 'enviado' => 'sent', 'incerto' => 'unsure'][$email['estado']] ?? 'failed';
+        // One in the queue has a reason only when it was refused before, and will be tried again.
+        $why = match ($state) {
+            'failed' => self::NOT_SENT[$email['erro']] ?? 'other',
+            'queued' => $email['erro'] === 'recusado' ? 'refused' : null,
+            default => null,
+        };
+        return ['state' => $state, 'at' => VolunteerArea::moment($email['enviado_em']), 'why' => $why];
+    }
+
     private static function page(HrArea $area, Request $request, array $round): array
     {
         $user = HrArea::user($request);
         return RoundArea::head($round) + ['may_tell' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE)] + AllocationView::told($area, $request, $round) + [
+            'email_service' => HrArea::emailService($area->services->estadoEmails->ler()),
             'people' => array_map(static fn(array $p): array => [
                 'id' => $p['candidatura_id'], 'name' => $p['nome'], 'nickname' => $p['apelido'], 'photo' => $p['foto'], 'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']),
                 'situation' => self::SITUATION[$p['situacao']], 'is_untold' => $p['por_avisar'], 'mark' => $p['impressao'],
                 'days' => array_map(AllocationView::day(...), $p['agora']), 'changes' => array_map(AllocationView::dayChange(...), $p['mudancas']),
-                'cannot_tell' => $p['por_avisar'] ? $p['impede'] : null, 'told_at' => VolunteerArea::moment($p['enviada_em']), 'answer' => $p['resposta'] === null ? null : AllocationView::answer($p['resposta']),
+                'cannot_tell' => $p['por_avisar'] ? $p['impede'] : null, 'told_at' => VolunteerArea::moment($p['enviada_em']), 'answer' => $p['resposta'] === null ? null : AllocationView::answer($p['resposta']), 'email' => self::email($p['email']),
             ], AllocationView::everyPage(static fn(int $number) => $area->services->enviosAlocacao->previa((int) $round['rodada_id'], null, $user, $number))),
         ];
     }

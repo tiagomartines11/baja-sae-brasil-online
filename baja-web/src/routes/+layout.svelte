@@ -10,6 +10,7 @@
 	import AccountArea from '#lib/components/AccountArea.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import MenuAccount from '#lib/components/MenuAccount.svelte';
+	import PendingSaves from '#lib/screens/notas/PendingSaves.svelte';
 	import SessionDialog from '#lib/session/SessionDialog.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 	import SiteFrame from '#lib/site/SiteFrame.svelte';
@@ -51,12 +52,16 @@
 	}
 </script>
 
+<!-- What a phone needs to put the app on its Home Screen (static-baja/manifest.json). -->
+<svelte:head><link rel="manifest" href="/manifest.json" /></svelte:head>
+
 <SiteFrame {children}>
 	{#snippet account()}<AccountArea {currentAddress} {logOut} />{/snippet}
 	{#snippet menuAccount(closeMenu: () => void)}<MenuAccount {closeMenu} {logOut} />{/snippet}
 </SiteFrame>
 
 <SessionDialog />
+<PendingSaves />
 {#if unsent > 0}
 	<ConfirmDialog title={unsent === 1 ? '1 marca de presença não foi enviada' : `${unsent} marcas de presença não foram enviadas`} confirmLabel="Sair mesmo assim" cancelLabel="Ficar" confirm={() => session.logOut()} onclose={() => (unsent = 0)}>
 		{#if outbox.isKept}

@@ -1,7 +1,8 @@
 -- What João asked for after the first test of the volunteers' pages
 -- (BAJAAPP-141), for fresh dev databases and CI: the same SQL as
 -- PropelMigration_1798770000 and PropelMigration_1798770100, which explain it,
--- and records both as applied.
+-- and records both as applied. At the end, what setting up an event on screen
+-- needs (BAJAAPP-134): PropelMigration_1798771000.
 
 SET NAMES utf8mb4;
 
@@ -111,7 +112,16 @@ CREATE TABLE IF NOT EXISTS `voluntario_registro` (
 CREATE TRIGGER IF NOT EXISTS `voluntario_registro_no_update` BEFORE UPDATE ON `voluntario_registro`
     FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'voluntario_registro is append-only: a row says what happened, and never changes (BAJAAPP-141)';
 
+ALTER TABLE `voluntario_campanha`
+    ADD COLUMN `evento_nome` VARCHAR(120) NULL COMMENT 'the event it is part of, as HR calls it: "Nacional 2028". Campaigns of one program with the same name are shown together. Empty: the ones of the same linked event are';
+
+ALTER TABLE `voluntario_rodada`
+    ADD COLUMN `copiada_de_id` INT NULL COMMENT 'the round this one was copied from: it says which prova or queue each activity had last time',
+    ADD KEY `voluntario_rodada_copiada_de_id_idx` (`copiada_de_id`),
+    ADD CONSTRAINT `voluntario_rodada_copiada_de_id` FOREIGN KEY (`copiada_de_id`) REFERENCES `voluntario_rodada` (`rodada_id`) ON DELETE SET NULL;
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1798770000),
   (NULL, 1798770100),
-  (NULL, 1798770200);
+  (NULL, 1798770200),
+  (NULL, 1798771000);

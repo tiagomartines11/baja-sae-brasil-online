@@ -93,7 +93,7 @@ test('somebody who never signed up gets a place', async ({ page }, info) => {
 	await expect(link.getByText('O link já está na fila')).toBeVisible();
 	await link.getByRole('textbox').fill(`ursula-${info.project.name}@exemplo.invalid`);
 	await button(link, 'Mandar o link').click();
-	await expect(link.getByText('O link sai em alguns minutos.')).toBeVisible();
+	await expect(link.getByText('O link sai em instantes.')).toBeVisible();
 	await button(link, 'Pronto').click();
 	await button(dialog, 'Fechar').click();
 	// Nothing of a person is ever in an address.

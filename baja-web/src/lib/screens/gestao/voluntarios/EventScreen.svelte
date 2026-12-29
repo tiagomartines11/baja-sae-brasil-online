@@ -1,15 +1,16 @@
 <!-- How the sign-up of one event is going: the dates, how many people, and whether the e-mails are leaving. -->
 <script lang="ts">
-	import Notice from '#lib/components/Notice.svelte';
 	import { Sorting, sortRows } from '#lib/components/sorting.svelte.ts';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
+	import EmailServiceNotice from './components/EmailServiceNotice.svelte';
 	import EventAudience from './components/EventAudience.svelte';
 	import ExceptionList from './components/ExceptionList.svelte';
 	import SortHeader from './components/SortHeader.svelte';
-	import { API, EMAIL, eventState, isQueueStuck, type EventExceptions, type EventProgress, type ManagedEvent, type ManagedProgram } from './words.ts';
+	import { setupAddress } from './setup.ts';
+	import { API, EMAIL, eventState, type EventExceptions, type EventProgress, type ManagedEvent, type ManagedProgram } from './words.ts';
 
 	const EMAIL_COLUMNS = [{ code: 'kind', label: 'Assunto' }, { code: 'sent', label: 'Enviados' }, { code: 'waiting', label: 'Na fila' }, { code: 'not_sent', label: 'Não saíram' }];
 
@@ -50,15 +51,13 @@
 						rows={[row('As inscrições abrem', data.opens_at === null ? null : momentLabel(data.opens_at)), row('As inscrições fecham', data.closes_at === null ? null : momentLabel(data.closes_at))]}
 					/>
 					<EventAudience {program} event={data} onchanged={() => screen.reload()} />
-					<p class="muted">Os prazos, as perguntas e os textos ainda mudam só pelo arquivo do evento. Fale com quem cuida do sistema.</p>
+					<p class="muted"><a href={setupAddress(program.id, event.id)}>Preparar este evento</a>: datas, textos, e-mails, abrir e encerrar. As perguntas ainda mudam só pelo arquivo.</p>
 				</section>
 			</div>
 
 			<section>
 				<h2>E-mails deste evento</h2>
-				{#if isQueueStuck(data.queue, new Date())}
-					<Notice kind="warn" title="Os e-mails estão parados desde {momentLabel(data.queue.late_since ?? '')}">Avise quem cuida do sistema. Nenhum se perde: eles saem quando o envio voltar.</Notice>
-				{/if}
+				<EmailServiceNotice service={data.queue.service} />
 				{#if data.emails.length === 0}
 					<p class="muted">Nenhum ainda.</p>
 				{:else}

@@ -4,6 +4,7 @@ namespace Baja\Model;
 
 use Baja\Formula\FormulaEngine;
 use Baja\Formula\FormulaEngines;
+use Baja\Formula\FormulaOrder;
 use Baja\Model\Base\Input as BaseInput;
 use Propel\Runtime\Exception\PropelException;
 use Throwable;
@@ -83,16 +84,29 @@ class Input extends BaseInput
         return $lists === [] ? $dados : array_merge((array)$dados, $lists);
     }
 
+    /**
+     * Works out the "vars" and then the "min_max". Inside each of the two, a
+     * formula that uses another one comes after it (BAJAAPP-128,
+     * Baja\Formula\FormulaOrder). A var sees the input fields and the vars it
+     * uses; a min_max sees the input fields, every var, and the min_max
+     * already worked out.
+     */
     public function updateVars() {
-        $vars = [];
         $dados = $this->getFormulaDados();
-        foreach ((array)$this->getProva()->getParamsVars() as $v=>$formula) {
-            $vars[$v] = self::solveFormula($dados, $formula);
+        $varFormulas = (array)$this->getProva()->getParamsVars();
+        $minMaxFormulas = (array)$this->getProva()->getParamsMinMax();
+
+        $vars = [];
+        $order = FormulaOrder::of($varFormulas);
+        foreach ($order->names as $v) {
+            $used = array_intersect_key($vars, array_flip($order->uses($v)));
+            $vars[$v] = self::solveFormula($used === [] ? $dados : array_merge((array)$dados, $used), $varFormulas[$v]);
         }
-        foreach ((array)$this->getProva()->getParamsMinMax() as $v=>$formula) {
-            $vars[$v] = self::solveFormula(array_merge((array)$dados, $vars), $formula);
+        foreach (FormulaOrder::of($minMaxFormulas)->names as $v) {
+            $vars[$v] = self::solveFormula(array_merge((array)$dados, $vars), $minMaxFormulas[$v]);
         }
-        $this->setVars($vars);
+        // Kept in the config's order, not in the order they were worked out.
+        $this->setVars(array_replace(array_fill_keys(array_keys($varFormulas + $minMaxFormulas), null), $vars));
     }
 
     public function updatePontos() {
@@ -125,9 +139,12 @@ class Input extends BaseInput
 
                 $pontos = (array)$prova->getParamsPontos();
                 ksort($pontos);
-                $pts = [];
-                foreach ($pontos as $p => $formula) {
-                    $pts[$p] = self::solveFormula($vars, $formula);
+                // Each one after those it uses (BAJAAPP-128), but kept in
+                // alphabetical order: the notification "Pontuação Publicada"
+                // shows the first one.
+                $pts = array_fill_keys(array_keys($pontos), null);
+                foreach (FormulaOrder::ofPontos($pontos)->names as $p) {
+                    $pts[$p] = self::solveFormula($vars, $pontos[$p]);
                     $vars[$p] = $pts[$p];
                 }
                 $this->setPontos($pts);
@@ -161,11 +178,16 @@ class Input extends BaseInput
 
     /**
      * Sets the engine (or, with null, goes back to the configured one).
-     * For the corpus comparison and the tests; the pages never call it.
+     * For the corpus comparison, the config editors and the tests; the pages
+     * never call it.
+     *
+     * @return ?FormulaEngine the one it had, for whoever has to put it back
      */
-    public static function setFormulaEngine(?FormulaEngine $engine): void
+    public static function setFormulaEngine(?FormulaEngine $engine): ?FormulaEngine
     {
+        $before = self::$formulaEngine;
         self::$formulaEngine = $engine;
+        return $before;
     }
 
     public static function solveFormula($vars, $formula) {

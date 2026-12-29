@@ -61,6 +61,9 @@ final class PaceModel
     /** @var array<int, int> grid step => how many laps the field pace of that step was taken from */
     private array $lapCountByGridStep = [];
 
+    /** @var array<int, ?float> moment of the finish => field pace then (see expectedLapAtFinishMs()) */
+    private array $fieldPaceAtFinish = [];
+
     // ----- per car -----
 
     /** @var array<int, Lap[]> carro => its clean laps in time order */
@@ -257,6 +260,28 @@ final class PaceModel
         $expectedMs = $fieldPace === null ? null : (int) round($fieldPace * $this->carFactorAt($carro, $tsMs));
         $this->expectedLapByCarAndMoment[$carro][$tsMs] = $expectedMs ?? 0;
         return $expectedMs;
+    }
+
+    /**
+     * What was expected of the car when the race ended, in ms. Null when the
+     * field pace was unknown then.
+     *
+     * Not the same as expectedLapMs() at that moment, which rounds the
+     * moment up to the next minute. During the race that is harmless: there
+     * are no laps after "now". After the finish there are, because every car
+     * comes round once more, and its slow last lap must not change what was
+     * expected of the others at the finish.
+     */
+    public function expectedLapAtFinishMs(int $carro, int $finishMs): ?int
+    {
+        if (!array_key_exists($finishMs, $this->fieldPaceAtFinish)) {
+            $windowBeginsMs = self::gridStepOf($finishMs) * self::GRID_MS - $this->windowMs;
+            $firstIndex = Stats::countAtMost($this->fieldLapEnds, $windowBeginsMs);
+            $lapCount = Stats::countAtMost($this->fieldLapEnds, $finishMs) - $firstIndex;
+            $this->fieldPaceAtFinish[$finishMs] = $this->medianOf($firstIndex, max(0, $lapCount));
+        }
+        $fieldPace = $this->fieldPaceAtFinish[$finishMs];
+        return $fieldPace === null ? null : (int) round($fieldPace * $this->carFactorAt($carro, $finishMs));
     }
 
     /** How each clean lap of the car compares with the field pace at the moment the lap began. */

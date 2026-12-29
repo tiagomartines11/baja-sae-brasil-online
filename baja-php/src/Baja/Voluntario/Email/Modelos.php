@@ -44,8 +44,14 @@ final class Modelos
     /** Without its text, only one button of the profile does not work. Without those that come after the sign-up, no result can be published and no allocation sent. Without INCLUSAO, nobody can be included. Any other one stops a campaign from opening. */
     private const OPCIONAIS = [self::CONFIRMAR_EMAIL, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
 
+    /** What HR calls each one. */
+    public const NOMES = [
+        self::CONVITE => 'Convite', self::INSCRICAO_RECEBIDA => 'Inscrição recebida', self::LEMBRETE => 'Lembrete', self::RESULTADO_SELECIONADO => 'Resultado: quem tem lugar', self::RESULTADO_PUBLICADO => 'Resultado: os demais',
+        self::ALOCACAO => 'O que vai fazer', self::INCLUSAO => 'Incluída pelo RH', self::LINK_CONTA => 'Link para entrar', self::CONTA_LIGADA => 'Conta ligada ao cadastro', self::CADASTRO => 'Novidade no cadastro', self::CONFIRMAR_EMAIL => 'Confirmar outro e-mail',
+    ];
+
     /** The ones that are about one campaign. */
-    private const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
+    public const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
 
     /** @var array<string, array<string, array{0: string, 1?: bool}>> e-mail => what it may have: an example, and whether it must be there */
     private const CAMPOS = [
@@ -87,14 +93,17 @@ final class Modelos
         return array_keys(self::CAMPOS);
     }
 
-    /** @param int|null $campanhaId the text of this campaign only; null: the program's */
-    public function salvar(string $programaId, string $codigo, string $assunto, string $corpo, ?int $autorId, ?int $campanhaId = null): void
+    /** @return list<array{nome: string, exemplo: string, obrigatorio: bool}> what may be written between braces in this e-mail */
+    public static function campos(string $codigo): array
+    {
+        $campos = self::CAMPOS[$codigo] ?? [];
+        return array_map(static fn(string $nome, array $c) => ['nome' => $nome, 'exemplo' => $c[0], 'obrigatorio' => $c[1] ?? false], array_keys($campos), $campos);
+    }
+
+    /** @throws Recusado VALOR_INVALIDO, with what to correct in this text */
+    private static function conferir(string $codigo, string $assunto, string $corpo): void
     {
         $campos = self::CAMPOS[$codigo] ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'Não existe esse e-mail. Os que existem: ' . implode(', ', self::codigos()) . '.');
-        if ($campanhaId !== null && !in_array($codigo, self::DA_CAMPANHA, true)) {
-            throw new Recusado(Recusado::VALOR_INVALIDO, "O e-mail $codigo não é sobre uma campanha. Os que ela pode ter: " . implode(', ', self::DA_CAMPANHA) . '.');
-        }
-        $assunto = trim($assunto);
         if ($assunto === '' || trim($corpo) === '' || mb_strlen($assunto) > 200 || preg_match('/[\r\n]/', $assunto) === 1 || strlen($corpo) > 60000) {
             throw new Recusado(Recusado::VALOR_INVALIDO, "O e-mail $codigo precisa de assunto (uma linha, até 200 caracteres) e corpo.");
         }
@@ -111,6 +120,16 @@ final class Modelos
         }
         if (str_contains($assunto, '{mensagem}')) { // It may have several lines.
             throw new Recusado(Recusado::VALOR_INVALIDO, "E-mail $codigo: a mensagem não pode ir no assunto.");
+        }
+    }
+
+    /** @param int|null $campanhaId the text of this campaign only; null: the program's */
+    public function salvar(string $programaId, string $codigo, string $assunto, string $corpo, ?int $autorId, ?int $campanhaId = null): void
+    {
+        $assunto = trim($assunto);
+        self::conferir($codigo, $assunto, $corpo);
+        if ($campanhaId !== null && !in_array($codigo, self::DA_CAMPANHA, true)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, "O e-mail $codigo não é sobre uma campanha. Os que ela pode ter: " . implode(', ', self::DA_CAMPANHA) . '.');
         }
         $valores = ['assunto' => $assunto, 'corpo' => $corpo, 'autor_id' => $autorId, 'atualizado_em' => $this->relogio->now()->format('Y-m-d H:i:s')];
         $atual = $this->banco->linha('SELECT modelo_id, assunto, corpo FROM voluntario_email_modelo WHERE programa_id = ? AND codigo = ? AND campanha_id <=> ?', [$programaId, $codigo, $campanhaId]);
@@ -178,12 +197,30 @@ final class Modelos
     }
 
     /**
+     * The same, for a text somebody is still writing.
+     *
+     * @param array<string, string> $valores instead of the examples
+     * @return array{assunto: string, corpo: string}
+     * @throws Recusado VALOR_INVALIDO, as in salvar()
+     */
+    public static function previaDe(string $codigo, string $assunto, string $corpo, array $valores = []): array
+    {
+        self::conferir($codigo, trim($assunto), $corpo);
+        return self::trocar(['assunto' => trim($assunto), 'corpo' => $corpo], array_intersect_key($valores, self::CAMPOS[$codigo]) + array_map(static fn(array $c) => $c[0], self::CAMPOS[$codigo]));
+    }
+
+    /**
      * @param array<string, string> $valores
      * @return array{assunto: string, corpo: string}
      */
     public function preencher(int $modeloId, #[\SensitiveParameter] array $valores): array
     {
-        $modelo = $this->banco->linha('SELECT assunto, corpo FROM voluntario_email_modelo WHERE modelo_id = ?', [$modeloId]);
+        return self::trocar($this->banco->linha('SELECT assunto, corpo FROM voluntario_email_modelo WHERE modelo_id = ?', [$modeloId]), $valores);
+    }
+
+    /** @param array{assunto: string, corpo: string} $modelo @param array<string, string> $valores @return array{assunto: string, corpo: string} */
+    private static function trocar(array $modelo, #[\SensitiveParameter] array $valores): array
+    {
         $trocas = [];
         foreach ($valores as $campo => $valor) {
             if ($valor === '') { // Alone on its line and with nothing to say: the line goes too, and the empty one after it.

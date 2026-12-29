@@ -71,6 +71,9 @@ final class Dispatcher
         $answer = $this->respond($_SERVER, (string) file_get_contents('php://input'));
         $answered = true;
         self::send($answer);
+        foreach ($answer->afterwards as $work) {
+            $work();
+        }
     }
 
     /**
@@ -81,8 +84,7 @@ final class Dispatcher
     {
         ob_start();
         try {
-            $result = $this->run($server, $rawBody);
-            return $result instanceof Content ? new Answer(200, [], content: $result) : new Answer(200, $result);
+            return $this->run($server, $rawBody);
         } catch (ApiError $error) {
             return new Answer($error->status, $error->body(), $error->headers);
         } catch (ResultadosApiError $error) {
@@ -102,9 +104,8 @@ final class Dispatcher
 
     /**
      * @param array<string, mixed> $server
-     * @return array<string, mixed>|Content
      */
-    private function run(array $server, string $rawBody): array|Content
+    private function run(array $server, string $rawBody): Answer
     {
         $endpoint = $this->find((string) ($server['REQUEST_URI'] ?? ''), (string) ($server['REQUEST_METHOD'] ?? ''));
 
@@ -113,8 +114,8 @@ final class Dispatcher
         $address = (string) ($server['REMOTE_ADDR'] ?? 'unknown');
         $this->limits->countAddress($address);
 
-        // An endpoint that saves without login never learns who is logged in.
-        $caller = $endpoint->savesWithoutLogin ? null : ($this->findCaller)();
+        // An endpoint without login never learns who is logged in.
+        $caller = $endpoint->withoutLogin ? null : ($this->findCaller)();
         Session::useForApi($caller?->user);
         ApiLogger::setUser($caller?->user);
         $this->limits->countCaller($caller, $address, $endpoint->saves(), $endpoint->isPicture);
@@ -124,7 +125,7 @@ final class Dispatcher
         if ($endpoint->limit !== null) {
             $this->limits->countStricter($endpoint->limit, $caller, $address);
         }
-        if (!$endpoint->saves()) {
+        if (!$endpoint->saves() && !$endpoint->withoutLogin) {
             SessionToken::checkLoading($server);
         }
 
@@ -135,11 +136,16 @@ final class Dispatcher
         $body = [];
         if ($endpoint->saves()) {
             $app = rtrim(Url::subdomain('app'), '/');
-            $endpoint->savesWithoutLogin ? SavingRules::checkWithoutLogin($server, $app) : SavingRules::check($server, $app);
+            $endpoint->withoutLogin ? SavingRules::checkWithoutLogin($server, $app) : SavingRules::check($server, $app);
             $body = SavingRules::body($rawBody);
         }
 
-        return ($endpoint->handler)(new Request($caller, $place, $query, $body));
+        $request = new Request($caller, $place, $query, $body);
+        $result = ($endpoint->handler)($request);
+        // A file or a body. What is left for after the answer goes with both.
+        return $result instanceof Content
+            ? new Answer(200, [], content: $result, afterwards: $request->afterwards())
+            : new Answer(200, $result, afterwards: $request->afterwards());
     }
 
     private function find(string $uri, string $method): Endpoint

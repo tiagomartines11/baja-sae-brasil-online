@@ -8,11 +8,13 @@ use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
 use Baja\Api\App\Endpoint;
 use Baja\Api\App\Limits;
+use Baja\Api\App\StricterLimit;
 use Baja\Tests\Support\AppTestEndpoints;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * The one exception to "nothing is saved without login".
+ * Endpoints that never look at who is logged in: the one exception to
+ * "nothing is saved without login".
  *
  * THE SITUATION
  *
@@ -20,6 +22,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * may not remember their password, and must not need it. So an endpoint can
  * say that it saves without login. What proves who is asking is then the long
  * secret inside the link, which only that person received.
+ *
+ * A phone that turns notifications on is the same: nobody logs in for that,
+ * and what proves whose phone it is, is its address at the push service.
  *
  * WHY THIS IS SAFE FROM OTHER SITES
  *
@@ -117,18 +122,48 @@ final class SavingWithoutLoginTest extends AppApiTestCase
         $this->assertSame(429, $ask(3), 'a third account, but the address has used its four');
     }
 
-    /** A programmer cannot open this door halfway: it needs anyone(), a method that saves, and a limit. */
-    #[DataProvider('incomplete')]
-    public function testItMustBeCompletelySaid(string $method, Access $access): void
+    /**
+     * SITUATION: the page "Notificações" loads what can be followed. Ana was
+     * logged in when it opened. Bia logged in since, in another window.
+     * EXPECTED: it loads, and the endpoint is not told about either of them.
+     * WHY: any other endpoint refuses here, so that Ana's page never gets
+     * Bia's data (SessionToken). This one has nobody's data: everybody gets
+     * the same answer, so whose login it is must not matter.
+     */
+    public function testLoadingDoesNotLookAtTheLoginEither(): void
     {
-        $this->expectException(\LogicException::class);
-        new Endpoint($method, '/api/app/test/x', $access, static fn(): array => [], savesWithoutLogin: true);
+        $load = fn(string $address): Answer => $this->call('GET', $address, self::volunteer(), ['HTTP_X_CSRF_TOKEN' => 'of-another-login']);
+        $answer = $load('/api/app/test/load-without-login');
+        $this->assertSame([200, ['by' => null]], [$answer->status, $answer->body]);
+        $this->assertRefused(403, 'csrf', $load('/api/app/test/open'));
     }
 
-    /** @return array<string, array{string, Access}> */
+    /** One that only loads has a limit of its own too: three from one address, says this one, and the fourth waits. */
+    public function testLoadingHasALimitOfItsOwn(): void
+    {
+        $limits = $this->countingLimits();
+        $load = fn(): int => $this->call('GET', '/api/app/test/load-without-login', null, limits: $limits)->status;
+        $this->assertSame([200, 200, 200, 429], [$load(), $load(), $load(), $load()]);
+    }
+
+    /** A programmer cannot open this door halfway: it needs anyone() and a limit, to save and to load. */
+    #[DataProvider('incomplete')]
+    public function testItMustBeCompletelySaid(string $method, Access $access, ?StricterLimit $limit): void
+    {
+        $this->expectException(\LogicException::class);
+        new Endpoint($method, '/api/app/test/x', $access, static fn(): array => [], limit: $limit, withoutLogin: true);
+    }
+
+    /** @return array<string, array{string, Access, ?StricterLimit}> */
     public static function incomplete(): array
     {
-        return ['without a limit' => ['POST', Access::anyone()], 'a GET' => ['GET', Access::anyone()], 'for accounts' => ['POST', Access::forumAccount()]];
+        $limit = new StricterLimit('test-x', perAccount: 1, perAddress: 1);
+        return [
+            'saves, without a limit' => ['POST', Access::anyone(), null],
+            'loads, without a limit' => ['GET', Access::anyone(), null],
+            'saves, for accounts' => ['POST', Access::forumAccount(), $limit],
+            'loads, for accounts' => ['GET', Access::forumAccount(), $limit],
+        ];
     }
 
     /** Counts like the real limiter, but never forgets. */

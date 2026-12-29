@@ -62,7 +62,7 @@ final class ReadOnlyToolTest extends TestCase
         );
         $this->assertGreaterThan(10, count($files), 'The search found the tool.');
 
-        $writes = '/->\s*(save|delete)\s*\(|refreshVarsAndPontos\s*\(|updateTotals\s*\(|\b(INSERT|UPDATE|DELETE|REPLACE|ALTER|DROP|TRUNCATE)\s+[A-Z`a-z_]/';
+        $writes = '/->\s*(save|delete)\s*\(|refreshVarsAndPontos\s*\(|workOutPoints\s*\(|updateTotals\s*\(|\b(INSERT|UPDATE|DELETE|REPLACE|ALTER|DROP|TRUNCATE)\s+[A-Z`a-z_]/';
         foreach ($files as $file) {
             // Comments may talk about these methods; only the code counts.
             $code = '';

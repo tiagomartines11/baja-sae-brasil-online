@@ -215,7 +215,7 @@ final class Candidatos
             }
             $this->itens->darPrazo((int) $r['rodada_id'], $candidaturaId, $autor->getUserId());
             $mudanca = $this->banco->valor('SELECT MAX(mudanca_id) FROM voluntario_candidatura_mudanca WHERE candidatura_id = ?', [$candidaturaId]);
-            $this->fila->colocarVarios(Modelos::RESULTADO_SELECIONADO, (string) $r['programa_id'], (int) $r['campanha_id'], ["chamada:$mudanca" => ['pessoa_id' => (int) $r['pessoa_id'], 'candidatura_id' => $candidaturaId]]);
+            $this->fila->colocarVarios(Modelos::RESULTADO_SELECIONADO, (string) $r['programa_id'], (int) $r['campanha_id'], ["chamada:$mudanca" => ['pessoa_id' => (int) $r['pessoa_id'], 'candidatura_id' => $candidaturaId]], Fila::URGENTE);
         });
     }
 

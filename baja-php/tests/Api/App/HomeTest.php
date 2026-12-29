@@ -74,11 +74,11 @@ final class HomeTest extends RbacPageTestCase
         $platform = ScopeNode::platform();
         $program = ScopeNode::programa('BAJA');
         $event = ScopeNode::evento('96BR');
-        $all = [...self::PROVAS, 'premiacoes.php', 'certificados.php', 'timer.php', 'admin.php', 'admin_usuarios.php'];
+        $all = [...self::PROVAS, 'premiacoes.php', 'certificados.php', 'timer.php', 'admin_filas.php', 'admin.php', 'admin_usuarios.php'];
         return [
             'platform admin' => ['platform_admin', $platform, $all],
             'program manager' => ['program_manager', $program, $all],
-            'event manager' => ['event_manager', $event, [...self::PROVAS, 'premiacoes.php', 'timer.php', 'admin.php', 'admin_usuarios.php']],
+            'event manager' => ['event_manager', $event, [...self::PROVAS, 'premiacoes.php', 'timer.php', 'admin_filas.php', 'admin.php', 'admin_usuarios.php']],
             'head judge, ordinary prova' => ['head_judge', ScopeNode::prova('96BR', 'ZZN'), [self::NORMAL, 'admin_usuarios.php']],
             'head judge, lap prova' => ['head_judge', ScopeNode::prova('96BR', 'ZZA'), [self::LAPS, 'admin_usuarios.php']],
             'judge, ordinary prova' => ['judge', ScopeNode::prova('96BR', 'ZZN'), [self::NORMAL]],
@@ -88,7 +88,7 @@ final class HomeTest extends RbacPageTestCase
             'judge, prova with nothing to fill in' => ['judge', ScopeNode::prova('96BR', 'ZZB'), []],
             'lap counter' => ['lap_counter', ScopeNode::prova('96BR', 'ZZA'), [self::LAPS]],
             'pit logger' => ['pit_logger', ScopeNode::prova('96BR', 'ZZA'), [self::LAPS]],
-            'queue manager' => ['queue_manager', ScopeNode::fila('96BR', 1), []],
+            'queue manager' => ['queue_manager', ScopeNode::fila('96BR', 1), ['admin_filas.php']],
             'timer manager' => ['timer_manager', $event, ['timer.php']],
             'timer operator' => ['timer_operator', $event, ['timer.php']],
             'awards viewer' => ['awards_viewer', $event, ['premiacoes.php']],
@@ -124,6 +124,9 @@ final class HomeTest extends RbacPageTestCase
         sort($found);
         sort($expected);
         $this->assertSame($expected, $found);
+        // The app's config editor: for whoever has the old configuration pages.
+        $this->assertSame(in_array('admin.php', $expected, true), $answer->body['can_configure']);
+        $this->assertSame(in_array('admin.php', $expected, true), $answer->body['can_notify']);
     }
 
     /** A role created tomorrow has to get its line in roles() above, or nobody checked what it shows. */
@@ -205,7 +208,7 @@ final class HomeTest extends RbacPageTestCase
     public function testARevokedRoleShowsNothing(): void
     {
         $this->giveDirectly($this->user('ana'), 'judge', ScopeNode::prova('96BR', 'ZZN'), revokedAt: '2099-01-02 00:00:00');
-        $this->assertSame(['event' => null, 'events' => [], 'items' => []], $this->home('ana')->body);
+        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false, 'teams_program' => null], $this->home('ana')->body);
     }
 
     /** A volunteer: a forum account and no row in `user`. Empty, and not an error. */
@@ -213,7 +216,7 @@ final class HomeTest extends RbacPageTestCase
     {
         $answer = $this->ask(new Caller(9002, 'voluntaria', null), null);
         $this->assertSame(200, $answer->status);
-        $this->assertSame(['event' => null, 'events' => [], 'items' => []], $answer->body);
+        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false, 'teams_program' => null], $answer->body);
         $this->assertSame(403, $this->ask(new Caller(9002, 'voluntaria', null), '96BR')->status);
     }
 

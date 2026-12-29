@@ -42,6 +42,17 @@ export interface EventAnswer {
 	status: { default_event: boolean; finished: boolean; spoilers_active: boolean };
 	resultados: ResultadoSummary[];
 	provas: ProvaSummary[];
+	/** What the organisers put on the event's page, in its order. Missing in answers from before BAJAAPP-148. */
+	links?: EventLink[];
+}
+
+export interface EventLink {
+	/** Its title on the page: src/lib/eventLinks/sections.ts. */
+	section: 'regulation' | 'bulletins' | 'almanac' | 'maps' | 'other' | string;
+	/** Plain text, never HTML. */
+	name: string;
+	/** Always https:// */
+	address: string;
 }
 
 /** One entry of the event's results menu. */
@@ -102,11 +113,22 @@ export interface TableRow {
 	cells: TableCell[];
 }
 
+/** Where the judges are with the prova a table is made of. */
+export interface ProvaState {
+	prova_id: string;
+	status: 'partial' | 'final' | string | null;
+	/** Time since the prova's start when the answer was made. Null when unknown, or once it is over. */
+	elapsed_ms: number | null;
+	updated_at_ms: number | null;
+}
+
 export interface ResultTableAnswer {
 	event_id: string;
 	resultado_id: string;
 	name: string;
 	spoilers_active: boolean;
+	/** Null for a table of several provas. Missing in answers from before BAJAAPP-147. */
+	prova_state?: ProvaState | null;
 	ranking: { by: string; order: 'asc' | 'desc' } | null;
 	columns: TableColumn[];
 	rows: TableRow[];
@@ -140,8 +162,13 @@ export interface RaceAnswer {
 
 export interface TournamentSlot {
 	type: 'team' | 'bye' | 'pending' | 'unknown' | string;
-	team?: { number: number; short_name: string; school_short: string };
+	/** Set for "team". An event may have no short names. */
+	team?: { number: number; short_name: string | null; school_short: string | null };
+	/** Races won, in a "best of 3" match. */
 	wins?: number | null;
+	/** Set for "pending": the match this car will come from, and whether as its winner or its loser. */
+	from_match?: number;
+	takes?: 'winner' | 'loser' | string;
 }
 
 export interface TournamentMatch {
@@ -156,4 +183,50 @@ export interface TournamentAnswer {
 	resultado_id: string;
 	name: string;
 	rounds: { round: number; name: string; matches: TournamentMatch[] }[];
+}
+
+/** A queue (Fila), without its numbers. */
+export interface Queue {
+	event: { id: string; title: string; finished: boolean };
+	id: number;
+	name: string;
+	open: boolean;
+	/** When it opens or closes by itself, if it will. */
+	opens_at_ms: number | null;
+	closes_at_ms: number | null;
+	allows_swap: boolean;
+	allows_multiple: boolean;
+	calls_while_waiting: boolean;
+	/** How long a called car has to arrive. Null: no limit. */
+	wait_seconds: number | null;
+}
+
+/** An entry of filas.php. The counts are only there when the list is of one event. */
+export interface ListedQueue extends Queue {
+	/** Cars in line. */
+	waiting_count?: number;
+	/** Cars called to the door and awaited. */
+	at_door_count?: number;
+}
+
+export interface QueueListAnswer {
+	queues: ListedQueue[];
+}
+
+export interface QueuedCar {
+	number: number;
+	car: number;
+	team: string | null;
+}
+
+export interface QueueAnswer {
+	queue: Queue;
+	/** Goes up with every change of the queue. */
+	version: number;
+	/** The server's clock when it made this answer. */
+	server_time_ms: number;
+	/** The last one called, wherever the car is now. */
+	called: (QueuedCar & { called_at_ms: number }) | null;
+	at_door: (QueuedCar & { called_at_ms: number | null; until_ms: number | null })[];
+	waiting: QueuedCar[];
 }

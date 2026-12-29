@@ -14,9 +14,9 @@
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
+	import { registryAddress } from '#lib/screens/equipes/place.ts';
 	import { eventGroups, homeView } from '#lib/screens/inicio/homeView.ts';
 	import { VOLUNTEER_PATH } from '#lib/screens/voluntarios/nextStep.ts';
-	import { loginAddress } from '#lib/session/loginTrip.ts';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
 	import { FRONT_PAGE_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
 	import { ownPages } from '#lib/site/ownPages.ts';
@@ -80,11 +80,8 @@
 			{#each [1, 2, 3] as row (row)}<span class="placeholder" style="height: 56px"></span>{/each}
 		</div>
 	{:else if view.kind === 'visitor'}
-		<p>Entre com a sua conta do fórum para ver as páginas das suas funções nos eventos.</p>
-		<div class="actions">
-			<a class="button primary" href={loginAddress(FRONT_PAGE_PATH + (browser ? page.url.search : ''))}>Entrar</a>
-			<a class="button" href={RESULTS_PATH}>Ver os resultados</a>
-		</div>
+		<!-- No buttons: "Entrar" and "Resultados" are in the bar or its menu, at every width. -->
+		<p>Bem-vindo ao portal {site.name}. Selecione uma opção no menu.</p>
 	{:else if view.kind === 'noRoles' && ofVolunteers.length > 0}
 		<!-- A small role, such as the kitchen's: there is no event to choose, and there is a page. -->
 		<ul>{#each ofVolunteers as { label, path } (path)}<li><a href={path}>{label}</a></li>{/each}</ul>
@@ -119,12 +116,38 @@
 			{#if links.length > 0 || own.length > 0}
 				<h2>{section.title}</h2>
 				<ul>
-					{#each links as link (link.url)}<li><a href={link.url}>{link.label}</a></li>{/each}
+					{#each links as link (link.url)}
+						<!-- Scores are typed in the app; the judge area's page stays one press away. -->
+						<li>
+							{#if link.scores_prova === null}
+								<a href={link.url}>{link.label}</a>
+							{:else}
+								{@const scores = `/notas?evt=${encodeURIComponent(event.id)}&p=${encodeURIComponent(link.scores_prova)}`}
+								<a href={link.counts_laps ? link.url : scores}>{link.label}</a>
+								<a class="second" href={link.counts_laps ? scores : link.url}>{link.counts_laps ? 'Digitar notas' : 'Página antiga'}</a>
+							{/if}
+						</li>
+					{/each}
 					{#each own as { label, path } (path)}<li><a href={path}>{label}</a></li>{/each}
 				</ul>
 			{/if}
 		{/each}
-		{#if items.length === 0 && ofVolunteers.length === 0}
+		{#if view.home.can_configure || view.home.can_notify || view.home.teams_program !== null}
+			<h2>No aplicativo novo</h2>
+			<ul>
+				{#if view.home.can_configure}
+					<li><a href="/configurar?evt={encodeURIComponent(event.id)}">Configurar provas, resultados e menu</a></li>
+				{/if}
+				{#if view.home.can_notify}
+					<li><a href="/notificacoes/enviar?evt={encodeURIComponent(event.id)}">Enviar notificação</a></li>
+					<li><a href="/notificacoes/enviadas?evt={encodeURIComponent(event.id)}">Notificações enviadas</a></li>
+				{/if}
+				{#if view.home.teams_program !== null}
+					<li><a href={registryAddress(view.home.teams_program)}>Equipes permanentes e escolas</a></li>
+				{/if}
+			</ul>
+		{/if}
+		{#if items.length === 0 && !view.home.can_configure && !view.home.can_notify && view.home.teams_program === null && ofVolunteers.length === 0}
 			<p class="nothing">Neste evento, suas funções não têm páginas nesta lista.</p>
 		{/if}
 	{/if}
@@ -166,8 +189,13 @@
 		padding: 0;
 		list-style: none;
 	}
+	li {
+		display: flex;
+		gap: var(--space-2);
+	}
 	li a {
 		display: flex;
+		flex: 1;
 		align-items: center;
 		min-height: 56px;
 		padding: var(--space-2) var(--space-4);
@@ -177,6 +205,11 @@
 		color: var(--ink);
 		font: 600 17px/24px var(--font-data);
 		text-decoration: none;
+	}
+	li .second {
+		flex: none;
+		color: var(--link);
+		font-size: 15px;
 	}
 	li a:hover {
 		border-color: var(--action);

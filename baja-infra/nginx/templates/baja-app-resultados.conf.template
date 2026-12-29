@@ -1,11 +1,21 @@
-# Whether a public results page runs without the forum session (SKIP_AUTH=1,
-# the page Cloudflare caches) or with it (SKIP_AUTH=0, never cached). Only a
+# resultados.${BAJA_DOMAIN}: the old results site, whose pages are now in the
+# app (docs/results-address.md). Old links, favourites and notifications still
+# open here, so every old address leads to the same result there:
+#
+#   /26BR/prova.php?id=26BR_GER  ->  //app.${BAJA_DOMAIN}/resultados?evt=26BR&r=26BR_GER
+#
+# What still answers here: the broadcast (overlay, contagem_feed), and the old
+# pages for a judge who sees past the spoilers, which the app cannot show.
+
+# Whether a page runs without the forum session (SKIP_AUTH=1, the page
+# Cloudflare caches) or with it (SKIP_AUTH=0, never cached). Only a
 # baja_staff cookie of exactly STAFF_COOKIE_VALUE gets the session; no cookie,
-# or any other value, gets the public page. The cookie is given to judges by
+# or any other value, is the public. The cookie is given to judges by
 # baja-app (Baja\Auth\StaffCookie). See docs/results-caching.md.
 #
 # "0" rather than an empty value for the session: src/bootstrap.php loads the
-# session whenever SKIP_AUTH is falsy, and PHP reads "0" as false.
+# session whenever SKIP_AUTH is falsy, and PHP reads "0" as false. So does
+# nginx, in the "if" below.
 #
 # A regex anchored at both ends, so still an exact match, rather than a plain
 # string: plain keys go in a hash whose buckets (map_hash_bucket_size, 64 by
@@ -17,12 +27,40 @@ map $cookie_baja_staff $baja_results_skip_auth {
     "~^${STAFF_COOKIE_VALUE}$"  0;
 }
 
+# What the app is asked for, from the old address. The visitor writes it, so
+# only an event's code and a resultado's code of the right shape go on: never
+# another parameter (fbclid), never text of theirs.
+#
+# A resultado's code starts with its event's, which wins over the event in the
+# path: the old pages opened /25BR/torneio.php?id=26BR_SPR as 26BR's. "%5F" is
+# "_" as some programs write it. Any other id is dropped, and the event in the
+# path, if there is one, is opened. The same rule in PHP, for judges:
+# Baja\Site\ResultsInTheApp.
+map $arg_id $old_page_in_the_app {
+    default  $old_event_in_the_app;
+    "~^(?<old_id_event>[0-9]{2}[A-Z0-9]{2})(?:_|%5[Ff])(?<old_id_code>[A-Z0-9]{1,3})$"
+             "?evt=${old_id_event}&r=${old_id_event}_${old_id_code}";
+}
+map $event_code $old_event_in_the_app {
+    default  "?evt=$event_code";
+    ""       "";
+}
+# The same event, after another parameter.
+map $event_code $old_event_added {
+    default  "&evt=$event_code";
+    ""       "";
+}
+
 server {
     include /etc/nginx/conf.d/snippets/${LISTEN_MODE}.conf;
     server_name resultados.${BAJA_DOMAIN};
 
     root /var/www/baja-app/resultados;
     index index.php index.html;
+
+    # Location as written below, without this nginx's own scheme and host in
+    # front of it (as in baja-root.conf.template).
+    absolute_redirect off;
 
     # Shared css js and img folders
     location /css/ {
@@ -47,41 +85,106 @@ server {
     # The code is two digits and two capitals or digits, as in
     # Baja\Evento\EventCode: 26BR, 27FO, 24H2. The rule does not list the
     # competitions, so a new one needs no change here. Whether the event exists
-    # is for PHP to say (404, src/bootstrap.php). Quoted because of the {2}.
+    # is for whoever answers to say: the app, or src/bootstrap.php (404).
+    # Quoted because of the {2}.
     location ~ "^/([0-9]{2}[A-Z0-9]{2})$" {
-        return 301 /$1/;
+        set $event_code $1;
+        add_header Cache-Control "no-cache" always;
+        if ($baja_results_skip_auth) {
+            return 302 //app.${BAJA_DOMAIN}/resultados$old_page_in_the_app;
+        }
+        return 302 /$event_code/;
     }
 
     location ~ "^/([0-9]{2}[A-Z0-9]{2})/(.*)$" {
         set $event_code $1;
         rewrite "^/[0-9]{2}[A-Z0-9]{2}/(.*)$" /$1 last;
-        try_files $uri $uri/ /index.php$is_args$args;
     }
 
+    # The front page, and any address that is not a file here.
     location / {
-        try_files $uri $uri/ /index.php$is_args$args;
+        try_files $uri /index.php$is_args$args;
     }
 
-    # The public results pages, cached by Cloudflare (docs/results-caching.md
+    # The results. The public goes to the app from here, without PHP. A browser
+    # with the staff cookie goes on to PHP, which knows who it is: a judge who
+    # may see past the spoilers of what they asked for, while there are any,
+    # gets the old page; every other one goes to the app too.
+    #
+    # 302 and no-cache: neither browsers nor Cloudflare may remember where an
+    # address leads, so it can lead somewhere else later.
+    #
+    # Must stay above the generic \.php$ location: regex locations are tried
+    # in order. The index is reached as /index.php through try_files above.
+    location ~ ^/(index|prova)\.php$ {
+        if ($baja_results_skip_auth) {
+            add_header Cache-Control "no-cache" always;
+            return 302 //app.${BAJA_DOMAIN}/resultados$old_page_in_the_app;
+        }
+        fastcgi_pass $backend_baja_app;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/resultados$fastcgi_script_name;
+        fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
+        fastcgi_param REDIRECT_EVENT $event_code;
+        fastcgi_param SITE_PROGRAMA $site_programa;
+        fastcgi_param SKIP_AUTH $baja_results_skip_auth;
+    }
+
+    # The judge area's links to the results. Always with the session, so that a
+    # judge without the staff cookie gets it here (src/bootstrap.php).
+    location ~ ^/(index_juiz|prova_juiz)\.php$ {
+        fastcgi_pass $backend_baja_app;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/resultados$fastcgi_script_name;
+        fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
+        fastcgi_param REDIRECT_EVENT $event_code;
+        fastcgi_param SITE_PROGRAMA $site_programa;
+    }
+
+    # The pages that stay here, cached by Cloudflare (docs/results-caching.md
     # lists them and what each sends). SKIP_AUTH comes from the map above:
     # without the staff cookie the page never touches the forum session, so
     # every visitor gets the same page. A page added here must call
     # Baja\Site\CleanUrl::enforce() and Baja\Site\CachePolicy::send(), and be
     # added to the Cloudflare rule in that doc.
-    #
-    # Must stay above the generic \.php$ location: regex locations are tried
-    # in order. The index is reached as /index.php through try_files above.
-    location ~ ^/(index|prova|torneio|mapa|clock|notificacoes|overlay|overlaydata|enduro_dump)\.php$ {
-        fastcgi_split_path_info ^(.+\.php)(/.*)$;
+    location ~ ^/(overlay|overlaydata)\.php$ {
         fastcgi_pass $backend_baja_app;
-        fastcgi_index index.php;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME /var/www/html/resultados$fastcgi_script_name;
-        fastcgi_param PATH_INFO $fastcgi_path_info;
         fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
         fastcgi_param REDIRECT_EVENT $event_code;
         fastcgi_param SITE_PROGRAMA $site_programa;
         fastcgi_param SKIP_AUTH $baja_results_skip_auth;
+    }
+
+    # The official clock, which is in the app now, whatever the event in front.
+    location = /clock.php {
+        add_header Cache-Control "no-cache" always;
+        return 302 //app.${BAJA_DOMAIN}/relogio;
+    }
+
+    # The notifications, which are in the app now. "antigas" makes it say that
+    # the ones turned on here no longer arrive, and must be turned on again.
+    location = /notificacoes.php {
+        add_header Cache-Control "no-cache" always;
+        return 302 //app.${BAJA_DOMAIN}/notificacoes?antigas=1$old_event_added;
+    }
+
+    # Whoever turned notifications on at this address, before they were ours,
+    # still has that service's script in the browser: it stays there until it
+    # is told to leave. The browser asks for it again, by these names, when it
+    # visits this address or gets a message. With OLD_PUSH_WORKER=remove it gets
+    # one that deletes what the old one kept and removes itself. Until then, a
+    # 404, which changes nothing in the browser: the old service can still say
+    # goodbye, and going back is still possible (docs/notificacoes.md, "The old
+    # service worker", which also says when to delete this).
+    set $old_push_worker "${OLD_PUSH_WORKER}";
+    location ~ ^/OneSignalSDK(Updater)?Worker\.js$ {
+        add_header Cache-Control "no-store" always;
+        if ($old_push_worker != "remove") {
+            return 404;
+        }
+        rewrite ^ /old-push-worker.js break;
     }
 
     # The public lap counting feed (overlays, broadcast graphics). No forum
@@ -97,15 +200,10 @@ server {
         fastcgi_param SKIP_AUTH 1;
     }
 
+    # Every other page, for judges too: torneio.php, which only the app has now,
+    # and the ones that are gone (mapa.php).
     location ~ \.php$ {
-        fastcgi_split_path_info ^(.+\.php)(/.*)$;
-        fastcgi_pass $backend_baja_app;
-        fastcgi_index index.php;
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME /var/www/html/resultados$fastcgi_script_name;
-        fastcgi_param PATH_INFO $fastcgi_path_info;
-        fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
-        fastcgi_param REDIRECT_EVENT $event_code;
-        fastcgi_param SITE_PROGRAMA $site_programa;
+        add_header Cache-Control "no-cache" always;
+        return 302 //app.${BAJA_DOMAIN}/resultados$old_page_in_the_app;
     }
 }

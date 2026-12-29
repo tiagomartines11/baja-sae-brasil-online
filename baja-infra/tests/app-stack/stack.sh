@@ -6,6 +6,8 @@
 #     baja-infra/tests/app-stack/stack.sh browser    the browser tests (needs `up` first)
 #     baja-infra/tests/app-stack/stack.sh volunteers made-up volunteers, to try their pages by hand
 #     baja-infra/tests/app-stack/stack.sh emails     sends the volunteers' e-mails that wait in the queue, and shows them
+#     baja-infra/tests/app-stack/stack.sh email-worker       starts the service that sends them within seconds (it is off here)
+#     baja-infra/tests/app-stack/stack.sh email-worker test  tries that service: speed, MySQL going away, being killed
 #     baja-infra/tests/app-stack/stack.sh php        the logged-in API's tests (needs `up` first)
 #     baja-infra/tests/app-stack/stack.sh compose …  any docker compose command, e.g. `logs nginx`
 #     baja-infra/tests/app-stack/stack.sh down       stop it and delete ITS data
@@ -96,14 +98,15 @@ case "${1:-}" in
         # By name: the other services keep their shared image names, which must
         # not be rebuilt from this checkout.
         compose build mysql redis phpbb-baja baja-app baja-web nginx
-        compose up -d nginx mailpit
+        compose up -d nginx mailpit push-worker push-teste
         wait_for app /resultados
         wait_for app /api/resultados/eventos.php
         wait_for forum /index.php
         set_up_forum
         # Fórmula has no event in the development seed.
-        compose exec -T -e MYSQL_PWD="$(root_password)" mysql \
-            mysql -uroot --default-character-set=utf8mb4 baja_resultados < "${HERE}/formula-event.sql"
+        # A running tournament, an open queue and an event still to come are on no site's seed either.
+        cat "${HERE}/formula-event.sql" "${HERE}/running-tournaments.sql" "${HERE}/queues.sql" "${HERE}/notifications.sql" \
+            | compose exec -T -e MYSQL_PWD="$(root_password)" mysql mysql -uroot --default-character-set=utf8mb4 baja_resultados
         echo "up: http://app.baja.local and http://resultados.formula.local through 127.0.0.1:${APP_STACK_PORT}"
         ;;
     browser)
@@ -111,6 +114,12 @@ case "${1:-}" in
         # New made-up volunteers each time: a test that signs somebody up
         # needs somebody who is not signed up yet.
         as_db_root php /var/www/app-stack/seed-volunteers.php > "${REPO}/baja-web/tests/browser/.volunteers.json"
+        # The invented events the score screens, the config editor and the teams' registry are tested in.
+        as_db_root php tests/Support/score-screens-world.php
+        as_db_root php tests/Support/config-screens-world.php
+        as_db_root php tests/Support/teams-screens-world.php
+        # 26BR's Almanaque, from its menu, as will be done once in production.
+        as_db_root php scripts/importar-links-dos-menus.php --apply
         compose run --rm browser npx playwright test "$@"
         ;;
     php)
@@ -125,11 +134,20 @@ case "${1:-}" in
         as_db_root php /var/www/app-stack/seed-volunteers.php
         ;;
     emails)
-        # In production a scheduled command sends them, slowly. Here nothing
-        # leaves the stack, so there is no reason to wait between two.
-        compose exec -T baja-app php scripts/voluntarios-emails.php --enviar --maximo=1000 --por-minuto=60000 < /dev/null || sent=$?
+        # In production a service sends them, slowly. Here nothing leaves the
+        # stack, so there is no reason to wait between two.
+        compose exec -T baja-app php scripts/voluntarios-emails.php --enviar --sem-espera --maximo=1000 --por-minuto=60000 --por-dia=99999 < /dev/null || sent=$?
         compose exec -T baja-app php /var/www/app-stack/show-emails.php < /dev/null
         exit "${sent:-0}"
+        ;;
+    email-worker)
+        if [[ "${2:-}" == test ]]; then
+            # shellcheck source-path=SCRIPTDIR source=./email-worker-test.sh
+            . "${HERE}/email-worker-test.sh"
+        else
+            compose up -d --no-deps email-worker
+            echo "The queue empties by itself now. To stop it: $0 compose stop email-worker"
+        fi
         ;;
     compose)
         shift
@@ -139,7 +157,7 @@ case "${1:-}" in
         compose --profile browser --profile dev --profile tools down -v --remove-orphans
         ;;
     *)
-        sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac
