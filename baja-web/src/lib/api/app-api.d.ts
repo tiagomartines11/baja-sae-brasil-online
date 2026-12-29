@@ -55,6 +55,636 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything the score screens show of one prova
+         * @description An open screen asks again every 10 seconds, with the state it has. "sheet" is then null when nothing changed.
+         */
+        get: operations["getScores"];
+        put?: never;
+        /**
+         * One save of one car
+         * @description A refused save is a normal answer: see "result". Any error means the save was not judged; send it again with the same id, and it counts once.
+         */
+        post: operations["saveScore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The configs of an event this person may edit */
+        get: operations["getConfigs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/prova": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the editor needs of a prova's config (prova.params) */
+        get: operations["getProvaConfig"];
+        put?: never;
+        /**
+         * Check or save a prova's config (prova.params)
+         * @description A refused save is a normal answer: see "result".
+         */
+        post: operations["saveProvaConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/prova/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getProvaConfigLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/prova/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check or create a prova, empty or as a copy
+         * @description A copy also needs the permission where the original is.
+         */
+        post: operations["createProva"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/resultado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the editor needs of a resultado's config (resultado.colunas) */
+        get: operations["getResultadoConfig"];
+        put?: never;
+        /**
+         * Check or save a resultado's config (resultado.colunas)
+         * @description A refused save is a normal answer: see "result".
+         */
+        post: operations["saveResultadoConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/resultado/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getResultadoConfigLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/resultado/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check or create a resultado, empty or as a copy
+         * @description A copy also needs the permission where the original is.
+         */
+        post: operations["createResultado"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the editor needs of the menu of an event's results site (evento.menu) */
+        get: operations["getMenuConfig"];
+        put?: never;
+        /**
+         * Check or save the menu of an event's results site (evento.menu)
+         * @description A refused save is a normal answer: see "result".
+         */
+        post: operations["saveMenuConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/config/menu/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getMenuConfigLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/event/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The links of an event's page, the hidden ones too */
+        get: operations["getEventLinks"];
+        put?: never;
+        /**
+         * Store the whole list over the one that is there
+         * @description A refused save is a normal answer: see "result". Links copied from another event count as checked after any save, also one that changes nothing in them.
+         */
+        post: operations["saveEventLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/event/links/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one line of the history changed */
+        get: operations["getEventLinksLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The queues this person may use, in events that are not finished */
+        get: operations["getQueues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A queue, for who manages it */
+        get: operations["getQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Call a number, say what became of it, or correct it */
+        post: operations["setQueueStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo a change of a number, while nothing else happened to it */
+        post: operations["undoQueueStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a number for a car */
+        post: operations["takeQueueNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notify the phones of one car, or of the next ones in line */
+        post: operations["notifyQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Let a person take numbers for a car */
+        post: operations["giveQueueAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A queue, for a team
+         * @description 403 for whoever has neither the car's code for this queue nor manages it.
+         */
+        get: operations["getQueueTeam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/team/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a number */
+        post: operations["takeTeamNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/team/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchange the number for one at the end, in one step */
+        post: operations["swapTeamNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/team/give-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave the queue */
+        post: operations["giveUpTeamNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/queue/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The settings of an event's queues */
+        get: operations["getQueueSettings"];
+        /** Change the settings of a queue */
+        put: operations["updateQueue"];
+        /** Create a queue */
+        post: operations["createQueue"];
+        /** Delete a queue that never gave a number */
+        delete: operations["deleteQueue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a visitor may follow, and the key to subscribe with */
+        get: operations["getNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notifications were turned on, or the browser changed the address */
+        post: operations["saveDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the server has for a device */
+        post: operations["readDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow a team, or the event in general, or stop */
+        post: operations["followWithDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn notifications off */
+        post: operations["removeDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/send-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test to this device only */
+        post: operations["testDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/device/really": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A test device receives also while nothing is sent for real */
+        post: operations["receiveForReal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is needed to write a notification */
+        get: operations["getCompose"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** How it will look, and how many devices it reaches; nothing is stored */
+        post: operations["previewNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send it */
+        post: operations["sendNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/notifications/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The event's notifications, newest first, and what became of each */
+        get: operations["getSentNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/volunteer": {
         parameters: {
             query?: never;
@@ -2427,10 +3057,413 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description In the event's time zone (São Paulo) */
+        LocalTime: string;
+        ScoreSheet: {
+            name: string;
+            /**
+             * @description normal, one form per car; rolling, every save adds an entry to the car's list; laps, as normal, but some fields are written by the lap counting ("counted")
+             * @enum {unknown}
+             */
+            kind: "normal" | "rolling" | "laps";
+            /** @description Today's page of the judge area */
+            old_page_url: string;
+            /** @description Changes when the fields do. Send it back with each save. */
+            form: string;
+            fields: components["schemas"]["ScoreField"][];
+            /** @description The groups ("pass") of which at least one must be complete to save */
+            passes: string[];
+            /** @description The cars that are present, by number */
+            cars: {
+                number: number;
+                team: string;
+                school: string;
+                version: components["schemas"]["ScoreVersion"];
+                exists: boolean;
+                values: components["schemas"]["ScoreValues"];
+                entries: components["schemas"]["ScoreEntry"][];
+            }[];
+        };
+        /** @description How many times a person saved the car. A save is refused when it is not the one it was opened with. */
+        ScoreVersion: number;
+        /** @description Field code to value, as text. A field without a value is not there. Several options are joined with commas. */
+        ScoreValues: {
+            [key: string]: string;
+        };
+        ScoreEntry: {
+            /** @description Names this entry while the car's version is the same */
+            id: string;
+            at: components["schemas"]["LocalTime"] | null;
+            values: components["schemas"]["ScoreValues"];
+        };
+        /** @description What is stored for the car now */
+        StoredScore: {
+            version: components["schemas"]["ScoreVersion"];
+            exists: boolean;
+            values: components["schemas"]["ScoreValues"];
+            entries: components["schemas"]["ScoreEntry"][];
+        };
+        ScoreField: {
+            code: string;
+            name: string;
+            /** @enum {unknown} */
+            type: "number" | "enum" | "time";
+            options: {
+                label: string;
+                value: string;
+            }[];
+            multiple: boolean;
+            /** @description Only zero or less; otherwise only zero or more */
+            negative: boolean;
+            /** @description Decimal places */
+            precision: number;
+            pass: string;
+            /** @description Of the fields with the same letter, only one may be filled in */
+            xor: string | null;
+            /** @description Written by the lap counting; shown and never typed */
+            counted: boolean;
+            repetition: {
+                group: number;
+                number: number;
+                total: number;
+                title: string;
+            } | null;
+        };
+        JudgePhone: {
+            username: string;
+            /** @description Saves it said it had not sent, when it last called */
+            waiting: number;
+            attention: number;
+            seconds_ago: number;
+            this_phone: boolean;
+        };
+        ScoreSave: {
+            /**
+             * Format: uuid
+             * @description Made by the phone. The same id counts once.
+             */
+            id: string;
+            /**
+             * @description save and clear, in a normal or lap counting prova; the others, in a rolling one
+             * @enum {unknown}
+             */
+            action: "save" | "clear" | "add" | "correct" | "remove";
+            car: number;
+            /** @description ScoreSheet.form of the form it was typed in */
+            form: string;
+            /** @description The one the car was opened with. Only "add" goes without it. */
+            version?: number | null;
+            /** @description For correct and remove: ScoreEntry.id */
+            entry?: string | null;
+            /** @description What the form holds, every field, as an HTML form would send it. A number has a dot. */
+            values?: {
+                [key: string]: string | string[];
+            };
+            phone?: string | null;
+            /** @description As in getScores, without this save */
+            waiting?: number;
+            attention?: number;
+        };
+        ScoreSaved: {
+            /**
+             * @description saved; unchanged, everything was already stored; invalid, see errors; conflict, somebody saved the car since it was opened; form_changed, the prova's fields changed since the form was opened; busy, the lap counting did not let go, try again
+             * @enum {unknown}
+             */
+            result: "saved" | "unchanged" | "invalid" | "conflict" | "form_changed" | "busy";
+            now: components["schemas"]["LocalTime"];
+            /** @description The car's version after this save; null when it was refused */
+            version: number | null;
+            /** @description Field code to message; "" is about the whole save, "team" about the car */
+            errors: {
+                [key: string]: string;
+            };
+            conflict: components["schemas"]["ScoreConflict"] | null;
+            stored: components["schemas"]["StoredScore"];
+        };
+        ScoreConflict: {
+            /** @description Who saved it */
+            by: string | null;
+            at: components["schemas"]["LocalTime"] | null;
+            /** @description The score, or the entry, is gone */
+            deleted: boolean;
+            /** @description The id the entry has now */
+            entry: string | null;
+            /** @description The fields that differ */
+            fields: {
+                [key: string]: {
+                    typed: string | null;
+                    stored: string | null;
+                };
+            };
+        };
         HomeEvent: {
             id: string;
             title: string;
             year: number;
+        };
+        ConfigItem: {
+            id: string;
+            name: string;
+        };
+        ConfigEvent: {
+            id: string;
+            title: string;
+            /** @description Then every save asks for a reason */
+            finished: boolean;
+        };
+        ConfigList: {
+            event: components["schemas"]["ConfigEvent"];
+            /** @description Those the person has a role in, newest first, as in /api/app/home */
+            events: components["schemas"]["HomeEvent"][];
+            /** @description Those the person may configure */
+            provas: components["schemas"]["ConfigItem"][];
+            /** @description All of the event, or none */
+            resultados: components["schemas"]["ConfigItem"][];
+            /** @description What a new resultado can read. Empty for whoever edits none */
+            event_provas: components["schemas"]["ConfigItem"][];
+            may: {
+                create_prova: boolean;
+                /** @description Creating included */
+                edit_resultados: boolean;
+                edit_menu: boolean;
+            };
+        };
+        /** @description A mark of everything that can be edited. Any write changes it, whoever made it */
+        ConfigVersionId: string;
+        ConfigContent: {
+            /** @description "" for the menu */
+            name: string;
+            /** @description The provas a resultado reads. Empty for the others */
+            provas: string[];
+            /** @description The JSON, one key per line. Keys and numbers are exactly as stored */
+            text: string;
+        };
+        ConfigStoredContent: {
+            name: string;
+            provas: string[];
+            text: string;
+            version: components["schemas"]["ConfigVersionId"];
+        };
+        ConfigPage: {
+            /** @enum {unknown} */
+            kind: "prova" | "resultado" | "menu";
+            /** @description "" for the menu */
+            id: string;
+            event: components["schemas"]["ConfigEvent"];
+            name: string;
+            provas: string[];
+            text: string;
+            version: components["schemas"]["ConfigVersionId"];
+            /** @description What a resultado can read. Empty for the others */
+            event_provas: components["schemas"]["ConfigItem"][];
+            /** @description Those of the stored config; none of them blocks a save */
+            problems: components["schemas"]["ConfigProblem"][];
+            /** @description The last five versions, the newest first, and then those somebody named */
+            backups: {
+                /** @description "-1" to "-5" for the automatic ones */
+                name: string;
+                automatic: boolean;
+                text: string;
+            }[];
+            /** @description The newest first */
+            history: {
+                id: number;
+                /** @enum {unknown} */
+                action: "criar" | "copiar" | "salvar" | "restaurar";
+                username: string;
+                at: components["schemas"]["LocalTime"];
+                reason: string | null;
+                /** @description What it was copied from, or the version put back */
+                origin: string | null;
+                /** @description Something outside the new editors changed it before this line */
+                changed_elsewhere: boolean;
+            }[];
+            /** @description The same after the newest line */
+            changed_elsewhere: boolean;
+        };
+        ConfigLine: {
+            /** @description Null when the line created it */
+            before: components["schemas"]["ConfigContent"] | null;
+            after: components["schemas"]["ConfigContent"];
+        };
+        ConfigProblem: {
+            /** @enum {unknown} */
+            severity: "error" | "warning";
+            /** @description What kind of problem: json, formula, circle... */
+            code: string;
+            /** @description The part of the config, in words. "" for the whole */
+            where: string;
+            /** @description In Portuguese */
+            message: string;
+            /** @description In the text that was sent, from 1 */
+            line: number | null;
+            /** @description An error the stored config does not have */
+            blocks: boolean;
+            is_new: boolean;
+        };
+        ConfigSave: {
+            /**
+             * @description The two last ones are not for the menu, which has no backups
+             * @enum {unknown}
+             */
+            action: "check" | "save" | "keep_backup" | "remove_backup";
+            name: string;
+            provas: string[];
+            /** @description The JSON as typed, or "" for none. Up to 300 KB */
+            text: string;
+            /** @description With check: also work out what changes in the results */
+            changes?: boolean;
+            /** @description The one the editor was opened with. Required with save; with check, another one is answered with "conflict" */
+            version?: string | null;
+            /** @description With save, in a finished event */
+            reason?: string | null;
+            /** @description With save: the older version the text came from, for the history */
+            restored?: string | null;
+            /** @description The name of the backup, up to 60 characters */
+            backup?: string | null;
+        };
+        ConfigNew: {
+            /** @enum {unknown} */
+            action: "check" | "create";
+            /** @description Of a resultado, only what follows "<event>_" */
+            id: string;
+            name: string;
+            provas: string[];
+            text: string;
+            reason?: string | null;
+            /** @description Its own errors do not stop the copy */
+            copied_from?: {
+                event: string;
+                id: string;
+            } | null;
+        };
+        ConfigAnswer: {
+            /**
+             * @description conflict, somebody changed it since it was opened; refused, it has new errors; reason_needed, the event is finished; exists, the id of a new one is taken
+             * @enum {unknown}
+             */
+            result: "checked" | "saved" | "unchanged" | "conflict" | "refused" | "reason_needed" | "exists";
+            problems: components["schemas"]["ConfigProblem"][];
+            /** @description With check, when asked for, and when nothing is so wrong that it cannot be worked out */
+            changes: components["schemas"]["ConfigChanges"] | null;
+            conflict: {
+                /** @description Null when it was not one of the new editors: an old page, or the lap counting */
+                by: string | null;
+                at: components["schemas"]["LocalTime"] | null;
+                deleted: boolean;
+                stored: components["schemas"]["ConfigStoredContent"] | null;
+            } | null;
+            /** @description After saved and unchanged, the config as it is now */
+            page: components["schemas"]["ConfigPage"] | null;
+            /** @description False when it is saved and the points are still being worked out */
+            recalculated: boolean;
+        };
+        /** @description What a save would change, compared with what is published now */
+        ConfigChanges: {
+            /** @description Provas whose points change, of those whose points this person may see */
+            provas: {
+                id: string;
+                name: string;
+                cars: {
+                    car: number;
+                    team: string;
+                    values: components["schemas"]["ConfigChangedValue"][];
+                }[];
+            }[];
+            resultados: {
+                id: string;
+                name: string;
+                cars: {
+                    car: number;
+                    team: string;
+                    position: {
+                        before: number | null;
+                        after: number | null;
+                    };
+                    values: components["schemas"]["ConfigChangedValue"][];
+                }[];
+            }[];
+            /** @description Resultados that show one of those provas and stay the same */
+            unchanged: components["schemas"]["ConfigItem"][];
+            /** @description Saves of this prova still waiting on judges' phones; null when it cannot be known now */
+            unsent: number | null;
+        };
+        ConfigChangedValue: {
+            name: string;
+            before: string | null;
+            after: string | null;
+        };
+        EventLink: {
+            /** @enum {unknown} */
+            section: "regulation" | "bulletins" | "almanac" | "maps" | "other";
+            /** @description Plain text, never HTML. Up to 80 characters */
+            name: string;
+            /** @description https:// only. Up to 2000 characters */
+            address: string;
+            /** @description Whether the public sees it */
+            visible: boolean;
+        };
+        /** @description By section, and in each one in the order of the page */
+        EventLinks: components["schemas"]["EventLink"][];
+        /** @description The event they were cloned from, until somebody saves. The public does not see them before that */
+        EventLinksCopiedFrom: string | null;
+        EventLinksPage: {
+            event: {
+                id: string;
+                title: string;
+            };
+            links: components["schemas"]["EventLinks"];
+            copied_from: components["schemas"]["EventLinksCopiedFrom"];
+            version: components["schemas"]["ConfigVersionId"];
+            /** @description The newest first */
+            history: {
+                id: number;
+                /** @enum {unknown} */
+                action: "salvar" | "conferir" | "copiar" | "importar";
+                username: string;
+                at: components["schemas"]["LocalTime"];
+                /** @description The event they were copied from, or "menu" */
+                origin: string | null;
+            }[];
+        };
+        EventLinksSave: {
+            links: components["schemas"]["EventLinks"];
+            version: components["schemas"]["ConfigVersionId"];
+        };
+        EventLinksContent: {
+            links: components["schemas"]["EventLinks"];
+            copied_from: components["schemas"]["EventLinksCopiedFrom"];
+        };
+        EventLinksLine: {
+            /** @description Null in the first line */
+            before: components["schemas"]["EventLinksContent"] | null;
+            after: components["schemas"]["EventLinksContent"];
+        };
+        EventLinksAnswer: {
+            /**
+             * @description conflict, somebody saved since they were opened; refused, a name or an address is wrong
+             * @enum {unknown}
+             */
+            result: "saved" | "unchanged" | "conflict" | "refused";
+            problems: {
+                /** @description Which of those sent, from 0 */
+                link: number;
+                /** @enum {unknown} */
+                field: "name" | "address";
+                /** @description In Portuguese */
+                message: string;
+            }[];
+            conflict: {
+                by: string | null;
+                at: components["schemas"]["LocalTime"] | null;
+                stored: {
+                    links: components["schemas"]["EventLinks"];
+                    copied_from: components["schemas"]["EventLinksCopiedFrom"];
+                    version: components["schemas"]["ConfigVersionId"];
+                };
+            } | null;
+            /** @description After saved and unchanged, the links as they are now */
+            page: components["schemas"]["EventLinksPage"] | null;
         };
         Session: components["schemas"]["LoggedIn"] | components["schemas"]["LoggedOut"];
         LoggedIn: {
@@ -4851,6 +5884,236 @@ export interface components {
             year: number | null;
             finished: boolean | null;
         };
+        /** @enum {string} */
+        QueueStatus: "waiting" | "at_door" | "attended" | "absent" | "gave_up" | "cancelled";
+        /**
+         * @description Why an action was refused; null when it was done
+         * @enum {unknown}
+         */
+        QueueReason: null | "closed" | "event_finished" | "has_number" | "changed" | "not_next" | "someone_at_door" | "swap_off" | "not_allowed" | "no_such_number" | "no_such_car" | "has_numbers" | "in_use";
+        QueueSeen: {
+            number: number;
+            seen: number;
+        };
+        /** @description As in GET /api/resultados/fila.php (docs/results-api.md) */
+        Queue: {
+            event: {
+                id: string;
+                title: string;
+                finished: boolean;
+            };
+            id: number;
+            name: string;
+            open: boolean;
+            opens_at_ms: number | null;
+            closes_at_ms: number | null;
+            allows_swap: boolean;
+            allows_multiple: boolean;
+            calls_while_waiting: boolean;
+            wait_seconds: number | null;
+        };
+        /** @description One line of the history */
+        QueueChange: {
+            id: number;
+            at_ms: number;
+            who: string | null;
+            /** @enum {unknown} */
+            action: "taken" | "gave_up" | "swapped" | "status" | "undone" | "created" | "configured" | "deleted" | "access" | "other";
+            number: number | null;
+            car: number | null;
+            from: components["schemas"]["QueueStatus"] | null;
+            to: components["schemas"]["QueueStatus"] | null;
+            /** @description With swapped */
+            new_number: number | null;
+        };
+        QueueManaged: {
+            queue: components["schemas"]["Queue"];
+            version: number;
+            server_time_ms: number;
+            state: string;
+            /** @description Null when nothing changed since the "state" that was sent */
+            content: null | {
+                /** @description Every number ever given, in order */
+                numbers: {
+                    number: number;
+                    car: number;
+                    team: string | null;
+                    status: components["schemas"]["QueueStatus"];
+                    /** @description Changes with every change of the number; sent back with an action */
+                    seen: number;
+                    taken_at_ms: number | null;
+                    called_at_ms: number | null;
+                    /** @description at_door: until when the car may arrive */
+                    until_ms: number | null;
+                }[];
+                /** @description The last changes, newest first */
+                history: components["schemas"]["QueueChange"][];
+                /** @description What became of the last phone notifications of the numbers still open */
+                notices: {
+                    number: number;
+                    /** @enum {unknown} */
+                    kind: "coming_up" | "called";
+                    /**
+                     * @description sent: a push service took it. pending: in the queue of phone notifications. late: still there after 15 s, the worker may be stopped. captured: nothing is sent for real here.
+                     * @enum {unknown}
+                     */
+                    state: "pending" | "late" | "sent" | "no_subscriber" | "failed" | "captured";
+                    at_ms: number;
+                }[];
+                teams: {
+                    car: number;
+                    team: string;
+                }[];
+            };
+        };
+        QueueManagerOutcome: {
+            /** @enum {unknown} */
+            outcome: "done" | "refused";
+            reason: components["schemas"]["QueueReason"];
+            /** @description In Portuguese */
+            message: string | null;
+            /** @description When refused, the last thing that happened to that number */
+            last_change: components["schemas"]["QueueChange"] | null;
+            view: components["schemas"]["QueueManaged"];
+        };
+        QueueTeamNumber: {
+            number: number;
+            status: components["schemas"]["QueueStatus"];
+            seen: number;
+            until_ms: number | null;
+        };
+        QueueTeam: {
+            queue: components["schemas"]["Queue"];
+            version: number;
+            server_time_ms: number;
+            car: number;
+            team: string | null;
+            /** @description The open ones */
+            numbers: components["schemas"]["QueueTeamNumber"][];
+            /** @description What became of the last one that ended */
+            last_ended: components["schemas"]["QueueTeamNumber"] | null;
+        };
+        QueueTeamOutcome: {
+            /** @enum {unknown} */
+            outcome: "done" | "refused";
+            reason: components["schemas"]["QueueReason"];
+            message: string | null;
+            view: components["schemas"]["QueueTeam"];
+        };
+        QueueValues: {
+            name: string;
+            /** @enum {unknown} */
+            mode: "closed" | "open" | "opens_at" | "closes_at";
+            /** @description 2027-03-31T08:00, on the clock of São Paulo */
+            opens_at: string | null;
+            closes_at: string | null;
+            allows_swap: boolean;
+            allows_multiple: boolean;
+            calls_while_waiting: boolean;
+            wait_seconds: number | null;
+        };
+        QueueSettings: components["schemas"]["QueueValues"] & {
+            id: number;
+            seen: string;
+            numbers_given: number;
+        };
+        QueueSettingsOutcome: {
+            /** @enum {unknown} */
+            outcome: "done" | "refused";
+            reason: components["schemas"]["QueueReason"];
+            message: string | null;
+            queues: components["schemas"]["QueueSettings"][];
+        };
+        /** @description Where the device receives, as its browser gave it. A secret: whoever has it may change what the device follows. It is in no answer. */
+        DeviceAddress: string;
+        Device: {
+            /** @description The browser must subscribe again, with the current public_key */
+            needs_renewal: boolean;
+            /** @description False where nothing is sent for real and it is not a test device */
+            receives_for_real: boolean;
+            follows: {
+                event: string;
+                /** @description Null: the event in general */
+                team: number | null;
+            }[];
+        };
+        DeviceAnswer: {
+            /** @description As it is stored now; null when it is not */
+            device: components["schemas"]["Device"] | null;
+        };
+        NotificationEvent: {
+            id: string;
+            title: string;
+        };
+        NotificationTeam: {
+            number: number;
+            name: string;
+            school: string;
+        };
+        Notifications: {
+            /** @description For PushManager.subscribe(). Null: notifications are not available */
+            public_key: string | null;
+            events: components["schemas"]["NotificationEvent"][];
+            /** @description The one the teams are of */
+            event: components["schemas"]["NotificationEvent"] | null;
+            teams: components["schemas"]["NotificationTeam"][];
+        };
+        NotificationCompose: {
+            event: components["schemas"]["NotificationEvent"];
+            /** @description Nothing is sent for real here, except to test devices */
+            capture: boolean;
+            teams: components["schemas"]["NotificationTeam"][];
+        };
+        NotificationPreview: {
+            event: components["schemas"]["NotificationEvent"];
+            capture: boolean;
+            title: string;
+            text: string;
+            /** @description The full address */
+            link: string;
+            devices: number;
+        };
+        NotificationQueued: {
+            id: number;
+        };
+        NotificationsSent: {
+            event: components["schemas"]["NotificationEvent"];
+            capture: boolean;
+            test_devices: number;
+            /** @description False: nothing is leaving */
+            worker_alive: boolean;
+            has_more: boolean;
+            messages: {
+                id: number;
+                at_ms: number;
+                /** @enum {unknown} */
+                kind: "queue" | "score" | "general" | "test";
+                title: string;
+                text: string;
+                link: string;
+                /** @description Null: who followed the event in general */
+                teams: number[] | null;
+                /** @description Who wrote it; null when it was the system */
+                author: string | null;
+                /** @enum {unknown} */
+                state: "waiting" | "sending" | "finished" | "cancelled";
+                /** @description It was not sent for real */
+                captured_mode: boolean;
+                /** @description Everybody it was for. The others add up to it when it is finished */
+                devices: number;
+                /** @description Taken by the push service */
+                delivered: number;
+                /** @description Would have been sent, in real mode */
+                captured: number;
+                /** @description Devices of another environment */
+                other_keys: number;
+                /** @description Devices that no longer exist */
+                removed: number;
+                failed: number;
+                /** @description Too late to be worth sending */
+                dropped: number;
+            }[];
+        };
         Error: {
             /** @constant */
             success: false;
@@ -4863,7 +6126,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "registration_closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "rate_limited" | "internal_error" | "unavailable";
+        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "registration_closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "refused" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
         /** @description Done. If the person had said that it was wrong, that is answered too */
@@ -5007,9 +6270,1313 @@ export interface operations {
                             /** @enum {unknown} */
                             section: "work" | "manage";
                             label: string;
+                            /** @description The page of the judge area */
                             url: string;
+                            /** @description The prova whose scores this person may type in the app (/notas?evt=...&p=...). In a lap counting prova that is only the typed fields; url opens the count. */
+                            scores_prova: string | null;
+                            counts_laps: boolean;
+                        }[];
+                        /** @description Whether /api/app/configs has something for this person in "event" */
+                        can_configure: boolean;
+                        /** @description Whether they may send notifications about "event" */
+                        can_notify: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getScores: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+                /** @description The state of the last answer */
+                state?: string;
+                /** @description A random id the browser made for itself, for the list of phones */
+                phone?: string;
+                /** @description Saves of this person in this prova that the phone has not sent yet */
+                waiting?: string;
+                /** @description How many of those were refused and wait for the person */
+                attention?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The prova. 404 when the app has no form for it (a tournament, or nothing to type) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        now: components["schemas"]["LocalTime"];
+                        state: string;
+                        sheet: components["schemas"]["ScoreSheet"] | null;
+                        /** @description Null when it cannot be known right now */
+                        phones: components["schemas"]["JudgePhone"][] | null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveScore: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScoreSave"];
+            };
+        };
+        responses: {
+            /** @description The save was judged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreSaved"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getConfigs: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 403 for whoever may configure nothing in the event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProvaConfig: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config as it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveProvaConfig: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProvaConfigLine: {
+        parameters: {
+            query: {
+                evt: string;
+                p: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createProva: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigNew"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getResultadoConfig: {
+        parameters: {
+            query: {
+                evt: string;
+                r: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config as it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveResultadoConfig: {
+        parameters: {
+            query: {
+                evt: string;
+                r: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getResultadoConfigLine: {
+        parameters: {
+            query: {
+                evt: string;
+                r: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createResultado: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigNew"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMenuConfig: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config as it is stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveMenuConfig: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMenuConfigLine: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventLinks: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The links as they are stored now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveEventLinks: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventLinksSave"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventLinksLine: {
+        parameters: {
+            query: {
+                evt: string;
+                /** @description The id of the line */
+                line: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The links before and after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventLinksLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getQueues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empty lists for whoever has none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Those they run */
+                        managed: components["schemas"]["Queue"][];
+                        /** @description Those where they take numbers for a car */
+                        teams: {
+                            queue: components["schemas"]["Queue"];
+                            car: number;
+                            team: string;
+                        }[];
+                        /** @description Events whose queues they may create and change */
+                        configurable_events: {
+                            id: string;
+                            title: string;
                         }[];
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getQueue: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                /** @description "state" of the last answer. When nothing changed since, "content" is null. */
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queue now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManaged"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setQueueStatus: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    number: number;
+                    /** @description "seen" of that number, as the screen had it */
+                    seen: number;
+                    to: components["schemas"]["QueueStatus"];
+                    /** @description The person pressed "next": refused when this number is no longer the first */
+                    as_next: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManagerOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    undoQueueStatus: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    history_id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManagerOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    takeQueueNumber: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    car: number;
+                    /** @description The open numbers of the car, as the screen had them */
+                    open: components["schemas"]["QueueSeen"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManagerOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    notifyQueue: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description null for the next ones */
+                    number: number | null;
+                    /** @description With a number */
+                    seen?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueManagerOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    giveQueueAccess: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Of the forum */
+                    username: string;
+                    car: number;
+                };
+            };
+        };
+        responses: {
+            /** @description They may now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        username: string;
+                        car: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getQueueTeam: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                car: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its numbers now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTeam"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    takeTeamNumber: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                car: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The open numbers of the car, as the screen had them */
+                    open: components["schemas"]["QueueSeen"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTeamOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    swapTeamNumber: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                car: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    number: number;
+                    /** @description "seen" of that number, as the screen had it */
+                    seen: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTeamOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    giveUpTeamNumber: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+                car: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    number: number;
+                    /** @description "seen" of that number, as the screen had it */
+                    seen: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueTeamOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getQueueSettings: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All of them, and what a new one starts with */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        queues: components["schemas"]["QueueSettings"][];
+                        defaults: components["schemas"]["QueueValues"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateQueue: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueValues"] & {
+                    /** @description "seen" of the settings that were changed */
+                    seen: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueSettingsOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createQueue: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueValues"];
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueSettingsOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteQueue: {
+        parameters: {
+            query: {
+                evt: string;
+                id: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done or refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueSettingsOutcome"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getNotifications: {
+        parameters: {
+            query?: {
+                /** @description An event to show, also one that the site does not list */
+                evt?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events that are not over */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notifications"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                    /** @description The browser's public key, base64url */
+                    p256dh: string;
+                    /** @description base64url */
+                    auth: string;
+                    /** @description The address it had: the new one keeps what that one followed. Null for a device that is new */
+                    previous: string | null;
+                    /** @description A device that is new starts to follow this event in general. With null and an unknown previous address, nothing is stored */
+                    event: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                };
+            };
+        };
+        responses: {
+            /** @description A POST so that the address is in no log */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    followWithDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                    event: string;
+                    /** @description Null: the event in general */
+                    team: number | null;
+                    follows: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    testDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                };
+            };
+        };
+        responses: {
+            /** @description On its way */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    receiveForReal: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    address: components["schemas"]["DeviceAddress"];
+                    really: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCompose: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event and its teams */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationCompose"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    previewNotification: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    text: string;
+                    /** @description A path of the app, or a full address of one of our sites */
+                    link: string;
+                    /** @description Null: who follows the event in general */
+                    teams: number[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendNotification: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    text: string;
+                    /** @description A path of the app, or a full address of one of our sites */
+                    link: string;
+                    /** @description Null: who follows the event in general */
+                    teams: number[] | null;
+                    /**
+                     * Format: uuid
+                     * @description Made by the page. The same one again sends nothing more
+                     */
+                    request: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It is in the queue; the worker sends it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationQueued"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSentNotifications: {
+        parameters: {
+            query: {
+                evt: string;
+                kind?: string;
+                /** @description Only messages older than the one with this id */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsSent"];
                 };
             };
             default: components["responses"]["Error"];

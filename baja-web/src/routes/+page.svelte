@@ -14,10 +14,9 @@
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
-	import { eventGroups, homeView } from '#lib/screens/inicio/homeView.ts';
-	import { loginAddress } from '#lib/session/loginTrip.ts';
+	import { eventGroups, homeView, volunteerPages } from '#lib/screens/inicio/homeView.ts';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
-	import { FRONT_PAGE_PATH, MANAGE_VOLUNTEERS_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
+	import { FRONT_PAGE_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
 
 	let home = $state.raw<HomeAnswer | null>(null);
 	let error = $state.raw<ApiError | null>(null);
@@ -50,8 +49,8 @@
 		if (ownerIsBack) untrack(() => attempt++);
 	});
 
-	// HR's pages are in the app and are not of one event, so they are not in the server's list.
-	const managesVolunteers = $derived(session.mayDo('voluntario.manage'));
+	// The volunteers' pages are in the app and are not of one event, so they are not in the server's list.
+	const volunteers = $derived(volunteerPages((permission) => session.mayDo(permission)));
 	const view = $derived(homeView(session.status, home, error));
 
 	const SECTIONS = [
@@ -78,13 +77,12 @@
 			{#each [1, 2, 3] as row (row)}<span class="placeholder" style="height: 56px"></span>{/each}
 		</div>
 	{:else if view.kind === 'visitor'}
-		<p>Entre com a sua conta do fórum para ver as páginas das suas funções nos eventos.</p>
-		<div class="actions">
-			<a class="button primary" href={loginAddress(FRONT_PAGE_PATH + (browser ? page.url.search : ''))}>Entrar</a>
-			<a class="button" href={RESULTS_PATH}>Ver os resultados</a>
-		</div>
-	{:else if view.kind === 'noRoles' && managesVolunteers}
-		<ul><li><a href={MANAGE_VOLUNTEERS_PATH}>Voluntários</a></li></ul>
+		<!-- No buttons: "Entrar" and "Resultados" are in the bar or its menu, at every width. -->
+		<p>Bem-vindo ao portal {site.name}. Selecione uma opção no menu.</p>
+	{:else if view.kind === 'noRoles' && volunteers.length > 0}
+		<ul>
+			{#each volunteers as link (link.address)}<li><a href={link.address}>{link.label}</a></li>{/each}
+		</ul>
 	{:else if view.kind === 'noRoles'}
 		<p>Olá, {session.user?.username}! Por enquanto não há nada aqui para você.</p>
 		<p>Quando você receber uma função em um evento, as páginas dela aparecem aqui.</p>
@@ -109,16 +107,39 @@
 		/>
 		{#each SECTIONS as section (section.id)}
 			{@const links = items.filter((item) => item.section === section.id)}
-			{@const hasVolunteers = section.id === 'manage' && managesVolunteers}
-			{#if links.length > 0 || hasVolunteers}
+			{@const ofVolunteers = section.id === 'manage' ? volunteers : []}
+			{#if links.length > 0 || ofVolunteers.length > 0}
 				<h2>{section.title}</h2>
 				<ul>
-					{#each links as link (link.url)}<li><a href={link.url}>{link.label}</a></li>{/each}
-					{#if hasVolunteers}<li><a href={MANAGE_VOLUNTEERS_PATH}>Voluntários</a></li>{/if}
+					{#each links as link (link.url)}
+						<!-- Scores are typed in the app; the judge area's page stays one press away. -->
+						<li>
+							{#if link.scores_prova === null}
+								<a href={link.url}>{link.label}</a>
+							{:else}
+								{@const scores = `/notas?evt=${encodeURIComponent(event.id)}&p=${encodeURIComponent(link.scores_prova)}`}
+								<a href={link.counts_laps ? link.url : scores}>{link.label}</a>
+								<a class="second" href={link.counts_laps ? scores : link.url}>{link.counts_laps ? 'Digitar notas' : 'Página antiga'}</a>
+							{/if}
+						</li>
+					{/each}
+					{#each ofVolunteers as link (link.address)}<li><a href={link.address}>{link.label}</a></li>{/each}
 				</ul>
 			{/if}
 		{/each}
-		{#if items.length === 0 && !managesVolunteers}
+		{#if view.home.can_configure || view.home.can_notify}
+			<h2>No aplicativo novo</h2>
+			<ul>
+				{#if view.home.can_configure}
+					<li><a href="/configurar?evt={encodeURIComponent(event.id)}">Configurar provas, resultados e menu</a></li>
+				{/if}
+				{#if view.home.can_notify}
+					<li><a href="/notificacoes/enviar?evt={encodeURIComponent(event.id)}">Enviar notificação</a></li>
+					<li><a href="/notificacoes/enviadas?evt={encodeURIComponent(event.id)}">Notificações enviadas</a></li>
+				{/if}
+			</ul>
+		{/if}
+		{#if items.length === 0 && !view.home.can_configure && !view.home.can_notify && volunteers.length === 0}
 			<p class="nothing">Neste evento, suas funções não têm páginas nesta lista.</p>
 		{/if}
 	{/if}
@@ -160,8 +181,13 @@
 		padding: 0;
 		list-style: none;
 	}
+	li {
+		display: flex;
+		gap: var(--space-2);
+	}
 	li a {
 		display: flex;
+		flex: 1;
 		align-items: center;
 		min-height: 56px;
 		padding: var(--space-2) var(--space-4);
@@ -171,6 +197,11 @@
 		color: var(--ink);
 		font: 600 17px/24px var(--font-data);
 		text-decoration: none;
+	}
+	li .second {
+		flex: none;
+		color: var(--link);
+		font-size: 15px;
 	}
 	li a:hover {
 		border-color: var(--action);

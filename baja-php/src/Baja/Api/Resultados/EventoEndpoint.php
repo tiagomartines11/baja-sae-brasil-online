@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Api\Resultados;
 
+use Baja\EventLinks\LinkStore;
 use Baja\Model\Evento;
 use Baja\Model\Prova;
 use Baja\Model\ProvaQuery;
@@ -21,7 +22,8 @@ use Baja\Results\ResultsConfig;
  *     is under, whether it is a table or a tournament, and its URL here;
  *   - the provas those resultados are made of, with their type, so a
  *     consumer can tell a tournament or a lap-counted race, and the URL of
- *     the live race for the lap-counted ones.
+ *     the live race for the lap-counted ones;
+ *   - the links the organisers put on the event's page.
  *
  * The menu is the event's "menu" JSON, read the way the results site draws
  * it (Template::printMenu()): a string is a resultado id; an object maps a
@@ -47,7 +49,7 @@ final class EventoEndpoint
         foreach (ProvaQuery::create()->findByEventoId($evento->getEventoId()) as $prova) {
             $provas[$prova->getProvaId()] = $prova;
         }
-        return new Response(self::shape($evento, $resultados, $provas, Programs::load()), CachePolicy::forEvent($evento));
+        return new Response(self::shape($evento, $resultados, $provas, Programs::load(), LinkStore::read($evento->getEventoId())->publicly()), CachePolicy::forEvent($evento));
     }
 
     /**
@@ -55,9 +57,10 @@ final class EventoEndpoint
      *
      * @param array<string, Resultado> $resultados the event's resultados, by id
      * @param array<string, Prova> $provas the event's provas, by id
+     * @param list<array{section: string, name: string, address: string}> $links LinkList::publicly()
      * @return array<string, mixed>
      */
-    public static function shape(Evento $evento, array $resultados, array $provas, Programs $programs): array
+    public static function shape(Evento $evento, array $resultados, array $provas, Programs $programs, array $links = []): array
     {
         $eventoId = $evento->getEventoId();
 
@@ -105,6 +108,7 @@ final class EventoEndpoint
             'resultados' => array_values($listed),
             'provas' => $provasOut,
             'teams_url' => '/resultados/equipes.php?evt=' . $eventoId,
+            'links' => $links,
         ];
     }
 

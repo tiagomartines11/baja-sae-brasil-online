@@ -18,7 +18,7 @@ use Baja\Rbac\Scope\ScopeType;
 // they are not roles, and move with the teams package). Managing them is
 // fila.manage on each queue touched, checked per queue below. The page
 // itself is for whoever manages the queues of an event (or more): a
-// manager of one queue adds teams to it in fila/filaadmin.php, as before.
+// manager of one queue adds teams to it on its page in the app.
 $usuarioAtual = Session::getCurrentUser();
 $geraFilasDeEvento = array_filter(
     Authorization::nodesGiving($usuarioAtual, Permission::FILA_MANAGE),

@@ -6,6 +6,10 @@ namespace Baja\Api\App;
 use Baja\Api\Resultados\Query;
 use Baja\Juiz\Inicio;
 use Baja\Model\Evento;
+use Baja\Model\User;
+use Baja\Rbac\Authorization;
+use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Url;
 
 /**
@@ -54,6 +58,9 @@ final class HomeEndpoint
                     'section' => self::SECTIONS[$item['grupo']],
                     'label' => $item['nome'],
                     'url' => Url::subdomain('juiz', "/$eventoId/{$item['pagina']}"),
+                    // The app's own screen for the same work, when it has one.
+                    'scores_prova' => $item['notas'] ?? null,
+                    'counts_laps' => str_starts_with($item['pagina'], 'contagem.php'),
                 ];
             }
         }
@@ -62,7 +69,17 @@ final class HomeEndpoint
             'event' => $evento === null ? null : self::event($evento),
             'events' => array_map(self::event(...), $eventos),
             'items' => $items,
+            // Whether /configurar has something for this person in this event.
+            'can_configure' => $evento !== null && ConfigEndpoints::mayConfigure($user, (string) $evento->getEventoId()),
+            // The same for /notificacoes/enviar and /notificacoes/enviadas.
+            'can_notify' => $evento !== null && Authorization::can($user, Permission::NOTIFICACAO_SEND, ScopeNode::evento((string) $evento->getEventoId())),
         ];
+    }
+
+    /** @return list<array<string, mixed>> the events this person has a role in, newest first */
+    public static function events(User $user): array
+    {
+        return array_map(self::event(...), Inicio::eventos($user));
     }
 
     /** @return array<string, mixed> named as in the results API */

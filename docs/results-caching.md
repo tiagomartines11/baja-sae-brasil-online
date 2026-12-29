@@ -1,17 +1,18 @@
 # Results caching
 
-How the public results pages are cached at Cloudflare, and how judges still
-get live pages, past the spoilers, on the same URLs (BAJAAPP-23).
+How the pages of `resultados.<domain>` are cached at Cloudflare, and how a judge
+gets past the spoilers there (BAJAAPP-23).
 
-During an event most of the server's load is visitors refreshing the
-results. Each public page is now the same for everybody and says how long
-it may be cached. A Cloudflare cache rule then serves it from Cloudflare,
-so the server builds each page once per cache period, not once per
-visitor. Judges carry a cookie that skips the cache.
+The results tables themselves are in the app since BAJAAPP-146; their old
+addresses only lead there ([`results-address.md`](results-address.md)). What is
+cached here is what stayed: the broadcast and the notifications. Each
+is the same for everybody and says how long it may be kept, so the server builds
+it once per cache period, not once per visitor. Judges carry a cookie that skips
+the cache.
 
 ## What is cached, and for how long
 
-Every public page sends a `Cache-Control` header from one class,
+Every page that stayed sends a `Cache-Control` header from one class,
 `baja-php/src/Baja/Site/CachePolicy.php`. `max-age` is for the browser and
 `s-maxage` for Cloudflare:
 
@@ -20,10 +21,10 @@ Every public page sends a `Cache-Control` header from one class,
 | not finished (`finalizado` = 0) | `public, max-age=10, s-maxage=15` | about 25 s |
 | finished (`finalizado` = 1) | `public, max-age=300, s-maxage=3600` | about 1 h 5 min, unless purged |
 | any page, built with a forum session (judges, below) | `private, no-store` | never cached |
+| an address that leads to the app | `no-cache` | at once |
 
-The race-data pages, `overlaydata.php` and `enduro_dump.php`, feed the
-broadcast overlays, which poll every second or two. They are a named case,
-`CachePolicy::sendRaceData()`, like `contagem_feed.php`:
+`overlaydata.php` feeds the broadcast overlays, which poll every second or two.
+It is a named case, `CachePolicy::sendRaceData()`, like `contagem_feed.php`:
 
 | The page's event | `Cache-Control` | A change shows after at most |
 |---|---|---|
@@ -45,18 +46,10 @@ reads; any other parameter gets a redirect, see [Clean URLs](#clean-urls).
 
 | Page | Parameters kept | Event that sets the cache time |
 |---|---|---|
-| `/` and `/<EVENT>/` (`index.php`) | none | the URL's event |
-| `prova.php` | `id` | the URL's event |
-| `torneio.php` | `id`, `overlay` | the resultado's own event |
-| `mapa.php` | none | the URL's event |
-| `clock.php` | none | the URL's event |
-| `notificacoes.php` | none | the URL's event |
 | `overlay.php` | `evt`, `ovl` | `evt` |
 | `overlaydata.php` | `evt`, `mode`, `order`, `time` | `evt` (race data) |
-| `enduro_dump.php` | none | 19SU, the page is fixed to it (race data) |
 
-`clock.php` is safe to cache: the clock syncs against the static
-`js/ServerDate.js`, not against the page. `overlay.js` POSTs to
+`overlay.js` POSTs to
 `overlaydata.php`, and nothing caches a POST; the GET form is cached.
 
 ### Not cached
@@ -64,9 +57,7 @@ reads; any other parameter gets a redirect, see [Clean URLs](#clean-urls).
 | Page | Why |
 |---|---|
 | `contagem_feed.php` | Has its own Cloudflare rule; left alone. |
-| `t.php` | Prints which server answered. Caching would defeat it. |
-| `index_juiz.php` | The judge area's results menu. Runs with the forum session and sends `private, no-store`. Its links now go to `prova.php`. |
-| `prova_juiz.php` | Now only a 301 to `prova.php` with the same `id` (and event prefix), sent with `private, no-store`. |
+| `prova.php`, `index.php`, `index_juiz.php`, `prova_juiz.php` | Run only with the forum session, for judges, and send `private, no-store`. |
 
 No public page needs the user, so none was left out for that reason. The
 API (`api.` vhost) is out of scope.
@@ -87,11 +78,12 @@ visitor ──► Cloudflare ──► nginx (resultados vhost) ──► baja-a
 
 3. PHP, public path:  never reads or starts the forum session, sets no
                       cookie, same page for everybody, public header.
-   PHP, session path: reads the forum session. A user in the resultado's
-                      authorized_users (or a developer) sees past
-                      spoilers; anybody else gets the public view.
-                      Always "private, no-store".
+   PHP, session path: reads the forum session. Always "private, no-store".
 ```
+
+For a results table, "no" in step 2 is a redirect to the app, without PHP. With
+"yes", PHP shows it to a user in the resultado's authorized_users (or a
+developer) while spoilers apply, and sends anybody else to the app.
 
 The map is at the top of
 `baja-infra/nginx/templates/baja-app-resultados.conf.template`, and the
@@ -140,9 +132,9 @@ time.
 
 | Request | What happens |
 |---|---|
-| No cookie, or a wrong value | Cloudflare may serve the cached public page. nginx gives the public path. Same page as everybody. |
-| The right value, no judge session | Cloudflare skips its cache, nginx loads the session, PHP finds no authorized user: the public view, with `private, no-store`. Only costs the server one uncached request. |
-| The right value and a session in that resultado's `authorized_users` | The live page, past the spoilers, `private, no-store`. This needs the judge's own forum login. |
+| No cookie, or a wrong value | Cloudflare may serve a cached page. nginx gives the public path, or the redirect to the app. Same as everybody. |
+| The right value, no judge session | Cloudflare skips its cache, nginx loads the session, PHP finds no authorized user: the redirect to the app, with `private, no-store`. Only costs the server one uncached request. |
+| The right value and a session in that resultado's `authorized_users` | While spoilers apply, the old page, past them, `private, no-store`. This needs the judge's own forum login. |
 
 The one thing to protect is the value itself: anyone who has it can skip
 the cache at will, which only costs load. Keep it out of chats and
@@ -151,17 +143,17 @@ screenshots, and rotate it if it leaks.
 ## Clean URLs
 
 Cloudflare keeps one copy per distinct URL, query string included. A link
-shared on Facebook comes back as `prova.php?id=26BR_GER&fbclid=...` with a
+shared on Facebook comes back as `overlay.php?evt=26BR&ovl=1&fbclid=...` with a
 new `fbclid` on every click, and each would be a cache miss.
 
 So `Baja\Site\CleanUrl::enforce()` answers a GET or HEAD whose query string
 is not exactly the page's clean one with a **301** to it:
 
 - unknown parameters (`fbclid`, `utm_*`, anything else) are removed;
-- the kept ones are put in the page's order (`overlay=1&id=X` becomes
-  `id=X&overlay=1`), and spelled one way (`%5F` becomes `_`, `+` becomes
+- the kept ones are put in the page's order (`ovl=1&evt=26BR` becomes
+  `evt=26BR&ovl=1`), and spelled one way (`%5F` becomes `_`, `+` becomes
   `%20`);
-- the path, with its event prefix, is kept (`/26BR/prova.php`);
+- the path, with its event prefix, is kept (`/26BR/overlay.php`);
 - the redirect carries the long public header (where a messy URL leads
   never changes), or `private, no-store` on the session path.
 
@@ -190,6 +182,10 @@ Cache Rules → Create rule**.
    and not http.cookie contains "baja_staff=<STAFF_COOKIE_VALUE>")
   ```
 
+  The lines of `/`, `index.php`, `prova.php`, `torneio.php`, `mapa.php`,
+  `clock.php`, `notificacoes.php` and `enduro_dump.php` have nothing to keep any more: those addresses answer
+  `no-cache`. They do no harm, so the rule was left as it was.
+
   `ends_with` covers both `/prova.php` and `/26BR/prova.php`. The free plan
   supports the Cookie field with *contains* / *does not contain*.
 - **Then:**
@@ -197,7 +193,7 @@ Cache Rules → Create rule**.
   - **Edge TTL:** Use cache-control header if present, bypass cache if not
   - **Browser TTL:** Respect origin TTL
   - Leave the cache key as it is. Do not turn on "ignore query string":
-    the query string is what tells `prova.php?id=A` and `?id=B` apart. The
+    the query string is what tells `overlay.php?evt=26BR` and `?evt=26SE` apart. The
     host is part of the key too, and must stay: the address decides which
     program's site a page is ([`program-sites.md`](program-sites.md)).
 - **Deploy.** It does not overlap the existing `contagem_feed.php` rule.
@@ -207,7 +203,7 @@ Cache Rules → Create rule**.
 
 To publish a correction before the cache time runs out: **Caching →
 Configuration → Purge Cache → Custom Purge**, by URL (each page's clean
-URL, e.g. `https://resultados.bajasaebrasil.net/26BR/prova.php?id=26BR_GER`).
+URL, e.g. `https://resultados.bajasaebrasil.net/overlay.php?evt=26BR&ovl=1`).
 
 ## Deploy (first time)
 
@@ -257,7 +253,7 @@ Against production, from any machine. `U` is a page of the event in
 progress; `V` is the value from `.env`.
 
 ```
-U="https://resultados.bajasaebrasil.net/26BR/prova.php?id=26BR_GER"
+U="https://resultados.bajasaebrasil.net/overlay.php?evt=26BR&ovl=1"
 V="<STAFF_COOKIE_VALUE>"
 show() { grep -iE '^(HTTP|cf-cache-status|cache-control|age|set-cookie|location):'; }
 ```
@@ -276,10 +272,10 @@ show() { grep -iE '^(HTTP|cf-cache-status|cache-control|age|set-cookie|location)
    `HIT` or `MISS`, `cache-control: public, …`.
 5. **Tracking tags are redirected.**
    `curl -s -o /dev/null -D - "$U&fbclid=abc" | show` → `HTTP/2 301`,
-   `location: /26BR/prova.php?id=26BR_GER`.
+   `location: /overlay.php?evt=26BR&ovl=1`.
 6. **A judge.** Log in to the judge area, then in the browser's developer
    tools check that `baja_staff` is set for `.bajasaebrasil.net`, and that
-   a results page shows `cf-cache-status: DYNAMIC`.
+   that page shows `cf-cache-status: DYNAMIC`.
 
 ## Tests
 
@@ -300,12 +296,12 @@ saying what it checks and why.
   It needs nginx and PHP both in the path, so it is not in CI. It loads a
   made-up event, 29NE, with spoilers on (`fixture.sql` next to it), four
   test users and their forum sessions, through `docker exec` into the app
-  container, and removes them at the end. It checks: no cookie, a wrong
-  cookie, the right cookie with no session, with an authorized session and
-  with other sessions; that every public page is public without the cookie
-  and `no-store` with it; the clean-URL redirects; `prova_juiz.php` and the
-  judge menu; and that the cookie is set for judges only and cleared on
-  logout. Run it from the host:
+  container, and removes them at the end. It checks: who is sent to the app and
+  who gets the old page (no cookie, a wrong cookie, the right cookie with no
+  session, with an authorized session and with other sessions; spoilers on and
+  off; event over); that every page that stayed is public without the cookie
+  and `no-store` with it; the clean-URL redirects; and that the cookie is set
+  for judges only and cleared on logout. Run it from the host:
 
   ```
   baja-php/tests/results-caching/http-test.sh http://resultados.baja.local http://juiz.baja.local
@@ -324,9 +320,6 @@ saying what it checks and why.
 - A browser keeps its own copy for `max-age`. A judge who loaded a page
   just before getting the cookie may see that copy for up to 10 s (5 min
   for a finished event); reloading fixes it.
-- Any path ending in `/` matches the rule, and nginx answers unknown ones
-  with the index, so a junk path can make a cache entry. Each entry holds
-  the correct page; it only costs one request.
 - Logging out from the forum's own pages (not the judge area's Logout)
   leaves the cookie until the judge's next page with a session. Harmless:
   without the session it only skips the cache.

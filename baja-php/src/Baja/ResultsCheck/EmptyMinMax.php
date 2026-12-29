@@ -68,12 +68,12 @@ final class EmptyMinMax
                 $when = self::emptyWhen($call->children[0]);
                 if ($when !== null) {
                     $details[$call->value . '() of a list that is ' . ($when === 'always' ? 'always empty' : 'empty ' . $when)
-                        . '; then PHP 8 throws a ValueError and the value is empty (PHP 7 gave false, which counts as 0)'] = true;
+                        . '; then PHP 8 throws a ValueError and the value is empty (PHP 7 gave false, which counts as 0)'] = ['function' => $call->value, 'always' => $when === 'always'];
                 }
             }
             // The same call twice in one formula is said once.
-            foreach (array_keys($details) as $detail) {
-                $findings[] = new Finding(Finding::EMPTY_MIN_MAX, $slot->where, $detail, $slot->formula, slot: $slot);
+            foreach ($details as $detail => $facts) {
+                $findings[] = new Finding(Finding::EMPTY_MIN_MAX, $slot->where, $detail, $slot->formula, slot: $slot, facts: $facts);
             }
         }
         return $findings;

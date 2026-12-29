@@ -53,6 +53,7 @@ instead. `scripts/backup-run.sh` adds it by itself whenever `ENV` is not
 | Event archives (BAJAAPP-67) | right after the backup, same script | host cron → `scripts/backup-run.sh` | `KUMA_PUSH_URL_ARCHIVE` |
 | Verify | 05:30 Tuesdays | host cron → `scripts/verify-run.sh` | `KUMA_PUSH_URL_VERIFY` |
 | Prune | daily | Google Apps Script | `KUMA_PUSH_URL_PRUNE` |
+| Notifications leave (not a backup: [notificacoes.md](notificacoes.md#when-the-monitor-alerts)) | about every minute | the `push-worker` container | `KUMA_PUSH_URL_PUSH` |
 | Secondary copy (optional) | whatever its operator chooses | outside the VPS, read-only account | a check that does not run on the same machine — see [Secondary copies](#secondary-copies) |
 
 Each nightly run produces **one artifact per database, one per file set,
@@ -186,7 +187,8 @@ What is in the `.env` and why each matters:
 |---|---|
 | `STORAGE_ENCRYPTION_KEY` | `Baja\Util\Encryption` cannot decrypt anything without it, and there is no key versioning. Nothing on `develop` encrypts with it yet, but the first feature that does makes losing it a data loss no backup can repair. The `.env` copy is what protects it |
 | the MySQL passwords | the restored databases and the forums' `config.php` (rendered at boot) expect them |
-| `CERT_BACKOFF_SECRET`, `STAFF_COOKIE_VALUE`, Turnstile, SMTP, OneSignal, `REMOTE_KEY` | rotatable, but every one of them is a separate chore (`STAFF_COOKIE_VALUE` also lives in the Cloudflare cache rule) |
+| `CERT_BACKOFF_SECRET`, `STAFF_COOKIE_VALUE`, Turnstile, SMTP, `REMOTE_KEY` | rotatable, but every one of them is a separate chore (`STAFF_COOKIE_VALUE` also lives in the Cloudflare cache rule) |
+| `PUSH_VAPID_PRIVATE_KEY` | without production's, every device's notifications stop, and each person has to turn them on again ([notificacoes.md](notificacoes.md)). Staging's can be made again |
 | `AGE_RECIPIENT_*`, `GDRIVE_SHARED_DRIVE_ID`, `KUMA_PUSH_URL_*` | public keys and identifiers, needed to make the restored server back itself up again |
 
 Not in the `.env`, and therefore not in the copy:

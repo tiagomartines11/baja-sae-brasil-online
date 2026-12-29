@@ -1,10 +1,10 @@
 /* Tests for homeView.ts: what each person finds on the front page. */
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/client.ts';
-import { eventGroups, homeView } from './homeView';
+import { eventGroups, homeView, volunteerPages } from './homeView';
 
 const EVENT = { id: '26BR', title: 'Baja 2026', year: 2026 };
-const NO_ROLES = { event: null, events: [], items: [] };
+const NO_ROLES = { event: null, events: [], items: [], can_configure: false, can_notify: false };
 
 describe('homeView', () => {
 	it('waits while it does not know who is there, even if the list came first', () => {
@@ -32,7 +32,29 @@ describe('homeView', () => {
 	});
 
 	it('shows the event, also when it has no links for this person', () => {
-		expect(homeView('loggedIn', { event: EVENT, events: [EVENT], items: [] }, null).kind).toBe('event');
+		expect(homeView('loggedIn', { event: EVENT, events: [EVENT], items: [], can_configure: false, can_notify: false }, null).kind).toBe('event');
+	});
+});
+
+describe('volunteerPages', () => {
+	/** The labels somebody with exactly these permissions finds. */
+	const pagesWith = (...permissions: string[]) => volunteerPages((permission) => permissions.includes(permission)).map((page) => page.label);
+
+	it('gives each role about the volunteers a way to its page', () => {
+		// These pages are not in the server's list, and for a leader or a cook
+		// they may be the only ones. Without them here, the front page would
+		// say "there is nothing here for you" to somebody who has work to do.
+		expect(pagesWith('voluntario.demand')).toEqual(['Atividades que lidero']);
+		expect(pagesWith('voluntario.read_kitchen')).toEqual(['Lista da cozinha']);
+		expect(pagesWith('voluntario.read_sensitive')).toEqual(['Lista da cozinha']);
+	});
+
+	it('gives HR one link to everything, and not the page of a leader too', () => {
+		expect(pagesWith('voluntario.manage', 'voluntario.demand')).toEqual(['Voluntários']);
+	});
+
+	it('gives nothing to who has no such role, as a judge', () => {
+		expect(pagesWith('prova.enter_scores')).toEqual([]);
 	});
 });
 

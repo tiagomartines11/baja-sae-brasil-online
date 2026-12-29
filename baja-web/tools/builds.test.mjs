@@ -33,9 +33,9 @@ test('every page has its title in the file itself, before any JavaScript', () =>
 });
 
 for (const site of resultsOnly) {
-	test(`${site.name}: the results are the only page`, () => {
+	test(`${site.name}: only what the public sees is there`, () => {
 		// 404.html is what an unknown address shows.
-		assert.deepEqual(filesOf(site).filter((file) => file.endsWith('.html')).sort(), ['404.html', 'index.html']);
+		assert.deepEqual(filesOf(site).filter((file) => file.endsWith('.html')).sort(), ['404.html', 'evento.html', 'index.html', 'relogio.html']);
 	});
 
 	test(`${site.name}: nothing of the login is in the files`, () => {
@@ -54,6 +54,13 @@ for (const site of resultsOnly) {
 		const { name, address } = site.otherSites.BAJA;
 		const rest = textOf(site, /\.js$/).replaceAll(name, '').replaceAll(address, '').replaceAll('BAJA:', '');
 		assert.doesNotMatch(rest, /.{0,60}baja.{0,60}/i);
+	});
+
+	test(`${site.name}: no service worker, which only Baja's app uses`, () => {
+		// A service worker is a script the browser keeps and runs even without signal.
+		const workers = (files) => files.filter((file) => /worker/.test(file) && !file.includes('/')).sort();
+		assert.deepEqual(workers(filesOf(app)), ['avisos-worker.js', 'service-worker-off.js', 'service-worker.js']);
+		assert.deepEqual(workers(filesOf(site)), []);
 	});
 
 	test(`${site.name}: no image of another site is there`, () => {

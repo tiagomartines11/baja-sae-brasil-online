@@ -202,9 +202,9 @@ wait_for() {
     fail "waited 3 minutes for ${what}"
 }
 mysql_healthy() { [[ "$(docker inspect -f '{{.State.Health.Status}}' "$("${COMPOSE[@]}" ps -aq mysql)")" == healthy ]]; }
-# Composer puts the commands in place first and the list of classes last, so a
-# command that is there may still not run.
-app_ready()     { "${COMPOSE[@]}" exec -T baja-app php -r 'exit((@include "vendor/autoload.php") ? 0 : 1);' < /dev/null > /dev/null 2>&1; }
+# Runs it, instead of looking for the file: Composer puts vendor/bin/phpunit
+# there a moment before vendor/autoload.php, without which it cannot start.
+app_ready()     { "${COMPOSE[@]}" exec -T baja-app vendor/bin/phpunit --version < /dev/null > /dev/null 2>&1; }
 forum_up()      { [[ "$(page "$(host_of "$1")" /index.php)" == 200 ]]; }
 # The sidecar works once as it starts. After that it sleeps for an hour, so
 # from then on nothing but the test touches the forum.

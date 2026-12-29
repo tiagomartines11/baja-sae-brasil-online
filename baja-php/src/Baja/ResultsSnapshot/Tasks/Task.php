@@ -9,7 +9,7 @@ use Baja\ResultsSnapshot\Capture\ErrorText;
 /**
  * One snapshot file, and the PHP process that produces it.
  *
- * Two classes: a results page (PageTask), and a premiação or
+ * Two classes: a results page (PageTask), and a premiação, a bracket or
  * the formulas of one prova (JobTask).
  */
 abstract class Task

@@ -24,11 +24,12 @@
  *
  * Argument: a JSON object {page, username, event, get, post}, and
  * optionally:
- *   dir   "juiz" (the default), "fila" for a queue page, or "resultados"
- *         for a public results page (its redirects are not recorded: it is
- *         in no namespace, so header() there is PHP's own);
+ *   dir   "juiz" (the default), or "resultados" for a public results page
+ *         (its redirects are not recorded: it is in no namespace, so
+ *         header() there is PHP's own);
  *   site  the program nginx says the address is about (SITE_PROGRAMA);
- *         left out, nothing is passed, as in any script.
+ *         left out, nothing is passed, as in any script;
+ *   server  more $_SERVER values, such as a request header.
  * An empty event stands for an address that names none (/index.php), and an
  * empty username for a visitor who is not logged in.
  * Output: one JSON object {status, location, body, logged} on the standard
@@ -47,20 +48,11 @@ namespace Baja\Juiz {
     }
 }
 
-namespace Baja\Fila {
-    /** The same for the queue pages (fila/), written in Baja\Fila. */
-    function header(string $header, bool $replace = true, int $responseCode = 0): void
-    {
-        $GLOBALS['__juizPageHeaders'][] = $header;
-        \header($header, $replace, $responseCode);
-    }
-}
-
 namespace {
     $request = json_decode($argv[1] ?? '', true);
     $projectRoot = dirname(__DIR__, 4);
     $dir = (string)($request['dir'] ?? 'juiz');
-    if (!in_array($dir, ['juiz', 'fila', 'resultados'], true)) {
+    if (!in_array($dir, ['juiz', 'resultados'], true)) {
         fwrite(STDERR, "Pasta desconhecida: $dir\n");
         exit(2);
     }
@@ -90,15 +82,12 @@ namespace {
     $_SERVER['REQUEST_URI'] = '/' . ($request['event'] === '' ? '' : $request['event'] . '/') . $page . ($query === '' ? '' : '?' . $query);
     $_SERVER['REQUEST_METHOD'] = $_POST === [] ? 'GET' : 'POST';
     $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';
+    $_SERVER = (array)($request['server'] ?? []) + $_SERVER;
 
     // Baja\Logger writes its JSON records to the real standard output,
     // past the output buffer below, which would break the answer this
     // script prints. The pages' log records are not what these tests check.
     putenv('LOG_STDOUT=false');
-
-    // No page run by a test sends a phone notification: without the key,
-    // Baja\Site\OneSignalClient does not call OneSignal at all.
-    putenv('ONESIGNAL_AUTH=');
 
     // What src/bootstrap.php does for a page, without the forum login.
     require_once $projectRoot . '/vendor/autoload.php';

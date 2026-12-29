@@ -52,7 +52,7 @@
 		overflow-wrap: anywhere;
 		font: 600 15px/20px var(--font-data);
 	}
-	@media (min-width: 720px) {
+	@media (min-width: 840px) {
 		.account {
 			display: none;
 		}

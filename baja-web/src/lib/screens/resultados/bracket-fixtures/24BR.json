@@ -1,0 +1,80 @@
+{"resultado_id":"24BR_SPR","name":"Super Prime","rounds":[
+{"round":5,"name":"32 avos de Final","matches":[
+{"match_id":65,"best_of":null,"slots":[{"type":"team","team":{"number":2,"short_name":"FEI 1","school_short":"FEI"},"wins":null},{"type":"bye"}],"winner":2},
+{"match_id":66,"best_of":null,"slots":[{"type":"team","team":{"number":37,"short_name":"Caledônia","school_short":"UERJ"},"wins":null},{"type":"team","team":{"number":57,"short_name":"Corsários","school_short":"IFMG-JF"},"wins":null}],"winner":37},
+{"match_id":67,"best_of":null,"slots":[{"type":"team","team":{"number":25,"short_name":"Velociraptor","school_short":"UDESC"},"wins":null},{"type":"bye"}],"winner":25},
+{"match_id":68,"best_of":null,"slots":[{"type":"team","team":{"number":18,"short_name":"Reptiles","school_short":"PUC-RJ"},"wins":null},{"type":"bye"}],"winner":18},
+{"match_id":69,"best_of":null,"slots":[{"type":"team","team":{"number":9,"short_name":"Baja UFMG","school_short":"UFMG"},"wins":null},{"type":"bye"}],"winner":9},
+{"match_id":70,"best_of":null,"slots":[{"type":"team","team":{"number":35,"short_name":"UFSCar","school_short":"UFSCar"},"wins":null},{"type":"team","team":{"number":29,"short_name":"Cactus","school_short":"UFERSA-Mos"},"wins":null}],"winner":29},
+{"match_id":71,"best_of":null,"slots":[{"type":"team","team":{"number":17,"short_name":"Vitória","school_short":"UFES"},"wins":null},{"type":"bye"}],"winner":17},
+{"match_id":72,"best_of":null,"slots":[{"type":"team","team":{"number":10,"short_name":"Forja","school_short":"UFF-VR"},"wins":null},{"type":"team","team":{"number":50,"short_name":"CTJ","school_short":"UFSC-Join"},"wins":null}],"winner":10},
+{"match_id":73,"best_of":null,"slots":[{"type":"team","team":{"number":19,"short_name":"Tchê","school_short":"UFRGS"},"wins":null},{"type":"bye"}],"winner":19},
+{"match_id":74,"best_of":null,"slots":[{"type":"team","team":{"number":24,"short_name":"Procobaja","school_short":"UTFPR-CP"},"wins":null},{"type":"team","team":{"number":39,"short_name":"Buffalo","school_short":"UFL"},"wins":null}],"winner":39},
+{"match_id":75,"best_of":null,"slots":[{"type":"team","team":{"number":14,"short_name":"Parahybaja","school_short":"UFCG"},"wins":null},{"type":"bye"}],"winner":14},
+{"match_id":76,"best_of":null,"slots":[{"type":"team","team":{"number":3,"short_name":"FEI 2","school_short":"FEI"},"wins":null},{"type":"bye"}],"winner":3},
+{"match_id":77,"best_of":null,"slots":[{"type":"team","team":{"number":6,"short_name":"Baja de Galpão","school_short":"UNISC"},"wins":null},{"type":"bye"}],"winner":6},
+{"match_id":78,"best_of":null,"slots":[{"type":"team","team":{"number":13,"short_name":"Mangue","school_short":"UFPE"},"wins":null},{"type":"team","team":{"number":11,"short_name":"Car-Kará","school_short":"UFRN"},"wins":null}],"winner":11},
+{"match_id":79,"best_of":null,"slots":[{"type":"team","team":{"number":26,"short_name":"EESC","school_short":"EESC"},"wins":null},{"type":"bye"}],"winner":26},
+{"match_id":80,"best_of":null,"slots":[{"type":"team","team":{"number":5,"short_name":"Poli 2","school_short":"POLI"},"wins":null},{"type":"bye"}],"winner":5},
+{"match_id":81,"best_of":null,"slots":[{"type":"team","team":{"number":51,"short_name":"Bombaja","school_short":"UFSM"},"wins":null},{"type":"bye"}],"winner":51},
+{"match_id":82,"best_of":null,"slots":[{"type":"team","team":{"number":32,"short_name":"Tuffão","school_short":"UFF-Nit"},"wins":null},{"type":"team","team":{"number":55,"short_name":"Bajampa","school_short":"IFPB"},"wins":null}],"winner":32},
+{"match_id":83,"best_of":null,"slots":[{"type":"team","team":{"number":52,"short_name":"Cataratas","school_short":"UNIOESTE"},"wins":null},{"type":"bye"}],"winner":52},
+{"match_id":84,"best_of":null,"slots":[{"type":"team","team":{"number":4,"short_name":"Poli 1","school_short":"POLI"},"wins":null},{"type":"bye"}],"winner":4},
+{"match_id":85,"best_of":null,"slots":[{"type":"team","team":{"number":15,"short_name":"Saci","school_short":"UNIFEI"},"wins":null},{"type":"bye"}],"winner":15},
+{"match_id":86,"best_of":null,"slots":[{"type":"team","team":{"number":49,"short_name":"Fatecnólogos","school_short":"FATEC-SP"},"wins":null},{"type":"team","team":{"number":43,"short_name":"Piratas Vale","school_short":"UNESP-Guar"},"wins":null}],"winner":49},
+{"match_id":87,"best_of":null,"slots":[{"type":"team","team":{"number":23,"short_name":"Caraubaja","school_short":"UFERSA-Car"},"wins":null},{"type":"bye"}],"winner":23},
+{"match_id":88,"best_of":null,"slots":[{"type":"team","team":{"number":54,"short_name":"UFPR Baja","school_short":"UFPR"},"wins":null},{"type":"team","team":{"number":34,"short_name":"TEC Ilha","school_short":"UNESP-IS"},"wins":null}],"winner":54},
+{"match_id":89,"best_of":null,"slots":[{"type":"team","team":{"number":12,"short_name":"Komiketo","school_short":"UFSJ"},"wins":null},{"type":"bye"}],"winner":12},
+{"match_id":90,"best_of":null,"slots":[{"type":"team","team":{"number":40,"short_name":"Tatu","school_short":"IFSP-Ser"},"wins":null},{"type":"team","team":{"number":45,"short_name":"Londribaja","school_short":"UTFPR-Lon"},"wins":null}],"winner":40},
+{"match_id":91,"best_of":null,"slots":[{"type":"team","team":{"number":8,"short_name":"Unicamp","school_short":"UNICAMP"},"wins":null},{"type":"bye"}],"winner":8},
+{"match_id":92,"best_of":null,"slots":[{"type":"team","team":{"number":20,"short_name":"Piratas Cerrado","school_short":"UNB"},"wins":null},{"type":"bye"}],"winner":20},
+{"match_id":93,"best_of":null,"slots":[{"type":"team","team":{"number":7,"short_name":"Imperador","school_short":"UTFPR-CB"},"wins":null},{"type":"bye"}],"winner":7},
+{"match_id":94,"best_of":null,"slots":[{"type":"team","team":{"number":36,"short_name":"Mud Racing","school_short":"FACENS"},"wins":null},{"type":"team","team":{"number":44,"short_name":"Corisco","school_short":"UPE"},"wins":null}],"winner":44},
+{"match_id":95,"best_of":null,"slots":[{"type":"team","team":{"number":21,"short_name":"Rampage","school_short":"UFJF"},"wins":null},{"type":"bye"}],"winner":21},
+{"match_id":96,"best_of":null,"slots":[{"type":"team","team":{"number":16,"short_name":"PAC","school_short":"UNESP-Bau"},"wins":null},{"type":"bye"}],"winner":16}
+]},
+{"round":4,"name":"16 avos de Final","matches":[
+{"match_id":97,"best_of":null,"slots":[{"type":"team","team":{"number":2,"short_name":"FEI 1","school_short":"FEI"},"wins":null},{"type":"team","team":{"number":37,"short_name":"Caledônia","school_short":"UERJ"},"wins":null}],"winner":2},
+{"match_id":98,"best_of":null,"slots":[{"type":"team","team":{"number":25,"short_name":"Velociraptor","school_short":"UDESC"},"wins":null},{"type":"team","team":{"number":18,"short_name":"Reptiles","school_short":"PUC-RJ"},"wins":null}],"winner":25},
+{"match_id":99,"best_of":null,"slots":[{"type":"team","team":{"number":9,"short_name":"Baja UFMG","school_short":"UFMG"},"wins":null},{"type":"team","team":{"number":29,"short_name":"Cactus","school_short":"UFERSA-Mos"},"wins":null}],"winner":9},
+{"match_id":100,"best_of":null,"slots":[{"type":"team","team":{"number":17,"short_name":"Vitória","school_short":"UFES"},"wins":null},{"type":"team","team":{"number":10,"short_name":"Forja","school_short":"UFF-VR"},"wins":null}],"winner":17},
+{"match_id":101,"best_of":null,"slots":[{"type":"team","team":{"number":19,"short_name":"Tchê","school_short":"UFRGS"},"wins":null},{"type":"team","team":{"number":39,"short_name":"Buffalo","school_short":"UFL"},"wins":null}],"winner":19},
+{"match_id":102,"best_of":null,"slots":[{"type":"team","team":{"number":14,"short_name":"Parahybaja","school_short":"UFCG"},"wins":null},{"type":"team","team":{"number":3,"short_name":"FEI 2","school_short":"FEI"},"wins":null}],"winner":3},
+{"match_id":103,"best_of":null,"slots":[{"type":"team","team":{"number":6,"short_name":"Baja de Galpão","school_short":"UNISC"},"wins":null},{"type":"team","team":{"number":11,"short_name":"Car-Kará","school_short":"UFRN"},"wins":null}],"winner":11},
+{"match_id":104,"best_of":null,"slots":[{"type":"team","team":{"number":26,"short_name":"EESC","school_short":"EESC"},"wins":null},{"type":"team","team":{"number":5,"short_name":"Poli 2","school_short":"POLI"},"wins":null}],"winner":5},
+{"match_id":105,"best_of":null,"slots":[{"type":"team","team":{"number":51,"short_name":"Bombaja","school_short":"UFSM"},"wins":null},{"type":"team","team":{"number":32,"short_name":"Tuffão","school_short":"UFF-Nit"},"wins":null}],"winner":51},
+{"match_id":106,"best_of":null,"slots":[{"type":"team","team":{"number":52,"short_name":"Cataratas","school_short":"UNIOESTE"},"wins":null},{"type":"team","team":{"number":4,"short_name":"Poli 1","school_short":"POLI"},"wins":null}],"winner":4},
+{"match_id":107,"best_of":null,"slots":[{"type":"team","team":{"number":15,"short_name":"Saci","school_short":"UNIFEI"},"wins":null},{"type":"team","team":{"number":49,"short_name":"Fatecnólogos","school_short":"FATEC-SP"},"wins":null}],"winner":15},
+{"match_id":108,"best_of":null,"slots":[{"type":"team","team":{"number":23,"short_name":"Caraubaja","school_short":"UFERSA-Car"},"wins":null},{"type":"team","team":{"number":54,"short_name":"UFPR Baja","school_short":"UFPR"},"wins":null}],"winner":23},
+{"match_id":109,"best_of":null,"slots":[{"type":"team","team":{"number":12,"short_name":"Komiketo","school_short":"UFSJ"},"wins":null},{"type":"team","team":{"number":40,"short_name":"Tatu","school_short":"IFSP-Ser"},"wins":null}],"winner":12},
+{"match_id":110,"best_of":null,"slots":[{"type":"team","team":{"number":8,"short_name":"Unicamp","school_short":"UNICAMP"},"wins":null},{"type":"team","team":{"number":20,"short_name":"Piratas Cerrado","school_short":"UNB"},"wins":null}],"winner":20},
+{"match_id":111,"best_of":null,"slots":[{"type":"team","team":{"number":7,"short_name":"Imperador","school_short":"UTFPR-CB"},"wins":null},{"type":"team","team":{"number":44,"short_name":"Corisco","school_short":"UPE"},"wins":null}],"winner":44},
+{"match_id":112,"best_of":null,"slots":[{"type":"team","team":{"number":21,"short_name":"Rampage","school_short":"UFJF"},"wins":null},{"type":"team","team":{"number":16,"short_name":"PAC","school_short":"UNESP-Bau"},"wins":null}],"winner":21}
+]},
+{"round":3,"name":"Oitavas de Final","matches":[
+{"match_id":113,"best_of":null,"slots":[{"type":"team","team":{"number":2,"short_name":"FEI 1","school_short":"FEI"},"wins":null},{"type":"team","team":{"number":25,"short_name":"Velociraptor","school_short":"UDESC"},"wins":null}],"winner":25},
+{"match_id":114,"best_of":null,"slots":[{"type":"team","team":{"number":9,"short_name":"Baja UFMG","school_short":"UFMG"},"wins":null},{"type":"team","team":{"number":17,"short_name":"Vitória","school_short":"UFES"},"wins":null}],"winner":17},
+{"match_id":115,"best_of":null,"slots":[{"type":"team","team":{"number":19,"short_name":"Tchê","school_short":"UFRGS"},"wins":null},{"type":"team","team":{"number":3,"short_name":"FEI 2","school_short":"FEI"},"wins":null}],"winner":3},
+{"match_id":116,"best_of":null,"slots":[{"type":"team","team":{"number":11,"short_name":"Car-Kará","school_short":"UFRN"},"wins":null},{"type":"team","team":{"number":5,"short_name":"Poli 2","school_short":"POLI"},"wins":null}],"winner":11},
+{"match_id":117,"best_of":null,"slots":[{"type":"team","team":{"number":51,"short_name":"Bombaja","school_short":"UFSM"},"wins":null},{"type":"team","team":{"number":4,"short_name":"Poli 1","school_short":"POLI"},"wins":null}],"winner":51},
+{"match_id":118,"best_of":null,"slots":[{"type":"team","team":{"number":15,"short_name":"Saci","school_short":"UNIFEI"},"wins":null},{"type":"team","team":{"number":23,"short_name":"Caraubaja","school_short":"UFERSA-Car"},"wins":null}],"winner":23},
+{"match_id":119,"best_of":null,"slots":[{"type":"team","team":{"number":12,"short_name":"Komiketo","school_short":"UFSJ"},"wins":null},{"type":"team","team":{"number":20,"short_name":"Piratas Cerrado","school_short":"UNB"},"wins":null}],"winner":12},
+{"match_id":120,"best_of":null,"slots":[{"type":"team","team":{"number":44,"short_name":"Corisco","school_short":"UPE"},"wins":null},{"type":"team","team":{"number":21,"short_name":"Rampage","school_short":"UFJF"},"wins":null}],"winner":21}
+]},
+{"round":2,"name":"Quartas de final","matches":[
+{"match_id":121,"best_of":null,"slots":[{"type":"team","team":{"number":25,"short_name":"Velociraptor","school_short":"UDESC"},"wins":null},{"type":"team","team":{"number":17,"short_name":"Vitória","school_short":"UFES"},"wins":null}],"winner":17},
+{"match_id":122,"best_of":null,"slots":[{"type":"team","team":{"number":3,"short_name":"FEI 2","school_short":"FEI"},"wins":null},{"type":"team","team":{"number":11,"short_name":"Car-Kará","school_short":"UFRN"},"wins":null}],"winner":11},
+{"match_id":123,"best_of":null,"slots":[{"type":"team","team":{"number":51,"short_name":"Bombaja","school_short":"UFSM"},"wins":null},{"type":"team","team":{"number":23,"short_name":"Caraubaja","school_short":"UFERSA-Car"},"wins":null}],"winner":51},
+{"match_id":124,"best_of":null,"slots":[{"type":"team","team":{"number":12,"short_name":"Komiketo","school_short":"UFSJ"},"wins":null},{"type":"team","team":{"number":21,"short_name":"Rampage","school_short":"UFJF"},"wins":null}],"winner":12}
+]},
+{"round":1,"name":"Semifinais","matches":[
+{"match_id":125,"best_of":3,"slots":[{"type":"team","team":{"number":17,"short_name":"Vitória","school_short":"UFES"},"wins":2},{"type":"team","team":{"number":11,"short_name":"Car-Kará","school_short":"UFRN"},"wins":0}],"winner":17},
+{"match_id":126,"best_of":3,"slots":[{"type":"team","team":{"number":51,"short_name":"Bombaja","school_short":"UFSM"},"wins":2},{"type":"team","team":{"number":12,"short_name":"Komiketo","school_short":"UFSJ"},"wins":0}],"winner":51}
+]},
+{"round":0,"name":"Final","matches":[
+{"match_id":127,"best_of":3,"slots":[{"type":"team","team":{"number":17,"short_name":"Vitória","school_short":"UFES"},"wins":0},{"type":"team","team":{"number":51,"short_name":"Bombaja","school_short":"UFSM"},"wins":2}],"winner":51}
+]},
+{"round":-1,"name":"Disputa 3° lugar","matches":[
+{"match_id":128,"best_of":3,"slots":[{"type":"team","team":{"number":11,"short_name":"Car-Kará","school_short":"UFRN"},"wins":2},{"type":"team","team":{"number":12,"short_name":"Komiketo","school_short":"UFSJ"},"wins":1}],"winner":11}
+]}
+]}

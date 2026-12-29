@@ -4,7 +4,8 @@
 	At the top: the team, and its overall position and total. Then one line
 	per prova, under the same groups as the results menu: position, the value
 	the prova is ranked by, and the other columns as small "name / value"
-	details. A prova where the team ran several times shows every run; a prova
+	details. A tournament shows the team's matches, one line each. A prova where
+	the team ran several times shows every run; a prova
 	where it has no result shows a dash. In an event with classes, only the
 	provas of the team's own class are listed.
 
@@ -19,6 +20,7 @@
 	import CellValue from './CellValue.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Plate from './Plate.svelte';
+	import TeamMatches from './TeamMatches.svelte';
 
 	let {
 		event,
@@ -39,13 +41,14 @@
 		tableAddressFor: (resultadoId: string) => string;
 	} = $props();
 
-	/** Whether the team is in a table. */
+	/** Whether the team is in a table or a tournament. */
 	function hasRows(resultadoId: string): boolean {
 		const outcome = team.outcomes[resultadoId];
+		if (outcome?.status === 'tournament') return outcome.tournament.matches.length > 0;
 		return outcome?.status === 'loaded' && outcome.rows.length > 0;
 	}
 
-	/** The menu's groups, keeping only results tables (no live races, no tournaments). */
+	/** The menu's groups, keeping only results tables and tournaments (no live races). */
 	const groups = $derived.by(() => {
 		const withTables = menu
 			.map((group) => ({
@@ -133,7 +136,9 @@
 					<a class="prova-name" href={tableAddressFor(prova.resultadoId)}>{prova.name}</a>
 					{#if outcome.status === 'failed'}
 						<p class="no-result">Não foi possível carregar este resultado.</p>
-					{:else if outcome.rows.length === 0}
+					{:else if outcome.status === 'tournament' && outcome.tournament.matches.length > 0}
+						<TeamMatches tournament={outcome.tournament} />
+					{:else if outcome.status === 'tournament' || outcome.rows.length === 0}
 						<div class="run">
 							<span class="position">–</span>
 							<span class="primary">–</span>

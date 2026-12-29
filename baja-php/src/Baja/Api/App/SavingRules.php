@@ -35,7 +35,7 @@ final class SavingRules
     }
 
     /**
-     * For Endpoint::$savesWithoutLogin. Nobody is logged in, so there is no
+     * For Endpoint::$withoutLogin. Nobody is logged in, so there is no
      * token, and no cookie to abuse either: what the request may do comes
      * only from the secret in its body, which another site does not have.
      * Origin must be there and be ours: every current browser sends it.

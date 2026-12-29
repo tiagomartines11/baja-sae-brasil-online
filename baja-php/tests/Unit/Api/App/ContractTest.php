@@ -69,22 +69,33 @@ final class ContractTest extends TestCase
     {
         foreach (Endpoints::all() as $endpoint) {
             $asks = in_array(['$ref' => '#/components/parameters/CsrfToken'], $this->operation($endpoint)['parameters'] ?? [], true);
-            $this->assertSame($endpoint->saves() && !$endpoint->savesWithoutLogin, $asks, "$endpoint->method $endpoint->path");
+            // An endpoint without login has no login's token to ask for.
+            $this->assertSame($endpoint->saves() && !$endpoint->withoutLogin, $asks, "$endpoint->method $endpoint->path");
         }
     }
 
     /**
-     * Saving without login is the exception. Adding one must be noticed: this
-     * list, and the contract, have to be changed by hand.
+     * An endpoint that never looks at the login is the exception. Adding one
+     * must be noticed: this list, and the contract, have to be changed by hand.
      */
-    public function testOnlyTheseEndpointsSaveWithoutLogin(): void
+    public function testOnlyTheseEndpointsWorkWithoutLogin(): void
     {
         $code = $contract = [];
         foreach (Endpoints::all() as $endpoint) {
-            $endpoint->savesWithoutLogin && $code[] = $endpoint->path;
-            ($this->operation($endpoint)['x-saves-without-login'] ?? false) && $contract[] = $endpoint->path;
+            $endpoint->withoutLogin && $code[] = "$endpoint->method $endpoint->path";
+            ($this->operation($endpoint)['x-without-login'] ?? false) && $contract[] = "$endpoint->method $endpoint->path";
         }
-        $this->assertSame(['/api/app/volunteer/stop'], $code);
+        $this->assertEqualsCanonicalizing([
+            // The link "stop inviting me" of an e-mail.
+            'POST /api/app/volunteer/stop',
+            // A visitor's phone and its notifications.
+            'GET /api/app/notifications',
+            'POST /api/app/notifications/device/save',
+            'POST /api/app/notifications/device/read',
+            'POST /api/app/notifications/device/follow',
+            'POST /api/app/notifications/device/remove',
+            'POST /api/app/notifications/device/send-test',
+        ], $code);
         $this->assertSame($code, $contract);
     }
 

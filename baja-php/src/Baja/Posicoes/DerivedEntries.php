@@ -18,7 +18,7 @@ use Baja\Repeat\InputGroups;
  * row) in it, and a judge's first save is what makes one. A derived prova
  * has nothing to type, so the judge screen does not show it, and no entry
  * would ever be made. So, when it is worked out
- * (Prova::refreshVarsAndPontos()), it makes its own: an empty entry for
+ * (Prova::workOutPoints()), it makes its own: an empty entry for
  * every team present at the event, the same teams the judge screen lists
  * for a normal prova. From then on its points are stored like any other
  * prova's.
@@ -26,7 +26,7 @@ use Baja\Repeat\InputGroups;
  * Nothing is ever removed: a team marked absent later keeps its entry, as
  * it would in a normal prova.
  *
- * Only refreshVarsAndPontos() calls this, never the read-only tools (config
+ * Only workOutPoints() calls this, never the read-only tools (config
  * check, results snapshots, formula comparison), which only compute.
  */
 final class DerivedEntries

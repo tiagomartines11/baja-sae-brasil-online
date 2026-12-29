@@ -95,26 +95,6 @@ form_case "equipe.php: Deletar Equipe" "$SID_ADM" \
     'echo EquipeQuery::create()->filterByEventoId("28SU")->findOneByEquipeId(9) ? 1 : 0;' \
     "act=Deletar Equipe"
 
-# --- fila.php --------------------------------------------------------------------
-
-# Creating queue 7 in 28SU. The state is whether it exists: 0, then 1.
-form_case "fila.php: Salvar (new queue)" "$SID_ADM" \
-    "/$EVT/fila.php?nova=true" "/$EVT/fila.php?nova=true" \
-    'echo \Baja\Model\FilaQuery::create()->filterByEventoId("28SU")->findOneByFilaId(7) ? 1 : 0;' \
-    "act=Salvar" "evento_id=28SU" "fila_id=7" "nome=ZZ Fila" "tempo_espera=0" "novo_status=fechada"
-
-# Renaming queue 7. The state is its name: "ZZ Fila", then "ZZ Fila Mudou".
-form_case "fila.php: Atualizar" "$SID_ADM" \
-    "/$EVT/fila.php?evento=28SU&id=7" "/$EVT/fila.php?evento=28SU&id=7" \
-    'echo \Baja\Model\FilaQuery::create()->filterByEventoId("28SU")->findOneByFilaId(7)->getNome();' \
-    "act=Atualizar" "nome=ZZ Fila Mudou" "tempo_espera=0"
-
-# Deleting queue 7. The state is whether it exists: 1, then 0.
-form_case "fila.php: Deletar Fila" "$SID_ADM" \
-    "/$EVT/fila.php?evento=28SU&id=7" "/$EVT/fila.php?evento=28SU&id=7" \
-    'echo \Baja\Model\FilaQuery::create()->filterByEventoId("28SU")->findOneByFilaId(7) ? 1 : 0;' \
-    "act=Deletar Fila"
-
 # --- clonar_evento.php -------------------------------------------------------------
 
 # Cloning 28SU, with its provas, into a new event 28SE. The state is whether

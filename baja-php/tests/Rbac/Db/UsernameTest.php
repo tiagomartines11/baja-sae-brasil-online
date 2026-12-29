@@ -141,19 +141,14 @@ final class UsernameTest extends RbacPageTestCase
         $this->assertSame(1, $this->usersNamed('zzrbac\\_nova'));
     }
 
-    public function testTheQueuePagesShowTheMessage(): void
+    /** The app's own page for one queue: tests/Fila/Db/ApiTest.php. */
+    public function testThePageOfTheTeamsAccessShowsTheMessage(): void
     {
         $many = $this->submitAs('andre', '96BR', 'admin_fila_acesso.php', ['act' => 'grant'], [
             'evento' => '96BR', 'fila' => '1', 'lista' => "zzrbac_andré, 42\nzzrbac_nova, 43",
         ]);
         $this->assertStringContainsString('já existe o usuário', $many['body']);
         $this->assertStringContainsString('ok (fila 1)', $many['body'], 'the other lines are still done');
-
-        $one = $this->submitToQueuePageAs('andre', 'filaaction.php', [
-            'operacao' => 'addPermissao', 'evento_id' => '96BR', 'fila_id' => '1', 'equipe_id' => '42', 'novo_usuario' => 'zzrbac_andré',
-        ]);
-        $this->assertSame(409, $one['status']);
-        $this->assertStringContainsString('já existe o usuário', json_decode($one['body'], true)['erro']);
     }
 
     /** contagem_contadores.php shows the message of any InvalidArgumentException. */

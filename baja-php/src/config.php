@@ -53,7 +53,6 @@ $serviceContainer->setDefaultDatasource('resultados');
 require_once __DIR__ . '/loadDatabase.php';
 
 // App-level secrets — values come from .env via docker-compose environment.
-$_oneSignalAuth = getenv('ONESIGNAL_AUTH');
 $_remoteKey     = getenv('REMOTE_KEY');
 $_recaptchaKey  = getenv('RECAPTCHA_KEY');
 $_tEmail        = getenv('SYSADMIN_1_EMAIL');

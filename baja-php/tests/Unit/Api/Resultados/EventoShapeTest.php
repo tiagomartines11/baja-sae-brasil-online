@@ -212,4 +212,12 @@ final class EventoShapeTest extends TestCase
             self::shape(self::evento(finished: false, spoilers: true, default: false))['status']
         );
     }
+
+    // --- The links of the event's page --------------------------------------
+
+    /** Always a list, so a consumer needs no special case for an event without any. */
+    public function testLinksAreAListAlsoWhenThereAreNone(): void
+    {
+        $this->assertSame([], self::shape(self::evento())['links']);
+    }
 }

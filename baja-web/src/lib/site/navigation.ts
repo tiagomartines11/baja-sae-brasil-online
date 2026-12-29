@@ -11,7 +11,7 @@ export interface SiteLink {
 	label: string;
 	/** A path of this site ("/resultados") or a full address of another one. */
 	address: string;
-	/** True when it leads to another site (the forum). */
+	/** True when it leads to another site (the forum, the certificates). */
 	isAnotherSite: boolean;
 }
 
@@ -27,6 +27,12 @@ export const LEADING_PATH = '/voluntarios/lideranca';
 /** What the caterer cooks. In no menu but that of who may read it: the kitchen's role is not HR's. */
 export const KITCHEN_PATH = '/gestao/cozinha';
 
+/** The page of one event: its results, its links and the rest. */
+export const eventPageAddress = (eventId: string) => `/evento?evt=${encodeURIComponent(eventId)}`;
+
+/** The results of one event. */
+export const eventResultsAddress = (eventId: string) => `${RESULTS_PATH}?evt=${encodeURIComponent(eventId)}`;
+
 /** The front page, "Início". */
 export const FRONT_PAGE_PATH = '/';
 
@@ -34,7 +40,7 @@ export const FRONT_PAGE_PATH = '/';
 const ELSEWHERE_PREFIX = '/ir/';
 
 /**
- * The links of the bar, from the site's settings (src/lib/sites/).
+ * The links of the bar or of the menu, from the site's settings (src/lib/sites/).
  *
  * @param location `window.location`, or null while the page is being built
  */
@@ -42,7 +48,7 @@ export function siteLinks(sections: SiteSection[], location: PageLocation | null
 	return sections.map(({ label, address }) =>
 		typeof address === 'string'
 			? { label, address, isAnotherSite: address.startsWith(ELSEWHERE_PREFIX) }
-			: { label, address: siblingSite(address.siblingSite, location), isAnotherSite: true }
+			: { label, address: siblingSite(address.siblingSite, location) + (address.path ?? ''), isAnotherSite: true }
 	);
 }
 

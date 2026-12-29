@@ -8,6 +8,9 @@ use Baja\Rbac\Scope\ScopeNode;
 /** What a handler receives, once every check has passed. */
 final class Request
 {
+    /** @var list<\Closure(): void> */
+    private array $afterwards = [];
+
     /**
      * @param ?Caller $caller null only with Access::anyone(), when nobody is logged in
      * @param ?ScopeNode $place where, when the endpoint has a Place. It exists.
@@ -22,6 +25,24 @@ final class Request
         public readonly array $query = [],
         public readonly array $body = [],
     ) {
+    }
+
+    /**
+     * Work to do once the app has its answer, with nobody waiting for it. It
+     * runs only when the handler returned: not after an ApiError. It must
+     * handle its own errors, since there is no answer left to carry them.
+     *
+     * @param \Closure(): void $work
+     */
+    public function afterAnswer(\Closure $work): void
+    {
+        $this->afterwards[] = $work;
+    }
+
+    /** @return list<\Closure(): void> */
+    public function afterwards(): array
+    {
+        return $this->afterwards;
     }
 
     /** The caller, for an endpoint that requires login. */

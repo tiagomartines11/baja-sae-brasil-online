@@ -11,6 +11,8 @@ use Baja\Api\App\Dispatcher;
 use Baja\Api\App\SessionToken;
 use Baja\Model\User;
 use Baja\Rbac\Permission\Permission;
+use Baja\Tests\Support\AppTestEndpoints;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * What every endpoint of the app's API gets without writing it: login,
@@ -193,5 +195,50 @@ final class DispatcherTest extends AppApiTestCase
         );
         $answer = $dispatcher->respond(['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/api/app/test/open']);
         $this->assertSame([503, 'unavailable'], [$answer->status, $answer->body['code']]);
+    }
+
+    /**
+     * Working out a prova's points takes a while, and the judge should not
+     * wait for it. An endpoint can leave work for after its answer: when the
+     * answer is ready the work has not run yet. serve() sends one and then
+     * does the other.
+     */
+    public function testWorkCanBeLeftForAfterTheAnswer(): void
+    {
+        $answer = $this->save(address: '/api/app/test/later');
+
+        $this->assertSame(200, $answer->status);
+        $this->assertSame(0, AppTestEndpoints::$saved, 'the answer did not wait for it');
+        foreach ($answer->afterwards as $work) {
+            $work();
+        }
+        $this->assertSame(1, AppTestEndpoints::$saved);
+    }
+
+    /**
+     * An answer is JSON or a file (a person's photo), and either may leave
+     * work for later. The four together, because the two came from different
+     * people: a file whose work was forgotten would look right on the screen,
+     * and the work would silently never happen.
+     */
+    #[DataProvider('kindsOfAnswer')]
+    public function testAFileOrABodyWithOrWithoutWorkForLater(string $method, string $address, bool $isFile, int $worksLeft): void
+    {
+        $answer = $method === 'POST' ? $this->save(address: $address) : $this->call($method, $address, self::volunteer());
+        $this->assertSame(200, $answer->status);
+        $this->assertSame($isFile ? 'the bytes' : null, $answer->content?->bytes);
+        $this->assertSame($isFile, $answer->body === [], 'a file has no body beside it');
+        $this->assertCount($worksLeft, $answer->afterwards);
+    }
+
+    /** @return array<string, array{string, string, bool, int}> method, address, is it a file, pieces of work left */
+    public static function kindsOfAnswer(): array
+    {
+        return [
+            'a body' => ['GET', '/api/app/test/me', false, 0],
+            'a body, and work for later' => ['POST', '/api/app/test/later', false, 1],
+            'a file' => ['GET', '/api/app/test/file', true, 0],
+            'a file, and work for later' => ['GET', '/api/app/test/file-later', true, 1],
+        ];
     }
 }

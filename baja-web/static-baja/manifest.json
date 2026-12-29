@@ -1,0 +1,16 @@
+{
+	"name": "Baja SAE BRASIL",
+	"short_name": "Baja SAE",
+	"description": "Resultados, filas e notificações das competições Baja SAE BRASIL",
+	"lang": "pt-BR",
+	"id": "/notificacoes",
+	"start_url": "/notificacoes",
+	"scope": "/",
+	"display": "standalone",
+	"theme_color": "#0f1722",
+	"background_color": "#0f1722",
+	"icons": [
+		{ "src": "/favicon-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+	]
+}

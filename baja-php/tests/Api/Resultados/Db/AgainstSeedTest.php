@@ -13,6 +13,7 @@ use Baja\Api\Resultados\TorneioEndpoint;
 use Baja\Model\Evento;
 use Baja\Model\EventoQuery;
 use Baja\Model\Map\EventoTableMap;
+use Baja\Model\ProvaQuery;
 use Baja\Model\Resultado;
 use Baja\Model\ResultadoQuery;
 use Baja\Model\TournamentQuery;
@@ -232,6 +233,23 @@ final class AgainstSeedTest extends TestCase
             $differs += $expected['rows'] !== $finished[$id]['rows'] ? 1 : 0;
         }
         $this->assertGreaterThan(0, $differs, 'Some 25SU table hides something during spoilers.');
+    }
+
+    /**
+     * The state of the prova is there for a table made of one prova (the
+     * Enduro), read from that prova's row, and null for the overall
+     * standings, which are made of many.
+     */
+    public function testATableOfOneProvaSaysItsState(): void
+    {
+        $prova = ProvaQuery::create()->filterByEventoId('26BR')->findOneByProvaId('END');
+        $state = fn(string $id) => self::client(ResultadoEndpoint::handle(['evt' => '26BR', 'id' => $id])->body)['prova_state'];
+
+        $this->assertSame(
+            ['prova_id' => 'END', 'status' => 'final', 'elapsed_ms' => null, 'updated_at_ms' => $prova->getModificado()->getTimestamp() * 1000],
+            $state('26BR_END')
+        );
+        $this->assertNull($state('26BR_GER'));
     }
 
     // --- Tournament ------------------------------------------------------

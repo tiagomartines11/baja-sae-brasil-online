@@ -15,7 +15,8 @@ const SITE_LINKS = siteLinks(
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
 		{ label: 'Voluntários', address: '/voluntarios' },
-		{ label: 'Fórum', address: { siblingSite: 'forum' } }
+		{ label: 'Fórum', address: { siblingSite: 'forum' } },
+		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
 	],
 	{ protocol: 'https:', hostname: 'app.example.test' }
 );
@@ -29,12 +30,28 @@ function linkNamed(label: string): SiteLink {
 
 describe('siteLinks (the sections in the bar)', () => {
 	it('lists the sections of the site\'s settings, in the same order', () => {
-		expect(SITE_LINKS.map((link) => link.label)).toEqual(['Início', 'Resultados', 'Voluntários', 'Fórum']);
+		expect(SITE_LINKS.map((link) => link.label)).toEqual(['Início', 'Resultados', 'Voluntários', 'Fórum', 'Certificados']);
 	});
 
 	it('sends the forum link to the forum site', () => {
 		expect(linkNamed('Fórum').address).toBe('https://forum.example.test');
 		expect(linkNamed('Fórum').isAnotherSite).toBe(true);
+	});
+
+	it('sends the certificates link to the certificates of the same domain', () => {
+		// On staging it must open staging's certificates, not the real ones.
+		expect(linkNamed('Certificados').address).toBe('https://certificado.example.test');
+		expect(linkNamed('Certificados').isAnotherSite).toBe(true);
+	});
+
+	it('links to one page of another site, on the same domain', () => {
+		// The notifications are a page of the old results site. On staging it
+		// must open staging's.
+		const broadcast = siteLinks([{ label: 'Transmissão', address: { siblingSite: 'resultados', path: '/overlay.php' } }], {
+			protocol: 'https:',
+			hostname: 'app.example.test'
+		});
+		expect(broadcast).toEqual([{ label: 'Transmissão', address: 'https://resultados.example.test/overlay.php', isAnotherSite: true }]);
 	});
 
 	it('knows that an address starting with /ir/ leads to another site', () => {

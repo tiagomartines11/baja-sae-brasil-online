@@ -152,7 +152,7 @@ test("another page does not show the other person's data under the first one's n
 	await fillLogin(second, 'juiz1');
 	await expect(dialog).toBeHidden();
 	const { items } = await (await page.request.get('/api/app/home')).json();
-	await expect(page.locator('main li a')).toHaveText(items.map((item: { label: string }) => item.label));
+	await expect(page.locator('main li a:not(.second)')).toHaveText(items.map((item: { label: string }) => item.label));
 });
 
 test('a login made in the judge area is noticed before any data is shown', async ({ page, context, isMobile }) => {

@@ -5,6 +5,7 @@ namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
 use Baja\Model\JSON\Field;
+use Baja\Notas\ScoreSaver;
 use Baja\Repeat\Repetition;
 
 /**
@@ -86,7 +87,7 @@ final class EntryValidator
      */
     public static function forEntry(array $fields, array $engineOwned = []): self
     {
-        return new self($fields, ['submit', 'delete', Csrf::FIELD], self::entryPasses($fields), $engineOwned, true);
+        return new self($fields, ['submit', 'delete', Csrf::FIELD, ScoreSaver::VERSION_FIELD], self::entryPasses($fields), $engineOwned, true);
     }
 
     /**

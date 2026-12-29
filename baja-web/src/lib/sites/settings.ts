@@ -1,3 +1,5 @@
+import type { SiblingSite } from '#lib/site/siblingSites.ts';
+
 /**
  * What one site says about itself.
  *
@@ -31,8 +33,12 @@ export interface SiteSettings {
 	pages: 'app' | 'results';
 	/** The path of its results page. */
 	resultsPath: string;
+	/** The page of a queue, without what comes after "?". The queues are in Baja's app, for every program. */
+	queuePath: string;
 	/** The links in the bar, in order. */
 	sections: SiteSection[];
+	/** The links that are only in the menu's panel, at every width, in order. */
+	menuLinks: SiteSection[];
 	/** Where the forum and the judge area are, for `npm run dev` on localhost. Elsewhere the page's own address says it (siblingSites.ts). */
 	productionDomain: string;
 
@@ -62,7 +68,8 @@ export interface SiteSection {
 	label: string;
 	/**
 	 * A path of this site; or "/ir/...", which nginx sends on to another one;
-	 * or the forum beside this site (app.<domain> has forum.<domain>).
+	 * or a site beside this one (app.<domain> has forum.<domain>), and maybe a
+	 * page of it ("/overlay.php").
 	 */
-	address: string | { siblingSite: 'forum' };
+	address: string | { siblingSite: SiblingSite; path?: string };
 }

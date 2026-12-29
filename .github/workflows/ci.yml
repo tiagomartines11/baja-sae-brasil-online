@@ -13,35 +13,6 @@ on:
       - "platform/**"
 
 jobs:
-  frontend:
-    name: Frontend (baja-js)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: baja-js
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24.x'
-          cache: 'npm'
-          cache-dependency-path: baja-js/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm run test
-
-      - name: Build
-        run: npm run build
-
   web:
     name: App (baja-web)
     runs-on: ubuntu-latest
@@ -168,7 +139,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, xml, intl, mysqli, gd, exif, zip
+          extensions: mbstring, xml, intl, mysqli, gd, exif, zip, pcntl
           coverage: none
           tools: composer:v2
 
@@ -273,7 +244,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, xml, dom, intl, pdo_mysql
+          extensions: mbstring, xml, dom, intl, pdo_mysql, redis, pcntl, posix, curl, openssl
           coverage: none
           tools: composer:v2
 
@@ -303,6 +274,9 @@ jobs:
       #   12  the RBAC switch-over's roles and the seed users' grants (BAJAAPP-76)
       #   13  programa.manage, for platform_admin only (BAJAAPP-90)
       #   15  the volunteer tables, permissions and roles (BAJAAPP-119)
+      #   20  judges saving at the same time (BAJAAPP-136)
+      #   30  the queues in the new app (BAJAAPP-149)
+      #   32  the phone notifications (BAJAAPP-153)
       # 03 and 04 are the forum databases, which SKIP_AUTH pages never read.
       - name: Load the dev seed
         working-directory: baja-infra/mysql/init
@@ -334,7 +308,13 @@ jobs:
           mysql -uroot -proot < 17-z-perfil.sql
           mysql -uroot -proot < 18-voluntarios-selecao.sql
           mysql -uroot -proot < 19-voluntarios-alocacao.sql
+          mysql -uroot -proot < 20-notas.sql
           mysql -uroot -proot < 20-voluntarios-ajustes.sql
+          mysql -uroot -proot < 21-notas-envio.sql
+          mysql -uroot -proot < 22-config-historico.sql
+          mysql -uroot -proot < 30-filas.sql
+          mysql -uroot -proot < 31-evento-link.sql
+          mysql -uroot -proot < 32-notificacoes.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition
@@ -376,11 +356,21 @@ jobs:
           BAJA_TEST_DB_PASS: root
         run: vendor/bin/phpunit --testsuite results-check-db --fail-on-skipped
 
-      # Prova totals ($Xmax, $Xcount, $Xsum...): saves a made-up event's prova
-      # and reads its totals back (BAJAAPP-65), then deletes the event. It
-      # writes, so it needs BAJA_TEST_DB=1 and the account that may write.
-      - name: PHPUnit (prova totals)
+      # Prova totals ($Xmax, $Xcount, $Xsum...) and judges' saves, alone and
+      # many at once (BAJAAPP-65, BAJAAPP-136): each saves in a made-up event
+      # and deletes it. They write, so they need BAJA_TEST_DB=1 and the
+      # account that may write. The list of judges' phones is kept in Redis:
+      # one of its own, on another port, so that the steps that expect none
+      # still find none.
+      - name: Redis for the judges' phones
+        run: |
+          docker run -d --name redis-notas -p 127.0.0.1:6380:6379 redis:7-alpine
+          timeout 30 sh -c 'until docker exec redis-notas redis-cli ping; do sleep 1; done'
+
+      - name: PHPUnit (prova totals and judges' saves)
         env:
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6380'
           BAJA_TEST_DB: '1'
           BAJA_TEST_DB_USER: root
           BAJA_TEST_DB_PASS: root
@@ -441,6 +431,31 @@ jobs:
           BAJA_TEST_DB_USER: root
           BAJA_TEST_DB_PASS: root
         run: vendor/bin/phpunit --testsuite db --group voluntarios --fail-on-skipped
+
+      # The queues (docs/filas.md): each rule, many requests at the same
+      # moment, who may do what, the migration there and back, and the seed's
+      # past queues. Writes a made-up event and removes it.
+      # --fail-on-skipped: a test skipped here would be a check nobody ran.
+      - name: PHPUnit (queues)
+        env:
+          BAJA_TEST_DB: '1'
+          BAJA_TEST_DB_USER: root
+          BAJA_TEST_DB_PASS: root
+        run: vendor/bin/phpunit --testsuite fila-db --fail-on-skipped
+
+      # The phone notifications (docs/notificacoes.md): who receives, the
+      # queue and its worker, staging's protections, cleaning, the API and the
+      # migration. Nothing leaves this machine: the push service is a made-up
+      # one (tests/Push/Support). The Redis is the one started above.
+      # --fail-on-skipped: a test skipped here would be a check nobody ran.
+      - name: PHPUnit (phone notifications)
+        env:
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6380'
+          BAJA_TEST_DB: '1'
+          BAJA_TEST_DB_USER: root
+          BAJA_TEST_DB_PASS: root
+        run: vendor/bin/phpunit --testsuite push-db --fail-on-skipped
 
       # scripts/formula-engine-compare.php (docs/formula-engine.md): on the
       # seed, eval() and the new formula engine give the same value for every
@@ -600,17 +615,15 @@ jobs:
       # ports 80 and 443 (docker-compose.staging.yml, LISTEN_MODE=
       # listen-proxied). The script checks, with a staging-like .env, that
       # nginx publishes no host port and is on the external baja-edge
-      # network; that the dev and production compose config is unchanged
-      # from BASELINE_REF (set in the script, moved only for intended
-      # changes; fetched here); and, in throwaway nginx containers, that every listen mode's
-      # config loads and that dev's and production's nginx directives, the
-      # real-IP ones included, are unchanged too.
+      # network; that dev's and production's compose config and nginx
+      # directives, the real-IP ones included, are the ones in the script's
+      # expected/ folder (`run-tests.sh --update` renews them); and, in
+      # throwaway nginx containers, that every listen mode's config loads.
       - name: Listen modes and compose file sets
         run: |
           # docker-compose.staging.yml needs 2.24.4+ (!reset, !override).
           docker compose version
-          git fetch --no-tags --depth=1 origin 03ba43814f3b4bf74b5b708a74925c7381bf0ae6
-          BASELINE_REF=03ba43814f3b4bf74b5b708a74925c7381bf0ae6 baja-infra/tests/listen-modes/run-tests.sh
+          baja-infra/tests/listen-modes/run-tests.sh
 
       # nginx must look its backends up per request, not once at start
       # (BAJAAPP-98, the 11/11 forum swap). In throwaway containers: every

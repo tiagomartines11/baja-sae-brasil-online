@@ -50,6 +50,15 @@ final class Endpoints
             ...Hr\KitchenEndpoints::all(),
             ...Hr\JudgeRoleEndpoints::all(),
             ...Hr\AllocationHistoryEndpoints::all(),
+            ScoresEndpoint::endpoint(),
+            SaveScoreEndpoint::endpoint(),
+            ...QueueEndpoints::all(),
+            ...QueueTeamEndpoints::all(),
+            ...QueueSettingsEndpoints::all(),
+            ...ConfigEndpoints::all(),
+            ...NotificationEndpoints::all(),
+            ...NotificationSendingEndpoints::all(),
+            ...EventLinksEndpoints::all(),
         ];
     }
 }

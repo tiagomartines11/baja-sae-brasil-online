@@ -91,11 +91,17 @@ It also runs every **prova**'s formulas (`params`: `vars`, `min_max`,
 variables and lists that can be empty. A
 `vars` formula sees only the input fields (and, in a rolling prova, the
 entry's `ts`; with a repeated input group, the expanded fields `T_1`...
-and the lists `$T_lista`); `min_max` also the vars; a `posicoes` `valor` or
+and the lists `$T_lista`) and the other vars; `min_max` also the vars and the
+other `min_max`; a `posicoes` `valor` or
 `desempate` the same as `min_max` plus the `min_max` values; `pontos` also the
 totals (`$Xmax`, `$Xmin`, `$Xcom`, `$Xcount`, `$Xsum`, `$Xavg`), the `posicoes`
-names, and the `pontos` before it in
-alphabetical order, which is the order they are worked out. Those are report-only:
+names, and the other `pontos`. Inside `vars`, `min_max` and `pontos` the names
+do not matter: a formula is worked out after those it uses
+([`formula-engine.md`](formula-engine.md#the-order-of-a-provas-formulas)). A
+variable of the same group is reported only when it cannot come first: the
+formula's own name with nothing else behind it, a circle (`$A` uses `$B`, `$B`
+uses `$A`; the finding names every formula in it), or an unreadable formula
+that keeps its old place. All of these are report-only:
 saving a prova recomputes every stored point (BAJAAPP-56), so a person decides.
 
 A prova's **`posicoes`** (BAJAAPP-102, see the prova help page) get a

@@ -1,0 +1,461 @@
+# Made by baja-infra/tests/listen-modes/run-tests.sh --update. Do not edit by hand.
+# Compose config of dev: -f docker-compose.yml, every profile.
+name: baja-infra
+services:
+  backup:
+    profiles:
+      - tools
+    build:
+      context: /repo/baja-infra
+      dockerfile: docker/backup/Dockerfile
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+    environment:
+      AGE_RECIPIENT_ESCROW: ""
+      AGE_RECIPIENT_VERIFIER: ""
+      BACKUP_REMOTE: ""
+      BACKUP_RUN_ID: ""
+      GDRIVE_SA_WRITER_JSON: /run/secrets/gdrive-backup-writer.json
+      GDRIVE_SHARED_DRIVE_ID: ""
+      KUMA_PUSH_URL_BACKUP: ""
+      MYSQL_BACKUP_PASSWORD: devbackup
+      MYSQL_BACKUP_USER: backup
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      TZ: America/Sao_Paulo
+    image: baja-backup:latest
+    networks:
+      baja: null
+    volumes:
+      - type: bind
+        source: /repo/baja-infra/secrets/gdrive-backup-writer.json
+        target: /run/secrets/gdrive-backup-writer.json
+        read_only: true
+        bind: {}
+      - type: volume
+        source: phpbb_baja_html
+        target: /state/phpbb-baja
+        read_only: true
+        volume: {}
+      - type: volume
+        source: phpbb_formula_html
+        target: /state/phpbb-formula
+        read_only: true
+        volume: {}
+      - type: bind
+        source: /repo/baja-php/juiz/sons
+        target: /state/baja-app-sons
+        read_only: true
+        bind: {}
+      - type: volume
+        source: baja_arquivos
+        target: /state/baja-arquivos
+        read_only: true
+        volume: {}
+      - type: bind
+        source: /repo/baja-infra/.env
+        target: /run/secrets/stack.env
+        read_only: true
+        bind: {}
+      - type: bind
+        source: /repo/baja-infra/backup-local/erasure
+        target: /srv/baja/erasure
+        read_only: true
+        bind: {}
+      - type: bind
+        source: /repo/baja-infra/backup-local/drive
+        target: /drive
+        bind: {}
+  baja-app:
+    build:
+      context: /repo/baja-infra/baja-app
+      dockerfile: Dockerfile
+    container_name: baja-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    environment:
+      API_CORS_ORIGINS: http://baja.local,http://www.baja.local,http://resultados.baja.local,http://juiz.baja.local,http://fila.baja.local
+      ARMAZEM_DE_FOTO_VOLUNTARIO: local
+      ARMAZEM_LOCAL_PASTA: /var/lib/baja-arquivos
+      ARMAZEM_LOCAL_TIPO: pasta
+      ARMAZENS: local
+      BAJA_DOMAIN: baja.local
+      CERT_BACKOFF_SECRET: devbackoffsecret
+      CERT_REPORT_EMAILS: ""
+      ENV: dev
+      FORMULA_ENGINE: ""
+      LISTEN_MODE: listen-http
+      LOG_LEVEL: ""
+      PHPBB_COOKIE_PREFIX: phpbb3_baja
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_NAME: phpbb_baja
+      PHPBB_DB_PASS: devresultados
+      PHPBB_DB_PORT: "3306"
+      PHPBB_DB_USER: resultados
+      PRIVACY_NOTICE_URL: ""
+      PUSH_MODO: captura
+      PUSH_VAPID_PUBLIC_KEY: BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU
+      RECAPTCHA_KEY: ""
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REMOTE_KEY: ""
+      SESSION_CACHE_TTL_SECONDS: "600"
+      SMTP_FROM_EMAIL: certificados@baja.local
+      SMTP_FROM_NAME: SAE BRASIL - Certificados
+      SMTP_HOST: mailpit
+      SMTP_PASS: ""
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: none
+      SMTP_USER: ""
+      STAFF_COOKIE_VALUE: devstaffcookie000000000000000000000000000000000
+      STORAGE_ENCRYPTION_KEY: ""
+      SYSADMIN_1_EMAIL: ""
+      SYSADMIN_2_EMAIL: ""
+      TTS_URL: http://tts:5000
+      TURNSTILE_SECRET_KEY: ""
+      TURNSTILE_SITE_KEY: ""
+      TZ: America/Sao_Paulo
+      VOLUNTARIO_EMAIL_PERMITIDOS: ""
+    image: baja-app:latest
+    networks:
+      baja: null
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: /repo/baja-php
+        target: /var/www/html
+        bind: {}
+      - type: volume
+        source: baja_arquivos
+        target: /var/lib/baja-arquivos
+        volume: {}
+  baja-web:
+    build:
+      context: /repo
+      dockerfile: baja-infra/baja-web/Dockerfile
+    container_name: baja-web
+    environment:
+      APP_OFFLINE: "on"
+      BAJA_DOMAIN: baja.local
+      TZ: America/Sao_Paulo
+    image: baja-web:latest
+    networks:
+      baja: null
+    restart: unless-stopped
+  erasure-log:
+    profiles:
+      - tools
+    build:
+      context: /repo/baja-infra
+      dockerfile: docker/backup/Dockerfile
+    entrypoint:
+      - /usr/local/bin/erasure-log.sh
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      TZ: America/Sao_Paulo
+    image: baja-backup:latest
+    networks:
+      baja: null
+    volumes:
+      - type: bind
+        source: /repo/baja-infra/backup-local/erasure
+        target: /srv/baja/erasure
+        bind: {}
+  mailpit:
+    profiles:
+      - dev
+    container_name: baja-mailpit
+    environment:
+      MP_DATABASE: ""
+      MP_MAX_MESSAGES: "500"
+      TZ: America/Sao_Paulo
+    image: axllent/mailpit:latest
+    networks:
+      baja: null
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 8025
+        published: "8025"
+        protocol: tcp
+    restart: unless-stopped
+  mysql:
+    container_name: baja-mysql
+    environment:
+      MYSQL_BACKUP_PASSWORD: devbackup
+      MYSQL_BACKUP_USER: backup
+      MYSQL_PHPBB_BAJA_PASSWORD: devphpbbbaja2
+      MYSQL_PHPBB_FORMULA_PASSWORD: devphpbbformula2
+      MYSQL_RESULTADOS_PASSWORD: devresultados
+      MYSQL_ROOT_PASSWORD: devrootpass
+      TZ: America/Sao_Paulo
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysql -uroot -pdevrootpass -e 'SELECT 1 FROM phpbb_baja.phpbb_config LIMIT 1' >/dev/null 2>&1
+      timeout: 5s
+      interval: 5s
+      retries: 30
+      start_period: 1m30s
+    image: mysql:8.4
+    networks:
+      baja: null
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 3306
+        published: "3306"
+        protocol: tcp
+    restart: unless-stopped
+    volumes:
+      - type: volume
+        source: mysql_data
+        target: /var/lib/mysql
+        volume: {}
+      - type: bind
+        source: /repo/baja-infra/mysql/init
+        target: /docker-entrypoint-initdb.d
+        read_only: true
+        bind: {}
+  nginx:
+    container_name: baja-nginx
+    depends_on:
+      baja-app:
+        condition: service_started
+        required: true
+      baja-web:
+        condition: service_started
+        required: true
+      phpbb-baja:
+        condition: service_started
+        required: true
+      phpbb-formula:
+        condition: service_started
+        required: true
+    environment:
+      BAJA_DOMAIN: baja.local
+      FORMULA_DOMAIN: forum.formula.local
+      FORMULA_RESULTS_DOMAIN: resultados.formula.local
+      LISTEN_MODE: listen-http
+      NGINX_ENVSUBST_FILTER: ^(BAJA_DOMAIN|FORMULA_DOMAIN|FORMULA_RESULTS_DOMAIN|LISTEN_MODE|OLD_PUSH_WORKER|STAFF_COOKIE_VALUE)$$
+      OLD_PUSH_WORKER: keep
+      STAFF_COOKIE_VALUE: devstaffcookie000000000000000000000000000000000
+      TZ: America/Sao_Paulo
+    image: nginx:1.30.7-alpine
+    networks:
+      baja: null
+    ports:
+      - mode: ingress
+        target: 80
+        published: "80"
+        protocol: tcp
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: /repo/baja-infra/nginx/templates
+        target: /etc/nginx/templates
+        read_only: true
+        bind: {}
+      - type: volume
+        source: phpbb_baja_html
+        target: /var/www/phpbb-baja
+        read_only: true
+        volume: {}
+      - type: volume
+        source: phpbb_formula_html
+        target: /var/www/phpbb-formula
+        read_only: true
+        volume: {}
+      - type: bind
+        source: /repo/baja-php
+        target: /var/www/baja-app
+        read_only: true
+        bind: {}
+  phpbb-baja:
+    build:
+      context: /repo
+      dockerfile: baja-infra/phpbb-baja/Dockerfile
+    container_name: baja-phpbb-baja
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+    environment:
+      BAJA_AUTH_ALLOWED_DOMAIN_SUFFIX: .baja.local
+      BAJA_AUTH_DEFAULT_REDIRECT: http://baja.local/
+      MYSQL_PHPBB_BAJA_PASSWORD: devphpbbbaja2
+      MYSQL_WAIT_TIMEOUT_SECONDS: "900"
+      TZ: America/Sao_Paulo
+    image: baja-phpbb-baja:latest
+    networks:
+      baja: null
+    restart: unless-stopped
+    volumes:
+      - type: volume
+        source: phpbb_baja_html
+        target: /var/www/html
+        volume: {}
+  phpbb-formula:
+    build:
+      context: /repo
+      dockerfile: baja-infra/phpbb-formula/Dockerfile
+    container_name: baja-phpbb-formula
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+    environment:
+      MYSQL_PHPBB_FORMULA_PASSWORD: devphpbbformula2
+      MYSQL_WAIT_TIMEOUT_SECONDS: "900"
+      TZ: America/Sao_Paulo
+    image: baja-phpbb-formula:latest
+    networks:
+      baja: null
+    restart: unless-stopped
+    volumes:
+      - type: volume
+        source: phpbb_formula_html
+        target: /var/www/html
+        volume: {}
+  push-worker:
+    cpus: 0.25
+    container_name: baja-push-worker
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - php
+      - scripts/push-worker.php
+    environment:
+      ENV: dev
+      KUMA_PUSH_URL_PUSH: ""
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_PASS: devresultados
+      PHPBB_DB_USER: resultados
+      PUSH_CONTACT: mailto:contato@example.com
+      PUSH_MODO: captura
+      PUSH_VAPID_PRIVATE_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE
+      PUSH_VAPID_PUBLIC_KEY: BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      TZ: America/Sao_Paulo
+    image: baja-app:latest
+    mem_limit: "134217728"
+    networks:
+      baja: null
+    restart: unless-stopped
+    stop_grace_period: 20s
+    user: www-data
+    volumes:
+      - type: bind
+        source: /repo/baja-php
+        target: /var/www/html
+        read_only: true
+        bind: {}
+    working_dir: /var/www/html
+  redis:
+    command:
+      - redis-server
+      - --save
+      - "900"
+      - "1"
+      - --save
+      - "300"
+      - "10"
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - volatile-lru
+    container_name: baja-redis
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      timeout: 5s
+      interval: 10s
+      retries: 5
+    image: redis:7-alpine
+    networks:
+      baja: null
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 6379
+        published: "6379"
+        protocol: tcp
+    restart: unless-stopped
+    volumes:
+      - type: volume
+        source: redis_data
+        target: /data
+        volume: {}
+  results-archive:
+    profiles:
+      - tools
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - php
+      - scripts/results-archive.php
+    environment:
+      ARCHIVE_DB_PASS: devbackup
+      ARCHIVE_DB_USER: backup
+      ENV: dev
+      FORMULA_ENGINE: ""
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_NAME: phpbb_baja
+      PHPBB_DB_PASS: devresultados
+      PHPBB_DB_PORT: "3306"
+      PHPBB_DB_USER: resultados
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      TZ: America/Sao_Paulo
+    image: baja-app:latest
+    networks:
+      baja: null
+    volumes:
+      - type: bind
+        source: /repo/baja-php
+        target: /var/www/html
+        read_only: true
+        bind: {}
+    working_dir: /var/www/html
+  tts:
+    build:
+      context: /repo/baja-infra/tts
+      dockerfile: Dockerfile
+    container_name: baja-tts
+    image: baja-tts:latest
+    networks:
+      baja: null
+    restart: unless-stopped
+networks:
+  baja:
+    name: baja-infra_baja
+    driver: bridge
+volumes:
+  baja_arquivos:
+    name: baja-infra_baja_arquivos
+  mysql_data:
+    name: baja-infra_mysql_data
+  phpbb_baja_html:
+    name: baja-infra_phpbb_baja_html
+  phpbb_formula_html:
+    name: baja-infra_phpbb_formula_html
+  redis_data:
+    name: baja-infra_redis_data

@@ -17,7 +17,7 @@ use Baja\Model\Prova;
  * read it like any other variable, and so do the resultados' columns.
  *
  * Only the Input objects in memory change; whoever runs the stage saves
- * them (Prova::refreshVarsAndPontos() does, with the points). It reads the
+ * them (Prova::workOutPoints() does, with the points). It reads the
  * database (another resultado's ranking), never writes it, so the
  * read-only tools (config check, results snapshots) can run it too.
  *
@@ -30,9 +30,12 @@ final class PositionStage
      * any updatePontos().
      *
      * @param iterable<Input> $inputs the prova's inputs, each with its team
-     *                                (as refreshVarsAndPontos() selects them)
+     *                                (as workOutPoints() selects them)
+     * @param ?callable(string): array<int|string, int> $external the
+     *        positions in another resultado, by its id, for whoever works
+     *        an event out in memory; without it, those of the stored points
      */
-    public static function apply(Prova $prova, iterable $inputs): void
+    public static function apply(Prova $prova, iterable $inputs, ?callable $external = null): void
     {
         $specs = PositionSpec::allOf($prova->getParams());
         if ($specs === []) {
@@ -57,10 +60,11 @@ final class PositionStage
             return;  // no team to give a position to
         }
 
+        $external ??= static fn(string $resultadoId): array => ExternalPositions::ofResultado((string)$prova->getEventoId(), $resultadoId);
         $positions = [];
         foreach ($specs as $spec) {
             $positions[$spec->name] = $spec->isExternal()
-                ? ExternalPositions::ofResultado((string)$prova->getEventoId(), (string)$spec->resultadoId())
+                ? $external((string)$spec->resultadoId())
                 : InternalPositions::rank($spec, $teams);
         }
 

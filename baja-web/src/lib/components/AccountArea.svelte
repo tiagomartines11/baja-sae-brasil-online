@@ -35,7 +35,7 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: var(--space-3);
-		width: 104px;
+		width: var(--account-width); /* from SiteFrame.svelte */
 		/* The name is lower than the buttons: without this, the box would change height. */
 		height: 40px;
 	}
@@ -75,10 +75,7 @@
 	.log-out {
 		display: none;
 	}
-	@media (min-width: 720px) {
-		.account {
-			width: 240px;
-		}
+	@media (min-width: 840px) {
 		.log-out {
 			display: flex;
 		}

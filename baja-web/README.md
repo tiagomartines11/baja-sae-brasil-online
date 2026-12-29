@@ -67,6 +67,7 @@ browser tests: they test the image, not your folder.
 | `src/lib/session/` | Who is logged in: the `session` object, the login form and the message shown when a session ends. |
 | `src/lib/sites/` | What differs between the sites: one settings file each, and their colours in `looks/`. |
 | `src/lib/site/` | The frame around every page, the bar's links and the addresses of the forum and the judge area. |
+| `src/service-worker/` | Opens the score screens without signal. Only in a site with login. |
 | `src/routes-results/` | The addresses of a site that only shows results. Its pages are the ones in `src/routes/`. |
 | `src/lib/styles/` | `tokens.css`: the theme's colours and sizes, generated from the design system, never edited by hand. `base.css`: fonts and page-wide rules. |
 | `static/` | Files served as they are, on every site: the fonts. |
@@ -293,6 +294,42 @@ server chooses). The links lead to the judge area. The list comes from
 `Baja\Juiz\Inicio`, which the judge area's own start page uses too, so the two
 cannot differ.
 
+A prova whose scores are typed in the app opens in `/notas`, with today's page
+beside it.
+
+## The queues, `/filas` and `/fila`
+
+`src/lib/screens/fila/`. [docs/filas.md](../docs/filas.md) has the rules and the
+addresses; the pieces are:
+
+| File | What |
+|---|---|
+| `feed.svelte.ts` | Asks the server again and again, never lets an older answer replace a newer one, and says when there was no news for 15 seconds |
+| `serverClock.ts` | The server's time, for the countdowns |
+| `settling.svelte.ts` | Stops the buttons for a second when what they act on changes |
+| `managing.ts`, `teamView.ts`, `settingsForm.ts` | What each screen shows and allows |
+| `place.ts`, `texts.ts` | The addresses and the words |
+
+## Entering scores, `/notas`
+
+`src/lib/screens/notas/`. [docs/notas.md](../docs/notas.md#the-app-notas)
+explains how a save travels; the pieces are:
+
+| File | What |
+|---|---|
+| `scoreForm.ts` | The rules of the form: what each field accepts, what is locked, when it may be saved |
+| `outbox.ts` | The rules of the saves that wait on the device. Plain functions over a list |
+| `store.ts` | Where the device keeps them (IndexedDB) |
+| `outbox.svelte.ts` | Sends them, one at a time, on any page of the app |
+| `prova.svelte.ts` | One open prova: its cars, and what others save |
+| `formState.svelte.ts` | One form being filled in |
+| `ProvaPage`, `CarTable`, `CarView`, `RollingView` | The screens |
+| `StatusBar`, `WaitingSaves`, `Phones` | What is on the server and what is not |
+
+`src/service-worker/` opens them without signal. A browser only allows that on
+an https site, so on `http://app.baja.local` start Chrome also with
+`--unsafely-treat-insecure-origin-as-secure=http://app.baja.local`.
+
 ## The results page
 
 - Any event, chosen from a menu by year; with none in the address, the one the
@@ -302,16 +339,18 @@ cannot differ.
 - During an event the data refreshes every 5 s (2 s for a race). Numbers change
   in place; rows only change order when the visitor presses "Reordenar" or
   ticks "Reordenar sozinho".
+- A tournament has its last rounds as a tree and the ones before as boards, one
+  line per match. `lib/screens/resultados/bracket.ts` decides what to show;
+  `bracketTree.ts`, where the tree draws it. `&destaque=28` marks a car's way.
 - `lib/screens/resultados/displayText.ts` reads the official page's HTML (struck
   through scores, cones, colours) safely, without ever inserting it.
 
 Known gaps:
 
-- The team page asks for every table of the event, about twenty requests per
-  visit, because the API has no endpoint for one team. It does not refresh
-  during an event. Only `teamScreen.svelte.ts` would change.
+- The team page asks for every table and tournament of the event, about twenty
+  requests per visit, because the API has no endpoint for one team. It does not
+  refresh during an event. Only `teamScreen.svelte.ts` would change.
 - Events not marked as finished in the API are treated as running and refreshed.
 - Links, other colours and sizes typed into a formula are dropped.
 - On a phone, a table's header does not stay on screen when scrolling down.
-- Tournaments are a list of matches per round, not a drawn bracket.
 - The sort choice is not kept in the address.

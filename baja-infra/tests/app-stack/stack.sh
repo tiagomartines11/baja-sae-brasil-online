@@ -96,14 +96,15 @@ case "${1:-}" in
         # By name: the other services keep their shared image names, which must
         # not be rebuilt from this checkout.
         compose build mysql redis phpbb-baja baja-app baja-web nginx
-        compose up -d nginx mailpit
+        compose up -d nginx mailpit push-worker push-teste
         wait_for app /resultados
         wait_for app /api/resultados/eventos.php
         wait_for forum /index.php
         set_up_forum
         # Fórmula has no event in the development seed.
-        compose exec -T -e MYSQL_PWD="$(root_password)" mysql \
-            mysql -uroot --default-character-set=utf8mb4 baja_resultados < "${HERE}/formula-event.sql"
+        # A running tournament, an open queue and an event still to come are on no site's seed either.
+        cat "${HERE}/formula-event.sql" "${HERE}/running-tournaments.sql" "${HERE}/queues.sql" "${HERE}/notifications.sql" \
+            | compose exec -T -e MYSQL_PWD="$(root_password)" mysql mysql -uroot --default-character-set=utf8mb4 baja_resultados
         echo "up: http://app.baja.local and http://resultados.formula.local through 127.0.0.1:${APP_STACK_PORT}"
         ;;
     browser)
@@ -111,6 +112,11 @@ case "${1:-}" in
         # New made-up volunteers each time: a test that signs somebody up
         # needs somebody who is not signed up yet.
         as_db_root php /var/www/app-stack/seed-volunteers.php > "${REPO}/baja-web/tests/browser/.volunteers.json"
+        # The invented events the score screens and the config editor are tested in.
+        as_db_root php tests/Support/score-screens-world.php
+        as_db_root php tests/Support/config-screens-world.php
+        # 26BR's Almanaque, from its menu, as will be done once in production.
+        as_db_root php scripts/importar-links-dos-menus.php --apply
         compose run --rm browser npx playwright test "$@"
         ;;
     php)

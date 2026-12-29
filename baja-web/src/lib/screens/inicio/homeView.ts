@@ -5,6 +5,7 @@
 import type { HomeAnswer } from '#lib/api/appClient.ts';
 import type { ApiError } from '#lib/api/client.ts';
 import type { ListGroup } from '#lib/components/GroupedList.svelte';
+import { KITCHEN_PATH, LEADING_PATH, MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
 
 export type HomeView =
 	| { kind: 'loading' }
@@ -30,6 +31,19 @@ export function homeView(
 	if (home === null) return { kind: 'loading' };
 	if (home.event === null) return { kind: 'noRoles' };
 	return { kind: 'event', home: { ...home, event: home.event } };
+}
+
+/**
+ * The pages about the volunteers that this person's roles open, as in the menu
+ * (MenuAccount.svelte): HR's, a leader's, and the kitchen's list, whose role
+ * may be somebody's only one.
+ */
+export function volunteerPages(mayDo: (permission: string) => boolean): { label: string; address: string }[] {
+	const pages = [];
+	if (mayDo('voluntario.manage')) pages.push({ label: 'Voluntários', address: MANAGE_VOLUNTEERS_PATH });
+	else if (mayDo('voluntario.demand')) pages.push({ label: 'Atividades que lidero', address: LEADING_PATH });
+	if (mayDo('voluntario.read_kitchen') || mayDo('voluntario.read_sensitive')) pages.push({ label: 'Lista da cozinha', address: KITCHEN_PATH });
+	return pages;
 }
 
 /** The events under their years, for the menu. They arrive newest first. */

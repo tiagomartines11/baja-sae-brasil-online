@@ -129,7 +129,7 @@ composer.phar
 
 # --- Monorepo-level additions (WP6) ---
 # Per-language gitignores still live alongside their code
-# (baja-js/.gitignore, baja-php-specific patterns above, etc.).
+# (baja-web/.gitignore, baja-php-specific patterns above, etc.).
 
 # OS
 .DS_Store
@@ -142,9 +142,8 @@ Thumbs.db
 .env.local
 .env.*.local
 
-# Node (baja-js)
+# Node
 node_modules/
-.next/
 dist/
 
 # Backup files
@@ -172,6 +171,8 @@ baja-php/juiz/sons/gerados/
 !baja-infra/mysql/init/*.sql
 !baja-php/tests/**/*.sql
 !baja-infra/tests/app-stack/formula-event.sql
+!baja-infra/tests/app-stack/running-tournaments.sql
+!baja-infra/tests/app-stack/notifications.sql
 *.sql.gz
 *.age
 

@@ -19,6 +19,7 @@ use Baja\Model\Evento;
  *   live race        PublicFeed::CACHE_SECONDS (2): the race clock and the
  *                    laps move every few seconds, and the feed behind it is
  *                    itself only rebuilt every 2 s
+ *   queue            QUEUE_SECONDS (2): somebody is walking to the door
  *   event running    5: results, brackets and the event change when a judge
  *                    saves, and a few seconds late is what the public pages
  *                    already are
@@ -37,6 +38,7 @@ use Baja\Model\Evento;
  */
 final class CachePolicy
 {
+    public const QUEUE_SECONDS = 2;
     public const EVENT_RUNNING_SECONDS = 5;
     public const EVENT_FINISHED_SECONDS = 300;
 
@@ -66,6 +68,12 @@ final class CachePolicy
     public static function forRace(Evento $evento): int
     {
         return $evento->getFinalizado() ? self::EVENT_FINISHED_SECONDS : PublicFeed::CACHE_SECONDS;
+    }
+
+    /** For a queue (fila.php). A finished event's queues no longer move. */
+    public static function forQueue(Evento $evento): int
+    {
+        return $evento->getFinalizado() ? self::EVENT_FINISHED_SECONDS : self::QUEUE_SECONDS;
     }
 
     public static function header(int $seconds): string

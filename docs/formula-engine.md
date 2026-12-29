@@ -104,6 +104,77 @@ The parser also lists each formula's variables and functions
 report unknown variables ([`results-config-check.md`](results-config-check.md),
 check 4); the future validator and editor will use it too.
 
+## The order of a prova's formulas
+
+`vars`, `min_max`, Totais, `posicoes`, `pontos`: the stages always run in this
+order. Inside `vars`, inside `min_max` and inside `pontos`, a formula that uses
+another one is calculated after it (BAJAAPP-128, `FormulaOrder`), whatever
+their names and wherever they are written:
+
+```json
+{"vars": {"TOTAL": "$SOMA - $PENA", "SOMA": "$NOTA_1 + $NOTA_2"}}
+```
+
+Before, `pontos` ran in alphabetical order, `min_max` in the order MySQL stores
+them (shortest name first, then alphabetical), and one var never saw another. A
+formula that used a later one got an empty value, with no error. Those old
+orders are still the starting point: a formula only moves to come before one
+that uses it.
+
+These keep the old order, so that no config stops a calculation:
+
+| Config | What happens |
+|---|---|
+| Its own name: `"PEN": "$PEN * 2"` | It reads what it always read: the input field, or the value of an earlier stage, called `PEN`; else empty |
+| A circle: A uses B, B uses A | Between the formulas of the circle, the old order. In `vars` they do not see each other, as before |
+| A formula that cannot be read | It stays after all those that came before it, since nobody knows what it uses |
+
+When an input field and a var have the same name, another var that reads the
+name now gets the var, as `min_max` and `pontos` always did.
+
+The order in which the values are stored did not change, nor did the value in
+the notification "Pontuação Publicada" (the first of the `pontos` in
+alphabetical order).
+
+### Which formulas change: `scripts/formula-order-compare.php`
+
+It calculates every prova whose order changes twice, with the old order and
+with the new one, and lists each formula whose value would be different.
+It only reads.
+
+```
+php scripts/formula-order-compare.php [--events 19SU,26BR]
+```
+
+On the dev seed no order changes:
+
+```
+13SE: 4 provas, nothing changes
+...
+26BR: 31 provas, nothing changes
+18 events, 362 provas. 0 provas calculated in another order.
+Result: no formula changes its value.
+```
+
+When something changes, it says what moves, which formulas give another value,
+for how many teams, and one example:
+
+```
+97FO_ORD (Ordem), 3 teams
+  vars: TOTAL now sees $SOMA
+  min_max: now M after N
+  pontos: now A_PTS after B_PTS
+  CHANGES vars.TOTAL: 3 of 3 teams, e.g. car 1: -2 -> 8
+  CHANGES min_max.M: 2 of 3 teams, e.g. car 1: 0 -> 8
+  CHANGES pontos.A_PTS: 2 of 3 teams, e.g. car 1: 0 -> 80
+  CHANGES pontos.B_PTS: 2 of 3 teams, e.g. car 1: 0 -> 8
+97FO: 3 provas, 4 formulas change
+```
+
+Exit code 0: no value changes. 1: some do. 2: it could not run. A stored score
+only changes the next time its prova is calculated: a judge's save, or
+"Refresh Pontos".
+
 ## Deliberate differences
 
 Everything else must give exactly what `eval()` gives. These are the

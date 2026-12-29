@@ -180,4 +180,20 @@ final class SavingRulesTest extends AppApiTestCase
     {
         $this->assertRefused(403, 'forbidden', $this->save(address: '/api/app/test/scores?evt=26BR&p=END'));
     }
+
+    /**
+     * What a visitor may save (Endpoint, withoutLogin: true) has no login, so no
+     * token. The other rules still hold: another site cannot send it.
+     */
+    public function testAVisitorSavesWithoutATokenButOnlyFromOurPage(): void
+    {
+        $save = fn(array $changes = [], string $body = '{"value":7}'): \Baja\Api\App\Answer
+            => $this->save(['HTTP_X_CSRF_TOKEN' => null] + $changes, $body, address: '/api/app/test/save-without-login');
+        $this->assertRefused(403, 'foreign_origin', $save(['HTTP_ORIGIN' => 'https://example.com']));
+        $this->assertRefused(403, 'foreign_origin', $save(['HTTP_SEC_FETCH_SITE' => 'cross-site']));
+        $this->assertRefused(415, 'json_required', $save(['CONTENT_TYPE' => 'text/plain']));
+        $this->assertRefused(400, 'invalid_json', $save(body: '[]'));
+        $this->assertSame(200, $save()->status);
+        $this->assertSame(1, AppTestEndpoints::$saved);
+    }
 }

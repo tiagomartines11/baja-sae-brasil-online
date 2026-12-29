@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# HTTP tests for the results cache and the judges' staff cookie
-# (docs/results-caching.md, BAJAAPP-23).
+# HTTP tests for the old results site, its cache and the judges' staff cookie
+# (docs/results-address.md, docs/results-caching.md; BAJAAPP-23, BAJAAPP-146).
 #
-# What they check, in plain words: a visitor without the staff cookie always
-# gets the same public page, marked cacheable, and never a cookie; only the
-# right cookie AND a judge's session in the resultado's authorized_users see
-# past the spoilers; and any response built with a session is marked
-# "private, no-store", so no cache ever keeps it.
+# The situation: the results are in the app. During an event some numbers can
+# be secret ("spoilers"), and the app never shows those. A judge allowed to see
+# them opens the old page, on the old address.
+#
+# What they check, in plain words: everybody else who opens an old address is
+# sent to the app; only the right cookie AND a judge's session in the
+# resultado's authorized_users get the old page, past the spoilers, and only
+# while there are any; and any response built with a session is marked
+# "private, no-store", so no cache ever keeps it. The pages that stay on this
+# address (the broadcast, the notifications, the clock) are cached as before.
 #
 # These need nginx and PHP both in the path (nginx picks the public or the
 # session path from the cookie), so they run against a running dev stack,
@@ -57,12 +62,6 @@ skip() { grey  "SKIP  $1"; SKIP=$((SKIP + 1)); }
 
 same() { # name expected actual
     if [[ "$2" == "$3" ]]; then ok "$1"; else bad "$1 (expected \"$2\", got \"$3\")"; fi
-}
-
-same_body() { # name expected-body actual-body; on a difference, shows only the first differing line
-    if [[ "$2" == "$3" ]]; then ok "$1"; return; fi
-    bad "$1 (bodies differ; first difference below)"
-    diff <(printf '%s\n' "$2") <(printf '%s\n' "$3") | grep -m2 '^[<>]' | cut -c1-160
 }
 
 contains() { # name needle haystack
@@ -191,88 +190,106 @@ PAGE="$RESULTS/29NE/prova.php?id=29NE_SPL"
 LIVE="public, max-age=10, s-maxage=15"
 FINISHED="public, max-age=300, s-maxage=3600"
 PRIVATE="private, no-store"
+# The redirects name no port, as on a real server; a test stack may have one.
+APP_SITE="$(sed 's#//resultados\.#//app.#; s#:[0-9]*$##' <<< "$RESULTS")/resultados"
 
-# The two things a body can show for car 1's Pontos.
-SPOILER_TEXT="ZZOCULTO"
+# What car 1's Pontos shows past the spoilers, and its position there: 1st, a
+# gold medal.
 REAL_VALUE="87.5"
-# Car 1's position, shown only past the spoilers: 1st, a gold medal.
 MEDAL="class='ouro'"
+SPOILER_TEXT="ZZOCULTO"
+
+location_of() { # the Location, with the scheme written: "//app..." means "the scheme you are using"
+    local to
+    to="$(header_value Location "$1")"
+    [[ "$to" == //* ]] && to="${RESULTS%%:*}:${to}"
+    echo "$to"
+}
+to_the_app() { # name cookies path expected-query expected-cache-control
+    local resp
+    resp=$(fetch "$2" "$RESULTS$3")
+    same "$1: to the app" "302 $APP_SITE$4" "$(status_of "$resp") $(location_of "$resp")"
+    same "$1: kept by nobody" "$5" "$(header_value Cache-Control "$resp")"
+    # The secret must not travel in the page behind the redirect either.
+    lacks "$1: the real value is not in the answer" "$REAL_VALUE" "$(body_of "$resp")"
+}
+flags() { # spoilers finalizado: the two switches of the event 29NE
+    php_in_app '\Propel\Runtime\Propel::getConnection()->exec("UPDATE evento SET spoilers = '"$1"', finalizado = '"$2"' WHERE evento_id = \"29NE\"");'
+}
+
+SPL="?evt=29NE&r=29NE_SPL"
+JUDGE_AUT="baja_staff=$STAFF; $(session_cookies "$SID_AUT")"
 
 echo
-echo "--- no staff cookie: the public page, the same for everybody ---"
-anon=$(fetch "" "$PAGE")
-same "200 OK" 200 "$(status_of "$anon")"
-same "cacheable while the event is not finished" "$LIVE" "$(header_value Cache-Control "$anon")"
-lacks "no cookie is set" "Set-Cookie" "$(headers_of "$anon")"
-contains "the spoiler is shown" "$SPOILER_TEXT" "$(body_of "$anon")"
-lacks "the real value is not" "$REAL_VALUE" "$(body_of "$anon")"
-lacks "nor the ranking (no medal)" "$MEDAL" "$(body_of "$anon")"
-
-guest=$(fetch "$(guest_cookies)" "$PAGE")
-same_body "a forum guest's cookies change nothing in the body" "$(body_of "$anon")" "$(body_of "$guest")"
-same "nor in the header" "$LIVE" "$(header_value Cache-Control "$guest")"
-lacks "and set no cookie" "Set-Cookie" "$(headers_of "$guest")"
-
-# The session is not even read without the staff cookie: an authorized judge
-# who lost the cookie gets the public page too.
-judge_no_staff=$(fetch "$(session_cookies "$SID_AUT")" "$PAGE")
-same_body "an authorized judge's session without the staff cookie: same body" "$(body_of "$anon")" "$(body_of "$judge_no_staff")"
-same "and public header" "$LIVE" "$(header_value Cache-Control "$judge_no_staff")"
-
-echo
-echo "--- a wrong staff cookie: exactly as no cookie ---"
+echo "--- without the right staff cookie: the app, whoever it is ---"
+to_the_app "no cookie" "" "/29NE/prova.php?id=29NE_SPL" "$SPL" "no-cache"
+to_the_app "a forum guest" "$(guest_cookies)" "/29NE/prova.php?id=29NE_SPL" "$SPL" "no-cache"
+# The session is not even read: a judge who lost the cookie is the public.
+to_the_app "an authorized judge's session alone" "$(session_cookies "$SID_AUT")" "/29NE/prova.php?id=29NE_SPL" "$SPL" "no-cache"
 for wrong in "wrong" "${STAFF}x" "${STAFF:0:20}"; do
-    resp=$(fetch "baja_staff=$wrong; $(session_cookies "$SID_AUT")" "$PAGE")
-    same_body "baja_staff=${wrong:0:12}...: same body as no cookie" "$(body_of "$anon")" "$(body_of "$resp")"
-    same "baja_staff=${wrong:0:12}...: public header" "$LIVE" "$(header_value Cache-Control "$resp")"
-    lacks "baja_staff=${wrong:0:12}...: no cookie set" "Set-Cookie" "$(headers_of "$resp")"
+    to_the_app "baja_staff=${wrong:0:12}..." "baja_staff=$wrong; $(session_cookies "$SID_AUT")" "/29NE/prova.php?id=29NE_SPL" "$SPL" "no-cache"
+done
+resp=$(fetch "" "$PAGE")
+lacks "and no cookie is set" "Set-Cookie" "$(headers_of "$resp")"
+
+echo
+echo "--- the staff cookie, but nobody who may see the secret: the app too ---"
+to_the_app "no session" "baja_staff=$STAFF" "/29NE/prova.php?id=29NE_SPL" "$SPL" "$PRIVATE"
+to_the_app "a guest's session" "baja_staff=$STAFF; $(guest_cookies)" "/29NE/prova.php?id=29NE_SPL" "$SPL" "$PRIVATE"
+for sid in "$SID_JUI" "$SID_EQU" "$SID_SEM"; do
+    to_the_app "${sid:0:10}" "baja_staff=$STAFF; $(session_cookies "$sid")" "/29NE/prova.php?id=29NE_SPL" "$SPL" "$PRIVATE"
+    to_the_app "${sid:0:10}, the event's menu" "baja_staff=$STAFF; $(session_cookies "$sid")" "/29NE/" "?evt=29NE" "$PRIVATE"
+    to_the_app "${sid:0:10}, the judge area's link" "baja_staff=$STAFF; $(session_cookies "$sid")" "/29NE/index_juiz.php" "?evt=29NE" "$PRIVATE"
 done
 
 echo
-echo "--- the right staff cookie, no session: public view, never cached ---"
-resp=$(fetch "baja_staff=$STAFF" "$PAGE")
-same "no-store" "$PRIVATE" "$(header_value Cache-Control "$resp")"
-contains "the spoiler is shown" "$SPOILER_TEXT" "$(body_of "$resp")"
-lacks "the real value is not" "$REAL_VALUE" "$(body_of "$resp")"
-resp=$(fetch "baja_staff=$STAFF; $(guest_cookies)" "$PAGE")
-same "same with a forum guest's cookies" "$PRIVATE" "$(header_value Cache-Control "$resp")"
-contains "and the spoiler" "$SPOILER_TEXT" "$(body_of "$resp")"
-
-echo
-echo "--- the right staff cookie and a session in authorized_users: past the spoilers ---"
-resp=$(fetch "baja_staff=$STAFF; $(session_cookies "$SID_AUT")" "$PAGE")
+echo "--- a judge in authorized_users, while the numbers are secret: the old page ---"
+resp=$(fetch "$JUDGE_AUT" "$PAGE")
+same "200" 200 "$(status_of "$resp")"
 same "no-store" "$PRIVATE" "$(header_value Cache-Control "$resp")"
 contains "the real value is shown" "$REAL_VALUE" "$(body_of "$resp")"
 lacks "the spoiler is not" "$SPOILER_TEXT" "$(body_of "$resp")"
 contains "and the ranking (a gold medal)" "$MEDAL" "$(body_of "$resp")"
+resp=$(fetch "$JUDGE_AUT" "$PAGE&fbclid=IwAR0abc")
+contains "also from a link shared on Facebook" "$REAL_VALUE" "$(body_of "$resp")"
+same "never kept" "$PRIVATE" "$(header_value Cache-Control "$resp")"
+resp=$(fetch "$JUDGE_AUT" "$RESULTS/prova.php?id=29NE_SPL")
+same "with no event in the address, the page of its event" "302 /29NE/prova.php?id=29NE_SPL" "$(status_of "$resp") $(header_value Location "$resp")"
+same "never kept" "$PRIVATE" "$(header_value Cache-Control "$resp")"
+for menu in "/29NE/" "/29NE/index.php" "/29NE/index_juiz.php"; do
+    resp=$(fetch "$JUDGE_AUT" "$RESULTS$menu")
+    same "$menu: the old menu, never kept" "200 $PRIVATE" "$(status_of "$resp") $(header_value Cache-Control "$resp")"
+done
+resp=$(fetch "$JUDGE_AUT" "$RESULTS/29NE")
+same "/29NE gets its slash first" "302 /29NE/" "$(status_of "$resp") $(header_value Location "$resp")"
+# A judge who opens the judge area's link without the staff cookie gets it.
+resp=$(fetch "$(session_cookies "$SID_AUT")" "$RESULTS/29NE/index_juiz.php")
+contains "the judge area's link gives the staff cookie" "baja_staff=$STAFF" "$(headers_of "$resp")"
 
 echo
-echo "--- the right staff cookie and a session NOT in authorized_users: public view ---"
-for sid in "$SID_JUI" "$SID_EQU" "$SID_SEM"; do
-    resp=$(fetch "baja_staff=$STAFF; $(session_cookies "$sid")" "$PAGE")
-    same "${sid:0:10}: no-store" "$PRIVATE" "$(header_value Cache-Control "$resp")"
-    contains "${sid:0:10}: the spoiler is shown" "$SPOILER_TEXT" "$(body_of "$resp")"
-    lacks "${sid:0:10}: the real value is not" "$REAL_VALUE" "$(body_of "$resp")"
-    # Exactly the public page, not a judge's page with the values hidden: a
-    # judge's page would still rank, and the ranking gives away the points.
-    same_body "${sid:0:10}: the very same body as the public page" "$(body_of "$anon")" "$(body_of "$resp")"
-done
+echo "--- the same judge, when there is nothing secret to see: the app ---"
+to_the_app "another event, with nothing secret" "$JUDGE_AUT" "/22BR/prova.php?id=22BR_GER" "?evt=22BR&r=22BR_GER" "$PRIVATE"
+to_the_app "its menu" "$JUDGE_AUT" "/22BR/" "?evt=22BR" "$PRIVATE"
+to_the_app "a bracket" "$JUDGE_AUT" "/24SU/torneio.php?id=24SU_SPR" "?evt=24SU&r=24SU_SPR" "no-cache"
+to_the_app "a bracket, by prova.php" "$JUDGE_AUT" "/24SU/prova.php?id=24SU_SPR" "?evt=24SU&r=24SU_SPR" "$PRIVATE"
+to_the_app "a result that does not exist" "$JUDGE_AUT" "/29NE/prova.php?id=29NE_ZZZ" "?evt=29NE&r=29NE_ZZZ" "$PRIVATE"
+to_the_app "a strange value" "$JUDGE_AUT" "/29NE/prova.php?id=//stranger.invalid" "?evt=29NE" "$PRIVATE"
+flags 0 0
+to_the_app "spoilers switched off" "$JUDGE_AUT" "/29NE/prova.php?id=29NE_SPL" "$SPL" "$PRIVATE"
+to_the_app "spoilers switched off, the menu" "$JUDGE_AUT" "/29NE/index_juiz.php" "?evt=29NE" "$PRIVATE"
+flags 1 1
+to_the_app "the event is over" "$JUDGE_AUT" "/29NE/prova.php?id=29NE_SPL" "$SPL" "$PRIVATE"
+to_the_app "the event is over, the menu" "$JUDGE_AUT" "/29NE/index_juiz.php" "?evt=29NE" "$PRIVATE"
+flags 1 0
+resp=$(fetch "$JUDGE_AUT" "$PAGE")
+contains "and with both back as they were, the old page again" "$REAL_VALUE" "$(body_of "$resp")"
 
 echo
 echo "--- every public page: public without the cookie, no-store with it ---"
-# The pages listed in docs/results-caching.md, with the parameters each reads.
+# The pages that stay on this address, from docs/results-caching.md, with the parameters each reads.
 PUBLIC_PAGES=(
-    "/"
-    "/29NE/"
-    "/index.php"
-    "/29NE/prova.php?id=29NE_SPL"
-    "/24SU/torneio.php?id=24SU_SPR"
-    "/mapa.php"
-    "/clock.php"
-    "/notificacoes.php"
     "/overlay.php?evt=29NE&ovl=1"
     "/overlaydata.php?evt=29NE&mode=json"
-    "/enduro_dump.php"
 )
 for page in "${PUBLIC_PAGES[@]}"; do
     resp=$(fetch "" "$RESULTS$page")
@@ -291,51 +308,37 @@ done
 
 echo
 echo "--- how long: finished events are cached longer ---"
-resp=$(fetch "" "$RESULTS/22BR/prova.php?id=22BR_GER")
+resp=$(fetch "" "$RESULTS/overlay.php?evt=29NE")
+same "29NE is not finished: the short cache" "$LIVE" "$(header_value Cache-Control "$resp")"
+resp=$(fetch "" "$RESULTS/overlay.php?evt=22BR")
 same "22BR is finished: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
-resp=$(fetch "" "$RESULTS/24SU/torneio.php?id=24SU_SPR")
-same "torneio.php goes by its resultado's event (24SU, finished)" "$FINISHED" "$(header_value Cache-Control "$resp")"
 resp=$(fetch "" "$RESULTS/overlaydata.php?evt=29NE&mode=json")
 same "race data of an event not finished: seconds" "public, max-age=1, s-maxage=2" "$(header_value Cache-Control "$resp")"
 resp=$(fetch "" "$RESULTS/overlaydata.php?evt=22BR&mode=json")
 same "race data of a finished event: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
 # em_andamento only marks the default event (the one a URL with no event
 # opens); it is not "running". The seed's 26BR has it and is finished.
-resp=$(fetch "" "$RESULTS/26BR/prova.php?id=26BR_GER")
+resp=$(fetch "" "$RESULTS/overlay.php?evt=26BR")
 same "the default event, finished: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
-resp=$(fetch "" "$RESULTS/")
-same "and so for a URL with no event, which opens it" "$FINISHED" "$(header_value Cache-Control "$resp")"
 
 echo
 echo "--- clean URLs: tracking tags and junk are redirected away ---"
-resp=$(fetch "" "$RESULTS/29NE/prova.php?fbclid=IwAR0abc&id=29NE_SPL&utm_source=x")
+resp=$(fetch "" "$RESULTS/29NE/overlay.php?fbclid=IwAR0abc&ovl=1&evt=29NE")
 same "301" 301 "$(status_of "$resp")"
-same "to the same page with only id" "/29NE/prova.php?id=29NE_SPL" "$(header_value Location "$resp")"
+same "to the same page with only its parameters, in its order" "/29NE/overlay.php?evt=29NE&ovl=1" "$(header_value Location "$resp")"
 same "and the redirect is cacheable" "$FINISHED" "$(header_value Cache-Control "$resp")"
 lacks "and sets no cookie" "Set-Cookie" "$(headers_of "$resp")"
-resp=$(fetch "" "$RESULTS/torneio.php?overlay=1&id=24SU_SPR")
-same "parameters in another order: 301" 301 "$(status_of "$resp")"
-same "to the page's order" "/torneio.php?id=24SU_SPR&overlay=1" "$(header_value Location "$resp")"
-resp=$(fetch "" "$RESULTS/?utm_campaign=baja")
-same "the index too" "/" "$(header_value Location "$resp")"
-resp=$(fetch "" "$RESULTS/29NE/prova.php?id=29NE_SPL")
+resp=$(fetch "" "$RESULTS/29NE/overlay.php?evt=29NE&ovl=1")
 same "the clean URL itself is not redirected" 200 "$(status_of "$resp")"
-resp=$(fetch "baja_staff=$STAFF; $(session_cookies "$SID_AUT")" "$RESULTS/29NE/prova.php?id=29NE_SPL&fbclid=x")
+resp=$(fetch "$JUDGE_AUT" "$RESULTS/29NE/overlay.php?fbclid=x")
 same "with the staff cookie the redirect still happens" 301 "$(status_of "$resp")"
 same "but is not cached" "$PRIVATE" "$(header_value Cache-Control "$resp")"
 
 echo
-echo "--- the judges' former URLs ---"
+echo "--- the judges' former URL ---"
 resp=$(fetch "" "$RESULTS/29NE/prova_juiz.php?id=29NE_SPL&x=1")
-same "prova_juiz.php: 301" 301 "$(status_of "$resp")"
-same "to prova.php, same id and event" "/29NE/prova.php?id=29NE_SPL" "$(header_value Location "$resp")"
+same "prova_juiz.php: to prova.php, same id and event" "302 /29NE/prova.php?id=29NE_SPL" "$(status_of "$resp") $(header_value Location "$resp")"
 same "not cached" "$PRIVATE" "$(header_value Cache-Control "$resp")"
-
-resp=$(fetch "$(session_cookies "$SID_JUI")" "$RESULTS/22BR/index_juiz.php")
-same "index_juiz.php: not cached" "$PRIVATE" "$(header_value Cache-Control "$resp")"
-contains "its menu links to prova.php" 'href="prova.php?id=' "$(body_of "$resp")"
-lacks "and never to prova_juiz.php" "prova_juiz.php" "$(body_of "$resp")"
-lacks "nor does the public menu" "prova_juiz.php" "$(body_of "$(fetch "" "$RESULTS/22BR/")")"
 
 echo
 echo "--- the staff cookie: set for judges only (juiz area, where login lands) ---"

@@ -8,6 +8,7 @@
 	import { browser } from '$app/env';
 	import AccountArea from '#lib/components/AccountArea.svelte';
 	import MenuAccount from '#lib/components/MenuAccount.svelte';
+	import PendingSaves from '#lib/screens/notas/PendingSaves.svelte';
 	import SessionDialog from '#lib/session/SessionDialog.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 	import SiteFrame from '#lib/site/SiteFrame.svelte';
@@ -27,9 +28,13 @@
 	});
 </script>
 
+<!-- What a phone needs to put the app on its Home Screen (static-baja/manifest.json). -->
+<svelte:head><link rel="manifest" href="/manifest.json" /></svelte:head>
+
 <SiteFrame {children}>
 	{#snippet account()}<AccountArea {currentAddress} />{/snippet}
 	{#snippet menuAccount(closeMenu: () => void)}<MenuAccount {closeMenu} />{/snippet}
 </SiteFrame>
 
 <SessionDialog />
+<PendingSaves />
