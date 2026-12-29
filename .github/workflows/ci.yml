@@ -219,7 +219,8 @@ jobs:
   results-snapshots:
     name: Results snapshots (baja-php)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # It takes 10 to 16 minutes, 5 to 10 of them in the volunteers' tests.
+    timeout-minutes: 30
     services:
       mysql:
         image: mysql:8.4
