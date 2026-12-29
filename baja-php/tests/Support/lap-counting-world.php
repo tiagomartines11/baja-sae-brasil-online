@@ -62,6 +62,7 @@ const CARS = 14;
 const COUNTERS = 3;
 const RACE_SO_FAR_MS = 45 * 60 * 1000;
 // Each world has a hundred of its own: 90100 is the config editor's, 90200 the teams'.
+// The volunteers' start at 900000 (seed-volunteers.php).
 const FIRST_REVIEW_FORUM_ID = 90300;
 
 $database = WritableTestDatabase::separatePdo();

@@ -21,6 +21,7 @@ final class Refused extends \RuntimeException
     public const NO_SUCH_CAR = 'no_such_car';
     public const NO_SUCH_QUEUE = 'no_such_queue';
     public const HAS_NUMBERS = 'has_numbers';
+    public const IN_USE = 'in_use';
 
     /** @param ?int $number the number it is about, so that the screen can say who changed it last */
     public function __construct(public readonly string $reason, string $message, public readonly ?int $number = null)

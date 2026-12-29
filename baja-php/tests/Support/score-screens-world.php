@@ -56,6 +56,8 @@ foreach (['OR1', 'OR2', 'OR3'] as $prova) {
 }
 
 const FIRST_FORUM_ID = 90000;
+// With config-screens-world.php's. The volunteers' accounts start at 900000 and must stay.
+const LAST_FORUM_ID = 90999;
 const LOGINS = 16;
 $copy = static function (string $table, array $change, string $where) use ($database): void {
     $columns = $database->query("SHOW COLUMNS FROM phpbb_baja.$table")->fetchAll(PDO::FETCH_COLUMN);
@@ -63,8 +65,8 @@ $copy = static function (string $table, array $change, string $where) use ($data
     $database->exec("INSERT INTO phpbb_baja.$table (`" . implode('`, `', $columns) . '`) SELECT ' . implode(', ', $values) . " FROM phpbb_baja.$table WHERE $where");
 };
 $model = (int)$world->one("SELECT user_id FROM phpbb_baja.phpbb_users WHERE username = 'juiz1'", []);
-$database->exec('DELETE FROM phpbb_baja.phpbb_users WHERE user_id > ' . FIRST_FORUM_ID);
-$database->exec('DELETE FROM phpbb_baja.phpbb_user_group WHERE user_id > ' . FIRST_FORUM_ID);
+$database->exec('DELETE FROM phpbb_baja.phpbb_users WHERE user_id > ' . FIRST_FORUM_ID . ' AND user_id <= ' . LAST_FORUM_ID);
+$database->exec('DELETE FROM phpbb_baja.phpbb_user_group WHERE user_id > ' . FIRST_FORUM_ID . ' AND user_id <= ' . LAST_FORUM_ID);
 $database->exec("DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username LIKE 'notas%'");
 $database->exec("DELETE FROM user WHERE username LIKE 'notas%'");
 for ($number = 1; $number <= LOGINS; $number++) {

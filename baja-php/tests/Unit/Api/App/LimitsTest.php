@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Unit\Api\App;
 
+use Baja\Api\App\ApiError;
 use Baja\Api\App\Limits;
 
 /**
@@ -81,6 +82,20 @@ final class LimitsTest extends AppApiTestCase
             $this->statusOf('POST', 1);
         }
         $this->assertSame(429, $this->statusOf('POST', 1));
+    }
+
+    /**
+     * A page of HR's list has fifty small photos. They have a count of their
+     * own: whoever turns many pages can still search and open somebody.
+     */
+    public function testPhotosDoNotUseUpReading(): void
+    {
+        for ($i = 0; $i < Limits::USER_PICTURES; $i++) {
+            $this->limits()->countCaller(self::volunteer(1), '192.0.2.1', saves: false, isPicture: true);
+        }
+        $this->assertSame(200, $this->statusOf('GET', 1));
+        $this->expectException(ApiError::class);
+        $this->limits()->countCaller(self::volunteer(1), '192.0.2.1', saves: false, isPicture: true);
     }
 
     /** People not logged in have no account to count by: those share the address's allowance. */

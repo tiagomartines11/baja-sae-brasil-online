@@ -45,6 +45,14 @@ export type School = components['schemas']['School'];
 export type SchoolValues = components['schemas']['SchoolValues'];
 export type Campus = components['schemas']['Campus'];
 export type CampusValues = components['schemas']['CampusValues'];
+export type EventCars = components['schemas']['EventCars'];
+export type EventCar = components['schemas']['EventCar'];
+export type EventCarPage = components['schemas']['EventCarPage'];
+export type CarHistoryLine = components['schemas']['CarHistoryLine'];
+export type CarTeam = components['schemas']['CarTeam'];
+export type FilledCar = components['schemas']['FilledCar'];
+export type NewCar = components['schemas']['NewCar'];
+export type CarSave = components['schemas']['CarSave'];
 export type TeamRegistryOutcome = components['schemas']['TeamRegistryOutcome'];
 
 export type SavingMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';

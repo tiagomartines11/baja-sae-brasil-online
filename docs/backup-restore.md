@@ -6,7 +6,7 @@ reading this at 2am during an event, start at
 
 What is backed up: the three databases (`baja_resultados`, `phpbb_baja`,
 `phpbb_formula`), each forum's attachments and uploaded avatars, the timer
-sounds generated on the server, the LGPD erasure log, and, once an event
+sounds generated on the server, volunteers' photos, the LGPD erasure log, and, once an event
 is finished, a frozen copy of its published results. What is not, and
 why, is in [What is not in the backups](#what-is-not-in-the-backups).
 
@@ -54,6 +54,7 @@ instead. `scripts/backup-run.sh` adds it by itself whenever `ENV` is not
 | Verify | 05:30 Tuesdays | host cron → `scripts/verify-run.sh` | `KUMA_PUSH_URL_VERIFY` |
 | Prune | daily | Google Apps Script | `KUMA_PUSH_URL_PRUNE` |
 | Notifications leave (not a backup: [notificacoes.md](notificacoes.md#when-the-monitor-alerts)) | about every minute | the `push-worker` container | `KUMA_PUSH_URL_PUSH` |
+| Volunteer e-mails leave (not a backup: [voluntarios.md](voluntarios.md#when-something-is-wrong)) | about every minute | the `email-worker` container | `KUMA_PUSH_URL_EMAIL` |
 | Secondary copy (optional) | whatever its operator chooses | outside the VPS, read-only account | a check that does not run on the same machine — see [Secondary copies](#secondary-copies) |
 
 Each nightly run produces **one artifact per database, one per file set,
@@ -68,6 +69,7 @@ daily/20261025T070000Z/
     phpbb_baja-files.tar.gz.age       phpbb_baja-files.tar.gz.age.sha256
     phpbb_formula-files.tar.gz.age    phpbb_formula-files.tar.gz.age.sha256
     baja-app-sons.tar.gz.age          baja-app-sons.tar.gz.age.sha256
+    baja-arquivos.tar.gz.age          baja-arquivos.tar.gz.age.sha256
     erasure-log.jsonl.age             erasure-log.jsonl.age.sha256
     manifest.json
 
@@ -85,6 +87,7 @@ one; every night's manifest names the copy that matches that night's
 |---|---|---|
 | `phpbb_baja-files`, `phpbb_formula-files` | `files/` (attachments) and `images/avatars/upload/` (avatars) | `/srv/baja/phpbb-<forum>/files`, `/srv/baja/phpbb-<forum>/avatars` |
 | `baja-app-sons` | `gerados/`, the timer sounds made by text to speech | `baja-php/juiz/sons/gerados/` in the checkout |
+| `baja-arquivos` | `fotos/`, volunteers' photos. Personal data | `/srv/baja/arquivos/fotos` |
 
 The run id is UTC (`T070000Z` is 04:00 in São Paulo).
 
@@ -350,6 +353,14 @@ tail -1 baja_resultados.sql        # must be: -- Dump completed on ...
 
 ### 4. Import
 
+**For `baja_resultados`, first stop the service that sends the volunteers'
+e-mails.** It looks at the queue every two seconds, and would at once send again
+what was waiting when the backup was made. Step 8 starts it again:
+
+```
+docker compose stop email-worker
+```
+
 **Importing an artifact DROPS the database it was taken from, then
 recreates it from the backup.** Everything in that database when you
 import, including whatever was written since the backup, is gone.
@@ -416,6 +427,11 @@ docker compose --profile tools run --rm -e MYSQL_ADMIN_USER=root -e MYSQL_ADMIN_
     erasure-log replay --database baja_resultados --confirm
 ```
 
+If the backup is older than a table the log names (`pessoa` came with
+BAJAAPP-119), the replay stops there with MySQL error 1146, and **the entries
+after it are not applied**. Run the migrations on the restored database, then
+replay again: repeating an erasure does no harm.
+
 For the phpBB databases the entries are marked `manual` and the script
 prints what to redo through the ACP rather than issuing SQL. That is
 deliberate: deleting a phpBB user touches upwards of twenty tables and
@@ -452,6 +468,34 @@ jq '.artifacts.baja_resultados.table_counts' manifest.json
 Then generate one certificate through the web UI. That exercises the query
 the whole system exists for, and it is the check that catches an import
 that succeeded and mangled every accented name.
+
+### 8. Volunteers: e-mails and dietary restrictions — **only for `baja_resultados`**
+
+The e-mail service has been stopped since step 4. **Before it starts again**,
+stop the e-mails that were waiting when the backup was made. Most have been sent
+since then, and would go out a second time:
+
+```sql
+UPDATE voluntario_email SET estado = 'incerto', erro = 'restauracao' WHERE estado IN ('pendente', 'enviando');
+```
+
+Then start it: `docker compose up -d --no-deps email-worker`.
+
+Who signed up, changed an answer or asked not to be invited after the backup
+has to do it again. Do not run the invitation command before telling HR this:
+the system no longer knows who was invited since the backup.
+
+What volunteers answered about their diet is **not in the dumps**, on purpose
+([why](#what-is-not-in-the-backups)). After a restore, everybody selected for a
+coming event shows as "not answered" again, including who had answered.
+**Nobody's old answer is lost silently, but the kitchen's list is empty**, so
+if an event is near:
+
+1. Tell HR at once. Any list for the kitchen made before the restore is still
+   good, and may be the only copy.
+2. People whose deadline has not passed get the next reminder by themselves,
+   unless the restored database already has that reminder as sent. For the
+   others, HR sets a new deadline, which has reminders of its own.
 
 ### Restore into a scratch database (to inspect or compare)
 
@@ -559,6 +603,26 @@ age -d -i /path/to/escrow.key baja-app-sons.tar.gz.age \
 
 (`gerados/` must stay writable by php-fpm; the baja-app entrypoint makes it
 so on its next start.)
+
+Volunteers' photos belong with `baja_resultados`, whose rows say which file is
+whose. Restore the database first, **from the same run**, and replay the
+erasures. Then:
+
+```
+sudo mkdir -p /srv/baja/arquivos
+age -d -i /path/to/escrow.key baja-arquivos.tar.gz.age \
+    | sudo tar -xzf - -C /srv/baja/arquivos --numeric-owner
+docker compose -f docker-compose.yml -f docker-compose.prod.yml restart baja-app
+docker compose -f docker-compose.yml -f docker-compose.prod.yml restart nginx
+docker compose exec baja-app php scripts/voluntarios-retencao.php
+```
+
+The last command only counts. `fotos_sem_dono` are files that no row points to:
+those of the people whose erasure you replayed, and of whoever changed their
+photo that night. **Expected: about as many as those.** With `--gravar` they are
+deleted, except the ones written in the last 24 hours, which wait for the next
+day. If it says `ATENÇÃO`, read
+[Photos](voluntarios.md#photos) before anything else.
 
 ## Restore the erasure log
 
@@ -894,6 +958,7 @@ the whole round trip this way; see [Acceptance tests](#acceptance-tests).
 | `baja_resultados` | 35 days | 24 months | indefinite |
 | `phpbb_baja`, `phpbb_formula` and their `-files` | 35 days | 6 months | not written |
 | `baja-app-sons`, `erasure-log` | 35 days | 24 months | not written |
+| `baja-arquivos` (photos) | 35 days | not written | not written |
 | `events/` | — | — | — (kept indefinitely, never pruned) |
 | `secrets/` (the `.env` copies) | — | — | — (kept indefinitely, never pruned) |
 
@@ -1106,6 +1171,7 @@ docker compose --profile tools run --rm erasure-log verify
 | Redis (`redis_data`) | Caches, rate-limit counters, phpBB session lookups, lap-count snapshots and notices: all rebuilt or expired by design. The `/buscar` backoff counters are keyed hashes of document numbers and must not outlive their minutes |
 | The rest of the `phpbb_*_html` volumes | Code, `ext/`, language packs come from the image; `cache/` regenerates; `config.php` is rendered from `.env` at boot and holds a database password; `store/` is phpBB's own scratch |
 | phpBB sessions, login attempts, search index tables | Excluded from the dumps: ephemeral or regenerable (see `backup_excluded_tables`) |
+| Volunteers' dietary restrictions (`voluntario_resposta_sigilosa`, what they kept for the next event, `voluntario_sigilosa_guardada`, and the kitchen's names for them, `voluntario_cozinha_nome`) | Health data that is deleted some days after each event; copies kept for years would undo that. The tables come back empty and people are asked again ([step 8](#8-volunteers-e-mails-and-dietary-restrictions--only-for-baja_resultados)) |
 | Lap-count snapshot files in the baja-app container's temp folder | A copy of what Redis holds, recomputed from the database |
 | Certificates (PDFs) | Generated on demand from `baja_resultados` |
 | `/etc/letsencrypt` | Re-issued by certbot on a new server |

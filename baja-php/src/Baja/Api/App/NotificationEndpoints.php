@@ -32,16 +32,23 @@ final class NotificationEndpoints
     private const NEW_DEVICES = 300;
     private const NEW_DEVICES_SECONDS = 600;
 
+    /**
+     * Of each request, a minute, from one internet address: a venue where
+     * hundreds of people turn notifications on at once has to fit.
+     */
+    private const PER_MINUTE = 600;
+
     /** "Enviar um teste para mim", per device. */
     private const TESTS_PER_MINUTE = 3;
 
     /** @return Endpoint[] */
     public static function all(): array
     {
+        $limit = static fn(string $name): StricterLimit => new StricterLimit("notifications-$name", perAccount: self::PER_MINUTE, perAddress: self::PER_MINUTE, seconds: 60);
         $device = static fn(string $action, \Closure $handler): Endpoint
-            => new Endpoint('POST', "/api/app/notifications/device/$action", Access::anyone(), $handler, usesLogin: false);
+            => new Endpoint('POST', "/api/app/notifications/device/$action", Access::anyone(), $handler, limit: $limit($action), withoutLogin: true);
         return [
-            new Endpoint('GET', '/api/app/notifications', Access::anyone(), self::page(...), query: ['evt' => [Query::EVENTO, false]], usesLogin: false),
+            new Endpoint('GET', '/api/app/notifications', Access::anyone(), self::page(...), query: ['evt' => [Query::EVENTO, false]], limit: $limit('page'), withoutLogin: true),
             $device('save', self::save(...)),
             $device('read', self::read(...)),
             $device('follow', self::follow(...)),

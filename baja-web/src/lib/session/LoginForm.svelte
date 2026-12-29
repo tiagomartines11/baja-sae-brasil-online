@@ -4,10 +4,20 @@
 	refused. Used by both pages: /entrar and /entrar/retorno.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { LoginMessage } from './loginMessages.ts';
 	import { session } from './session.svelte.ts';
 
-	let { message, intro }: { message: LoginMessage | null; intro: string } = $props();
+	let {
+		message,
+		intro,
+		children
+	}: {
+		message: LoginMessage | null;
+		intro: string;
+		/** Below the form: help for who came from a certain page. */
+		children?: Snippet;
+	} = $props();
 
 	const form = $derived(session.loginForm);
 	const isServerDown = $derived(session.status === 'unavailable');
@@ -52,6 +62,7 @@
 		<a href={form?.register_url}>Criar conta</a>
 	</p>
 </section>
+{@render children?.()}
 
 <style>
 	section {

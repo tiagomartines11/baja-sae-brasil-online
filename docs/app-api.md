@@ -68,10 +68,14 @@ judge area. `forumUserId` is the forum's id, not `user.user_id`.
   nothing to say), up to 1 MB.
 
 A visitor has no token, so nothing can be saved without logging in, not even on
-an `anyone()` endpoint. The exception is an endpoint made with `usesLogin: false`:
-it never knows who is calling and asks for no token; the other rules stay. Only
-the notifications of a device use it, which prove whose they are in another way
-([notificacoes.md](notificacoes.md#security)).
+an `anyone()` endpoint. The one exception is an endpoint marked
+`withoutLogin: true`: it never looks at who is logged in and asks for no token.
+What it may do is proved by a secret in the body: that of a link in an e-mail,
+which must work for who has no account ("stop inviting me"), or the address of a
+phone for its notifications ([notificacoes.md](notificacoes.md#security)).
+`Origin` must be present and ours, and a limit of its own is required. A `GET`
+may be marked too: it gives everybody the same answer. A test lists these
+endpoints by name, so a new one is a decision, not an accident.
 
 ### Loading, on a shared browser
 
@@ -84,10 +88,15 @@ yet. In the app, `session.get()` does all this.
 ### Limits
 
 Per minute, all in `Limits.php`: 300 reads and 120 saves per forum account,
-wherever the person is; 1200 per internet address for visitors, all together. A
+wherever the person is, and 1000 photos apart from them (`isPicture`: one page of
+a list has 50); 1200 per internet address for visitors, all together. A
 venue shares one internet address, so people are never counted by it, except
 for the ceiling of 3000, which exists to stop made-up sessions before each one
 costs a database lookup. While Redis is down nothing is limited.
+
+An endpoint that is worth abusing, such as one that sends an e-mail, has a
+stricter limit of its own, per hour: `limit: new StricterLimit('name',
+perAccount: 5, perAddress: 20)`.
 
 ## The endpoints of the login
 
@@ -126,6 +135,11 @@ with `?prog=BAJA`. A refused save is a normal answer (200, `outcome`) when
 somebody else saved first or a rule says no, and 422 with `fields` when what was
 typed is wrong. [equipes.md](equipes.md) has the rules.
 
+**`/api/app/cars` and `/car`** are the cars of one event, always with `?evt=26BR`,
+and answer a save in the same way. `POST cars` adds one or many, all or none; the
+problem of the fourth comes in `fields` as `3.number`. `can_manage_cars`, in
+`home`, says whether to show the way there.
+
 ## Scores
 
 **`GET` and `POST /api/app/scores`** are the score screens' two calls. A refused
@@ -150,6 +164,123 @@ A refused save is a normal answer (200): `result` says `refused`, `conflict` or
 **`/api/app/event/links`** gives and stores the links of an event's page, as one
 list. Its results are `saved`, `unchanged`, `conflict` and `refused`. The rules
 are in [evento.md](evento.md).
+
+## Meu perfil
+
+`Profile/`, for every forum account, volunteer or not. The rules are in
+`Baja\Perfil` ([voluntarios.md](voluntarios.md)).
+
+| Address, after `/api/app` | What for |
+|---|---|
+| `GET profile` | the page `/perfil`: who they are, and the cards they have |
+| `GET`, `PUT profile/card?card=` | one card; saves that card, and nothing else |
+| `GET profile/history/options`; `POST`, `PUT`, `DELETE profile/history` | what they did at Baja, one event at a time |
+| `POST profile/history/mistake`, `PUT profile/history/never` | "this is wrong", about one of ours; "Nunca participei" |
+| `POST`, `DELETE profile/email`, `POST profile/email/confirm` | another address: asks for its link, removes it, and what the link's page calls |
+| `DELETE profile/kept-answers` | the diet kept for the next event |
+
+- **The server says which cards and fields somebody has,** and why each is asked
+  (`fields`). Somebody who is not a volunteer has two cards, and nothing in the
+  answer says that there are others.
+- **Send only what changed,** with the `version` of the card that was read. When
+  that card changed meanwhile, the answer is 409 `out_of_date` and nothing is
+  saved. Other cards are never in the way.
+- `problems` is what is wrong or missing on file, by field. It is shown, and only
+  a required field stops its own card from being saved.
+- The errors of a save are by field too; inside a list, `items.1.year`.
+- `CardView.php` is the one place that knows the names on both sides: English
+  here, Portuguese in the services.
+
+## Volunteers
+
+`Volunteer/`, on the services of [voluntarios.md](voluntarios.md). Any forum
+account may call them; none needs a permission.
+
+| Address, after `/api/app` | What for |
+|---|---|
+| `GET volunteer` | the page `/voluntarios`: what is open, where the person stands |
+| `POST volunteer/arrive`, `start`, `ask-link`, `read-link`, `use-link` | which person this account is |
+| `GET volunteer/registration` | becoming a volunteer: where they stand, what is missing from the profile, the cards |
+| `POST volunteer/registration` | saves these cards and asks HR, all of it or nothing. Its errors have the card first: `contact.phone` |
+| `volunteer/signup?event=` | the sign-up: `GET`, `PUT …/draft`, `POST`. `missing` and `cards` are what the profile needs first; save them with `profile/card` |
+| `POST volunteer/signup/withdraw` | leaves one part of an event, or all |
+| `POST volunteer/stop` | "stop inviting me", without a login |
+
+- **The person is worked out from who is logged in.** No endpoint takes the
+  number of a person or of a sign-up, so nobody can ask for somebody else's.
+- **Only what the person may know is in an answer.** Before HR publishes a
+  result, the state is `inscrito`, and nothing hints at another one.
+- 409 `unknown_person` means we do not know yet who the account is: the app goes
+  to `/voluntarios`, which asks.
+- **Before the program is ready nobody may register.** `GET volunteer` has
+  `registration_open: false`, and `POST volunteer/start`, `GET volunteer/registration`
+  and `GET profile` answer 409 `registration_closed`. The pages say that
+  registration has not opened, with nothing to press or fill in.
+- **An event may have two sign-ups**, one for people with a finished degree and
+  one for people without. `GET volunteer` gives each person only theirs. When we
+  do not know their education, `me.education` has the card to ask it with. By its
+  address, a sign-up for others answers with `not_for_them`, in words, and no
+  `form`.
+- **`teams` in `POST volunteer/signup`** is `null` for "Continua igual". Leaving it
+  out is an error: nobody may assume that nothing changed.
+- **Drafts:** each save sends the `revision` it started from. When another device
+  saved meanwhile, the answer is 409 `out_of_date` and nothing changes. An answer
+  that never goes back to the page (a CPF, a diet) is listed in `kept`; send
+  `{"manter": true}` to keep it, because leaving it out erases it.
+- The program comes from the site (`SitePrograma::doPedido()`), never from the
+  address's parameters.
+
+### HR's
+
+`Hr/`, all under `/api/app/manage/volunteers`. All but `programs` need
+`?prog=BAJA`, the program in which the permission is checked.
+
+| Address | Permission `voluntario.…` | What for |
+|---|---|---|
+| `GET programs` | none | which programs, and what this user may do in each |
+| `POST registrations`, `GET registration?id=` | `manage` | the list, and one with its person |
+| `POST registration/ask`, `approve`, `refuse`, `reopen`; `POST registrations/approve` | `approve` | the decision |
+| `POST registration/check-identity` | `manage` | a document was compared with the record |
+| `POST registration/check-name` | `approve` | the name changed after the identity check: does the check still hold? |
+| `POST registration/mistake-is-right` | `manage` | the person says a line of the history is wrong, and it is right |
+| `POST registration/find-account`, `connect-account`, `disconnect-account` | `approve` | the person's forum account: whoever has it reads their "Meu perfil" |
+| `POST registration/read-cpf` | `read_cpf` | the full CPF |
+| `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
+| `POST relations/clear`, `registration/evaluate-relation`; `GET relations/activities` | `approve` | what HR decides about a relation with a team |
+| `GET events`, `event?event=`, `event/totals?event=` | `manage` | the events with a sign-up; how one is going; people per day and rank |
+| `POST event/signups`, `event/signups/export` | `manage` | who signed up, and the same list as a spreadsheet |
+| `POST event/audience`; `GET event/exceptions?event=`, `POST event/exceptions/add`, `remove` | `manage` | who the event is for; who HR let in from another audience |
+| `GET duplicates`, `duplicate?pair=` | `manage` | records that may be one person, and two of them side by side |
+| `POST duplicate/decide` | `approve` | the same person, or two people |
+
+- **The permission is not enough.** `HrArea::registration()` checks that the
+  registration is of that program, and `acesso->exigir()` that this user may see
+  the person. No, and "does not exist", are the same answer: 403 `forbidden`.
+- **A list is a `POST`,** because a name or an e-mail typed in the search would
+  stay in the server's log if it were in the address.
+- **A decision sends what was on the screen** (`seen`). When a colleague, or the
+  volunteer, changed it meanwhile, the answer is 409 `out_of_date` and nothing
+  happens.
+- **What is missing or wrong in a profile** comes with each registration
+  (`missing`, `wrong`), and `attention` in the list's filter finds them: `phone`,
+  `email`, `name` (changed after the identity check), `history` (a mistake
+  pointed out). HR sees it; only the person corrects their profile.
+- **Reading something restricted needs a `purpose`,** which is written down with
+  who read it and when, and has a stricter limit.
+- **The spreadsheet has what the list shows,** and never a CPF or a diet. E-mail
+  and telephone come only when asked for (`with_contacts`). Before the file is
+  sent, `pessoa_acesso_restrito` gets a row for each person in it: who
+  downloaded, when and of which event. A text that a spreadsheet program would run as a formula gets a `'` before it.
+- **Relations with teams:** people answer in their own words, and every answer
+  waits for HR, a "Não" too: nothing reads the text by itself. A decision names
+  the answer that was read (`relation`), so a newer one is never decided about
+  unread. "Approve several" skips whoever waits (`to_check`), and the volunteer's
+  endpoints never mention the evaluation.
+- **A pair of records has no program:** the user must be allowed to see both
+  people, and to decide about both. Of other pairs only the number is given.
+- `WhoMayTest` tries every one of these as somebody without the permission, with
+  it in another program, and about a person of another program. A new endpoint
+  makes it fail until its request is added there.
 
 ## How to add an endpoint
 

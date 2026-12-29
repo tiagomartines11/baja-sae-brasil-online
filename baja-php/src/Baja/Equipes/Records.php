@@ -104,12 +104,13 @@ final class Records
         foreach ($kind->columns() as $field => $column) {
             $value = $row[$column];
             $fields[$field] = match ($field) {
-                'active' => (bool) $value,
+                'active', 'present', 'disqualified' => (bool) $value,
                 'school_id', 'campus_id' => (int) $value,
-                'founded' => $value === null ? null : (int) $value,
+                'founded', 'team_id' => $value === null ? null : (int) $value,
                 // Always every network, in our order: MySQL keeps an order of its own.
                 'social' => array_merge(array_fill_keys(Fields::NETWORKS, null), array_intersect_key(json_decode($value ?? '{}', true, flags: JSON_THROW_ON_ERROR), array_flip(Fields::NETWORKS))),
-                default => $value,
+                // The old pages stored an empty text where nothing was typed.
+                default => $kind === Kind::CAR && $value === '' ? null : $value,
             };
         }
         return $fields;

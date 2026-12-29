@@ -86,8 +86,9 @@ test('the links to the other sites stay on this domain', async ({ page, site }) 
 });
 
 test('the bar fits in every window, also the narrowest', async ({ page, site, isMobile }) => {
-	// 320px is the narrowest phone. From 720px up the sections are in the bar,
-	// so that is where it is fullest. The widths after it are where it stops
+	// 320px is the narrowest phone. The sections are in the bar from 720px up,
+	// or from 840px on a site with an account in it (Baja), so that is where
+	// it is fullest. The widths after it are where it stops
 	// being tight. A bar that does not fit makes the whole page slide sideways.
 	for (const width of isMobile ? [320, 360, 412] : [720, 768, 840, 1024]) {
 		await resizeWindow(page, width);

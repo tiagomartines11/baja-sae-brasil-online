@@ -14,18 +14,22 @@ final class AddressesTest extends AppHttpTestCase
     /**
      * Every address with every method, logged in or not: refused or not, it is
      * JSON. New endpoints are included by themselves. Each address only once,
-     * though several endpoints may share it: juiz1 may only save 120 times a
-     * minute (Limits), and the tests after this one need some of them.
+     * though several endpoints may share it.
+     *
+     * "Too many requests" (429) is not accepted: it would say nothing about the
+     * endpoint itself.
      */
     public function testNoEndpointEverAnswersHtml(): void
     {
         $visitor = new \Baja\Tests\Auth\Http\Browser();
         $this->logInToTheApp($this->browser, 'juiz1');
-        foreach (array_unique(array_column(Endpoints::all(), 'path')) as $address) {
+        foreach (array_unique(array_column(Endpoints::all(), 'path')) as $path) {
+            self::forgetRequestCounts(); // or the last ones would only answer "too many requests"
             foreach (['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
                 foreach ([$visitor, $this->browser] as $browser) {
-                    $this->api($browser, $method, $address);
-                    $this->api($browser, $method, $address . '?nada=1');
+                    foreach ([$path, "$path?nada=1"] as $address) {
+                        $this->assertNotSame(429, $this->api($browser, $method, $address)['status'], "$method $address");
+                    }
                 }
             }
         }

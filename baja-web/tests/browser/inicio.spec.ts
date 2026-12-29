@@ -7,6 +7,7 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { barPlaces, expect, expectBarFits, expectLoggedInAs, fillLogin, logIn, resizeWindow, test } from './fixtures';
+import { accountOf } from './volunteers';
 
 /*
  * Somebody who is not logged in.
@@ -128,6 +129,24 @@ test('a judge sees the links of their roles, and a link opens', async ({ page })
 	await expect(page.locator('body')).toContainText('Voltar');
 });
 
+/*
+ * The volunteers' side has roles too: HR, whoever leads an activity, and the
+ * kitchen, which reads one list and nothing else. Each finds their own pages
+ * here, beside the links of the event's roles, and nobody else's.
+ */
+for (const { who, sees, not } of [
+	{ who: 'rh', sees: ['Gestão de voluntários', 'Lista da cozinha'], not: ['Atividades que lidero'] },
+	{ who: 'lider', sees: ['Atividades que lidero'], not: ['Gestão de voluntários', 'Lista da cozinha'] },
+	{ who: 'bufe', sees: ['Lista da cozinha'], not: ['Gestão de voluntários', 'Atividades que lidero'] }
+]) {
+	test(`the volunteers' pages, for the account "${who}"`, async ({ page }, info) => {
+		await logIn(page, accountOf(who, info));
+		const link = (name: string) => page.getByRole('main').getByRole('link', { name, exact: true });
+		for (const name of sees) await expect(link(name)).toBeVisible();
+		for (const name of not) await expect(link(name)).toHaveCount(0);
+	});
+}
+
 test('the event menu changes the event and the address', async ({ page }) => {
 	await logIn(page, 'superadmin');
 	const { event, events } = await (await page.request.get('/api/app/home')).json();
@@ -149,6 +168,20 @@ test('somebody without roles reads that there is nothing yet, not that something
 	await expect(page.locator('main')).toContainText('Por enquanto não há nada aqui para você');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+/*
+ * The caterer has one permission, and who leads an activity has another. Both
+ * read "não há nada aqui para você" here, although each has a page.
+ */
+for (const [who, name, heading] of [['bufe', 'Lista da cozinha', 'Lista da cozinha'], ['lider', 'Atividades que lidero', 'Atividades que lidero']]) {
+	test(`somebody with a small role finds their page: ${name}`, async ({ page }, info) => {
+		await logIn(page, accountOf(who, info));
+		const main = page.locator('main');
+		await expect(main).not.toContainText('não há nada aqui para você');
+		await main.getByRole('link', { name, exact: true }).click();
+		await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+	});
+}
 
 test('an event without permission says so and offers the way back', async ({ page }) => {
 	await logIn(page, 'juiz1');
@@ -187,20 +220,25 @@ test('in the narrowest window, the bar fits and does not move when the name arri
 	// here, then needs room beside links that already fill the bar. It must be
 	// cut short instead of pushing them: somebody may be about to press one.
 	await logIn(page, 'orientador1');
-	await resizeWindow(page, isMobile ? 320 : 720);
 	await page.route('**/api/app/**', async (route) => {
 		await new Promise((done) => setTimeout(done, 700));
 		await route.continue();
 	});
-	await page.goto('/');
-	await expect(page.getByRole('status', { name: 'Carregando' })).toBeVisible();
-	const before = await barPlaces(page);
-	await expectLoggedInAs(page, 'orientador1');
-	await expectBarFits(page);
-	expect(await barPlaces(page)).toEqual(before);
-	// "Sair" is in the bar on a computer; it must not be pushed out of its box.
-	const cutOff = await page.locator('.bar .bar-end > .account').evaluate((box) => box.scrollWidth - box.clientWidth);
-	expect(cutOff).toBe(0);
+	// Beside an account the sections are in the bar from 840px up: that is
+	// where it is fullest. One pixel less, and they are only in the menu.
+	for (const { width, sections } of isMobile ? [{ width: 320, sections: 0 }] : [{ width: 720, sections: 0 }, { width: 839, sections: 0 }, { width: 840, sections: 5 }, { width: 904, sections: 5 }]) {
+		await resizeWindow(page, width);
+		await page.goto('/');
+		await expect(page.getByRole('status', { name: 'Carregando' })).toBeVisible();
+		await expect(page.locator('.bar-inner > .sections a:visible')).toHaveCount(sections);
+		const before = await barPlaces(page);
+		await expectLoggedInAs(page, 'orientador1');
+		await expectBarFits(page);
+		expect(await barPlaces(page)).toEqual(before);
+		// "Sair" is in the bar on a computer; it must not be pushed out of its box.
+		const cutOff = await page.locator('.bar .bar-end > .account').evaluate((box) => box.scrollWidth - box.clientWidth);
+		expect(cutOff).toBe(0);
+	}
 });
 
 for (const username of ['juiz1', 'orientador1']) {

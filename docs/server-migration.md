@@ -147,7 +147,8 @@ sudo mkdir -p /srv/baja/mysql \
 	/srv/baja/phpbb-baja/files \
 	/srv/baja/phpbb-baja/avatars \
 	/srv/baja/phpbb-formula/files \
-	/srv/baja/phpbb-formula/avatars
+	/srv/baja/phpbb-formula/avatars \
+	/srv/baja/arquivos
 ```
 
 13. Instalar Tailscale para acesso remoto seguro
