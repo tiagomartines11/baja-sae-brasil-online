@@ -130,14 +130,21 @@ test.describe('the event being put together', () => {
 		const later = (day: string) => new Date(Date.parse(`${day}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
 		const [from, to] = [later(await first.inputValue()), later(await last.inputValue())];
 
+		// A press first, as a person does. fill() alone is no press, and the digits inside
+		// the field change their width with the date: to the browser, a move by itself.
+		const type = async (field: typeof first, day: string) => {
+			await field.click({ position: { x: 20, y: 20 } });
+			await field.fill(day);
+		};
+
 		// The first day after the last. It is said here, and nothing is sent.
-		await first.fill(to);
-		await last.fill(from);
+		await type(first, to);
+		await type(last, from);
 		await page.getByRole('button', { name: 'Ver o que isto muda' }).click();
 		await expect(page.getByRole('alert')).toContainText('o último dia é antes do primeiro');
 
-		await first.fill(from);
-		await last.fill(to);
+		await type(first, from);
+		await type(last, to);
 		await page.getByRole('button', { name: 'Ver o que isto muda' }).click();
 		const dialog = page.getByRole('dialog', { name: 'O que isto muda' });
 		await expect(dialog).toContainText('demanda');
