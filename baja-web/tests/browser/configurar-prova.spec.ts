@@ -347,3 +347,42 @@ test('the type of the prova, with a way to its line', async ({ page }, info) => 
 	await expect(text(page)).toBeFocused();
 	expect(await text(page).evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd))).toContain('"type": "rolling"');
 });
+
+/*
+ * In a "rolling" prova (penalties, say) each thing a judge sends is one more
+ * line for the car. The test only changes the text in the editor; nothing is
+ * saved.
+ */
+test('a prova where each car has a list: what is typed counts as one more', async ({ page }, info) => {
+	await openProva(page, info, 14);
+	const now = JSON.parse(await textNow(page));
+	await text(page).fill(JSON.stringify({ ...now, type: 'rolling', vars: { N: 'COUNT($entries)' }, min_max: {}, pontos: { PTS: '0 - 5 * $N' } }));
+	await see(page, 'Tela do juiz');
+	await expect(page.getByRole('group', { name: 'Tela do juiz' })).toContainText('O que você digitar aqui conta como mais um.');
+	await judge(page).getByLabel('Tempo [s]').fill('7');
+	await see(page, 'Conta');
+	// The score the car already had, from before the change, is the first of its list.
+	await expect(steps(page)).toContainText('N = 2');
+	await expect(steps(page)).toContainText('PTS = -10');
+});
+
+test('somebody who configures one event opens no prova of another', async ({ page }, info) => {
+	await logIn(page, admin(info));
+	for (const where of ['/configurar?evt=26BR&tipo=prova&id=AVF', '/configurar?evt=26BR&tipo=prova&novo=1']) {
+		await page.goto(where);
+		await expect(page.locator('.notice')).toContainText('Não há nada aqui para você');
+		await expect(page.getByLabel('Texto da configuração (JSON)')).toHaveCount(0);
+	}
+});
+
+/* In a lap counting prova the computer counts, and the judge types only the rest. Prova LAP is only looked at here. */
+test('a lap counting prova', async ({ page }, info) => {
+	await logIn(page, admin(info));
+	await page.goto(`/configurar?evt=${EVENT}&tipo=prova&id=LAP`);
+	await expect(page.getByText('Tipo: contagem de voltas')).toBeVisible();
+	await expect(fields(page)).toContainText('VOLTAS');
+	await expect(judge(page).getByText('Desclassificado')).toBeVisible();
+	await see(page, 'Fórmulas');
+	await expect(formula(page)).not.toHaveValue('');
+	await expect(formulaStatus(page)).not.toHaveText('Conferindo…');
+});

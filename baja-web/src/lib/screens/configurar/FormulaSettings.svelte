@@ -146,7 +146,7 @@
 	<h4>Funções</h4>
 	<div class="chips">
 		{#each FUNCTIONS as [what, help] (what)}
-			<button type="button" onclick={() => input?.insert(what)}><span class="words">{help}</span> <code class="under">{what.replace('|', what.startsWith('|') ? '…' : '')}</code></button>
+			<button type="button" onclick={() => input?.insert(what)}><span class="words">{help}</span> <code class="under">{what.replace('|', '…')}</code></button>
 		{/each}
 	</div>
 	{#each names as group (group.title)}
