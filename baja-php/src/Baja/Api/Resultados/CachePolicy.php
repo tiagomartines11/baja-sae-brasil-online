@@ -25,6 +25,8 @@ use Baja\Model\Evento;
  *                    already are
  *   event finished   300: nothing changes any more, except a late
  *                    correction, which then shows within five minutes
+ *   permanent teams  TEAMS_SECONDS (300): the registry changes a few times a
+ *                    year, and nobody is waiting for it
  *
  * "Finished" is evento.finalizado and nothing else; every event that does
  * not have it counts as running. (evento.em_andamento only marks the site's
@@ -41,6 +43,7 @@ final class CachePolicy
     public const QUEUE_SECONDS = 2;
     public const EVENT_RUNNING_SECONDS = 5;
     public const EVENT_FINISHED_SECONDS = 300;
+    public const TEAMS_SECONDS = 300;
 
     /** For data that changes when judges save: everything but the live race. */
     public static function forEvent(Evento $evento): int

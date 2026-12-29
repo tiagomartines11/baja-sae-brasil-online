@@ -20,7 +20,8 @@ export const site: SiteSettings = {
 		{ label: 'Evento', address: '/evento' },
 		{ label: 'Filas', address: '/filas' },
 		{ label: 'Notificações', address: '/notificacoes' },
-		{ label: 'Relógio Oficial', address: '/relogio' }
+		{ label: 'Relógio Oficial', address: '/relogio' },
+		{ label: 'Equipes', address: '/equipes' }
 	],
 	productionDomain: 'bajasaebrasil.net',
 

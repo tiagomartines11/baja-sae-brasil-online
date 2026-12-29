@@ -22,6 +22,13 @@ declare(strict_types=1);
  *   event 13C1, 13C2   car 1 with a score, and 12, 13 and 14 with nothing
  *   event 13M1, 13M2   to add many: cars 1, without a team, and 30 of "Baja Sozinha"
  *   event 13F1, 13F2   finished, with car 1
+ * And the public pages (tests/browser/equipes-publicas.spec.ts), in events
+ * everybody sees. What changes no result: only links are added to their cars.
+ *
+ *   "Baja Pública"         cars 1 and 2 of 26BR, and 1 of 98BT
+ *   "Fórmula Pública"      cars 1 and 2 of 98FO, and 1 of 98FT
+ *   "Baja do Exterior", "Fórmula do Exterior"   inactive; car 2 of 98BT, of 98FT
+ *
  *   carros1, carros2   manage the program BAJA
  *   carros3, carros4   manage only the event 13C1, and only 13C2
  */
@@ -45,6 +52,7 @@ $database = WritableTestDatabase::separatePdo();
 // What the last run made. Its schools all have the same beginning.
 $database->exec("DELETE FROM evento WHERE evento_id IN ('13EP', '13B0', '13C1', '13C2', '13M1', '13M2', '13F1', '13F2')");
 $database->exec("DELETE FROM equipe_historico WHERE tipo = 'carro' AND registro_id REGEXP '^13(B0|[CMF][12])/'"); // these cars are new ones
+$database->exec("UPDATE equipe e JOIN equipe_permanente t USING (equipe_permanente_id) JOIN campus USING (campus_id) JOIN instituicao i USING (instituicao_id) SET e.equipe_permanente_id = NULL WHERE i.nome LIKE 'Escola Teste %'");
 $database->exec("DELETE t FROM equipe_permanente t JOIN campus USING (campus_id) JOIN instituicao i USING (instituicao_id) WHERE i.nome LIKE 'Escola Teste %'");
 $database->exec("DELETE c FROM campus c JOIN instituicao i USING (instituicao_id) WHERE i.nome LIKE 'Escola Teste %'");
 $database->exec("DELETE FROM instituicao WHERE nome LIKE 'Escola Teste %'");
@@ -97,6 +105,19 @@ foreach ($worlds as [$id, $year, $isFinished, $itsCars]) {
 foreach (['13C1', '13C2'] as $id) {
     $database->exec("INSERT INTO prova (evento_id, prova_id, nome, params) VALUES ('$id', 'ZZN', 'Prova Inventada', '{\"inputs\": [{\"code\": \"NOTA\", \"name\": \"Nota\", \"type\": \"number\"}]}')");
     $database->exec("INSERT INTO input (evento_id, prova_id, equipe_id, dados) VALUES ('$id', 'ZZN', 1, '{\"NOTA\": 7}')");
+}
+
+// The public pages. A school with two campuses, and one of another country.
+$public = Schools::create($school('Escola Teste Pública'), $campus('Vila Pública'), $by);
+Schools::addCampus($public, $campus('Vila Distante'), $by);
+$public = $firstCampus($public);
+$abroad = $firstCampus(Schools::create($school('Escola Teste do Exterior'), ['state' => null, 'country' => 'AR'] + $campus('Córdoba'), $by));
+foreach (['BAJA' => ['Baja', '26BR', '98BT'], 'FORMULA' => ['Fórmula', '98FO', '98FT']] as $program => [$word, $event1, $event2]) {
+    $known = Teams::create($program, ['founded' => 1995, 'text' => "Uma equipe inventada.\nEsta é a segunda linha.", 'site' => 'https://example.org/equipe', 'social' => ['instagram' => 'https://example.org/instagram']] + $team($public, "$word Pública"), $by);
+    $foreign = Teams::create($program, ['active' => false] + $team($abroad, "$word do Exterior"), $by);
+    foreach ([[$event1, 1, $known], [$event1, 2, $known], [$event2, 1, $known], [$event2, 2, $foreign]] as [$id, $number, $itsTeam]) {
+        CarLinks::change($program, $id, $number, null, $itsTeam, 'teste');
+    }
 }
 
 // The forum logins: copies of the judge notas1, which score-screens-world.php makes.

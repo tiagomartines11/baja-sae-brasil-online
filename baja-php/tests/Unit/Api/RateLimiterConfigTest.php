@@ -46,6 +46,8 @@ final class RateLimiterConfigTest extends TestCase
         $this->assertSame(['resultados:resultado', 120, 60], self::bucketOf('/api/resultados/resultado.php'));
         $this->assertSame(['resultados:corrida', 120, 60], self::bucketOf('/api/resultados/corrida.php'));
         $this->assertSame(['resultados:torneio', 120, 60], self::bucketOf('/api/resultados/torneio.php'));
+        $this->assertSame(['resultados:equipespermanentes', 120, 60], self::bucketOf('/api/resultados/equipespermanentes.php'));
+        $this->assertSame(['resultados:equipepermanente', 120, 60], self::bucketOf('/api/resultados/equipepermanente.php'));
     }
 
     /**

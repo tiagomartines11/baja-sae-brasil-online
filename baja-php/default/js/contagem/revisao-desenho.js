@@ -190,19 +190,29 @@ export function criarDesenho(ganchos) {
       desenharDetalheDeCarro(pagina.detalhe, { ...contexto, carro });
     } else if (tela.selecao?.tipo === 'alerta') {
       // Somebody (or a late upload) made the flag go away while it was open.
+      // Remembered: this is drawn again as soon as the live timeline loads,
+      // and the reviewer must still find out what happened to their flag.
       tela.selecao = null;
       tela.janela = null;
-      substituir(pagina.detalhe, el('p', { class: 'vazio' }, 'Este alerta não existe mais: foi resolvido. Escolha outro na fila.'));
+      tela.entradaSelecionadaId = null;
+      tela.alertaSumiu = true;
+      desenharNadaAberto();
     } else if (encontrarEntrada(tela.janela, tela.entradaSelecionadaId)) {
       // A chip clicked on the live timeline, with nothing else open.
       desenharDetalheDeEntrada(pagina.detalhe, contexto);
     } else {
-      substituir(pagina.detalhe, el('p', { class: 'vazio' }, 'Escolha um alerta na fila, um carro na tabela ou um registro na linha do tempo.'));
+      desenharNadaAberto();
     }
     desenhado.detalhe = chaveDoDetalhe();
     parado.detalhe = { escolha: escolhaAberta(), conteudo: conteudoAberto() };
     tela.decidiu = false;
     desenharRodape();
+  }
+
+  function desenharNadaAberto() {
+    substituir(pagina.detalhe, el('p', { class: 'vazio' }, tela.alertaSumiu
+      ? 'Este alerta não existe mais: foi resolvido. Escolha outro na fila.'
+      : 'Escolha um alerta na fila, um carro na tabela ou um registro na linha do tempo.'));
   }
 
   // What the reviewer opened, by their own taps.

@@ -269,8 +269,16 @@ test('another reviewer decides the open flag', async ({ page, browser }, info) =
 	await theirs.click();
 	await expect(otherPage.locator('#aviso-mensagem')).toContainText('Decisão registrada');
 
+	// What happened is still said once the timeline has loaded and more cars
+	// have passed: the reviewer may have been looking elsewhere.
+	const staysGone = async () => {
+		const panel = page.locator('#painel-detalhe');
+		await expect(panel).toContainText('Este alerta não existe mais', { timeout: 15000 });
+		await raceGoesOn(page, info, race, [1, 5], 7);
+		expect(await panel.textContent()).toContain('Este alerta não existe mais');
+	};
 	if (!isPhone(info)) {
-		await expect(page.locator('#painel-detalhe')).toContainText('Este alerta não existe mais', { timeout: 15000 });
+		await staysGone();
 		await other.close();
 		return;
 	}
@@ -282,7 +290,7 @@ test('another reviewer decides the open flag', async ({ page, browser }, info) =
 	await picture(page, info, 'detalhe-resolvido');
 	// In the queue it stays in its place, in grey; asking for the list takes it out.
 	await line.getByRole('button', { name: 'Atualizar' }).click();
-	await expect(page.locator('#painel-detalhe')).toContainText('Este alerta não existe mais');
+	await staysGone();
 
 	await tab(page, 'Alertas').click();
 	const second = otherPage.locator('#fila-abertos .item-fila', { hasText: 'carro 10' });

@@ -53,7 +53,7 @@ class RateLimiter
     public const WINDOW_RESULTADOS = 60;
 
     /** @var string[] The endpoints of the public results API, which each have their own bucket. */
-    public const RESULTADOS_ENDPOINTS = ['eventos', 'evento', 'equipes', 'resultado', 'corrida', 'torneio', 'fila', 'filas'];
+    public const RESULTADOS_ENDPOINTS = ['eventos', 'evento', 'equipes', 'resultado', 'corrida', 'torneio', 'fila', 'filas', 'equipespermanentes', 'equipepermanente'];
 
     /**
      * A queue (fila.php). At an event the teams' phones are all behind the

@@ -118,6 +118,7 @@ function carregarJanela() {
 // desenharTudo() runs, from what it already has where it can.
 function selecionar(selecao) {
   tela.selecao = selecao;
+  tela.alertaSumiu = false;
   tela.janela = null;
   tela.erroDaJanela = false;
   tela.entradaSelecionadaId = null;
@@ -132,6 +133,7 @@ function selecionar(selecao) {
 
 function fecharSelecao() {
   tela.selecao = null;
+  tela.alertaSumiu = false;
   tela.janela = null;
   tela.entradaSelecionadaId = null;
   tela.modoManual = false;
@@ -143,6 +145,7 @@ function fecharSelecao() {
 // is on the Detalhe tab.
 function escolherEntrada(id) {
   tela.entradaSelecionadaId = tela.entradaSelecionadaId === id ? null : id;
+  tela.alertaSumiu = false;
   desenharTudo();
   if (tela.entradaSelecionadaId !== null) {
     mostrarAba('alerta');

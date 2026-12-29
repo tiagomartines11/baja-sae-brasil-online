@@ -38,6 +38,9 @@ final class Query
     /** A queue's number inside its event: 2. Never "02": one address for each answer. */
     public const FILA = '/^[1-9][0-9]{0,3}$/';
 
+    /** A permanent team's id: 12. Never "012", as above. */
+    public const EQUIPE_PERMANENTE = '/^[1-9][0-9]{0,8}$/';
+
     /** A switch: present as "=1", or absent. "display=0" is refused. */
     public const FLAG = '/^1$/';
 

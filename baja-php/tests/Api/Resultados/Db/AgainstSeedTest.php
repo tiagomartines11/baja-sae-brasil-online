@@ -417,7 +417,7 @@ final class AgainstSeedTest extends TestCase
 
         $this->assertNotEmpty($teams);
         foreach ($teams as $team) {
-            $this->assertSame(['number', 'name', 'short_name', 'school', 'school_short', 'city', 'state', 'disqualified'], array_keys($team));
+            $this->assertSame(['number', 'name', 'short_name', 'school', 'school_short', 'city', 'state', 'disqualified', 'permanent_team_id'], array_keys($team));
         }
         $numbers = array_column($teams, 'number');
         $sorted = $numbers;
