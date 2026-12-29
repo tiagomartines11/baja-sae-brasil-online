@@ -10,10 +10,13 @@
 	import { session } from '#lib/session/session.svelte.ts';
 
 	let {
-		currentAddress
+		currentAddress,
+		logOut
 	}: {
 		/** Path and "?..." of the page being shown, to come back to after the login. */
 		currentAddress: string;
+		/** The layout's: it warns first when something was not sent yet. */
+		logOut: () => void;
 	} = $props();
 </script>
 
@@ -23,7 +26,7 @@
 		<button type="button" class="entry" onclick={() => (session.isDialogOpen = true)}>Entrar</button>
 	{:else if session.status === 'loggedIn'}
 		<a class="name" href="/perfil" title="Meu perfil">{session.user?.username}</a>
-		<button type="button" class="entry log-out" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>
+		<button type="button" class="entry log-out" disabled={session.isLoggingOut} onclick={logOut}>Sair</button>
 	{:else if session.status !== 'loading'}
 		<a class="entry" href={loginAddress(currentAddress)}>Entrar</a>
 	{/if}

@@ -45,19 +45,22 @@ final class OrientacoesAtividade
     /**
      * The activities this user may write in, in the order of the round's tree.
      *
-     * @return list<array{atividade_id: int, nome: string, parent_id: ?int, nivel: int, whatsapp: ?string, nota: ?string, vale: array{whatsapp: ?string, nota: ?string}}>
-     *         whatsapp, nota: its own. vale: what its people read, which may come from an activity above
+     * @return list<array{atividade_id: int, nome: string, parent_id: ?int, nivel: int, whatsapp: ?string, nota: ?string, vale: array{whatsapp: ?string, nota: ?string}, vem_de: array{whatsapp: ?string, nota: ?string}}>
+     *         whatsapp, nota: its own. vale: what its people read, which may come from an activity above. vem_de: the name of that activity; null when it is its own, or there is none
      * @throws Recusado SEM_PERMISSAO, also when there is no such round
      */
     public function listar(int $rodadaId, User $leitor): array
     {
         $atividades = $this->demandas->opcoes($rodadaId, $leitor)['atividades'];
         $proprias = $this->proprias($rodadaId);
+        $deQuem = self::deQuem($proprias);
         $vale = $this->queValem($rodadaId);
+        $nomes = array_column($atividades, 'nome', 'atividade_id');
         $lista = [];
         foreach (array_filter($atividades, static fn(array $a) => $a['pode_usar']) as $a) {
             $id = $a['atividade_id'];
-            $lista[] = array_diff_key($a, ['pode_usar' => 0]) + ['whatsapp' => $proprias[$id]['whatsapp'], 'nota' => $proprias[$id]['nota'], 'vale' => $vale[$id]];
+            $lista[] = array_diff_key($a, ['pode_usar' => 0]) + ['whatsapp' => $proprias[$id]['whatsapp'], 'nota' => $proprias[$id]['nota'], 'vale' => $vale[$id]]
+                + ['vem_de' => array_map(static fn(?int $de): ?string => $de === null || $de === $id ? null : $nomes[$de], $deQuem[$id])];
         }
         return $lista;
     }
@@ -95,16 +98,29 @@ final class OrientacoesAtividade
     public function queValem(int $rodadaId): array
     {
         $proprias = $this->proprias($rodadaId);
+        return array_map(static fn(array $de): array => [
+            'whatsapp' => $proprias[$de['whatsapp'] ?? 0]['whatsapp'] ?? null, 'nota' => $proprias[$de['nota'] ?? 0]['nota'] ?? null,
+        ], self::deQuem($proprias));
+    }
+
+    /**
+     * Whose link and whose note count in each activity: its own, or the nearest one above it that has it.
+     *
+     * @return array<int, array{whatsapp: ?int, nota: ?int}> atividade_id => atividade_id
+     */
+    private static function deQuem(array $proprias): array
+    {
         $arvore = new ArvoreAtividades(array_column($proprias, 'parent_id', 'atividade_id'));
-        $valem = [];
+        $deQuem = [];
         foreach (array_keys($proprias) as $id) {
-            $valem[$id] = ['whatsapp' => null, 'nota' => null];
+            $deQuem[$id] = ['whatsapp' => null, 'nota' => null];
             foreach ([$id, ...$arvore->acimaDe($id)] as $de) {
-                $valem[$id]['whatsapp'] ??= $proprias[$de]['whatsapp'];
-                $valem[$id]['nota'] ??= $proprias[$de]['nota'];
+                foreach (['whatsapp', 'nota'] as $campo) {
+                    $deQuem[$id][$campo] ??= $proprias[$de][$campo] === null ? null : $de;
+                }
             }
         }
-        return $valem;
+        return $deQuem;
     }
 
     /** @return array<int, array{atividade_id: int, parent_id: ?int, whatsapp: ?string, nota: ?string}> */

@@ -70,9 +70,16 @@ test('from running it to everybody reading the result', async ({ page, browser }
 	await tab(page, 'Todas').click();
 	await expect(row(page, 'Beto Bastante')).toContainText('Prioridade 2, Formados há algum tempo');
 	await expect(row(page, 'Ana Antiga')).toContainText('Projeto');
+	// The other way round by name. A decision then changes two rows, and moves none.
+	const firstNames = async () => (await page.locator('tbody .name a, tbody .name strong').allTextContents()).map((name) => name.trim().split(' ')[0]);
+	if (info.project.name === 'celular') await page.getByLabel('Ordem').selectOption('Nome, ao contrário');
+	else for (let press = 0; press < 2; press++) await page.getByRole('columnheader', { name: 'Nome' }).getByRole('button').click();
+	const reversed = ['Enzo', 'Dani', 'Cris', 'Beto', 'Ana'];
+	await expect.poll(firstNames).toEqual(reversed);
 	await page.getByRole('checkbox', { name: /^Marcar Cris/ }).check();
 	await decide(page, 'Selecionar', 'Fala inglês');
 	await expect(row(page, 'Cris Corrente')).toContainText('Antes: lista de espera');
+	expect(await firstNames()).toEqual(reversed);
 	await expect(row(page, 'Beto Bastante')).toContainText('Antes: selecionado');
 	await page.getByRole('button', { name: 'Ver quem' }).click();
 	await expect(dialog.getByRole('listitem')).toHaveText([`Beto Bastante ${info.project.name}: agora lista de espera (antes: selecionado)`]);

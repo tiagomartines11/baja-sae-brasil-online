@@ -1,10 +1,17 @@
-<!-- The lines of a day. The number of people is changed right here. On a phone, a small card each. -->
+<!-- The lines of a day. The number of people is changed right here, and the line stays where it is. On a phone, a small card each. -->
 <script lang="ts">
-	import { activitiesLine, askedFor, lineHours, lineName, type DemandLine } from '../demand.ts';
+	import { KeptSorting, type Sorting } from '#lib/components/sorting.svelte.ts';
+	import { activitiesLine, askedFor, lineHours, lineName, lineValue, type DemandLine } from '../demand.ts';
 	import type { DemandBoard, Row } from '../demandBoard.svelte.ts';
 	import { ApiError } from '#lib/api/client.ts';
+	import SortHeader from './SortHeader.svelte';
+	import SortSelect from './SortSelect.svelte';
 
-	let { board, rows, canMark, marked = $bindable(), onedit }: { board: DemandBoard; rows: Row[]; canMark: boolean; marked: number[]; onedit: (line: DemandLine) => void } = $props();
+	const COLUMNS = [{ code: 'activities', label: 'Atividades' }, { code: 'people', label: 'Pessoas' }, { code: 'hours', label: 'Horas' }, { code: 'who', label: 'Quem pode' }, { code: 'note', label: 'Observação' }];
+
+	let { board, rows, order, canMark, marked = $bindable(), onedit }: { board: DemandBoard; /** Those of the day. */ rows: Row[]; order: Sorting; canMark: boolean; marked: number[]; onedit: (line: DemandLine) => void } = $props();
+	// svelte-ignore state_referenced_locally (the page has one, and the same always)
+	const sorting = new KeptSorting<Row>(order, () => board.rows, ({ key }) => key, ({ line }, column) => lineValue(board.demand, line, column));
 
 	async function setPeople(row: Row, input: HTMLInputElement) {
 		await board.setPeople(row, input.valueAsNumber);
@@ -23,12 +30,13 @@
 {#if rows.length === 0}
 	<p>Nenhuma linha ainda.</p>
 {:else}
+	<SortSelect list={sorting} columns={COLUMNS} usual="A ordem das atividades" />
 	<table>
 		<thead>
-			<tr>{#if canMark}<th class="mark"><span class="visually-hidden">Marcar</span></th>{/if}<th>Atividades</th><th class="people">Pessoas</th><th class="hours">Horas</th><th class="who">Quem pode</th><th class="note">Observação</th><th class="actions"><span class="visually-hidden">O que fazer</span></th></tr>
+			<tr>{#if canMark}<th class="mark"><span class="visually-hidden">Marcar</span></th>{/if}{#each COLUMNS as { code, label } (code)}<SortHeader list={sorting} {code} {label} />{/each}<th class="actions"><span class="visually-hidden">O que fazer</span></th></tr>
 		</thead>
 		<tbody>
-			{#each rows as row (row.key)}
+			{#each sorting.arrange(rows) as row (row.key)}
 				{@const { line, isSaving } = row}
 				{@const name = lineName(line)}
 				<tr class:closed={line.is_closed}>
@@ -91,17 +99,18 @@
 		height: 20px;
 		accent-color: var(--action);
 	}
-	.people {
+	/* The headers are in SortHeader.svelte. */
+	thead :global(.people) {
 		width: 112px;
 	}
 	.people .input {
 		width: 88px;
 	}
-	.hours {
+	thead :global(.hours) {
 		width: 132px;
 	}
-	.who,
-	.note {
+	thead :global(.who),
+	thead :global(.note) {
 		width: 18%;
 	}
 	.actions {

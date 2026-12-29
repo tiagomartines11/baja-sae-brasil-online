@@ -146,7 +146,9 @@ test('becoming a volunteer and signing up, with the keyboard only', async ({ pag
 	await page.keyboard.type('4');
 	await tabTo(page, 'checkbox', 'Vegana');
 	await page.keyboard.press('Space');
-	await tabTo(page, 'checkbox', 'Concordo com este uso da minha resposta');
+	await tabTo(page, 'checkbox', 'Concordo com este uso das minhas respostas');
+	// Keeping it for the next event is not offered here, so nothing speaks of it.
+	await expect(page.locator('main')).not.toContainText('próximo evento');
 	await page.keyboard.press('Space');
 	await tabTo(page, 'radio', 'Continua igual');
 	await page.keyboard.press('Space');

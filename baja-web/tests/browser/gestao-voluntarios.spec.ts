@@ -34,7 +34,7 @@ test.beforeEach(({ page }) => slowAnswers(page));
 test('HR approves somebody with the suggested rank, and the person reads it', async ({ page, browser }, info) => {
 	const name = `Dalva Decidida de ${info.project.name}`;
 	await logIn(page, accountOf('rh', info));
-	await page.getByRole('main').getByRole('link', { name: 'Voluntários', exact: true }).click();
+	await page.getByRole('main').getByRole('link', { name: 'Gestão de voluntários' }).click();
 	await openRecord(page, name);
 	// The name was searched, and is in no address: those stay in logs and in the history.
 	expect(page.url()).not.toContain('Dalva');

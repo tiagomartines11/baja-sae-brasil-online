@@ -101,13 +101,24 @@ test('empty places are filled with a suggestion, and whoever is left gets the de
 	const quim = page.getByRole('row', { name: /Quim Livre/ });
 	await expect(quim.getByRole('button').first()).toContainText(/Projeto|Segurança/);
 	await expect(quim.getByRole('button').nth(1)).toContainText('Livre');
+	// By name is the usual order. The other way round, and back.
+	const names = () => page.locator('tbody th span:has(small)').evaluateAll((cells) => cells.map((cell) => cell.firstChild?.textContent ?? ''));
+	const usual = await names();
+	const header = page.getByRole('columnheader').first();
+	for (const [sorted, expected] of [['ascending', usual], ['descending', [...usual].reverse()], ['none', usual]] as const) {
+		await header.getByRole('button').click();
+		await expect(header).toHaveAttribute('aria-sort', sorted);
+		expect(await names()).toEqual(expected);
+	}
 	await page.getByRole('searchbox', { name: 'Buscar pessoa' }).pressSequentially('rosa');
 	await expect(quim).toHaveCount(0);
 });
 
 /* Whoever has the link of a group can enter it: the page says so. An address that is not a WhatsApp group is refused. */
-test('the group and the note of an activity', async ({ page }, info) => {
+test('the group and the recado of an activity', async ({ page }, info) => {
 	await open(page, info, 'Lugares Vazios', 'Grupos de WhatsApp');
+	// The explanation uses two activities of this event.
+	await expect(page.getByText('o de Segurança vale para Tenda 1')).toBeVisible();
 	await row(page, 'Projeto').first().getByRole('button', { name: /^Mudar/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'Projeto' });
 	await expect(dialog.getByText(/^Quem tem este link consegue entrar no grupo/)).toBeVisible();
@@ -115,11 +126,11 @@ test('the group and the note of an activity', async ({ page }, info) => {
 	await dialog.getByRole('button', { name: 'Salvar' }).click();
 	await expect(dialog.getByRole('alert')).not.toBeEmpty();
 	await dialog.getByLabel('Link do grupo de WhatsApp').fill('https://chat.whatsapp.com/ExemploInventado0000000');
-	await dialog.getByLabel(/^Nota que quem trabalha/).fill('Tenda 3, às 8h.');
+	await dialog.getByLabel('Recado para quem trabalha lá').fill('Tenda 3, às 8h.');
 	await dialog.getByRole('button', { name: 'Salvar' }).click();
 	await dialog.getByRole('button', { name: 'Pronto' }).click();
-	await expect(row(page, 'Projeto').first()).toContainText('Com grupo de WhatsApp');
+	await expect(row(page, 'Projeto').first()).toContainText('Grupo de WhatsApp próprio');
 	await expect(row(page, 'Projeto').first()).toContainText('Tenda 3, às 8h.');
 	// What was written above is worth for what is below it.
-	await expect(row(page, 'Suspensão')).toContainText('vem da atividade acima');
+	await expect(row(page, 'Suspensão')).toContainText('usa o de Projeto');
 });

@@ -15,7 +15,7 @@
 	import type { CardOf } from '../cards.ts';
 	import { CARD_TEXTS, RESULT_TEXTS } from '../cards.ts';
 	import { HeldHeight } from '../heldHeight.svelte.ts';
-	import { byEvent, eventName, type Fact } from '../history.ts';
+	import { activityName, byEvent, eventName, type Fact } from '../history.ts';
 	import HistoryForm from './HistoryForm.svelte';
 
 	type HistoryCard = CardOf<'history'>;
@@ -53,7 +53,7 @@
 	const facts = $derived(card.data.facts);
 	const isLocked = $derived(isBusy || editing !== null);
 	/** For the buttons, which are many and alike. */
-	const nameOf = (fact: Fact) => `${fact.activity}, em ${eventName(fact)}`;
+	const nameOf = (fact: Fact) => `${activityName(fact)}, em ${eventName(fact)}`;
 
 	function certaintyOf(fact: Fact): string {
 		if (fact.is_disputed) return 'Você avisou que há um erro. Vamos conferir.';
@@ -138,7 +138,7 @@
 					<ul>
 						{#each block.facts as fact (fact.id)}
 							<li>
-								<span class="activity">{fact.activity}</span>
+								<span class="activity">{activityName(fact)}</span>
 								<span class="certainty">{#if fact.result !== null}{RESULT_TEXTS[fact.result]}. {/if}{certaintyOf(fact)}</span>
 								<!-- While the form is open their room stays, so that no line changes height. -->
 								<div class="own" class:away={editing !== null}>

@@ -1,4 +1,4 @@
-<!-- The WhatsApp groups and the notes for who works in each activity. Each one once, with its days. -->
+<!-- The WhatsApp groups and the "recados" for who works in each activity. Each one once, with its days. -->
 <script lang="ts">
 	import { namesOf, type Guidance } from '../activities.ts';
 	import { dayLabel } from '../dates.ts';
@@ -11,7 +11,7 @@
 		<li>
 			<strong>{activity}</strong>
 			{#if days.length > 0}<span class="days">{namesOf(days.map(dayLabel))}</span>{/if}
-			{#if note !== null}<p>{note}</p>{/if}
+			{#if note !== null}<p>Recado: {note}</p>{/if}
 			<!-- noreferrer: WhatsApp does not learn from which page they came. -->
 			{#if whatsapp !== null}<a class="button" href={whatsapp} target="_blank" rel="noopener noreferrer">Entrar no grupo de WhatsApp<span class="visually-hidden">: {activity} (abre em outra aba)</span></a>{/if}
 		</li>

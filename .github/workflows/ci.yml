@@ -311,7 +311,9 @@ jobs:
           mysql -uroot -proot < 20-notas.sql
           mysql -uroot -proot < 20-voluntarios-ajustes.sql
           mysql -uroot -proot < 21-notas-envio.sql
+          mysql -uroot -proot < 21-voluntarios-qual.sql
           mysql -uroot -proot < 22-config-historico.sql
+          mysql -uroot -proot < 22-voluntarios-presenca.sql
           mysql -uroot -proot < 30-filas.sql
           mysql -uroot -proot < 31-evento-link.sql
           mysql -uroot -proot < 32-notificacoes.sql

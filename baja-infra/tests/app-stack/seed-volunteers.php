@@ -127,7 +127,7 @@ foreach (['celular', 'computador'] as $device) {
 // An event for each device, whose selection HR prepares. A round for each test
 // that changes something, because they all run at the same time.
 // The form asks when people are free only for "presencial", so only there somebody can be selected.
-const ROUNDS = ['presencial' => 'Oficinas', 'competicao' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem', 'abertura' => 'Abertura', 'provas' => 'Provas', 'encerramento' => 'Encerramento', 'graduados' => 'Graduados', 'comissarios' => 'Comissários'];
+const ROUNDS = ['presencial' => 'Oficinas', 'competicao' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem', 'abertura' => 'Abertura', 'provas' => 'Provas', 'encerramento' => 'Encerramento', 'graduados' => 'Graduados', 'comissarios' => 'Comissários', 'ordenacao' => 'Ordenação'];
 // Read before anything is copied: each copy goes in front of the one it was made from.
 $models = [$base['campanhas'][1]['rodadas'], $signup['campanhas'][0]['rodadas']];
 foreach (['celular', 'computador'] as $device) {
@@ -175,6 +175,12 @@ $judges = require __DIR__ . '/seed-judges.php';
 foreach (['celular', 'computador'] as $device) {
     array_splice($base['campanhas'], 1, 0, $judges['campaigns']($device, $models[0][0], $base['campanhas'][1]));
     array_push($signup['campanhas'], ...$judges['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
+}
+// And the ones where somebody marks who came: see seed-attendance.php.
+$attendance = require __DIR__ . '/seed-attendance.php';
+foreach (['celular', 'computador'] as $device) {
+    array_splice($base['campanhas'], 1, 0, $attendance['campaigns']($device, $models[0][0], $base['campanhas'][1]));
+    array_push($signup['campanhas'], ...$attendance['campaigns']($device, $models[1][0], $signup['campanhas'][0]));
 }
 // Not active, and of an old year: no page opens on it by itself.
 $db->executar("INSERT INTO evento (evento_id, titulo, nome, ano, ativo, programa_id, data_fim) VALUES ('99ZT', 'Evento Inventado', 'Evento Inventado', 1999, 0, ?, ?)", [PROGRAM, $lastDay]);
@@ -456,12 +462,13 @@ foreach (['celular', 'computador'] as $device) {
     $register($recent = $newcomer($u('regra'), "Raul Recente $device"), ['graduated' => (int) date('Y') - 1]);
     $asking['regra'] = [$recent, $signUpFor($preparing, $recent, ['rodadas' => ['presencial']])];
     $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $preparing]);
-    // The rounds where the demand is written have the hours of a normal day. One has a small limit.
+    // The rounds where the demand is written have the hours of a normal day. Two have a limit, and one of them is small.
     $round = static fn(string $code): int => $s->rodadas->idDaRodada("teste-selecao-$device", $code);
-    foreach (['abertura', 'provas', 'encerramento', 'presencial', 'graduados', 'comissarios'] as $code) {
+    foreach (['abertura', 'provas', 'encerramento', 'presencial', 'graduados', 'comissarios', 'ordenacao'] as $code) {
         $s->ajustes->mudarHoras($round($code), '08:00', '18:00', $hr);
     }
     $s->ajustes->mudarLimite($round('abertura'), 10, $hr);
+    $s->ajustes->mudarLimite($round('ordenacao'), 30, $hr);
     // Two rounds of one event, which no other round here belongs to: the page of the whole event adds up exactly these two.
     foreach (['graduados', 'comissarios'] as $code) {
         $s->rodadas->gravarEvento($round($code), $device === 'celular' ? '24BR' : '25BR');
@@ -556,6 +563,7 @@ foreach (['celular', 'computador'] as $device) {
     $allocation['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
     $kitchen['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
     $judges['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish', 'staff'));
+    $attendance['people']($device, compact('hr', 'register', 'newcomer', 'signUpFor', 'registration', 'canConfirm', 'publish'));
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');

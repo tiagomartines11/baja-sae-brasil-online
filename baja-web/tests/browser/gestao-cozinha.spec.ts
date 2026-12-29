@@ -49,6 +49,29 @@ test('the caterer reads how many, never who, and has nothing of HR', async ({ pa
 	await expect(page.getByRole('link', { name: 'Gestão de voluntários' })).toHaveCount(0);
 });
 
+test('a header sorts the list: up, down, and back, with the total always last', async ({ page }, info) => {
+	await openList(page, 'bufe', info);
+	const header = page.getByRole('columnheader', { name: 'Pessoas' });
+	const names = () => page.locator('tbody th[scope=row]').allTextContents();
+	const usual = await names();
+	expect(usual.at(-1)).toBe('Todas as pessoas');
+	const widths = () => page.locator('thead th').evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+	const before = await widths();
+
+	const orders: string[][] = [];
+	for (const sorted of ['ascending', 'descending', 'none']) {
+		await header.getByRole('button').click();
+		await expect(header).toHaveAttribute('aria-sort', sorted);
+		// The arrow has its room from the start: no column changes its width.
+		expect(await widths()).toEqual(before);
+		orders.push(await names());
+	}
+	// Only one restriction here (Vegana), so what moves is the group below it: 3 wrote something, nobody ticked without writing, 1 said nothing.
+	expect(orders[0]).toEqual(['Vegana', 'Marcou “Outra” e não escreveu qual', 'Não respondeu', 'Escreveu algo que a organização ainda vai conferir', 'Todas as pessoas']);
+	expect(orders[1]).toEqual(['Vegana', 'Escreveu algo que a organização ainda vai conferir', 'Não respondeu', 'Marcou “Outra” e não escreveu qual', 'Todas as pessoas']);
+	expect(orders[2]).toEqual(usual);
+});
+
 test('on paper there is only the list', async ({ page }, info) => {
 	await openList(page, 'bufe', info);
 	const menu = page.getByRole('button', { name: 'Menu' });

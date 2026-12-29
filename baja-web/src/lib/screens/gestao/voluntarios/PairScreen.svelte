@@ -4,6 +4,9 @@
 	Joining does not mix the two: one becomes part of the other, and it can be
 	undone. Two different CPFs are two people, unless one was mistyped: then
 	HR says which record is right, and the other number is erased.
+
+	The table does not sort: its lines are the same things about two people, in
+	the order they are on a record.
 -->
 <script lang="ts">
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';

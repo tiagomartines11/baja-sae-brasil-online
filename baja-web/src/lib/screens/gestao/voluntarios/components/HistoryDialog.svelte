@@ -21,7 +21,7 @@
 	const OTHER = '-';
 	// svelte-ignore state_referenced_locally (on purpose: what was on the screen when it opened)
 	const [id, fact] = [record.id, given];
-	const before = { event: fact.event_code ?? OTHER, text: fact.event_code === null ? (fact.event ?? '') : '', year: String(fact.year), activity: fact.activity_id, day: fact.day ?? '', certainty: fact.certainty as string, result: (fact.result ?? '') as string };
+	const before = { event: fact.event_code ?? OTHER, text: fact.event_code === null ? (fact.event ?? '') : '', year: String(fact.year), activity: fact.activity_id, detail: fact.detail ?? '', day: fact.day ?? '', certainty: fact.certainty as string, result: (fact.result ?? '') as string };
 	let now = $state({ ...before });
 	let isAnnulling = $state(false);
 	let reason = $state('');
@@ -38,6 +38,7 @@
 	const events = $derived(options?.events ?? []);
 	const certainties = $derived(options?.certainties ?? [{ code: before.certainty, label: 'Carregando…' }]);
 	const results = $derived(options?.results ?? (before.result === '' ? [] : [{ code: before.result, label: 'Carregando…' }]));
+	const asksWhich = $derived(options?.activities.find(({ id: one }) => one === now.activity)?.asks_which ?? false);
 	const isListed = $derived(events.some(({ code }) => code === before.event));
 
 	function changes(): Record<string, unknown> {
@@ -46,6 +47,8 @@
 			Object.assign(change, now.event === OTHER ? { event: null, event_text: now.text, year: /^\d{4}$/.test(now.year) ? Number(now.year) : null } : { event: now.event });
 		}
 		if (now.activity !== before.activity) change.activity = now.activity;
+		// Of another activity: also when the text is the same as before.
+		if (asksWhich && (now.activity !== before.activity || now.detail !== before.detail)) change.details = { [now.activity]: now.detail };
 		for (const field of ['day', 'certainty', 'result'] as const) if (now[field] !== before[field]) change[field] = now[field] === '' ? null : now[field];
 		return change;
 	}
@@ -90,6 +93,7 @@
 				{#each options?.activities ?? [] as one (one.id)}<option value={one.id}>{'\u00a0\u00a0\u00a0'.repeat(one.level)}{one.name}</option>{/each}
 			</select>
 		</label>
+		{#if asksWhich}<label><span>Qual?</span><input class="input" type="text" maxlength="100" autocomplete="off" bind:value={now.detail} /></label>{/if}
 		<label>
 			<span>Como sabemos</span>
 			<select class="input" bind:value={now.certainty}>

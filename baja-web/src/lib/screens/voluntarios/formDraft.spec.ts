@@ -91,6 +91,41 @@ describe('leaving a field', () => {
 	});
 });
 
+describe('one box to agree, for two questions', () => {
+	const TEXT = { id: 9, title: '', version: '1', url: null, body: null };
+	const DIET = question('restricao', { sensitive: true, agreement: TEXT, required: false });
+	const WHICH = question('qual', { sensitive: true, agreement: TEXT, show_if: { pergunta: 'restricao', respondida: true } });
+	const openDiet = () => new FormDraft({ form: { version_id: 3, sections: [{ title: 'A', help: null, show_if: null, questions: [DIET, WHICH] }] }, privacy: null, answers: {}, saved: null, kept: [] }, '/x');
+
+	it('sends the consent with each answer, also with one that opened after the box was ticked', async () => {
+		send.mockResolvedValue({});
+		const draft = openDiet();
+		draft.setConsent(DIET, true);
+		draft.set(DIET, 'outra');
+		draft.set(WHICH, 'Pimenta');
+		await draft.send();
+		expect(send.mock.lastCall?.[2]).toMatchObject({ answers: { restricao: { valor: 'outra', consentimento: true }, qual: { valor: 'Pimenta', consentimento: true } } });
+	});
+
+	it('asks for it before sending, and one tick solves both', () => {
+		const draft = openDiet();
+		draft.set(DIET, 'outra');
+		draft.set(WHICH, 'Pimenta');
+		expect(draft.checkAll()).toBe(false);
+		expect(Object.keys(draft.errors)).toEqual(['restricao', 'qual']);
+		draft.setConsent(WHICH, true);
+		expect(draft.errors).toEqual({});
+		expect(draft.checkAll()).toBe(true);
+	});
+
+	it('does not complain when they leave the field: the box comes right after it', () => {
+		const draft = openDiet();
+		draft.set(DIET, 'outra');
+		draft.leave(DIET);
+		expect(draft.errors).toEqual({});
+	});
+});
+
 describe('"Enviar"', () => {
 	it('keeps a refusal that is not about one question, for the page to say whole', async () => {
 		const draft = open('•••.456.789-••');

@@ -43,7 +43,7 @@ final class CadastroBase
                 'comites' => $this->lista('comite', $programa, $dados['comites'] ?? [], $autorId, ['abrangencia', 'ativo'], ['abrangencia']),
                 'areas' => 0,
                 'cursos' => $this->lista('curso', $programa, array_map(self::comSiglas(...), $dados['cursos'] ?? []), $autorId, ['siglas', 'ordem', 'ativo']),
-                'atividades' => $this->lista('atividade_catalogo', $programa, $dados['atividades'] ?? [], $autorId, ['ordem', 'ativo']),
+                'atividades' => $this->lista('atividade_catalogo', $programa, $dados['atividades'] ?? [], $autorId, ['pede_qual', 'ordem', 'ativo']),
                 'textos' => 0, 'formularios' => 0, 'emails' => 0, 'retencao' => 0, 'campanhas' => 0, 'rodadas' => 0, 'itens' => 0,
             ];
             foreach ($dados['areas'] ?? [] as $nome) {
@@ -109,6 +109,12 @@ final class CadastroBase
         foreach ($itens as $item) {
             if ($lista === 'cargo') {
                 $item += ['inicial_para' => null]; // Taking the key out of the file takes the setting away.
+            }
+            if ($lista === 'atividade_catalogo') {
+                $item += ['pede_qual' => false]; // The same.
+                if (!is_bool($item['pede_qual'])) {
+                    throw new Recusado(Recusado::VALOR_INVALIDO, 'O "pede_qual" de uma atividade é true ou false, sem aspas.');
+                }
             }
             Json::bloco($item, $lista, ['codigo', 'nome', ...$obrigatorias], [...$opcionais, ...($emArvore ? ['filhos'] : [])]);
             $this->s->cadastros->salvar($lista, $programa, $item['codigo'], array_diff_key($item, ['codigo' => 0, 'filhos' => 0]), $autorId, $acima);

@@ -45,6 +45,12 @@ final class HrArea
         self::$forTests = $area;
     }
 
+    /** The services of the application, or the ones of a test. */
+    public static function services(): Servicos
+    {
+        return self::$forTests?->services ?? Servicos::daAplicacao();
+    }
+
     /**
      * Turns a function of this area into an endpoint's handler, as
      * VolunteerArea::handler() does for the volunteer's.
@@ -167,6 +173,21 @@ final class HrArea
             $filters[$names[$name]] = $value;
         }
         return $filters;
+    }
+
+    /**
+     * The column they sort a list by, as the service calls it: "-name" to "-nome". '' is the usual order.
+     *
+     * @param array<string, string> $names the page's name of each column => the service's
+     */
+    public static function sort(Request $request, array $names): string
+    {
+        $asked = $request->body['sort'] ?? '';
+        if ($asked === '') {
+            return '';
+        }
+        [$minus, $column] = is_string($asked) && str_starts_with($asked, '-') ? ['-', substr($asked, 1)] : ['', $asked];
+        return $minus . ($names[is_string($column) ? $column : ''] ?? throw ApiError::invalidFields(['sort' => 'Ordem desconhecida.']));
     }
 
     /** A text field of the body, trimmed. Whether it may be blank is the service's to say. */

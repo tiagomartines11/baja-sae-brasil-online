@@ -6,6 +6,9 @@ export type Fact = CardOf<'history'>['data']['facts'][number];
 /** They said what they did, or that they did nothing. */
 export const isFilledIn = ({ data }: CardOf<'history'>): boolean => data.never_took_part || data.facts.length > 0;
 
+/** "Outra atividade: Montagem das tendas", when the activity asks what it was. */
+export const activityName = ({ activity, detail }: { activity: string; detail: string | null }) => (detail === null ? activity : `${activity}: ${detail}`);
+
 type Named = { event: string | null; event_code: string | null; year: number; activity: string };
 /** The code of the event, or the name and year of one that is not in our list. */
 export const eventKey = (fact: Omit<Named, 'activity'>) => fact.event_code ?? `${fact.event}|${fact.year}`;

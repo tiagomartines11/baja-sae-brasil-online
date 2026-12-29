@@ -11,14 +11,15 @@ use Baja\Rbac\Permission\Permission;
 use Baja\Voluntario\AcessoRodada;
 
 /**
- * After the event: what each person was allocated to goes into their history,
- * once somebody says so (BAJAAPP-152). Under
+ * After the event: what each person did goes into their history, once somebody
+ * says so (BAJAAPP-152). Under
  * /api/app/manage/volunteers/round/history:
  *
- *     GET  ?round=12    how many facts it would write, and what is in the way
- *     POST /write       writes them. "seen" is how many the page said it would
+ *     GET  ?round=12    what it would write, how many were not marked, and what is in the way
+ *     POST /write       writes them. "seen" is the "mark" of what the page said it would do
  *
- * Doing it twice writes nothing twice (HistoricoAlocacao).
+ * Doing it twice writes nothing twice, and corrects what a mark now says
+ * otherwise (HistoricoAlocacao).
  */
 final class AllocationHistoryEndpoints
 {
@@ -42,9 +43,9 @@ final class AllocationHistoryEndpoints
     {
         return RoundArea::change($area, $request, static function (array $round) use ($area, $request): array {
             $user = HrArea::user($request);
-            RoundArea::sameAs($request, $area->services->historicoAlocacao->previa((int) $round['rodada_id'], $user)['novos']);
-            $written = $area->services->historicoAlocacao->gravar((int) $round['rodada_id'], $user)['novos'];
-            return ['written' => $written] + self::page($area, $request, $round);
+            RoundArea::sameAs($request, $area->services->historicoAlocacao->previa((int) $round['rodada_id'], $user)['impressao']);
+            $done = $area->services->historicoAlocacao->gravar((int) $round['rodada_id'], $user);
+            return ['written' => $done['novos'], 'corrected' => $done['mudam']] + self::page($area, $request, $round);
         }, Permission::VOLUNTARIO_APPROVE);
     }
 
@@ -52,6 +53,10 @@ final class AllocationHistoryEndpoints
     {
         $user = HrArea::user($request);
         $preview = $area->services->historicoAlocacao->previa((int) $round['rodada_id'], $user);
-        return ['new' => $preview['novos'], 'same' => $preview['iguais'], 'extra' => $preview['sobram'], 'cannot' => $preview['impede'], 'may_write' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE)];
+        return [
+            'new' => $preview['novos'], 'changed' => $preview['mudam'], 'same' => $preview['iguais'], 'extra' => $preview['sobram'],
+            'present' => $preview['presentes'], 'absent' => $preview['ausentes'], 'unmarked' => $preview['sem_marca'], 'leaders_until' => $preview['lideres_ate'],
+            'mark' => $preview['impressao'], 'cannot' => $preview['impede'], 'may_write' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE),
+        ];
     }
 }
