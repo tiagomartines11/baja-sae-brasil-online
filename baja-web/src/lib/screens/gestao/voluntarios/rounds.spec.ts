@@ -63,6 +63,19 @@ describe('where each step stands', () => {
 	});
 });
 
+// SAE's staff change nothing: the server sends them no requests and no rules, and no step may tell them to do something.
+describe('the steps of who only reads', () => {
+	const read = (change: Partial<RoundOverview>) => stepsOf({ ...EMPTY, requests: null, rules: null, ...change });
+	it('has no settings, no requests and no rules', () => {
+		expect(read({}).map(({ name }) => name)).toEqual(['Demanda', 'Seleção', 'Publicação', 'Alocação', 'Lista de espera', 'Pendências', 'Pessoas da rodada']);
+	});
+	it('says what each page shows, before and after the result', () => {
+		const states = (published_at: string | null) => read({ published_at }).filter(({ page }) => ['alocacao', 'espera', 'pendencias'].includes(page)).map(({ state }) => state);
+		expect(states(null)).toEqual(Array(3).fill('Depois da publicação'));
+		expect(states('2099-01-20T10:00:00-03:00')).toEqual(Array(3).fill('Em uso'));
+	});
+});
+
 describe('before a setting is saved', () => {
 	it('says how many lines change, and that an approval stops counting', () => {
 		expect(effectsOf({ lines_with_normal_hours: 12, has_approval: true }, 'hours')).toEqual(['Muda 12 linhas da demanda, que não têm horas próprias.', expect.stringContaining('deixa de valer')]);

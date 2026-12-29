@@ -20,6 +20,7 @@ use PHPUnit\Framework\Attributes\Group;
  *     --------------------------------------------------------------
  *     HR of this program               every activity, at any time
  *     leads Projeto                    Projeto, until two days after
+ *     only reads this program          sees every activity, marks nothing
  *     HR of another program, a volunteer, a visitor     nothing
  *
  * THE SCENE: on Wednesday, Ana is in Projeto and Bia in Final.
@@ -113,6 +114,19 @@ final class AttendanceTest extends AllocationApiTestCase
         $this->assertRefused(401, 'not_logged_in', $this->day(null));
         $this->assertRefused(401, 'not_logged_in', $this->mark(null, 'Ana', 'projeto', 'came'));
         $this->assertSame(0, $this->quantas('voluntario_presenca'));
+    }
+
+    /** SAE's staff see who came, and cannot mark. With ?mine=1, the leader's page, there is nothing of theirs. */
+    public function testWhoOnlyReads(): void
+    {
+        $reader = $this->with('volunteer_reader', 'ZZEXEMPLO', 'consulta');
+        $this->mark($this->leader, 'Ana', 'projeto', 'came');
+        $this->assertSame(['Projeto' => ['Ana' => 'came'], 'Final' => ['Bia' => null]], $this->shown($reader));
+        $this->assertSame([false, false], array_column($this->day($reader)->body['activities'], 'may_mark'));
+        $this->assertRefused(403, 'forbidden', $this->mark($reader, 'Bia', 'final', 'came'));
+        $this->assertSame(1, $this->quantas('voluntario_presenca'));
+        $this->assertSame(['Projeto'], array_column($this->day($this->leader, '&mine=1')->body['activities'], 'name'));
+        $this->assertRefused(403, 'forbidden', $this->day($reader, '&mine=1'));
     }
 
     /** A leader's page has names, and no telephone, e-mail or photo. */

@@ -322,6 +322,7 @@ jobs:
           mysql -uroot -proot < 22-config-historico.sql
           mysql -uroot -proot < 22-voluntarios-presenca.sql
           mysql -uroot -proot < 23-voluntarios-emails.sql
+          mysql -uroot -proot < 24-voluntarios-consulta.sql
           mysql -uroot -proot < 30-filas.sql
           mysql -uroot -proot < 31-evento-link.sql
           mysql -uroot -proot < 32-notificacoes.sql

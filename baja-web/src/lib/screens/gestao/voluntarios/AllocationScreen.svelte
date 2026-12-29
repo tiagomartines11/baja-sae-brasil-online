@@ -18,7 +18,7 @@
 	let onlyProblems = $state(false);
 </script>
 
-<WithBoard program={program.id} round={round.id} here="">
+<WithBoard program={program.id} mayPrepare={program.may_prepare} round={round.id} here="">
 	{#snippet tools(board: Allocation, refresh: () => Promise<void>)}
 		{#if board.days.length > 0}
 			<DayButtons days={board.days.map((value) => ({ value, name: `${whichDay(value)}${value === board.now.day ? ' · hoje' : ''}`, text: dayState(board, value) }))} chosen={pressed ?? openingDay(board)} onchoose={(value) => (pressed = value)} />
@@ -58,7 +58,7 @@
 							{/if}
 						{/each}
 					</ul>
-					{#if line.kind !== 'extra' && !line.is_closed}
+					{#if program.may_prepare && line.kind !== 'extra' && !line.is_closed}
 						<button type="button" class="button add" onclick={() => open({ line })}>+ Colocar alguém{line.missing === 0 ? '' : line.missing === 1 ? ' (falta 1)' : ` (faltam ${line.missing})`}<span class="visually-hidden"> em {activitiesOf(line)}{hoursOf(line) === '' ? '' : `, ${hoursOf(line)}`}</span></button>
 					{/if}
 				</section>

@@ -24,10 +24,13 @@ final class RoundArea
     /** The parameter of the address, for Endpoint::$query. */
     public const QUERY = ['round' => ['/^\d{1,9}$/', true]];
 
-    /** @return array<string, mixed> the round's row, with programa_id, campanha, campanha_nome and campanha_estado */
-    public static function read(HrArea $area, Request $request): array
+    /**
+     * @param Permission $permission an endpoint that SAE's staff may call says VOLUNTARIO_READ. The default is the stricter one, for whoever forgets
+     * @return array<string, mixed> the round's row, with programa_id, campanha, campanha_nome and campanha_estado
+     */
+    public static function read(HrArea $area, Request $request, Permission $permission = Permission::VOLUNTARIO_MANAGE): array
     {
-        return self::find($area, $request, Permission::VOLUNTARIO_MANAGE, false);
+        return self::find($area, $request, $permission, false);
     }
 
     /**

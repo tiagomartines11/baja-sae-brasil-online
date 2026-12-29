@@ -81,7 +81,7 @@
 									{#if person.registration !== null}<a href={registrationAddress(program.id, person.registration)}>{person.name}</a>{:else}<strong>{person.name}</strong>{/if}
 									<div class="phone">{#if person.phone !== null}<span>{person.phone}</span><WhatsAppButton phone={person.phone} name={person.name} />{:else}<span class="muted">Sem telefone</span>{/if}</div>
 								</div>
-								<div class="what"><PersonItems program={program.id} round={round.id} person={person.id} name={person.name} items={person.items} onchanged={(items) => changed(person, items)} /></div>
+								<div class="what"><PersonItems program={program.id} round={round.id} person={person.id} name={person.name} items={person.items} onchanged={program.may_prepare ? (items) => changed(person, items) : undefined} /></div>
 							</li>
 						{/each}
 					</ul>

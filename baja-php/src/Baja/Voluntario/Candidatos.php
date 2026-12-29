@@ -59,7 +59,7 @@ final class Candidatos
      */
     public function daRodada(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
-        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
         [$onde, $valores] = [['1 = 1'], []];
         $marcas = $this->marcas->daRodada($r);
         foreach ($filtros as $filtro => $valor) {
@@ -118,7 +118,7 @@ final class Candidatos
      */
     public function vagas(int $rodadaId, User $leitor): array
     {
-        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
         $esperam = $this->esperam($r);
         $vagas = [];
         foreach ($this->abertas($r) as $l) {
@@ -139,7 +139,7 @@ final class Candidatos
      */
     public function quemCabe(int $demandaId, User $leitor, int $pagina = 1): Pagina
     {
-        $r = AcessoRodada::exigir($this->banco, (int) $this->banco->valor('SELECT rodada_id FROM voluntario_demanda WHERE demanda_id = ?', [$demandaId]), $leitor);
+        $r = AcessoRodada::exigir($this->banco, (int) $this->banco->valor('SELECT rodada_id FROM voluntario_demanda WHERE demanda_id = ?', [$demandaId]), $leitor, Permission::VOLUNTARIO_READ);
         $abertas = $this->abertas($r);
         $linha = $abertas[$demandaId] ?? throw new Recusado(Recusado::ESTADO, 'Este lugar não está aberto: já foi preenchido, foi fechado ou já passou.');
         $cabem = array_filter($this->esperam($r), static fn(array $p) => Motor::podeFazer($linha, $p));
@@ -241,10 +241,10 @@ final class Candidatos
         });
     }
 
-    /** @return list<array{de: ?string, para: string, origem: string, motivo: ?string, quem: ?string, quando: string}> everything that happened to a candidate, oldest first */
+    /** motivo is HR's own: whoever only has voluntario.read must not get it. @return list<array{de: ?string, para: string, origem: string, motivo: ?string, quem: ?string, quando: string}> everything that happened to a candidate, oldest first */
     public function mudancas(int $candidaturaId, User $leitor): array
     {
-        $this->rodadaDa($candidaturaId, $leitor, Permission::VOLUNTARIO_MANAGE);
+        $this->rodadaDa($candidaturaId, $leitor, Permission::VOLUNTARIO_READ);
         return $this->banco->linhas(
             'SELECT m.de, m.para, m.origem, m.motivo, u.username AS quem, m.criado_em AS quando FROM voluntario_candidatura_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.candidatura_id = ? ORDER BY m.mudanca_id',
             [$candidaturaId]
@@ -254,7 +254,7 @@ final class Candidatos
     /**
      * Who is counted on an activity and on those below it. For HR, and for who leads it (voluntario.demand there). Empty until the result is published.
      *
-     * @return Pagina each item: candidatura_id, nome, apelido, telefone (null while the person has not confirmed their place, unless the reader has voluntario.manage), estado, papel (codigo and nome, or null), cargo (name of the rank), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities, and
+     * @return Pagina each item: candidatura_id, nome, apelido, telefone (null while the person has not confirmed their place, unless the reader has voluntario.read), estado, papel (codigo and nome, or null), cargo (name of the rank), lugares (demanda_id, dia, inicio, fim, atividades), only the ones in these activities, and
      *         longe_de (names of the teams HR keeps them away from: they must not evaluate them. Not why)
      */
     public function daAtividade(int $atividadeId, User $leitor, int $pagina = 1): Pagina
@@ -285,7 +285,7 @@ final class Candidatos
         );
         $sabemos = $this->entrada->relacoesDe($r);
         $comites = Papel::comites($this->banco, (int) $r['rodada_id']);
-        $rh = AcessoRodada::pode($r, $leitor, Permission::VOLUNTARIO_MANAGE);
+        $rh = AcessoRodada::pode($r, $leitor, Permission::VOLUNTARIO_READ);
         return new Pagina(array_map(static function (array $p) use ($linhas, $comites, $sabemos, $rh): array {
             if (!$rh && !EstadoCandidatura::from($p['estado'])->confirmou()) {
                 $p['telefone'] = null;

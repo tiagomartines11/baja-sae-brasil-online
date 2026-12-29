@@ -29,7 +29,7 @@
 	const isFree = (board: Allocation, person: Allocation['people'][number]) => board.days.some((day) => isFreeOn(board, person, day));
 </script>
 
-<WithBoard program={program.id} round={round.id} here="pessoas" opens={asked}>
+<WithBoard program={program.id} mayPrepare={program.may_prepare} round={round.id} here="pessoas" opens={asked}>
 	{#snippet tools(board: Allocation, refresh: () => Promise<void>)}
 		<div class="tools">
 			<label><span>Buscar pessoa</span><input class="input" type="search" maxlength="100" bind:value={text} /></label>

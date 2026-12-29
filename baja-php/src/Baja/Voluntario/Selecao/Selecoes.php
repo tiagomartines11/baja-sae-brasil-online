@@ -60,7 +60,7 @@ final class Selecoes
     /** @return list<array{selecao_id: int, estado: string, criado_em: string, por: ?string, aprovada_em: ?string}> the newest first */
     public function daRodada(int $rodadaId, User $leitor): array
     {
-        AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
         return array_map(static fn(array $s) => ['selecao_id' => (int) $s['selecao_id']] + $s, $this->banco->linhas(
             'SELECT s.selecao_id, s.estado, s.criado_em, u.username AS por, s.aprovada_em FROM voluntario_selecao s LEFT JOIN user u ON u.user_id = s.autor_id WHERE s.rodada_id = ? ORDER BY s.selecao_id DESC',
             [$rodadaId]
@@ -75,7 +75,7 @@ final class Selecoes
      */
     public function falta(int $rodadaId, User $leitor): array
     {
-        return $this->faltaNa(AcessoRodada::exigir($this->banco, $rodadaId, $leitor));
+        return $this->faltaNa(AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ));
     }
 
     /**
@@ -130,7 +130,7 @@ final class Selecoes
     public function ler(int $selecaoId, User $leitor): array
     {
         $s = $this->selecao($selecaoId);
-        $r = AcessoRodada::exigir($this->banco, (int) $s['rodada_id'], $leitor);
+        $r = AcessoRodada::exigir($this->banco, (int) $s['rodada_id'], $leitor, Permission::VOLUNTARIO_READ);
         $versao = $this->banco->linha('SELECT numero, publicada_em FROM voluntario_regra_versao WHERE versao_id = ?', [$s['regra_versao_id']]);
         $contagem = ['selecionado' => 0, 'lista_de_espera' => 0, 'nao_elegivel' => 0, 'decidir' => 0];
         $ocupadas = [];
@@ -178,13 +178,13 @@ final class Selecoes
      *        resultado: selecionado, lista_de_espera, nao_elegivel or decidir; texto: part of a name, nickname or e-mail; faixa: number of the priority, or "sem";
      *        dia: AAAA-MM-DD, counted on a line of that day; atividade: atividade_id, counted there or below; alterado, reservado: "sim"
      * @param string $ordem nome; resultado, and inside it the waitlist's order; or lugar: the day and the activity they got, and who got none by the reason, at the end both ways. "-" before it: the other way round
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo, bloqueios (what is in the way of a place, as codes: see Motor::bloqueios), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, resultado, ordem, faixa (numero and nome, or null), reservado, motivo (HR's own: it may quote a decision, a head judge's request or the CPF), explicacao (what the person will read, or null), bloqueios (what is in the way of a place, as codes: see Motor::bloqueios), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
      *         equipes_vedadas (names: HR keeps them away from these teams, and no line says which team it is about), lugares (demanda_id, dia, atividades, padrao: it is the default activity of the day), alteracao (alteracao_id, decisao, motivo, quem, quando, or null)
      */
     public function candidatos(int $selecaoId, array $filtros, User $leitor, int $pagina = 1, string $ordem = ''): Pagina
     {
         $s = $this->selecao($selecaoId);
-        AcessoRodada::exigir($this->banco, (int) $s['rodada_id'], $leitor);
+        AcessoRodada::exigir($this->banco, (int) $s['rodada_id'], $leitor, Permission::VOLUNTARIO_READ);
         [$onde, $valores] = [['1 = 1'], []];
         foreach ($filtros as $filtro => $valor) {
             $invalido = new Recusado(Recusado::VALOR_INVALIDO, 'Filtro desconhecido.');
@@ -224,7 +224,7 @@ final class Selecoes
             }
         }
         $com = Pessoas::DONO . ", lista AS (
-                SELECT c.candidatura_id, d.raiz AS pessoa_id, p.nome, p.apelido, c.resultado, c.ordem, c.faixa, c.reservado, c.motivo, c.lugares, c.dados, a.alteracao_id, a.decisao, a.motivo AS porque, u.username AS quem, a.criado_em AS quando
+                SELECT c.candidatura_id, d.raiz AS pessoa_id, p.nome, p.apelido, c.resultado, c.ordem, c.faixa, c.reservado, c.motivo, c.explicacao, c.lugares, c.dados, a.alteracao_id, a.decisao, a.motivo AS porque, u.username AS quem, a.criado_em AS quando
                 FROM voluntario_selecao_candidato c JOIN voluntario_candidatura k USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id) JOIN pessoa p ON p.pessoa_id = d.raiz
                 LEFT JOIN voluntario_selecao_alteracao a ON a.selecao_id = c.selecao_id AND a.candidatura_id = c.candidatura_id AND a.desfeita_em IS NULL LEFT JOIN user u ON u.user_id = a.autor_id
                 WHERE c.selecao_id = ?
@@ -253,7 +253,7 @@ final class Selecoes
                 'candidatura_id' => (int) $l['candidatura_id'], 'pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'apelido' => $l['apelido'], 'resultado' => $l['resultado'],
                 'ordem' => $l['ordem'] === null ? null : (int) $l['ordem'],
                 'faixa' => $l['faixa'] === null ? null : ['numero' => (int) $l['faixa'], 'nome' => $s['configuracao']['regras']['prioridades'][$l['faixa'] - 1]['nome']],
-                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'bloqueios' => $bloqueios[$l['candidatura_id']],
+                'reservado' => (bool) $l['reservado'], 'motivo' => $l['motivo'], 'explicacao' => $l['explicacao'], 'bloqueios' => $bloqueios[$l['candidatura_id']],
                 'papel' => Papel::de(isset($comites[$l['pessoa_id']]), $cargo === null ? null : ['codigo' => $cargo, 'nome' => $cargos[$cargo] ?? $cargo]), 'cargo' => $cargo === null ? null : $cargos[$cargo] ?? $cargo, 'equipes_vedadas' => $dados['relacao']['equipes'] ?? [],
                 'lugares' => array_map(static fn(int $d) => ['demanda_id' => $d, 'dia' => $demanda[$d]['dia'], 'atividades' => array_column($demanda[$d]['atividades'], 'nome'), 'padrao' => $demanda[$d]['padrao'] ?? false], json_decode((string) $l['lugares'], true) ?? []),
                 'alteracao' => $l['alteracao_id'] === null ? null : ['alteracao_id' => (int) $l['alteracao_id'], 'decisao' => $l['decisao'], 'motivo' => $l['porque'], 'quem' => $l['quem'], 'quando' => $l['quando']],

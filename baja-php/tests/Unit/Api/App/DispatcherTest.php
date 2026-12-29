@@ -8,6 +8,8 @@ use Baja\Api\App\Endpoint;
 use Baja\Auth\SessionStoreException;
 use Baja\Api\App\Caller;
 use Baja\Api\App\Dispatcher;
+use Baja\Api\App\Place;
+use Baja\Api\App\ReadingPosts;
 use Baja\Api\App\SessionToken;
 use Baja\Model\User;
 use Baja\Rbac\Permission\Permission;
@@ -79,6 +81,42 @@ final class DispatcherTest extends AppApiTestCase
     {
         $this->expectException(\LogicException::class);
         new Endpoint('GET', '/api/app/test/x', Access::permission(Permission::EVENTO_MANAGE), static fn(): array => []);
+    }
+
+    /**
+     * THE SAFE DEFAULT (BAJAAPP-155). Somebody writes a new endpoint that saves,
+     * and opens it to voluntario.read by mistake: it cannot even be created. So
+     * whoever only reads never changes anything because of a slip.
+     */
+    #[DataProvider('methodsThatSave')]
+    public function testAnEndpointThatSavesIsNeverForWhoOnlyReads(string $method): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('ReadingPosts');
+        // Also when another permission is enough too.
+        new Endpoint($method, '/api/app/test/x', Access::permission(Permission::VOLUNTARIO_DEMAND, Permission::VOLUNTARIO_READ), static fn(): array => [], Place::programa());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function methodsThatSave(): array
+    {
+        return array_combine(Endpoint::SAVING_METHODS, array_map(static fn(string $m): array => [$m], Endpoint::SAVING_METHODS));
+    }
+
+    /** Loading is always possible, and so are the few POSTs that only search and are on the short list. */
+    public function testWhoOnlyReadsMayLoadAndSearch(): void
+    {
+        $read = static fn(string $method, string $path): Endpoint => new Endpoint($method, $path, Access::permission(Permission::VOLUNTARIO_READ), static fn(): array => [], Place::programa());
+        $this->assertFalse($read('GET', '/api/app/test/x')->saves());
+        foreach (ReadingPosts::LIST as $path) {
+            $this->assertSame('permission:voluntario.read', $read('POST', $path)->access->name);
+        }
+    }
+
+    /** Two permissions: either one is enough, and the contract names both. */
+    public function testOneOfTwoPermissions(): void
+    {
+        $this->assertSame('permission:voluntario.demand|voluntario.read', Access::permission(Permission::VOLUNTARIO_DEMAND, Permission::VOLUNTARIO_READ)->name);
     }
 
     /**

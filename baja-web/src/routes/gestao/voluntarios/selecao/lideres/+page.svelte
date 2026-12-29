@@ -7,7 +7,7 @@
 	import type { ManagedProgram } from '#lib/screens/gestao/voluntarios/words.ts';
 </script>
 
-<ManagedPage title="Quem lidera cada atividade">
+<ManagedPage title="Quem lidera cada atividade" isToPrepare>
 	{#snippet children(program: ManagedProgram)}
 		<WithRound title="Quem lidera cada atividade" {program}>
 			{#snippet children(round: RoundHead)}<LeadersScreen {program} {round} />{/snippet}

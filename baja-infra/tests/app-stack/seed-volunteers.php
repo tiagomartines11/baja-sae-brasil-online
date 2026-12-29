@@ -419,6 +419,8 @@ foreach (['celular', 'computador'] as $device) {
     $staff($u('rh2'), PROGRAM, 'volunteer_hr');
     $staff($u('gerente'), PROGRAM, 'volunteer_manager');
     $staff($u('aero'), 'AERO', 'volunteer_hr');
+    // SAE's staff: they see HR's pages and change nothing.
+    $staff($u('consulta'), PROGRAM, 'volunteer_reader');
     // At the event's desk, where somebody who never signed up may get a place.
     $staff($u('balcao'), PROGRAM, 'volunteer_hr', 'volunteer_late_includer');
     $onFile("Ugo Avulso $device", "avulso-$device@exemplo.invalid");

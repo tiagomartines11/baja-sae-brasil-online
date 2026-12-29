@@ -31,6 +31,8 @@ use DateTimeImmutable;
  * be changed or taken away, and each change is in the record of every change,
  * with who and when. It changes nothing else: no e-mail, no place, no state.
  *
+ * WHO SEES. Whoever marks, and voluntario.read, which marks nothing.
+ *
  * WHO MARKS. Whoever has voluntario.demand on the activity: HR, on all of
  * them and at any time, and who leads an activity, there and below. A leader's
  * role ends with the event's last day. For DIAS_DEPOIS more days they may
@@ -94,29 +96,32 @@ final class Presencas
      * Somebody on two activities is in both, and has a mark in each. Somebody moved in the middle of the day is where they worked before, too.
      *
      * @param string|null $dia AAAA-MM-DD; null: today, or the nearest day of the round
+     * @param bool $soSuas only what they mark, also for who may see all of it: the page of who leads an activity
      * @return array{rodada_id: int, nome: string, campanha: string, inicio: string, fim: string, hoje: string, ate: ?string, dia: string,
      *         dias: list<array{dia: string, futuro: bool, atividades: int, conferidas: int, lugares: int, veio: int, parte: int, faltou: int, sem_marca: int}>,
-     *         atividades: list<array{atividade_id: int, nome: string, pessoas: list<array{candidatura_id: int, nome: string, horas: list<array{inicio: string, fim: string}>, saiu: bool, marca: ?string, por: ?string, em: ?string}>}>}
+     *         atividades: list<array{atividade_id: int, nome: string, pode_marcar: bool, pessoas: list<array{candidatura_id: int, nome: string, horas: list<array{inicio: string, fim: string}>, saiu: bool, marca: ?string, por: ?string, em: ?string}>}>}
      *         ate: as in rodadas(). dias: every day of the round. lugares: how many marks the day needs, one for each person on each activity. conferidas: activities with nobody left to mark
-     *         atividades: only those with somebody. saiu: they are marked, and the allocation no longer has them there. por: the username of who marked it last. em: AAAA-MM-DD HH:MM:SS
+     *         atividades: only those with somebody. pode_marcar: false for who has only voluntario.read, who sees all of them. saiu: they are marked, and the allocation no longer has them there. por: the username of who marked it last. em: AAAA-MM-DD HH:MM:SS
      * @throws Recusado SEM_PERMISSAO, also when there is no such round. ESTADO: nobody has a place there yet, or it is a round of reports, or a leader's time to mark is over. VALOR_INVALIDO: not a day of the round
      */
-    public function quadro(int $rodadaId, ?string $dia, User $leitor): array
+    public function quadro(int $rodadaId, ?string $dia, User $leitor, bool $soSuas = false): array
     {
         $r = AcessoRodada::ler($this->banco, $rodadaId) ?? throw AcessoRodada::recusar();
-        $suas = $this->exigir($r, $leitor);
+        $ve = !$soSuas && AcessoRodada::pode($r, $leitor, Permission::VOLUNTARIO_READ); // All of it, also without marking any.
+        $suas = $ve ? $this->suas($r, $leitor) : $this->exigir($r, $leitor);
+        self::conferir($r);
         $hoje = $this->hoje();
         $dia ??= max($r['inicio'], min($hoje, $r['fim']));
-        $todos = $this->lugares($r, $suas);
+        $todos = $this->lugares($r, $ve ? null : $suas);
         $dias = array_unique([...LinhasDemanda::dias($r), ...array_keys($todos)]);
         sort($dias);
         if (!in_array($dia, $dias, true)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha um dia do evento.');
         }
         return [
-            'rodada_id' => $rodadaId, 'nome' => $r['nome'], 'campanha' => $r['campanha_nome'], 'inicio' => $r['inicio'], 'fim' => $r['fim'], 'hoje' => $hoje, 'ate' => $suas === null ? null : self::ate($r), 'dia' => $dia,
+            'rodada_id' => $rodadaId, 'nome' => $r['nome'], 'campanha' => $r['campanha_nome'], 'inicio' => $r['inicio'], 'fim' => $r['fim'], 'hoje' => $hoje, 'ate' => $suas === null || $suas === [] ? null : self::ate($r), 'dia' => $dia,
             'dias' => array_map(static fn(string $d): array => ['dia' => $d, 'futuro' => $d > $hoje] + self::conta($todos[$d] ?? []), $dias),
-            'atividades' => $todos[$dia] ?? [],
+            'atividades' => array_map(static fn(array $a): array => $a + ['pode_marcar' => $suas === null || in_array($a['atividade_id'], $suas, true)], $todos[$dia] ?? []),
         ];
     }
 
@@ -235,12 +240,22 @@ final class Presencas
         if ($suas === [] && $this->liderava($r, $usuario) !== []) {
             throw new Recusado(Recusado::ESTADO, 'O prazo para marcar a presença terminou em ' . (new DateTimeImmutable(self::ate($r)))->format('d/m/Y') . '. Se falta marcar ou corrigir algo, avise o RH.');
         }
-        return match (true) {
-            $suas === [] => throw AcessoRodada::recusar(),
-            $r['conclusao'] !== 'presenca' => throw new Recusado(Recusado::ESTADO, 'Numa rodada de relatórios não há presença para marcar.'),
-            $r['resultado_publicado_em'] === null => throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada não foi publicado.'),
-            default => $suas,
-        };
+        if ($suas === []) {
+            throw AcessoRodada::recusar();
+        }
+        self::conferir($r);
+        return $suas;
+    }
+
+    /** Is there any attendance in this round? */
+    private static function conferir(array $r): void
+    {
+        if ($r['conclusao'] !== 'presenca') {
+            throw new Recusado(Recusado::ESTADO, 'Numa rodada de relatórios não há presença para marcar.');
+        }
+        if ($r['resultado_publicado_em'] === null) {
+            throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada não foi publicado.');
+        }
     }
 
     /** @param array<string, mixed> $r with rodada_id, programa_id and fim @return int[]|null as in exigir(), without refusing: empty for none */

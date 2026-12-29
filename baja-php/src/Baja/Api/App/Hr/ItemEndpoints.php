@@ -37,15 +37,15 @@ final class ItemEndpoints
     /** @return Endpoint[] */
     public static function all(): array
     {
-        $endpoint = static fn(string $method, string $path, \Closure $handler, array $query = []): Endpoint => new Endpoint(
-            $method, self::PATH . $path, Access::permission(Permission::VOLUNTARIO_MANAGE), HrArea::handler($handler), Place::programa(), $query
+        $endpoint = static fn(string $method, string $path, \Closure $handler, array $query = [], Permission $permission = Permission::VOLUNTARIO_MANAGE): Endpoint => new Endpoint(
+            $method, self::PATH . $path, Access::permission($permission), HrArea::handler($handler), Place::programa(), $query
         );
         return [
-            $endpoint('GET', '', self::round(...), RoundArea::QUERY),
-            $endpoint('GET', '/totals', self::totals(...), RoundArea::QUERY + ['item' => ['/^\d{1,9}$/', true]]),
+            $endpoint('GET', '', self::round(...), RoundArea::QUERY, Permission::VOLUNTARIO_READ),
+            $endpoint('GET', '/totals', self::totals(...), RoundArea::QUERY + ['item' => ['/^\d{1,9}$/', true]], Permission::VOLUNTARIO_READ),
             // A POST, although it saves nothing: like every list of people.
-            $endpoint('POST', '/people', self::people(...)),
-            $endpoint('GET', '/person', self::person(...), RoundArea::QUERY + ['person' => ['/^\d{1,9}$/', true]]),
+            $endpoint('POST', '/people', self::people(...), permission: Permission::VOLUNTARIO_READ),
+            $endpoint('GET', '/person', self::person(...), RoundArea::QUERY + ['person' => ['/^\d{1,9}$/', true]], Permission::VOLUNTARIO_READ),
             $endpoint('POST', '/mark', self::mark(...)),
             $endpoint('POST', '/document', self::document(...)),
             $endpoint('POST', '/deadline', self::deadline(...)),
@@ -56,7 +56,7 @@ final class ItemEndpoints
 
     private static function round(HrArea $area, Request $request): array
     {
-        $round = RoundArea::read($area, $request);
+        $round = RoundArea::read($area, $request, Permission::VOLUNTARIO_READ);
         $now = $area->services->itensRh->daRodada((int) $round['rodada_id'], HrArea::user($request));
         return RoundArea::head($round) + [
             'people' => $now['pessoas'],
@@ -70,7 +70,7 @@ final class ItemEndpoints
     /** For ordering food and shirts. The service leaves out the names, and puts together the sensitive answers of too few people. */
     private static function totals(HrArea $area, Request $request): array
     {
-        $round = RoundArea::read($area, $request);
+        $round = RoundArea::read($area, $request, Permission::VOLUNTARIO_READ);
         // Looked up in this round, so that nobody reads another program's by its number.
         $item = array_column($area->services->itensRh->daRodada((int) $round['rodada_id'], HrArea::user($request))['itens'], null, 'item_id')[(int) $request->query['item']] ?? null;
         if (($item['tipo'] ?? null) !== 'perguntas') {
@@ -89,7 +89,8 @@ final class ItemEndpoints
 
     private static function people(HrArea $area, Request $request): array
     {
-        $round = RoundArea::read($area, $request);
+        $round = RoundArea::read($area, $request, Permission::VOLUNTARIO_READ);
+        $isHr = Shown::to($request)->toHr;
         $number = $request->body['page'] ?? 1;
         $page = $area->services->itensRh->pendentes(
             (int) $round['rodada_id'], HrArea::filters($request, ['item' => 'item', 'late' => 'atrasado']), HrArea::user($request),
@@ -99,7 +100,7 @@ final class ItemEndpoints
         return [
             'items' => array_map(static fn(array $p): array => [
                 'id' => $p['candidatura_id'], 'registration' => $registrations[$p['pessoa_id']] ?? null, 'name' => $p['nome'], 'nickname' => $p['apelido'],
-                'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']), 'items' => array_map(self::item(...), $p['itens']),
+                'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']), 'items' => array_map(static fn(array $i): array => self::item($i, $isHr), $p['itens']),
             ], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
@@ -107,7 +108,7 @@ final class ItemEndpoints
 
     private static function person(HrArea $area, Request $request): array
     {
-        return self::of($area, $request, RoundArea::personOf($area, RoundArea::read($area, $request), (int) $request->query['person'])['id']);
+        return self::of($area, $request, RoundArea::personOf($area, RoundArea::read($area, $request, Permission::VOLUNTARIO_READ), (int) $request->query['person'])['id']);
     }
 
     // ---- Writing down ------------------------------------------------------
@@ -175,16 +176,17 @@ final class ItemEndpoints
     /** Everything of one person, done or not. Nothing: they have no place. */
     private static function of(HrArea $area, Request $request, int $person): array
     {
-        return ['items' => array_map(self::item(...), $area->services->itensRh->dePessoa($person, HrArea::user($request)))];
+        $isHr = Shown::to($request)->toHr;
+        return ['items' => array_map(static fn(array $i): array => self::item($i, $isHr), $area->services->itensRh->dePessoa($person, HrArea::user($request)))];
     }
 
-    /** @param array<string, mixed> $i see Itens::da() */
-    private static function item(array $i): array
+    /** @param array<string, mixed> $i see Itens::da() @param bool $isHr the address of a document may open it for anybody, so it is only for them */
+    private static function item(array $i, bool $isHr): array
     {
         return [
             'id' => $i['item_id'], 'name' => $i['nome'], 'kind' => $i['tipo'], 'deadline' => VolunteerArea::moment($i['prazo']), 'is_done' => $i['feito'], 'is_late' => $i['atrasado'], 'cannot' => $i['estado'] === 'nao_pode',
-            'document' => $i['tipo'] !== 'documento' ? null : ['state' => $i['feito'] ? 'assinado' : $i['estado'], 'address' => $i['endereco'], 'received_on' => $i['recebido_em']],
-            'mark' => substr(hash('sha256', (string) json_encode([$i['estado'], $i['prazo'], $i['endereco'], $i['recebido_em']])), 0, 16),
+            'document' => $i['tipo'] !== 'documento' ? null : ['state' => $i['feito'] ? 'assinado' : $i['estado'], 'address' => $isHr ? $i['endereco'] : null, 'received_on' => $i['recebido_em']],
+            'mark' => $isHr ? substr(hash('sha256', (string) json_encode([$i['estado'], $i['prazo'], $i['endereco'], $i['recebido_em']])), 0, 16) : '',
         ];
     }
 }

@@ -7,7 +7,7 @@
 	import type { ManagedProgram } from '#lib/screens/gestao/voluntarios/words.ts';
 </script>
 
-<ManagedPage title="Atividades e itens">
+<ManagedPage title="Atividades e itens" isToPrepare>
 	{#snippet children(program: ManagedProgram)}
 		<WithSetupEvent title="Atividades e itens" {program}>
 			{#snippet children(event: SetupEvent)}<SetupRoundScreen {program} {event} />{/snippet}

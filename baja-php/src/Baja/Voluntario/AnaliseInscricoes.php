@@ -22,7 +22,8 @@ use Baja\Voluntario\Email\Modelos;
  * people there are for each day, and how the invitations are going. Only to
  * read. The person's side is Inscricoes.
  *
- * Every function needs voluntario.manage on the campaign's program. The
+ * Every function needs voluntario.read on the campaign's program, and
+ * contatos() voluntario.manage: a file leaves the system. The
  * states of the rounds here are the INTERNAL ones: never for the person's page.
  *
  * Joined records are one person, and count once. A sign-up nobody sent yet
@@ -99,7 +100,7 @@ final class AnaliseInscricoes
      */
     public function contatos(int $campanhaId, array $filtros, User $leitor, string $finalidade): array
     {
-        [$lista, $valores] = $this->filtrar($this->campanha($campanhaId, $leitor), $filtros);
+        [$lista, $valores] = $this->filtrar($this->campanha($campanhaId, $leitor, Permission::VOLUNTARIO_MANAGE), $filtros);
         return $this->banco->transacao(function () use ($lista, $valores, $leitor, $finalidade): array {
             $contatos = [];
             // The same choices as Pessoas::emailPrincipal() and dados(), for many people at once.
@@ -372,17 +373,17 @@ final class AnaliseInscricoes
         return array_map('array_values', $rodadas);
     }
 
-    private function campanha(int $campanhaId, User $leitor): array
+    private function campanha(int $campanhaId, User $leitor, Permission $permissao = Permission::VOLUNTARIO_READ): array
     {
         $c = $this->banco->linha('SELECT * FROM voluntario_campanha WHERE campanha_id = ?', [$campanhaId]);
-        $this->exigir($leitor, (string) ($c['programa_id'] ?? ''));
+        $this->exigir($leitor, (string) ($c['programa_id'] ?? ''), $permissao);
         return $c;
     }
 
     /** The same words when the campaign does not exist. */
-    private function exigir(User $leitor, string $programaId): void
+    private function exigir(User $leitor, string $programaId, Permission $permissao = Permission::VOLUNTARIO_READ): void
     {
-        if ($programaId === '' || !Authorization::can($leitor, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa($programaId))) {
+        if ($programaId === '' || !Authorization::can($leitor, $permissao, ScopeNode::programa($programaId))) {
             throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a esta campanha, ou ela não existe.');
         }
     }

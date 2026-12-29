@@ -63,6 +63,13 @@ export function rowStatus({ state, by, at }: Row, isOffline: boolean): string {
 	return [by === null ? 'Salvo' : `Salvo por ${by}`, at === null ? null : momentLabel(at)].filter((part) => part !== null).join(', ');
 }
 
+/** The same row for who only reads: "Veio. Marcado por ana, 18/03 às 09:10". */
+export function rowReading({ mark, by, at }: Pick<Row, 'mark' | 'by' | 'at'>): string {
+	if (mark === null) return 'Não conferido';
+	const who = [by === null ? null : `por ${by}`, at === null ? null : momentLabel(at)].filter((part) => part !== null).join(', ');
+	return `${markName(mark)}${who === '' ? '' : `. Marcado ${who}`}`;
+}
+
 /** "08:00 às 12:00 e 14:00 às 18:00" */
 export const hoursLine = ({ hours }: Pick<Attendee, 'hours'>) => hours.map(({ from, to }) => `${from} às ${to}`).join(' e ');
 
@@ -93,6 +100,8 @@ export const restLabel = (left: number) => (left === 0 ? 'Todos conferidos' : le
 export interface ActivityRows {
 	id: number;
 	name: string;
+	/** False for who only reads: the marks are text, and there is no button. */
+	mayMark: boolean;
 	rows: Row[];
 	count: Count;
 }

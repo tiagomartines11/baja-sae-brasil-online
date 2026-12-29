@@ -2,6 +2,9 @@
 	The frame of HR's pages: finds out which programs this person manages, and
 	gives the page the one in the address (?prog=BAJA). Without it, the first.
 	Above the page, the way to the others.
+
+	SAE's staff only read (BAJAAPP-155). The first line tells them so, and the
+	pages where everything is a change are not offered.
 -->
 <script lang="ts">
 	import { site } from '#site';
@@ -18,21 +21,24 @@
 	let {
 		title,
 		needsRegistrations = false,
+		isToPrepare = false,
 		children
 	}: {
 		title: string;
 		/** A regional has events of its own, and its registrations are of the program above. */
 		needsRegistrations?: boolean;
+		/** Who only reads has nothing here: the server refuses it too. */
+		isToPrepare?: boolean;
 		children: Snippet<[ManagedProgram]>;
 	} = $props();
 
 	const SECTIONS = [
-		{ name: 'Cadastros', path: MANAGE_VOLUNTEERS_PATH, ofRegistrations: true },
-		{ name: 'Inscrições', path: `${MANAGE_VOLUNTEERS_PATH}/inscricoes`, ofRegistrations: false },
-		{ name: 'Prazos e convites', path: `${MANAGE_VOLUNTEERS_PATH}/evento`, ofRegistrations: false },
-		{ name: 'Preparar', path: `${MANAGE_VOLUNTEERS_PATH}/preparar`, ofRegistrations: false },
-		{ name: 'Seleção', path: `${MANAGE_VOLUNTEERS_PATH}/selecao`, ofRegistrations: false },
-		{ name: 'Repetidos', path: `${MANAGE_VOLUNTEERS_PATH}/repetidos`, ofRegistrations: true }
+		{ name: 'Cadastros', path: MANAGE_VOLUNTEERS_PATH, ofRegistrations: true, isToPrepare: false },
+		{ name: 'Inscrições', path: `${MANAGE_VOLUNTEERS_PATH}/inscricoes`, ofRegistrations: false, isToPrepare: false },
+		{ name: 'Prazos e convites', path: `${MANAGE_VOLUNTEERS_PATH}/evento`, ofRegistrations: false, isToPrepare: false },
+		{ name: 'Preparar', path: `${MANAGE_VOLUNTEERS_PATH}/preparar`, ofRegistrations: false, isToPrepare: true },
+		{ name: 'Seleção', path: `${MANAGE_VOLUNTEERS_PATH}/selecao`, ofRegistrations: false, isToPrepare: false },
+		{ name: 'Repetidos', path: `${MANAGE_VOLUNTEERS_PATH}/repetidos`, ofRegistrations: true, isToPrepare: true }
 	];
 	const path = $derived(page.url.pathname.replace(/\/$/, ''));
 	const isHere = (section: string) => path === section || (section === MANAGE_VOLUNTEERS_PATH ? path === `${section}/cadastro` : path.startsWith(`${section}/`));
@@ -49,8 +55,9 @@
 		{#snippet children({ programs }: Answer)}
 			{@const program = asked === null ? programs[0] : programs.find(({ id }) => id === asked)}
 			{#if program !== undefined}
+				{#if !program.may_prepare}<p class="reading">Você está só consultando</p>{/if}
 				<nav aria-label="Gestão de voluntários">
-					{#each SECTIONS.filter(({ ofRegistrations }) => program.keeps_registrations || !ofRegistrations) as section (section.path)}
+					{#each SECTIONS.filter((one) => (program.keeps_registrations || !one.ofRegistrations) && (program.may_prepare || !one.isToPrepare)) as section (section.path)}
 						<a href="{section.path}?prog={program.id}" aria-current={isHere(section.path) ? 'page' : undefined}>{section.name}</a>
 					{/each}
 				</nav>
@@ -67,6 +74,8 @@
 				<Notice kind="warn" title="Você não tem acesso a esta página">Se deveria ter, fale com quem administra os papéis.</Notice>
 			{:else if needsRegistrations && !program.keeps_registrations}
 				<Notice kind="info" title="Os cadastros de {program.name} ficam no programa principal">Aqui você vê as inscrições e os prazos.</Notice>
+			{:else if isToPrepare && !program.may_prepare}
+				<Notice kind="info" title="Esta página não faz parte da consulta">Ela é de quem prepara os eventos e a seleção.</Notice>
 			{:else}
 				{#key program.id}{@render page_(program)}{/key}
 			{/if}
@@ -80,6 +89,11 @@
 	.page {
 		max-width: var(--size-content);
 		margin: 0 auto;
+	}
+	.reading {
+		margin-bottom: var(--space-2);
+		color: var(--ink-muted);
+		font: 600 15px/24px var(--font-data);
 	}
 	nav {
 		display: flex;

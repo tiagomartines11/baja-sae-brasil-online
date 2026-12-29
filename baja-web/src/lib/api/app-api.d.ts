@@ -1363,7 +1363,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The programs whose volunteers this person manages, and what they may do in each */
+        /** The programs whose volunteers this person may see, and what they may do in each */
         get: operations["listManagedPrograms"];
         put?: never;
         post?: never;
@@ -2584,7 +2584,7 @@ export interface paths {
         };
         /**
          * Who works on a day, by activity, and who came
-         * @description With voluntario.demand on the program, or on an activity: then only that one and the ones below. Who led an activity until the event ended still may, for two more days
+         * @description With voluntario.read or voluntario.demand on the program, or with voluntario.demand on an activity: then only that one and the ones below. Who led an activity until the event ended still may, for two more days
          */
         get: operations["getAttendanceDay"];
         put?: never;
@@ -4821,6 +4821,8 @@ export interface components {
             ranks: components["schemas"]["Rank"][];
             /** @description False for a regional: its registrations are of the program above */
             keeps_registrations: boolean;
+            /** @description False for who only reads (voluntario.read). Then the answers have less: no CPF, no reason or note that HR wrote for itself, no request of a head judge */
+            may_prepare: boolean;
             /** @description Only to show the right buttons; every endpoint checks for itself */
             may_approve: boolean;
             may_read_cpf: boolean;
@@ -5250,12 +5252,14 @@ export interface components {
                     people: number;
                 }[];
             };
-            requests: {
+            /** @description Null for who has only voluntario.read */
+            requests: null | {
                 count: number;
                 /** @description How many the rules let count. Null: they do not look at requests */
                 limit: number | null;
             };
-            rules: {
+            /** @description Null for who has only voluntario.read */
+            rules: null | {
                 draft: {
                     number: number;
                     updated_at: string;
@@ -5457,7 +5461,7 @@ export interface components {
                 experience: number;
                 /** @description 1: what they want most */
                 preference: number | null;
-                /** @description What HR has to know before calling them */
+                /** @description What HR has to know before calling them. Empty for who has only voluntario.read */
                 warnings: string[];
                 /** @description They can only be called with these warnings sent back */
                 needs_confirmation: boolean;
@@ -5810,7 +5814,8 @@ export interface components {
         InclusionMark: {
             by: string | null;
             at: string;
-            reason: string;
+            /** @description Null for who has only voluntario.read */
+            reason: string | null;
             /** @description They did not complete their registration yet */
             must_complete: boolean;
         };
@@ -6129,6 +6134,8 @@ export interface components {
             activities: {
                 id: number;
                 name: string;
+                /** @description False for who has only voluntario.read, who sees every activity */
+                may_mark: boolean;
                 people: {
                     id: number;
                     name: string;
@@ -6257,10 +6264,11 @@ export interface components {
             cannot: boolean;
             document: {
                 state: components["schemas"]["DocumentState"];
+                /** @description Null for who has only voluntario.read */
                 address: string | null;
                 received_on: string | null;
             } | null;
-            /** @description Sent back in "seen" with a change */
+            /** @description Sent back in "seen" with a change. Empty for who has only voluntario.read */
             mark: string;
         };
         PersonItems: {
@@ -6303,7 +6311,7 @@ export interface components {
                     /** @description It is the default activity of the day, and not a place of the demand */
                     is_default: boolean;
                 }[];
-                /** @description What HR can decide about them now */
+                /** @description What HR can decide about them now. Empty for who has only voluntario.read */
                 may_become: components["schemas"]["InternalState"][];
             }[];
             total: number;
@@ -6386,9 +6394,10 @@ export interface components {
             }[];
             priorities: {
                 number: number;
-                name: string;
+                /** @description Null for who has only voluntario.read, when it is about the requests of head judges */
+                name: string | null;
             }[];
-            /** @description The rules HR may keep somebody out by, with what the person will read */
+            /** @description The rules HR may keep somebody out by, with what the person will read. Empty for who has only voluntario.read */
             eligibility: {
                 number: number;
                 text: string;
@@ -6423,7 +6432,8 @@ export interface components {
         SelectionDecision: {
             /** @enum {unknown} */
             kind: "selecionar" | "concorrer" | "espera" | "nao_elegivel";
-            reason: string;
+            /** @description Null for who has only voluntario.read */
+            reason: string | null;
             by: string | null;
             at: string;
         } | null;
@@ -6443,13 +6453,14 @@ export interface components {
                 position: number | null;
                 priority: {
                     number: number;
-                    name: string;
+                    /** @description As in SelectionRun */
+                    name: string | null;
                 } | null;
                 /** @description In a place kept for newcomers */
                 is_newcomer: boolean;
-                /** @description Why this result. For HR only */
+                /** @description Why this result, in words of HR. Who has only voluntario.read gets what the person themself reads, or an empty text */
                 reason: string;
-                /** @description What is in the way of a place */
+                /** @description What is in the way of a place. Without cpf for who has only voluntario.read */
                 blocks: ("relacao" | "cadastro" | "cpf" | "formatura" | "regra" | "dados")[];
                 /** @description Teams HR keeps them away from */
                 away_from: string[];
@@ -6553,7 +6564,7 @@ export interface components {
         } & components["schemas"]["RoundHead"];
         DemandLine: {
             id: number;
-            /** @description Another one whenever the line changes. A change sends it back as "seen" */
+            /** @description Another one whenever the line changes. A change sends it back as "seen". Empty for who has only voluntario.read */
             mark: string;
             /** @description Null for reports */
             day: string | null;
@@ -6574,8 +6585,9 @@ export interface components {
                 only: boolean;
             } | null;
             credential: components["schemas"]["IdAndName"] | null;
+            /** @description Null for who has only voluntario.read */
             note: string | null;
-            /** @description A leader changes only the lines where every activity is theirs */
+            /** @description A leader changes only the lines where every activity is theirs. Who has only voluntario.read, none */
             may_change: boolean;
         };
         DemandLineData: {
@@ -6864,7 +6876,8 @@ export interface components {
             state: components["schemas"]["VolunteerRegistrationState"];
             /** @description Null when only an import put them here */
             sent_at: string | null;
-            cpf: components["schemas"]["CpfSituation"];
+            /** @description Null for who has only voluntario.read */
+            cpf: components["schemas"]["CpfSituation"] | null;
             identity_checked: boolean;
             /** @description Null when what is on file does not say */
             graduated: boolean | null;
@@ -6918,6 +6931,7 @@ export interface components {
                 after: string;
                 at: string;
             };
+            /** @description Null for who has only voluntario.read */
             cpf_masked: string | null;
             phone: string | null;
             company: string | null;
@@ -6975,6 +6989,7 @@ export interface components {
                 state: "probatorio" | "regular" | "observacao" | "suspenso";
                 since: string | null;
                 until: string | null;
+                /** @description Always false for who has only voluntario.read */
                 has_reason: boolean;
             };
             signups: {
@@ -6983,6 +6998,7 @@ export interface components {
                 /** @enum {unknown} */
                 state: "enviada" | "cancelada";
                 sent_at: string | null;
+                /** @description Always false for who has only voluntario.read */
                 has_sensitive_answers: boolean;
                 parts: {
                     name: string;
@@ -7008,14 +7024,15 @@ export interface components {
                 from: null | components["schemas"]["VolunteerRegistrationState"];
                 to: components["schemas"]["VolunteerRegistrationState"];
                 origin: string;
-                /** @description Only HR reads it */
+                /** @description Only HR reads it. Null for who has only voluntario.read */
                 note: string | null;
                 /** @description The person read it */
                 message: string | null;
                 by: string | null;
                 at: string;
             }[];
-            duplicates: {
+            /** @description Null for who has only voluntario.read */
+            duplicates: null | {
                 pairs: {
                     /** @description The pair */
                     id: number;
@@ -7033,6 +7050,7 @@ export interface components {
         RelationResult: "sem_impedimento" | "restrito" | "nao_elegivel";
         RelationEvaluation: {
             result: components["schemas"]["RelationResult"];
+            /** @description Null for who has only voluntario.read */
             reason: string | null;
             /** @description With restrito: which teams they stay away from */
             teams: string[];
@@ -10812,6 +10830,7 @@ export interface operations {
                         rank?: string;
                         /** @enum {unknown} */
                         identity?: "conferida" | "nao_conferida";
+                        /** @description Refused for who has only voluntario.read */
                         cpf?: components["schemas"]["CpfSituation"];
                         /**
                          * @description phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong
@@ -10825,7 +10844,7 @@ export interface operations {
                         relation?: "aguarda" | "sem_impedimento" | "restrito" | "nao_elegivel" | "sem_vinculo" | "nenhuma";
                     };
                     /**
-                     * @description The column to sort by, "-" for the other way round. check: how many things HR has to look at. Without it: who has waited longest comes first; those only imported, last
+                     * @description The column to sort by, "-" for the other way round. check: how many things there are to look at, of those the answer shows. Without it: who has waited longest comes first; those only imported, last
                      * @enum {unknown}
                      */
                     sort?: "name" | "-name" | "sent" | "-sent" | "state" | "-state" | "rank" | "-rank" | "check" | "-check";
@@ -13346,6 +13365,8 @@ export interface operations {
                 round: string;
                 /** @description Without it, today, or the nearest day of the event */
                 day?: string;
+                /** @description Only the activities the caller marks, also when they may see all of them */
+                mine?: string;
             };
             header?: never;
             path?: never;
@@ -15102,7 +15123,7 @@ export interface operations {
                             to: components["schemas"]["InternalState"];
                             /** @enum {unknown} */
                             origin: "pessoa" | "rh" | "selecao";
-                            /** @description For HR only */
+                            /** @description For HR only. Null for who has only voluntario.read */
                             reason: string | null;
                             by: string | null;
                             at: string;

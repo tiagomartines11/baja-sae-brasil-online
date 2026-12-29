@@ -209,6 +209,10 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
             $this->assertSame($naoExiste, $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->orientacoes->salvar($this->local($onde), null, 'x', $quem))->getMessage());
         }
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->orientacoes->listar($this->rodada, $outro));
+        // The link lets whoever has it into the group. So who only reads HR's pages doesn't get it either.
+        $consulta = $this->usuarioCom('consulta', 'volunteer_reader', ScopeNode::programa('ZZEXEMPLO'));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->orientacoes->listar($this->rodada, $consulta));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->orientacoes->salvar($this->local('projeto'), null, 'x', $consulta));
     }
 
     /**

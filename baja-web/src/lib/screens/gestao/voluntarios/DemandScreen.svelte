@@ -24,12 +24,15 @@
 		program,
 		round,
 		activity = null,
+		mayPrepare = true,
 		links
 	}: {
 		program: string;
 		round: number;
 		/** For who leads one: their permission is only there. */
 		activity?: number | null;
+		/** False: only to read, also the lines of an activity they lead. Those they change on their own page. */
+		mayPrepare?: boolean;
 		/** HR's other pages about this. */
 		links?: Snippet;
 	} = $props();
@@ -65,12 +68,12 @@
 			{@const closed = ofDay.filter(({ line }) => wasClosed.has(line.id)).length}
 			{@const chosen = rows.filter(({ line }) => marked.includes(line.id) && !line.is_closed)}
 			{@const copiable = rows.filter(({ line, isSaving }) => line.may_change && !line.is_closed && !isSaving)}
-			{#if demand.has_approval}
+			{#if mayPrepare && demand.has_approval}
 				<Notice kind="warn" title="A seleção já tem aprovação">Mudar a demanda faz a aprovação deixar de valer: será preciso rodar e aprovar de novo.</Notice>
-			{:else if demand.published_at !== null}
+			{:else if mayPrepare && demand.published_at !== null}
 				<Notice kind="info" title="O resultado já foi publicado">Numa linha que já tem gente, só dá para mudar a observação e pedir mais pessoas.</Notice>
-			{:else if demand.kind === 'presenca' && demand.hours === null}
-				<Notice kind="warn" title="Faltam as horas de um dia normal">{demand.sees_all ? 'Informe-as nos ajustes. Até lá, cada linha precisa das suas próprias horas.' : 'O RH ainda vai informá-las. Até lá, cada linha precisa das suas próprias horas.'}</Notice>
+			{:else if demand.published_at === null && demand.kind === 'presenca' && demand.hours === null}
+				<Notice kind="warn" title="Faltam as horas de um dia normal">{demand.sees_all && mayPrepare ? 'Informe-as nos ajustes. Até lá, cada linha precisa das suas próprias horas.' : 'O RH ainda vai informá-las. Até lá, cada linha precisa das suas próprias horas.'}</Notice>
 			{/if}
 			{@render links?.()}
 
@@ -90,11 +93,13 @@
 			{:else}
 				<h2>{dayTotal(board.places(day), day, demand.limit)}</h2>
 				{#if !demand.sees_all}<p class="muted">Só as linhas com as atividades que você lidera.</p>{/if}
-				{#key tab}<DemandAdd {demand} {board} {day} onmore={() => (editing = 'new')} />{/key}
-				<!-- Always as tall: a message moves nothing. -->
-				<p class="outcome" class:error={board.isError} role="status">{board.outcome}</p>
-				<div class="tools">
-					{#if demand.days.length > 1}
+				{#if mayPrepare}
+					{#key tab}<DemandAdd {demand} {board} {day} onmore={() => (editing = 'new')} />{/key}
+					<!-- Always as tall: a message moves nothing. -->
+					<p class="outcome" class:error={board.isError} role="status">{board.outcome}</p>
+				{/if}
+				{#if mayPrepare || closed > 0}<div class="tools">
+					{#if mayPrepare && demand.days.length > 1}
 						<button
 							type="button"
 							class="button"
@@ -109,9 +114,9 @@
 						<span class="muted">{chosen.length === 0 ? 'Marque algumas, ou copie o dia inteiro.' : chosen.length === 1 ? '1 marcada.' : `${chosen.length} marcadas.`}</span>
 					{/if}
 					{#if closed > 0}<label class="choice"><input type="checkbox" bind:checked={showsClosed} /> Mostrar as fechadas ({closed})</label>{/if}
-				</div>
+				</div>{/if}
 				<!-- Another answer is another board, with other lines to put in order. -->
-				{#key board}<DemandTable {board} {rows} {order} canMark={demand.days.length > 1} bind:marked onedit={(line) => (editing = line)} />{/key}
+				{#key board}<DemandTable {board} {rows} {order} {mayPrepare} canMark={mayPrepare && demand.days.length > 1} bind:marked onedit={(line) => (editing = line)} />{/key}
 			{/if}
 
 			{#if editing !== null}<LineDialog {demand} {board} {day} line={editing === 'new' ? null : editing} query={demandQuery(program, activity)} onclose={() => (editing = null)} />{/if}

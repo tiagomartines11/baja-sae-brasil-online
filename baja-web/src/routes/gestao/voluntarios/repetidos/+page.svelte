@@ -5,6 +5,6 @@
 	import type { ManagedProgram } from '#lib/screens/gestao/voluntarios/words.ts';
 </script>
 
-<ManagedPage title="Cadastros repetidos" needsRegistrations>
+<ManagedPage title="Cadastros repetidos" needsRegistrations isToPrepare>
 	{#snippet children(program: ManagedProgram)}<DuplicatesScreen {program} />{/snippet}
 </ManagedPage>

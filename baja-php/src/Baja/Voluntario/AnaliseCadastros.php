@@ -26,12 +26,13 @@ use Baja\Voluntario\Email\Modelos;
  * HR and the registrations of volunteers (BAJAAPP-119). The person's side is
  * Voluntariado, and their profile (Perfil).
  *
- * Every function checks who is asking: seeing needs voluntario.manage on the
+ * Every function checks who is asking: seeing needs voluntario.read on the
  * program that keeps the registration, deciding needs voluntario.approve.
  * Without it: Recusado SEM_PERMISSAO.
  *
  * TWO TEXTS. "motivo" is what HR writes for itself. "mensagem" is what the
- * person reads. Neither is ever used as the other.
+ * person reads. Neither is ever used as the other, and a "motivo" is not for
+ * who has only voluntario.read: the endpoints leave it out, with the CPF.
  *
  * Joined records are one person, and appear once: RegistroCadastro::ORDEM
  * says with which registration.
@@ -45,6 +46,8 @@ final class AnaliseCadastros
     public const ORDENS = [
         'nome' => 'nome {sentido}', 'enviado' => 'enviado_em IS NULL, enviado_em {sentido}', 'estado' => "FIELD(estado, 'em_analise', 'falta_informacao', 'aprovado', 'recusado') {sentido}",
         'cargo' => 'cargo_id IS NULL, cargo_ordem {sentido}, cargo_id {sentido}', 'a_conferir' => 'a_conferir {sentido}',
+        // For who may not know about the CPF: without what only that would tell.
+        'a_conferir_sem_cpf' => "a_conferir - (cpf <> 'informado') - (duplicatas > 0) {sentido}",
     ];
 
     /**
@@ -86,14 +89,15 @@ final class AnaliseCadastros
     }
 
     /**
-     * The programs whose volunteers this user manages, in the site's order.
+     * The programs whose volunteers this user may see, in the site's order.
      *
      * A program that keeps no registrations of its own (Programas::doCadastro)
-     * is here only when it has campaigns and the user does not manage the one
-     * above it: otherwise its campaigns are already among those of that one.
+     * is here only when it has campaigns and the user may do there something
+     * they may not do in the one above it: otherwise its campaigns are already
+     * among those of that one.
      *
-     * @return list<array{programa_id: string, nome: string, guarda_cadastros: bool, pode_decidir: bool, pode_ler_cpf: bool, pode_ler_sigilosas: bool, cargos: list<array{cargo_id: int, codigo: string, nome: string}>}>
-     *         cargos: the ranks aprovar() and promover() take, the lowest first
+     * @return list<array{programa_id: string, nome: string, guarda_cadastros: bool, pode_preparar: bool, pode_decidir: bool, pode_ler_cpf: bool, pode_ler_sigilosas: bool, cargos: list<array{cargo_id: int, codigo: string, nome: string}>}>
+     *         pode_preparar: false for who only reads. cargos: the ranks aprovar() and promover() take, the lowest first
      */
     public function programas(User $leitor): array
     {
@@ -101,19 +105,19 @@ final class AnaliseCadastros
         foreach ($this->banco->linhas('SELECT programa_id, nome FROM programa ORDER BY ordem, programa_id') as $p) {
             $id = (string) $p['programa_id'];
             $pode = static fn(Permission $permissao, string $em): bool => Authorization::can($leitor, $permissao, ScopeNode::programa($em));
-            if (!$pode(Permission::VOLUNTARIO_MANAGE, $id)) {
+            if (!$pode(Permission::VOLUNTARIO_READ, $id)) {
                 continue;
             }
             $acima = $this->programas->doCadastro($id);
             $guarda = $acima === $id && $this->banco->valor('SELECT 1 FROM voluntario_programa WHERE programa_id = ? UNION SELECT 1 FROM voluntario_cadastro WHERE programa_id = ? LIMIT 1', [$id, $id]) !== null;
             $temCampanhas = $this->banco->valor('SELECT 1 FROM voluntario_campanha WHERE programa_id = ? LIMIT 1', [$id]) !== null;
-            if (!$guarda && (!$temCampanhas || ($acima !== $id && $pode(Permission::VOLUNTARIO_MANAGE, $acima)))) {
+            if (!$guarda && (!$temCampanhas || ($acima !== $id && $pode($pode(Permission::VOLUNTARIO_MANAGE, $id) ? Permission::VOLUNTARIO_MANAGE : Permission::VOLUNTARIO_READ, $acima)))) {
                 continue;
             }
             $dos = $this->cadastros->programaEAcima($id);
             $programas[] = [
                 'programa_id' => $id, 'nome' => $p['nome'], 'guarda_cadastros' => $guarda,
-                'pode_decidir' => $pode(Permission::VOLUNTARIO_APPROVE, $id), 'pode_ler_cpf' => $pode(Permission::VOLUNTARIO_READ_CPF, $id), 'pode_ler_sigilosas' => $pode(Permission::VOLUNTARIO_READ_SENSITIVE, $id),
+                'pode_preparar' => $pode(Permission::VOLUNTARIO_MANAGE, $id), 'pode_decidir' => $pode(Permission::VOLUNTARIO_APPROVE, $id), 'pode_ler_cpf' => $pode(Permission::VOLUNTARIO_READ_CPF, $id), 'pode_ler_sigilosas' => $pode(Permission::VOLUNTARIO_READ_SENSITIVE, $id),
                 'cargos' => $this->banco->linhas('SELECT cargo_id, codigo, nome FROM cargo WHERE ativo = 1 AND programa_id IN (' . Banco::marcas($dos) . ') ORDER BY ordem, cargo_id', $dos),
             ];
         }
@@ -130,7 +134,7 @@ final class AnaliseCadastros
     public function cadastrosDe(array $pessoaIds, string $programaId, User $leitor): array
     {
         $programaId = $this->programas->doCadastro($programaId);
-        $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
+        $this->exigir($leitor, Permission::VOLUNTARIO_READ, $programaId);
         $pessoaIds = array_values(array_unique(array_map('intval', $pessoaIds)));
         return $pessoaIds === [] ? [] : array_map(intval(...), array_column($this->banco->linhas(
             Pessoas::DONO . ', cada AS (
@@ -150,8 +154,8 @@ final class AnaliseCadastros
      */
     public function situacao(int $pessoaId, string $programaId, User $leitor): ?array
     {
-        $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
-        $this->acesso->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $pessoaId);
+        $this->exigir($leitor, Permission::VOLUNTARIO_READ, $programaId);
+        $this->acesso->exigir($leitor, Permission::VOLUNTARIO_READ, $pessoaId);
         return $this->ficha->situacao($pessoaId, $programaId, $this->relogio->now()->format('Y-m-d'));
     }
 
@@ -175,7 +179,7 @@ final class AnaliseCadastros
     public function listar(string $programaId, array $filtros, User $leitor, int $pagina = 1, string $ordem = ''): Pagina
     {
         $programaId = $this->programas->doCadastro($programaId);
-        $this->exigir($leitor, Permission::VOLUNTARIO_MANAGE, $programaId);
+        $this->exigir($leitor, Permission::VOLUNTARIO_READ, $programaId);
         $porOrdem = Ordem::sql(self::ORDENS, $ordem, 'enviado_em IS NULL, enviado_em');
         $onde = ['1 = 1'];
         $valores = [];
@@ -237,7 +241,7 @@ final class AnaliseCadastros
      */
     public function item(int $cadastroId, User $leitor): array
     {
-        $c = $this->cadastro($cadastroId, $leitor, Permission::VOLUNTARIO_MANAGE);
+        $c = $this->cadastro($cadastroId, $leitor, Permission::VOLUNTARIO_READ);
         return $this->itemDe($c['programa_id'], $this->pessoas->registros((int) $c['pessoa_id']));
     }
 
@@ -253,7 +257,7 @@ final class AnaliseCadastros
      */
     public function ler(int $cadastroId, User $leitor): array
     {
-        $c = $this->cadastro($cadastroId, $leitor, Permission::VOLUNTARIO_MANAGE);
+        $c = $this->cadastro($cadastroId, $leitor, Permission::VOLUNTARIO_READ);
         $registros = $this->pessoas->registros((int) $c['pessoa_id']);
         $item = $this->itemDe($c['programa_id'], $registros);
         $em = Banco::marcas($registros);

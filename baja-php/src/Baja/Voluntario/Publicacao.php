@@ -77,7 +77,7 @@ final class Publicacao
      */
     public function previa(int $rodadaId, User $leitor): array
     {
-        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
         $conta = ['selecionados' => 0, 'lista_de_espera' => 0, 'nao_elegiveis' => 0, 'recusados' => 0, 'sem_resultado' => 0];
         foreach ($this->pessoasDa($rodadaId) as $p) {
             $conta[match (true) {

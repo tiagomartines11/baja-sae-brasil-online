@@ -23,6 +23,10 @@ describe('ownPages', () => {
 		expect(labels(hr, true)).toEqual(['Atividades que lidero', 'Gestão de voluntários']);
 	});
 
+	it('gives SAE’s staff, who only read, the management too', () => {
+		expect(labels(['voluntario.read'])).toEqual(['Gestão de voluntários']);
+	});
+
 	it('gives nothing to a judge, a volunteer or a visitor', () => {
 		expect(labels(['prova.enter_scores'])).toEqual([]);
 		expect(ownPages({ user: null, mayDo: () => false })).toEqual([]);

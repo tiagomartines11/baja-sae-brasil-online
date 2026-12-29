@@ -9,6 +9,7 @@ use Baja\Api\Resultados\Endpoint as ResultadosEndpoint;
 use Baja\Api\Resultados\Query;
 use Baja\Auth\SessionStoreException;
 use Baja\Rbac\Authorization;
+use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Session;
 use Baja\Url;
@@ -168,10 +169,10 @@ final class Dispatcher
 
     private function checkPlace(Endpoint $endpoint, ?Caller $caller, ?ScopeNode $place): void
     {
-        $permission = $endpoint->access->permission;
-        if ($permission !== null) {
+        $permissions = $endpoint->access->permissions;
+        if ($permissions !== []) {
             // Also false for a place that does not exist: the same answer.
-            if ($place === null || !Authorization::can($caller?->user, $permission, $place)) {
+            if ($place === null || array_filter($permissions, static fn(Permission $p): bool => Authorization::can($caller?->user, $p, $place)) === []) {
                 throw ApiError::forbidden();
             }
         } elseif ($place !== null && !Authorization::services()->tree->exists($place)) {

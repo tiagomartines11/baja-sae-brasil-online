@@ -96,7 +96,7 @@
 	{@const person = deciding}
 	<PersonDecisionDialog {person} decide={(to, reason) => decide(person, to, reason)} onclose={() => (deciding = null)} />
 {/if}
-{#if asked !== null}<ItemsDialog program={program.id} round={round.id} person={asked} onclose={() => (asked = null)} />{/if}
+{#if asked !== null}<ItemsDialog program={program.id} mayPrepare={program.may_prepare} round={round.id} person={asked} onclose={() => (asked = null)} />{/if}
 {#if reading !== null}<ChangesDialog program={program.id} round={round.id} person={reading} onclose={() => (reading = null)} />{/if}
 
 <style>

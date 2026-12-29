@@ -3,7 +3,7 @@
 	import type { RoundOverview } from '../rounds.ts';
 	import LinkEventButton from './LinkEventButton.svelte';
 
-	let { missing, program, round, onlinked }: { missing: RoundOverview['missing']; /** Its code. */ program: string; round: number; onlinked: () => void | Promise<void> } = $props();
+	let { missing, program, round, onlinked }: { missing: RoundOverview['missing']; /** Its code. */ program: string; round: number; /** Without it, only to read. */ onlinked?: () => void | Promise<void> } = $props();
 
 	/** Where the line of the event was, once it is linked: it stays there, so that the others do not move up. */
 	let linkedAt = $state<number | null>(null);
@@ -11,7 +11,7 @@
 
 	async function linked() {
 		linkedAt ??= missing.findIndex(({ about }) => about === 'event');
-		await onlinked();
+		await onlinked?.();
 	}
 </script>
 
@@ -21,7 +21,7 @@
 		{#each lines as { text, about } (about ?? text)}
 			<li>
 				{text}
-				{#if about === 'event'}<div><LinkEventButton {program} {round} label={linkedAt === null ? 'Escolher o evento' : 'Trocar o evento'} onlinked={linked} /></div>{/if}
+				{#if about === 'event' && onlinked !== undefined}<div><LinkEventButton {program} {round} label={linkedAt === null ? 'Escolher o evento' : 'Trocar o evento'} onlinked={linked} /></div>{/if}
 			</li>
 		{/each}
 	</ul>

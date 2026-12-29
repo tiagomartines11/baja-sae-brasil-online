@@ -69,16 +69,16 @@
 <LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 	{#snippet children(page: OpenPlaces)}
 		{#if page.published_at === null}
-			<Notice title="O resultado ainda não saiu">Até lá ninguém é chamado: para trocar alguém, mude a <a href={roundAddress(program.id, round.id, 'resultado')}>seleção</a>.</Notice>
+			<Notice title="O resultado ainda não saiu">{#if program.may_prepare}Até lá ninguém é chamado: para trocar alguém, mude a <a href={roundAddress(program.id, round.id, 'resultado')}>seleção</a>.{:else}Até lá ninguém é chamado.{/if}</Notice>
 		{:else}
-			<p class="places">
-				<strong>{page.with_place}{page.limit === null ? '' : ` de ${page.limit}`} pessoas com lugar.</strong>{#if page.limit !== null && page.with_place >= page.limit}&nbsp;A rodada está cheia: para chamar mais alguém, mude o limite nos <a href={roundAddress(program.id, round.id, 'ajustes')}>ajustes</a>.{/if}
+			<p class="places" class:changes={program.may_prepare}>
+				<strong>{page.with_place}{page.limit === null ? '' : ` de ${page.limit}`} pessoas com lugar.</strong>{#if page.limit !== null && page.with_place >= page.limit}&nbsp;A rodada está cheia{#if program.may_prepare}: para chamar mais alguém, mude o limite nos <a href={roundAddress(program.id, round.id, 'ajustes')}>ajustes</a>{/if}.{/if}
 			</p>
 			{#if page.open.length === 0 && chosen === null}
 				<p>Nenhum lugar vazio. Quando alguém desistir, ou a demanda crescer, ele aparece aqui.</p>
 			{:else}
 				<label class="choose">
-					<span>Lugar para preencher</span>
+					<span>{program.may_prepare ? 'Lugar para preencher' : 'Lugar vazio'}</span>
 					<select class="input" value={chosen === null ? '' : String(chosen.line)} onchange={(change) => choose(page.open.find(({ line }) => String(line) === change.currentTarget.value))}>
 						<option value="" disabled>Escolha</option>
 						{#if chosen !== null && !isOpen}<option value={String(chosen.line)}>{placeLine(chosen)}. Completo</option>{/if}
@@ -130,6 +130,10 @@
 		color: var(--link);
 	}
 	.places {
+		margin-bottom: var(--space-3);
+	}
+	.changes {
+		margin-bottom: 0;
 		/* The second sentence comes and goes with a call. */
 		min-height: 72px;
 	}
@@ -188,7 +192,7 @@
 		min-height: 48px;
 	}
 	@media (min-width: 600px) {
-		.places {
+		.changes {
 			min-height: 48px;
 		}
 	}

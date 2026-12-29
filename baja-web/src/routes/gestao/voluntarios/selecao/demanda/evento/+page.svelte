@@ -18,7 +18,7 @@
 				<p><a href={roundAddress(program.id, round.id, 'demanda')}>Voltar para a demanda de {round.name}</a></p>
 				{#if round.linked_event === null && !isLinked}
 					<p>Esta rodada ainda não está ligada a um evento do site.</p>
-					<LinkEventButton program={program.id} round={round.id} onlinked={() => void (isLinked = true)} />
+					{#if program.may_prepare}<LinkEventButton program={program.id} round={round.id} onlinked={() => void (isLinked = true)} />{/if}
 				{:else}
 					<EventDemandScreen program={program.id} round={round.id} />
 				{/if}

@@ -26,15 +26,17 @@ export type Counts = Pick<Allocation, 'untold' | 'told'>;
 
 /** The pages of the allocation, in the order of their links. "" is the board. */
 export const ALLOCATION_PAGES = [
-	{ page: '', name: 'Quem faz o quê' },
-	{ page: 'pessoas', name: 'Pessoas' },
-	{ page: 'avisos', name: 'Avisos' },
-	{ page: 'preencher', name: 'Preencher lugares' },
-	{ page: 'grupos', name: 'Grupos de WhatsApp' },
-	{ page: 'papeis', name: 'Acesso à área dos juízes' },
-	{ page: 'presenca', name: 'Presença' },
-	{ page: 'historico', name: 'Depois do evento' }
+	{ page: '', name: 'Quem faz o quê', isToRead: true },
+	{ page: 'pessoas', name: 'Pessoas', isToRead: true },
+	{ page: 'avisos', name: 'Avisos', isToRead: false },
+	{ page: 'preencher', name: 'Preencher lugares', isToRead: false },
+	{ page: 'grupos', name: 'Grupos de WhatsApp', isToRead: false },
+	{ page: 'papeis', name: 'Acesso à área dos juízes', isToRead: false },
+	{ page: 'presenca', name: 'Presença', isToRead: true },
+	{ page: 'historico', name: 'Depois do evento', isToRead: false }
 ] as const;
+/** Who only reads has three of them: in the others everything is a change, or lets somebody in. */
+export const allocationPages = (mayPrepare: boolean) => ALLOCATION_PAGES.filter(({ isToRead }) => mayPrepare || isToRead);
 export type AllocationPage = (typeof ALLOCATION_PAGES)[number]['page'];
 export const allocationAddress = (program: string, round: number, page: AllocationPage = '') => roundAddress(program, round, `alocacao${page === '' ? '' : `/${page}`}`);
 

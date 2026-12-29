@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Api\App;
 
+use Baja\Rbac\Permission\Permission;
+
 /**
  * One endpoint of /api/app/: its address, who may call it, and what it does.
  *
@@ -56,8 +58,12 @@ final class Endpoint
         if (preg_match('#^/api/app/[A-Za-z0-9/_-]+$#', $path) !== 1) {
             throw new \LogicException("Not an address of this API: $path");
         }
-        if ($access->permission !== null && $place === null) {
+        if ($access->permissions !== [] && $place === null) {
             throw new \LogicException("$method $path asks for a permission without saying where (place)");
+        }
+        // Who only reads must not change anything, also when somebody forgets it.
+        if ($method !== 'GET' && in_array(Permission::VOLUNTARIO_READ, $access->permissions, true) && !in_array($path, ReadingPosts::LIST, true)) {
+            throw new \LogicException("$method $path may change something, and voluntario.read only reads. If it saves nothing, add it to ReadingPosts");
         }
         if ($isPicture && $method !== 'GET') {
             throw new \LogicException("$method $path is no picture: it may save");

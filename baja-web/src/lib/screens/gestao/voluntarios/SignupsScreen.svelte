@@ -120,21 +120,23 @@
 			{/if}
 		</FilterBar>
 
-		<ListToolbar {list} nobody="Ninguém, com esses filtros.">
-			{#snippet button()}
-				<div class="export">
-					<label>
-						<input type="checkbox" aria-describedby="contacts-note" bind:checked={withContacts} />
-						Incluir e-mail e telefone
-					</label>
-					<span id="contacts-note">Fica registrado quem baixou.</span>
-					<button type="button" class="button" disabled={isExporting || list.isLoading || (list.current?.total ?? 0) === 0} onclick={download}>Baixar a planilha</button>
-				</div>
-			{/snippet}
+		<!-- Everybody's data in one file is HR's: who only reads has the list. -->
+		<ListToolbar {list} nobody="Ninguém, com esses filtros." button={program.may_prepare ? exporting : undefined}>
 			<SignupTable {list} />
 		</ListToolbar>
 	{/snippet}
 </LoadedPage>
+
+{#snippet exporting()}
+	<div class="export">
+		<label>
+			<input type="checkbox" aria-describedby="contacts-note" bind:checked={withContacts} />
+			Incluir e-mail e telefone
+		</label>
+		<span id="contacts-note">Fica registrado quem baixou.</span>
+		<button type="button" class="button" disabled={isExporting || list.isLoading || (list.current?.total ?? 0) === 0} onclick={download}>Baixar a planilha</button>
+	</div>
+{/snippet}
 
 <style>
 	h2 {

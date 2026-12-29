@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Known } from '#lib/attendance/outbox.svelte.ts';
 import type { Mark, Pending } from '#lib/attendance/pendingMarks.ts';
-import { barLine, countOf, dayText, hoursLine, ledRounds, restLabel, rowOf, rowStatus, sortActivities, type Attendee } from './attendance.ts';
+import { barLine, countOf, dayText, hoursLine, ledRounds, restLabel, rowOf, rowReading, rowStatus, sortActivities, type Attendee } from './attendance.ts';
 
 const place = { round: 12, day: '2027-03-17', person: 1, activity: 5 };
 const person = (mark: Mark | null = null): Attendee => ({ id: 1, name: 'Ana Teste', hours: [{ from: '08:00', to: '12:00' }], has_left: false, mark, by: mark === null ? null : 'leo', at: mark === null ? null : '2027-03-17T12:12:00Z' });
@@ -48,11 +48,19 @@ describe('counting', () => {
 		expect([restLabel(0), restLabel(1), restLabel(8)]).toEqual(['Todos conferidos', 'Marcar o que falta como Veio', 'Marcar os 8 que faltam como Veio']);
 	});
 	it('sorts HR’s table by any column, and back to the usual order', () => {
-		const activity = (id: number, name: string, rows: ReturnType<typeof row>[]) => ({ id, name, rows, count: countOf(rows) });
+		const activity = (id: number, name: string, rows: ReturnType<typeof row>[]) => ({ id, name, mayMark: true, rows, count: countOf(rows) });
 		const list = [activity(1, 'Suspensão', [row(person())]), activity(2, 'Área', [row(person('came')), row(person())]), activity(3, 'Motor', [])];
 		const order = (sort: string) => sortActivities(list, sort).map(({ id }) => id);
 		expect([order(''), order('name'), order('people'), order('-people')]).toEqual([[1, 2, 3], [2, 3, 1], [3, 1, 2], [2, 1, 3]]);
 	});
+});
+
+describe('for who only reads', () => {
+	it('the mark is a sentence, with who and when', () => {
+		expect(rowReading(row(person('came')))).toBe('Veio. Marcado por leo, 17/03 às 09:12');
+		expect(rowReading({ mark: 'absent', by: null, at: null })).toBe('Não veio');
+	});
+	it('without a mark, never that they did not come', () => expect(rowReading(row(person()))).toBe('Não conferido'));
 });
 
 describe('the line at the end of the screen', () => {

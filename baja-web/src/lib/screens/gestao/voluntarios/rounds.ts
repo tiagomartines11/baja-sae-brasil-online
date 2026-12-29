@@ -45,8 +45,24 @@ export interface Step {
 }
 
 export function stepsOf(round: RoundOverview): Step[] {
-	return [settingsStep(round), demandStep(round), requestsStep(round), rulesStep(round), selectionStep(round), publishingStep(round), allocationStep(round), waitlistStep(round), itemsStep(round), peopleStep()];
+	const { requests, rules } = round;
+	// Who only reads gets neither: the settings, the head judges' requests and the rules are not theirs to see.
+	if (requests === null || rules === null) return [demandStep(round), selectionStep(round), publishingStep(round), ...afterStepsToRead(round)];
+	return [settingsStep(round), demandStep(round), requestsStep({ requests, rules }), rulesStep({ rules }), selectionStep(round), publishingStep(round), allocationStep(round), waitlistStep(round), itemsStep(round), peopleStep()];
 }
+
+/** The same steps as below, without telling anybody to do something. */
+function afterStepsToRead({ published_at }: RoundOverview): Step[] {
+	const now = published_at === null ? ({ flag: 'neutral', state: 'Depois da publicação' } as const) : ({ flag: 'info', state: 'Em uso' } as const);
+	return [
+		{ name: 'Alocação', page: 'alocacao', ...now, text: 'Quem faz o quê em cada dia, e a presença.' },
+		{ name: 'Lista de espera', page: 'espera', ...now, text: 'Os lugares vazios, e quem cabe em cada um.' },
+		{ name: 'Pendências', page: 'pendencias', ...now, text: 'O que cada pessoa com lugar já fez, e o que falta.' },
+		{ name: 'Pessoas da rodada', page: 'pessoas', flag: 'neutral', state: 'Quando precisar', text: 'Todas as pessoas que se inscreveram, em qualquer situação.' }
+	];
+}
+
+type ForHr = { requests: NonNullable<RoundOverview['requests']>; rules: NonNullable<RoundOverview['rules']> };
 
 function settingsStep({ kind, hours, limit }: RoundOverview): Step {
 	// Reports have no day, so they need no hours.
@@ -67,7 +83,7 @@ function demandStep({ demand, limit }: RoundOverview): Step {
 	return over > 0 ? { ...step, flag: 'warn', state: 'Acima do limite', text: `${line}, ${over} acima do limite.` } : { ...step, flag: 'ok', state: 'Pronto', text: `${line}.` };
 }
 
-function requestsStep({ requests, rules }: RoundOverview): Step {
+function requestsStep({ requests, rules }: ForHr): Step {
 	return {
 		name: 'Pedidos de chefes',
 		page: 'pedidos',
@@ -84,7 +100,7 @@ export function requestsLine(limit: number | null, hasRules: boolean): string {
 	return `Pelas regras, ${limit === 1 ? 'vale 1 pedido' : `valem até ${limit} pedidos`}, e só para desempatar.`;
 }
 
-function rulesStep({ rules: { draft, published } }: RoundOverview): Step {
+function rulesStep({ rules: { draft, published } }: Pick<ForHr, 'rules'>): Step {
 	const step = { name: 'Regras', page: 'regras' };
 	if (draft === null && published === null) return { ...step, flag: 'warn', state: 'Falta', text: 'Ainda não foram escritas.' };
 	const now = published === null ? 'Nenhuma versão vale ainda' : `Vale a versão ${published.number}`;

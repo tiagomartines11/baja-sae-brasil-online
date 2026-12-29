@@ -8,6 +8,7 @@ use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
+use Baja\Rbac\Permission\Permission;
 
 /**
  * What is still to do in a round, for the pages of HR (BAJAAPP-131): how each
@@ -31,7 +32,7 @@ final class ItensRh
      */
     public function daRodada(int $rodadaId, User $leitor): array
     {
-        AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
         $itens = [];
         foreach ($this->banco->linhas('SELECT item_id, codigo, nome, tipo, prazo FROM voluntario_item WHERE rodada_id = ? AND ativo = 1 ORDER BY ordem, item_id', [$rodadaId]) as $i) {
             $itens[(int) $i['item_id']] = ['item_id' => (int) $i['item_id']] + $i + ['feitos' => 0, 'faltam' => 0, 'atrasados' => 0];
@@ -54,7 +55,7 @@ final class ItensRh
      */
     public function pendentes(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
-        AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
         $filtros = array_filter($filtros, static fn(mixed $v) => $v !== '');
         if (array_diff_key($filtros, ['item' => 0, 'atrasado' => 0]) !== [] || ($filtros['atrasado'] ?? 'sim') !== 'sim' || !is_string($filtros['item'] ?? '1') || !ctype_digit($filtros['item'] ?? '1')) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Filtro desconhecido.');
@@ -75,7 +76,7 @@ final class ItensRh
     /** Everything of one person, done or not: to look at it, or to take back a tick. @return list<array<string, mixed>> as Itens::da(); empty: they have no place */
     public function dePessoa(int $candidaturaId, User $leitor): array
     {
-        AcessoRodada::exigir($this->banco, (int) $this->banco->valor('SELECT rodada_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidaturaId]), $leitor);
+        AcessoRodada::exigir($this->banco, (int) $this->banco->valor('SELECT rodada_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidaturaId]), $leitor, Permission::VOLUNTARIO_READ);
         return $this->itens->da($candidaturaId);
     }
 

@@ -66,6 +66,8 @@ final class MigrationDataTest extends RbacDbTestCase
         'volunteer_manager' => [false, ['programa', 'evento'], ['voluntario.demand', 'voluntario.manage']],
         // HR: sees and prepares like volunteer_manager, and decides. role.grant is for appointing who leads an activity.
         'volunteer_hr' => [false, ['programa'], ['role.grant', 'voluntario.approve', 'voluntario.demand', 'voluntario.manage']],
+        // SAE's staff: HR's pages, and nothing to change there. Not a system role, so HR gives it.
+        'volunteer_reader' => [false, ['programa'], ['voluntario.read']],
         // Puts somebody who never signed up in a round. No other role has it, HR's included.
         'volunteer_late_includer' => [false, ['programa'], ['voluntario.include_late']],
         'activity_leader' => [false, ['atividade'], ['voluntario.demand']],
@@ -125,12 +127,13 @@ final class MigrationDataTest extends RbacDbTestCase
             'program_manager' => ['event_manager', 'timer_manager', 'certificate_manager', 'head_judge', 'judge', 'queue_manager', 'volunteer_manager'],
             'event_manager' => ['timer_manager', 'head_judge', 'judge', 'queue_manager', 'lap_counter', 'pit_logger'],
             'head_judge' => ['judge', 'lap_counter', 'pit_logger'],
-            'volunteer_hr' => ['volunteer_manager', 'activity_leader'],
+            'volunteer_hr' => ['volunteer_manager', 'activity_leader', 'volunteer_reader'],
         ];
         foreach ($below as $upperCode => $lowerCodes) {
             $upper = $this->rbac->roles->byCode($upperCode);
             foreach ($lowerCodes as $lowerCode) {
-                $missing = array_diff($this->rbac->roles->byCode($lowerCode)->permissionCodes(), $upper->permissionCodes());
+                // has(), and not the list: voluntario.manage includes voluntario.read.
+                $missing = array_filter($this->rbac->roles->byCode($lowerCode)->permissions, static fn(Permission $p): bool => !$upper->has($p));
                 $this->assertSame([], array_values($missing), "$upperCode cannot hand out $lowerCode");
             }
         }

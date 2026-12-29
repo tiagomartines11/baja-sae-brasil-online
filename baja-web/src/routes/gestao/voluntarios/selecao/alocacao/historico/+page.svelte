@@ -7,7 +7,7 @@
 	import type { ManagedProgram } from '#lib/screens/gestao/voluntarios/words.ts';
 </script>
 
-<ManagedPage title="Alocação">
+<ManagedPage title="Alocação" isToPrepare>
 	{#snippet children(program: ManagedProgram)}
 		<WithRound title="Alocação" {program}>
 			{#snippet children(round: RoundHead)}<AllocationHistoryScreen {program} {round} />{/snippet}

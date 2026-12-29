@@ -11,12 +11,15 @@
 	{#snippet children(program: ManagedProgram)}
 		<WithRound title="Demanda" {program}>
 			{#snippet children(round: RoundHead)}
-				<DemandScreen program={program.id} round={round.id}>
+				<DemandScreen program={program.id} round={round.id} mayPrepare={program.may_prepare}>
 					{#snippet links()}
-						<p class="links">
-							<a href={roundAddress(program.id, round.id, 'lideres')}>Quem lidera cada atividade</a>
-							{#if round.linked_event !== null && round.kind === 'presenca'}<a href={roundAddress(program.id, round.id, 'demanda/evento')}>O evento inteiro, por cargo</a>{/if}
-						</p>
+						{@const hasWholeEvent = round.linked_event !== null && round.kind === 'presenca'}
+						{#if program.may_prepare || hasWholeEvent}
+							<p class="links">
+								{#if program.may_prepare}<a href={roundAddress(program.id, round.id, 'lideres')}>Quem lidera cada atividade</a>{/if}
+								{#if hasWholeEvent}<a href={roundAddress(program.id, round.id, 'demanda/evento')}>O evento inteiro, por cargo</a>{/if}
+							</p>
+						{/if}
 					{/snippet}
 				</DemandScreen>
 			{/snippet}

@@ -14,17 +14,20 @@ use Baja\Validacao\Telefone;
 /** A registration as HR's pages get it: one line of the list, and the whole record. */
 final class RegistrationView
 {
+    /** What toCheck() says that is about the CPF. */
+    private const ABOUT_CPF = ['cpf_in_conflict', 'no_cpf'];
+
     /**
      * One line of the list.
      *
      * @param array<string, mixed> $item AnaliseCadastros::listar(), or ler()
      */
-    public static function item(array $item): array
+    public static function item(array $item, Shown $shown): array
     {
         $suggested = $item['cargo_sugerido'];
         return [
             'id' => $item['cadastro_id'], 'name' => $item['nome'], 'nickname' => $item['apelido'], 'state' => $item['estado'], 'sent_at' => VolunteerArea::moment($item['enviado_em']),
-            'cpf' => $item['cpf'], 'identity_checked' => $item['identidade_conferida'], 'graduated' => $item['formado'],
+            'cpf' => $shown->cpf ? $item['cpf'] : null, 'identity_checked' => $item['identidade_conferida'], 'graduated' => $item['formado'],
             'rank' => $item['cargo'] === null ? null : ['code' => $item['cargo']['codigo'], 'name' => $item['cargo']['nome']], 
             // For somebody without one: by their education, or what an old spreadsheet says.
             'suggested_rank' => $suggested === null ? null : ['id' => (int) $suggested['cargo_id'], 'code' => $suggested['codigo'], 'name' => $suggested['nome']],
@@ -32,7 +35,7 @@ final class RegistrationView
             'relation' => $item['relacao'] === null ? null : [
                 'id' => $item['relacao']['relacao_id'], 'has_tie' => $item['relacao']['tem_vinculo'], 'text' => $item['relacao']['texto'], 'is_waiting' => $item['relacao']['aguarda'], 'result' => self::result($item['relacao']),
             ],
-            'to_check' => self::toCheck($item),
+            'to_check' => array_values(array_diff(self::toCheck($item), $shown->cpf ? [] : self::ABOUT_CPF, $shown->toHr ? [] : ['duplicates'])),
             // "This is wrong", about their history, waiting for an answer. It does not stop an approval.
             'mistakes' => $item['apontamentos'],
         ];
@@ -69,16 +72,17 @@ final class RegistrationView
     }
 
     /** @param array<string, mixed>|null $evaluation of RelacoesEquipe::ler() */
-    private static function evaluation(?array $evaluation): ?array
+    private static function evaluation(?array $evaluation, Shown $shown): ?array
     {
         return $evaluation === null ? null : [
-            'result' => $evaluation['resultado'], 'reason' => $evaluation['motivo'], 'teams' => $evaluation['equipes'], 'activities' => array_column($evaluation['atividades'], 'nome'),
+            'result' => $evaluation['resultado'], 'reason' => $shown->toHr ? $evaluation['motivo'] : null, 'teams' => $evaluation['equipes'], 'activities' => array_column($evaluation['atividades'], 'nome'),
             'by' => $evaluation['quem'], 'at' => VolunteerArea::moment($evaluation['quando']),
         ];
     }
 
     /**
-     * Everything about one, for the page where HR decides.
+     * Everything about one, for the page where HR decides, and which SAE's
+     * staff read without what Shown says is not for them.
      *
      * No full CPF and no sensitive text is here: it says only that there is
      * one. Reading it is another request, with a purpose (PersonEndpoints).
@@ -89,19 +93,22 @@ final class RegistrationView
     {
         [$program, $user] = [HrArea::program($request), HrArea::user($request)];
         $services = $area->services;
+        $shown = Shown::to($request, $services->programas->doCadastro($program));
         $person = $record['pessoa_id'];
         $standing = $services->analiseCadastros->situacao($person, $program, $user);
         $data = $record['dados'];
-        return self::item($record) + [
+        // "identity.cpf": it would say whether there is one.
+        $fields = static fn(array $list): array => $shown->cpf ? $list : array_values(array_filter($list, static fn(array $f): bool => !str_contains(($f['card'] ?? '') . '.' . $f['field'], 'cpf')));
+        return self::item($record, $shown) + [
             // Seats, and not ranks: somebody may have both.
             'committees' => array_map(static fn(array $c): array => ['name' => $c['comite'], 'position' => $c['funcao'], 'from' => $c['inicio'], 'to' => $c['fim']], $record['comites']),
             // What the profile needs before they can sign up, and whatever looks wrong in it, needed or not.
-            'missing' => VolunteerRegistration::missing($record['faltas']),
-            'wrong' => array_map(static fn(string $field, string $message): array => ['field' => CardView::withCard($field), 'message' => $message], array_keys($record['corrigir']), array_values($record['corrigir'])),
+            'missing' => $fields(VolunteerRegistration::missing($record['faltas'])),
+            'wrong' => $fields(array_map(static fn(string $field, string $message): array => ['field' => CardView::withCard($field), 'message' => $message], array_keys($record['corrigir']), array_values($record['corrigir']))),
             'motivation' => $record['motivacao'],
             'photo' => self::photo($area, $person, $program),
             'name_change' => $record['nome_mudou'] === null ? null : ['before' => $record['nome_mudou']['antes'], 'after' => $record['nome_mudou']['depois'], 'at' => VolunteerArea::moment($record['nome_mudou']['quando'])],
-            'cpf_masked' => $record['cpf_mascarado'],
+            'cpf_masked' => $shown->cpf ? $record['cpf_mascarado'] : null,
             'phone' => $data['telefone'] === null ? null : Telefone::mostrar($data['telefone']), 'company' => $data['empresa'], 'company_city' => $data['empresa_cidade'],
             'sae_member' => $data['sae_associado'] === null ? null : (bool) $data['sae_associado'],
             'emails' => $record['emails'],
@@ -118,24 +125,24 @@ final class RegistrationView
             'account' => self::account($area, $person),
             'standing' => [
                 'state' => $standing['situacao'] ?? FichaPessoa::SITUACAO_PADRAO,
-                'since' => $standing['inicio'] ?? null, 'until' => $standing['expira_em'] ?? null, 'has_reason' => $standing !== null,
+                'since' => $standing['inicio'] ?? null, 'until' => $standing['expira_em'] ?? null, 'has_reason' => $shown->sensitive && $standing !== null,
             ],
             // The states are the INTERNAL ones: only for HR.
             'signups' => array_map(static fn(array $i): array => [
-                'id' => $i['inscricao_id'], 'event_name' => $i['nome'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']), 'has_sensitive_answers' => $i['tem_sigilosas'],
+                'id' => $i['inscricao_id'], 'event_name' => $i['nome'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']), 'has_sensitive_answers' => $shown->sensitive && $i['tem_sigilosas'],
                 'parts' => array_map(static fn(array $r): array => ['name' => $r['nome'], 'state' => $r['estado']], $i['rodadas']),
             ], $services->analiseInscricoes->daPessoa($person, $program, $user)),
             'relation_record' => $record['relacao'] === null ? null : [
-                'answered_at' => VolunteerArea::moment($record['relacao']['quando']), 'evaluation' => self::evaluation($record['relacao']['avaliacao']),
+                'answered_at' => VolunteerArea::moment($record['relacao']['quando']), 'evaluation' => self::evaluation($record['relacao']['avaliacao'], $shown),
                 // For a "Não" that waits: what they had said before it, whether or not HR ever read that.
                 'replaced' => $record['relacao']['trocada'] === null ? null : ['text' => $record['relacao']['trocada']['texto'], 'at' => VolunteerArea::moment($record['relacao']['trocada']['quando'])],
                 // The last answer HR decided about, when it was not this one.
-                'previous' => $record['relacao']['anterior'] === null ? null : ['text' => $record['relacao']['anterior']['texto'], 'evaluation' => self::evaluation($record['relacao']['anterior']['avaliacao'])],
+                'previous' => $record['relacao']['anterior'] === null ? null : ['text' => $record['relacao']['anterior']['texto'], 'evaluation' => self::evaluation($record['relacao']['anterior']['avaliacao'], $shown)],
             ],
             'changes' => array_map(static fn(array $m): array => [
-                'from' => $m['de'], 'to' => $m['para'], 'origin' => $m['origem'], 'note' => $m['motivo'], 'message' => $m['mensagem'], 'by' => $m['quem'], 'at' => VolunteerArea::moment($m['quando']),
+                'from' => $m['de'], 'to' => $m['para'], 'origin' => $m['origem'], 'note' => $shown->toHr ? $m['motivo'] : null, 'message' => $m['mensagem'], 'by' => $m['quem'], 'at' => VolunteerArea::moment($m['quando']),
             ], $record['mudancas']),
-            'duplicates' => [
+            'duplicates' => !$shown->toHr ? null : [
                 'pairs' => array_map(static function (array $pair) use ($services, $person): array {
                     $other = $pair['pessoas'][0] === $person ? $pair['pessoas'][1] : $pair['pessoas'][0];
                     return ['id' => $pair['par'], 'name' => $services->pessoas->nome($other), 'signs' => $pair['sinais']];

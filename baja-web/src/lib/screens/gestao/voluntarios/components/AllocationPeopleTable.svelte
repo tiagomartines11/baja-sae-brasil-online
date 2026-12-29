@@ -45,6 +45,8 @@
 
 <style>
 	.wide {
+		/* The names only a screen reader reads are placed on their own: without this they made the whole page slide sideways on a phone. */
+		position: relative;
 		overflow-x: auto;
 	}
 	table {
