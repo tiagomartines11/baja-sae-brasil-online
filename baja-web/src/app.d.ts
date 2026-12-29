@@ -10,6 +10,8 @@ declare global {
 		 */
 		interface PageState {
 			openSheet?: 'event' | 'result';
+			/** The activity whose attendance HR has open (AttendanceScreen.svelte). 0: all of them. */
+			attendance?: number;
 		}
 		/** What a page's own +page.ts says about it. */
 		interface PageData {

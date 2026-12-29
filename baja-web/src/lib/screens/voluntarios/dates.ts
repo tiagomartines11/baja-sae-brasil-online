@@ -34,7 +34,7 @@ export function momentLabel(moment: string): string {
 }
 
 /** "14:32", on the person's own clock: for "Salvo às 14:32". */
-export function clockLabel(moment: string): string {
+export function clockLabel(moment: string | number): string {
 	return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(moment));
 }
 

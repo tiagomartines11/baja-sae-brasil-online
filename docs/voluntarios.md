@@ -91,8 +91,8 @@ Experience is counted in events: three jobs at one event are one event.
 Someone recorded as absent, or who did not deliver the report, gets no
 experience for it, even if our records say they were assigned.
 
-`alocado` is written from [the allocation](#the-allocation-who-does-what), when
-HR asks for it after the round.
+`alocado` and `confirmado` are written from [the allocation](#the-allocation-who-does-what)
+and [who came](#who-came-day-by-day), when HR asks for it after the round.
 
 ## Who may see what
 
@@ -187,6 +187,7 @@ the CPFs are lost**: people have to give them again.
    | `1798770450` | the message to a person, with their activities | |
    | `1798770500` | including somebody who never signed up | |
    | `1798770600` | the names for the kitchen | |
+   | `1798772000` | who came to work, day by day | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -978,16 +979,53 @@ already given keep the old one. Roles given in any other way are never touched.
 On the site: "Acesso à área dos juízes", in the allocation. It shows both lists, and gives
 or takes away only for the people somebody marked.
 
+### Who came, day by day
+
+From the first day of the event, whoever leads an activity marks each person who
+works there on that day: "Veio", "Parte do dia" or "Não veio" (`presencas`, table
+`voluntario_presenca`). There is one mark for each person, activity and day.
+
+- **No mark is "não conferido".** It never means that somebody did not come.
+- A day can be marked when it comes, and not before.
+- **Who marks.** Who leads an activity marks it and the ones below it, until **two
+  days after the event**. Only this: the phones and everything else of theirs end
+  on the last day. HR marks and corrects any activity, with no end.
+- **Nobody writes over somebody else in silence.** Each mark is sent with the one
+  the person saw. If there is another by then, nothing is written, and they choose.
+- "Marcar os que faltam como Veio" is only for who has no mark.
+- A mark stays when HR later moves the person or puts somebody else there.
+- Marking somebody absent changes nothing else: no e-mail, no change in the
+  allocation, no penalty.
+- Somebody who worked there without being on the list: the leader tells HR, who
+  puts them there with the allocation's own pages.
+
+On the site: "Presença", in "Atividades que lidero" and in HR's allocation. HR's
+page says for each day which activities are not done, who did not come, and who
+came for part of the day, with the hours the allocation has for them.
+
+**With a bad signal.** A mark that could not be sent stays in the browser of that
+phone until the server has it. It has codes only, and no names. It belongs to
+the account that made it: somebody else who logs in there neither sees nor sends
+it. Logging out with marks that were not sent warns first.
+
 ### After the event
 
 `historicoAlocacao->gravar` writes one fact in each person's history for each
-activity and day, as `alocado`: our records say so, and nobody checked. Who
-changed places during a day has a fact for each one. Somebody recorded as absent
-is left out. Doing it again only adds what is missing. A
-fact that a person corrected or cancelled does not come back.
+activity and day, from the marks:
 
-On the site: "Depois do evento", in the allocation. It says how many facts it would
-write, and refuses when that number changed since the page was opened.
+| Marked | In the history |
+|---|---|
+| "Veio" or "Parte do dia" | `confirmado`, and present |
+| "Não veio" | nothing. If a fact was written before, it is cancelled |
+| nobody marked it | `alocado`: our records say so, and nobody checked |
+
+Who changed places during a day has a fact for each one. Doing it again adds what
+is missing, and corrects what a mark changed since. It never touches a fact that
+a person corrected or cancelled, or that came from a spreadsheet.
+
+On the site: "Depois do evento", in the allocation. Before writing it says how many
+of each there are, and it refuses when something changed since the page was
+opened. While leaders may still mark, it says until when.
 
 ## The result of a round
 
@@ -1301,6 +1339,8 @@ Every change leaves who, when and what. Where, depends on what changed.
   also when one is taken back;
 - rounds, their event, their activities and their items;
 - who became a leader, and who is not one any more;
+- each mark of who came to work, made, changed or taken away: who did it and when,
+  and not which mark it was. `voluntario_presenca` has the one that counts now;
 - forms, e-mail texts, the sender, retention periods and the lists (ranks,
   committees, courses, the catalogue of activities);
 - what a person, or HR for them, changes on the profile, their days and
@@ -2392,7 +2432,8 @@ What a definition of rules looks like is in [Rules](#rules).
 | send, and write down an answer that came by telephone | `enviosAlocacao->enviar`, `registrar`, `versoes` |
 | roles of the judge area that an activity needs | `papeisAlocacao->daRodada`, `definir` |
 | give them and take them away | `papeisAlocacao->pendentes`, `dar`, `tirar` |
-| after the event, write it in people's history | `historicoAlocacao->previa`, `gravar` |
+| who came, on one day | `presencas->rodadas($user)` for the rounds they may mark, `quadro($rodadaId, $dia, $user)`, then `marcar`: each mark is saved, or not, by itself, and says which |
+| after the event, write it in people's history | `historicoAlocacao->previa`, `gravar` with the `impressao` of what was shown |
 | change the hours or the activities of a line that has people | `demandas->previa` says who no longer fits, then `demandas->salvar` with `mesmoAssim: true` and a reason |
 | change the hours of a normal day | `ajustes->previaHoras` says how many people would have to confirm again, then `ajustes->mudarHoras` with `mesmoAssim: true` |
 
@@ -2506,7 +2547,7 @@ which keeps them from stopping each other. `BancoTest` and
 
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
-`17987500*` and `17987700*`, and `baja-infra/mysql/init/15-*.sql` to `20-*.sql`.
+`17987500*`, `17987700*`, `1798772000` and `1798773000`, and `baja-infra/mysql/init/15-*.sql` to `22-*.sql`.
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

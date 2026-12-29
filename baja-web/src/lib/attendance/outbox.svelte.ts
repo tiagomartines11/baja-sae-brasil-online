@@ -45,8 +45,8 @@ export class Outbox {
 	answers = $state.raw<Record<string, Known>>({});
 	held = $state.raw<Record<string, Held>>({});
 	status = $state<Status>('saved');
-	/** When the last ones arrived. */
-	savedAt = $state<string | null>(null);
+	/** When the last ones arrived, in milliseconds. */
+	savedAt = $state<number | null>(null);
 	/** False: this browser does not let the page keep anything. Closing the page then loses what was not sent. */
 	isKept = $state(true);
 
@@ -146,8 +146,8 @@ export class Outbox {
 	}
 
 	#release(places: Place[]): void {
-		const keys = new Set(places.map(keyOf));
-		this.held = Object.fromEntries(Object.entries(this.held).filter(([key]) => !keys.has(key)));
+		const keys = places.map(keyOf);
+		this.held = Object.fromEntries(Object.entries(this.held).filter(([key]) => !keys.includes(key)));
 	}
 
 	// ---- Sending -----------------------------------------------------------
@@ -215,7 +215,7 @@ export class Outbox {
 			}
 			return list;
 		});
-		[this.answers, this.held, this.savedAt] = [answers, held, new Date().toISOString()];
+		[this.answers, this.held, this.savedAt] = [answers, held, Date.now()];
 	}
 
 	#refuse(batch: Pending[], reason: string): void {

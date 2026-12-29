@@ -8,7 +8,7 @@
 	import { session } from '#lib/session/session.svelte.ts';
 	import { ownPages } from '#lib/site/ownPages.ts';
 
-	let { closeMenu }: { closeMenu: () => void } = $props();
+	let { closeMenu, logOut }: { closeMenu: () => void; /** The layout's: it warns first when something was not sent yet. */ logOut: () => void } = $props();
 </script>
 
 {#if session.status === 'loggedIn' && session.problem === null}
@@ -16,7 +16,7 @@
 	{#each ownPages(session) as { label, path } (path)}<a class="own-page" href={path} onclick={closeMenu}>{label}</a>{/each}
 	<div class="account">
 		<span class="account-name">{session.user?.username}</span>
-		<button type="button" class="button" disabled={session.isLoggingOut} onclick={() => session.logOut()}>Sair</button>
+		<button type="button" class="button" disabled={session.isLoggingOut} onclick={logOut}>Sair</button>
 	</div>
 {/if}
 
