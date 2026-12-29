@@ -5489,7 +5489,7 @@ components:
     AllocationMessage:
       type: object
       additionalProperties: false
-      required: [id, name, nickname, photo, phone, situation, is_untold, mark, days, changes, cannot_tell, told_at, answer]
+      required: [id, name, nickname, photo, phone, situation, is_untold, mark, days, changes, cannot_tell, told_at, answer, email]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -5504,10 +5504,27 @@ components:
         cannot_tell: { type: [string, 'null'], description: 'Why' }
         told_at: { type: [string, 'null'] }
         answer: { oneOf: [{ $ref: '#/components/schemas/AllocationAnswer' }, { type: 'null' }] }
+        email: { oneOf: [{ $ref: '#/components/schemas/AllocationEmail' }, { type: 'null' }], description: 'Of the last time they were told. Null: they never were' }
+    AllocationEmail:
+      type: object
+      additionalProperties: false
+      required: [state, at, why]
+      properties:
+        state: { enum: [queued, sent, unsure, failed], description: 'unsure: the mail server did not say whether it took it. It is not sent again by itself' }
+        at: { type: [string, 'null'], description: 'When the mail server took it' }
+        why: { enum: [refused, bad_address, no_address, not_allowed, left, no_place, other, null], description: 'Why it failed. With queued: refused before, and will be tried again' }
+    EmailService:
+      type: object
+      description: 'Whether the volunteer e-mails of the whole site are being sent'
+      additionalProperties: false
+      required: [state, since]
+      properties:
+        state: { enum: [working, stopped, refused], description: 'refused: it runs, but the mail server refuses everything' }
+        since: { type: [string, 'null'], description: 'Null when it works, or when it was never started' }
     AllocationMessages:
       type: object
       additionalProperties: false
-      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, may_tell, untold, told, people]
+      required: [id, name, event, event_name, kind, from, to, linked_event, published_at, may_tell, untold, told, email_service, people]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -5521,11 +5538,12 @@ components:
         may_tell: { type: boolean }
         untold: { type: integer, description: 'How many people have something to be told' }
         told: { type: integer, description: 'How many were told anything so far' }
+        email_service: { $ref: '#/components/schemas/EmailService' }
         people: { type: array, items: { $ref: '#/components/schemas/AllocationMessage' } }
     AllocationTold:
       type: object
       additionalProperties: false
-      required: [sent, id, name, event, event_name, kind, from, to, linked_event, published_at, may_tell, untold, told, people]
+      required: [sent, id, name, event, event_name, kind, from, to, linked_event, published_at, may_tell, untold, told, email_service, people]
       properties:
         sent: { type: integer }
         id: { type: integer }
@@ -5540,6 +5558,7 @@ components:
         may_tell: { type: boolean }
         untold: { type: integer, description: 'How many people have something to be told' }
         told: { type: integer, description: 'How many were told anything so far' }
+        email_service: { $ref: '#/components/schemas/EmailService' }
         people: { type: array, items: { $ref: '#/components/schemas/AllocationMessage' } }
     JudgeRoles:
       type: object
@@ -6491,10 +6510,10 @@ components:
           type: object
           description: Of the whole site
           additionalProperties: false
-          required: [waiting, late_since]
+          required: [waiting, service]
           properties:
             waiting: { type: integer }
-            late_since: { type: [string, 'null'], description: 'When the oldest late message should have gone. An old date means that nothing is being sent' }
+            service: { $ref: '#/components/schemas/EmailService' }
     RoleCount:
       type: object
       description: 'What people are at the event: Comitê, for who has a seat in its committees, or else their rank'

@@ -180,13 +180,6 @@ export function periodLine({ from, to, note }: SignupItem['rounds'][number]['ava
 export const roleName = (role: RoleCount) => role.name ?? 'Sem cargo';
 
 /**
- * The command that sends runs every few minutes, 20 messages a minute. After a
- * thousand invitations the last one waits almost an hour, and that is normal.
- * Three hours is not: it stopped.
- */
-export const isQueueStuck = ({ late_since }: EventProgress['queue'], now: Date) => late_since !== null && now.getTime() - new Date(late_since).getTime() > 3 * 60 * 60_000;
-
-/**
  * A line of two records being compared. The server gives some with its own
  * words: "graduacao, Mecânica", "BAJA (em_analise)", "25/12/2026, importacao".
  */

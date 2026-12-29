@@ -195,7 +195,7 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
             'pessoa_link' => 'token_hash',
             'pessoa_email_pendente' => 'token_hash',
             'voluntario_historico' => 'chave_importacao importacao_id',
-            'voluntario_email' => 'chave',
+            'voluntario_email' => 'chave prioridade',
             'voluntario_registro' => 'comando',
             // The state today is where the last change went to.
             'voluntario_candidatura' => 'estado criado_em',

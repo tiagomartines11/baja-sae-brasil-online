@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	asksFor, dayLine, dayOf, dayState, FILTERS, fullness, hasProblem, isCalled, isIn, linesOf, mayBeSaved, messagesToSend, namesOf, needsReason, openingDay, untoldLine, willRead,
+	asksFor, dayLine, dayOf, dayState, emailLine, FILTERS, fullness, hasProblem, isCalled, isIn, linesOf, mayBeSaved, messagesToSend, namesOf, needsReason, openingDay, untoldLine, willRead,
 	type AllocatedPerson, type AllocationDay, type AllocationLine
 } from './allocation.ts';
 
@@ -95,8 +95,23 @@ describe('a change', () => {
 
 describe('"Avisos"', () => {
 	it('shows under "Falta avisar" also who said that they cannot, when something changed for them', () => {
-		const said = { situation: 'cannot', is_untold: true } as const;
+		const said = { situation: 'cannot', is_untold: true, email: null } as const;
 		expect(FILTERS.filter(({ value }) => isIn(said, value)).map(({ value }) => value)).toEqual(['avisar', 'cannot', 'todos']);
+	});
+
+	it('says what became of each e-mail, and what HR can do', () => {
+		const at = '2099-03-10T14:32:00-03:00';
+		expect(emailLine({ state: 'queued', at: null, why: null })).toEqual({ text: 'E-mail na fila', isBad: false });
+		expect(emailLine({ state: 'queued', at: null, why: 'refused' }).text).toContain('vamos tentar de novo');
+		expect(emailLine({ state: 'sent', at, why: null })).toEqual({ text: 'E-mail enviado, 10/03 às 14:32', isBad: false });
+		expect(emailLine({ state: 'unsure', at: null, why: null })).toEqual({ text: 'Não sabemos se o e-mail chegou. Confirme com a pessoa.', isBad: true });
+		expect(emailLine({ state: 'failed', at: null, why: 'bad_address' })).toEqual({ text: 'O e-mail não foi enviado: o endereço não existe ou não recebe mensagens. Peça outro à pessoa.', isBad: true });
+	});
+
+	it('shows together everybody whose e-mail did not arrive, or may not have', () => {
+		const told = { situation: 'no_answer', is_untold: false } as const;
+		const states = ['queued', 'sent', 'unsure', 'failed'] as const;
+		expect(states.filter((state) => isIn({ ...told, email: { state, at: null, why: null } }, 'sem_email'))).toEqual(['unsure', 'failed']);
 	});
 });
 

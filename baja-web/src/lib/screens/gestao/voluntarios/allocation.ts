@@ -7,7 +7,7 @@
  */
 import type { components } from '#lib/api/app-api.d.ts';
 import type { FlagKind } from '#lib/screens/resultados/labels.ts';
-import { dayLabel } from '#lib/screens/voluntarios/dates.ts';
+import { dayLabel, momentLabel } from '#lib/screens/voluntarios/dates.ts';
 import { counted, roundAddress } from './rounds.ts';
 
 type Schemas = components['schemas'];
@@ -175,7 +175,32 @@ export const FILTERS = [
 	{ value: 'no_answer', text: 'Sem resposta' },
 	{ value: 'cannot', text: 'Não pode' },
 	{ value: 'confirmed', text: 'Confirmou' },
+	{ value: 'sem_email', text: 'O e-mail não chegou' },
 	{ value: 'todos', text: 'Todas as pessoas' }
 ] as const;
 export type Filter = (typeof FILTERS)[number]['value'];
-export const isIn = (person: Pick<AllocationMessage, 'situation' | 'is_untold'>, filter: Filter) => filter === 'todos' || (filter === 'avisar' ? person.is_untold : person.situation === filter);
+export function isIn(person: Pick<AllocationMessage, 'situation' | 'is_untold' | 'email'>, filter: Filter): boolean {
+	if (filter === 'todos') return true;
+	if (filter === 'avisar') return person.is_untold;
+	if (filter === 'sem_email') return person.email?.state === 'failed' || person.email?.state === 'unsure';
+	return person.situation === filter;
+}
+
+type Email = NonNullable<AllocationMessage['email']>;
+/** Why it did not go, and what HR can do. */
+const NOT_SENT: Record<NonNullable<Email['why']>, string> = {
+	refused: 'o servidor de e-mail recusou todas as tentativas. Avise a pessoa de outro jeito.',
+	bad_address: 'o endereço não existe ou não recebe mensagens. Peça outro à pessoa.',
+	no_address: 'a pessoa não tem e-mail no cadastro.',
+	not_allowed: 'este site é de teste, e só escreve para os endereços da lista dele.',
+	left: 'a pessoa saiu antes de ele ir.',
+	no_place: 'a pessoa perdeu a vaga antes de ele ir.',
+	other: 'algo deu errado no sistema. Avise quem cuida dele.'
+};
+/** What became of the e-mail of the last notice. isBad: HR has something to do. */
+export function emailLine({ state, at, why }: Email): { text: string; isBad: boolean } {
+	if (state === 'sent') return { text: `E-mail enviado${at === null ? '' : `, ${momentLabel(at)}`}`, isBad: false };
+	if (state === 'queued') return { text: why === null ? 'E-mail na fila' : 'E-mail na fila: o servidor de e-mail recusou, e vamos tentar de novo', isBad: false };
+	if (state === 'unsure') return { text: 'Não sabemos se o e-mail chegou. Confirme com a pessoa.', isBad: true };
+	return { text: `O e-mail não foi enviado: ${NOT_SENT[why ?? 'other']}`, isBad: true };
+}

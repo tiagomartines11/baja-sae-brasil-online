@@ -8,9 +8,10 @@ use Baja\Voluntario\Servicos;
 use RuntimeException;
 
 /**
- * Sends the queued e-mails while the robots run, as the scheduled command
+ * Sends the queued e-mails while the robots run, as the service email-worker
  * does on the server, only without its pauses: here nothing leaves for a
- * real mail server.
+ * real mail server. The two cannot send at once, so that one has to be
+ * stopped.
  *
  * The queue is one, for everybody. If a message for somebody who is not a
  * robot is waiting in it, this stops: it is not ours to send, nor to mark as
@@ -32,7 +33,10 @@ final class Entregador
         if ($deFora > 0) {
             throw new RuntimeException("Há $deFora e-mail(s) na fila para quem não é robô. Os robôs não mandam e-mail de ninguém: espere a fila esvaziar.");
         }
-        return $this->s->fila->enviar($this->carteiro, 200, 60, static fn() => null)['enviado'] ?? 0;
+        $this->s->fila->semEspera();
+        $foram = $this->s->despacho->enviar($this->carteiro, 200, 60, static fn() => null)
+            ?? throw new RuntimeException('O serviço de e-mails está ligado, e é ele que está mandando. Pare o serviço enquanto os robôs rodam: docker compose stop email-worker');
+        return $foram['enviado'];
     }
 
     /** Until `$parar` says so, and then once more, for what was queued at the last moment. */

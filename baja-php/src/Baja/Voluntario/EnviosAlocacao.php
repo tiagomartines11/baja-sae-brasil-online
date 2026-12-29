@@ -69,7 +69,8 @@ final class EnviosAlocacao
      *
      * @param string|null $situacao one of SITUACOES, or POR_AVISAR; null: everybody
      * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, foto, situacao, por_avisar, impressao (for enviar()), agora (what they would read, see MinhaAlocacao::ler()), mudancas (against what they last read: dia, antes, agora, one of them null),
-     *         impede (in words, or null: why it cannot be sent), enviada_em, resposta (the newest one to what they last read: resposta, dias, comentario, origem, quando; or null)
+     *         impede (in words, or null: why it cannot be sent), enviada_em, resposta (the newest one to what they last read: resposta, dias, comentario, origem, quando; or null),
+     *         email (what became of the last message about it: see Fila::ultimos(); null: none was sent)
      */
     public function previa(int $rodadaId, ?string $situacao, User $leitor, int $pagina = 1): Pagina
     {
@@ -80,14 +81,17 @@ final class EnviosAlocacao
         $retrato = $this->retratos->de($r);
         $lista = array_values(array_filter($this->situacoes($r, $retrato), static fn(array $p) => $situacao === null || ($situacao === self::POR_AVISAR ? $p['por_avisar'] : $p['situacao'] === $situacao)));
         $pagina = max(1, $pagina);
-        return new Pagina(array_map(static function (array $p) use ($retrato): array {
+        $daPagina = array_slice($lista, ($pagina - 1) * Pagina::POR_PAGINA, Pagina::POR_PAGINA);
+        $emails = $this->fila->ultimos(Modelos::ALOCACAO, array_column($daPagina, 'candidatura_id'));
+        return new Pagina(array_map(static function (array $p) use ($retrato, $emails): array {
             $versao = $p['versao'];
             return array_diff_key($p, ['versao' => 0, 'papel' => 0, 'cargo' => 0, 'estado' => 0]) + [
                 'impressao' => Conteudo::impressao($p['conteudo']), 'agora' => Conteudo::paraLer($p['conteudo']),
                 'mudancas' => $versao === null ? [] : Conteudo::mudancas($versao['conteudo'], $p['conteudo']),
                 'impede' => self::impede($p, $retrato), 'enviada_em' => $versao['criado_em'] ?? null, 'resposta' => $versao['respostas'][0] ?? null,
+                'email' => $versao === null ? null : $emails[$p['candidatura_id']] ?? null,
             ];
-        }, array_slice($lista, ($pagina - 1) * Pagina::POR_PAGINA, Pagina::POR_PAGINA)), count($lista), $pagina);
+        }, $daPagina), count($lista), $pagina);
     }
 
     /**

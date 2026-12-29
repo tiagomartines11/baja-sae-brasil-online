@@ -129,11 +129,11 @@ final class EventsTest extends HrApiTestCase
         $received = array_column($event['emails'], null, 'kind')['inscricao_recebida'];
         $this->assertSame([0, 1, 0], [$received['sent'], $received['waiting'], $received['not_sent']]);
 
-        // Three hours later nothing was sent: the page can say since when.
-        $this->assertNotNull($event['queue']['late_since']);
+        // The service that sends was never started here, and the page says so.
+        $this->assertSame(['waiting' => 1, 'service' => ['state' => 'stopped', 'since' => null]], $event['queue']);
         $this->esvaziarFila();
         $event = $this->get($this->hr(), "manage/volunteers/event?prog=ZZEXEMPLO&event={$this->campanha}")->body;
-        $this->assertSame([1, 0, null], [array_column($event['emails'], null, 'kind')['inscricao_recebida']['sent'], $event['queue']['waiting'], $event['queue']['late_since']]);
+        $this->assertSame([1, 0], [array_column($event['emails'], null, 'kind')['inscricao_recebida']['sent'], $event['queue']['waiting']]);
     }
 
     /**

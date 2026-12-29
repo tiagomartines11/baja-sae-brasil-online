@@ -34,6 +34,7 @@ RUN apk add --no-cache \
         xml \
         intl \
         opcache \
+        pcntl \
         zip \
     && pecl install redis \
     && docker-php-ext-enable redis \

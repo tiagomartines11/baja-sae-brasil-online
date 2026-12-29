@@ -1,13 +1,13 @@
 <!-- How the sign-up of one event is going: the dates, how many people, and whether the e-mails are leaving. -->
 <script lang="ts">
-	import Notice from '#lib/components/Notice.svelte';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
+	import EmailServiceNotice from './components/EmailServiceNotice.svelte';
 	import EventAudience from './components/EventAudience.svelte';
 	import ExceptionList from './components/ExceptionList.svelte';
-	import { API, EMAIL, eventState, isQueueStuck, type EventExceptions, type EventProgress, type ManagedEvent, type ManagedProgram } from './words.ts';
+	import { API, EMAIL, eventState, type EventExceptions, type EventProgress, type ManagedEvent, type ManagedProgram } from './words.ts';
 
 	let { program, event }: { program: ManagedProgram; event: ManagedEvent } = $props();
 	const screen = loadScreen<EventProgress>(() => `${API}/event?prog=${program.id}&event=${event.id}`);
@@ -50,9 +50,7 @@
 
 			<section>
 				<h2>E-mails deste evento</h2>
-				{#if isQueueStuck(data.queue, new Date())}
-					<Notice kind="warn" title="Os e-mails estão parados desde {momentLabel(data.queue.late_since ?? '')}">Avise quem cuida do sistema. Nenhum se perde: eles saem quando o envio voltar.</Notice>
-				{/if}
+				<EmailServiceNotice service={data.queue.service} />
 				{#if data.emails.length === 0}
 					<p class="muted">Nenhum ainda.</p>
 				{:else}

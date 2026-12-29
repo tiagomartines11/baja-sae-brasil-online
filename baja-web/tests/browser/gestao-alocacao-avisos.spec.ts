@@ -24,7 +24,9 @@ test.beforeEach(({ page }) => slowAnswers(page));
  *
  *   1. HR ticks everybody who can be told, and writes one message for them all
  *   2. they stay where they were in the list, marked, and nobody is left to be told
- *   3. Kátia says by phone that she cannot come. HR writes it down, in a box
+ *   3. the page says that their e-mails are in the queue, and that the service
+ *      that sends them is not running: in this stack it is off
+ *   4. Kátia says by phone that she cannot come. HR writes it down, in a box
  *      that says "Só o RH lê"
  */
 test('everybody is told for the first time, and one answers by phone', async ({ page }, info) => {
@@ -44,6 +46,12 @@ test('everybody is told for the first time, and one answers by phone', async ({ 
 	await expect(row(page, 'Jonas Avisado')).toContainText('Sem resposta');
 	await expect(row(page, 'Jonas Avisado')).toContainText('Leu, no aviso de');
 	await expect(page.getByRole('button', { name: 'Avisar 0 pessoas' })).toBeDisabled();
+
+	await expect(row(page, 'Jonas Avisado')).toContainText('E-mail na fila');
+	await expect(page.getByText(/^Os e-mails estão parados/)).toBeVisible();
+	await page.getByRole('button', { name: 'Atualizar' }).click();
+	await expect(page.getByText(/^Lista das \d\d:\d\d$/)).toBeVisible();
+	await expect(row(page, 'Jonas Avisado')).toContainText('E-mail na fila'); // still in the list, though nothing is left to tell him
 
 	await row(page, 'Kátia Avisada').getByRole('button', { name: /^Anotar resposta/ }).click();
 	const answer = page.getByRole('dialog', { name: 'O que Kátia respondeu?' });

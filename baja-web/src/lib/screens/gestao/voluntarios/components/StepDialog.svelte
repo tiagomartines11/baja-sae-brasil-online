@@ -116,7 +116,7 @@
 				<ul class="done">
 					{#each change.people as one (one.person)}
 						<li>
-							<div><strong>{one.name}</strong><span>{change.told.includes(one.person) ? 'Aviso enviado. O e-mail sai em alguns minutos.' : one.would_be_told || one.cannot_tell !== null ? 'Ainda sem aviso.' : 'Nada a avisar.'}</span></div>
+							<div><strong>{one.name}</strong><span>{change.told.includes(one.person) ? 'Aviso enviado. O e-mail sai em cerca de 30 segundos.' : one.would_be_told || one.cannot_tell !== null ? 'Ainda sem aviso.' : 'Nada a avisar.'}</span></div>
 							<WhatsAppButton phone={one.phone} name={one.name} />
 						</li>
 					{/each}

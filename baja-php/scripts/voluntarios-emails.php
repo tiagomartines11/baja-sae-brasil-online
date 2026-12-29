@@ -1,7 +1,9 @@
 <?php
 /**
- * Sends the volunteer e-mails that are in the queue, slowly. Meant for cron.
- * Run it without options for help; see docs/voluntarios.md (BAJAAPP-119).
+ * The volunteer e-mails that are in the queue: how many there are, what one
+ * looks like, and sending them by hand. Normally the service sends them
+ * (email-worker.php). Run it without options for help; see
+ * docs/voluntarios.md (BAJAAPP-119).
  * The work is done by Baja\Voluntario\Cli\EmailsComando.
  */
 

@@ -117,6 +117,12 @@ jobs:
       - name: Browser tests (phone and desktop)
         run: baja-infra/tests/app-stack/stack.sh browser
 
+      # The service that sends the volunteers' e-mails (docs/voluntarios.md):
+      # they arrive in seconds, and nobody gets one twice, also when MySQL
+      # restarts or the service is killed. Last: it empties the queue.
+      - name: The e-mail service on the real stack
+        run: baja-infra/tests/app-stack/stack.sh email-worker test
+
       - name: Keep the traces of failed browser tests
         if: failure()
         uses: actions/upload-artifact@v7
@@ -335,6 +341,7 @@ jobs:
           mysql -uroot -proot < 18-voluntarios-selecao.sql
           mysql -uroot -proot < 19-voluntarios-alocacao.sql
           mysql -uroot -proot < 20-voluntarios-ajustes.sql
+          mysql -uroot -proot < 23-voluntarios-emails.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition

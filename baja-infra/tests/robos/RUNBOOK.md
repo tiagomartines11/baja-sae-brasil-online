@@ -76,6 +76,16 @@ docker compose ps mailpit
 docker compose up -d mailpit
 ```
 
+The robots deliver their own e-mails, without the pauses of a real mail server.
+Only one can send at a time, so stop the service while they are here:
+
+```bash
+docker compose stop email-worker
+```
+
+If you forget, they stop at the first e-mail and say so. **After the last
+cleaning**, start it again: `docker compose up -d --no-deps email-worker`.
+
 ## 2. May they run here?
 
 Changes nothing.
@@ -508,4 +518,5 @@ should.
 | `CPF(s) inventado(s) já são de alguém daqui` | Add `--semente=2`, or any other number |
 | `Não há nenhum evento com formulário de inscrição para copiar` | HR's form was not loaded on staging yet |
 | `O usuário de --autor não existe na área de juízes` | Check the username you typed. Nothing was changed |
+| It stops saying `O serviço de e-mails está ligado` | `docker compose stop email-worker`, and run it again |
 | It stops saying that e-mails to other people are waiting | The queue has messages for real people, and the robots will not send them. Find out why they are waiting |

@@ -2840,6 +2840,12 @@
   </table>
 
   <!-- E-mails to send and sent. No address and no text: both are worked out when it is sent. -->
+  <table name="voluntario_email_servico" phpName="VoluntarioEmailServico">
+    <column name="servico_id" phpName="ServicoId" type="TINYINT" primaryKey="true" required="true" description="always 1: there is one service"/>
+    <column name="visto_em" phpName="VistoEm" type="TIMESTAMP" sqlType="DATETIME" required="true" description="it says every few seconds that it is there"/>
+    <column name="recusando_desde" phpName="RecusandoDesde" type="TIMESTAMP" sqlType="DATETIME" description="the mail server refuses everything since then"/>
+  </table>
+
   <table name="voluntario_email" idMethod="native" phpName="VoluntarioEmail">
     <column name="email_fila_id" phpName="EmailFilaId" type="BIGINT" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="chave" phpName="Chave" type="VARCHAR" size="120" required="true" description="what makes it the same message: the second one with this key is not added"/>
@@ -2849,6 +2855,7 @@
     <column name="campanha_id" phpName="CampanhaId" type="INTEGER"/>
     <column name="candidatura_id" phpName="CandidaturaId" type="INTEGER"/>
     <column name="estado" phpName="Estado" type="VARCHAR" size="12" required="true" description="pendente, enviando, enviado, incerto, falhou, bloqueado or cancelado"/>
+    <column name="prioridade" phpName="Prioridade" type="TINYINT" required="true" defaultValue="3" description="1 goes first: see Fila"/>
     <column name="tentativas" phpName="Tentativas" type="TINYINT" required="true" defaultValue="0"/>
     <column name="enviar_apos" phpName="EnviarApos" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="enviado_em" phpName="EnviadoEm" type="TIMESTAMP" sqlType="DATETIME"/>
@@ -2878,6 +2885,11 @@
     </unique>
     <index name="voluntario_email_estado_enviar_apos_idx">
       <index-column name="estado"/>
+      <index-column name="enviar_apos"/>
+    </index>
+    <index name="voluntario_email_vez_idx">
+      <index-column name="estado"/>
+      <index-column name="prioridade"/>
       <index-column name="enviar_apos"/>
     </index>
     <index name="voluntario_email_modelo_id_idx">

@@ -129,12 +129,11 @@ final class AnaliseInscricoesTest extends InscricaoDbTestCase
         $this->assertSame(['pendente' => 1], $r['emails']['convite']);
         // HR counts Eva, but does not read what she has not sent.
         $this->assertSame(['Ana', 'Bia', 'Caio', 'Fabio'], $this->nomes([]));
-        $this->clock->moveTo('2099-01-10 11:00:00');
         $fila = $this->s->analiseInscricoes->resumo($this->campanha, $this->gerente)['fila'];
-        $this->assertSame([$this->quantas('voluntario_email'), self::ABERTA], array_values($fila));
+        $this->assertSame(['pendente' => $this->quantas('voluntario_email'), 'servico' => ['situacao' => 'parado', 'desde' => null]], $fila, 'the service that sends was never started here');
         $this->enviarFila();
         $r = $this->s->analiseInscricoes->resumo($this->campanha, $this->gerente);
-        $this->assertSame([['enviado' => 1], 0, null], [$r['emails']['convite'], ...array_values($r['fila'])]);
+        $this->assertSame([['enviado' => 1], 0], [$r['emails']['convite'], $r['fila']['pendente']]);
     }
 
     /** Only who manages volunteers of this program. A campaign that does not exist gets the same answer. */
