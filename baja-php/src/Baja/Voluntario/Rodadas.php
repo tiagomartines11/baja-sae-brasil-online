@@ -99,21 +99,97 @@ final class Rodadas
     }
 
     /**
-     * HR links the round to its event, one of eventosPossiveis().
+     * HR links the round to its event, one of eventosPossiveis(), and its
+     * activities to the event's provas and queues.
      *
-     * @throws Recusado SEM_PERMISSAO without voluntario.manage; EM_USO when activities point at provas or queues of another event;
+     * AN ACTIVITY GOES TO THE PROVA OR QUEUE WITH THE SAME CODE AS LAST TIME:
+     * the one it points at now or, in a copied round, the one it had in the
+     * round it was copied from, and so on back. Without this, a role of the
+     * judge area would be given on the whole event. Asking for the same event
+     * again looks once more for what was missing: the provas are often created
+     * after the event.
+     *
+     * @return array{ligadas: list<array{atividade: string, tipo: string, codigo: string, nome: string, nome_antes: ?string}>, sem: list<array{atividade: string, tipo: ?string, codigo: ?string, nome_antes: ?string}>}
+     *         ligadas: connected now. sem: the event has no prova or queue with that code; tipo and codigo are null for an activity that asks for a role, and that nobody ever connected
+     * @throws Recusado SEM_PERMISSAO without voluntario.manage;
      *                  ESTADO when the result was published: people read it as the result of that event
      */
-    public function vincularEvento(int $rodadaId, string $eventoId, User $autor): void
+    public function vincularEvento(int $rodadaId, string $eventoId, User $autor): array
     {
         $this->rodadaDe($rodadaId, $autor);
-        $this->banco->transacao(function () use ($rodadaId, $eventoId, $autor): void {
+        return $this->banco->transacao(function () use ($rodadaId, $eventoId, $autor): array {
             $rodada = $this->rodada($rodadaId, travar: true);
             if ($rodada['resultado_publicado_em'] !== null && $rodada['evento_id'] !== $eventoId) {
                 throw new Recusado(Recusado::ESTADO, 'O resultado desta rodada já foi publicado, então o evento não pode mais mudar.');
             }
-            $this->gravarEvento($rodadaId, $eventoId, $autor->getUserId());
+            $lugares = $this->lugaresDeAntes($rodadaId);
+            if ($rodada['evento_id'] !== $eventoId) {
+                foreach ($this->atividades($rodadaId) as $a) {
+                    if ($a['prova_id'] !== null || $a['fila_id'] !== null) {
+                        $this->apontar((int) $a['atividade_id'], null, null, $autor);
+                    }
+                }
+                $this->gravarEvento($rodadaId, $eventoId, $autor->getUserId());
+            }
+            return $this->ligar($rodadaId, $eventoId, $lugares, $autor);
         });
+    }
+
+    /** @param array<int, array{tipo: string, codigo: string, nome: ?string}> $lugares see lugaresDeAntes() */
+    private function ligar(int $rodadaId, string $eventoId, array $lugares, User $autor): array
+    {
+        $feito = ['ligadas' => [], 'sem' => []];
+        foreach ($this->banco->linhas(
+            'SELECT a.atividade_id, a.atividade_catalogo_id, a.prova_id, a.fila_id, a.papel_id, COALESCE(a.nome, k.nome) AS nome FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ? ORDER BY a.ordem, k.ordem, a.atividade_id',
+            [$rodadaId]
+        ) as $a) {
+            if ($a['prova_id'] !== null || $a['fila_id'] !== null) {
+                continue;
+            }
+            $lugar = $lugares[(int) $a['atividade_catalogo_id']] ?? null;
+            if ($lugar === null) {
+                $feito['sem'] = [...$feito['sem'], ...($a['papel_id'] === null ? [] : [['atividade' => $a['nome'], 'tipo' => null, 'codigo' => null, 'nome_antes' => null]])];
+                continue;
+            }
+            $prova = $lugar['tipo'] === 'prova';
+            $nome = $this->banco->valor($prova ? 'SELECT nome FROM prova WHERE evento_id = ? AND prova_id = ?' : 'SELECT nome FROM fila WHERE evento_id = ? AND fila_id = ?', [$eventoId, $lugar['codigo']]);
+            $linha = ['atividade' => $a['nome'], 'tipo' => $lugar['tipo'], 'codigo' => $lugar['codigo'], 'nome_antes' => $lugar['nome']];
+            if ($nome === null) {
+                $feito['sem'][] = $linha;
+                continue;
+            }
+            $this->apontar((int) $a['atividade_id'], $prova ? $lugar['codigo'] : null, $prova ? null : (int) $lugar['codigo'], $autor);
+            $feito['ligadas'][] = ['nome' => NomeEvento::limpo($nome) ?? $lugar['codigo']] + $linha;
+        }
+        return $feito;
+    }
+
+    private function apontar(int $atividadeId, ?string $provaId, ?int $filaId, User $autor): void
+    {
+        $this->registro->mudanca(Assunto::ATIVIDADE, $atividadeId, Quem::usuario($autor->getUserId()), fn() => $this->banco->executar('UPDATE voluntario_atividade SET prova_id = ?, fila_id = ? WHERE atividade_id = ?', [$provaId, $filaId, $atividadeId]));
+    }
+
+    /**
+     * Which prova or queue each activity had: here or, when it has none, in
+     * the round this one was copied from, and the one before that.
+     *
+     * @return array<int, array{tipo: string, codigo: string, nome: ?string}> by atividade_catalogo_id
+     */
+    private function lugaresDeAntes(int $rodadaId): array
+    {
+        $lugares = [];
+        for ($de = $rodadaId, $passos = 0; $de !== null && $passos < 20; $passos++) { // 20 seasons; and a circle, which nothing makes, would end too.
+            foreach ($this->banco->linhas(
+                'SELECT a.atividade_catalogo_id, a.prova_id, a.fila_id, COALESCE(p.nome, f.nome) AS nome FROM voluntario_atividade a
+                 LEFT JOIN prova p ON p.evento_id = a.evento_id AND p.prova_id = a.prova_id LEFT JOIN fila f ON f.evento_id = a.evento_id AND f.fila_id = a.fila_id
+                 WHERE a.rodada_id = ? AND (a.prova_id IS NOT NULL OR a.fila_id IS NOT NULL)',
+                [$de]
+            ) as $a) {
+                $lugares[(int) $a['atividade_catalogo_id']] ??= ['tipo' => $a['prova_id'] !== null ? 'prova' : 'fila', 'codigo' => (string) ($a['prova_id'] ?? $a['fila_id']), 'nome' => NomeEvento::limpo($a['nome'])];
+            }
+            $de = $this->banco->valor('SELECT copiada_de_id FROM voluntario_rodada WHERE rodada_id = ?', [$de]);
+        }
+        return $lugares;
     }
 
     /** For the command that loads the file: it does not check who asks. The event must be of the campaign's program, or of one below it. */
@@ -183,7 +259,8 @@ final class Rodadas
      * Copies the activities of an earlier round: names, order and settings.
      * Not the provas and queues, which belong to the other event, nor who
      * leads each one, nor the WhatsApp groups: the people in them are the ones
-     * of last time.
+     * of last time. The round remembers which one it was copied from, so that
+     * vincularEvento() can find the provas and queues again.
      *
      * @return int how many were copied; activities the round already had are left as they are
      */
@@ -198,6 +275,7 @@ final class Rodadas
                     $copiadas++;
                 }
             }
+            $this->registro->mudanca(Assunto::RODADA, $paraRodadaId, Quem::usuario($autorId), fn() => $this->banco->executar('UPDATE voluntario_rodada SET copiada_de_id = ? WHERE rodada_id = ? AND copiada_de_id IS NULL AND rodada_id <> ?', [$deRodadaId, $paraRodadaId, $deRodadaId]));
             return $copiadas;
         });
     }

@@ -84,6 +84,20 @@ final class LinhasDemanda
         }
     }
 
+    /**
+     * Every line of the round, of any kind, some days later or earlier, with its own hours.
+     *
+     * @param array<string, mixed> $antes, $depois its row before and after it moved
+     */
+    public function mover(array $antes, array $depois, int $dias, ?int $autorId, string $agora): void
+    {
+        $linhas = $this->daRodada($antes);
+        $this->banco->executar('UPDATE voluntario_demanda SET dia = dia + INTERVAL ? DAY, inicio = inicio + INTERVAL ? DAY, fim = fim + INTERVAL ? DAY WHERE rodada_id = ? AND dia IS NOT NULL', [$dias, $dias, $dias, $antes['rodada_id']]);
+        foreach ($linhas as $id => $l) {
+            $this->registrar($depois, $id, $l, $autorId, $agora);
+        }
+    }
+
     private static function resumo(array $l): array
     {
         return [
@@ -147,6 +161,21 @@ final class LinhasDemanda
             $dias[] = $dia->format('Y-m-d');
         }
         return $dias;
+    }
+
+    /**
+     * A line as Demandas::salvar() takes it, on another day.
+     *
+     * @param array<int, int>|null $atividades which activity takes the place of each one; null: the same
+     * @return array<string, mixed>
+     */
+    public static function comoDados(array $linha, ?string $dia, ?array $atividades = null): array
+    {
+        return [
+            'atividades' => array_map(static fn(array $a) => $atividades === null ? $a['atividade_id'] : $atividades[$a['atividade_id']], $linha['atividades']), 'quantidade' => $linha['quantidade'], 'dia' => $dia,
+            'inicio' => $linha['horas_proprias'] ? substr($linha['inicio'], 11, 5) : null, 'fim' => $linha['horas_proprias'] ? substr($linha['fim'], 11, 5) : null,
+            'comite' => $linha['comite'], 'cargo_id' => $linha['cargo']['cargo_id'] ?? null, 'cargo_exato' => $linha['cargo']['exato'] ?? true, 'tipo_credencial_id' => $linha['credencial']['tipo_credencial_id'] ?? null, 'nota' => $linha['nota'],
+        ];
     }
 
     /** "Projeto + Final", for a reason or a list. */

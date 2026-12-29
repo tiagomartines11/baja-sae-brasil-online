@@ -2327,6 +2327,7 @@
     <column name="formulario_id" phpName="FormularioId" type="INTEGER" description="the sign-up form"/>
     <column name="privacidade_texto_id" phpName="PrivacidadeTextoId" type="INTEGER" description="the privacy notice people are shown when they sign up"/>
     <column name="publico" phpName="Publico" type="VARCHAR" size="12" required="true" defaultValue="todos" description="who it is for: todos, nao_formados (no finished degree, studying or not) or formados (a finished degree)"/>
+    <column name="evento_nome" phpName="EventoNome" type="VARCHAR" size="120" description="the event it is part of, as HR calls it. Campaigns of one program with the same name are shown together. Empty: the ones of the same linked event are"/>
     <foreign-key foreignTable="programa" name="voluntario_campanha_programa_id" phpName="ProgramaIdRef" refPhpName="VoluntarioCampanhaProgramaId" onDelete="RESTRICT">
       <reference local="programa_id" foreign="programa_id"/>
     </foreign-key>
@@ -2382,6 +2383,7 @@
     <column name="resultado_publicado_por" phpName="ResultadoPublicadoPor" type="INTEGER" description="who published it"/>
     <column name="dia_comeca" phpName="DiaComeca" type="TIME" description="the normal day: a demand line without hours means these. Set by HR, there is no default"/>
     <column name="dia_termina" phpName="DiaTermina" type="TIME" description="the normal day ends. Empty with dia_comeca: not set yet"/>
+    <column name="copiada_de_id" phpName="CopiadaDeId" type="INTEGER" description="the round this one was copied from: it says which prova or queue each activity had last time"/>
     <foreign-key foreignTable="voluntario_campanha" name="voluntario_rodada_campanha_id" phpName="CampanhaIdRef" refPhpName="VoluntarioRodadaCampanhaId" onDelete="RESTRICT">
       <reference local="campanha_id" foreign="campanha_id"/>
     </foreign-key>
@@ -2393,6 +2395,9 @@
     </foreign-key>
     <foreign-key foreignTable="user" name="voluntario_rodada_resultado_publicado_por" phpName="ResultadoPublicadoPorRef" refPhpName="VoluntarioRodadaResultadoPublicadoPor" onDelete="SETNULL">
       <reference local="resultado_publicado_por" foreign="user_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="voluntario_rodada" name="voluntario_rodada_copiada_de_id" phpName="CopiadaDeIdRef" refPhpName="VoluntarioRodadaCopiadaDeId" onDelete="SETNULL">
+      <reference local="copiada_de_id" foreign="rodada_id"/>
     </foreign-key>
     <unique name="voluntario_rodada_campanha_codigo_unique">
       <unique-column name="campanha_id"/>
@@ -2410,6 +2415,9 @@
     </index>
     <index name="voluntario_rodada_resultado_publicado_por_idx">
       <index-column name="resultado_publicado_por"/>
+    </index>
+    <index name="voluntario_rodada_copiada_de_id_idx">
+      <index-column name="copiada_de_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>

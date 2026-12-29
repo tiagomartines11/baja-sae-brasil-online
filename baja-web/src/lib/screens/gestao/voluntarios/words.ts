@@ -160,6 +160,11 @@ export const EMAIL: Record<string, string> = {
 	inscricao_recebida: 'Inscrição recebida', lembrete: 'Lembrete'
 };
 
+/** Without one in the address: the newest that HR is not still setting up. */
+export function chooseEvent<Event extends Pick<ManagedEvent, 'id' | 'state'>>(events: Event[], asked: string | null): Event | undefined {
+	return asked === null ? (events.find(({ state }) => state !== 'rascunho') ?? events[0]) : events.find(({ id }) => String(id) === asked);
+}
+
 /** Is this event taking sign-ups? In words, with the date that matters. */
 export function eventState(event: Pick<ManagedEvent, 'state' | 'opens_at' | 'closes_at'>, now: Date): string {
 	if (event.state !== 'aberta') return event.state === 'encerrada' ? 'Inscrições encerradas' : 'Ainda em preparação';

@@ -1733,6 +1733,297 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/setup/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The events HR sets up, each with all its sign-ups together */
+        get: operations["listSetupEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a new event would bring from this one */
+        get: operations["getEventToCopy"];
+        put?: never;
+        /** Creates an event from a previous one, in draft: nobody sees it */
+        post: operations["copyEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far an event is from opening */
+        get: operations["getSetupEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Opens a sign-up. Before its opening date it waits, and starts by itself */
+        post: operations["openSignUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Closes a sign-up now, whatever its date */
+        post: operations["closeSignUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Links every part of an event to one of the site, and each activity to the prova or queue with the same code */
+        post: operations["linkSetupEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The names, dates and deadlines of an event */
+        get: operations["getEventDates"];
+        put?: never;
+        /** Saves them, if nothing changed since the review */
+        post: operations["saveEventDates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/dates/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What saving would do. Changes nothing */
+        post: operations["reviewEventDates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/round": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The activities of a round, and what it asks after the selection */
+        get: operations["getSetupRound"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leaves the round with exactly these activities */
+        post: operations["saveRoundActivities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One more item */
+        post: operations["addRoundItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/item/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What changing an item would do. Changes nothing */
+        post: operations["reviewRoundItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes an item, or switches it off */
+        post: operations["saveRoundItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The e-mails of an event, and the texts people accept in it */
+        get: operations["getEventTexts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/email/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** An e-mail as it would arrive, with invented people. Changes nothing */
+        post: operations["previewEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes an e-mail for some sign-ups of an event or, with none, for the whole program */
+        post: operations["saveEventEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/setup/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new version of a text people accept. The one they accepted never changes */
+        post: operations["saveTextVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/duplicates": {
         parameters: {
             query?: never;
@@ -4373,6 +4664,8 @@ export interface components {
             name: string;
             event: number;
             event_name: string;
+            /** @description HR is still setting the event up: nobody else sees it */
+            is_draft: boolean;
             /**
              * @description presenca: people go there. entrega: reports, and then nothing has a day
              * @enum {unknown}
@@ -4395,11 +4688,363 @@ export interface components {
         }[];
         LinkableEvents: {
             /** @description The one the round has now first, then those of the same year, then the newest */
-            events: {
-                id: string;
+            events: components["schemas"]["LinkableEvent"][];
+        };
+        LinkableEvent: {
+            id: string;
+            name: string;
+            year: number | null;
+            is_linked: boolean;
+        };
+        LinkedEvent: {
+            events: components["schemas"]["LinkableEvent"][];
+            /** @description Activities that were pointed at the prova or queue with the same code as before */
+            connected: components["schemas"]["ConnectedActivity"][];
+            /** @description The event has none with that code. A role given for these would be valid in the whole event */
+            not_found: components["schemas"]["ConnectedActivity"][];
+        };
+        ConnectedActivity: {
+            activity: string;
+            /**
+             * @description null: it asks for a role, and nobody ever connected it
+             * @enum {unknown}
+             */
+            kind: "prova" | "fila" | null;
+            code: string | null;
+            /** @description Null when it was not found */
+            name: string | null;
+            name_before: string | null;
+        };
+        /** @description As the browser writes a date and time, without a zone: 2027-01-07T09:00. 23:59 is the end of the day */
+        FormTime: string | null;
+        SetupEvents: {
+            events: components["schemas"]["SetupEvent"][];
+        };
+        SetupEvent: {
+            /** @description Its first campaign. Any other one also names it */
+            id: number;
+            name: string;
+            program: string;
+            /** @description Null also when its rounds point at different ones */
+            linked_event: string | null;
+            campaigns: {
+                id: number;
                 name: string;
-                year: number | null;
-                is_linked: boolean;
+                /** @enum {unknown} */
+                state: "rascunho" | "aberta" | "encerrada";
+                audience: components["schemas"]["Audience"];
+                opens_at: string | null;
+                closes_at: string | null;
+                rounds: {
+                    id: number;
+                    name: string;
+                    /** @enum {unknown} */
+                    kind: "presenca" | "entrega";
+                    from: string;
+                    to: string;
+                    published_at: string | null;
+                }[];
+            }[];
+        };
+        SetupOverview: {
+            event: components["schemas"]["SetupEvent"];
+            /** @description May open, close, and change what people accept */
+            may_decide: boolean;
+            /** @description One for each campaign, in the same order */
+            status: {
+                campaign: number;
+                signed_up: number;
+                /** @description Began to answer and did not send */
+                started: number;
+                may_change: boolean;
+                may_open: boolean;
+                may_close: boolean;
+                /** @description Not started yet: when opened, it waits for opens_at */
+                is_waiting: boolean;
+                /** @description Without it, sign-up does not open */
+                missing: components["schemas"]["SetupNote"][];
+                /** @description It opens anyway, and HR should look */
+                check: components["schemas"]["SetupNote"][];
+            }[];
+        };
+        SetupNote: {
+            /** @enum {unknown} */
+            about: "dates" | "privacy" | "rounds" | "form" | "emails" | "program" | "confirmation" | "linked_event" | "items" | "texts" | "notes";
+            text: string;
+            round: number | null;
+        };
+        SetupLinked: {
+            overview: components["schemas"]["SetupOverview"];
+            /** @description How many activities found their prova or queue */
+            connected: number;
+            not_found: {
+                round: string;
+                activity: string;
+                /**
+                 * @description null: it asks for a role, and nobody ever connected it
+                 * @enum {unknown}
+                 */
+                kind: "prova" | "fila" | null;
+                name_before: string | null;
+            }[];
+        };
+        EventDates: {
+            id: number;
+            name: string;
+            may_rename: boolean;
+            campaigns: {
+                id: number;
+                name: string;
+                /** @enum {unknown} */
+                state: "rascunho" | "aberta" | "encerrada";
+                may_change: boolean;
+                opens_at: components["schemas"]["FormTime"];
+                closes_at: components["schemas"]["FormTime"];
+                rounds: {
+                    id: number;
+                    name: string;
+                    /** @enum {unknown} */
+                    kind: "presenca" | "entrega";
+                    from: string;
+                    to: string;
+                    items: {
+                        id: number;
+                        name: string;
+                        kind: string;
+                        deadline: components["schemas"]["FormTime"];
+                    }[];
+                }[];
+            }[];
+        };
+        /** @description What is not here stays as it is */
+        EventDatesChange: {
+            name?: string;
+            campaigns?: {
+                id: number;
+                name: string;
+                opens_at: components["schemas"]["FormTime"];
+                closes_at: components["schemas"]["FormTime"];
+            }[];
+            rounds?: {
+                id: number;
+                name: string;
+                from: string;
+                to: string;
+            }[];
+            items?: {
+                id: number;
+                deadline: components["schemas"]["FormTime"];
+            }[];
+        };
+        ReviewEventDates: {
+            event: number;
+            change: components["schemas"]["EventDatesChange"];
+        };
+        SaveEventDates: {
+            event: number;
+            change: components["schemas"]["EventDatesChange"];
+            /** @description The mark of the review */
+            seen: string;
+        };
+        EventDatesReview: {
+            effects: {
+                where: string | null;
+                text: string;
+                refuses: boolean;
+            }[];
+            is_refused: boolean;
+            mark: string;
+        };
+        SetupRound: {
+            id: number;
+            name: string;
+            event: number;
+            event_name: string;
+            is_draft: boolean;
+            /** @enum {unknown} */
+            kind: "presenca" | "entrega";
+            from: string;
+            to: string;
+            linked_event: string | null;
+            published_at: string | null;
+            may_change: boolean;
+            /** @description Of the activities, to save them */
+            mark: string;
+            /** @description The whole catalogue, each one followed by those under it */
+            activities: {
+                id: number;
+                name: string;
+                level: number;
+                is_in_round: boolean;
+                /** @description Volunteers see it */
+                is_shown: boolean;
+                judges_teams: boolean;
+                /** @description Why it cannot be taken away */
+                held_by: string | null;
+            }[];
+            items: {
+                id: number;
+                name: string;
+                help: string | null;
+                kind: components["schemas"]["RoundItemKind"];
+                deadline: components["schemas"]["FormTime"];
+                /** @description Days before the deadline: "7,3,1" */
+                reminders: string | null;
+                /** @description For who is called after the deadline, or shortly before */
+                days_for_called: number | null;
+                is_active: boolean;
+                form: string | null;
+                text: string | null;
+                done: number;
+                to_do: number;
+                /** @description Of those still to do it, how many have a deadline of their own */
+                own_deadline: number;
+                mark: string;
+            }[];
+            forms: {
+                id: number;
+                name: string;
+                used_in: string;
+            }[];
+            texts: {
+                id: number;
+                title: string;
+                version: string;
+            }[];
+        };
+        /** @enum {unknown} */
+        RoundItemKind: "perguntas" | "confirmacao" | "alocacao" | "documento" | "equipe";
+        NewRoundItem: {
+            round: number;
+            name: string;
+            help: string | null;
+            kind: components["schemas"]["RoundItemKind"];
+            deadline: components["schemas"]["FormTime"];
+            reminders: string | null;
+            days_for_called: number | null;
+            /** @description For the kind perguntas */
+            form: number | null;
+            /** @description For the kind documento */
+            text: number | null;
+        };
+        ChangeRoundItem: {
+            round: number;
+            item: number;
+            name: string;
+            help: string | null;
+            deadline: components["schemas"]["FormTime"];
+            reminders: string | null;
+            days_for_called: number | null;
+            is_active: boolean;
+            /** @description The mark of the item. Only to save */
+            seen?: string;
+        };
+        EventTexts: {
+            id: number;
+            name: string;
+            may_decide: boolean;
+            campaigns: {
+                id: number;
+                name: string;
+                may_change: boolean;
+            }[];
+            emails: {
+                code: string;
+                name: string;
+                fields: {
+                    name: string;
+                    example: string;
+                    is_required: boolean;
+                }[];
+                /** @description An event cannot have its own */
+                only_program: boolean;
+                /** @description What every event without its own sends. Null: nobody wrote it */
+                program: {
+                    subject: string;
+                    body: string;
+                } | null;
+                own: {
+                    campaign: number;
+                    subject: string;
+                    body: string;
+                }[];
+                mark: string;
+            }[];
+            texts: {
+                id: number;
+                version: string;
+                title: string;
+                body: string | null;
+                url: string | null;
+                /** @description How many people accepted this version, or were shown it */
+                accepted_by: number;
+                next_version: string;
+                places: {
+                    key: string;
+                    name: string;
+                    effect: string;
+                    /** @description It counts for every event */
+                    everybody: boolean;
+                    /** @description Other events that use the same questions */
+                    also_in: string[];
+                }[];
+            }[];
+        };
+        CopyEvent: {
+            /** @description The one to copy: any of its campaigns */
+            event: number;
+            /** @description The new event: "Nacional 2028" */
+            name: string;
+            with_demand: boolean;
+            /** @description The ones to copy. Each needs the dates of all its rounds; an item that is not here gets no deadline */
+            campaigns: {
+                id: number;
+                name: string;
+                opens_at: components["schemas"]["FormTime"];
+                closes_at: components["schemas"]["FormTime"];
+                rounds: {
+                    id: number;
+                    from: string;
+                    to: string;
+                }[];
+                items: {
+                    id: number;
+                    deadline: components["schemas"]["FormTime"];
+                }[];
+            }[];
+        };
+        EventToCopy: {
+            name: string;
+            campaigns: {
+                id: number;
+                name: string;
+                audience: components["schemas"]["Audience"];
+                opens_at: components["schemas"]["FormTime"];
+                closes_at: components["schemas"]["FormTime"];
+                /** @description The ones that are only of this campaign */
+                emails: number;
+                rounds: {
+                    id: number;
+                    name: string;
+                    /** @enum {unknown} */
+                    kind: "presenca" | "entrega";
+                    from: string;
+                    to: string;
+                    activities: number;
+                    has_rules: boolean;
+                    items: {
+                        id: number;
+                        name: string;
+                        kind: string;
+                        deadline: components["schemas"]["FormTime"];
+                    }[];
+                    /** @description The open lines, by day */
+                    demand: {
+                        day: string | null;
+                        lines: number;
+                        places: number;
+                    }[];
+                }[];
             }[];
         };
         RoundList: {
@@ -4649,6 +5294,7 @@ export interface components {
             name: string;
             event: number;
             event_name: string;
+            is_draft: boolean;
             /** @enum {unknown} */
             kind: "presenca" | "entrega";
             from: string | null;
@@ -5057,6 +5703,7 @@ export interface components {
             name: string;
             event: number;
             event_name: string;
+            is_draft: boolean;
             /** @enum {unknown} */
             kind: "presenca" | "entrega";
             from: string | null;
@@ -5076,6 +5723,7 @@ export interface components {
             name: string;
             event: number;
             event_name: string;
+            is_draft: boolean;
             /** @enum {unknown} */
             kind: "presenca" | "entrega";
             from: string | null;
@@ -5311,6 +5959,7 @@ export interface components {
             name: string;
             event: number;
             event_name: string;
+            is_draft: boolean;
             /** @enum {unknown} */
             kind: "presenca" | "entrega";
             from: string | null;
@@ -5338,6 +5987,7 @@ export interface components {
             name: string;
             event: number;
             event_name: string;
+            is_draft: boolean;
             /** @enum {unknown} */
             kind: "presenca" | "entrega";
             from: string | null;
@@ -10270,6 +10920,612 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listSetupEvents: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupEvents"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventToCopy: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description Any of its campaigns */
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nothing about people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventToCopy"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    copyEvent: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyEvent"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The new one */
+                        event: number;
+                        /** @description What could not come along */
+                        warnings: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSetupEvent: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description Any of its campaigns */
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOverview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    openSignUp: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOverview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    closeSignUp: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOverview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    linkSetupEvent: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    linked_event: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupLinked"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventDates: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description Any of its campaigns */
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDates"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveEventDates: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveEventDates"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDates"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reviewEventDates: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewEventDates"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDatesReview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSetupRound: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description The round */
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRound"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveRoundActivities: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    seen: string;
+                    activities: {
+                        /** @description Of the catalogue */
+                        id: number;
+                        is_shown: boolean;
+                        judges_teams: boolean;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRound"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addRoundItem: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRoundItem"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRound"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reviewRoundItem: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoundItem"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        effects: string[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveRoundItem: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoundItem"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRound"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventTexts: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description Any of its campaigns */
+                event: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTexts"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    previewEmail: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    email: string;
+                    subject: string;
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        subject: string;
+                        body: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveEventEmail: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    email: string;
+                    subject: string;
+                    body: string;
+                    /** @description None: every event of the program, for who decides */
+                    campaigns: number[];
+                    /** @description The mark of the e-mail */
+                    seen: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTexts"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveTextVersion: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    event: number;
+                    text: number;
+                    version: string;
+                    title: string;
+                    body: string | null;
+                    url: string | null;
+                    /** @description Where it applies from now on */
+                    places: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTexts"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listDuplicates: {
         parameters: {
             query: {
@@ -10505,7 +11761,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkableEvents"];
+                    "application/json": components["schemas"]["LinkedEvent"];
                 };
             };
             default: components["responses"]["Error"];

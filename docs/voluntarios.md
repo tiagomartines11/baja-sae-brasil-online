@@ -188,7 +188,9 @@ the CPFs are lost**: people have to give them again.
    | `1798770450` | the message to a person, with their activities | |
    | `1798770500` | including somebody who never signed up | |
    | `1798770600` | the names for the kitchen | |
+   | `1798771000` | setting up an event on screen | |
    | `1798772000` | who came to work, day by day | |
+   | `1798773000` | which one, for "Outra atividade" | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -239,10 +241,94 @@ docker compose cp ./decisoes.csv  baja-app:/tmp/vol/
 docker compose exec baja-app rm -rf /tmp/vol
 ```
 
+## Setting up an event on screen
+
+Next year's event is made from this year's, on the page **Preparar** of HR's
+pages (`/gestao/voluntarios/preparar`), without a file.
+
+**An event is what HR calls one**, "Nacional 2028": all its sign-ups (campaigns)
+and all the parts of each (rounds), together. Campaigns are one event when they
+have the same `evento_nome`. Without that name, when their rounds are linked to
+the same event of the site.
+
+### Copying an event
+
+"Novo evento a partir deste" fills in everything from last time, and HR corrects
+it. All the dates move by the same number of days as the first day of the
+competition, 364 days at first, so that a Thursday stays a Thursday.
+
+| Comes along | Does not |
+|---|---|
+| who each campaign is for, the privacy notice, the e-mails of the campaign | anybody who signed up, or was let in by HR |
+| a copy of each form | what people answered |
+| the activities: names, notes, and the role each one asks for in the judge area | the leaders, and the WhatsApp groups |
+| the items asked after the selection, with new deadlines | who did them |
+| the hours of a normal day, the limit, how many approve, the default activity of each day | the requests of head judges |
+| the rules of the selection, **as a draft**: HR has to read and publish them | the selection and the allocation |
+| the open lines of the demand, if HR leaves "Trazer também a demanda" ticked | the closed ones |
+
+- **All of it is created, or nothing is.** It starts as a draft, which only HR sees.
+- **The forms are copied, not shared.** A new text for next year is a new version of
+  a form, and must not change the form of an event whose sign-up is open.
+- **What was on the second day is on the second day again.** When the new event is
+  shorter, what was on the missing days stays behind, and HR is told how much.
+- The page does not make the first event of a program. That still comes from a file,
+  as do the program's lists and the questions of a form.
+
+### The event of the site, with its provas and queues
+
+HR links a round to its event once it exists on the site. The activities are then
+connected **by themselves** to the prova or queue with the same code as last time,
+and HR reads which ones were not found. That matters for the judge area: a role
+given for an activity without a prova is valid in the whole event. When a prova is
+created later, linking the same event again finds it.
+
+### Changing it, and who may
+
+| | in draft | once sign-up was opened |
+|---|---|---|
+| dates, deadlines, names, activities, items, the e-mails of the event | who manages volunteers | who decides (`voluntario.approve`) |
+| opening and closing; a text people accept; an e-mail every event uses | who decides | who decides |
+
+- **HR reads what a change does before saving it**, and what was read is what is saved.
+  When something changed meanwhile, nothing is saved and HR reads it again.
+- **A day may always be added**, also after the result is out. One is taken away only
+  when nobody works on it and no open line of the demand asks for people there.
+  People who only said they could come that day do not hold it: HR reads how many.
+- **While nobody signed up, the demand moves with the event**: what was on the second
+  day stays on the second day. After that, people said which days they can work, and
+  it stays where it is.
+- **An activity leaves** only when nobody chose, leads or worked in it, and the demand
+  asks for nobody there.
+- **An item may be added after the result is out**, a hotel for example. Its kind, its
+  form and its document never change: HR switches it off and adds another.
+
+### The texts and the e-mails
+
+An e-mail is the event's own or, without one, the program's. The preview fills it in
+with an invented person, and a field that does not exist (`{nmoe}`) is refused there.
+
+**A text somebody accepted never changes.** Correcting it makes a new version, and HR
+says where it starts to apply. Whoever accepted the old one stays with it.
+
+### Opening the sign-up
+
+"Preparar" shows two lists for each sign-up. **"Falta para abrir"** has the same checks
+as the file, and stops the opening. **"Vale conferir"** does not: no "Confirmar presença"
+or no event of the site (the selection will not run), or a text that still says last
+year. Before `abre_em`, an open campaign waits, and starts by itself on that day. One
+that closed by its date opens again with a later date. After the result is published
+it does not open again.
+
+### Still only in the file
+
+The questions of a form, the lists of the program, connecting an activity to a prova
+with another code, and removing an event made by mistake. The file goes on working for
+everything else too.
+
 ## Setting up a program
 
-Until the screens exist, a program's lists, campaigns and rounds come from a
-JSON file. Copy
+A program's lists, and its first event, come from a JSON file. Copy
 [`cadastro-base.json`](../baja-php/scripts/voluntarios-exemplos/cadastro-base.json),
 change it, and put it in the container as above.
 
@@ -255,8 +341,8 @@ This only simulates. Add `--gravar` to write. Loading a file again changes
 nothing. Changing a name in it and loading again changes the name. The `codigo` of
 each item never changes, and nothing is ever deleted: use `"ativo": false`.
 
-To link a round to its event once it exists, HR chooses it on the page of the
-selection. It can also be in the file: add `"evento": "27BR"` to the round and
+To link a round to its event once it exists, HR [chooses it on
+screen](#the-event-of-the-site-with-its-provas-and-queues). It can also be in the file: add `"evento": "27BR"` to the round and
 load it again. Once the result is published, only the file can change it.
 
 An activity with `"pede_qual": true`, such as "Outra atividade", asks "Qual?" when
@@ -279,11 +365,12 @@ between `abre_em` and `fecha_em`. So it can be set to `aberta` days before.
 If something is still missing (an e-mail text, an open round, the program's
 privacy notice), loading the file is refused, with the list of what is missing.
 
-Two keys of a campaign are optional:
+Three keys of a campaign are optional:
 
 | Key | What it says |
 |---|---|
 | `publico` | who it is for: `todos` (everybody, and the default), `nao_formados` or `formados`. See [Who a campaign is for](#who-a-campaign-is-for) |
+| `evento_nome` | which event it is part of, for HR: "Nacional 2027". Campaigns with the same one are shown together |
 | `emails` | texts for this campaign only: `convite`, `inscricao_recebida` or `lembrete`. One that is not here is the program's |
 
 `cadastro` says how the program registers its volunteers, for all its
@@ -2009,6 +2096,20 @@ inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrad
 - A sign-up already sent stays theirs when their education changes. HR sees it
   in `fora_do_publico`, and decides.
 
+#### For HR setting up an event (BAJAAPP-134)
+
+They are in `Baja\Voluntario\Preparo`. All take the campaign (any one of the event)
+or the round, and the user, and ask what that user may do.
+
+| | |
+|---|---|
+| `copiaEvento->previa()`, `criar()` | a new event from another |
+| `situacao->ler()`, `abrir()`, `encerrar()` | what is missing (`falta`) and worth a look (`conferir`) in each sign-up; opening; closing |
+| `datasEvento->previa()`, `gravar($campanhaId, $pedido, $marca, $user)` | names, dates and deadlines, all at once. `$marca` comes from `previa`: `DESATUALIZADO` when the effects are no longer the ones that were read |
+| `atividadesRodada->ler()`, `mudar()` | the activities of a round, all at once. `EM_USO` says who counts on one |
+| `itensRodada->ler()`, `opcoes()`, `adicionar()`, `previa()`, `mudar()` | what is asked after the selection |
+| `textosEvento->emails()`, `previaEmail()`, `salvarEmail()`, `textos()`, `novaVersao()` | the e-mails, and new versions of the texts |
+
 #### For HR
 
 | | |
@@ -2177,16 +2278,19 @@ formacao->escolas($texto): array              // the same
 
 ```php
 rodadas->eventosPossiveis($rodadaId, $user): array   // list of { evento_id, nome, ano, atual }
-rodadas->vincularEvento($rodadaId, $eventoId, $user): void
+rodadas->vincularEvento($rodadaId, $eventoId, $user): array   // { ligadas, sem }: activities connected to a prova or queue, and not
 ```
 
 - Both need `voluntario.manage` on the campaign's program (`SEM_PERMISSAO`).
 - The list has the events of the campaign's program and of those under it: first
   the one that is linked now (`atual`), then those of the year of the round, then
   the others, the newest first.
-- `vincularEvento()` refuses with `EM_USO` when activities of the round point at
-  provas or queues of another event, and with `ESTADO` when the result was
-  published with another event. Who did it, and when, is on record.
+- `vincularEvento()` lets go of the provas and queues of another event, and connects
+  each activity to the one with the same code in the new event. The code is what the
+  activity has now or, in a copied round, what it had there. The same event again
+  looks once more for what was missing.
+- It refuses with `ESTADO` when the result was published with another event. Who
+  did it, and when, is on record.
 - `rodadas->gravarEvento()` is the one without a user, for the JSON file.
 
 When something is refused because the round has no event, the `Recusado` has
@@ -2529,6 +2633,17 @@ the same for everybody it is sent to. `versoes()` has the message of each versio
 | `demandas->opcoes(...)` | `comite`: `codigo` and `nome`, for the choice next to `cargos`. It is not in `cargos`, because it has no `cargo_id` |
 | `demandas->mudancas(...)` | `antes` and `depois` have `comite` (bool), also in changes written before a line could ask for it |
 | `demandas->doEvento($eventoId, $user)` | places needed and filled in one event, by activity and day, split by Comitê, each rank and "any". The exact shape is on the function |
+
+#### Setting up an event (BAJAAPP-134)
+
+| What for | Service |
+|---|---|
+| the events, each with its campaigns and rounds | `grupos->todos($programa, $user)`, `grupos->de($campanhaId, $user)` |
+| what there is to copy, and copying it | `copiaEvento->previa($campanhaId, $user)`, `copiaEvento->criar($nome, $campanhas, $comDemanda, $user)` |
+
+`voluntario_campanha.evento_nome` is the name of the event.
+`voluntario_rodada.copiada_de_id` is the round it was copied from: that is how a
+round without an event still knows which prova each activity had.
 
 ### For both
 

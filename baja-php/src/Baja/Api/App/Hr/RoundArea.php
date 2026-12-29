@@ -24,7 +24,7 @@ final class RoundArea
     /** The parameter of the address, for Endpoint::$query. */
     public const QUERY = ['round' => ['/^\d{1,9}$/', true]];
 
-    /** @return array<string, mixed> the round's row, with programa_id, campanha and campanha_nome */
+    /** @return array<string, mixed> the round's row, with programa_id, campanha, campanha_nome and campanha_estado */
     public static function read(HrArea $area, Request $request): array
     {
         return self::find($area, $request, Permission::VOLUNTARIO_MANAGE, false);
@@ -65,7 +65,7 @@ final class RoundArea
     {
         return [
             'id' => (int) $round['rodada_id'], 'name' => $round['nome'], 'event' => (int) $round['campanha_id'], 'event_name' => $round['campanha_nome'],
-            'kind' => $round['conclusao'], 'from' => $round['inicio'], 'to' => $round['fim'],
+            'is_draft' => $round['campanha_estado'] === 'rascunho', 'kind' => $round['conclusao'], 'from' => $round['inicio'], 'to' => $round['fim'],
             'linked_event' => $round['evento_id'], 'published_at' => VolunteerArea::moment($round['resultado_publicado_em']),
         ];
     }

@@ -30,6 +30,7 @@
 		{ name: 'Cadastros', path: MANAGE_VOLUNTEERS_PATH, ofRegistrations: true },
 		{ name: 'Inscrições', path: `${MANAGE_VOLUNTEERS_PATH}/inscricoes`, ofRegistrations: false },
 		{ name: 'Prazos e convites', path: `${MANAGE_VOLUNTEERS_PATH}/evento`, ofRegistrations: false },
+		{ name: 'Preparar', path: `${MANAGE_VOLUNTEERS_PATH}/preparar`, ofRegistrations: false },
 		{ name: 'Seleção', path: `${MANAGE_VOLUNTEERS_PATH}/selecao`, ofRegistrations: false },
 		{ name: 'Repetidos', path: `${MANAGE_VOLUNTEERS_PATH}/repetidos`, ofRegistrations: true }
 	];
