@@ -174,6 +174,9 @@
 	.decide {
 		margin-top: var(--space-6);
 	}
+	.decide a {
+		color: var(--link);
+	}
 	.decide .button + .muted {
 		margin-top: var(--space-2);
 	}
