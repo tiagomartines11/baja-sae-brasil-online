@@ -42,6 +42,7 @@ test('the sign-ups and the totals sorted by a header', async ({ page }, info) =>
 	await openAs(page, accountOf('gerente', info), SIGNUPS);
 	const totals = page.getByRole('region', { name: 'Competição, por dia' });
 	const roles = () => totals.locator('tbody th').allTextContents();
+	await expect(totals.getByRole('row').last()).toContainText('Todos');
 	const usual = await roles();
 	const header = totals.getByRole('columnheader', { name: 'Papel' });
 	const inOrder = [...usual].sort((one, other) => one.localeCompare(other, 'pt-BR'));

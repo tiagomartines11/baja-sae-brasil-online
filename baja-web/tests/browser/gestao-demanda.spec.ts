@@ -111,8 +111,11 @@ test('the lines of a day sorted by a column, and a changed one stays where it is
 
 	/** On a phone each line is a card, and the order is chosen in a list. */
 	const sort = async (direction: 'up' | 'down' | 'usual') => {
-		if (info.project.name === 'celular') await page.getByLabel('Ordem').selectOption({ up: 'people', down: '-people', usual: '' }[direction]);
-		else await page.getByRole('columnheader', { name: 'Pessoas' }).getByRole('button').click();
+		if (info.project.name === 'celular') {
+			// The cards change places because a finger asked. selectOption() touches nothing, so a key says that somebody is there.
+			await page.getByLabel('Ordem').press('Shift');
+			await page.getByLabel('Ordem').selectOption({ up: 'people', down: '-people', usual: '' }[direction]);
+		} else await page.getByRole('columnheader', { name: 'Pessoas' }).getByRole('button').click();
 	};
 	await sort('up');
 	expect(await numbers()).toEqual([3, 4, 6]);
