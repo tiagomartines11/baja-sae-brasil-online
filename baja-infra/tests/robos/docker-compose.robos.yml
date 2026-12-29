@@ -1,0 +1,28 @@
+# What the robots' own test stack has more than baja-infra/tests/app-stack:
+# robos.sh gives it to stack.sh in APP_STACK_EXTRA. Never used on staging.
+#
+#   - the mark without which the robots refuse to run;
+#   - e-mails for the robots' addresses are let through (to Mailpit);
+#   - nginx as on staging, behind "Caddy": the robots stand where Caddy
+#     stands, on a network with the same addresses as staging's, so each of
+#     them can have an IP of its own (CF-Connecting-IP) and the limits per
+#     address work as they do for real people.
+#
+# The addresses are fixed, so only one such stack can run on a machine.
+services:
+  baja-app:
+    environment:
+      ROBOS_PERMITIDOS: teste
+      LISTEN_MODE: listen-proxied
+      VOLUNTARIO_EMAIL_PERMITIDOS: "@exemplo.invalid,@robos.invalid"
+  nginx:
+    environment:
+      LISTEN_MODE: listen-proxied
+    networks:
+      robos-edge: {}
+
+networks:
+  robos-edge:
+    ipam:
+      config:
+        - subnet: 10.201.0.0/24

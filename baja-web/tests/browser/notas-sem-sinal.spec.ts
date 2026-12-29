@@ -403,6 +403,56 @@ test('"Sair" asks first, the next person sees whose saves wait, and they go when
 	expect(await onDevice(page)).toEqual([]);
 });
 
+test('"Sair" with scores AND marks of attendance waiting asks about each, and "stay" in either one stays', async ({ page, context }, info) => {
+	/*
+	 * Somebody may be a judge and also lead an activity. Two parts of the app then
+	 * keep unsent work on the same phone, and each has its own question at "Sair".
+	 * The two were written apart, so this checks them together: the first must not
+	 * log the person out before the second has asked.
+	 *
+	 * Neither ever reaches the server here, so no other test sees this car change.
+	 */
+	const me = judges(info).me;
+	await logIn(page, me);
+	await context.route('**/api/app/scores?*', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+	await context.route('**/attendance/mark', (route) => route.abort());
+
+	// A mark as the phone keeps it (lib/attendance/pendingMarks.ts): the page is
+	// loaded again below, and finds it as if it had been made this morning.
+	await page.evaluate(async () => {
+		const { user } = await (await fetch('/api/app/session')).json();
+		const mark = { round: 1, day: '2026-03-20', person: 1, activity: 1, mark: 'came', seen: null, tried: [] };
+		localStorage.setItem(`baja-presenca-${user.code}`, JSON.stringify([mark]));
+	});
+	await saveLap(page, carFor(info, 7), 'SIM');
+	await expect(statusBar(page)).toContainText('1 nota não enviada');
+
+	const logOut = async () => {
+		const inBar = page.locator('.account').getByRole('button', { name: 'Sair' });
+		if (!(await inBar.isVisible())) await page.getByRole('button', { name: 'Menu' }).click();
+		await page.getByRole('button', { name: 'Sair' }).filter({ visible: true }).click();
+	};
+	const aboutMarks = page.getByRole('dialog', { name: '1 marca de presença não foi enviada' });
+	const aboutScores = page.getByRole('dialog', { name: 'Sair com notas não enviadas?' });
+
+	// Yes to the first question and no to the second: still here, with no question left open.
+	await logOut();
+	await aboutMarks.getByRole('button', { name: 'Sair mesmo assim' }).click();
+	await aboutScores.getByRole('button', { name: 'Continuar aqui' }).click();
+	await expect(aboutScores).toBeHidden();
+	await expect(aboutMarks).toBeHidden();
+	await expect(statusBar(page)).toContainText('1 nota não enviada');
+
+	// Yes to both: out, and both stay on the phone for when the person is back.
+	await logOut();
+	await aboutMarks.getByRole('button', { name: 'Sair mesmo assim' }).click();
+	await aboutScores.getByRole('button', { name: 'Sair mesmo assim' }).click();
+	await page.waitForURL((url) => !url.pathname.startsWith('/notas'));
+	await page.goto('/');
+	expect(await onDevice(page)).toHaveLength(1);
+	expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('baja-presenca-')))).toHaveLength(1);
+});
+
 test('the session ends while typing: the save waits and goes after the login', async ({ page, context }, info) => {
 	const car = carFor(info, 20);
 	await logIn(page, judges(info).me);

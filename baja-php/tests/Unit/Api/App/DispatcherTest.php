@@ -12,6 +12,7 @@ use Baja\Api\App\SessionToken;
 use Baja\Model\User;
 use Baja\Rbac\Permission\Permission;
 use Baja\Tests\Support\AppTestEndpoints;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * What every endpoint of the app's API gets without writing it: login,
@@ -212,5 +213,32 @@ final class DispatcherTest extends AppApiTestCase
             $work();
         }
         $this->assertSame(1, AppTestEndpoints::$saved);
+    }
+
+    /**
+     * An answer is JSON or a file (a person's photo), and either may leave
+     * work for later. The four together, because the two came from different
+     * people: a file whose work was forgotten would look right on the screen,
+     * and the work would silently never happen.
+     */
+    #[DataProvider('kindsOfAnswer')]
+    public function testAFileOrABodyWithOrWithoutWorkForLater(string $method, string $address, bool $isFile, int $worksLeft): void
+    {
+        $answer = $method === 'POST' ? $this->save(address: $address) : $this->call($method, $address, self::volunteer());
+        $this->assertSame(200, $answer->status);
+        $this->assertSame($isFile ? 'the bytes' : null, $answer->content?->bytes);
+        $this->assertSame($isFile, $answer->body === [], 'a file has no body beside it');
+        $this->assertCount($worksLeft, $answer->afterwards);
+    }
+
+    /** @return array<string, array{string, string, bool, int}> method, address, is it a file, pieces of work left */
+    public static function kindsOfAnswer(): array
+    {
+        return [
+            'a body' => ['GET', '/api/app/test/me', false, 0],
+            'a body, and work for later' => ['POST', '/api/app/test/later', false, 1],
+            'a file' => ['GET', '/api/app/test/file', true, 0],
+            'a file, and work for later' => ['GET', '/api/app/test/file-later', true, 1],
+        ];
     }
 }

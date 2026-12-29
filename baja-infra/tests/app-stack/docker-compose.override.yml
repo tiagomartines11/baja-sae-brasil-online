@@ -17,16 +17,29 @@ services:
   phpbb-baja:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-phpbb-baja
+  # Catches every e-mail of the stack: the forum's confirmation and the
+  # volunteers' links. The tests read them from its API.
+  mailpit:
+    container_name: !reset null
+    profiles: !reset []
+    ports: !reset []
   baja-app:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-app
+    environment:
+      # Lets seed-volunteers.php empty the volunteers' tables: only here.
+      BAJA_APP_STACK: "1"
+      # E-mails go to mailpit, and only to addresses that cannot exist.
+      VOLUNTARIO_EMAIL_PERMITIDOS: "@exemplo.invalid"
+      # "fake-key-for-the-test-stack-only", in base64.
+      STORAGE_ENCRYPTION_KEY: ZmFrZS1rZXktZm9yLXRoZS10ZXN0LXN0YWNrLW9ubHk=
+      PUSH_FAKE_SERVICE: http://push-teste:8099
     volumes:
       # The API's contract, which the PHP tests compare every answer with.
       - ../docs:/var/www/docs:ro
+      - ./tests/app-stack:/var/www/app-stack:ro
       # The database's files, which some tests compare with the migrations.
       - ./mysql/init:/var/www/baja-infra/mysql/init:ro
-    environment:
-      PUSH_FAKE_SERVICE: http://push-teste:8099
   push-worker:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-app
@@ -44,6 +57,15 @@ services:
       - ../baja-php:/var/www/html:ro
     networks:
       - baja
+  # Off, unless somebody asks (`stack.sh email-worker`): a test that looks at
+  # what waits in the queue would find it gone.
+  email-worker:
+    container_name: !reset null
+    image: ${COMPOSE_PROJECT_NAME}-app
+    environment:
+      VOLUNTARIO_EMAIL_PERMITIDOS: "@exemplo.invalid"
+      VOLUNTARIO_EMAIL_POR_MINUTO: "600"
+      VOLUNTARIO_EMAIL_POR_DIA: "10000"
   baja-web:
     container_name: !reset null
     image: ${COMPOSE_PROJECT_NAME}-web

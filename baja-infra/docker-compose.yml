@@ -159,6 +159,8 @@ services:
       SMTP_SECURITY: ${SMTP_SECURITY}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME}
+      # Who volunteer e-mails may go to from this server. See .env.example.
+      VOLUNTARIO_EMAIL_PERMITIDOS: ${VOLUNTARIO_EMAIL_PERMITIDOS:-}
       # Baja\Url builds every public-facing link from these — the same two
       # variables the nginx templates render server_name and the listen block
       # from, so a link can never name a host or scheme nginx is not serving.
@@ -199,8 +201,16 @@ services:
       FORMULA_ENGINE: ${FORMULA_ENGINE:-}
       # Text-to-speech for timer sounds. Unset hides the feature.
       TTS_URL: http://tts:5000
+      # Where people's photos are kept. See .env.example.
+      ARMAZENS: ${ARMAZENS:-local}
+      ARMAZEM_LOCAL_TIPO: pasta
+      ARMAZEM_LOCAL_PASTA: /var/lib/baja-arquivos
+      ARMAZEM_DE_FOTO_VOLUNTARIO: ${ARMAZEM_DE_FOTO_VOLUNTARIO:-local}
     volumes:
       - ${BAJA_APP_PATH:-../baja-php}:/var/www/html
+      # People's photos. Only this service and the backup may have it: NEVER
+      # nginx, which would make them public. tests/listen-modes checks.
+      - baja_arquivos:/var/lib/baja-arquivos
     depends_on:
       mysql:
         condition: service_healthy
@@ -225,6 +235,9 @@ services:
     mem_limit: 128m
     # Time to finish what is on its way.
     stop_grace_period: 20s
+    # As in email-worker, below: it does not hear the signal of php-fpm's image,
+    # and was killed after those 20 seconds.
+    stop_signal: SIGTERM
     environment:
       TZ: America/Sao_Paulo
       ENV: ${ENV}
@@ -245,6 +258,56 @@ services:
       mysql:
         condition: service_healthy
       redis:
+        condition: service_healthy
+    networks:
+      - baja
+
+  # Sends the volunteer e-mails that the site puts in a queue in MySQL, within
+  # seconds (docs/voluntarios.md, "Runbook: the e-mail service"). The baja-app
+  # image and code, another program, with a small and fixed share of the server.
+  email-worker:
+    image: baja-app:latest
+    container_name: baja-email-worker
+    restart: unless-stopped
+    working_dir: /var/www/html
+    # Not the image's entrypoint, which writes into the tree.
+    entrypoint: ["php", "scripts/email-worker.php"]
+    user: www-data
+    cpus: 0.25
+    mem_limit: 128m
+    # Time to finish the message that is on its way: a mail server may take 15 s
+    # to answer each of its questions. Killed before that, nobody knows whether
+    # the message went.
+    stop_grace_period: 45s
+    # The image is php-fpm's, which asks to be stopped with another signal. This
+    # program would not hear that one, and would be killed.
+    stop_signal: SIGTERM
+    environment:
+      TZ: America/Sao_Paulo
+      ENV: ${ENV}
+      PHPBB_DB_HOST: mysql
+      PHPBB_DB_USER: resultados
+      PHPBB_DB_PASS: ${MYSQL_RESULTADOS_PASSWORD}
+      # What the links in the messages begin with, as in baja-app.
+      BAJA_DOMAIN: ${BAJA_DOMAIN}
+      LISTEN_MODE: ${LISTEN_MODE}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_SECURITY: ${SMTP_SECURITY}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME}
+      VOLUNTARIO_EMAIL_PERMITIDOS: ${VOLUNTARIO_EMAIL_PERMITIDOS:-}
+      # Unset: nothing is sent.
+      VOLUNTARIO_EMAIL_POR_MINUTO: ${VOLUNTARIO_EMAIL_POR_MINUTO:-}
+      # Unset: 1500.
+      VOLUNTARIO_EMAIL_POR_DIA: ${VOLUNTARIO_EMAIL_POR_DIA:-}
+      KUMA_PUSH_URL_EMAIL: ${KUMA_PUSH_URL_EMAIL:-}
+    volumes:
+      - ${BAJA_APP_PATH:-../baja-php}:/var/www/html:ro
+    depends_on:
+      mysql:
         condition: service_healthy
     networks:
       - baja
@@ -330,6 +393,7 @@ services:
       - phpbb_baja_html:/state/phpbb-baja:ro
       - phpbb_formula_html:/state/phpbb-formula:ro
       - ${BAJA_APP_PATH:-../baja-php}/juiz/sons:/state/baja-app-sons:ro
+      - baja_arquivos:/state/baja-arquivos:ro
       # The stack's own .env, read-only, for the secrets-recovery copy: it
       # is encrypted to the ESCROW key alone and uploaded to secrets/ when
       # it changes. Nothing on the server can decrypt that copy. See
@@ -457,6 +521,7 @@ volumes:
   redis_data:
   phpbb_baja_html:
   phpbb_formula_html:
+  baja_arquivos:
 
 networks:
   baja:

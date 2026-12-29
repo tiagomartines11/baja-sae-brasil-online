@@ -5,9 +5,11 @@ namespace Baja\Tests\Support;
 
 use Baja\Api\App\Access;
 use Baja\Api\App\ApiError;
+use Baja\Api\App\Content;
 use Baja\Api\App\Endpoint;
 use Baja\Api\App\Place;
 use Baja\Api\App\Request;
+use Baja\Api\App\StricterLimit;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -43,9 +45,14 @@ final class AppTestEndpoints
                 'has_account' => $request->caller()->user !== null,
             ]),
             new Endpoint('POST', '/api/app/test/save', Access::forumAccount(), $save),
-            // What a visitor may save, such as their phone's notifications.
-            new Endpoint('POST', '/api/app/test/save-as-visitor', Access::anyone(), static fn(): array => ['saved' => ++self::$saved], usesLogin: false),
             new Endpoint('PUT', '/api/app/test/save', Access::forumAccount(), $save),
+            new Endpoint('POST', '/api/app/test/save-without-login', Access::anyone(), static function (Request $request): array {
+                self::$saved++;
+                return ['saved' => $request->body, 'by' => $request->caller?->username];
+            }, limit: new StricterLimit('test-visitor', perAccount: 3, perAddress: 3), withoutLogin: true),
+            new Endpoint('GET', '/api/app/test/load-without-login', Access::anyone(), static fn(Request $request): array => ['by' => $request->caller?->username],
+                limit: new StricterLimit('test-visitor-load', perAccount: 3, perAddress: 3), withoutLogin: true),
+            new Endpoint('POST', '/api/app/test/seldom', Access::forumAccount(), $save, limit: new StricterLimit('test-seldom', perAccount: 2, perAddress: 4)),
             new Endpoint('PATCH', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('DELETE', '/api/app/test/save', Access::forumAccount(), $save),
             new Endpoint('POST', '/api/app/test/scores', Access::permission(Permission::PROVA_ENTER_SCORES), $save, Place::prova()),
@@ -54,6 +61,17 @@ final class AppTestEndpoints
                     self::$saved++;
                 });
                 return ['ok' => true];
+            }),
+            // A file, alone and with work for after the answer.
+            new Endpoint('GET', '/api/app/test/file', Access::forumAccount(), static fn(): Content => new Content('image/webp', 'the bytes', keptFor: 300)),
+            new Endpoint('GET', '/api/app/test/file-later', Access::forumAccount(), static function (Request $request): Content {
+                $request->afterAnswer(static function (): void {
+                    self::$saved++;
+                    // Seen from outside the web server (NeverHtmlTest).
+                    $trace = getenv('APP_TEST_WORK_DONE');
+                    is_string($trace) && touch($trace);
+                });
+                return new Content('image/webp', 'the bytes', keptFor: 300);
             }),
             new Endpoint('POST', '/api/app/test/form', Access::forumAccount(), static function (Request $request): array {
                 throw ApiError::invalidFields(['name' => 'Informe o nome.']);

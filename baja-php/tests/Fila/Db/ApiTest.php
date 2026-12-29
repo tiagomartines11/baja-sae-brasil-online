@@ -206,6 +206,25 @@ final class ApiTest extends FilaDbTestCase
         $this->assertSame([['estado' => 'nova', 'equipes' => '[10]']], $this->rows("SELECT estado, equipes FROM push_mensagem WHERE evento_id = '96BR'"));
     }
 
+    /**
+     * SITUATION: the event's manager presses "Apagar" on queue 1, where the
+     * volunteers have an activity.
+     * EXPECTED: a normal answer that says "refused" and why, in the words the
+     * screen shows, with the queue still in the list.
+     * WHY: the refusal is made in the volunteers' code. If it is not turned
+     * into the queues' own, the answer is a server error, and the person
+     * presses again and again without ever learning the reason.
+     */
+    public function testDeletingAQueueTheVolunteersUseSaysWhy(): void
+    {
+        $this->volunteersUse(1);
+        $answer = $this->call('eventManager', 'DELETE', '/api/app/queue/settings?evt=96BR&id=1', ['x' => 1]);
+        $this->assertSame([200, 'refused', 'in_use'], [$answer->status, $answer->body['outcome'], $answer->body['reason']]);
+        $this->assertSame('Esta fila não pode ser apagada, porque a área de voluntários usa: atividade "Fila de teste" da rodada "Rodada de teste".'
+            . ' Nada foi apagado. Fale com quem cuida dos voluntários.', $answer->body['message']);
+        $this->assertSame([1, 2], array_column($answer->body['queues'], 'id'));
+    }
+
     /** Asked with the last "state", an unchanged queue answers in a few hundred bytes. */
     public function testAnUnchangedQueueCostsLittle(): void
     {

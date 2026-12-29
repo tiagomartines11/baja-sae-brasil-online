@@ -15,6 +15,9 @@ use Baja\Rbac\Scope\ScopeNode;
  *     Place::fila()     ?evt=26BR&id=2
  *     Place::programa() ?prog=BAJA_SE
  *     Place::platform() no parameters: the whole system
+ *     Place::programaOuAtividade()
+ *                       ?prog=BAJA, or ?prog=BAJA&activity=12 for somebody
+ *                       whose permission is only on that activity
  *
  * It only reads the address. Whether the place exists is looked up by the
  * Dispatcher, together with the permission.
@@ -42,6 +45,14 @@ final class Place
         return new self(
             ['prog' => [self::PROGRAMA, true]],
             static fn(array $query): ScopeNode => ScopeNode::programa($query['prog'])
+        );
+    }
+
+    public static function programaOuAtividade(): self
+    {
+        return new self(
+            ['prog' => [self::PROGRAMA, true], 'activity' => ['/^[1-9]\d{0,8}$/', false]],
+            static fn(array $query): ScopeNode => isset($query['activity']) ? ScopeNode::atividade((int) $query['activity']) : ScopeNode::programa($query['prog'])
         );
     }
 

@@ -38,13 +38,23 @@ backup_min_tables() {
 
 # ----- Table exclusions -----
 #
-# Two categories only, and the boundary is not negotiable:
+# Three categories only, and the boundary is not negotiable:
 #
 #   ephemeral   — session state and transient rate-limiting rows. Restoring
 #                 them would restore stale sessions, not user data.
 #   regenerable — the phpBB search index, rebuilt from the ACP
 #                 (Maintenance -> Search index). See docs/backup-restore.md;
 #                 a restore is not complete until that rebuild runs.
+#   deliberately not kept — volunteers' dietary restrictions
+#                 (voluntario_resposta_sigilosa, and the copy a person asked to
+#                 keep, voluntario_sigilosa_guardada; and what the kitchen
+#                 calls them, voluntario_cozinha_nome, BAJAAPP-119). Health data,
+#                 deleted some days after each event, which a copy kept for
+#                 years would undo. Losing them costs one question asked
+#                 again: after a restore, the item shows as not answered.
+#
+# Only the ROWS are left out. dump_one also dumps these tables' structure, so
+# a restored database has them, empty.
 #
 # AUDIT TABLES STAY IN. phpbb_log carries LOG_ADMIN / LOG_MOD / LOG_USERS /
 # LOG_CRITICAL — who banned whom, what changed in the ACP. That is
@@ -72,8 +82,11 @@ backup_excluded_tables() {
                 phpbb_search_wordmatch \
                 phpbb_search_results
             ;;
-        *)
-            : # baja_resultados: nothing excluded.
+        baja_resultados)
+            printf '%s\n' \
+                voluntario_resposta_sigilosa \
+                voluntario_sigilosa_guardada \
+                voluntario_cozinha_nome
             ;;
     esac
 }
@@ -364,12 +377,20 @@ backup_estimated_bytes() {
 #   baja-app-sons   timer sounds generated on the server by text to
 #                   speech (baja-php/juiz/sons/gerados/). The other sounds
 #                   in that folder are committed to git.
+#   baja-arquivos   people's photos (BAJAAPP-141), in the volume of their own
+#                   that baja-app writes. nginx never has it.
 #
 # Named after the database they belong to on purpose: the retention pruner
 # drops phpbb_* forum history from monthly/ after six months, and a forum's
 # attachments go with its posts.
 # shellcheck disable=SC2034  # consumed by the scripts that source this file
-BACKUP_FILE_SETS=(phpbb_baja-files phpbb_formula-files baja-app-sons)
+BACKUP_FILE_SETS=(phpbb_baja-files phpbb_formula-files baja-app-sons baja-arquivos)
+
+# Sets that never go to monthly/, which is kept for 24 months. A photo that a
+# person deleted must leave the backups soon, and nothing needs an old one: a
+# person whose photo is missing is asked for another.
+# shellcheck disable=SC2034  # consumed by backup-db.sh
+BACKUP_DAILY_ONLY_SETS=(baja-arquivos)
 
 BACKUP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -379,6 +400,7 @@ backup_file_set_root() {
         phpbb_baja-files)    printf '%s' "${state}/phpbb-baja" ;;
         phpbb_formula-files) printf '%s' "${state}/phpbb-formula" ;;
         baja-app-sons)       printf '%s' "${state}/baja-app-sons" ;;
+        baja-arquivos)       printf '%s' "${state}/baja-arquivos" ;;
         *) return 1 ;;
     esac
 }
@@ -390,6 +412,8 @@ backup_file_set_members() {
             printf '%s\n' files images/avatars/upload ;;
         baja-app-sons)
             printf '%s\n' gerados ;;
+        baja-arquivos)
+            printf '%s\n' fotos ;;
         *) return 1 ;;
     esac
 }

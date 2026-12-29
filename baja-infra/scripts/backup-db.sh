@@ -364,14 +364,11 @@ dump_one() {
         --set-gtid-purged=OFF
         --default-character-set=utf8mb4
     )
-    # `x && y` as a whole statement is a set -e landmine: when the test is
-    # false the statement's status is 1 and the script dies. Written long.
+    local -a base_opts=("${opts[@]}")
     local t
-    while read -r t; do
-        if [[ -n "$t" ]]; then
-            opts+=("--ignore-table=${db}.${t}")
-        fi
-    done < <(backup_excluded_tables "$db")
+    for t in "${excluded[@]}"; do
+        opts+=("--ignore-table=${db}.${t}")
+    done
 
     # Wrapped in `timeout` because a MySQL client whose connection is
     # blackholed — a network partition, a container losing its network,
@@ -389,6 +386,27 @@ dump_one() {
     # otherwise well-formed SQL that imports without error.
     tail -c 4096 "$sql" | grep -q '^-- Dump completed' \
         || die "dump of ${db} has no '-- Dump completed' trailer — truncated"
+
+    # --ignore-table leaves out the table itself, not only its rows, and the
+    # code that uses it would then fail after a restore. So the excluded
+    # tables' structure goes at the end, into the database the dump is
+    # already using. One that does not exist here (a migration not run yet)
+    # is skipped.
+    local names
+    names="$(db_query_nodb "SELECT TABLE_NAME FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA='${db}' AND TABLE_NAME IN ('$(printf "%s','" "${excluded[@]}")') ORDER BY TABLE_NAME")" \
+        || die "could not list the excluded tables of ${db}"
+    if [[ -n "$names" ]]; then
+        local -a existing=()
+        mapfile -t existing <<<"$names"
+        timeout --kill-after=30s "$BACKUP_DUMP_TIMEOUT" \
+            mysqldump "${base_opts[@]}" --no-data --skip-routines --skip-events "$db" "${existing[@]}" > "${sql}.structure" \
+            || die "mysqldump of the structure of ${db}'s excluded tables failed"
+        tail -c 4096 "${sql}.structure" | grep -q '^-- Dump completed' \
+            || die "the structure of ${db}'s excluded tables has no '-- Dump completed' trailer — truncated"
+        cat -- "${sql}.structure" >> "$sql"
+        rm -f -- "${sql}.structure"
+    fi
 
     DUMP_BYTES["$db"]="$(stat -c %s "$sql")"
     log "dump: ${db} — $(human_bytes "${DUMP_BYTES[$db]}") of SQL"
@@ -544,10 +562,19 @@ phase_upload() {
     upload_tier "daily/${RUN_ID}" "${everything[@]}"
 
     # First of the month: a full second copy on the monthly ladder. The
-    # pruner later thins the phpbb_* dumps and file sets out of it.
+    # pruner later thins the phpbb_* dumps and file sets out of it. The sets
+    # in BACKUP_DAILY_ONLY_SETS stay out of it.
     if [[ "$day_of_month" == "01" ]]; then
         log "upload: ${RUN_ID} is the first of the month — also writing monthly/"
-        upload_tier "monthly/${RUN_ID}" "${everything[@]}"
+        local -a monthly=()
+        local name
+        for name in "${everything[@]}"; do
+            for set in "${BACKUP_DAILY_ONLY_SETS[@]}"; do
+                if [[ "$name" == "${set}.tar.gz.age" ]]; then continue 2; fi
+            done
+            monthly+=("$name")
+        done
+        upload_tier "monthly/${RUN_ID}" "${monthly[@]}"
     fi
 
     # First of the year: baja_resultados ALONE. The certificate-archive
