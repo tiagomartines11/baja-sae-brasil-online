@@ -109,7 +109,7 @@ test('empty places are filled with a suggestion, and whoever is left gets the de
 test('the group and the recado of an activity', async ({ page }, info) => {
 	await open(page, info, 'Lugares Vazios', 'Grupos de WhatsApp');
 	// The explanation uses two activities of this event.
-	await expect(page.getByText('o de Projeto vale para Suspensão')).toBeVisible();
+	await expect(page.getByText('o de Segurança vale para Tenda 1')).toBeVisible();
 	await row(page, 'Projeto').first().getByRole('button', { name: /^Mudar/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'Projeto' });
 	await expect(dialog.getByText(/^Quem tem este link consegue entrar no grupo/)).toBeVisible();
