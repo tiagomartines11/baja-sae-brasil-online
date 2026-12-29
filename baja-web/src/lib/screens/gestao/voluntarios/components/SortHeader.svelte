@@ -4,25 +4,28 @@
 	room before it comes, so no column changes its width.
 -->
 <script lang="ts">
-	import type { PagedList } from '../pagedList.svelte.ts';
+	import type { Sortable } from '#lib/components/sorting.svelte.ts';
 
 	let {
 		list,
 		code,
-		label
+		label,
+		isNumeric = false
 	}: {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- whichever list and filters
-		list: PagedList<any, any>;
-		/** What the server calls it. Also its class, for the width. */
+		/** A PagedList, or a Sorting for a list that is all in the browser. */
+		list: Sortable;
+		/** What the list, or the server, calls it. Also its class, for the width. */
 		code: string;
 		label: string;
+		/** On the right, over its numbers. */
+		isNumeric?: boolean;
 	} = $props();
 
 	const direction = $derived(list.sort === code ? 'ascending' : list.sort === `-${code}` ? 'descending' : 'none');
 	const next = $derived({ none: code, ascending: `-${code}`, descending: '' }[direction]);
 </script>
 
-<th class={code} aria-sort={direction}>
+<th scope="col" class={[code, isNumeric && 'numeric']} aria-sort={direction}>
 	<button type="button" onclick={() => list.sortBy(next)}>
 		<span>{label}</span>
 		<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
@@ -52,6 +55,10 @@
 		text-align: left;
 		cursor: pointer;
 	}
+	.numeric button {
+		justify-content: flex-end;
+		text-align: right;
+	}
 	button:hover,
 	th:not([aria-sort='none']) button {
 		color: var(--ink);
@@ -62,5 +69,11 @@
 	}
 	.faint {
 		opacity: 0.5;
+	}
+	/* Nobody presses paper. The arrow of the chosen column stays: it says what the order is. */
+	@media print {
+		.faint {
+			display: none;
+		}
 	}
 </style>
