@@ -49,6 +49,14 @@ final class SituacaoTest extends SelecaoDbTestCase
         $this->assertSame(['aberta', false, true], [$c['estado'], $c['pode_abrir'], $c['pode_encerrar']]);
     }
 
+    /** The closing date passed. Sign-up closed by itself, so there is nothing to close: to open it again, HR changes the date. */
+    public function testWhatClosedByItsDateIsNotClosedAgain(): void
+    {
+        $this->assertTrue($this->situacao()['pode_encerrar']);
+        $this->clock->moveTo('2099-01-21 08:00:00'); // It closed yesterday.
+        $this->assertSame(['aberta', false, false], [$this->situacao()['estado'], $this->situacao()['pode_encerrar'], $this->situacao()['pode_abrir']]);
+    }
+
     /**
      * Without the privacy notice, or after the closing date, nobody could sign
      * up. The page says what is missing, and opening is refused with the same

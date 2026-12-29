@@ -280,6 +280,49 @@ and HR reads which ones were not found. That matters for the judge area: a role
 given for an activity without a prova is valid in the whole event. When a prova is
 created later, linking the same event again finds it.
 
+### Changing it, and who may
+
+| | in draft | once sign-up was opened |
+|---|---|---|
+| dates, deadlines, names, activities, items, the e-mails of the event | who manages volunteers | who decides (`voluntario.approve`) |
+| opening and closing; a text people accept; an e-mail every event uses | who decides | who decides |
+
+- **HR reads what a change does before saving it**, and what was read is what is saved.
+  When something changed meanwhile, nothing is saved and HR reads it again.
+- **A day may always be added**, also after the result is out. One is taken away only
+  when nobody works on it and no open line of the demand asks for people there.
+  People who only said they could come that day do not hold it: HR reads how many.
+- **While nobody signed up, the demand moves with the event**: what was on the second
+  day stays on the second day. After that, people said which days they can work, and
+  it stays where it is.
+- **An activity leaves** only when nobody chose, leads or worked in it, and the demand
+  asks for nobody there.
+- **An item may be added after the result is out**, a hotel for example. Its kind, its
+  form and its document never change: HR switches it off and adds another.
+
+### The texts and the e-mails
+
+An e-mail is the event's own or, without one, the program's. The preview fills it in
+with an invented person, and a field that does not exist (`{nmoe}`) is refused there.
+
+**A text somebody accepted never changes.** Correcting it makes a new version, and HR
+says where it starts to apply. Whoever accepted the old one stays with it.
+
+### Opening the sign-up
+
+"Preparar" shows two lists for each sign-up. **"Falta para abrir"** has the same checks
+as the file, and stops the opening. **"Vale conferir"** does not: no "Confirmar presença"
+or no event of the site (the selection will not run), or a text that still says last
+year. Before `abre_em`, an open campaign waits, and starts by itself on that day. One
+that closed by its date opens again with a later date. After the result is published
+it does not open again.
+
+### Still only in the file
+
+The questions of a form, the lists of the program, connecting an activity to a prova
+with another code, and removing an event made by mistake. The file goes on working for
+everything else too.
+
 ## Setting up a program
 
 A program's lists, and its first event, come from a JSON file. Copy
@@ -1999,6 +2042,20 @@ inscricoes->inscrever($campanhaId, $pessoaId, $versaoId, $privacidadeId, $entrad
 - Drafts, `ler`, `minhas`, `desistir` and `cancelar` stay as they are.
 - A sign-up already sent stays theirs when their education changes. HR sees it
   in `fora_do_publico`, and decides.
+
+#### For HR setting up an event (BAJAAPP-134)
+
+They are in `Baja\Voluntario\Preparo`. All take the campaign (any one of the event)
+or the round, and the user, and ask what that user may do.
+
+| | |
+|---|---|
+| `copiaEvento->previa()`, `criar()` | a new event from another |
+| `situacao->ler()`, `abrir()`, `encerrar()` | what is missing (`falta`) and worth a look (`conferir`) in each sign-up; opening; closing |
+| `datasEvento->previa()`, `gravar($campanhaId, $pedido, $marca, $user)` | names, dates and deadlines, all at once. `$marca` comes from `previa`: `DESATUALIZADO` when the effects are no longer the ones that were read |
+| `atividadesRodada->ler()`, `mudar()` | the activities of a round, all at once. `EM_USO` says who counts on one |
+| `itensRodada->ler()`, `opcoes()`, `adicionar()`, `previa()`, `mudar()` | what is asked after the selection |
+| `textosEvento->emails()`, `previaEmail()`, `salvarEmail()`, `textos()`, `novaVersao()` | the e-mails, and new versions of the texts |
 
 #### For HR
 

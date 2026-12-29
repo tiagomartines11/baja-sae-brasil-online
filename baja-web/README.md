@@ -247,7 +247,8 @@ wait in the queue and shows them, with their links.
 | `/gestao/voluntarios/cadastro?prog=BAJA&id=…` | one registration and its person: the decision, everything on file, what is missing or wrong in the profile, and what the person changed or says is wrong |
 | `/gestao/voluntarios/inscricoes?prog=BAJA&evento=…` | who signed up for an event, how many per day and rank, the spreadsheet |
 | `/gestao/voluntarios/evento?prog=BAJA&evento=…` | dates, who the event is for and who was let in anyway, how many were invited and signed up, the e-mails |
-| `/gestao/voluntarios/preparar?prog=BAJA&evento=…`, `…/preparar/novo` | setting up an event: all its sign-ups together, and making a new one from it |
+| `/gestao/voluntarios/preparar?prog=BAJA&evento=…`, `…/preparar/novo` | setting up an event: all its sign-ups together, what is missing in each, opening and closing them; and making a new event from it |
+| `…/preparar/datas`, `…/preparar/parte?…&rodada=…`, `…/preparar/textos?…&email=…` or `&texto=…` | its names, dates and deadlines; the activities and items of one part; its e-mails and the texts people accept, with a preview |
 | `/gestao/voluntarios/selecao?prog=BAJA&rodada=…` | the selection of a round: each step in order, where it stands, and what is missing |
 | `…/selecao/ajustes`, `…/pedidos`, `…/regras` | its steps: hours and limits; the people head judges asked for; the rules, with the draft and the version that applies |
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
