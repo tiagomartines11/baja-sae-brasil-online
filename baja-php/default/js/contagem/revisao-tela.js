@@ -77,6 +77,7 @@ export const tela = {
   entradaSelecionadaId: null,
   modoManual: false,
   trocandoAtribuicao: null, // the "??" whose engine-given car is being changed ("Não é o carro 7…")
+  alertaSumiu: false,      // the flag that was open was resolved by somebody else; said until something else is opened
   detalheParado: false,    // phone: the open flag changed; its buttons wait for "Atualizar"
   decidiu: false,          // this reviewer's own decision was just stored: show what it changed
   mensagem: null,          // {texto, classe} of mostrarMensagem()
