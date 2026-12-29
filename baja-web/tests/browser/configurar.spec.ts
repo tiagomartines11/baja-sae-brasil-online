@@ -54,7 +54,7 @@ test('from Início to a saved formula, seeing first what it changes', async ({ p
 	await expect(dialog(page)).toContainText('Entrou:');
 	await expect(dialog(page)).toContainText(`Resultado Resultado ${prova}: 4 carros mudam`);
 	const best = dialog(page).getByRole('row', { name: /EQUIPE 4/ }).first();
-	await expect(best).toContainText('Posição: 4º → 1º');
+	await expect(best).toContainText('4º → 1º');
 	await expect(best).toContainText('Pontos: 25 → 40');
 	await saveInReview(page);
 	await expect(status(page)).toContainText('com os pontos já recalculados');

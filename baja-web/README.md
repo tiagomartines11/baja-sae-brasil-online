@@ -137,6 +137,14 @@ public).
 - **Nothing moves unless the person asked for it.** Reserve the final size
   before the data arrives. A message goes over the page, or in a place with
   nothing after it. The browser tests fail when anything moves by itself.
+- **Every table sorts by pressing its headers.** Use
+  `lib/components/ColumnSortHeader.svelte` for each column and `sortRows()` from
+  `columnSort.ts` for the rows. The first press goes up, the second down, the third
+  back to the table's own order. Where values change by themselves, the rows keep
+  the order of the last press (`notas/carList.svelte.ts`). A table that does not
+  sort needs a very good reason, written here. There is one: the list of fields
+  in the prova editor (BAJAAPP-35). Its order is the judge's form, and is
+  changed with the arrows.
 - No data is hidden on small screens: a table scrolls sideways instead.
 - Text from the API is inserted as text, never as HTML.
 - What the app hides is a convenience. PHP decides who may see or do something.
@@ -218,6 +226,7 @@ explains how a save travels; the pieces are:
 | `outbox.svelte.ts` | Sends them, one at a time, on any page of the app |
 | `prova.svelte.ts` | One open prova: its cars, and what others save |
 | `formState.svelte.ts` | One form being filled in |
+| `carList.svelte.ts`, `carSorting.ts` | The order the person left the list of cars in, and what each column sorts by |
 | `ProvaPage`, `CarTable`, `CarView`, `RollingView` | The screens |
 | `StatusBar`, `WaitingSaves`, `Phones` | What is on the server and what is not |
 
@@ -232,8 +241,10 @@ an https site, so on `http://app.baja.local` start Chrome also with
   `?evt=26BR`, `&r=26BR_END` (a table), `&live=END` (a race),
   `&equipe=28` (a team), `&destaque=28` (a team's row marked).
 - During an event the data refreshes every 5 s (2 s for a race). Numbers change
-  in place; rows only change order when the visitor presses "Reordenar" or
-  ticks "Reordenar sozinho".
+  in place; rows only change order when the visitor presses a header or
+  "Reordenar", or ticks "Reordenar sozinho".
+- `ResultsTable` has headers of its own (`sorting.ts`): scores start from the
+  highest, and "Pos." goes back to the official order.
 - A tournament has its last rounds as a tree and the ones before as boards, one
   line per match. `lib/screens/resultados/bracket.ts` decides what to show;
   `bracketTree.ts`, where the tree draws it. `&destaque=28` marks a car's way.

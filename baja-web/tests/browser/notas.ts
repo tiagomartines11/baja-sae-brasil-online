@@ -3,12 +3,13 @@
  *
  * They use the invented event 13SE, made anew before each run by
  * baja-php/tests/Support/score-screens-world.php: cars 1 to 45, car 9 absent,
- * and the invented logins notas1 to notas12 may enter the scores of its provas:
+ * and the invented logins notas1 to notas16 may enter the scores of its provas:
  *
  *   NOR  a normal prova with a field of each kind
  *   TEN  three attempts, each with time OR distance, and cones
  *   ROL  a rolling prova (penalties)
  *   LAP  a lap counting prova
+ *   OR1 to OR3  for ordenar-tabelas.spec.ts only, with a few scores already in
  *
  * Tests run at the same time, so each uses cars no other test uses.
  */
@@ -26,7 +27,7 @@ export function carFor(info: TestInfo, car: number): number {
 
 /** Two judges for this test. Each file has its own, on each device: one login may only ask so much a minute. */
 export function judges(info: TestInfo): { me: string; other: string } {
-	const file = ['notas-lancamentos', 'notas-carro', 'notas-sem-sinal'].findIndex((name) => info.file.includes(name));
+	const file = ['notas-lancamentos', 'notas-carro', 'notas-sem-sinal', 'ordenar-tabelas'].findIndex((name) => info.file.includes(name));
 	const first = 1 + 4 * file + (info.project.name === 'celular' ? 0 : 2);
 	return { me: `notas${first}`, other: `notas${first + 1}` };
 }

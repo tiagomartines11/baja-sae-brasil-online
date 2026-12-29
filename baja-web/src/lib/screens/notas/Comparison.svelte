@@ -1,26 +1,42 @@
 <!-- What the person typed beside what is stored, for the fields that differ. -->
 <script lang="ts">
+	import { sortRows, sortValueOf, type ColumnSort } from '#lib/components/columnSort.ts';
+	import ColumnSortHeader from '#lib/components/ColumnSortHeader.svelte';
 	import type { SaveProblem } from './outbox.ts';
 	import { displayValue, type ScoreField } from './scoreForm.ts';
 
 	let { conflict, fields }: { conflict: NonNullable<SaveProblem['conflict']>; fields: ScoreField[] } = $props();
 
+	let sort = $state.raw<ColumnSort>(null);
+
 	const rows = $derived(
-		Object.entries(conflict.fields).map(([code, { typed, stored }]) => {
-			const field = fields.find((one) => one.code === code);
-			const show = (value: string | null) => (field ? displayValue(field, value) : (value ?? '')) || 'vazio';
-			return { code, name: field?.name ?? code, typed: show(typed), stored: show(stored) };
-		})
+		Object.entries(conflict.fields)
+			.map(([code, { typed, stored }]) => {
+				const place = fields.findIndex((one) => one.code === code);
+				const show = (value: string | null) => (place === -1 ? (value ?? '') : displayValue(fields[place], value));
+				return { code, place, name: fields[place]?.name ?? code, typed: show(typed), stored: show(stored) };
+			})
+			// Its own order is the form's. A field that left the form comes last.
+			.sort((one, other) => (one.place === -1 ? Infinity : one.place) - (other.place === -1 ? Infinity : other.place) || 0)
 	);
+	const shown = $derived.by(() => {
+		if (sort === null) return rows;
+		const column = sort.column as 'name' | 'typed' | 'stored';
+		return sortRows(rows, (row) => (column === 'name' ? row.name : sortValueOf(row[column])), sort.direction);
+	});
 </script>
 
 <table>
 	<thead>
-		<tr><th scope="col">Campo</th><th scope="col">Você digitou</th><th scope="col">Gravado agora</th></tr>
+		<tr>
+			<ColumnSortHeader column="name" label="Campo" {sort} onsort={(next) => (sort = next)} />
+			<ColumnSortHeader column="typed" label="Você digitou" {sort} onsort={(next) => (sort = next)} />
+			<ColumnSortHeader column="stored" label="Gravado agora" {sort} onsort={(next) => (sort = next)} />
+		</tr>
 	</thead>
 	<tbody>
-		{#each rows as row (row.code)}
-			<tr><th scope="row">{row.name}</th><td>{row.typed}</td><td>{row.stored}</td></tr>
+		{#each shown as row (row.code)}
+			<tr><th scope="row">{row.name}</th><td>{row.typed || 'vazio'}</td><td>{row.stored || 'vazio'}</td></tr>
 		{/each}
 	</tbody>
 </table>
