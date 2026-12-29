@@ -5,7 +5,7 @@ import { comparedLine, eventState, factLine, historyLine, periodLine, problemOf,
 // somebody, so the unusual cases are the ones tested.
 
 describe('what somebody did', () => {
-	const worked = { year: 2026, day: null, event: 'Nacional', activity: 'Projeto', certainty: 'confirmado', result: 'presente' } as const;
+	const worked = { year: 2026, day: null, event: 'Nacional', activity: 'Projeto', detail: null, certainty: 'confirmado', result: 'presente' } as const;
 
 	it('says how sure we are', () => {
 		expect(historyLine(worked)).toBe('2026, Nacional: Projeto (confirmado)');
@@ -75,8 +75,10 @@ it('two records compared: the words of the server become ours, and what a person
 
 // Under the name of the event, which already says which one and when.
 it('a line of the history, inside the block of its event', () => {
-	expect(factLine({ activity: 'Projeto', day: '2026-03-05', certainty: 'confirmado', result: 'presente' })).toBe('Projeto, 05/03/2026 (confirmado)');
-	expect(factLine({ activity: 'Relatório', day: null, certainty: 'alocado', result: 'nao_entregue' })).toBe('Relatório (estava na escala, não entregue)');
+	expect(factLine({ activity: 'Projeto', detail: null, day: '2026-03-05', certainty: 'confirmado', result: 'presente' })).toBe('Projeto, 05/03/2026 (confirmado)');
+	expect(factLine({ activity: 'Relatório', detail: null, day: null, certainty: 'alocado', result: 'nao_entregue' })).toBe('Relatório (estava na escala, não entregue)');
+	// "Outra atividade" asks what it was, and HR reads the answer.
+	expect(factLine({ activity: 'Outra atividade', detail: 'Montagem', day: null, certainty: 'declarado', result: null })).toBe('Outra atividade: Montagem (a pessoa contou)');
 });
 
 it('a seat in a committee, and until when', () => {

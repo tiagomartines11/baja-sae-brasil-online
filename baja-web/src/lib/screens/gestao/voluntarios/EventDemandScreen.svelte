@@ -4,10 +4,12 @@
 	an activity sees only the lines of theirs.
 -->
 <script lang="ts">
+	import { Sorting, sortRows } from '#lib/components/sorting.svelte.ts';
 	import { dayLabel } from '#lib/screens/voluntarios/dates.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import DayButtons from './components/DayButtons.svelte';
+	import SortHeader from './components/SortHeader.svelte';
 	import { demandQuery } from './demandBoard.svelte.ts';
 	import { eventTable, missingLine, sumOf, type EventDemand, type Places } from './eventDemand.ts';
 	import { counted } from './rounds.ts';
@@ -18,6 +20,9 @@
 	const WHOLE = 'evento';
 	const screen = loadScreen<EventDemand>(() => `${API}/round/demand/event${demandQuery(program, activity)}&round=${round}`);
 	let shown = $state(WHOLE);
+	/** The same on every day. */
+	const sorting = new Sorting();
+	const ALL = 'total';
 	const neededIn = (of: Record<string, Places>) => sumOf(Object.values(of)).needed;
 </script>
 
@@ -25,6 +30,7 @@
 	{#snippet children(data: EventDemand)}
 		{@const day = shown === WHOLE ? null : shown}
 		{@const { columns, rows, total } = eventTable(data, day)}
+		{@const sorted = sortRows(rows, sorting.sort, ({ name, cells }, column) => (column === 'name' ? name : cells[column === ALL ? columns.length : columns.findIndex(({ key }) => key === column)].needed))}
 		{@const all = sumOf(Object.values(data.total))}
 		<h2>{data.name}</h2>
 		<p>Soma: {data.rounds.map(({ name }) => name).join('; ')}.{#if !data.sees_all}&nbsp;Só as linhas com as atividades que você lidera.{/if}</p>
@@ -46,10 +52,10 @@
 			<div class="frame" role="region" aria-label="Lugares por atividade e cargo" tabindex="0">
 				<table>
 					<thead>
-						<tr><th scope="col">Atividade</th>{#each columns as { key, name } (key)}<th scope="col">{name}</th>{/each}<th scope="col">Total</th></tr>
+						<tr><SortHeader list={sorting} code="name" label="Atividade" />{#each columns as { key, name } (key)}<SortHeader list={sorting} code={key} label={name} isNumeric />{/each}<SortHeader list={sorting} code={ALL} label="Total" isNumeric /></tr>
 					</thead>
 					<tbody>
-						{#each rows as { id, name, cells } (id)}
+						{#each sorted as { id, name, cells } (id)}
 							<tr><th scope="row">{name}</th>{#each cells as cell, index (index)}{@render places(cell, (all.filled ?? 0) > 0)}{/each}</tr>
 						{/each}
 					</tbody>
@@ -98,11 +104,14 @@
 	th {
 		font: 600 15px/20px var(--font-data);
 	}
-	thead th {
+	/* The headers are in SortHeader.svelte. */
+	thead :global(th) {
+		min-width: 92px;
 		max-width: 132px;
 		vertical-align: bottom;
 	}
-	th:first-child {
+	th:first-child,
+	thead :global(th:first-child) {
 		position: sticky;
 		left: 0;
 		min-width: 132px;

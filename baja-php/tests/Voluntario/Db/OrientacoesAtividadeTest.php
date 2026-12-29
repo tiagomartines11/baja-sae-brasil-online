@@ -196,8 +196,13 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
         $this->assertSame([['Projeto', 0, $p, 'Chegue às 7h', $p, 'Chegue às 7h'], ['Suspensão', 1, null, 'Traga trena', $p, 'Traga trena']], $do($this->s->orientacoes->listar($this->rodada, $leo)));
         $this->assertSame(['Segurança', 'Tenda 1', 'Projeto', 'Suspensão', 'Final'], array_column($this->s->orientacoes->listar($this->rodada, $this->rh), 'nome'));
 
+        // Suspensão has its own note, and the group of Projeto: the page says from where.
+        $vemDe = fn() => array_column($this->s->orientacoes->listar($this->rodada, $leo), 'vem_de', 'nome');
+        $this->assertSame(['Projeto' => ['whatsapp' => null, 'nota' => null], 'Suspensão' => ['whatsapp' => 'Projeto', 'nota' => null]], $vemDe());
+
         $this->s->orientacoes->salvar($this->local('projeto-suspensao'), self::link('susp'), null, $leo);
         $this->assertSame(['whatsapp' => self::link('susp'), 'nota' => 'Chegue às 7h'], $this->s->orientacoes->listar($this->rodada, $leo)[1]['vale']);
+        $this->assertSame(['whatsapp' => null, 'nota' => 'Projeto'], $vemDe()['Suspensão'], 'Now the other way round.');
         $naoExiste = $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->orientacoes->salvar(999999999, null, null, $this->rh))->getMessage();
         $outro = $this->usuarioCom('outro', 'volunteer_hr', ScopeNode::programa('AERO'));
         foreach ([[$leo, 'final'], [$outro, 'projeto']] as [$quem, $onde]) {

@@ -124,6 +124,19 @@ final class SelectionTest extends HrApiTestCase
 
     // ---- Tests -------------------------------------------------------------
 
+    /** A header of the table was clicked: the server sorts, because the page has only some of the people. */
+    public function testTheListSortedByAColumn(): void
+    {
+        $run = $this->runIt()['id'];
+        $sorted = fn(string $sort): Answer => $this->press('selection/people', ['selection' => $run, 'sort' => $sort]);
+        $names = array_column($sorted('name')->body['items'], 'name');
+        $this->assertGreaterThan(1, count($names));
+        $this->assertSame(array_reverse($names), array_column($sorted('-name')->body['items'], 'name'));
+        $this->assertSame('lista_de_espera', $sorted('-result')->body['items'][0]['result']);
+        $this->assertSame('selecionado', $sorted('place')->body['items'][0]['result'], 'who has no place is at the end');
+        $this->assertSame(422, $sorted('reason')->status, 'only by what the table has');
+    }
+
     /** Somebody clicks twice, or a colleague ran it a second before: one run, and the second hears why. */
     public function testRunningTwiceRunsOnce(): void
     {

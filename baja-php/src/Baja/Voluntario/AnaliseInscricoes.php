@@ -30,6 +30,14 @@ use Baja\Voluntario\Email\Modelos;
  */
 final class AnaliseInscricoes
 {
+    /** What listar() can be sorted by: see Ordem. The words are columns of "filtrada". Who has nothing there is at the end both ways. */
+    public const ORDENS = [
+        'nome' => 'nome {sentido}', 'enviada' => 'enviada_em IS NULL, enviada_em {sentido}',
+        // As in totais(): the ranks, then Comitê.
+        'papel' => 'comite = 0 AND cargo_codigo IS NULL, comite {sentido}, IF(comite, 0, cargo_ordem) {sentido}',
+        'cadastro' => "cadastro IS NULL, FIELD(cadastro, 'em_analise', 'falta_informacao', 'aprovado', 'recusado') {sentido}",
+    ];
+
     public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Cadastros $cadastros, private Programas $programas, private Fila $fila, private EstadoServico $estadoEmails, private SigilosasPorLugar $sigilosas)
     {
     }
@@ -50,7 +58,7 @@ final class AnaliseInscricoes
     }
 
     /**
-     * By name.
+     * By name, or as they chose.
      *
      * @param array{estado?: string, texto?: string, papel?: string, cargo?: string, cadastro?: string, rodada?: string, candidatura?: string, dia?: string, fora_do_publico?: string} $filtros
      *        estado: "enviada" or "cancelada"; texto: part of a name, nickname or e-mail; cadastro: see EstadoCadastro, or "sem";
@@ -58,17 +66,19 @@ final class AnaliseInscricoes
      *        fora_do_publico: "sim";
      *        rodada: code; candidatura: see EstadoCandidatura; dia: AAAA-MM-DD, people who can work at some time of that day.
      *        The last three are about the same round. Without "candidatura", who left the round does not count for them
+     * @param string $ordem one of ORDENS, with "-" before it for the other way round. Two that are equal go by name
      * @return Pagina each item: inscricao_id, pessoa_id, nome, apelido, estado, origem, enviada_em (null: only an import put them here), cadastro (state, or null),
      *         fora_do_publico (bool: they signed up, and by their education today the campaign is not for them. HR did not let them in either. They stay until HR decides),
      *         papel (codigo and nome, or null: what they are at the event, see Papel. Comitê if they are in one of their rounds; with the filter "rodada", in that one),
      *         cargo (codigo and nome, or null: their rank today), rodadas (candidatura_id, codigo, nome, estado, papel: in that round; disponibilidade: inicio, fim, nota; preferencias: names, the favourite first)
      */
-    public function listar(int $campanhaId, array $filtros, User $leitor, int $pagina = 1): Pagina
+    public function listar(int $campanhaId, array $filtros, User $leitor, int $pagina = 1, string $ordem = ''): Pagina
     {
+        $porOrdem = Ordem::sql(self::ORDENS, $ordem, 'nome');
         [$lista, $valores] = $this->filtrar($this->campanha($campanhaId, $leitor), $filtros);
         $pagina = max(1, $pagina);
         $total = (int) $this->banco->valor("$lista SELECT COUNT(*) FROM filtrada", $valores);
-        $linhas = $this->banco->linhas("$lista SELECT * FROM filtrada ORDER BY nome, inscricao_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
+        $linhas = $this->banco->linhas("$lista SELECT * FROM filtrada ORDER BY $porOrdem, nome, inscricao_id LIMIT " . Pagina::POR_PAGINA . ' OFFSET ' . ($pagina - 1) * Pagina::POR_PAGINA, $valores);
         $cargos = array_map(static fn(array $l) => $l['cargo_codigo'] === null ? null : ['codigo' => $l['cargo_codigo'], 'nome' => $l['cargo_nome']], array_column($linhas, null, 'pessoa_id'));
         $rodadas = $this->rodadas($campanhaId, $cargos);
         return new Pagina(array_map(static fn(array $l) => [
@@ -224,7 +234,7 @@ final class AnaliseInscricoes
             ), publicos AS (
                 SELECT d.raiz, " . Publicos::sql((int) substr($hoje, 0, 4)) . " AS publico FROM pessoa_formacao f JOIN dono d USING (pessoa_id) GROUP BY d.raiz
             ), lista AS (
-                SELECT m.inscricao_id, m.raiz AS pessoa_id, p.nome, p.apelido, m.estado, m.origem, m.enviada_em, g.estado AS cadastro, k.codigo AS cargo_codigo, k.nome AS cargo_nome, o.raiz IS NOT NULL AS comite,
+                SELECT m.inscricao_id, m.raiz AS pessoa_id, p.nome, p.apelido, m.estado, m.origem, m.enviada_em, g.estado AS cadastro, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.ordem AS cargo_ordem, o.raiz IS NOT NULL AS comite,
                     m.estado = 'enviada' AND m.enviada_em IS NOT NULL AND COALESCE(u.publico <> ?, 0) AND NOT EXISTS (SELECT 1 FROM voluntario_campanha_excecao x JOIN dono d USING (pessoa_id) WHERE x.campanha_id = m.campanha_id AND d.raiz = m.raiz) AS fora_do_publico
                 FROM minhas m JOIN pessoa p ON p.pessoa_id = m.raiz LEFT JOIN registros g ON g.raiz = m.raiz AND g.lugar = 1 LEFT JOIN cargos k ON k.raiz = m.raiz AND k.lugar = 1 LEFT JOIN no_comite o ON o.raiz = m.raiz LEFT JOIN publicos u ON u.raiz = m.raiz AND ? <> 'todos'
                 WHERE m.lugar = 1

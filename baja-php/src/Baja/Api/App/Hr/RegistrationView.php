@@ -112,7 +112,7 @@ final class RegistrationView
             'areas' => $record['areas'],
             'history' => array_map(static fn(array $h): array => [
                 'id' => $h['historico_id'], 'is_own' => $h['da_pessoa'], 'mistake' => $h['apontamento'] === null ? null : ['id' => $h['apontamento']['apontamento_id'], 'text' => $h['apontamento']['texto'], 'at' => VolunteerArea::moment($h['apontamento']['quando'])],
-                'year' => (int) $h['ano'], 'day' => $h['dia'], 'event' => $h['evento'], 'event_code' => $h['evento_codigo'], 'activity' => $h['atividade'], 'activity_id' => (int) $h['atividade_catalogo_id'], 'certainty' => $h['certeza'], 'result' => $h['resultado'],
+                'year' => (int) $h['ano'], 'day' => $h['dia'], 'event' => $h['evento'], 'event_code' => $h['evento_codigo'], 'activity' => $h['atividade'], 'detail' => $h['atividade_texto'], 'activity_id' => (int) $h['atividade_catalogo_id'], 'certainty' => $h['certeza'], 'result' => $h['resultado'],
             ], $record['historico']),
             'identity' => $record['identidade'] === null ? null : ['means' => $record['identidade']['meio'], 'at' => VolunteerArea::moment($record['identidade']['em']), 'by' => $record['identidade']['por']],
             'account' => self::account($area, $person),

@@ -17,6 +17,7 @@
 	import { TeamsReply, type TeamsBefore } from '../teamsReply.svelte.ts';
 	import AgreementText from './AgreementText.svelte';
 	import Field from './Field.svelte';
+	import Questions from './Questions.svelte';
 	import Rules from './Rules.svelte';
 	import SignupHistory from './SignupHistory.svelte';
 	import TeamsAnswer from './TeamsAnswer.svelte';
@@ -145,7 +146,7 @@
 				<h3>{section.title}</h3>
 				{#if section.help}<p class="help">{section.help}</p>{/if}
 				<div class="questions">
-					{#each section.questions as question (question.code)}<Field {question} {draft} />{/each}
+					<Questions questions={section.questions} {draft} />
 				</div>
 			</section>
 		{/each}

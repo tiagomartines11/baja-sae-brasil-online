@@ -210,12 +210,17 @@ final class EnviosTest extends InscricaoDbTestCase
         $this->assertStringNotContainsString('glúten', json_encode($t, JSON_UNESCAPED_UNICODE));
     }
 
-    /** Ana takes her consent back: the answer is gone, the item stays done with nothing in it, and the date is written down. Bia's stays. */
+    /**
+     * Ana ticked "Outra" and wrote what it was. On the page she agreed once, for
+     * both. She takes her consent back: both answers are gone, the item stays
+     * done with nothing in it, and the date is written down. Bia's stays.
+     */
     public function testTakingConsentBack(): void
     {
         [$ana, $bia] = [$this->selecionada('Ana Teste'), $this->selecionada('Bia Teste')];
-        $this->comer($ana, ['gluten']);
+        $this->comer($ana, ['gluten', 'outra'], 'Alergia inventada');
         $this->comer($bia, ['vegana']);
+        $this->assertSame('Alergia inventada', $this->s->envios->sigilosasDaPropriaPessoa($this->envio($ana))['restricao-outra']);
         $pessoa = (int) $this->banco->valor("SELECT pessoa_id FROM pessoa WHERE nome = 'Ana Teste'");
         $texto = $this->s->textos->id('ZZEXEMPLO', 'consentimento-alimentar');
         $this->clock->moveTo('2099-02-01 10:00:00');

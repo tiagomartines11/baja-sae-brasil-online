@@ -1,10 +1,13 @@
 <!-- Every day side by side: which activity needs how many. Only to read. -->
 <script lang="ts">
+	import { Sorting, sortRows } from '#lib/components/sorting.svelte.ts';
 	import { dayLabel } from '#lib/screens/voluntarios/dates.ts';
 	import { everyDay, placesOn, type Demand, type DemandLine } from '../demand.ts';
+	import SortHeader from './SortHeader.svelte';
 
 	let { demand, lines }: { demand: Demand; lines: DemandLine[] } = $props();
-	const rows = $derived(everyDay(demand, lines));
+	const sorting = new Sorting();
+	const rows = $derived(sortRows(everyDay(demand, lines), sorting.sort, ({ name, people }, column) => (column === 'name' ? name : people[demand.days.indexOf(column)])));
 </script>
 
 {#if rows.length === 0}
@@ -15,11 +18,12 @@
 	<div class="frame" role="region" aria-label="Todos os dias" tabindex="0">
 		<table>
 			<thead>
-				<tr><th scope="col">Atividade</th>{#each demand.days as day (day)}<th scope="col">{dayLabel(day)}</th>{/each}</tr>
+				<tr><SortHeader list={sorting} code="name" label="Atividade" />{#each demand.days as day (day)}<SortHeader list={sorting} code={day} label={dayLabel(day)} isNumeric />{/each}</tr>
 			</thead>
 			<tbody>
 				{#each rows as { id, name, level, people } (id)}
-					<tr><th scope="row" style:padding-left="{8 + level * 16}px">{name}</th>{#each people as n, index (index)}<td class:none={n === 0}>{n}</td>{/each}</tr>
+					<!-- Under the activity it is part of, but only in the usual order: in another, the one above is any other. -->
+					<tr><th scope="row" style:padding-left="{8 + (sorting.sort === '' ? level * 16 : 0)}px">{name}</th>{#each people as n, index (index)}<td class:none={n === 0}>{n}</td>{/each}</tr>
 				{/each}
 			</tbody>
 			<tfoot>
@@ -59,7 +63,13 @@
 	th {
 		font: 600 15px/20px var(--font-data);
 	}
-	th:first-child {
+	/* The headers are in SortHeader.svelte. */
+	thead :global(th) {
+		min-width: 64px;
+		vertical-align: bottom;
+	}
+	th:first-child,
+	thead :global(th:first-child) {
 		position: sticky;
 		left: 0;
 		min-width: 132px;

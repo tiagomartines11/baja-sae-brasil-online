@@ -213,12 +213,18 @@ test('the history: adding, correcting and removing their own, and pointing out a
 	const did = history.getByRole('group', { name: 'Marque tudo o que você fez neste evento' });
 	await did.getByLabel('Projeto', { exact: true }).check();
 	await did.getByLabel('Final', { exact: true }).check();
+	// "Outra atividade" says nothing by itself: it asks which, right under it.
+	await did.getByLabel('Outra atividade', { exact: true }).check();
+	await history.getByRole('button', { name: 'Salvar' }).click();
+	await expect(history.getByText('Escreva qual foi a atividade.')).toBeVisible();
+	await did.getByLabel('Qual?').fill('Montagem das tendas');
 	await history.getByRole('button', { name: 'Salvar' }).scrollIntoViewIfNeeded();
 	const tall = (await history.boundingBox())!;
 	await history.getByRole('button', { name: 'Salvar' }).click();
 	const event = history.locator('.event').filter({ hasText: 'Regional Inventado 2014' });
 	await expect(event).toHaveCount(1);
-	await expect(event.getByRole('listitem')).toHaveCount(2);
+	await expect(event.getByRole('listitem')).toHaveCount(3);
+	await expect(event).toContainText('Outra atividade: Montagem das tendas');
 	// The long form leaves no empty room, and what is below it stays where it was on the screen.
 	const short = (await history.boundingBox())!;
 	expect(short.height).toBeLessThan(tall.height);
@@ -233,7 +239,7 @@ test('the history: adding, correcting and removing their own, and pointing out a
 	// Only what was corrected goes to the other year.
 	const corrected = history.locator('.event').filter({ hasText: 'Regional Inventado 2013' });
 	await expect(corrected.getByRole('listitem')).toHaveCount(1);
-	await expect(event.getByRole('listitem')).toHaveText([/^Final/]);
+	await expect(event.getByRole('listitem')).toHaveText([/^Final/, /^Outra atividade: Montagem das tendas/]);
 	await corrected.getByRole('button', { name: 'Remover' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Remover' }).click();
 	await expect(corrected).toHaveCount(0);

@@ -91,7 +91,7 @@ final class SigilosasGuardadasTest extends InscricaoDbTestCase
     public function testTakingConsentBackDeletesIt(): void
     {
         $this->comer(['gluten'], true);
-        $novo = $this->s->textos->salvar('ZZEXEMPLO', 'consentimento-alimentar', '3', ['titulo' => 'Outro texto', 'corpo' => 'Outro.'], null);
+        $novo = $this->s->textos->salvar('ZZEXEMPLO', 'consentimento-alimentar', '4', ['titulo' => 'Outro texto', 'corpo' => 'Outro.'], null);
         $this->s->envios->retirarConsentimento([$this->ana], $novo);
         $this->assertFalse($this->s->guardadas->tem($this->ana));
     }

@@ -5,6 +5,7 @@
 import type { components } from '#lib/api/app-api.d.ts';
 import type { FlagKind } from '#lib/screens/resultados/labels.ts';
 import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
+import { activityName } from '#lib/screens/perfil/history.ts';
 import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
 
 type Schemas = components['schemas'];
@@ -124,11 +125,11 @@ export function teamLine(t: Registration['teams'][number]): string {
 /** "2026, Nacional: Projeto (confirmado)", and what came of it when it was not the usual. */
 export function historyLine(h: HistoryFact): string {
 	const where = [h.event ?? 'evento não informado', h.day === null ? null : brDay(h.day)].filter(Boolean).join(', ');
-	return `${h.year}, ${where}: ${h.activity} (${howWeKnow(h)})`;
+	return `${h.year}, ${where}: ${activityName(h)} (${howWeKnow(h)})`;
 }
 /** Under the name of the event: "Projeto, 05/03/2026 (confirmado)". */
-export const factLine = (h: Omit<HistoryFact, 'event' | 'year'>) => `${h.activity}${h.day === null ? '' : `, ${brDay(h.day)}`} (${howWeKnow(h)})`;
-type HistoryFact = Pick<Registration['history'][number], 'year' | 'day' | 'event' | 'activity' | 'certainty' | 'result'>;
+export const factLine = (h: Omit<HistoryFact, 'event' | 'year'>) => `${activityName(h)}${h.day === null ? '' : `, ${brDay(h.day)}`} (${howWeKnow(h)})`;
+type HistoryFact = Pick<Registration['history'][number], 'year' | 'day' | 'event' | 'activity' | 'detail' | 'certainty' | 'result'>;
 const howWeKnow = ({ certainty, result }: Pick<HistoryFact, 'certainty' | 'result'>) =>
 	`${CERTAINTY[certainty]}${result === null || result === 'presente' || result === 'entregue' ? '' : `, ${PART_STATE[result].toLowerCase()}`}`;
 

@@ -2,6 +2,9 @@
 	The live endurance race: the race clock and every car's laps and status.
 	Like ResultsTable, every column always shows; when they do not fit, the
 	table scrolls sideways and position and car number stay in place.
+
+	It does not sort: the order of the cars is the race itself, and it changes with
+	every lap.
 -->
 <script lang="ts">
 	import type { RaceCar } from '#lib/api/types.ts';

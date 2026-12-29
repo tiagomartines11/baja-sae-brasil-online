@@ -6,6 +6,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import { Sorting } from '#lib/components/sorting.svelte.ts';
 	import { dayLabel } from '#lib/screens/voluntarios/dates.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
@@ -42,6 +43,8 @@
 	/** The lines closed on this visit stay where they were. */
 	const wasClosed = $derived(new Set(screen.data?.lines.filter(({ is_closed }) => is_closed).map(({ id }) => id)));
 	let marked = $state<number[]>([]);
+	/** Of the lines of a day. The same on every day. */
+	const order = new Sorting();
 	let editing = $state.raw<DemandLine | 'new' | null>(null);
 	let copying = $state.raw<{ lines: DemandLine[]; what: string } | null>(null);
 
@@ -107,7 +110,8 @@
 					{/if}
 					{#if closed > 0}<label class="choice"><input type="checkbox" bind:checked={showsClosed} /> Mostrar as fechadas ({closed})</label>{/if}
 				</div>
-				<DemandTable {board} {rows} canMark={demand.days.length > 1} bind:marked onedit={(line) => (editing = line)} />
+				<!-- Another answer is another board, with other lines to put in order. -->
+				{#key board}<DemandTable {board} {rows} {order} canMark={demand.days.length > 1} bind:marked onedit={(line) => (editing = line)} />{/key}
 			{/if}
 
 			{#if editing !== null}<LineDialog {demand} {board} {day} line={editing === 'new' ? null : editing} query={demandQuery(program, activity)} onclose={() => (editing = null)} />{/if}

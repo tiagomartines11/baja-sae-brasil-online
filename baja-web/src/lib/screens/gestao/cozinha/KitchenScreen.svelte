@@ -4,15 +4,17 @@
 	WhatsApp.
 -->
 <script lang="ts">
-	import { dayLabel } from '#lib/screens/voluntarios/dates.ts';
+	import { Sorting } from '#lib/components/sorting.svelte.ts';
+	import SortHeader from '#lib/screens/gestao/voluntarios/components/SortHeader.svelte';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { namesAddress } from './addresses.ts';
-	import { API, kitchenTable, unconfirmedLine, type Kitchen, type KitchenList, type Row } from './kitchen.ts';
+	import { API, kitchenColumns, kitchenTable, unconfirmedLine, type Kitchen, type KitchenList, type Row } from './kitchen.ts';
 	import MessageDialog from './MessageDialog.svelte';
 
 	let { round }: { round: Kitchen } = $props();
 	const screen = loadScreen<KitchenList>(() => `${API}/list?round=${round.id}`);
+	const sorting = new Sorting();
 	let isSending = $state(false);
 	let message = $state('');
 
@@ -24,8 +26,8 @@
 
 <LoadedPage {screen} visitorText="Entre com a sua conta do fórum para ver a lista da cozinha.">
 	{#snippet children(list: KitchenList)}
-		{@const { hasNoDay, everybody, restrictions, unknown } = kitchenTable(list)}
-		{@const columns = 1 + list.days.length + (hasNoDay ? 1 : 0)}
+		{@const { hasNoDay, everybody, restrictions, unknown } = kitchenTable(list, sorting.sort)}
+		{@const columns = kitchenColumns(list)}
 		{@const unconfirmed = unconfirmedLine(list.unconfirmed)}
 		<div class="actions no-print">
 			<button type="button" class="button" onclick={send}>Copiar para o WhatsApp</button>
@@ -37,20 +39,17 @@
 		<div class="frame" role="region" aria-label="Restrições por dia" tabindex="0">
 			<table>
 				<thead>
-					<tr>
-						<th scope="col">Restrição</th><th scope="col">Pessoas</th>
-						{#each list.days as day (day)}<th scope="col">{dayLabel(day)}</th>{/each}
-						{#if hasNoDay}<th scope="col">Ainda sem dia</th>{/if}
-					</tr>
+					<tr>{#each columns as { code, label } (code)}<SortHeader list={sorting} {code} {label} isNumeric={code !== 'name'} />{/each}</tr>
 				</thead>
-				<tbody>{@render line(everybody)}</tbody>
 				<tbody>
-					{#each restrictions as row (row.key)}{@render line(row)}{:else}<tr><td class="none" colspan={columns + 1}>Nenhuma restrição informada até agora.</td></tr>{/each}
+					{#each restrictions as row (row.key)}{@render line(row)}{:else}<tr><td class="none" colspan={columns.length}>Nenhuma restrição informada até agora.</td></tr>{/each}
 				</tbody>
 				<tbody class="unknown">
-					<tr><th scope="rowgroup" colspan={columns + 1}>Ainda não sabemos o que estas pessoas não podem comer</th></tr>
+					<tr><th scope="rowgroup" colspan={columns.length}>Ainda não sabemos o que estas pessoas não podem comer</th></tr>
 					{#each unknown as row (row.key)}{@render line(row)}{/each}
 				</tbody>
+				<!-- Not a <tfoot>: on paper the browser would repeat it on each page. -->
+				<tbody class="total">{@render line(everybody)}</tbody>
 			</table>
 		</div>
 		<ul>
@@ -99,10 +98,13 @@
 	th {
 		font: 600 15px/20px var(--font-data);
 	}
-	thead th {
+	/* The headers are in SortHeader.svelte. */
+	thead :global(th) {
+		min-width: 76px;
 		vertical-align: bottom;
 	}
-	th:first-child {
+	th:first-child,
+	thead :global(th:first-child) {
 		position: sticky;
 		left: 0;
 		min-width: 148px;
@@ -111,9 +113,14 @@
 		text-align: left;
 		overflow-wrap: anywhere;
 	}
-	.unknown th[scope='rowgroup'] {
+	.unknown th[scope='rowgroup'],
+	.total th,
+	.total td {
 		padding-top: var(--space-6);
 		max-width: none;
+	}
+	.total td {
+		font-weight: 600;
 	}
 	td:nth-child(2) {
 		font-weight: 600;
@@ -138,7 +145,8 @@
 		.frame {
 			overflow: visible;
 		}
-		th:first-child {
+		th:first-child,
+		thead :global(th:first-child) {
 			position: static;
 			background: none;
 		}

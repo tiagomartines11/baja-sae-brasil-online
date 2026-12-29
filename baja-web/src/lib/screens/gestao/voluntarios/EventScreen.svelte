@@ -1,5 +1,6 @@
 <!-- How the sign-up of one event is going: the dates, how many people, and whether the e-mails are leaving. -->
 <script lang="ts">
+	import { Sorting, sortRows } from '#lib/components/sorting.svelte.ts';
 	import AnswerList from '#lib/screens/voluntarios/components/AnswerList.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
@@ -7,12 +8,17 @@
 	import EmailServiceNotice from './components/EmailServiceNotice.svelte';
 	import EventAudience from './components/EventAudience.svelte';
 	import ExceptionList from './components/ExceptionList.svelte';
+	import SortHeader from './components/SortHeader.svelte';
 	import { API, EMAIL, eventState, type EventExceptions, type EventProgress, type ManagedEvent, type ManagedProgram } from './words.ts';
+
+	const EMAIL_COLUMNS = [{ code: 'kind', label: 'Assunto' }, { code: 'sent', label: 'Enviados' }, { code: 'waiting', label: 'Na fila' }, { code: 'not_sent', label: 'Não saíram' }];
 
 	let { program, event }: { program: ManagedProgram; event: ManagedEvent } = $props();
 	const screen = loadScreen<EventProgress>(() => `${API}/event?prog=${program.id}&event=${event.id}`);
 	const letIn = loadScreen<EventExceptions>(() => `${API}/event/exceptions?prog=${program.id}&event=${event.id}`);
 	const row = (question: string, line: string | number | null) => ({ key: question, question, lines: line === null ? [] : [String(line)] });
+	const emailOrder = new Sorting();
+	const emailValue = (email: EventProgress['emails'][number], column: string) => (column === 'sent' ? email.sent : column === 'waiting' ? email.waiting : column === 'not_sent' ? email.not_sent : (EMAIL[email.kind] ?? email.kind));
 </script>
 
 <LoadedPage screen={letIn} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
@@ -55,9 +61,9 @@
 					<p class="muted">Nenhum ainda.</p>
 				{:else}
 					<table>
-						<thead><tr><th scope="col">Assunto</th><th scope="col">Enviados</th><th scope="col">Na fila</th><th scope="col">Não saíram</th></tr></thead>
+						<thead><tr>{#each EMAIL_COLUMNS as { code, label } (code)}<SortHeader list={emailOrder} {code} {label} isNumeric={code !== 'kind'} />{/each}</tr></thead>
 						<tbody>
-							{#each data.emails as { kind, sent, waiting, not_sent, unsure } (kind)}
+							{#each sortRows(data.emails, emailOrder.sort, emailValue) as { kind, sent, waiting, not_sent, unsure } (kind)}
 								<tr><th scope="row">{EMAIL[kind] ?? kind}{#if unsure > 0}<span class="muted"> ({unsure} sem confirmação)</span>{/if}</th><td>{sent}</td><td>{waiting}</td><td>{not_sent}</td></tr>
 							{/each}
 						</tbody>
@@ -108,11 +114,6 @@
 	th:first-child {
 		padding-left: 0;
 		text-align: left;
-	}
-	thead th {
-		border-color: var(--line-strong);
-		color: var(--ink-muted);
-		font: 600 14px/20px var(--font-data);
 	}
 	tbody th {
 		font-weight: 400;

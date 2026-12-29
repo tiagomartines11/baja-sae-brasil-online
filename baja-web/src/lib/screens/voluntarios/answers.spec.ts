@@ -3,7 +3,7 @@
  * questions are shown meanwhile.
  */
 import { describe, expect, it } from 'vitest';
-import { answerLines, answersToSend, describe as describeAnswer, fieldStates, isSettled, problemWith, shownSections, type Form, type Question } from './answers';
+import { answerLines, answersToSend, consentsAfter, describe as describeAnswer, fieldStates, isSettled, lacksConsent, problemWith, sharesConsent, shownSections, type Form, type Question } from './answers';
 
 /** A question with nothing special, except what the test says. */
 function question(code: string, type: Question['type'], more: Partial<Question> = {}): Question {
@@ -92,6 +92,55 @@ describe('problemWith (what the page can already tell)', () => {
 
 	it('asks for consent before a sensitive answer is sent', () => {
 		expect(problemWith(question('dieta', 'texto_curto', { sensitive: true }), state('Vegana'), false)).toContain('concorda');
+	});
+});
+
+/*
+ * "Você tem restrição alimentar?" and "Qual?" are about the same thing, and
+ * have the same text to agree with. People read it twice before, and had to
+ * tick two boxes. Now the text comes once, after the last of the two.
+ */
+describe('one consent for questions in a row', () => {
+	const text = (id: number) => ({ id, title: '', version: '1', url: null, body: null });
+	const about = (code: string, id: number, more: Partial<Question> = {}) => question(code, 'texto_curto', { sensitive: true, agreement: text(id), ...more });
+	const codes = (questions: Question[]) => questions.map(({ code }) => code);
+	/** Where each box is, and for which questions: { "after this one": [these] }. */
+	const boxes = (of: Form, answers: Record<string, unknown> = {}, kept: string[] = []) => {
+		const states = fieldStates(of, answers, kept);
+		return Object.fromEntries(shownSections(of, states).flatMap((section) => [...consentsAfter(of, states, section.questions)].map(([after, together]) => [after, codes(together)])));
+	};
+
+	const DIET = form([
+		question('restricao', 'varias', { sensitive: true, agreement: text(1), options: [{ code: 'gluten', label: 'Sem glúten' }, { code: 'outra', label: 'Outra' }] }),
+		about('qual', 1, { required: true, show_if: { pergunta: 'restricao', um_de: ['outra'] } })
+	]);
+
+	it('comes after the only question on the screen, and after "Qual?" once that opens', () => {
+		expect(boxes(DIET)).toEqual({ restricao: ['restricao'] });
+		expect(boxes(DIET, { restricao: ['outra'] })).toEqual({ qual: ['restricao', 'qual'] });
+	});
+
+	it('is another one for another text, in another section, or after a question that is not sensitive', () => {
+		expect(boxes(form([about('a', 1), about('b', 2)]))).toEqual({ a: ['a'], b: ['b'] });
+		expect(boxes(form([about('a', 1)], [about('b', 1)]))).toEqual({ a: ['a'], b: ['b'] });
+		expect(boxes(form([about('a', 1), question('nome', 'texto_curto'), about('b', 1)]))).toEqual({ a: ['a'], b: ['b'] });
+		expect(boxes(form([question('nome', 'texto_curto')]))).toEqual({});
+	});
+
+	it('is not asked again for an answer we have already', () => {
+		expect(boxes(DIET, {}, ['restricao'])).toEqual({});
+	});
+
+	it('knows the questions that are hidden too', () => {
+		expect(codes(sharesConsent(DIET, DIET.sections[0].questions[0]))).toEqual(['restricao', 'qual']);
+	});
+
+	it('is missing only where something was answered', () => {
+		const [diet, which] = DIET.sections[0].questions;
+		const states = fieldStates(DIET, { restricao: ['outra'] }, []);
+		expect([lacksConsent(diet, states.restricao), lacksConsent(which, states.qual)]).toEqual([true, false]);
+		states.restricao.consent = true;
+		expect(lacksConsent(diet, states.restricao)).toBe(false);
 	});
 });
 

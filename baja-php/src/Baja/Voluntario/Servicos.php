@@ -99,6 +99,7 @@ final class Servicos
     public readonly MinhaAlocacao $minhaAlocacao;
     public readonly OrientacoesAtividade $orientacoes;
     public readonly PapeisAlocacao $papeisAlocacao;
+    public readonly Presencas $presencas;
     public readonly HistoricoAlocacao $historicoAlocacao;
     public readonly SigilosasGuardadas $guardadas;
     public readonly Lembretes $lembretes;
@@ -174,7 +175,8 @@ final class Servicos
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $cpfInformado, $this->ficha, $this->registroCadastro, $this->relacoes, $this->candidaturas, $this->alocacoes, $this->itens, $publicos, $this->links, $this->fila, $marcas, $this->registro
         );
         $this->papeisAlocacao = new PapeisAlocacao($banco, $relogio, $this->pessoas, $logins, $retratos, $versoes, $this->registro);
-        $this->historicoAlocacao = new HistoricoAlocacao($banco, $relogio, $this->historico, $retratos);
+        $this->presencas = new Presencas($banco, $relogio, $retratos, $this->registro);
+        $this->historicoAlocacao = new HistoricoAlocacao($banco, $relogio, $this->historico, $retratos, $this->presencas);
         $this->lembretes = new Lembretes($banco, $relogio, $this->itens, $this->fila);
         $this->convites = new Convites($banco, $relogio, $this->pessoas, $this->ficha, $this->cadastros, $this->campanhas, $this->links, $this->fila, $publicos, $this->registro);
         $this->retencao = new Retencao($banco, $relogio, $porLugar, $this->fotos, $this->exclusao, $this->registro);

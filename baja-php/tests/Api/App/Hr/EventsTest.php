@@ -74,6 +74,10 @@ final class EventsTest extends HrApiTestCase
         $this->assertSame(['Ana Teste'], $names(['day' => '2099-03-20', 'round' => 'presencial']));
         $this->assertSame([], $names(['registration' => 'aprovado']));
         $this->assertSame(422, $this->manage($hr, 'event/signups', ['event' => $this->campanha, 'filters' => ['cpf' => '1'], 'page' => 1])->status, 'there is no filter by CPF');
+        // A header of the table was clicked. "-" is the other way round.
+        $sorted = fn(string $sort): Answer => $this->manage($hr, 'event/signups', ['event' => $this->campanha, 'filters' => (object) [], 'sort' => $sort, 'page' => 1]);
+        $this->assertSame(['Bia Teste', 'Ana Teste'], array_column($sorted('-name')->body['items'], 'name'));
+        $this->assertSame(422, $sorted('cpf')->status, 'only by what the table shows');
     }
 
     /** Two people, one of them only on the 20th. A day counts whoever can work at some time of it. */

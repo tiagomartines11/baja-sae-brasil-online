@@ -50,7 +50,8 @@
         {"codigo": "projeto-suspensao", "nome": "Suspensão"}
       ]}
     ]},
-    {"codigo": "final", "nome": "Final", "ordem": 4}
+    {"codigo": "final", "nome": "Final", "ordem": 4},
+    {"codigo": "outra", "nome": "Outra atividade", "pede_qual": true, "ordem": 99}
   ],
   "campanhas": [
     {"codigo": "exemplo-2026", "nome": "Nacional 2026", "rodadas": [
