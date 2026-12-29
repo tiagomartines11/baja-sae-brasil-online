@@ -13,7 +13,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, slowAnswers } from './volunteers';
+import { accountOf, openAs, slowAnswers, told } from './volunteers';
 
 const KITCHEN = '/gestao/cozinha';
 const eventPicker = (page: Page) => page.getByRole('combobox', { name: 'Evento', exact: true });
@@ -84,7 +84,9 @@ test('the list as a text for WhatsApp, for whoever cooks and does not log in', a
 	const chat = page.locator('#chat');
 	await chat.focus();
 	await page.keyboard.press('Control+V');
-	await expect(chat).toHaveValue(/Copiado em \d\d\/\d\d às \d\d:\d\d\n\nsex\., 26\/02: 3 pessoas\n- Vegana: 1\n/);
+	// The made-up event is always as many days ahead of today: its date is another one tomorrow.
+	const [, month, day] = told.firstDay.split('-');
+	await expect(chat).toHaveValue(new RegExp(`Copiado em \\d\\d/\\d\\d às \\d\\d:\\d\\d\\n\\n\\S+, ${day}/${month}: 3 pessoas\\n- Vegana: 1\\n`));
 	await expect(chat).toHaveValue(/Ainda sem dia definido: 1 pessoa\n- Não respondeu: 1\n/);
 	await expect(chat).not.toHaveValue(/Nara|Otto|Pilar|Quico/);
 });
@@ -104,8 +106,12 @@ test('without a connection, or when the browser refuses, nothing says that it wa
 	await dialog.getByRole('button', { name: 'Tentar de novo' }).click();
 	await expect(dialog.getByRole('textbox')).toHaveValue(/Vegana: 1/);
 
-	// A browser that lets nobody copy: the text is selected, to be copied by hand.
-	await page.evaluate(() => { document.execCommand = () => false; });
+	// A browser that lets nobody copy, neither the new way nor the old one:
+	// the text is selected, to be copied by hand.
+	await page.evaluate(() => {
+		navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+		document.execCommand = () => false;
+	});
 	await copy.click();
 	await expect(dialog.getByRole('alert')).toHaveText('O navegador não deixou copiar. O texto está selecionado: copie por ele.');
 	expect(await dialog.getByRole('textbox').evaluate((box: HTMLTextAreaElement) => box.selectionEnd - box.selectionStart)).toBeGreaterThan(100);
