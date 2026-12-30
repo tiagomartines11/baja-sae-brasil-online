@@ -30,16 +30,12 @@ final class ContagemRoles
     public const PIT_LOGGER = LegacyCode::PIT_LOGGER;
 
     /**
-     * Gives $role on the prova to $user (saved first if new), on behalf of
-     * $byUsername. Nothing happens when they already hold it there.
+     * Gives $role on the prova to $user, on behalf of $byUsername. Nothing happens when they already hold it there.
      *
      * @throws \InvalidArgumentException with a message in Portuguese, fit to show to the controller
      */
     public static function give(string $role, string $eventoId, string $provaId, User $user, string $byUsername): void
     {
-        if ($user->isNew()) {
-            $user->save();
-        }
         $node = ScopeNode::prova($eventoId, $provaId);
         if (self::grantIdsOf($role, $node, (int) $user->getUserId()) !== []) {
             return;

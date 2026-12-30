@@ -3,15 +3,13 @@ declare(strict_types=1);
 
 namespace Baja\Contagem\Access;
 
-use Baja\Auth\SessionStore;
+use Baja\Auth\UserAccounts;
 use Baja\Contagem\Engine\Data\Source;
 use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Sync\DeviceTokens;
 use Baja\Model\ContagemFonte;
 use Baja\Model\ContagemFonteUsuario;
 use Baja\Model\ContagemFonteUsuarioQuery;
-use Baja\Model\User;
-use Baja\Model\UserQuery;
 use Propel\Runtime\Propel;
 
 /**
@@ -27,15 +25,11 @@ use Propel\Runtime\Propel;
  */
 final class CounterLinks
 {
-    /** @var callable|null replaces the phpBB lookup; tests only */
-    private static $forumLookup = null;
-
     /**
      * Lets a user count on a source.
      *
-     * If the person has never used this system (no row in `user`), the row
-     * is created, but only after the forum confirms the username exists:
-     * a typo must not create an account nobody can log in to.
+     * If the person has never used this system (no row in `user`), the row is
+     * created, once the forum says whose the name is (UserAccounts).
      *
      * @param string $username forum username, as typed by the controller
      * @param string $addedBy the controller's username, kept for the record
@@ -54,7 +48,7 @@ final class CounterLinks
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
-            $user = self::findOrCreateUser($username);
+            $user = UserAccounts::forRequest()->rowNamed($username, $connection);
             ContagemRoles::give(ContagemRoles::COUNTER, (string) $fonte->getEventoId(), (string) $fonte->getProvaId(), $user, $addedBy);
 
             // The spelling stored on the link is the one in `user`, so that
@@ -143,53 +137,6 @@ final class CounterLinks
             ];
         }
         return $list;
-    }
-
-    /**
-     * Tests replace the phpBB lookup, which needs the forum database.
-     *
-     * @param callable|null $lookup fn(string $username): ?array{username: string}; null restores the real one
-     */
-    public static function setForumLookup(?callable $lookup): void
-    {
-        self::$forumLookup = $lookup;
-    }
-
-    /**
-     * The `user` row of a forum username, created (not saved) when the
-     * forum confirms the name exists. It holds no access of its own: that
-     * is the role given next. Shared with PitLoggers, so a pit
-     * volunteer is added under exactly the same rule as a counter.
-     *
-     * @throws \InvalidArgumentException when the forum does not know the username
-     */
-    public static function findOrCreateUser(string $username): User
-    {
-        $user = UserQuery::create()->findOneByUsername($username);
-        if ($user !== null) {
-            return $user;
-        }
-
-        $forumUser = self::lookupInForum($username);
-        if ($forumUser === null) {
-            throw new \InvalidArgumentException(
-                'O usuário "' . $username . '" não existe no fórum. Confira o nome e tente de novo.'
-            );
-        }
-
-        $user = new User();
-        // The forum's own spelling: it is what the session will report.
-        $user->setUsername((string) ($forumUser['username'] ?? $username));
-        return $user;
-    }
-
-    /** @return array<string, mixed>|null the forum's row for the user, null when there is none */
-    private static function lookupInForum(string $username): ?array
-    {
-        if (self::$forumLookup !== null) {
-            return (self::$forumLookup)($username);
-        }
-        return (new SessionStore())->lookupUserByUsername($username);
     }
 
     /** How many sources of the same prova the user is still linked to. */

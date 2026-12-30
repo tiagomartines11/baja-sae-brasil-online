@@ -50,7 +50,9 @@ final class ViewerContext
     }
 
     /**
-     * @param ?string $username  the forum user name ($user->data["username"])
+     * @param ?string $username  the name of the viewer's `user` row; null when
+     *                           they have none. Never the forum's name for
+     *                           them, which anybody can register once it is free
      * @param bool    $developer bootstrap.php's $_DEV_MODE
      */
     public static function authorized(EventStatus $event, ?string $username, bool $developer): self
@@ -76,8 +78,14 @@ final class ViewerContext
         if (!$this->eventHidesSpoilers() || $this->kind === self::PUBLIC) {
             return $this->eventHidesSpoilers();
         }
-        // The loose in_array() is what the judge page always did.
-        return !$this->developer && !in_array($this->username, $authorizedUsers);
+        return !$this->developer && !$this->isNamedIn($authorizedUsers);
+    }
+
+    /** Capital letters do not count, as on the forum: the config is typed by hand. */
+    private function isNamedIn(array $authorizedUsers): bool
+    {
+        $names = array_map(static fn(mixed $name): string => is_scalar($name) ? mb_strtolower((string) $name, 'UTF-8') : '', $authorizedUsers);
+        return (string) $this->username !== '' && in_array(mb_strtolower((string) $this->username, 'UTF-8'), $names, true);
     }
 
     /**

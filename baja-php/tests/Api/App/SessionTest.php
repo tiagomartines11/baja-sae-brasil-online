@@ -70,6 +70,33 @@ final class SessionTest extends AppHttpTestCase
     }
 
     /**
+     * SITUATION: juiz2 changes their name on the forum, and a volunteer takes
+     * the name "juiz2".
+     * EXPECTED: the judge has the same roles, under the name that our logs
+     * know. The volunteer is still somebody without a row or a role.
+     */
+    public function testRolesFollowTheAccountAndNotTheName(): void
+    {
+        [$judge, $volunteer] = [$this->forumUserId('juiz2'), $this->forumUserId(self::VOLUNTEER)];
+        $rename = fn(int $id, string $name): bool => $this->forumDb()->prepare('UPDATE phpbb_users SET username = ?, username_clean = ? WHERE user_id = ?')->execute([$name, $name, $id]);
+        $newcomer = new Browser();
+        try {
+            $rename($judge, 'juiz2renomeado');
+            $rename($volunteer, 'juiz2');
+            $this->logInToTheApp($this->browser, 'juiz2renomeado');
+            $this->logInToTheApp($newcomer, 'juiz2');
+            $this->assertSame(['juiz2', true, true], array_values(array_intersect_key($this->session($this->browser)['user'], ['username' => 0, 'has_account' => 0, 'has_roles' => 0])));
+            $theirs = $this->session($newcomer);
+            $this->assertSame(['juiz2', null, false, false], [$theirs['user']['username'], $theirs['user']['code'], $theirs['user']['has_account'], $theirs['user']['has_roles']]);
+            $this->assertSame([], $theirs['permissions']);
+        } finally {
+            $this->forumDb()->exec("DELETE FROM phpbb_sessions WHERE session_user_id IN ($judge, $volunteer)");
+            $rename($volunteer, self::VOLUNTEER);
+            $rename($judge, 'juiz2');
+        }
+    }
+
+    /**
      * Two judges and a volunteer use the app at the same time, behind the
      * same address, their requests mixed. Each must get only their own
      * answer. A shared cache or a variable left over from the previous

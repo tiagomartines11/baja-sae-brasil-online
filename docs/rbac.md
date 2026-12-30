@@ -477,7 +477,7 @@ the prova to be in the request's event, as before.
 |---|---|---|---|
 | `Certificado\Insercao\Acesso::exigir` (`certificados.php`, `certificados_lote.php`, `certificados_nome.php`, `certificados_busca.php`, `certificados_requerimentos.php`, `lotes.php`, `lote.php`) and `::permitido` | `hasPermission('certificados')` (global) | `certificados` (`Acesso::PERMISSAO`) | `Acesso::usuarioPode`: certificado.manage on every top-level program |
 | BAJAAPP-104's actions on those pages: `certificados_nome.php?requerimento=` (a name filled from a report), the CPF correction and "Baixar linhas com erro" on `certificados_lote.php`, the batch authors and corrections on `lote.php`, the closing of reports on `certificados_requerimentos.php`, revealing a masked document on `certificados_busca.php` | (written on develop after the switch-over began; never had their own check) | | the same `Acesso::exigir` at the top of each page, before any of them runs (`tests/certificado/acesso_paginas_test.php`) |
-| `Certificado\Requerimento\Destinatarios::usuariosComPermissao` (who gets the reports) | `certificados` or `admin` in the row | `certificados`, `admin` | `Acesso::usuarioPode`, per user |
+| `Certificado\Requerimento\Destinatarios::contasComPermissao` (who gets the reports) | `certificados` or `admin` in the row | `certificados`, `admin` | `Acesso::usuarioPode`, per user |
 
 **Queues**
 

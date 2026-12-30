@@ -71,6 +71,8 @@ $comPermissoes = static function (array $permissoes) use ($conexao) {
     $user->setUsername($username);
     $user->setPermissions($permissoes);
     $user->save();
+    // A row of no forum account may do nothing (docs/rbac.md): this one gets a made-up number.
+    $user->setForumUserId(800000 + (int) $user->getUserId())->save();
     // Start from no grants, then give what the migration gives for these codes.
     LegacyGrants::removeForUsers($conexao, $username);
     LegacyGrants::give($conexao, (int) $user->getUserId(), $permissoes);

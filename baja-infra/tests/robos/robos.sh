@@ -226,9 +226,10 @@ run() {
     [[ "$mode" == abertura ]] || HR_IN=yes
     # What the selection needs from the real HR is asked for before anybody signs up.
     [[ "$mode" != temporada ]] || season=(--temporada)
-    # All or nothing: when it refuses, there is no role to take back.
-    backstage preparar "--autor=$AUTHOR" "${season[@]}" < "$TMP/plan" > "$TMP/context" || { HR_IN=no; exit 1; }
+    # The forum first: a role is only given to somebody with an account.
     cat "$TMP/plan" "$TMP/password" | node_alone juntar.ts contas | forum criar > /dev/null
+    # All or nothing: when it refuses, there is no role to take back, and no use for the accounts.
+    backstage preparar "--autor=$AUTHOR" "${season[@]}" < "$TMP/plan" > "$TMP/context" || { HR_IN=no; forum apagar > /dev/null; exit 1; }
     cat "$TMP/plan" "$TMP/password" "$TMP/context" \
         | node_alone juntar.ts pedido "modo=$mode" "juntos=$TOGETHER" "minutos=$MINUTES" "alvo=http://$address" "dominio=$DOMAIN" "esquema=$scheme" > "$TMP/request"
 

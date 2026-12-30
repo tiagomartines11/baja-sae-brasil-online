@@ -1,10 +1,11 @@
 <?php
 namespace Baja\Juiz;
 
+use Baja\Auth\AccountRefused;
 use Baja\Auth\Csrf;
+use Baja\Auth\UserAccounts;
 use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
-use Baja\Model\User;
 use Baja\Model\UserQuery;
 use Baja\Model\UsernameTaken;
 use Baja\Session;
@@ -26,28 +27,18 @@ $provas = ProvaQuery::create()->filterByEventoId($evento)->find();
 
 $erro = null;
 if (@$_REQUEST['act'] == 'create') {
-    // The form's required attribute is client-side only. An empty username
-    // here would create a row that every anonymous visitor matches in
-    // Session::initSession, since the shim represents no-session as
-    // username => ''. Enforce it server-side too.
+    // The form's required attribute is client-side only.
     $novoUsername = trim((string) ($_POST['username'] ?? ''));
     if ($novoUsername === '') {
         header("Location: admin_users.php");
         exit();
     }
 
-    $user = UserQuery::create()->findOneByUsername($novoUsername);
-    if (!$user) {
-        $user = new User();
-        $user->setUsername($novoUsername);
-        try {
-            $user->save();
-        } catch (UsernameTaken $nomeEmUso) {
-            $erro = $nomeEmUso->getMessage();
-        }
-    }
-    if ($erro === null) {
+    try {
+        $user = UserAccounts::forRequest()->rowNamed($novoUsername);
         header("Location: admin_usuario.php?id=" . $user->getUserId()); exit;
+    } catch (AccountRefused|UsernameTaken $recusado) {
+        $erro = $recusado->getMessage();
     }
 }
 

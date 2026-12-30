@@ -103,8 +103,10 @@ abstract class Comando
     /** Who is running it: somebody at the server's terminal has no session, so they say it, and it is recorded. */
     protected function autor(string $usuario): User
     {
-        return UserQuery::create()->findOneByUsername($usuario)
+        $user = UserQuery::create()->findOneByUsername($usuario)
             ?? throw new Recusado(Recusado::SEM_PERMISSAO, 'O usuário de --autor não existe na área de juízes.');
+        return $user->isTied() ? $user
+            : throw new Recusado(Recusado::SEM_PERMISSAO, 'O usuário de --autor não está ligado a uma conta do fórum (scripts/vincular-contas.php).');
     }
 
     protected function exigir(bool $pode): void

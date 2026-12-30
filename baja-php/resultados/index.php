@@ -3,6 +3,7 @@ use Baja\Model\EventoQuery;
 use Baja\Model\ResultadoQuery;
 use Baja\Results\EventStatus;
 use Baja\Results\ResultsConfig;
+use Baja\Session;
 use Baja\Site\CachePolicy;
 use Baja\Site\ResultsInTheApp;
 use Baja\Site\Template;
@@ -20,10 +21,11 @@ CachePolicy::send($evento);
 
 if (CachePolicy::hasSession()) {
     $opensSomething = false;
+    $username = Session::getCurrentUserOrNull()?->getUsername();
     foreach (ResultadoQuery::create()->findByEventoId($evento->getEventoId()) as $resultado) {
         $config = ResultsConfig::fromColunas($resultado->getColunas());
-        // $user and $_DEV_MODE: src/bootstrap.php.
-        if (ResultsInTheApp::oldPageShowsMore(EventStatus::of($evento), $config, $user->data['username'] ?? null, $_DEV_MODE)) {
+        // $_DEV_MODE: src/bootstrap.php.
+        if (ResultsInTheApp::oldPageShowsMore(EventStatus::of($evento), $config, $username, $_DEV_MODE)) {
             $opensSomething = true;
             break;
         }

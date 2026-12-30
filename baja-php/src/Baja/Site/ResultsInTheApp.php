@@ -48,7 +48,7 @@ final class ResultsInTheApp
      * event is hiding something in this resultado, and not from them. The
      * app shows everybody the public's view.
      *
-     * @param ?string $username the forum user name
+     * @param ?string $username the name of their `user` row (ViewerContext::authorized)
      * @param bool $developer bootstrap.php's $_DEV_MODE
      */
     public static function oldPageShowsMore(EventStatus $event, ResultsConfig $config, ?string $username, bool $developer): bool

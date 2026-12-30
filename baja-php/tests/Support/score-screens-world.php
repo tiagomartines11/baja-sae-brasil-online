@@ -73,7 +73,7 @@ for ($number = 1; $number <= LOGINS; $number++) {
     $id = (string)(FIRST_FORUM_ID + $number);
     $copy('phpbb_users', ['user_id' => $id, 'username' => "'notas$number'", 'username_clean' => "'notas$number'", 'user_email' => "'notas$number@example.org'"], "user_id = $model");
     $copy('phpbb_user_group', ['user_id' => $id], "user_id = $model");
-    $world->execute("INSERT INTO user (username, permissions) VALUES (?, '')", ["notas$number"]);
+    $world->execute("INSERT INTO user (username, permissions, forum_user_id) VALUES (?, '', ?)", ["notas$number", $id]);
 }
 $world->execute(
     "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)

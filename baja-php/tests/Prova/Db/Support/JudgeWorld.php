@@ -90,7 +90,7 @@ final class JudgeWorld
             'min_max' => ['V' => '$VOLTAS'],
             'pontos' => ['LAPPTS' => "\$DESCLAS=='SIM' ? 0 : (400 * \$VOLTAS / \$Vmax)"],
         ]);
-        $this->execute("INSERT INTO user (username, permissions) VALUES (?, ''), (?, '')", [$this->judge, $this->otherJudge]);
+        $this->execute("INSERT INTO user (username, permissions, forum_user_id) VALUES (?, '', 799004), (?, '', 799005)", [$this->judge, $this->otherJudge]);
         foreach (['NOR', 'ROL', 'LAP'] as $prova) {
             $this->letJudgeScore($prova);
         }

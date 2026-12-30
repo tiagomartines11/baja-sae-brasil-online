@@ -60,7 +60,8 @@ $motivos === [] || $sair("OS ROBÔS NÃO RODAM AQUI:\n- " . implode("\n- ", $mot
 $s = Servicos::daAplicacao();
 $autor = static function () use ($argv, $sair): User {
     $nome = preg_match('/^--autor=(.+)$/', $argv[2] ?? '', $p) === 1 ? $p[1] : $sair('Falta --autor=<seu usuário na área de juízes>: o papel dos robôs do RH é dado em seu nome.', 2);
-    return UserQuery::create()->findOneByUsername($nome) ?? $sair('O usuário de --autor não existe na área de juízes.', 2);
+    $user = UserQuery::create()->findOneByUsername($nome) ?? $sair('O usuário de --autor não existe na área de juízes.', 2);
+    return $user->isTied() ? $user : $sair('O usuário de --autor não está ligado a uma conta do fórum (scripts/vincular-contas.php).', 2);
 };
 // Whoever started this closes its input to say "enough"; the same happens if that program dies.
 $chega = static function (): bool {

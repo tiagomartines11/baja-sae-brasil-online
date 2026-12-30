@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Fila\QueueSettings;
 use Baja\Model\Base\UserQuery as BaseUserQuery;
 use Propel\Runtime\Connection\ConnectionInterface;
 
@@ -18,8 +19,27 @@ use Propel\Runtime\Connection\ConnectionInterface;
 class UserQuery extends BaseUserQuery
 {
     /**
-     * The user with exactly this name. Capital letters do not count, accents
-     * do, as in the forum, where the names come from.
+     * phpBB's number for "nobody is logged in" (Anonymous); 0 is how our own
+     * code says the same.
+     */
+    private const FORUM_ANONYMOUS = 1;
+
+    /**
+     * The row of a forum account, by the account's number: THE way to find who
+     * is logged in. The number never changes and is never given to somebody
+     * else; a name can change hands, so it does not say who a person is
+     * (docs/rbac.md, "Whose row is it").
+     */
+    public function findOneByForumAccount(?int $number, ?ConnectionInterface $con = null): ?User
+    {
+        return $number === null || $number <= self::FORUM_ANONYMOUS ? null : $this->filterByForumUserId($number)->findOne($con);
+    }
+
+    /**
+     * The user with exactly this name, for a name that was typed or stored.
+     * Never for the name of a forum session: see findOneByForumAccount().
+     * Capital letters do not count, accents do, as in the forum, where the
+     * names come from.
      *
      * The column's collation is looser than that (it ignores accents), so
      * the row the database finds is compared again here. The other methods
@@ -30,7 +50,8 @@ class UserQuery extends BaseUserQuery
      */
     public function findOneByUsername(?string $username, ?ConnectionInterface $con = null): ?User
     {
-        if ($username === null || $username === '') {
+        // MySQL answers with an error, not with "nobody", for letters that the column cannot hold.
+        if ($username === null || $username === '' || !QueueSettings::fitsColumn($username)) {
             return null;
         }
         $user = $this->filterByUsername($username)->findOne($con);

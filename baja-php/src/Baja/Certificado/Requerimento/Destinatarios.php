@@ -96,29 +96,27 @@ final class Destinatarios
     }
 
     /**
-     * The usernames that hold the permission.
+     * The forum accounts of the users that hold the permission.
      *
      * A full scan of `user`, which is a staff table with tens of rows.
      * Acesso::usuarioPode() rather than a query of its own: it is the same
      * rule the pages use to decide access, and a report going to somebody
      * who cannot open the page it links to would be its own bug.
      *
-     * @return array<int, string>
+     * @return array<string, int> phpbb_users.user_id by our username
      */
-    public static function usuariosComPermissao(): array
+    public static function contasComPermissao(): array
     {
-        $usernames = [];
+        $contas = [];
 
         foreach (UserQuery::create()->find() as $usuario) {
+            // It says no for a row that belongs to no forum account.
             if (Acesso::usuarioPode($usuario)) {
-                $username = trim((string) $usuario->getUsername());
-                if ($username !== '') {
-                    $usernames[] = $username;
-                }
+                $contas[(string) $usuario->getUsername()] = (int) $usuario->getForumUserId();
             }
         }
 
-        return $usernames;
+        return $contas;
     }
 
     /**
@@ -142,13 +140,7 @@ final class Destinatarios
     /** @return array<int, string> */
     private static function daEquipe(): array
     {
-        $usernames = self::usuariosComPermissao();
-
-        if ($usernames === []) {
-            return [];
-        }
-
-        return array_values((new PhpbbEmails())->porUsername($usernames));
+        return array_values((new PhpbbEmails())->porConta(array_values(self::contasComPermissao())));
     }
 
     /** @return array<int, string> */
