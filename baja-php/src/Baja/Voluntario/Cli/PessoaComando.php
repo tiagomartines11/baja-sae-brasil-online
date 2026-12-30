@@ -29,7 +29,12 @@ abstract class PessoaComando extends Comando
 
     protected function perguntarQuem(): int
     {
-        return $this->procurar(trim(($this->perguntar)('CPF, e-mail ou código da pessoa: ')));
+        return $this->procurar($this->perguntar('CPF, e-mail ou código da pessoa: '));
+    }
+
+    protected function perguntar(string $pergunta): string
+    {
+        return trim(($this->perguntar)($pergunta));
     }
 
     /** Enough to see that it is the right person, and no more: it may be copied to a ticket. */

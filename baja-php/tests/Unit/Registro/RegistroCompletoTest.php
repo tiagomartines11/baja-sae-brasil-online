@@ -36,6 +36,8 @@ final class RegistroCompletoTest extends TestCase
         // Where the person came from never changes; the account has its own history; "unida_a" is the action pessoa.unir.
         'pessoa' => ['codigo', 'forum_user_id', 'user_id', 'unida_a_id', 'origem', 'chave_importacao'],
         'pessoa_documento' => ['cpf_cifrado', 'origem'], // The CPF is compared by its fingerprint.
+        'pessoa_email' => ['trazido_por_conta'], // Which account it came with. The address itself is compared.
+        'voluntario_atividade_lider' => ['grant_id'], // user_role has who gave the role, and when.
         'pessoa_vinculo' => ['origem'],
         'pessoa_foto' => ['armazem', 'bytes', 'enviada_em'], // A new photo has a new code.
         'voluntario_sigilosa_guardada' => ['texto_id'],

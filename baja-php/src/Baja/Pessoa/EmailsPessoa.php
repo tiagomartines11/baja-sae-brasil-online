@@ -119,8 +119,8 @@ final class EmailsPessoa
                 [Links::marca($segredo), $this->agora(), ...$registros]
             ) ?? throw new Recusado(Recusado::LINK_INVALIDO, 'Este link não vale mais, ou é de outra conta do fórum. Peça outro no seu perfil.');
             $outras = array_diff($this->pessoas->porEmail($pendente['email']), $registros);
-            $this->registro->pessoa($registros[0], Quem::pessoa(), function () use ($registros, $pendente): void {
-                $this->pessoas->adicionarEmail($registros[0], $pendente['email']);
+            $this->registro->pessoa($registros[0], Quem::pessoa(), function () use ($registros, $pendente, $conta): void {
+                $this->pessoas->adicionarEmail($registros[0], $pendente['email'], $conta->id);
                 $this->banco->executar('UPDATE pessoa_email SET confirmado_em = COALESCE(confirmado_em, ?) WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $pendente['email'], ...$registros]);
             });
             foreach ($outras as $outra) {

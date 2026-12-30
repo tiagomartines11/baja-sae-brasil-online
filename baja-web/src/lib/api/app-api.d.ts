@@ -1713,7 +1713,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/manage/volunteers/registration/find-account": {
+    "/api/app/manage/volunteers/registration/correct-email": {
         parameters: {
             query?: never;
             header?: never;
@@ -1722,42 +1722,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The forum account with this username, before connecting it */
-        post: operations["findForumAccount"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/manage/volunteers/registration/connect-account": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Connects a forum account to this person */
-        post: operations["connectForumAccount"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/manage/volunteers/registration/disconnect-account": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Takes the forum account away from this person */
-        post: operations["disconnectForumAccount"];
+        /** Puts another address in the place of the one on file, and sends it the link that connects their forum account */
+        post: operations["correctPersonEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11614,7 +11580,7 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
-    findForumAccount: {
+    correctPersonEmail: {
         parameters: {
             query: {
                 /** @description programa.programa_id */
@@ -11632,100 +11598,22 @@ export interface operations {
                 "application/json": {
                     /** @description The registration */
                     id: number;
-                    username: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Its address is not shown */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        username: string;
-                        /** @description 2019-03-08 */
-                        created_on: string | null;
-                        /** @description Its address is one of this person's */
-                        has_known_email: boolean;
-                        /** @description It is already somebody's */
-                        is_taken: boolean;
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    connectForumAccount: {
-        parameters: {
-            query: {
-                /** @description programa.programa_id */
-                prog: components["parameters"]["Programa"];
-            };
-            header: {
-                /** @description csrf_token of the last GET /api/app/session */
-                "X-CSRF-Token": components["parameters"]["CsrfToken"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description The registration */
-                    id: number;
-                    username: string;
+                    email: string;
+                    /** @description Only HR reads it */
                     reason: string;
                 };
             };
         };
         responses: {
-            /** @description The person gets an e-mail */
+            /** @description Only for somebody with no forum account, and at most 3 times in 24 hours. The address that was there gets a message, which does not say the new one */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        username: string;
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    disconnectForumAccount: {
-        parameters: {
-            query: {
-                /** @description programa.programa_id */
-                prog: components["parameters"]["Programa"];
-            };
-            header: {
-                /** @description csrf_token of the last GET /api/app/session */
-                "X-CSRF-Token": components["parameters"]["CsrfToken"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description The registration */
-                    id: number;
-                    reason: string;
-                };
-            };
-        };
-        responses: {
-            /** @description It does not connect by itself again */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        username: null;
+                        /** @constant */
+                        corrected: true;
                     };
                 };
             };
@@ -14735,8 +14623,10 @@ export interface operations {
                 "application/json": {
                     round: number;
                     person: number;
-                    /** @description Only when the address was typed wrong, and nobody used the record yet */
+                    /** @description Only when the address was typed wrong. With the rules of registration/correct-email */
                     email?: string;
+                    /** @description Required with email. Only HR reads it */
+                    reason?: string;
                 };
             };
         };

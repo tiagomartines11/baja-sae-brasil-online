@@ -102,7 +102,7 @@ and [who came](#who-came-day-by-day), when HR asks for it after the round.
 | `voluntario.manage` | seeing and preparing the volunteers of a program or event, imports. It includes `voluntario.read` | platform_admin, program_manager, volunteer_manager, volunteer_hr |
 | `voluntario.read` | [seeing HR's pages, and changing nothing](#who-only-reads) | volunteer_reader, and everybody with `voluntario.manage` |
 | `voluntario.demand` | how many people an activity needs, and who is counted there | platform_admin, program_manager, volunteer_manager, volunteer_hr, and activity_leader on one activity and those below it |
-| `voluntario.approve` | the decisions: registrations, relations with teams, candidates, two records of one person, which forum account is whose, publishing a result | platform_admin, volunteer_hr |
+| `voluntario.approve` | the decisions: registrations, relations with teams, candidates, two records of one person, the e-mail of somebody with no forum account, publishing a result | platform_admin, volunteer_hr |
 | `voluntario.include_late` | [give a place to somebody who never signed up](#somebody-who-never-signed-up), together with `voluntario.manage` | platform_admin, volunteer_late_includer |
 | `voluntario.read_cpf` | one person's full CPF | platform_admin, volunteer_cpf_reader |
 | `voluntario.read_kitchen` | [the caterer's list](#the-kitchen): every food restriction with its number for each day, without people's names | platform_admin, volunteer_kitchen_reader |
@@ -611,7 +611,23 @@ written down in `pessoa_conta_mudanca`:
 | by itself | the forum made the account confirm its address, the account is not from before `contas_confirmadas_desde`, and exactly one person without an account has the same address, letter by letter |
 | a one-time link | they ask for it. It goes to the address on file, never to a new one |
 | "I am new" | a new person. If the name or the address looks like somebody's, HR gets the pair in `pessoa_duplicata` |
-| HR, by hand | with a reason, and `voluntario.approve`. Connecting and disconnecting delete the diet the person had kept for the next event, so that a mistake shows it to nobody |
+
+**HR connects no account, and takes none away.** Whoever has the account reads
+and changes that person's data, so the person does it, with a link sent to an
+address on file. For somebody the link does not reach, there are two ways:
+
+- **The address on file is old.** "Corrigir o e-mail", on the person's page,
+  puts another one in its place and sends it the link. It is for whoever has
+  `voluntario.approve`, asks for a reason, and works only while the person has no
+  account, at most 3 times in 24 hours. The old address gets the message
+  `email_corrigido`, which does not say the new one. Each correction is a row of
+  `pessoa_email_correcao`. Including somebody without a sign-up corrects a wrong
+  address with the same rules.
+- **The account is on the wrong person's record.** A platform administrator
+  [takes it off](#an-account-on-the-wrong-record), on the server.
+
+**At most 3 links in 24 hours** for one person, when somebody asks for them on the
+page. A new link cancels the ones before. The page always gives the same answer.
 
 **Nobody new before the program is ready.** While it has no `"cadastro"` in its
 JSON file, "I am new" is refused, and the pages say that registration has not
@@ -1353,7 +1369,7 @@ one and when, and never which.
 
 ## E-mails
 
-There are eleven, and their texts are in the JSON file:
+There are twelve, and their texts are in the JSON file:
 
 | Text | When it goes |
 |---|---|
@@ -1364,6 +1380,7 @@ There are eleven, and their texts are in the JSON file:
 | `inscricao_recebida` | they signed up |
 | `lembrete` | an item is due soon |
 | `confirmar_email` | they want to add another address to their profile. It may reach a stranger, so it cannot have a name. Without this text that one thing is not possible, and everything else works |
+| `email_corrigido` | to the address that was on a record, when HR corrected it. It may be a stranger's, so it has no name and does not say the new address. Without this text no address can be corrected, and everything else works |
 | `resultado_selecionado` | the person has a place |
 | `resultado_publicado` | the result is out, for everybody else in the round |
 | `alocacao` | HR sent them their activities, or sent them again |
@@ -1515,7 +1532,7 @@ Every change leaves who, when and what. Where, depends on what changed.
 | registration, and its approval | `voluntario_cadastro_mudanca` |
 | the state of a candidacy | `voluntario_candidatura_mudanca` |
 | what they did at each event | `voluntario_historico` |
-| the forum account, the name, a photo HR removed | `pessoa_conta_mudanca`, `pessoa_nome_mudanca`, `pessoa_foto_remocao` |
+| the forum account, an address HR corrected, the name, a photo HR removed | `pessoa_conta_mudanca`, `pessoa_email_correcao`, `pessoa_nome_mudanca`, `pessoa_foto_remocao` |
 | ties to teams, and what HR decided | `pessoa_relacao_equipe`, `pessoa_relacao_avaliacao` |
 | who read a CPF or a sensitive answer | `pessoa_acesso_restrito` |
 | texts, and who accepted them | `voluntario_texto`, `voluntario_aceite` |
@@ -1985,6 +2002,36 @@ it. Joining moves nothing, so each record has again what was its own. What does
 not come back by itself: a withdrawn sign-up, a deleted CPF, and a forum
 account that was let go (the person asks for a link on the sign-up page).
 Anything written after the join stays on the record that stayed.
+
+## An account on the wrong record
+
+Somebody else's forum account is connected to a person's record. A platform
+administrator takes it off:
+
+```
+docker compose exec baja-app php scripts/pessoa-soltar-conta.php --autor=<your username>
+```
+
+It asks who on the terminal (CPF, e-mail or code of the **record**), and why. It
+only shows what would change. `--gravar` does it, all or nothing:
+
+- the account is off, and neither an equal address nor a link connects it to this
+  record again;
+- the addresses it brought are gone, and the one from before it is the main one
+  again;
+- the roles its login got through this person end, as leader of an activity or
+  for a place, and the command lists them. A role from anywhere else stays;
+- food and other sensitive answers are deleted, also what was kept for the next
+  event.
+
+**Then check the record with the right person:** name, phone, CPF, photo,
+education, teams, history and sign-ups. The other account may have changed them,
+and nobody can tell from here. They connect their own account with the link of
+"Já fui voluntário". If the command says that no address is left, HR writes one in
+"Corrigir o e-mail".
+
+An address saved before migration `PropelMigration_1798775000` counts as brought
+by the account when it was saved after the account connected.
 
 ## Giving a person a copy of their data
 
@@ -2735,7 +2782,7 @@ needs `voluntario.read` ([who only reads](#who-only-reads)), preparing needs
 | suggested promotions | `analiseCadastros->promocoesSugeridas`, `promover` |
 | the standing in force today | `analiseCadastros->situacao($pessoaId, $programa, $user)`. The reason: `ficha->lerMotivoDaSituacao` |
 | from the people of a list to their registrations | `analiseCadastros->cadastrosDe($pessoaIds, $programa, $user)` |
-| connect a forum account by hand, or take it away | `contas->conectar`, `desconectar` |
+| the address on file is old, and there is no account | `correcaoEmail->corrigir($pessoaId, $email, $motivo, $user, $programa)`. No service connects an account for HR |
 | two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar` |
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
@@ -2874,8 +2921,9 @@ the same for everybody it is sent to. `versoes()` has the message of each versio
 
    With `avisar: true` they are also told what they will do. A message to them goes in
    `mensagens: [0 => '...']`, because somebody new has no number yet.
-3. **`reenviarLink($candidaturaId, $user, $email)`** sends another link. The e-mail
-   is only for one typed wrong, while nobody used that record.
+3. **`reenviarLink($candidaturaId, $user, $email, $motivo)`** sends another link. The
+   e-mail is only for one typed wrong. It corrects the record, with the rules of
+   `correcaoEmail->corrigir`.
 
 `RespostasInvalidas` has the wrong fields, all together: `nome`, `telefone`,
 `email`, `cpf`, `tem_vinculo` and `texto`. Never put what was typed in an address.

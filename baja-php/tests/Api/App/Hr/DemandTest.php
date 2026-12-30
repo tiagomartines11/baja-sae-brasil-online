@@ -333,7 +333,7 @@ final class DemandTest extends HrApiTestCase
         $hr = $this->hr();
         $bia = $this->waiting('Bia Teste');
         $this->manage($hr, 'registration/approve', ['id' => $bia, 'seen' => $this->seen($hr, $bia), 'rank_id' => $this->rank('assessor'), 'without_cpf' => false]);
-        $this->assertSame(200, $this->manage($hr, 'registration/disconnect-account', ['id' => $bia, 'reason' => 'Era de outra pessoa.'])->status);
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = NULL WHERE pessoa_id = ?', [$this->personOf($bia)]);
         $where = ['round' => $this->rodada, 'activity' => $this->activity('final')];
         $of = fn(Answer $a): array => array_column($a->body['activities'], 'leaders', 'id')[$this->activity('final')];
         [$leader] = $of($this->manage($hr, 'round/leaders/appoint', $where + ['person' => $this->personOf($bia)]));

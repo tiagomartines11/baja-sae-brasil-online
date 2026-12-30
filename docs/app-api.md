@@ -254,7 +254,7 @@ account may call them; none needs a permission.
 | `POST registration/check-identity` | `manage` | a document was compared with the record |
 | `POST registration/check-name` | `approve` | the name changed after the identity check: does the check still hold? |
 | `POST registration/mistake-is-right` | `manage` | the person says a line of the history is wrong, and it is right |
-| `POST registration/find-account`, `connect-account`, `disconnect-account` | `approve` | the person's forum account: whoever has it reads their "Meu perfil" |
+| `POST registration/correct-email` | `approve` | the address on file is old: the new one gets the link that connects the person's forum account. HR itself connects no account |
 | `POST registration/read-cpf` | `read_cpf` | the full CPF |
 | `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
 | `POST relations/clear`, `registration/evaluate-relation`; `GET relations/activities` | `approve` | what HR decides about a relation with a team |

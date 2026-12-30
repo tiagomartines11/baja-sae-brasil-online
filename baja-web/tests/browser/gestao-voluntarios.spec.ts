@@ -296,26 +296,34 @@ test('a colleague settles what was to check meanwhile: nothing in the box jumps'
 	await expect(decision(page).getByText('Quem decide é o RH de voluntários.')).toBeVisible();
 });
 
-test('changing the forum account of a person', async ({ page }, info) => {
-	await openAs(page, accountOf('rh', info), record(info));
-	await page.getByRole('button', { name: 'Desligar a conta do fórum' }).click();
+/*
+ * Otto's address is from an old spreadsheet, and he has no forum account here.
+ * HR writes the one he uses now. Of Fabi, who has an account, the address is
+ * the forum's: there is nothing to press.
+ */
+test('correcting the address of somebody with no forum account', async ({ page }, info) => {
+	const device = info.project.name;
+	await openAs(page, accountOf('rh', info), LIST);
+	await openRecord(page, `Otto Antigo de ${device}`);
+	await expect(page.getByText(`antigo-${device}@exemplo.invalid`)).toBeVisible();
+	await page.getByRole('button', { name: 'Corrigir o e-mail' }).click();
 	const dialog = page.getByRole('dialog');
-	await expect(dialog).toContainText(accountOf('ficha', info));
-	await dialog.getByLabel(/^Motivo/).fill('Perdeu a senha e o e-mail antigos');
-	await dialog.getByRole('button', { name: 'Desligar' }).click();
+	await expect(dialog).toContainText('sem dizer qual é o novo');
+	await dialog.getByLabel('E-mail novo').fill('otto@');
+	await dialog.getByRole('button', { name: 'Corrigir' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Escreva o motivo.');
+	await dialog.getByLabel(/^Motivo/).fill('Pediu por telefone');
+	await dialog.getByRole('button', { name: 'Corrigir' }).click();
+	await expect(dialog.getByRole('alert')).toContainText('e-mail');
+	await dialog.getByLabel('E-mail novo').fill(`otto-${device}@exemplo.invalid`);
+	await dialog.getByRole('button', { name: 'Corrigir' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByText(`otto-${device}@exemplo.invalid`)).toBeVisible();
+	await expect(page.getByText(`antigo-${device}@exemplo.invalid`)).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Ligar uma conta do fórum' }).click();
-	const username = dialog.getByLabel('Nome de usuário no fórum');
-	await username.fill('ninguem-com-este-nome');
-	await dialog.getByRole('button', { name: 'Procurar' }).click();
-	await expect(dialog.getByRole('status')).toHaveText('Nenhuma conta ativa do fórum tem este nome de usuário.');
-	await username.fill(accountOf('contanova', info));
-	await dialog.getByRole('button', { name: 'Procurar' }).click();
-	await expect(dialog.getByRole('status')).toContainText('tenha certeza de que é da mesma pessoa');
-	await dialog.getByLabel(/^Motivo/).fill('Conta nova da mesma pessoa');
-	await dialog.getByRole('button', { name: 'Ligar esta conta' }).click();
-	await expect(page.getByText(accountOf('contanova', info), { exact: true }).first()).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Desligar a conta do fórum' })).toBeVisible();
+	await page.goto(record(info));
+	await expect(page.getByRole('button', { name: 'Ver o CPF completo' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Corrigir o e-mail' })).toHaveCount(0);
 });
 
 test('a manager sees the registrations and has no button to decide', async ({ page }, info) => {

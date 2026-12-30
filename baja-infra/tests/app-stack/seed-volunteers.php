@@ -428,7 +428,8 @@ foreach (['celular', 'computador'] as $device) {
     // At the event's desk, where somebody who never signed up may get a place.
     $staff($u('balcao'), PROGRAM, 'volunteer_hr', 'volunteer_late_includer');
     $onFile("Ugo Avulso $device", "avulso-$device@exemplo.invalid");
-    $account($u('contanova'));
+    // His address is old, and he has no forum account here.
+    $onFile("Otto Antigo de $device", "antigo-$device@exemplo.invalid");
     $waiting = static function (string $who, string $name, array $change = []) use ($register, $newcomer, $u, $device, $fakeCpf, &$told): int {
         $cpf = $fakeCpf();
         $register($person = $newcomer($u($who), "$name de $device"), $change + ['cpf' => $cpf]);

@@ -6,7 +6,6 @@ namespace Baja\Api\App\Hr;
 use Baja\Api\App\ApiError;
 use Baja\Api\App\Request;
 use Baja\Api\App\Volunteer\VolunteerArea;
-use Baja\Auth\PhpbbUsernames;
 use Baja\Model\User;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Permission\Permission;
@@ -37,8 +36,7 @@ final class HrArea
 {
     private static ?self $forTests = null;
 
-    /** @param \Closure(string): ?int $accountNamed the number of the forum account with this username */
-    public function __construct(public readonly Servicos $services, public readonly \Closure $accountNamed)
+    public function __construct(public readonly Servicos $services)
     {
     }
 
@@ -65,7 +63,7 @@ final class HrArea
     {
         return static function (Request $request) use ($handler): array {
             try {
-                return $handler(self::$forTests ?? new self(Servicos::daAplicacao(), (new PhpbbUsernames())->idOf(...)), $request);
+                return $handler(self::$forTests ?? new self(Servicos::daAplicacao()), $request);
             } catch (Recusado $refused) {
                 throw match ($refused->motivo) {
                     // "Not yours" and "does not exist" are one answer.

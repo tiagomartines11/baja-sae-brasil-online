@@ -156,7 +156,7 @@ export const signsLine = (signs: string[]) => signs.map((sign) => SIGN[sign] ?? 
 
 /** The e-mails, by the code of their text. */
 export const EMAIL: Record<string, string> = {
-	convite: 'Convite', link_conta: 'Link para entrar', conta_ligada: 'Conta ligada ao cadastro', cadastro_novidade: 'Novidade no cadastro',
+	convite: 'Convite', link_conta: 'Link para entrar', conta_ligada: 'Conta ligada ao cadastro', email_corrigido: 'E-mail do cadastro mudado', cadastro_novidade: 'Novidade no cadastro',
 	inscricao_recebida: 'Inscrição recebida', lembrete: 'Lembrete'
 };
 

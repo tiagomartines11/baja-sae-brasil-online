@@ -50,8 +50,14 @@ final class Mensagens
     {
         $registros = $this->pessoas->registros((int) $linha['pessoa_id']);
         $pessoaId = $registros[0];
+        $modelo = $this->banco->linha('SELECT codigo, programa_id FROM voluntario_email_modelo WHERE modelo_id = ?', [$linha['modelo_id']]);
         // The address must still be this person's: two records joined by mistake may have been separated since.
         $email = match (true) {
+            // It was this person's until HR corrected it, and the message is about that. The queue's key says which correction.
+            $modelo['codigo'] === Modelos::EMAIL_CORRIGIDO => $this->banco->linha(
+                'SELECT NULL AS email_id, email_antigo AS email FROM pessoa_email_correcao WHERE correcao_id = ? AND email_antigo IS NOT NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')',
+                [(int) substr($linha['chave'], strlen(Modelos::EMAIL_CORRIGIDO . ':')), ...$registros]
+            ),
             $linha['pendente_id'] !== null => $this->banco->linha(
                 'SELECT NULL AS email_id, email FROM pessoa_email_pendente WHERE pendente_id = ? AND (expira_em IS NULL OR expira_em > ?) AND pessoa_id IN (' . Banco::marcas($registros) . ')',
                 [$linha['pendente_id'], $this->relogio->now()->format('Y-m-d H:i:s'), ...$registros]
@@ -62,7 +68,6 @@ final class Mensagens
         if ($email === null) {
             return 'sem_endereco';
         }
-        $modelo = $this->banco->linha('SELECT codigo, programa_id FROM voluntario_email_modelo WHERE modelo_id = ?', [$linha['modelo_id']]);
         $campanha = $linha['campanha_id'] === null ? null : $this->banco->linha('SELECT * FROM voluntario_campanha WHERE campanha_id = ?', [$linha['campanha_id']]);
         if (!Permitidos::pode($email['email'])) {
             return self::NAO_PERMITIDO; // Before the link: a blocked message leaves none behind.
@@ -95,9 +100,13 @@ final class Mensagens
                 if ($this->pessoas->contaForum($pessoaId) !== null) {
                     return 'ja_tem_conta';
                 }
+                $this->links->cancelarDe($registros, Links::CONTA); // Only the newest one works.
                 $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::CONTA, $linha['campanha_id'] === null ? null : (int) $linha['campanha_id']);
                 $linkId = $link['link_id'];
                 $valores = ['link' => self::comSegredo(self::PAGINA_ENTRAR, $link['segredo']), 'validade' => $link['expira_em']->format('d/m/Y H:i')];
+                break;
+            case Modelos::EMAIL_CORRIGIDO:
+                $valores = ['contato' => $remetente['responder_a']];
                 break;
             case Modelos::CONFIRMAR_EMAIL:
                 $link = EmailsPessoa::criarLink($this->banco, $this->relogio->now(), (int) $linha['pendente_id']);

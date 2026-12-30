@@ -9,12 +9,10 @@ use Baja\Api\App\Endpoint;
 use Baja\Api\App\Place;
 use Baja\Api\App\Request;
 use Baja\Api\App\StricterLimit;
-use Baja\Pessoa\Banco;
-use Baja\Pessoa\ContaForum;
 use Baja\Pessoa\MesmaPessoa;
-use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Permission\Permission;
+use Baja\Voluntario\Formulario\RespostasInvalidas;
 
 /**
  * What HR does on a person's record, besides deciding about the registration.
@@ -28,13 +26,12 @@ use Baja\Rbac\Permission\Permission;
  *     POST check-name             the name changed after that: does the check still hold?
  *     POST remove-photo           the photo is not suitable. The person reads why, and sends another
  *     POST mistake-is-right       they said something in their history is wrong, and it is right
- *     POST find-account           is there a forum account with this username?
- *     POST connect-account
- *     POST disconnect-account
+ *     POST correct-email          the address on file is old: another one takes its place, and gets the link
  *
- * THE ACCOUNT IS FOR WHO APPROVES (voluntario.approve), also to look for one:
- * whoever has the account reads that person's "Meu perfil". The service also
- * deletes the diet they had kept, in case it is the wrong account. Checking the
+ * NO FORUM ACCOUNT IS CONNECTED OR DISCONNECTED HERE. Whoever has the account
+ * reads that person's "Meu perfil", so the person does it, with a link sent to
+ * an address on file. Correcting that address is for who approves
+ * (voluntario.approve), and only while there is no account. Checking the
  * identity gives nobody anything, so voluntario.manage does.
  *
  * READING IS A POST TOO. The first three write down who read what and why
@@ -66,9 +63,7 @@ final class PersonEndpoints
             $one('check-name', Permission::VOLUNTARIO_APPROVE, self::checkName(...)),
             $one('remove-photo', Permission::VOLUNTARIO_APPROVE, self::removePhoto(...)),
             $one('mistake-is-right', Permission::VOLUNTARIO_MANAGE, self::mistakeIsRight(...)),
-            $one('find-account', Permission::VOLUNTARIO_APPROVE, self::findAccount(...)),
-            $one('connect-account', Permission::VOLUNTARIO_APPROVE, self::connectAccount(...)),
-            $one('disconnect-account', Permission::VOLUNTARIO_APPROVE, self::disconnectAccount(...)),
+            $one('correct-email', Permission::VOLUNTARIO_APPROVE, self::correctEmail(...)),
         ];
     }
 
@@ -195,44 +190,16 @@ final class PersonEndpoints
         return ['answered' => true];
     }
 
-    // ---- The forum account -------------------------------------------------
-
-    /** Before connecting: is this the account HR means? The account's address is not shown, only whether we know it. */
-    private static function findAccount(HrArea $area, Request $request): array
-    {
-        $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
-        $account = self::accountNamed($area, $request);
-        $ours = $area->services->banco->coluna(
-            'SELECT email FROM pessoa_email WHERE pessoa_id IN (' . Banco::marcas($records = $area->services->pessoas->registros($registration['person'])) . ')',
-            $records
-        );
-        return [
-            'username' => $account->usuario, 'created_on' => $account->criadaEm,
-            'has_known_email' => in_array(Pessoas::email($account->email), $ours, true),
-            'is_taken' => $area->services->pessoas->porConta($account->id) !== null,
-        ];
-    }
-
-    private static function connectAccount(HrArea $area, Request $request): array
+    /** The address on file is old, or was typed wrong. The old one gets a message, and the new one a link. */
+    private static function correctEmail(HrArea $area, Request $request): array
     {
         $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
         $reason = HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.');
-        $account = self::accountNamed($area, $request);
-        $area->services->contas->conectar($registration['person'], $account, $reason, HrArea::user($request), HrArea::program($request));
-        return ['username' => $account->usuario];
-    }
-
-    private static function disconnectAccount(HrArea $area, Request $request): array
-    {
-        $registration = $area->registration($request, Permission::VOLUNTARIO_APPROVE);
-        $area->services->contas->desconectar($registration['person'], HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.'), HrArea::user($request));
-        return ['username' => null];
-    }
-
-    private static function accountNamed(HrArea $area, Request $request): ContaForum
-    {
-        $username = HrArea::requiredText($request, 'username', 255, 'Escreva o nome de usuário do fórum.');
-        $id = ($area->accountNamed)($username);
-        return ($id === null ? null : $area->services->forum->buscar($id)) ?? throw ApiError::invalidFields(['username' => 'Nenhuma conta ativa do fórum tem este nome de usuário.']);
+        try {
+            $area->services->correcaoEmail->corrigir($registration['person'], HrArea::text($request, 'email'), $reason, HrArea::user($request), HrArea::program($request));
+        } catch (RespostasInvalidas $invalid) {
+            throw ApiError::invalidFields(['email' => implode(' ', $invalid->erros)]);
+        }
+        return ['corrected' => true];
     }
 }

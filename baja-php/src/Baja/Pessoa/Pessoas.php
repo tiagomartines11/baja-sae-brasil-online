@@ -165,8 +165,11 @@ final class Pessoas
         return $dados;
     }
 
-    /** @return bool false when the person already had this address */
-    public function adicionarEmail(int $pessoaId, #[\SensitiveParameter] string $email): bool
+    /**
+     * @param int|null $conta the forum account that brings it, when it is one
+     * @return bool false when the person already had this address
+     */
+    public function adicionarEmail(int $pessoaId, #[\SensitiveParameter] string $email, ?int $conta = null): bool
     {
         $email = self::email($email) ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'E-mail inválido.');
         $registros = $this->registros($pessoaId);
@@ -175,7 +178,7 @@ final class Pessoas
             return false;
         }
         $this->banco->inserir('pessoa_email', [
-            'pessoa_id' => $pessoaId, 'email' => $email, 'principal' => $tem === [], 'criado_em' => $this->agora(),
+            'pessoa_id' => $pessoaId, 'email' => $email, 'principal' => $tem === [], 'criado_em' => $this->agora(), 'trazido_por_conta' => $conta,
         ]);
         return true;
     }

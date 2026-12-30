@@ -3006,10 +3006,10 @@ paths:
                 properties:
                   answered: { const: true }
         default: { $ref: '#/components/responses/Error' }
-  /api/app/manage/volunteers/registration/find-account:
+  /api/app/manage/volunteers/registration/correct-email:
     post:
-      summary: 'The forum account with this username, before connecting it'
-      operationId: findForumAccount
+      summary: 'Puts another address in the place of the one on file, and sends it the link that connects their forum account'
+      operationId: correctPersonEmail
       x-access: permission:voluntario.approve
       parameters:
         - $ref: '#/components/parameters/Programa'
@@ -3021,87 +3021,22 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [id, username]
+              required: [id, email, reason]
               properties:
                 id: { type: integer, description: The registration }
-                username: { type: string, minLength: 1 }
+                email: { type: string, minLength: 1, maxLength: 200 }
+                reason: { type: string, minLength: 1, maxLength: 500, description: Only HR reads it }
       responses:
         '200':
-          description: 'Its address is not shown'
+          description: 'Only for somebody with no forum account, and at most 3 times in 24 hours. The address that was there gets a message, which does not say the new one'
           content:
             application/json:
               schema:
                 type: object
                 additionalProperties: false
-                required: [username, created_on, has_known_email, is_taken]
+                required: [corrected]
                 properties:
-                  username: { type: string }
-                  created_on: { type: [string, 'null'], description: '2019-03-08' }
-                  has_known_email: { type: boolean, description: 'Its address is one of this person''s' }
-                  is_taken: { type: boolean, description: It is already somebody's }
-        default: { $ref: '#/components/responses/Error' }
-  /api/app/manage/volunteers/registration/connect-account:
-    post:
-      summary: 'Connects a forum account to this person'
-      operationId: connectForumAccount
-      x-access: permission:voluntario.approve
-      parameters:
-        - $ref: '#/components/parameters/Programa'
-        - $ref: '#/components/parameters/CsrfToken'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [id, username, reason]
-              properties:
-                id: { type: integer, description: The registration }
-                username: { type: string, minLength: 1 }
-                reason: { type: string, minLength: 1, maxLength: 500 }
-      responses:
-        '200':
-          description: 'The person gets an e-mail'
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [username]
-                properties:
-                  username: { type: string }
-        default: { $ref: '#/components/responses/Error' }
-  /api/app/manage/volunteers/registration/disconnect-account:
-    post:
-      summary: 'Takes the forum account away from this person'
-      operationId: disconnectForumAccount
-      x-access: permission:voluntario.approve
-      parameters:
-        - $ref: '#/components/parameters/Programa'
-        - $ref: '#/components/parameters/CsrfToken'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [id, reason]
-              properties:
-                id: { type: integer, description: The registration }
-                reason: { type: string, minLength: 1, maxLength: 500 }
-      responses:
-        '200':
-          description: 'It does not connect by itself again'
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [username]
-                properties:
-                  username: { type: 'null' }
+                  corrected: { const: true }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/events:
     get:
@@ -5316,7 +5251,8 @@ paths:
               properties:
                 round: { type: integer }
                 person: { type: integer }
-                email: { type: string, maxLength: 200, description: 'Only when the address was typed wrong, and nobody used the record yet' }
+                email: { type: string, maxLength: 200, description: 'Only when the address was typed wrong. With the rules of registration/correct-email' }
+                reason: { type: string, maxLength: 500, description: 'Required with email. Only HR reads it' }
       responses:
         '200':
           description: 'Done'

@@ -18,9 +18,9 @@
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
-	import AccountDialog from './components/AccountDialog.svelte';
 	import DecisionDialog, { type Decision } from './components/DecisionDialog.svelte';
 	import Concerns from './components/Concerns.svelte';
+	import EmailDialog from './components/EmailDialog.svelte';
 	import EvaluateDialog from './components/EvaluateDialog.svelte';
 	import ExceptionDialog from './components/ExceptionDialog.svelte';
 	import IdentityDialog from './components/IdentityDialog.svelte';
@@ -39,7 +39,7 @@
 	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
 
 	type Reveal = { title: string; read: (purpose: string) => Promise<string[]> };
-	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | 'photo' | null>(null);
+	let open = $state.raw<Decision | 'identity' | 'email' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | 'photo' | null>(null);
 	/** The line of the history that a dialog is about. */
 	let line = $state.raw<Registration['history'][number] | null>(null);
 	/** The event somebody was just let into. */
@@ -92,6 +92,8 @@
 	/** Each has its own row or section below. What is not one of them goes in a row of its own. */
 	const SHOWN = ['identity.name', 'contact.phone', 'contact.emails', 'identity.cpf', 'education.items', 'teams.text', 'photo.photo'];
 	const others = (problems: Map<string, string>) => [...problems].filter(([key]) => !SHOWN.some((field) => key === field || key.startsWith(`${field}.`))).map(([, problem]) => problem);
+	/** With an account, the address is the forum's, and only the person changes it. */
+	const mayCorrectEmail = ({ account }: Registration) => program.may_approve && account.state === 'none';
 	const accountLine = ({ state, username }: Registration['account']) =>
 		state === 'none' ? null : state === 'unknown' ? 'O fórum não respondeu. Recarregue a página.' : state === 'inactive' ? 'Ligada a uma conta que não está ativa' : username;
 </script>
@@ -241,11 +243,11 @@
 								...(others(problems).length === 0 ? [] : [row('Também está errado no perfil', others(problems))])
 							]}
 						/>
-						{#if program.may_approve || (data.cpf_masked !== null && (program.may_prepare || program.may_read_cpf))}
+						{#if mayCorrectEmail(data) || (data.cpf_masked !== null && (program.may_prepare || program.may_read_cpf))}
 							<div class="buttons">
 								{#if program.may_read_cpf && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (reveal = readCpf())}>Ver o CPF completo</button>{/if}
 								{#if program.may_prepare && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (open = 'identity')}>Conferir a identidade</button>{/if}
-								{#if program.may_approve}<button type="button" class="button" onclick={() => (open = 'account')}>{data.account.state === 'none' ? 'Ligar uma conta do fórum' : 'Desligar a conta do fórum'}</button>{/if}
+								{#if mayCorrectEmail(data)}<button type="button" class="button" onclick={() => (open = 'email')}>Corrigir o e-mail</button>{/if}
 							</div>
 						{/if}
 					</section>
@@ -288,8 +290,8 @@
 
 			{#if open === 'identity'}
 				<IdentityDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
-			{:else if open === 'account'}
-				<AccountDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+			{:else if open === 'email'}
+				<EmailDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'relation'}
 				<EvaluateDialog program={program.id} item={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'name'}
