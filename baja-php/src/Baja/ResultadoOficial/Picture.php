@@ -17,6 +17,7 @@ use Baja\Model\PremiacaoQuery;
 use Baja\Model\Prova;
 use Baja\Model\ProvaQuery;
 use Baja\Model\ResultadoQuery;
+use Baja\Premiacao\PlainText;
 use Baja\Premiacao\Resolver;
 use Baja\Results\ResultsConfig;
 use InvalidArgumentException;
@@ -119,8 +120,19 @@ final class Picture
             'published' => (bool) $awards->getStatus(),
             'updated_at_ms' => $changed instanceof \DateTimeInterface ? $changed->getTimestamp() * 1000 : null,
             // As Resolver gives them and Renderer draws them.
-            'categories' => Resolver::resolve($awards, $workedOut),
+            'categories' => array_map(self::withPlainText(...), Resolver::resolve($awards, $workedOut)),
         ];
+    }
+
+    /**
+     * An awards category, also saying which of its columns are text and not
+     * HTML: in JSON a PlainText is a string like any other. By column, because
+     * Resolver decides it by column. Reader::awards() makes them PlainText again.
+     */
+    private static function withPlainText(array $category): array
+    {
+        $isText = static fn(string|int $header): bool => array_filter(array_column($category['rows'], $header), static fn(mixed $cell): bool => $cell instanceof PlainText) !== [];
+        return $category + ['plain_text' => array_values(array_filter($category['headers'], $isText))];
     }
 
     /**

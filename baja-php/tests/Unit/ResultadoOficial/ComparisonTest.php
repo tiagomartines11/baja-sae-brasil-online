@@ -128,12 +128,15 @@ final class ComparisonTest extends TestCase
 
     public function testAwards(): void
     {
-        $category = ['config' => ['titulo' => 'Geral'], 'headers' => ['#', 'Nome', 'Pts'], 'rows' => [['#' => 7, 'Nome' => 'Sete', 'Pts' => '<b>10.5</b>']], 'teams' => [7], 'error' => null];
+        $category = ['config' => ['titulo' => 'Geral'], 'headers' => ['#', 'Nome', 'Pts'], 'rows' => [['#' => 7, 'Nome' => 'Sete', 'Pts' => '<b>10.5</b>']], 'teams' => [7], 'error' => null, 'plain_text' => ['Nome']];
         $compare = static fn(array $now): array => self::compare(self::one(ItemKind::Awards, ['categories' => [$category]]), self::one(ItemKind::Awards, ['categories' => [$now + $category]]));
         $this->assertSame([], $compare([]));
         $this->assertSame(['result: category 1, winners: [7] -> [8]'], $compare(['teams' => [8], 'rows' => [['#' => 8, 'Nome' => 'Oito', 'Pts' => '11']]]));
         $this->assertSame(['result: category 1, car 7, "Pts": "10.5" -> "11"'], $compare(['rows' => [['#' => 7, 'Nome' => 'Sete', 'Pts' => '11']]]));
         $this->assertSame(['text: category 1, car 7, "Nome": "Sete" -> "Novo"'], $compare(['rows' => [['#' => 7, 'Nome' => 'Novo', 'Pts' => '<b>10.5</b>']]]));
+        $this->assertSame(['text: category 1, columns of plain text: ["Nome"] -> []'], $compare(['plain_text' => []]));
+        // A number in a team's name is not a score.
+        $this->assertSame(['text: category 1, car 7, "Nome": "Sete" -> "Sete 2"'], $compare(['rows' => [['#' => 7, 'Nome' => 'Sete 2', 'Pts' => '<b>10.5</b>']]]));
     }
 
     public function testRaces(): void

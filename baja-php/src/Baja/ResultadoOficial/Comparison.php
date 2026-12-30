@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\ResultadoOficial;
 
+use Baja\Premiacao\PlainText;
 use Baja\Results\Rules\Numbers;
 
 /**
@@ -176,6 +177,7 @@ final class Comparison
             is_int($value), is_float($value) => round((float) $value, self::DECIMALS) + 0.0, // never -0
             is_string($value) => trim((string) preg_replace('/\s+/u', ' ', $value)),
             $value === null => '',
+            $value instanceof PlainText => self::normal((string) $value),
             is_array($value) => array_map(self::normal(...), $value),
             default => $value,
         };
@@ -219,14 +221,15 @@ final class Comparison
             if ($this->same(DifferenceKind::Result, "$category, winners", $before['teams'], $after['teams'])) {
                 return; // the lines are of other cars
             }
+            $this->same(DifferenceKind::Text, "$category, columns of plain text", self::plainTextHeaders($before), self::plainTextHeaders($after));
             foreach ($before['rows'] as $i => $row) {
                 foreach (array_intersect_key($row, $after['rows'][$i]) as $header => $cell) {
                     $where = "$category, car {$before['teams'][$i]}, " . Difference::show((string) $header);
                     $other = $after['rows'][$i][$header];
-                    // The names of the teams are among these, under any header.
-                    // A score that is only text is compared in its table.
-                    $sameNumbers = self::numbers($cell) === self::numbers($other);
-                    if ($sameNumbers || in_array($header, self::TEAM_HEADERS, true)) {
+                    // What a team registered, under any header. A score that is
+                    // only text is compared in its table.
+                    $isText = $cell instanceof PlainText || $other instanceof PlainText || self::numbers($cell) === self::numbers($other);
+                    if ($isText || in_array($header, self::TEAM_HEADERS, true)) {
                         $this->same(DifferenceKind::Text, $where, $cell, $other);
                     } else {
                         $this->values($where, Numbers::plainText($cell), Numbers::plainText($other));
@@ -234,6 +237,13 @@ final class Comparison
                 }
             }
         });
+    }
+
+    /** @return list<string> the columns that Renderer escapes: the same text is drawn in another way in the others */
+    private static function plainTextHeaders(array $category): array
+    {
+        $plainText = array_map(static fn(array $row): array => array_filter($row, static fn(mixed $cell): bool => $cell instanceof PlainText), $category['rows']);
+        return array_map('strval', array_keys(array_replace([], ...$plainText)));
     }
 
     /** @return list<float> every number in what a cell shows */

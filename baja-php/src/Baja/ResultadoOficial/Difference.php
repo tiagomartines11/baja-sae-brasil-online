@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\ResultadoOficial;
 
+use Baja\Premiacao\PlainText;
+
 /** One thing that is not the same in two pictures of an event. */
 final class Difference
 {
@@ -17,6 +19,9 @@ final class Difference
     /** What the reader sees of a value: short, and on one line. */
     public static function show(mixed $value): string
     {
+        if ($value instanceof PlainText) {
+            $value = (string) $value;
+        }
         if ($value === null || $value === '') {
             return 'empty';
         }

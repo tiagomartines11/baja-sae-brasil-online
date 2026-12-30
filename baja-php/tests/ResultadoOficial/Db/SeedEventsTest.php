@@ -7,6 +7,7 @@ use Baja\Api\Resultados\Endpoint;
 use Baja\Api\Resultados\ResultadoEndpoint;
 use Baja\Api\Resultados\TorneioEndpoint;
 use Baja\Model\PremiacaoQuery;
+use Baja\Premiacao\Renderer;
 use Baja\Premiacao\Resolver;
 use Baja\ResultadoOficial\FrozenView;
 use Baja\ResultadoOficial\Item;
@@ -107,8 +108,10 @@ final class SeedEventsTest extends TestCase
         $lists = 0;
         foreach (self::items(ItemKind::Awards) as $name => $item) {
             Resolver::forget();
-            $now = json_decode(Endpoint::encode(Resolver::resolve(PremiacaoQuery::create()->findPk($item->id))), true);
-            $this->assertSame($now, Reader::awards($item), $name);
+            $now = Resolver::resolve(PremiacaoQuery::create()->findPk($item->id));
+            $saved = Reader::awards($item);
+            $this->assertSame(Endpoint::encode($now), Endpoint::encode($saved), $name);
+            $this->assertSame(Renderer::renderCategoryTables($now), Renderer::renderCategoryTables($saved), $name);
             $lists++;
         }
         $this->assertGreaterThan(0, $lists);

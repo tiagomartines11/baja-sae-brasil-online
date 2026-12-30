@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\ResultadoOficial;
 
 use Baja\Api\Resultados\CorridaEndpoint;
+use Baja\Premiacao\PlainText;
 use RuntimeException;
 
 /**
@@ -34,13 +35,27 @@ final class Reader
     }
 
     /**
-     * The winners, as Premiacao\Resolver gives them and Premiacao\Renderer draws them.
+     * The winners, as Premiacao\Resolver gives them and Premiacao\Renderer draws
+     * them: what a team registered is PlainText, which Renderer escapes.
      *
      * @return list<array<string, mixed>>
      */
     public static function awards(Item $item): array
     {
-        return self::open($item, ItemKind::Awards)['categories'];
+        return array_map(static function (array $category) use ($item): array {
+            // Without it, a team's name would be drawn as HTML.
+            $plainText = $category['plain_text'] ?? throw new RuntimeException($item->key() . ' does not say which cells are plain text');
+            unset($category['plain_text']);
+            foreach ($category['rows'] as &$row) {
+                foreach ($plainText as $header) {
+                    if (is_string($row[$header] ?? null)) {
+                        $row[$header] = new PlainText($row[$header]);
+                    }
+                }
+            }
+            unset($row);
+            return $category;
+        }, self::open($item, ItemKind::Awards)['categories']);
     }
 
     /** corrida.php's answer. @return array<string, mixed> */

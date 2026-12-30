@@ -13,7 +13,7 @@ use Propel\Generator\Manager\MigrationManager;
  * It only adds tables that the old code does not know, so this runs BEFORE the
  * new code. Going back deletes every saved result; the events stay as they are.
  *
- * The same DDL is in baja-infra/mysql/init/36-resultado-oficial.sql for fresh
+ * The same DDL is in baja-infra/mysql/init/37-resultado-oficial.sql for fresh
  * dev databases.
  */
 class PropelMigration_1799800000
